@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.119.0";
+const VERSION = "2.119.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -124,6 +124,11 @@ const SCHEMA = [
      proof_json TEXT NOT NULL DEFAULT '{}', reason TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_handoffs_status ON handoffs (status, dept, due_at)`,
   `CREATE INDEX IF NOT EXISTS idx_handoffs_claim ON handoffs (claim_id, created_at)`,
+  // a person's own hand-offs (the bell's count, Posting & submission, a biller's search): lead, backup or the one it was given to,
+  // each found by its index instead of reading every hand-off (QA9-08)
+  `CREATE INDEX IF NOT EXISTS idx_handoffs_lead ON handoffs (lead_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_handoffs_backup ON handoffs (backup_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_handoffs_assigned ON handoffs (assigned_to, status)`,
   `CREATE TABLE IF NOT EXISTS detail_uploads (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
      file_name TEXT NOT NULL DEFAULT '', purpose TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', overwrite INTEGER NOT NULL DEFAULT 0, rows_read INTEGER NOT NULL DEFAULT 0,
      rows_matched INTEGER NOT NULL DEFAULT 0, claims_updated INTEGER NOT NULL DEFAULT 0, fields_json TEXT NOT NULL DEFAULT '{}', unmatched_json TEXT NOT NULL DEFAULT '[]')`,
@@ -421,6 +426,9 @@ function productionRow(c, by, extra) {
     f.call_start || "", f.call_end || "", mins == null ? "" : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`, excelSerial(istISO(now)),
     (by && by.emp_id) || "", (by && by.name) || "", "Production", "", (by && by.reports_to_name) || "", wk.range, wk.week];
 }
+/* A file's link as the Upload log shows it: an https link, else none (QA9-02: any text was kept and drawn as a link, javascript:
+   among them). Kept that way when saved, and again when read, for a link saved before. */
+const httpsLink = (v, max) => { const s = str(v, max).trim(); return /^https:\/\/\S+$/i.test(s) ? s : ""; };
 function workbookLinkOf(v) { if (v == null) return null; const s = str(v, 1000).trim(); if (!s) return ""; if (!/^https:\/\//i.test(s)) throw bad("Paste the whole OneDrive link, starting with https://"); return s; }
 async function graphAppToken(env) {
   if (!env.MS_TENANT_ID || !env.MS_CLIENT_ID || !env.MS_CLIENT_SECRET) throw new ApiError(503, "Microsoft 365 is not set up on the server (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET).");
@@ -1642,24 +1650,25 @@ async function deliverOtp(env, email, code, purpose) {
 const CALLER_STOPPED = "Too many wrong codes were typed here, so codes for this email are not checked from here for an hour. The codes already sent still work from another network.";
 async function checkOtp(env, email, code, caller) {
   const now = Date.now(), who = str(caller, 64) || "local";
-  const mine = ((await one(env, "SELECT COUNT(*) AS n FROM otp_fails WHERE email = ? AND caller = ? AND at > ?", email, who, now - 3600000)) || {}).n || 0;
-  if (mine >= OTP_CALLER_TRIES) throw new ApiError(429, CALLER_STOPPED);
+  /* Each code typed is counted BEFORE it is checked, in one statement each (QA9-01): counted after, codes typed at the same moment
+     all saw the same counts and were all checked. The caller's try is written only while it has fewer than five in the hour, and a
+     try is taken from every code still valid (one that reaches ten ends); a code that matches gives the caller's try back. */
+  const slot = await one(env, "INSERT INTO otp_fails (email, caller, at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM otp_fails WHERE email = ? AND caller = ? AND at > ?) < ? RETURNING rowid AS id",
+    email, who, now, email, who, now - 3600000, OTP_CALLER_TRIES);
+  if (!slot) throw new ApiError(429, CALLER_STOPPED);
   // Every code still valid for this email works (a new request does not cancel the one already in the mailbox).
-  const live = await all(env, "SELECT * FROM otps WHERE email = ? AND consumed = 0 AND expires_at >= ? ORDER BY created_at DESC LIMIT 20", email, now);
-  if (!live.length) throw new ApiError(401, "That code has expired or was never sent. Request a new one.");
+  const live = await all(env, "UPDATE otps SET tries = tries + 1, consumed = CASE WHEN tries + 1 >= ? THEN 1 ELSE consumed END WHERE email = ? AND consumed = 0 AND expires_at >= ? RETURNING *", OTP_MAX_TRIES, email, now);
+  if (!live.length) { await run(env, "DELETE FROM otp_fails WHERE rowid = ?", slot.id); throw new ApiError(401, "That code has expired or was never sent. Request a new one."); }
   const hash = await otpHash(env, email, String(code || "").replace(/\s/g, ""));
   const row = live.find((r) => sameHash(hash, r.code_hash));
   if (!row) {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO otp_fails (email, caller, at) VALUES (?,?,?)").bind(email, who, now),
-      env.DB.prepare("UPDATE otps SET tries = tries + 1, consumed = CASE WHEN tries + 1 >= ? THEN 1 ELSE consumed END WHERE email = ? AND consumed = 0 AND expires_at >= ?").bind(OTP_MAX_TRIES, email, now),
-      env.DB.prepare("DELETE FROM otp_fails WHERE at < ?").bind(now - 86400000),
-    ]);
-    if (live.every((r) => r.tries + 1 >= OTP_MAX_TRIES)) throw new ApiError(401, "Too many wrong codes for this email. Request a new one.");
-    throw new ApiError(401, mine + 1 >= OTP_CALLER_TRIES ? CALLER_STOPPED : "That code doesn't match. Check the latest email and try again.");
+    await run(env, "DELETE FROM otp_fails WHERE at < ?", now - 86400000);
+    if (live.every((r) => r.tries >= OTP_MAX_TRIES)) throw new ApiError(401, "Too many wrong codes for this email. Request a new one.");
+    const mine = ((await one(env, "SELECT COUNT(*) AS n FROM otp_fails WHERE email = ? AND caller = ? AND at > ?", email, who, now - 3600000)) || {}).n || 0;
+    throw new ApiError(401, mine >= OTP_CALLER_TRIES ? CALLER_STOPPED : "That code doesn't match. Check the latest email and try again.");
   }
-  // one sign-in uses up every code still valid for this email
-  await run(env, "UPDATE otps SET consumed = 1 WHERE email = ? AND consumed = 0", email);
+  // one sign-in uses up every code still valid for this email; the right code was no wrong try
+  await env.DB.batch([env.DB.prepare("UPDATE otps SET consumed = 1 WHERE email = ? AND consumed = 0").bind(email), env.DB.prepare("DELETE FROM otp_fails WHERE rowid = ?").bind(slot.id)]);
   let data = {}; try { data = JSON.parse(row.data_json || "{}"); } catch {}
   return { purpose: row.purpose, data, via: row.via || "" };
 }
@@ -2079,13 +2088,25 @@ async function makeHash(env, salt, passHash) { return hashWith(salt, passHash, e
    on the account (Forgot it?), or the admin's reset, opens it again. A team lead cannot. */
 const LOCK_AFTER = 5;
 const LOCKED_MSG = "This account is locked after " + LOCK_AFTER + " wrong passwords. Use Forgot it? to reset your password with a code sent to your official email, or ask the admin.";
-const triesLeft = (u) => { const n = LOCK_AFTER - (u.failed_logins || 0) - 1; return n + (n === 1 ? " try" : " tries") + " left before the account locks."; };
+// after passwordTry: u.failed_logins is the count with this wrong password in it
+const triesLeft = (u) => { const n = LOCK_AFTER - (u.failed_logins || 0); return n + (n === 1 ? " try" : " tries") + " left before the account locks."; };
+/* Each try is counted BEFORE the password is checked, in one statement (QA9-01): read first and written after, passwords sent at
+   the same moment all saw the same count, each wrote the same number back, and the account never locked however many came. A try
+   is taken only while the account is open and has fewer than five counted, so at most five passwords are ever checked before it
+   locks; the right password gives its try back (the count starts again from 0). A try sent while another one's answer is still
+   being worked out on the fifth count is answered as locked. */
 async function passwordTry(env, u, passHash) {
   if (u.locked_at) throw new ApiError(423, LOCKED_MSG);
-  if (await passwordOk(env, u, passHash)) { if (u.failed_logins) await run(env, "UPDATE users SET failed_logins = 0 WHERE id = ?", u.id); return true; }
-  const n = (u.failed_logins || 0) + 1;
-  await run(env, "UPDATE users SET failed_logins = ?, locked_at = CASE WHEN ? >= ? THEN ? ELSE locked_at END WHERE id = ?", n, n, LOCK_AFTER, Date.now(), u.id);
-  if (n >= LOCK_AFTER) throw new ApiError(423, LOCKED_MSG);
+  const slot = await one(env, "UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ? AND locked_at IS NULL AND failed_logins < ? RETURNING failed_logins", u.id, LOCK_AFTER);
+  if (!slot) throw new ApiError(423, LOCKED_MSG);
+  const n = Number(slot.failed_logins) || 1;
+  if (await passwordOk(env, u, passHash)) {
+    // locked meanwhile by wrong passwords sent at the same moment: the lock holds
+    if (!changesOf(await run(env, "UPDATE users SET failed_logins = 0 WHERE id = ? AND locked_at IS NULL", u.id))) throw new ApiError(423, LOCKED_MSG);
+    u.failed_logins = 0; return true;
+  }
+  u.failed_logins = n;
+  if (n >= LOCK_AFTER) { await run(env, "UPDATE users SET locked_at = ? WHERE id = ? AND locked_at IS NULL", Date.now(), u.id); throw new ApiError(423, LOCKED_MSG); }
   return false;
 }
 async function passwordOk(env, u, passHash) {
@@ -3119,7 +3140,7 @@ async function digestData(env, ids, wk) {
       GROUP BY c.client_id, reason, n.claim_id) GROUP BY client_id, reason ORDER BY client_id, bal DESC`, L, from, to)) { const xs = reasons.get(r.client_id); if (xs.length < 6) xs.push({ reason: r.reason, n: r.n, bal: r.bal }); }
   const lim = (await OPS["payers.limits"]({ env, user: DIGEST_SYSTEM, payload: { today } })).rows;
   const esc = await trackerEsc(env);
-  const missed = await missedByClient(env, { from_ms: from, to_ms: to, today, tz_offset_min: IST_MIN });
+  const missed = await missedByClient(env, { from_ms: from, to_ms: to, today, tz_offset_min: IST_MIN }, ids);
   const worked = byClient(await all(env, `SELECT c.client_id, COUNT(*) AS n, COUNT(DISTINCT n.user_id) AS people FROM notes n JOIN claims c ON c.id = n.claim_id
     WHERE c.client_id IN ${IN} AND n.kind = 'work' AND n.created_at BETWEEN ? AND ? GROUP BY c.client_id`, L, from, to));
   // the month still being closed for each client (closingMonthOf): last month while any of its steps is not done, else this month
@@ -3450,14 +3471,16 @@ async function snapshotIfStale(env) {
 }
 /* Missed tasks per client: AR = allocated before today and still not worked; posting / submission = past the 24-hour
    TAT, still open or finished late in the last 30 days. */
-async function missedByClient(env, payload) {
+async function missedByClient(env, payload, ids = null) {
   const now = Date.now(), since = now - 30 * 86400000;
+  // ids: only these clients (QA9-09: a team lead's Dashboard read every client's claims and hand-offs, then kept their own)
+  const only = ids ? ` AND client_id IN ${IN_LIST}` : "", onlyArg = ids ? [listArg(ids)] : [];
   const t = isoDate(payload && payload.today), off = Math.round(num(payload && payload.tz_offset_min, IST_MIN));
   const dayStart = t ? Date.parse(t + "T00:00:00Z") - off * 60000 : Date.parse(istISO(now) + "T00:00:00Z") - IST_MIN * 60000;
   const out = new Map(); const get = (id) => { if (!out.has(id)) out.set(id, { ar: 0, posting: 0, submission: 0 }); return out.get(id); };
-  for (const r of await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_at IS NOT NULL AND assigned_at < ? GROUP BY client_id`, dayStart)) get(r.client_id).ar = r.n;
+  for (const r of await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_at IS NOT NULL AND assigned_at < ?${only} GROUP BY client_id`, dayStart, ...onlyArg)) get(r.client_id).ar = r.n;
   for (const r of await all(env, `SELECT client_id, CASE WHEN dept = 'posting' THEN 'posting' ELSE 'submission' END AS grp, COUNT(*) AS n FROM handoffs
-      WHERE ((status IN ('pending','assigned','client') AND due_at < ?) OR (done_at IS NOT NULL AND done_at > due_at AND done_at >= ?)) GROUP BY client_id, grp`, now, since)) get(r.client_id)[r.grp] = r.n;
+      WHERE ((status IN ('pending','assigned','client') AND due_at < ?) OR (done_at IS NOT NULL AND done_at > due_at AND done_at >= ?))${only} GROUP BY client_id, grp`, now, since, ...onlyArg)) get(r.client_id)[r.grp] = r.n;
   return out;
 }
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -3707,6 +3730,13 @@ async function billerFor(env, userId, clientId, pre = null) {
   const sc = await scopeOf(env, u, pre);
   // a view-only share is for looking: it never puts the client's claims on someone's list (Can edit does: README, Crossover access)
   return sc == null || (sc.includes(clientId) && !viewOnlyOf(u, clientId)) ? u : null;
+}
+/* billerFor's pre for a few people at once: the clients and shares read once and these people's rows (QA9-06: three queries a
+   person made Allocate's team and the allocation grow with the team). rows: their rows when the caller already read them. */
+async function billerPre(env, ids, rows = null) {
+  const list = [...new Set(ids.map((x) => str(x, 60)).filter(Boolean))];
+  const got = rows || (list.length ? await all(env, `SELECT * FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(list)) : []);
+  return { ...(await scopePre(env)), users: new Map(got.filter((r) => r.active).map((r) => [r.id, r])) };
 }
 /* Who a hand-off may be given to (the same idea as billerFor, for the desks): the active people of its desk (Payment posting for a
    posting hand-off; Submission for a submission, a rejection or a recheck) who can work the claim's client: it is in their
@@ -6700,7 +6730,7 @@ const OPS = {
       add("esc_reason", "red", ec.needs_reason, plural(ec.needs_reason, "escalation is", "escalations are") + " open over 24 hours: give the reason and expected close date", "escalations", { status: "reason" });
       add("esc_expected", "amber", ec.past_expected, plural(ec.past_expected, "escalation is", "escalations are") + " past the expected close date", "escalations", { status: "open" });
       add("client_requests", "amber", at.client_to_send, plural(at.client_to_send, "client request", "client requests") + " to send to the client", "attention", { tab: "client" });
-      const missed = await missedByClient(env, payload);
+      const missed = await missedByClient(env, payload, user.scope || null);
       let m = 0; for (const [cid, v] of missed) if (leadFor(user, cid)) m += v.ar + v.posting + v.submission;
       add("missed", "amber", m, plural(m, "missed task", "missed tasks") + " on your clients (allocated or handed off, not worked)", "raci");
       // claims on the desks of people out today (Live status's Rebalance): the AR floor's, never a desk person's (team leads too)
@@ -6791,11 +6821,16 @@ const OPS = {
     const spans = (await digestSpans(env, await digestPeople(env))).filter((s) => (cid ? s.clients.some((c) => c.id === cid) : spanVisible(user, s)));
     const wk = digestWeek(Date.now());
     const out = [];
-    for (const s of spans) {
+    for (const s0 of spans) {
+      // a team lead sees only their own clients of a manager's span, and of who gets it only the people on those clients (the manager,
+      // the admin and the VP among them), as the preview and the dashboard show it (spanFor; QA9-03: every client and person was listed)
+      const s = spanFor(user, s0), own = s !== s0;
       const runs = await all(env, "SELECT week, at, sent, failed, by_name FROM digest_runs WHERE client_id = ? ORDER BY week DESC LIMIT 4", s.key);
-      const fails = runs.length ? await all(env, "SELECT name, error FROM digest_log WHERE client_id = ? AND week = ? AND ok = 0", s.key, runs[0].week) : [];
-      out.push({ key: s.key, title: s.title, manager: s.manager, clients: s.clients, runs, fails, visible: spanVisible(user, s),
-        recipients: s.recipients.map((u) => ({ id: u.id, name: u.name, designation: u.designation || (u.is_admin ? "Admin" : ""), off: (u.prefs || {}).digest === "off", me: u.id === user.id })).sort((a, b) => a.name.localeCompare(b.name)) });
+      const shown = (u) => !own || u.id === user.id || (s.manager && u.id === s.manager.id) || s.clients.some((c) => onClient(u, c.id));
+      const fails = (runs.length ? await all(env, "SELECT user_id, name, error FROM digest_log WHERE client_id = ? AND week = ? AND ok = 0", s.key, runs[0].week) : [])
+        .filter((f) => !own || s.recipients.some((u) => u.id === f.user_id && shown(u))).map((f) => ({ name: f.name, error: f.error }));
+      out.push({ key: s.key, title: s.title, manager: s.manager, clients: s.clients, runs, fails, visible: spanVisible(user, s0),
+        recipients: s.recipients.filter(shown).map((u) => ({ id: u.id, name: u.name, designation: u.designation || (u.is_admin ? "Admin" : ""), off: (u.prefs || {}).digest === "off", me: u.id === user.id })).sort((a, b) => a.name.localeCompare(b.name)) });
     }
     return { spans: out, week: wk, email_ready: !!env.EMAIL_PROVIDER, can_send: !!(user.is_admin || user.access_all), mine_off: ((user.prefs || {}).digest === "off") };
   },
@@ -6859,16 +6894,18 @@ const OPS = {
     const clients = (await all(env, "SELECT id, name, code, team_json, created_at FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id) && (!lc || lc.includes(c.id)) && (!payload.client_id || c.id === payload.client_id));
     const ids = new Set(clients.map((c) => c.id));
     const mapOf = (rows, k = "client_id") => new Map(rows.filter((r) => ids.has(r[k])).map((r) => [r[k], r]));
+    // each read only of these clients (QA9-09: a team lead of one client read every client's claims and hand-offs, kept by mapOf)
+    const L = listArg(ids);
     const ageSql = "CASE WHEN dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN COALESCE(julianday(?) - julianday(substr(dos, 1, 10)), age_days) ELSE age_days END";
     // over-90 % is of the money owed: credit balances (zero or below) are left out of it
     const ar = mapOf(await all(env, `SELECT client_id, COALESCE(SUM(balance), 0) AS bal, COUNT(*) AS n, COALESCE(SUM(CASE WHEN age > 90 THEN balance ELSE 0 END), 0) AS o90,
         COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) AS balp, COALESCE(SUM(CASE WHEN age > 90 AND balance > 0 THEN balance ELSE 0 END), 0) AS o90p,
         SUM(CASE WHEN state IN ('open','assigned','in_progress') THEN 1 ELSE 0 END) AS to_work,
         SUM(CASE WHEN state = 'open' THEN 1 ELSE 0 END) AS open_n, COALESCE(SUM(CASE WHEN state = 'open' THEN balance ELSE 0 END), 0) AS open_bal
-      FROM (SELECT client_id, balance, state, ${ageSql} AS age FROM claims WHERE state IN ${WORKABLE}) GROUP BY client_id`, today));
-    const ago = mapOf(await all(env, `SELECT s.client_id, s.ar_balance FROM client_snapshots s WHERE s.day = (SELECT MAX(day) FROM client_snapshots WHERE client_id = s.client_id AND day <= ?)`, istISO(now - 30 * 86400000)));
-    const missed = await missedByClient(env, payload);
-    const wait = mapOf(await all(env, `SELECT h.client_id, COUNT(*) AS n, COALESCE(SUM(c.balance), 0) AS bal, MIN(COALESCE(h.client_sent_at, h.paused_at)) AS first FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.status = 'client' GROUP BY h.client_id`));
+      FROM (SELECT client_id, balance, state, ${ageSql} AS age FROM claims WHERE client_id IN ${IN_LIST} AND state IN ${WORKABLE}) GROUP BY client_id`, today, L));
+    const ago = mapOf(await all(env, `SELECT s.client_id, s.ar_balance FROM client_snapshots s WHERE s.client_id IN ${IN_LIST} AND s.day = (SELECT MAX(day) FROM client_snapshots WHERE client_id = s.client_id AND day <= ?)`, L, istISO(now - 30 * 86400000)));
+    const missed = await missedByClient(env, payload, [...ids]);
+    const wait = mapOf(await all(env, `SELECT h.client_id, COUNT(*) AS n, COALESCE(SUM(c.balance), 0) AS bal, MIN(COALESCE(h.client_sent_at, h.paused_at)) AS first FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.client_id IN ${IN_LIST} AND h.status = 'client' GROUP BY h.client_id`, L));
     const esc = await trackerEsc(env);
     const tflRows = (await OPS["payers.limits"]({ env, user, payload: { today } })).rows;
     const tfl = new Map(); for (const r of tflRows) { const t = tfl.get(r.client_id) || { soon_n: 0, soon_bal: 0, past_n: 0, past_bal: 0 }; t.soon_n += r.soon_n; t.soon_bal += r.soon_bal; t.past_n += r.past_n; t.past_bal += r.past_bal; tfl.set(r.client_id, t); }
@@ -6876,11 +6913,11 @@ const OPS = {
     // Shastra holidays left out, as the TAT clock counts them)
     const since14 = now - 14 * 86400000;
     let wd = 0; for (let t = since14; t < now; t += 86400000) if (isWorkDay(istISO(t))) wd++;
-    const pace = mapOf(await all(env, `SELECT c.client_id, COUNT(*) AS n, COUNT(DISTINCT n.user_id) AS people FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at > ? GROUP BY c.client_id`, since14));
-    const lastInv = mapOf(await all(env, `SELECT client_id, MAX(uploaded_at) AS at FROM batches WHERE undone_at IS NULL GROUP BY client_id`));
+    const pace = mapOf(await all(env, `SELECT c.client_id, COUNT(*) AS n, COUNT(DISTINCT n.user_id) AS people FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at > ? AND c.client_id IN ${IN_LIST} GROUP BY c.client_id`, since14, L));
+    const lastInv = mapOf(await all(env, `SELECT client_id, MAX(uploaded_at) AS at FROM batches WHERE client_id IN ${IN_LIST} AND undone_at IS NULL GROUP BY client_id`, L));
     const monthStart = payload.from_ms != null ? num(payload.from_ms, 0) : Date.parse(today.slice(0, 7) + "-01T00:00:00Z") - IST_MIN * 60000;
     const collTo = payload.to_ms != null ? num(payload.to_ms, now) : now;
-    const coll = mapOf(await all(env, `SELECT client_id, COALESCE(SUM(CAST(json_extract(proof_json, '$.amount') AS REAL)), 0) AS amt FROM handoffs WHERE dept = 'posting' AND status = 'complete' AND done_at BETWEEN ? AND ? GROUP BY client_id`, monthStart, collTo));
+    const coll = mapOf(await all(env, `SELECT client_id, COALESCE(SUM(CAST(json_extract(proof_json, '$.amount') AS REAL)), 0) AS amt FROM handoffs WHERE client_id IN ${IN_LIST} AND dept = 'posting' AND status = 'complete' AND done_at BETWEEN ? AND ? GROUP BY client_id`, L, monthStart, collTo));
     const raci = new Map((await OPS["raci.list"]({ env, user, payload })).rows.map((r) => [r.client_id, r]));
     // last month's SLA, from its due day (the 4th working day, never later than the 5th) until it is scored: no cut-off
     const closing = prevMonthISO(today.slice(0, 7)), slaDue = monthendDue(closing, 4), hadLast = new Set(clients.filter((c) => !addedThisMonth(c.created_at, today)).map((c) => c.id));
@@ -6946,7 +6983,7 @@ const OPS = {
     // One stage per claim: an open hand-off wins (waiting on the client, or at a desk), then the claim's own state and follow-up date.
     const heldSql = (h) => `EXISTS (SELECT 1 FROM tat_holds t WHERE t.kind = 'handoff' AND t.ref_id = ${h}.id AND t.cleared_at IS NULL AND t.until >= ?)`;
     const ho = `(SELECT claim_id, MAX(status = 'client') AS waiting, MIN(CASE WHEN status <> 'client' AND NOT ${heldSql("handoffs")} THEN due_at END) AS due, MIN(CASE WHEN status = 'client' THEN COALESCE(client_sent_at, paused_at, created_at) END) AS since
-      FROM handoffs WHERE status IN ('pending','assigned','client') GROUP BY claim_id)`;
+      FROM handoffs WHERE status IN ('pending','assigned','client') AND client_id IN ${inIds} GROUP BY claim_id)`;
     const st = await all(env, `SELECT c.client_id, CASE WHEN h.waiting = 1 THEN 'waiting' WHEN h.claim_id IS NOT NULL THEN 'desk' WHEN c.state = 'open' THEN 'open'
           WHEN c.state IN ('assigned','in_progress') THEN 'list' WHEN c.follow_up_on <> '' AND c.follow_up_on < ? THEN 'overdue' WHEN c.follow_up_on = ? THEN 'due' ELSE 'later' END AS stage,
         COUNT(*) AS n, COALESCE(SUM(c.balance), 0) AS bal,
@@ -6954,7 +6991,7 @@ const OPS = {
         MIN(CASE WHEN c.state = 'open' THEN c.created_at END) AS first_open, MIN(CASE WHEN c.follow_up_on > ? THEN c.follow_up_on END) AS next_fu, COUNT(DISTINCT c.assigned_to) AS people
       FROM claims c LEFT JOIN ${ho} h ON h.claim_id = c.id
       WHERE c.client_id IN ${inIds} AND (c.state IN ${WORKABLE} OR (c.state = 'in_process' AND h.claim_id IS NOT NULL)) GROUP BY 1, 2`,
-      today, today, d7, now - 10 * 86400000, now, today, today, idsArg);
+      today, today, d7, now - 10 * 86400000, now, today, today, idsArg, idsArg);
     const ages = await all(env, `SELECT client_id, CASE WHEN age > 90 THEN 4 WHEN age > 60 THEN 3 WHEN age > 30 THEN 2 ELSE 1 END AS b, COUNT(*) AS n, COALESCE(SUM(balance), 0) AS bal, COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) AS pbal
       FROM (SELECT c.client_id, c.balance, ${ageSql} AS age FROM claims c WHERE c.client_id IN ${inIds} AND c.state IN ${WORKABLE}) GROUP BY 1, 2`, today, idsArg);
     // turning 90 soon: claims that cross into over 90 in the next 7 / 14 days (91 days old is over 90)
@@ -7351,7 +7388,7 @@ const OPS = {
     const lim = (await OPS["payers.limits"]({ env, user, payload: { today } })).rows.filter((r) => r.client_id === clientId);
     const tfl = lim.reduce((a, r) => ({ soon_bal: a.soon_bal + r.soon_bal, soon_n: a.soon_n + r.soon_n, past_bal: a.past_bal + r.past_bal, past_n: a.past_n + r.past_n }), { soon_bal: 0, soon_n: 0, past_bal: 0, past_n: 0 });
     const esc = (await trackerEsc(env, clientId)).get(clientId) || { n: 0, late: 0 };
-    const missed = (await missedByClient(env, payload)).get(clientId) || { ar: 0, posting: 0, submission: 0 };
+    const missed = (await missedByClient(env, payload, [clientId])).get(clientId) || { ar: 0, posting: 0, submission: 0 };
     const worked = await one(env, "SELECT COUNT(*) AS n, COUNT(DISTINCT n.user_id) AS people FROM notes n JOIN claims c ON c.id = n.claim_id WHERE c.client_id = ? AND n.kind = 'work' AND n.created_at BETWEEN ? AND ?", clientId, from, to);
     // the month asked for, else the month still being closed for this client (last month while any of its steps is not done)
     const month = okMonth(payload.month, today) ? payload.month : await closingMonthOf(env, clientId, today);
@@ -7455,9 +7492,11 @@ const OPS = {
     // 24-hour TAT (still open) or finished late in the last 30 days.
     const now = Date.now(), since = now - 30 * 86400000;
     const dayStart = (() => { const t = isoDate(payload.today); const off = Math.round(num(payload.tz_offset_min, IST_MIN)); return t ? Date.parse(t + "T00:00:00Z") - off * 60000 : istDayStart(isoToday()); })();
-    const arMiss = new Map((await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_at IS NOT NULL AND assigned_at < ? GROUP BY client_id`, dayStart)).map((r) => [r.client_id, r.n]));
+    // only this person's clients (QA9-09: every client's claims and hand-offs were read for a team lead of one)
+    const L = listArg(clients.map((c) => c.id));
+    const arMiss = new Map((await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE client_id IN ${IN_LIST} AND state IN ('assigned','in_progress') AND assigned_at IS NOT NULL AND assigned_at < ? GROUP BY client_id`, L, dayStart)).map((r) => [r.client_id, r.n]));
     const hoMiss = await all(env, `SELECT client_id, CASE WHEN dept = 'posting' THEN 'posting' ELSE 'submission' END AS grp, COUNT(*) AS n FROM handoffs
-      WHERE ((status IN ('pending','assigned','client') AND due_at < ?) OR (done_at IS NOT NULL AND done_at > due_at AND done_at >= ?)) GROUP BY client_id, grp`, now, since);
+      WHERE client_id IN ${IN_LIST} AND ((status IN ('pending','assigned','client') AND due_at < ?) OR (done_at IS NOT NULL AND done_at > due_at AND done_at >= ?)) GROUP BY client_id, grp`, L, now, since);
     const poMiss = new Map(hoMiss.filter((r) => r.grp === "posting").map((r) => [r.client_id, r.n]));
     const suMiss = new Map(hoMiss.filter((r) => r.grp === "submission").map((r) => [r.client_id, r.n]));
     const saved = new Map((await all(env, "SELECT * FROM raci")).map((r) => [r.client_id, r]));
@@ -7779,7 +7818,7 @@ const OPS = {
     if (!bid) {
       bid = uuid();
       await run(env, "INSERT INTO batches (id, client_id, location_id, kind, file_name, uploaded_by, uploaded_at, rows_read, source, web_url, finished, part_at) VALUES (?,?,?,?,?,?,?,?,?,?,0,?)",
-        bid, client.id, location_id || null, kind, str(file_name, 200), user.id, now, Math.round(num(rows_read, 0)), payload.source === "onedrive" ? "onedrive" : "file", str(payload.web_url, 1000), now);
+        bid, client.id, location_id || null, kind, str(file_name, 200), user.id, now, Math.round(num(rows_read, 0)), payload.source === "onedrive" ? "onedrive" : "file", httpsLink(payload.web_url, 1000), now);
     } else {
       const b = await one(env, "SELECT id, client_id FROM batches WHERE id = ?", bid);
       if (!b || b.client_id !== client.id) throw bad("Unknown batch.");
@@ -7787,7 +7826,8 @@ const OPS = {
     const counts = { inserted: 0, updated: 0, reopened: 0, closed: 0, excluded: 0, skipped: 0 };
     const seen = new Set();
     // a row with neither a claim number nor a patient is no claim (a blank or stray line): skipped, never stored as an empty claim (QA6-Q7)
-    const rows = claims.filter((c) => { const k = str(c.match_key, 300); if (!k || seen.has(k) || (!str(c.claim_no, 80).trim() && !str(c.patient, 160).trim())) { counts.skipped++; return false; } seen.add(k); return true; });
+    // a row that is not an object (null, a number, a list) is no claim either: skipped, never read as one (QA9-05: a null was a 500)
+    const rows = claims.filter((c) => { if (!c || typeof c !== "object" || Array.isArray(c)) { counts.skipped++; return false; } const k = str(c.match_key, 300); if (!k || seen.has(k) || (!str(c.claim_no, 80).trim() && !str(c.patient, 160).trim())) { counts.skipped++; return false; } seen.add(k); return true; });
     // Keys for recognising a claim already on file: exact key, normalised claim number, patient + DOS.
     rows.forEach((c) => {
       c._fp = fpKeyOf(c.patient, c.dos);
@@ -7940,7 +7980,7 @@ const OPS = {
     // an upload whose last part has not come: still loading while its parts keep coming, stopped once none has come for a few minutes
     const now = Date.now();
     return { batches: rows.map((b) => { let s = {}; try { s = JSON.parse(b.summary_json); } catch {} const open = !b.finished;
-      return { ...b, summary: s, summary_json: undefined, unfinished: open, stopped: open && now - (b.part_at || b.uploaded_at) > UPLOAD_STOPPED_MS }; }) };
+      return { ...b, web_url: httpsLink(b.web_url, 1000), summary: s, summary_json: undefined, unfinished: open, stopped: open && now - (b.part_at || b.uploaded_at) > UPLOAD_STOPPED_MS }; }) };
   },
   /* Merge claims that are really the same claim (same normalised claim number, or same patient + DOS and payer with no
      conflicting claim number; a made-up BR-... number is no claim number). The oldest row is kept; notes, work history and
@@ -8386,7 +8426,8 @@ const OPS = {
     if (!items.length) throw bad("Nothing to assign.");
     const userIds = [...new Set(items.map((a) => str(a.user_id, 60)))];
     const ok = new Set();
-    for (const uid of userIds) if (await billerFor(env, uid, client_id)) ok.add(uid);
+    const pre = await billerPre(env, userIds);
+    for (const uid of userIds) if (await billerFor(env, uid, client_id, pre)) ok.add(uid);
     if (!ok.size) throw bad("Pick active billers on this client. Team leads, and billers whose projects do not include this client, cannot be given its claims.");
     const today = isoDate(payload.today) || isoToday();
     const now = Date.now();
@@ -8495,9 +8536,9 @@ const OPS = {
     } else to = [...new Set((Array.isArray(payload.user_ids) ? payload.user_ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 100);
     if (!to.length) throw bad("Pick who gets the urgent claims.");
     if (to.length > 100) throw bad("Pick at most 100 billers.");
-    const people = [];
+    const people = [], pre = await billerPre(env, to);
     for (const uid of to) {
-      const u = await billerFor(env, uid, cid);
+      const u = await billerFor(env, uid, cid, pre);
       if (!u) { const n = await one(env, "SELECT name FROM users WHERE id = ?", uid); throw bad(`${(n && n.name) || "Someone you picked"} cannot be given ${cl.name}'s claims: pick active billers who work it.`); }
       people.push(u);
     }
@@ -8616,7 +8657,8 @@ const OPS = {
     const moves = (Array.isArray(payload.moves) ? payload.moves : []).filter((m) => m && typeof m === "object")
       .map((m) => ({ id: str(m.id, 60), from: str(m.from, 60), to: m.to ? str(m.to, 60) : "" })).filter((m) => m.id && m.from && m.from !== m.to).slice(0, 2000);
     if (!moves.length) throw bad("Nothing to move.");
-    for (const uid of new Set(moves.map((m) => m.to).filter(Boolean))) if (!(await billerFor(env, uid, client_id))) throw bad("Claims can only go to active billers on this client.");
+    const tos = [...new Set(moves.map((m) => m.to).filter(Boolean))], pre = await billerPre(env, tos);
+    for (const uid of tos) if (!(await billerFor(env, uid, client_id, pre))) throw bad("Claims can only go to active billers on this client.");
     const people = [...new Set(moves.flatMap((m) => [m.from, m.to]).filter(Boolean))];
     const names = new Map((await all(env, `SELECT id, name FROM users WHERE id IN ${IN_LIST}`, listArg(people))).map((u) => [u.id, u.name]));
     const now = Date.now();
@@ -10599,8 +10641,8 @@ const OPS = {
     // Everyone listed must be someone alloc.apply will give claims to (an active AR biller who works the client): a team lead,
     // a desk person or the admin added to a team by hand was planned on screen but silently refused by the server, so the
     // claims shown for them never reached any list.
-    const users = [];
-    for (const u of listed) if (await billerFor(env, u.id, c.id)) users.push(u);
+    const users = [], pre = await billerPre(env, [], listed);
+    for (const u of listed) if (await billerFor(env, u.id, c.id, pre)) users.push(u);
     const caps = jsonObj(c.caps_json);
     const saved = await one(env, "SELECT a.on_json, a.at, u.name AS by_name FROM availability a LEFT JOIN users u ON u.id = a.by_user WHERE a.client_id = ? AND a.day = ?", c.id, day);
     const on = saved ? jsonList(saved.on_json) : null;
@@ -10741,7 +10783,9 @@ export default {
       if (url.pathname === "/api" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }
-        const op = String(body && body.op || ""); opName = op;
+        // op is text: JSON can send an object or a list there (one with its own "toString" crashed String(); QA9-04)
+        if (body && body.op != null && typeof body.op !== "string") throw bad("Send a JSON body like {op, payload}.");
+        const op = (body && body.op) || ""; opName = op;
         const payload = (body && body.payload) || {};
         // Ids are text (or numbers): an object or a list would reach the database and fail there.
         for (const k of Object.keys(payload)) if ((k === "id" || k.endsWith("_id")) && payload[k] !== null && typeof payload[k] === "object") throw bad("Send " + k + " as text.");

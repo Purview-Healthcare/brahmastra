@@ -920,6 +920,25 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the three claims are urgent on the billers' lists: 2 for the first, 1 for the other, given by Tina", got.length === 3 && n(first) === 2 && got.every((g) => g.by === "Tina Lead"), got);
   });
 
+  S("The work form: a follow-up typed in the past is replaced by the usual date (QA7 Q7-03)");
+  await as("arun");
+  await step("past-follow-up", async () => {
+    await open("#/queue"); await t(500);
+    await p.locator("button.btn.primary.lg").first().click(); await t(3000);
+    const wf = p.locator(".group:has-text(\"SAAG entry\")").first();
+    await pick(wf.locator(".field").nth(0), "Claim In Process");
+    await pick(wf.locator(".field").nth(1), "Need to allow some time");
+    await pick(wf.locator(".field").nth(2), "Correction, Resubmission & Reprocessing");
+    const note = p.locator(".group:has-text(\"Note · saved\")").first();
+    await pick(note.locator(".field:has-text(\"Source\")").first(), "Portal");
+    await p.locator(".main textarea").first().fill("Payer portal shows the claim in process, checking again later.");
+    const fuBox = p.locator('.field:has-text("Follow-up due") input[type="date"]').first();
+    await fuBox.fill("2026-01-05"); await t(500);
+    const field = await p.locator('.field:has-text("Follow-up due")').first().innerText();
+    ok("the form says a past date is replaced and shows the usual date", /is in the past, so the usual date is used/.test(field) && /date worked \+ 15 days/.test(field), field);
+    ok("and does not hold the save back for it", !/Still needed/.test(await p.innerText(".main")), (await p.innerText(".main")).match(/Still needed[^.]*\./));
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);
