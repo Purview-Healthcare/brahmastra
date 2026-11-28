@@ -703,7 +703,8 @@ no patient names, claim or account numbers.
 
 - **SLA › Monday digest** lists every span the person is on (the VP and admins all of them) with its clients and
   who gets it, when it last went, any that did not arrive and why, **Preview this week's** and **Email me a copy**
-  (a team lead's preview and copy hold only their own clients, the same as their Monday email).
+  (a team lead's preview and copy hold only their own clients, the same as their Monday email; their list too shows
+  only their own clients of the span and, of who gets it, the people on those clients and the span's manager).
   Admins and the VP also get **Send this week's now** (only to people who have not had it this week; noted in the
   audit trail).
 - **Settings › Email**: anyone can turn their digest off (or on again).
@@ -1026,8 +1027,9 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   so every claim goes to the people who do.
 - **Follow-up: 15 days after the date worked.** Every claim's follow-up is due 15 days after the date it was worked
   (DOW + 15), for every client and every SAAG status, moved to the next working day when it falls on a weekend or
-  holiday. The work form says so ("Due 09 Dec: date worked + 15 days"); a biller picks another date only when the payer
-  gave one. A worked file's claim with a date worked and no follow-up date gets the same. An edited entry's follow-up
+  holiday. The work form says so ("Due 09 Dec: date worked + 15 days", and whether it moved off the weekend or a
+  holiday); a biller picks another date only when the payer gave one. A date typed in the past is replaced by the usual
+  date, on the form as when saving. A worked file's claim with a date worked and no follow-up date gets the same. An edited entry's follow-up
   moves to a working day the same way, and a date over a year ahead is refused, as when saving. (Before, it was 30, 14 or 7
   days by status, or the client's own default; the client profile no longer has that setting.)
 - **Urgent allocation.** A team lead gives claims of one client as urgent, from Allocate (Urgent allocation) or the
@@ -1184,7 +1186,10 @@ by someone using dozens of networks who also fills the person's mailbox with
 codes). People on one office network
 share one address: there, five wrong codes stop everyone in that office from
 typing codes for that email for the hour (a password, or another network, still
-works). No Cloudflare setting is needed. Sessions last at least 24 hours after the last use and extend while in use.
+works). Each wrong code and each wrong password is counted before it is checked, so codes or
+passwords sent at the same moment are counted one by one: five wrong passwords lock the account
+however fast they come, and no more than a network's five codes are ever weighed. No Cloudflare
+setting is needed. Sessions last at least 24 hours after the last use and extend while in use.
 
 **Email delivery** (needed for codes in production). Set these on the Worker:
 

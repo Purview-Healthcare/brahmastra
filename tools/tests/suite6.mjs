@@ -72,10 +72,12 @@ ok("a next call needs its date", !r.ok, r);
 r = await T(async () => TI("client.logAdd", { client_id: sun.id, kind: "call", text: "Client agreed to send ERAs within 2 days" }));
 ok("Tina logs a call", r.ok, r);
 const callId = r.r.id;
-r = await T(async () => SM("client.logAdd", { client_id: sun.id, kind: "next", next_on: "2026-11-25", text: "Prepare the over-90 trend and member-ID rejections" }));
+// a day a month ahead: a fixed date turned into the past and the server rightly refused it
+const nextOn = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+r = await T(async () => SM("client.logAdd", { client_id: sun.id, kind: "next", next_on: nextOn, text: "Prepare the over-90 trend and member-ID rejections" }));
 ok("the SME logs the next call", r.ok, r);
 d = await ov(TI);
-ok("both in the log, newest first", d.log.length === 2 && d.log[0].kind === "next" && d.log[0].next_on === "2026-11-25" && d.log[1].by_name === "Tina Lead", d.log.map((l) => [l.kind, l.by_name]));
+ok("both in the log, newest first", d.log.length === 2 && d.log[0].kind === "next" && d.log[0].next_on === nextOn && d.log[1].by_name === "Tina Lead", d.log.map((l) => [l.kind, l.by_name]));
 r = await T(async () => SM("client.logDelete", { id: callId }));
 ok("the SME cannot remove Tina's entry", !r.ok, r);
 r = await T(async () => TI("client.logDelete", { id: d.log[0].id }));
