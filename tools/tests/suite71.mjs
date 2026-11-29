@@ -83,7 +83,7 @@ S("A person's request takes the hourly readings only when the hourly job missed 
 
 S("Live status counts each person's numbers in the database (QA9-12)");
 {
-  const now = Date.now(), b0 = billers[0].id, b1 = billers[1].id;
+  const now = Date.now(), b0 = billers[0].id;
   // every biller holds five claims and has five entries today; the first one also has a claim open and two it closed
   for (const b of billers) for (let k = 0; k < 5; k++) { const id = await claim({ to: b.id, at: now - 3 * 86400000, tier: k < 2 ? "High" : "Medium" });
     await sql("INSERT INTO notes (id, claim_id, user_id, kind, created_at) VALUES (?,?,?,?,?)", "s71n-" + id, id, b.id, k === 4 ? "skip" : "work", now - k * 1000); }
@@ -99,7 +99,6 @@ S("Live status counts each person's numbers in the database (QA9-12)");
   ok("with the claim open now and when the day's first and last entries were", r0.current && /^S71-/.test(r0.current.claim_no) && r0.current.minutes === 1 && r0.first === now - 4000 && r0.last === now, r0 && [r0.current, r0.first, r0.last]);
   ok("another biller with nothing open and nothing closed", r1 && r1.on_desk === 5 && !r1.current && r1.closed === 0 && r1.worked === 4, r1);
   ok("the floor's totals add up", h.totals.on_desk === h.rows.reduce((t, r) => t + r.on_desk, 0) && h.totals.on_desk >= billers.length * 5 + 1, h.totals);
-  void b1;
 }
 
 S("Taking many billers off a client at once (QA9-14)");
@@ -113,8 +112,6 @@ S("Taking many billers off a client at once (QA9-14)");
   ok("the history lines: one statement a person, not one a claim", events <= team.length, { events, claims: held.n, people: team.length });
   ok("the shares and the people read once, not once a person", reads <= 3, reads);
   ok("the whole save is a few statements a person (was over 5,000 for 59 billers with 80 claims each)", st.length < team.length * 8, { statements: st.length, people: team.length });
-  const bell = await as(TOK["Mona Manager"])("notify.list", {});
-  void bell;
   const told = await q("SELECT user_id FROM user_notices WHERE user_id IN (SELECT value FROM json_each(?)) AND text LIKE '%took you off%'", JSON.stringify(team));
   ok("each of them is told in the bell", new Set(told.map((x) => x.user_id)).size === team.length, told.length);
 }
