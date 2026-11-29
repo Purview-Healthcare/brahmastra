@@ -100,7 +100,7 @@ ok("R4-A: Tina Lead's Time on calls still has Arun Agent's calls", tiCt.by_user.
 S("R4-B: moving inside the app with an entry typed asks first");
 ok("R4-B: the app's go() (the menu, the bell, Ctrl+K, links) asks the top typed form or pop-up before moving, as Back and Forward do",
   /const go = useCallback\(\(view, params\) => \{\s*const g = typedLayerFor\(/.test(src) && /if \(g\) \{ g\.ask\(\(\) => goNow\(view, params\)\); return; \}/.test(src));
-ok("R4-B: Back and Forward, once Discard is pressed, move without asking again", /g\.ask\(\(\) => goNow\(h\.view, h\.params\)\)/.test(src));
+ok("R4-B: Back and Forward, once Discard is pressed, move without asking again (to the start page for the bare address #/)", /g\.ask\(\(\) => goNow\(h\.view \|\| startRef\.current, h\.params\)\)/.test(src));
 ok("R4-B: README says the menu, the bell and Ctrl+K ask too", /the menu, the bell, Ctrl\+K, Back and Forward ask first/.test(readme));
 
 S("R4-C: losing a client another way gives its claims on the person's list back to the pool");
