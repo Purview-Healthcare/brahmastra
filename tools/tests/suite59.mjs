@@ -241,7 +241,9 @@ S("On the page");
   ok("a server older than the page (no room): the daily target alone, 35 when there is none", app.roomOf({ cap: 25 }) === 25 && app.roomOf({}) === 35);
   ok("the even split in words: 10 each · 10 or 11 each · 15 each for 2 of them", app.evenWords([10, 10, 10]) === "10 each" && app.evenWords([10, 11, 11]) === "10 or 11 each" && app.evenWords([15, 15, 0]) === "15 each for 2 of them", [app.evenWords([10, 10, 10]), app.evenWords([10, 11, 11]), app.evenWords([15, 15, 0])]);
   const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
-  ok("the Allocate screen splits by what each can take today and asks before its preview when the inventory is short", /evenShares\(teamIn, roomOf, filtered\.length\)/.test(src) && /isShort && !manual && !shortAnswered\.current/.test(src));
+  const wsrc = (await import("fs")).readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
+  ok("the Allocate screen's plan is the server's even split by what each can take today, and it asks before its preview when the inventory is short",
+    /rpc\("alloc\.plan"/.test(src) && /alEvenShares\(teamIn, alRoom, sel\.length\)/.test(wsrc) && /r\.short && !manual && !shortAnswered\.current/.test(src));
   ok("the upload offers the pop-up after its own allocation, and so does Allocate now", /<ShortInventoryModal key=\{k \+/.test(src) && /setShort\(\{ short: res\.short/.test(src));
 }
 

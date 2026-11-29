@@ -36,27 +36,36 @@ ok("a file with only Plan Name still takes it for the payer", app.autoMap(["Clai
 
 S("Allocation: every biller gets the same number of claims");
 {
-  const team = ["Arun Agent", "Bela Agent", "Cara Agent", "Dev Agent", "Esha Agent"].map((name, i) => ({ id: "u" + i, name, cap: 40 }));
-  // 150 claims, one claim per patient, from three payers: grouping by payer used to fill one biller up to the target before the next
-  const claims = Array.from({ length: 150 }, (_, i) => ({ id: "c" + i, patient: "Testpatient, P" + i, payer: ["Aetna", "Cigna", "Humana"][i % 3], priority: 50, balance: 100 + i }));
-  const counts = (plan) => plan.perUser.map((u) => u.count);
-  const old = app.planAllocation({ claims, users: team.map((u) => ({ id: u.id, name: u.name, capacity: u.cap })), strategy: "smart" });
-  const share = app.evenShares(team, (u) => u.cap, claims.length);
-  const even = app.planAllocation({ claims, users: team.map((u) => ({ id: u.id, name: u.name, capacity: share[u.id] })), strategy: "smart" });
+  // the plan is the server's (alloc.plan): made-up billers and claims written straight into the database
+  const DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run(), now = Date.now();
+  const A = rig.as((await rig.as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await rig.sha("brahmastra-demo") })).token);
+  await sql("INSERT INTO clients (id, name, code, active, follow_up_days, created_at) VALUES ('s58c', 'Split Test Clinic', 'STC', 1, 30, ?)", now);
+  const team = ["Arun Agent", "Bela Agent", "Cara Agent", "Dev Agent", "Esha Agent"].map((name, i) => ({ id: "s58u" + i, name, cap: 40 }));
+  for (const u of team) await sql("INSERT INTO users (id, email, name, role, pass_salt, pass_hash, active, capacity, created_at) VALUES (?, ?, ?, 'user', '', '', 1, 35, ?)", u.id, u.id + "@purview-healthcare.com", u.name, now);
+  // 300 claims, one claim per patient, from three payers (balances 100 to 399): grouping by payer used to fill one biller up to the target before the next
+  for (let i = 0; i < 300; i++) await sql(`INSERT INTO claims (id, client_id, match_key, claim_no, patient, payer, dos, balance, priority, tier, status_class, state, created_at, updated_at)
+    VALUES (?, 's58c', ?, ?, ?, ?, '2026-10-01', ?, 50, 'Medium', 'denied', 'open', ?, ?)`, "s58-" + i, "k" + i, "S58-" + i, "Testpatient, P" + i, ["Aetna", "Cigna", "Humana"][i % 3], 100 + i, now, now);
+  const F = (min) => ({ kinds: { fresh: true, worked: true }, followUps: true, afterSub: true, tiers: { High: true, Medium: true, Low: true }, classes: {}, payers: {}, minBalance: min });
+  const plan = async (o) => (await A("alloc.plan", { client_id: "s58c", strategy: "smart", ...o })).plan;
+  const counts = (p) => p.perUser.map((u) => u.count);
+  const people = (caps) => team.map((u, i) => ({ id: u.id, capacity: caps ? caps[i] : u.cap }));
+  const old = await plan({ filters: F(250), people: people(), numbers: Object.fromEntries(team.map((u) => [u.id, u.cap])) });
+  const even = await plan({ filters: F(250), people: people() });
   ok("set-up: with each target as the limit, the split was uneven (the last biller got none)", Math.min(...counts(old)) < Math.max(...counts(old)), counts(old));
   ok("split evenly: 150 claims for 5 billers is 30 each", counts(even).every((n) => n === 30), counts(even));
   for (const strategy of ["patient", "payer", "round_robin", "even_dollars"]) {
-    const p = app.planAllocation({ claims, users: team.map((u) => ({ id: u.id, name: u.name, capacity: share[u.id] })), strategy });
+    const p = await plan({ filters: F(250), people: people(), strategy });
     ok("the same 30 each with the " + strategy + " way of keeping claims together", counts(p).every((n) => n === 30), counts(p));
   }
-  const s2 = app.evenShares([{ id: "a", cap: 10 }, { id: "b", cap: 40 }, { id: "c", cap: 40 }], (u) => u.cap, 60);
-  ok("a lower target is kept (10), and the rest is shared evenly (25 and 25)", s2.a === 10 && s2.b === 25 && s2.c === 25, s2);
-  const s3 = app.evenShares(team, (u) => u.cap, 300);
-  ok("more claims than the team's targets: each gets their full target (40), the rest stays in the pool", Object.values(s3).every((n) => n === 40), s3);
-  const s4 = app.evenShares(team, (u) => u.cap, 152);
-  ok("when it does not divide, some get one more (31, 31, 30, 30, 30)", Object.values(s4).sort().join(",") === "30,30,30,31,31", s4);
+  const s2 = await plan({ filters: F(340), people: people([10, 40, 40, 0, 0]) });
+  ok("a lower target is kept (10), and the rest is shared evenly (25 and 25)", counts(s2).join(",") === "10,25,25", counts(s2));
+  const s3 = await plan({ filters: F(0), people: people() });
+  ok("more claims than the team's targets: each gets their full target (40), the rest stays in the pool", counts(s3).every((n) => n === 40) && s3.leftover === 100, [counts(s3), s3.leftover]);
+  const s4 = await plan({ filters: F(248), people: people() });
+  ok("when it does not divide, some get one more (31, 31, 30, 30, 30)", [...counts(s4)].sort().join(",") === "30,30,30,31,31", counts(s4));
   const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
-  ok("the Allocate screen and the upload's own allocation both use the even split", (src.match(/evenShares\(/g) || []).length >= 3 && /: shareIn\[m\.id\] \}\)\);/.test(src));
+  const wsrc = (await import("fs")).readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
+  ok("the Allocate screen and the upload's own allocation both use the server's even split", /rpc\("alloc\.plan"/.test(src) && /rpc\("alloc\.auto"/.test(src) && (wsrc.match(/alEvenShares\(/g) || []).length >= 2 && !/function evenShares\(/.test(src));
 }
 
 const failed = results.filter((x) => !x.pass);
