@@ -1407,7 +1407,8 @@ arrives, sign out and try **Sign in with a code**.
 ### Locations: who works what
 
 **Locations** lists every client and location with the billers mapped to it
-and an "allocate on upload" switch. A location with no billers of its own
+and an "Allocate automatically" switch (the allocation on upload and the
+automatic 5 PM allocation; see Allocation). A location with no billers of its own
 uses the client-level billers. "Allocate open claims now" hands every open
 claim of that place to its billers at once.
 
@@ -1542,6 +1543,44 @@ submission", and it has its own count and tick box on Allocate, so a team lead c
 
 Claims already on a desk are not touched; "Return unworked to pool" or the
 bulk actions on the Claims screen move them.
+
+The plan (each claim's score as of today, the order, the strategy and the even split) is worked out by the server, the same
+code for Allocate's preview, "Allocate open claims now", the allocation after an upload and the 5 PM allocation (until
+2.120.0 the page worked it out itself). For a client with locations each place's claims are taken first and then scored, so a
+claim's tier comes from its own place's average balance. Every claim given is checked by the database as it is given: only while
+it is still in the pool, and only while the biller is under the day's limit, so two team leads (or a team lead and the 5 PM
+allocation) at the same moment never put anyone over it.
+
+#### Automatic 5 PM allocation
+
+Team leads and supervisors often sign in later than the billers, so billers do not wait for a lead: every working day at 17:00
+India time Brahmastra itself tops up each biller's day from the pool. Allocate, Locations and the client card say so in one
+line: "Automatic allocation every working day at 5 PM India time tops up each biller's day from the pool."
+
+- **When.** Monday to Friday at 17:00, 17:10 and 17:20 IST (the cron `30,40,50 11 * * MON-FRI`, UTC, weekdays by name), never on
+  a Purview Shastra holiday. Each client is done once a day and written down (`auto_alloc_runs`); a run stops after about 600
+  statements and the next fire goes on, and the hourly job after 17:00 finishes any client still left, so every place is covered
+  the same day however many clients there are. A client that fails is tried again by the next run; the others go on.
+- **Places.** Every active client whose switch (Locations, Allocate automatically) is on: its own claims (no location) to the
+  client's team, and each active location whose switch is on to the location's own team, or the client's when it has none. A
+  client switched off stops its locations too.
+- **Who.** The people Allocate plans: active AR billers who work the client. Never anyone marked out today (their own working day:
+  a night shift after midnight is still the day it began), a leaver (Resigned, Exited and the like in Shastra, or past their exit
+  date, even before the hourly sync switches them off), a team lead, a desk person or the admin.
+- **How many.** Top up only: each biller gets claims only up to the day's room, their daily target and 10 more (the client's AR
+  target, else their own; the team lead's own "Claims to assign a day" wins), less what they were given today, counted exactly as
+  Allocate and the day's team count it. Nothing is taken off anyone; urgent claims are not touched and not counted. Fewer claims
+  than the team can take: an even split, as Allocate does (no pop-up). The smart strategy, highest priority first.
+- **Pool.** The same as Allocate's: unassigned claims, and worked claims whose follow-up date has come (India's date). A worked
+  claim is never given before its follow-up date, the automatic one (date worked + 15) or a date the biller set.
+- **The bell.** Each biller who got claims: "N new claims were allocated to you by Brahmastra (5 PM allocation) for Sunrise Eye
+  Care." Each team lead of the client, one line a client every working day, for example "5 PM allocation, Sunrise Eye Care: 120
+  claims to 4 billers; 30 short of the day's target." (short: each planned biller's daily target less what they were given today,
+  where that is more than nothing), "every biller has the day's target." when nobody is short, or "no claims given (no open
+  claims); ..." when nothing went out. Counts only, never patient data. The audit trail has "Automatic 5 PM allocation" for each
+  client, by Brahmastra, and Team allocations show it as "Brahmastra (5 PM allocation)".
+- **Twice, or at the same moment.** A second run gives nothing extra (each biller is already at the day's room), and a team lead
+  allocating at the same moment cannot put a biller over the limit: the give checks it claim by claim in the database.
 
 ### The biller's day
 
