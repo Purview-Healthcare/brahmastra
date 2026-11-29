@@ -3325,6 +3325,7 @@ function profileMissing(f, locCount) {
   if (!locCount) m.push("a location");
   for (const s of f.scope) {
     if (s === "ar" && !(Number(f.targets[s]) > 0)) m.push(SERVICE_UI_NAME[s] + " target");
+    else if (s === "ar" && Math.round(Number(f.targets[s])) > 5000) m.push(SERVICE_UI_NAME[s] + " target from 1 to 5000");
     if (!f.resp[s].lead) m.push(SERVICE_UI_NAME[s] + " responsible person");
   }
   for (const k of tatScopes(f.scope)) { const v = Number(f.tat[k]); if (!(v >= 1 && v <= 240)) m.push(SERVICE_UI_NAME[k] + " TAT"); }
@@ -5478,7 +5479,9 @@ function TaskUpdateModal({ row, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const d = q.data;
   const done = Math.max(0, Math.min(row.share, Math.round(Number(f.done) || 0)));
-  const why = f.status === "help" && f.comment.trim().length < 3 ? "what you need help with" : f.status === "completed" && done < row.share && f.comment.trim().length < 3 ? "why the rest is not done" : f.status === "in_progress" && done === row.done && f.comment.trim().length < 3 ? "a new count or a comment" : "";
+  // more than their share is said plainly, never cut down quietly while the box still shows the number typed
+  const over = Math.round(Number(f.done) || 0) > row.share;
+  const why = over ? `a count no more than ${row.share} (your share)` : f.status === "help" && f.comment.trim().length < 3 ? "what you need help with" : f.status === "completed" && done < row.share && f.comment.trim().length < 3 ? "why the rest is not done" : f.status === "in_progress" && done === row.done && f.comment.trim().length < 3 ? "a new count or a comment" : "";
   const save = async () => {
     setBusy(true); setErr(null);
     try { const r = await rpc("tasks.update", { person_id: row.person_id, done, status: f.status, comment: f.comment, files: files.map(({ name, type, data }) => ({ name, type, data })) });
@@ -5495,7 +5498,8 @@ function TaskUpdateModal({ row, onClose, onDone }) {
           {row.description ? <div style={{ marginTop: 6, whiteSpace: "pre-wrap" }}>{row.description}</div> : null}
           {d && d.files.some((x) => !x.update_id) && <div style={{ marginTop: 6 }}><TaskFileLinks files={d.files.filter((x) => !x.update_id)} /></div>}</div>
         <Field label="How many are done"><div className="row" style={{ gap: 8, alignItems: "center" }}><input className="input" type="number" min={0} max={row.share} value={f.done} onChange={(e) => setF({ ...f, done: e.target.value })} style={{ width: 100 }} /><span className="small">of {row.share}</span>
-          <div className="tatline" style={{ width: 200, margin: 0 }}><i style={{ width: Math.round(100 * done / Math.max(1, row.share)) + "%", background: "var(--teal)" }} /></div></div></Field>
+          <div className="tatline" style={{ width: 200, margin: 0 }}><i style={{ width: Math.round(100 * done / Math.max(1, row.share)) + "%", background: "var(--teal)" }} /></div></div>
+          {over && <div className="small red-ink task-over">Cannot be more than {row.share}: your share of this task is {row.share}.</div>}</Field>
         <FieldGroup label="Status"><div className="seg2" style={{ flexWrap: "wrap" }}>{[["in_progress", "In progress"], ["completed", "Completed"], ["help", "Need help from team lead"]].map(([k, l]) => <button key={k} type="button" className={f.status === k ? "on" : ""} onClick={() => setF({ ...f, status: k, done: k === "completed" && Number(f.done) < row.share && !f.comment ? row.share : f.done })}>{l}</button>)}</div></FieldGroup>
         <Field label="Comment"><textarea className="textarea" style={{ minHeight: 70 }} value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} placeholder={f.status === "help" ? "What you need help with" : "What you did, what is left"} /></Field>
         <div className="field"><span>Attachments</span><TaskFilesPicker files={files} setFiles={setFiles} /></div>
@@ -8085,7 +8089,7 @@ function PendingCard({ p, clientId, go }) {
           <table className="pend-t"><tbody>{b.rows.map(([l, v, tone, link]) => <tr key={l} className={link && v ? "click" : ""} onClick={link && v ? () => b.open(link) : undefined} title={link && v ? "Show them" : undefined}>
             <td>{link && v ? <u>{l}</u> : l}</td><td className={tone === "r" ? "red-ink" : tone === "a" ? "amber-ink" : tone === "g" ? "teal-ink" : ""}>{fmtInt(v)}</td></tr>)}</tbody></table>
           <div className="tiny muted" style={{ margin: "4px 0 8px" }}>TAT: {b.tat}{b.extra ? " · " + b.extra : ""}</div>
-          <button type="button" className={"btn sm" + (b.badge[0] === "red" ? " primary" : "")} onClick={b.open}>Open {b.title === "Needs attention" ? "Needs attention" : b.title}</button>
+          <button type="button" className={"btn sm" + (b.badge[0] === "red" ? " primary" : "")} onClick={() => b.open()}>Open {b.title === "Needs attention" ? "Needs attention" : b.title}</button>
         </div>))}</div>
     </div>
   );
@@ -10906,6 +10910,7 @@ function App() {
   const [nav, setNav] = useState(() => navFromHistory() || { view: null, params: null });
   const navRef = useRef(nav); navRef.current = nav;
   const shownRef = useRef(null);   // the page on screen (the start page when the address names none)
+  const startRef = useRef(null);   // this person's start page (what the bare address "#/" shows)
   const [ctx, setCtx] = useState({ clients: [], codes: [], users: [], loaded: false });
   const [pwOpen, setPwOpen] = useState(false);
   const [delOpen, setDelOpen] = useState(false);
@@ -10925,10 +10930,12 @@ function App() {
   useEffect(() => {
     (async () => { if (!TOKEN) { setMe(null); return; } try { const r = await rpc("auth.me"); if (Array.isArray(r.holidays)) APP_HOLIDAYS = new Set(r.holidays); setMe(r.user); } catch (e) { setMe(null); } })();
     const h = () => setMe(null);
-    const hh = () => { const h = navFromHistory(); if (!h) return;
-      // Back, Forward or a new address while a pop-up holds typed text: stay on the page and ask first, as Escape does
-      const cur = navRef.current, g = typedLayerFor(cur, h);
-      if (g) { try { history.pushState({ bnav: cur }, "", navHash(cur.view, cur.params)); } catch (e) {} g.ask(() => goNow(h.view, h.params)); return; }
+    // the bare start address ("#/", or none) is the start page: Back or Forward to it shows that page
+    const hh = () => { const h = navFromHistory() || { view: null, params: null };
+      // Back, Forward or a new address while a pop-up holds typed text: stay on the page and ask first, as Escape does (and as go()
+      // does: the page on screen against where the address goes, the start page for the bare address)
+      const cur = navRef.current, g = typedLayerFor({ view: shownRef.current || cur.view, params: cur.params || null }, { view: h.view || startRef.current, params: h.params || null });
+      if (g) { try { history.pushState({ bnav: cur }, "", navHash(cur.view || shownRef.current, cur.params)); } catch (e) {} g.ask(() => goNow(h.view || startRef.current, h.params)); return; }
       setNav((n) => (n.view === h.view && JSON.stringify(n.params) === JSON.stringify(h.params) ? n : h)); };
     window.addEventListener("brahmastra:signedout", h);
     window.addEventListener("hashchange", hh);
@@ -10998,7 +11005,7 @@ function App() {
   // an old Past TAT link (#/tat) opens Posting & submission, where the reminders are now (Needs attention when that tab is not there)
   const asked = nav.view === "tat" ? (allowed.includes("handoffs") ? "handoffs" : "attention") : nav.view;
   const view = allowed.includes(asked) ? asked : (me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue");
-  shownRef.current = view;
+  shownRef.current = view; startRef.current = me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
   // A page this person cannot open (or a name that is not a page) shows their start page, and the address says so too.
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };

@@ -3989,7 +3989,8 @@ async function checkProfile(env, p, { isNew, locations }) {
     if (scope.includes(s)) {
       // AR has a daily target; Payment posting, Submission and Rejections work to the TAT instead.
       if (!NO_TARGET.has(s)) { const t = Math.round(num(p.targets && p.targets[s], 0));
-        if (t < 1 || t > 5000) miss.push(`a daily target for ${SERVICE_NAME[s]}`); else targets[s] = t; }
+        // a number over the limit is said plainly (it was asked for as if missing)
+        if (t < 1 || t > 5000) miss.push(t > 5000 ? `a daily target for ${SERVICE_NAME[s]} from 1 to 5000 (not ${t})` : `a daily target for ${SERVICE_NAME[s]} (1 to 5000)`); else targets[s] = t; }
       const lead = str(resp[s] && resp[s].lead, 60), backup = str(resp[s] && resp[s].backup, 60);
       if (!lead) miss.push(`who is responsible for ${SERVICE_NAME[s]}`);
       cols[m] = "person"; cols[l] = lead || null; cols[b] = backup && backup !== lead ? backup : null;
