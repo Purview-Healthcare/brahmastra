@@ -7100,9 +7100,10 @@ const OPS = {
     let alerts = [];
     const add = (key, tone, n, text, view, params) => { if (n > 0) items.push({ key, tone, n, text, view, params: params || null }); };
     // what was done to this person: made responsible for a client, or taken off one (two weeks)
-    // (a notice about a client's profile opens that profile: a rejected recheck with nobody set for Rejections or Submission)
+    // (a notice about a client's profile opens that profile: a rejected recheck with nobody set for Rejections or Submission); the 5 PM allocation's line opens Allocate on its client
     for (const n of await all(env, "SELECT id, text, view, client_id, at, kind FROM user_notices WHERE user_id = ? AND at > ? ORDER BY at DESC LIMIT 10", user.id, now - 14 * 86400000))
-      items.push({ key: "notice:" + n.id, tone: "info", n: 1, text: n.text, view: n.view, params: n.view === "escalations" && n.client_id ? { client_id: n.client_id } : n.kind === "profile" && n.client_id ? { client_id: n.client_id, focus: "profile" } : null, at: n.at });
+      items.push({ key: "notice:" + n.id, tone: "info", n: 1, text: n.text, view: n.view, params: n.view === "escalations" && n.client_id ? { client_id: n.client_id } : n.kind === "profile" && n.client_id ? { client_id: n.client_id, focus: "profile" }
+        : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : null, at: n.at });
     const ho = await OPS["handoffs.count"]({ env, user });
     add("handoffs", ho.overdue ? "red" : ho.due_soon ? "amber" : "info", ho.n, plural(ho.n, "posting / submission hand-off", "posting / submission hand-offs") + " on your desk" + (ho.overdue ? `, ${ho.overdue} past the TAT` : ""), "handoffs");
     if (user.role === "supervisor") {
