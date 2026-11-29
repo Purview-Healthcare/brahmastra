@@ -237,8 +237,8 @@ does not count).
 | EV | the EV production file uploaded on the start screen (verifications, insurance wise, verification type or status) |
 | Executive summary | the headline of each page and the six-month AR and collections trend; always the whole client (the page filters do not apply to it) |
 
-**Inventory at a past date.** Brahmastra keeps a snapshot of every client's open inventory (every hour and after
-each upload; month ends and Sundays are kept, other days for 45 days). Today's inventory is live.
+**Inventory at a past date.** Brahmastra keeps a snapshot of every client's open inventory (every hour, by the hourly job, or by
+the next page that needs one when the job has missed a run; and after each upload; month ends and Sundays are kept, other days for 45 days). Today's inventory is live.
 For a date before the snapshots started, the inventory is rebuilt from the claims' history (claims loaded by then
 that had not yet been closed, excluded or sent to a desk) and the page says so.
 
@@ -1420,7 +1420,7 @@ Purview Automate inventory folder; pick the file and it is read from OneDrive
 Purview Automate folder" at the top of the Inventory screen (paste the
 folder's sharing link); you can also paste a link to any folder or file inside
 the picker, or drop a file from the computer. **Upload history** links each
-batch back to its OneDrive file.
+batch back to its OneDrive file (only an https link is kept and shown as a link; anything else is kept as no link).
 
 Microsoft sign-in works only when the app is opened from the address
 registered on the Brahmastra app registration in Entra ID
