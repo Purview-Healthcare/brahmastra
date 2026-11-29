@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.133.1";
+const APP_VERSION = "2.134.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -603,20 +603,6 @@ function scoreClaim(c, today) {
 const PRIORITY_LEVELS_UI = { top: { label: "Top: work first", add: 200, mul: 1, short: "⇈ Top" }, high: { label: "Raised", add: 60, mul: 1, short: "↑ Raised" }, low: { label: "Lowered", add: 0, mul: 0.3, short: "↓ Lowered" } };
 const applyLevelUI = (base, level) => { const l = PRIORITY_LEVELS_UI[level]; return l ? Math.round(((Number(base) || 0) * l.mul + l.add) * 10) / 10 : Number(base) || 0; };
 const PRIORITY_WHY = ["Client asked for it", "Near / past timely filing (TFL)", "Appeal deadline (AFL)", "High dollar / big balance", "Payer issue: work with the payer's other claims", "Patient call back / complaint", "Escalation or audit follow-up", "Waiting on client / documents", "Not workable yet (hold)", "Score was wrong for this claim", "Other"];
-/* Re-age and re-score a set of claims as of today (used before allocation). */
-function rescore(claims, today) {
-  const cut = tierCut(claims);
-  return claims.map((c) => {
-    const age = c.dos ? Math.max(0, daysBetween(c.dos, today)) : null;
-    const n = { ...c, age_days: age, bucket: bucketOf(age), tier: tierOf(Number(c.balance) || 0, cut) };
-    const s = scoreClaim(n, today);
-    n.priority = s.priority; n.priority_reason = s.reason;
-    // A team lead's setting goes on top of the automatic score; the server applies it again when the plan is saved, so it is sent without it.
-    n.priority_auto = s.priority; n.priority_reason_auto = s.reason;
-    if (PRIORITY_LEVELS_UI[c.priority_set]) { n.priority = applyLevelUI(s.priority, c.priority_set); n.priority_reason = (c.priority_set_label || PRIORITY_LEVELS_UI[c.priority_set].label) + " · " + s.reason; }
-    return n;
-  });
-}
 
 /* My day's "Due" for each claim on the list (rows in list order): parked claims on their follow-up date; the rest in list order, a
    day's worth (cap: the biller's claims per day) at a time: Today, Tomorrow, in 2 days... An urgent claim is due now, whatever its
@@ -735,10 +721,10 @@ function summarizeClaims(claims, extra = {}) {
   };
 }
 
-/* ---------- allocation planner ----------
-   Claims arrive sorted by priority. Each is handed to the team member who
-   already owns its batch (same patient/account, else same payer), so one
-   call covers many claims; otherwise to whoever has the most room. */
+/* ---------- allocation ----------
+   The plan (score, order, strategy, the even split) is worked out by the server (alloc.plan, alloc.auto and the automatic 5 PM
+   allocation all use the same code there). The page shows it and gives it (alloc.apply). */
+const AUTO5_LINE = "Automatic allocation every working day at 5 PM India time tops up each biller's day from the pool.";
 const STRATEGIES = [
   { key: "smart", label: "Smart batching (patient, then payer)", desc: "Keeps every claim of a patient with one person, and the rest grouped by payer, in priority order." },
   { key: "payer", label: "Payer batching", desc: "Groups by payer so each person calls fewer payers for more money." },
@@ -746,19 +732,25 @@ const STRATEGIES = [
   { key: "round_robin", label: "Straight priority, round robin", desc: "Top priority first, dealt evenly across the team. No batching." },
   { key: "even_dollars", label: "Balance the dollars", desc: "Each claim goes to whoever holds the least AR so far." },
 ];
-/* Each person's share of n claims: an even split, never more than what they can take (capOf); what one cannot take is shared by
-   the others. So everyone gets the same number (one more for some when it does not divide), whatever the order or grouping. */
-function evenShares(users, capOf, n) {
-  const share = {}; let left = n;
-  [...users].sort((a, b) => capOf(a) - capOf(b)).forEach((u, i, all) => { share[u.id] = Math.min(capOf(u), Math.ceil(left / (all.length - i))); left -= share[u.id]; });
-  return share;
-}
 /* What a person on the day's team (team.today) can still be given today: their daily target and 10 more (ALLOC_BUFFER on the
    server), less the claims given to them today already. A server older than the page sends the daily target alone (cap). */
 function roomOf(m) { return Math.max(0, Math.round(m && m.room != null ? Number(m.room) || 0 : Number(m && m.cap) || 35)); }
 /* "10 each" or "10 or 11 each": the even split of a short day, in words. */
 function evenWords(counts) { const v = counts.filter((n) => n > 0); if (!v.length) return "none each"; const lo = Math.min(...v), hi = Math.max(...v);
   return (lo === hi ? fmtInt(lo) : fmtInt(lo) + " or " + fmtInt(hi)) + (v.length < counts.length ? " each for " + v.length + " of them" : " each"); }
+/* Allocate's "What goes out", for the counts on screen while the team lead ticks the boxes (the preview's plan is the server's,
+   alSelect in worker.js: keep the two the same; suite72 checks they are). */
+function allocSelected(pool, filters) {
+  return pool.filter((c) => {
+    if (!filters.kinds[c.worked_before ? "worked" : "fresh"]) return false;
+    if (c.state === "completed" && !(afterSubmission(c) ? filters.afterSub : filters.followUps)) return false;
+    if (!filters.tiers[c.tier]) return false;
+    if (filters.classes[c.status_class] === false) return false;
+    if (Object.keys(filters.payers).length && !filters.payers[c.payer || "Unknown"]) return false;
+    if (c.balance < (Number(filters.minBalance) || 0)) return false;
+    return true;
+  });
+}
 /* The moves that take an allocation's claims (owner: claim id → person) to the team lead's own numbers (want: person → claims),
    changing as little as possible: whoever is over their number gives back their lowest priority claims (all of a patient's
    together when they fit); those go to whoever is under theirs, a patient's claims to one person and a payer's kept together
@@ -798,39 +790,6 @@ function resplitMoves({ claims, owner, want }) {
     to.set(c.id, cur); left.set(cur, left.get(cur) - 1);
   }
   return released.map((r) => ({ id: r.c.id, from: r.from, to: to.get(r.c.id) || null }));
-}
-function planAllocation({ claims, users, strategy }) {
-  const sorted = [...claims].sort((a, b) => b.priority - a.priority || b.balance - a.balance);
-  const patientCount = {};
-  sorted.forEach((c) => { const k = c.account_no || c.patient; if (k) patientCount[k] = (patientCount[k] || 0) + 1; });
-  const keyOf = (c) => {
-    const pk = c.account_no || c.patient;
-    if (strategy === "patient") return pk ? "a:" + normKey(pk) : "p:" + normKey(c.payer);
-    if (strategy === "payer") return "p:" + normKey(c.payer || "unknown");
-    if (strategy === "smart") return pk && patientCount[pk] >= 2 ? "a:" + normKey(pk) : "p:" + normKey(c.payer || "unknown");
-    return null;
-  };
-  const team = users.filter((u) => u.capacity > 0).map((u) => ({ id: u.id, name: u.name, capacity: u.capacity, left: u.capacity, count: 0, amt: 0, keys: new Set(), payers: {}, claims: [] }));
-  const owners = new Map();
-  let rr = 0;
-  const assignments = [], leftover = [];
-  const pick = () => {
-    const open = team.filter((t) => t.left > 0);
-    if (!open.length) return null;
-    if (strategy === "round_robin") { for (let i = 0; i < team.length; i++) { const t = team[(rr + i) % team.length]; if (t.left > 0) { rr = (rr + i + 1) % team.length; return t; } } return open[0]; }
-    if (strategy === "even_dollars") return open.sort((a, b) => a.amt - b.amt || b.left - a.left)[0];
-    return open.sort((a, b) => b.left - a.left || a.count - b.count)[0];
-  };
-  for (const c of sorted) {
-    const key = keyOf(c);
-    let t = key ? owners.get(key) : null;
-    if (t && t.left <= 0) t = null;
-    if (!t) { t = pick(); if (!t) { leftover.push(c); continue; } if (key) owners.set(key, t); }
-    t.left--; t.count++; t.amt += Number(c.balance) || 0; if (key) t.keys.add(key); t.payers[c.payer || "Unknown"] = (t.payers[c.payer || "Unknown"] || 0) + 1; t.claims.push(c);
-    assignments.push({ id: c.id, user_id: t.id, priority: c.priority_auto ?? c.priority, priority_reason: c.priority_reason_auto ?? c.priority_reason, tier: c.tier, bucket: c.bucket, age_days: c.age_days });
-  }
-  const perUser = team.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, count: t.count, amt: t.amt, batches: t.keys.size, topPayers: Object.entries(t.payers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p} (${n})`), high: t.claims.filter((c) => c.tier === "High").length, urgent: t.claims.filter((c) => (c.age_days || 0) >= 75 && (c.age_days || 0) <= 120).length }));
-  return { assignments, perUser, leftover: leftover.length, leftoverAmt: sum(leftover, (c) => c.balance) };
 }
 
 /* ---------- sample inventory (synthetic, no real patients) ---------- */
@@ -1353,9 +1312,7 @@ async function seedDemo(setStatus) {
   await load(sunrise, sunrise.locations[1], "worked", 23, 90, "previously worked inventory · Sunrise Eye Care · Westside");
   await load(lake, lake.locations[0], "fresh", 37, 60, "fresh inventory · Lakeview Dental Group");
   setStatus("Allocating Sunrise claims to the team…");
-  const el = await rpc("claims.eligible", { client_id: sunrise.id });
-  const pool = rescore(el.claims, today);
-  const plan = planAllocation({ claims: pool, users: s.users.map((u) => ({ ...u, capacity: 20 })), strategy: "smart" });
+  const { plan } = await rpc("alloc.plan", { client_id: sunrise.id, strategy: "smart", people: s.users.map((u) => ({ id: u.id, capacity: 20 })) });
   for (const part of chunk(plan.assignments, 300)) await rpc("alloc.apply", { client_id: sunrise.id, strategy: "smart", assignments: part, summary: { demo: true, perUser: plan.perUser } });
   return r.user;
 }
@@ -3515,6 +3472,7 @@ function ClientPeople({ c, ctx, ro, onSaved, focus, dir }) {
   return (
     <div ref={ref} className="small mt8 people-row">
       <b>AR billers on this client:</b> {team.length ? team.map((id) => <span key={id} className="badge teal wrap" style={{ marginRight: 4 }}>{nameOf(id)}{!ro && <button type="button" className="btn link sm" style={{ padding: "0 0 0 4px" }} title="Take off this client" disabled={busy} onClick={() => save(team.filter((x) => x !== id), nameOf(id) + " taken off " + c.name + ".")}>×</button>}</span>) : <span className="muted">none yet (claims go to these people when they load and in Allocate)</span>}
+      {c.auto_allocate !== false && team.length > 0 && <div className="tiny muted">{AUTO5_LINE}</div>}
       {!ro && !adding && <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => setAdding(true)}>+ Add people</button>}
       {!ro && adding && <span className="row" style={{ display: "inline-flex", gap: 6, marginLeft: 6, verticalAlign: "middle" }}>
         <span style={{ minWidth: 240 }}><Combo sm value={pick} onChange={setPick} placeholder="Pick a biller…" options={opts} /></span>
@@ -3874,32 +3832,13 @@ function PinFolderModal({ me, current, onClose, onSaved }) {
 }
 
 /* ---------- automatic allocation: every open claim of a client / location goes to the billers mapped to it ---------- */
-async function autoAllocate({ ctx, client, loc }) {
-  // The client's people (the location's own team when it has one), minus anyone out today, each up to their daily target and
-  // 10 more for the day, less what they were given today already.
-  let dt = null; try { dt = await rpc("team.today", { client_id: client.id, location_id: loc ? loc.id : undefined, day: todayISO() }); } catch (e) {}
-  const members = dt ? dt.members : [];
-  const users = members.filter((m) => !m.out);
-  const offToday = new Set(members.filter((m) => m.out).map((m) => m.id));
-  if (!users.length) return { applied: 0, perUser: [], reason: offToday.size ? "everyone on the client is out today" : "no people on the client yet" };
-  const today = todayISO();
-  const el = await rpc("claims.eligible", { client_id: client.id, location_id: loc ? loc.id : undefined });
-  const pool = rescore(el.claims.filter((c) => (loc ? c.location_id === loc.id : !c.location_id)), today);
-  if (!pool.length) return { applied: 0, perUser: [], reason: "no open claims" };
-  const room = sum(users, roomOf);
-  if (!room) return { applied: 0, perUser: [], reason: "everyone has been given their daily target and 10 more today" };
-  // An even share of the pool for each person, never more than they can still take today (what one cannot take is shared by the
-  // others); patients and payers are kept together inside each share.
-  const share = evenShares(users, roomOf, pool.length);
-  const plan = planAllocation({ claims: pool, users: users.map((u) => ({ id: u.id, name: u.name, capacity: share[u.id] })), strategy: "smart" });
-  let applied = 0;
-  for (const part of chunk(plan.assignments, 300)) { const r = await rpc("alloc.apply", { client_id: client.id, location_id: loc ? loc.id : undefined, strategy: "auto", assignments: part, summary: { auto: true, perUser: plan.perUser } }); applied += r.applied; }
-  // Today's inventory is less than the team can take: it was split evenly, and the team lead is asked whether to set each
-  // person's number by hand instead (someone given fewer claims, or none, can be given other tasks).
-  const owner = Object.fromEntries(plan.assignments.map((a) => [a.id, a.user_id]));
-  const short = pool.length < room && applied ? { total: pool.length, room, claims: pool.filter((c) => owner[c.id]), owner,
-    people: users.map((u) => ({ id: u.id, name: u.name, target: u.target, cap: u.cap, given: u.given_today || 0, room: roomOf(u), got: (plan.perUser.find((p) => p.id === u.id) || {}).count || 0 })) } : null;
-  return { applied, perUser: plan.perUser, short };
+/* "Allocate open claims now" and the allocation after an upload: the server plans and gives it (alloc.auto, the same as the
+   automatic 5 PM allocation): the place's people in today, each up to their daily target and 10 more for the day less what they
+   were given today, split evenly, patients and payers kept together. short: fewer claims than the team can take (the team lead
+   is asked whether to set each person's number by hand instead). */
+async function autoAllocate({ client, loc }) {
+  const r = await rpc("alloc.auto", { client_id: client.id, location_id: loc ? loc.id : undefined, today: todayISO() });
+  return { applied: r.applied || 0, perUser: r.perUser || [], reason: r.reason || "", short: r.short || null };
 }
 
 /* Today's inventory is less than the team can take (each person's daily target and 10 more): the claims are split evenly, and the
@@ -4117,7 +4056,7 @@ function LocationsView({ ctx, reload, go, embedded }) {
       {!rows.length && <div className="card"><Empty>No clients yet. <button className="btn link sm" onClick={() => go("clients")}>Add clients and locations</button> first.</Empty></div>}
       {rows.length > 0 && (
         <div className="card tight">
-          <div className="table-wrap"><table className="t"><thead><tr><th>Client</th><th>Location</th><th>Billers</th><th>Allocate on upload</th><th></th></tr></thead>
+          <div className="table-wrap"><table className="t"><thead><tr><th>Client</th><th>Location</th><th>Billers</th><th title={AUTO5_LINE}>Allocate automatically</th><th></th></tr></thead>
             <tbody>{rows.map((r) => { const g = get(r); return (
               <tr key={r.key}>
                 <td>{r.loc ? <span className="muted">{r.client.name}</span> : <b>{r.client.name}</b>}</td>
@@ -4128,7 +4067,8 @@ function LocationsView({ ctx, reload, go, embedded }) {
               </tr>); })}</tbody></table></div>
         </div>
       )}
-      <div className="small muted">Tip: a location without billers falls back to the client-level billers. Claims already on someone's desk are never moved by automatic allocation. Billers from the roster are added to their projects automatically; Today's team sets who works a project today.</div>
+      <div className="small muted">{AUTO5_LINE}</div>
+      <div className="small muted">Tip: the switch covers the allocation on upload and the 5 PM allocation (at 5 PM a client switched off stops its locations too). A location without billers falls back to the client-level billers. Claims already on someone's desk are never moved by automatic allocation. Billers from the roster are added to their projects automatically; Today's team sets who works a project today.</div>
       {short && <ShortInventoryModal where={short.where} short={short.short} after clientId={short.client_id} onKeep={() => setShort(null)} onClose={() => setShort(null)} onDone={() => { setShort(null); reload(); }} />}
     </div>
   );
@@ -7296,7 +7236,7 @@ function AllocateView({ ctx, params, go, embedded }) {
     if (!clientId) return;
     const ask = ++poolAsk.current;
     setLoading(true); setPlan(null);
-    try { const r = await rpc("claims.eligible", { client_id: clientId, location_id: locId || undefined }); if (ask === poolAsk.current) setPool(rescore(r.claims, today)); }
+    try { const r = await rpc("claims.eligible", { client_id: clientId, location_id: locId || undefined, scored: true, today }); if (ask === poolAsk.current) setPool(r.claims); }
     catch (e) { if (ask === poolAsk.current) toast(e.message, "err"); }
     if (ask === poolAsk.current) setLoading(false);
   };
@@ -7312,7 +7252,7 @@ function AllocateView({ ctx, params, go, embedded }) {
   const shortAnswered = useRef(false);
   const [teamTick, setTeamTick] = useState(0);   // read the day's team again after claims are given out or returned (given today)
   useEffect(() => {
-    setManual(null); setShortAsk(null); shortAnswered.current = false;
+    setManual(null); setShortAsk(null); setShortInfo(null); shortAnswered.current = false;
     if (!clientId) { setMembers(null); return undefined; }
     let alive = true;
     setMembers(null);
@@ -7320,28 +7260,29 @@ function AllocateView({ ctx, params, go, embedded }) {
     return () => { alive = false; };
   }, [clientId, locId, teamTick]);
   const payersAll = useMemo(() => { if (!pool) return []; const m = {}; pool.forEach((c) => { const k = c.payer || "Unknown"; m[k] = m[k] || { payer: k, n: 0, amt: 0 }; m[k].n++; m[k].amt += c.balance; }); return Object.values(m).sort((a, b) => b.amt - a.amt); }, [pool]);
-  const filtered = useMemo(() => {
-    if (!pool) return [];
-    return pool.filter((c) => {
-      if (!filters.kinds[c.worked_before ? "worked" : "fresh"]) return false;
-      if (c.state === "completed" && !(afterSubmission(c) ? filters.afterSub : filters.followUps)) return false;
-      if (!filters.tiers[c.tier]) return false;
-      if (filters.classes[c.status_class] === false) return false;
-      if (Object.keys(filters.payers).length && !filters.payers[c.payer || "Unknown"]) return false;
-      if (c.balance < (Number(filters.minBalance) || 0)) return false;
-      return true;
-    });
-  }, [pool, filters]);
-  // the claims shown are split evenly between the people in today, never more than each one's daily target and 10 more for the
-  // day (as the automatic allocation after an upload does): claims kept together by payer or patient never fill one person up
-  // before the next gets any. Fewer claims than that for the whole team: the team lead is asked whether to set the numbers.
+  const filtered = useMemo(() => (pool ? allocSelected(pool, filters) : []), [pool, filters]);
+  // The server works out the plan (alloc.plan): the claims picked are split evenly between the people in today, never more than
+  // each one's daily target and 10 more for the day (as the automatic allocations do), so claims kept together by payer or patient
+  // never fill one person up before the next gets any. Fewer claims than that for the whole team: the team lead is asked whether
+  // to set the numbers (short: the even split, from the server).
   const teamIn = (members || []).filter((m) => !m.out);
-  const shareIn = evenShares(teamIn, roomOf, filtered.length);
   const roomIn = sum(teamIn, roomOf), isShort = teamIn.length > 0 && filtered.length > 0 && filtered.length < roomIn;
-  const teamUsers = teamIn.map((m) => ({ id: m.id, name: m.name, capacity: manual ? Math.max(0, manual[m.id] || 0) : shareIn[m.id] }));
-  const planWith = (caps) => { setPlan(planAllocation({ claims: filtered, users: teamIn.map((m) => ({ id: m.id, name: m.name, capacity: Math.max(0, caps[m.id] || 0) })), strategy })); setApplied(null); };
-  const preview = () => { if (isShort && !manual && !shortAnswered.current) { setShortAsk({ edit: false }); return; } planWith(Object.fromEntries(teamUsers.map((u) => [u.id, u.capacity]))); };
-  const shortInfo = { total: filtered.length, room: roomIn, people: teamIn.map((m) => ({ id: m.id, name: m.name, target: m.target, cap: m.cap, given: m.given_today || 0, room: roomOf(m), got: manual ? manual[m.id] || 0 : shareIn[m.id] || 0 })) };
+  const [planning, setPlanning] = useState(false);
+  const [short, setShortInfo] = useState(null);
+  const askPlan = async (numbers) => {
+    setPlanning(true);
+    try { const r = await rpc("alloc.plan", { client_id: clientId, location_id: locId || undefined, filters, strategy, numbers: numbers || undefined, today }); setShortInfo(r.short || null); setApplied(null); return r; }
+    catch (e) { toast(e.message, "err"); return null; }
+    finally { setPlanning(false); }
+  };
+  const planWith = async (numbers) => { const r = await askPlan(numbers); if (r) setPlan(r.plan); };
+  const preview = async () => {
+    const r = await askPlan(manual);
+    if (!r) return;
+    if (r.short && !manual && !shortAnswered.current) { setPlan(null); setShortAsk({ edit: false, plan: r.plan }); return; }
+    setPlan(r.plan);
+  };
+  const shortInfo = short && { ...short, people: short.people.map((p) => ({ ...p, got: manual ? manual[p.id] || 0 : p.got })) };
   const apply = async () => {
     if (!plan || !plan.assignments.length) return;
     setApplying(true);
@@ -7392,11 +7333,12 @@ function AllocateView({ ctx, params, go, embedded }) {
                   title={m.out ? "Marked out today in Team today" : m.target != null ? (m.cap_own ? `Set by the team lead: ${m.cap} a day` : `Daily target ${m.target} and 10 more: ${m.cap} today`) + (m.given_today ? `, ${m.given_today} given already, so ${roomOf(m)} more` : "") : "Daily target"}>{m.name} {m.out ? <span className="red-ink">out today</span> : <b>{roomOf(m)}</b>}{!m.out && m.given_today > 0 && <span className="tiny"> ({m.given_today} given today)</span>}</span>)}</div>
               </>}
               <div className="small muted">Can take today: <b>{fmtInt(roomIn)}</b> {roomIn === 1 ? "claim" : "claims"} across {teamIn.length} {teamIn.length === 1 ? "person" : "people"}. Someone off today? Mark them in <b>Work › Team today › Out today</b>; they are skipped here and in automatic allocation after an upload.</div>
-              {isShort && !manual && <div className="alert warn" style={{ fontSize: 13 }}><b>Today's inventory is less:</b> {plural(filtered.length, "claim")} for people who can take {fmtInt(roomIn)}, so they are split evenly ({evenWords(teamIn.map((m) => shareIn[m.id] || 0))}). <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setShortAsk({ edit: true })}>Set the numbers myself</button></div>}
+              <div className="small muted">{AUTO5_LINE}</div>
+              {isShort && !manual && <div className="alert warn" style={{ fontSize: 13 }}><b>Today's inventory is less:</b> {plural(filtered.length, "claim")} for people who can take {fmtInt(roomIn)}, so they are split evenly{short && short.total === filtered.length ? ` (${evenWords(short.people.map((p) => p.got))})` : ""}. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={async () => { if (!short || short.total !== filtered.length) { const r = await askPlan(null); if (!r || !r.short) return; } setShortAsk({ edit: true }); }}>Set the numbers myself</button></div>}
               {manual && <div className="alert info" style={{ fontSize: 13 }}><b>Your own numbers:</b> {teamIn.map((m) => `${m.name} ${fmtInt(manual[m.id] || 0)}`).join(" · ")} ({fmtInt(sum(teamIn, (m) => manual[m.id] || 0))} of {plural(filtered.length, "claim")}). <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setShortAsk({ edit: true })}>Change</button> · <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => { setManual(null); setPlan(null); }}>Back to the even split</button></div>}
               <h3>3 · How to split it</h3>
               <div className="stack" style={{ gap: 6 }}>{STRATEGIES.map((s) => <label key={s.key} className="check" style={{ alignItems: "flex-start" }}><input type="radio" name="strategy" checked={strategy === s.key} onChange={() => setStrategy(s.key)} style={{ marginTop: 3 }} /><span><b>{s.label}</b><div className="tiny muted">{s.desc}</div></span></label>)}</div>
-              <button className="btn primary" disabled={!sel.length || !teamUsers.length} onClick={preview}>Preview allocation</button>
+              <button className="btn primary" disabled={!sel.length || !teamIn.length || planning} onClick={preview}>{planning ? "Working out the plan…" : "Preview allocation"}</button>
             </div>
           </div>
           {plan && (
@@ -7422,9 +7364,9 @@ function AllocateView({ ctx, params, go, embedded }) {
           </div>
         </>
       )}
-      {shortAsk && <ShortInventoryModal key={"s" + shortAsk.edit} where={[(ctx.clients.find((c) => c.id === clientId) || {}).name, ((ctx.clients.find((c) => c.id === clientId) || {}).locations || []).filter((l) => l.id === locId).map((l) => l.name)[0]].filter(Boolean).join(" · ")}
+      {shortAsk && shortInfo && <ShortInventoryModal key={"s" + shortAsk.edit} where={[(ctx.clients.find((c) => c.id === clientId) || {}).name, ((ctx.clients.find((c) => c.id === clientId) || {}).locations || []).filter((l) => l.id === locId).map((l) => l.name)[0]].filter(Boolean).join(" · ")}
         short={shortInfo} editing={shortAsk.edit}
-        onKeep={() => { shortAnswered.current = true; setShortAsk(null); setManual(null); planWith(shareIn); }}
+        onKeep={() => { shortAnswered.current = true; const p = shortAsk.plan; setShortAsk(null); setManual(null); if (p) setPlan(p); else planWith(null); }}
         onUse={(want) => { shortAnswered.current = true; setShortAsk(null); setManual(want); planWith(want); }}
         onClose={() => setShortAsk(null)} />}
     </div>

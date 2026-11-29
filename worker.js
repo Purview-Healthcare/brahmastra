@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.119.1";
+const VERSION = "2.120.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -165,6 +165,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_task_files (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, update_id TEXT, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
      parts INTEGER NOT NULL DEFAULT 0, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_team_task_files_task ON team_task_files (task_id)`,
+  // the automatic 5 PM allocation: each client once a working day (done, or failed and tried again by the next run)
+  `CREATE TABLE IF NOT EXISTS auto_alloc_runs (day TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'running', tries INTEGER NOT NULL DEFAULT 0,
+     given INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, client_id))`,
   `CREATE TABLE IF NOT EXISTS tat_mail_log (day TEXT NOT NULL, kind TEXT NOT NULL, user_id TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, ok INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', items INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, kind, user_id))`,
   `CREATE TABLE IF NOT EXISTS digest_log (week TEXT NOT NULL, client_id TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, ok INTEGER NOT NULL DEFAULT 1, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (week, client_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS attendance (user_id TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'out', reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (user_id, day))`,
@@ -2756,15 +2759,19 @@ const ALLOC_BUFFER = 10;
    Only claims still on their list or worked by them since count: one a later file closed, zeroed or excluded before they touched
    it no longer uses up their day (QA2-03); claims given by an urgent allocation come on top of the day's target + 10 (the
    owner's rule: not counted). team.today shows it; alloc.apply keeps to it. users: rows with id, shift, capacity, assign_per_day. */
+// A claim given to its holder that counts against their day (dayLimits; alloc's give checks it again as it gives, AL_GUARD_SQL):
+// still on their list, or worked by them since; never one an urgent allocation gave.
+const GIVEN_SQL = (p = "") => `(${p}state IN ('assigned','in_progress') OR COALESCE(${p}completed_at, 0) >= ${p}assigned_at) AND NOT (${p}urgent_at IS NOT NULL AND ${p}assigned_at = ${p}urgent_at)`;
 async function dayLimits(env, targetsJson, users) {
   const arTarget = Math.round(Number(jsonObj(targetsJson).ar) || 0);
   const now = Date.now(), fromOf = new Map(users.map((u) => [u.id, workDayOf(u.shift, now, istISO(now)).from])), given = new Map();
   if (users.length) for (const r of await all(env, `SELECT assigned_to, assigned_at FROM claims WHERE assigned_to IN ${IN_LIST} AND assigned_at >= ?
-      AND (state IN ('assigned','in_progress') OR COALESCE(completed_at, 0) >= assigned_at) AND NOT (urgent_at IS NOT NULL AND assigned_at = urgent_at)`, listArg(users.map((u) => u.id)), Math.min(...fromOf.values())))
+      AND ${GIVEN_SQL()}`, listArg(users.map((u) => u.id)), Math.min(...fromOf.values())))
     if (r.assigned_at >= fromOf.get(r.assigned_to)) given.set(r.assigned_to, (given.get(r.assigned_to) || 0) + 1);
+  // from: when their working day began (what is counted as given today)
   return new Map(users.map((u) => {
     const target = arTarget > 0 ? arTarget : Math.max(1, Math.round(Number(u.capacity) || 35)), own = Number(u.assign_per_day) > 0 ? Math.round(Number(u.assign_per_day)) : 0;
-    return [u.id, { target, own, cap: own || target + ALLOC_BUFFER, given: given.get(u.id) || 0 }];
+    return [u.id, { target, own, cap: own || target + ALLOC_BUFFER, given: given.get(u.id) || 0, from: fromOf.get(u.id) }];
   }));
 }
 async function shareEqually(env, user, src, o) {
@@ -2815,10 +2822,389 @@ async function shareEqually(env, user, src, o) {
   await noticeAlloc(env, res.to.map((x) => [x.id, x.count]), (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you: from ${src.name}'s desk (${o.reason || "not in today"}), shared equally by ${user.name || "your team lead"}.`);
   return res;
 }
-/* "N new claims were allocated to you": a notice on the biller's screen, in the bell and on their computer. */
-async function noticeAlloc(env, pairs, textOf) {
-  const now = Date.now(), stmts = pairs.filter(([, n]) => n > 0).map(([uid, n]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)").bind(uuid(), uid, now, str(textOf(n), 300), "queue", null, "alloc"));
-  if (stmts.length) await batchAll(env, stmts, 50);
+/* "N new claims were allocated to you": a notice on the biller's screen, in the bell and on their computer. One statement for
+   every biller (each notice its own id). */
+async function noticeAlloc(env, pairs, textOf, o = {}) {
+  const rows = pairs.filter(([, n]) => n > 0).map(([uid, n]) => [uuid(), uid, str(textOf(n), 300)]);
+  for (const part of chunks(rows, 400)) await run(env, `INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?,
+      json_extract(value, '$[2]'), ?, ?, ? FROM json_each(?)`, Date.now(), o.view || "queue", o.client_id || null, o.kind || "alloc", JSON.stringify(part));
+}
+
+/* ---- the allocation plan ----
+   One implementation for Allocate's preview, "Allocate open claims now", the allocation after an upload and the automatic 5 PM
+   allocation (until 2.120.0 the page worked it out itself). Each claim is scored as of today among the claims it is handed out
+   with (its tier comes from their average balance), so a place's claims are taken first and then scored. The score is the
+   Revenue Doctor's (README, Prioritisation); the page keeps scoreClaim for the score a file is loaded with: keep the two in step. */
+const AL_BUCKETS = [["0–30", 0, 30], ["31–60", 31, 60], ["61–90", 61, 90], ["91–120", 91, 120], ["120+", 121, 99999]];
+const alBucketOf = (age) => (age == null ? "" : (AL_BUCKETS.find(([, lo, hi]) => age >= lo && age <= hi) || AL_BUCKETS[4])[0]);
+const AL_STATUS_LABEL = { rejected: "Rejected", denied: "Denied", partial: "Partially paid", secondary: "Awaiting secondary", awaiting: "Awaiting payer", patient: "Patient responsibility", paid: "Paid / closed", other: "Other", unknown: "No status" };
+const AL_STATUS_PTS = { rejected: 100, denied: 90, partial: 75, secondary: 65, awaiting: 50, other: 40, unknown: 40, patient: 20, paid: 0 };
+function alUrgency(age) {
+  if (age == null) return { pts: 5, label: "no date of service" };
+  if (age >= 361) return { pts: 25, label: "360+ days: confirm appeal limit first" };
+  if (age >= 121) return { pts: 30, label: "aged, appeal-eligible" };
+  if (age >= 91) return { pts: 35, label: "past 90-day window: appeal soon" };
+  if (age >= 75) return { pts: 45, label: "near timely filing limit" };
+  if (age >= 61) return { pts: 20, label: "" };
+  if (age >= 31) return { pts: 10, label: "" };
+  return { pts: 0, label: "" };
+}
+const AL_TIER_LOW = 100, AL_TIER_PTS = { High: 30, Medium: 15, Low: 0 };
+function alTierCut(claims) { const open = claims.filter((c) => c.balance > 0); const avg = open.length ? open.reduce((t, c) => t + (Number(c.balance) || 0), 0) / open.length : 0; return { low: AL_TIER_LOW, high: Math.max(avg, AL_TIER_LOW), avg }; }
+const alTierOf = (bal, cut) => (bal < cut.low ? "Low" : bal <= cut.high ? "Medium" : "High");
+// days from one YYYY-MM-DD to another, and dates and money written as the page writes them (Nov 11, 2026 · $1,250)
+function alDays(fromISO, toISO) { const [y1, m1, d1] = fromISO.split("-").map(Number); const [y2, m2, d2] = toISO.split("-").map(Number); return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000); }
+function alDate(iso) { if (!iso) return "–"; const [y, m, d] = String(iso).split("-").map(Number); if (!y || !m || !d) return String(iso); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); }
+const alMoney = (n) => (n == null || isNaN(Number(n))) ? "–" : (Number(n) < 0 && Math.round(Math.abs(Number(n))) > 0 ? "-" : "") + "$" + Math.abs(Number(n)).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+/* TFL / AFL deadlines: the TFL counts while the payer has not accepted the claim (days from DOS), the AFL once it is denied or
+   underpaid (days from the denial / EOB date). When a limit is known its real deadline replaces the age guess. */
+function alDeadlinePts(left, what) {
+  if (left == null) return null;
+  if (left < 0) return { pts: what === "TFL" ? 5 : 0, label: what === "TFL" ? `past TFL by ${-left}d: needs proof of timely filing` : `past appeal limit by ${-left}d` };
+  if (left <= 7) return { pts: 80, label: `${what} in ${left}d: act now` };
+  if (left <= 15) return { pts: 65, label: `${what} in ${left}d` };
+  if (left <= 30) return { pts: 50, label: `${what} in ${left}d` };
+  if (left <= 60) return { pts: 25, label: `${what} in ${left}d` };
+  return { pts: 0, label: `${what} in ${left}d` };
+}
+function alDeadline(c, today) {
+  const cls = c.status_class || "unknown";
+  const days = (from, n) => (n && /^\d{4}-\d{2}-\d{2}$/.test(from || "") ? alDays(today, addDays(from, n)) : null);
+  if (AFL_CLASSES.includes(cls) && c.afl_days && c.denial_date) return alDeadlinePts(days(c.denial_date, c.afl_days), "AFL");
+  if (TFL_CLASSES.includes(cls) && c.tfl_days && c.dos) return alDeadlinePts(days(c.dos, c.tfl_days), "TFL");
+  return null;
+}
+/* The AR follow-up that comes back once Submission submits a claim (15 days later). */
+const alAfterSubmission = (c) => !!c && c.state === "completed" && /^(submitted|submission_accepted)$/.test(c.handoff_status || "");
+function alScore(c, today) {
+  const age = c.age_days, dl = alDeadline(c, today), urg = dl || alUrgency(age);
+  const cls = c.status_class || "unknown", tier = c.tier || "Medium", bal = Number(c.balance) || 0;
+  let pts = (AL_STATUS_PTS[cls] ?? 40) + urg.pts + (AL_TIER_PTS[tier] || 0) + Math.min(25, Math.log10(Math.max(0, bal) + 1) * 6);
+  let fu = "";
+  if (c.follow_up_on && today) {
+    const over = alDays(c.follow_up_on, today);
+    const what = alAfterSubmission(c) ? "AR follow-up after submission" : "follow-up";
+    if (over >= 15) { pts += 25; fu = what + " overdue " + over + "d"; }
+    else if (over >= 0) { pts += 15; fu = what + " due"; }
+    else fu = "follow-up " + alDate(c.follow_up_on);
+  } else if (c.worked_before) fu = "worked before";
+  pts -= 5 * (Number(c.skips) || 0);
+  if (c.escalated) pts += 10;
+  if (tier === "Low") pts *= 0.5;
+  const parts = [AL_STATUS_LABEL[cls] || cls, age == null ? "no DOS" : `${age}d (${alBucketOf(age)})`, urg.label, `${tier} value ${alMoney(bal)}`, fu].filter(Boolean);
+  return { priority: Math.round(pts * 10) / 10, reason: parts.join(" · "), urgency: urg };
+}
+/* Re-age and re-score claims as of today, among each other. A team lead's priority goes on top of the automatic score; the
+   give applies it again (PRIO_SQL), so the plan sends the score without it (priority_auto). */
+function alRescore(claims, today) {
+  const cut = alTierCut(claims);
+  return claims.map((c) => {
+    const age = c.dos ? Math.max(0, alDays(c.dos, today)) : null;
+    const n = { ...c, age_days: age, bucket: alBucketOf(age), tier: alTierOf(Number(c.balance) || 0, cut) };
+    const s = alScore(n, today);
+    n.priority = s.priority; n.priority_reason = s.reason; n.priority_auto = s.priority; n.priority_reason_auto = s.reason;
+    if (PRIORITY_LEVELS[c.priority_set]) { n.priority = applyLevel(s.priority, c.priority_set); n.priority_reason = (c.priority_set_label || PRIORITY_LEVELS[c.priority_set].label) + " · " + s.reason; }
+    return n;
+  });
+}
+/* Allocate's "What goes out": fresh or worked, follow-ups due, AR follow-ups after submission, tiers, statuses, payers and the
+   minimum balance. No filters: every claim of the pool. */
+function alSelect(pool, f) {
+  if (!f || typeof f !== "object" || Array.isArray(f)) return pool;
+  const o = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+  const kinds = { fresh: true, worked: true, ...o(f.kinds) }, tiers = { High: true, Medium: true, Low: true, ...o(f.tiers) }, classes = o(f.classes), payers = o(f.payers);
+  const followUps = f.followUps !== false, afterSub = f.afterSub !== false, min = Number(f.minBalance) || 0;
+  return pool.filter((c) => {
+    if (!kinds[c.worked_before ? "worked" : "fresh"]) return false;
+    if (c.state === "completed" && !(alAfterSubmission(c) ? afterSub : followUps)) return false;
+    if (!tiers[c.tier]) return false;
+    if (classes[c.status_class] === false) return false;
+    if (Object.keys(payers).length && !payers[c.payer || "Unknown"]) return false;
+    if (c.balance < min) return false;
+    return true;
+  });
+}
+/* Each person's share of n claims: an even split, never more than what they can take (capOf); what one cannot take is shared by
+   the others. So everyone gets the same number (one more for some when it does not divide), whatever the order or grouping. */
+function alEvenShares(users, capOf, n) {
+  const share = {}; let left = n;
+  [...users].sort((a, b) => capOf(a) - capOf(b)).forEach((u, i, arr) => { share[u.id] = Math.min(capOf(u), Math.ceil(left / (arr.length - i))); left -= share[u.id]; });
+  return share;
+}
+// what a person on the day's team can still be given today (their limit less what they were given today)
+const alRoom = (m) => Math.max(0, Math.round(m && m.room != null ? Number(m.room) || 0 : Number(m && m.cap) || 35));
+const AL_STRATEGIES = ["smart", "payer", "patient", "round_robin", "even_dollars"];
+const alKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/* Claims in priority order, each to the team member who already holds its batch (same patient / account, else same payer, by the
+   strategy), so one call covers several claims; otherwise to whoever has the most room. */
+function alPlan({ claims, users, strategy }) {
+  const sorted = [...claims].sort((a, b) => b.priority - a.priority || b.balance - a.balance);
+  const patientCount = {};
+  sorted.forEach((c) => { const k = c.account_no || c.patient; if (k) patientCount[k] = (patientCount[k] || 0) + 1; });
+  const keyOf = (c) => {
+    const pk = c.account_no || c.patient;
+    if (strategy === "patient") return pk ? "a:" + alKey(pk) : "p:" + alKey(c.payer);
+    if (strategy === "payer") return "p:" + alKey(c.payer || "unknown");
+    if (strategy === "smart") return pk && patientCount[pk] >= 2 ? "a:" + alKey(pk) : "p:" + alKey(c.payer || "unknown");
+    return null;
+  };
+  const team = users.filter((u) => u.capacity > 0).map((u) => ({ id: u.id, name: u.name, capacity: u.capacity, left: u.capacity, count: 0, amt: 0, keys: new Set(), payers: {}, claims: [] }));
+  const owners = new Map();
+  let rr = 0;
+  const assignments = [], leftover = [];
+  const pick = () => {
+    const open = team.filter((t) => t.left > 0);
+    if (!open.length) return null;
+    if (strategy === "round_robin") { for (let i = 0; i < team.length; i++) { const t = team[(rr + i) % team.length]; if (t.left > 0) { rr = (rr + i + 1) % team.length; return t; } } return open[0]; }
+    if (strategy === "even_dollars") return open.sort((a, b) => a.amt - b.amt || b.left - a.left)[0];
+    return open.sort((a, b) => b.left - a.left || a.count - b.count)[0];
+  };
+  for (const c of sorted) {
+    const key = keyOf(c);
+    let t = key ? owners.get(key) : null;
+    if (t && t.left <= 0) t = null;
+    if (!t) { t = pick(); if (!t) { leftover.push(c); continue; } if (key) owners.set(key, t); }
+    t.left--; t.count++; t.amt += Number(c.balance) || 0; if (key) t.keys.add(key); t.payers[c.payer || "Unknown"] = (t.payers[c.payer || "Unknown"] || 0) + 1; t.claims.push(c);
+    assignments.push({ id: c.id, user_id: t.id, priority: c.priority_auto ?? c.priority, priority_reason: c.priority_reason_auto ?? c.priority_reason, tier: c.tier, bucket: c.bucket, age_days: c.age_days });
+  }
+  const perUser = team.map((t) => ({ id: t.id, name: t.name, capacity: t.capacity, count: t.count, amt: t.amt, batches: t.keys.size, topPayers: Object.entries(t.payers).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => `${p} (${n})`), high: t.claims.filter((c) => c.tier === "High").length, urgent: t.claims.filter((c) => (c.age_days || 0) >= 75 && (c.age_days || 0) <= 120).length }));
+  return { assignments, perUser, leftover: leftover.length, leftoverAmt: leftover.reduce((t, c) => t + (Number(c.balance) || 0), 0) };
+}
+/* The pool (claims.eligible's rule): unassigned claims ('open'), and worked claims whose follow-up date has come (India's date):
+   a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
+const POOL_SQL = (p = "") => `(${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?))`;
+async function eligibleClaims(env, clientId, locationId, today) {
+  const rows = await all(env, `SELECT id, location_id, claim_no, account_no, patient, payer, dos, cpt, balance, age_days, bucket, tier, status_class, inventory_kind, worked_before,
+      last_worked_on, follow_up_on, priority, priority_reason, state, skips, escalated, touches, priority_set, priority_set_label, denial_date, handoff_status FROM claims
+      WHERE client_id = ?${locationId ? " AND location_id = ?" : ""} AND ${POOL_SQL()} ORDER BY priority DESC LIMIT 20000`, clientId, ...(locationId ? [locationId] : []), today);
+  // The insurance's TFL / AFL go with each claim, so the score can count the days left.
+  const lims = new Map((await all(env, "SELECT payer_key, tfl_days, afl_days FROM payer_limits WHERE client_id = ?", clientId)).map((l) => [l.payer_key, l]));
+  for (const r of rows) { const l = lims.get(payerKey(r.payer)); r.tfl_days = l ? l.tfl_days : null; r.afl_days = l ? l.afl_days : null; }
+  return rows;
+}
+/* A leaver is never planned: Shastra says they have gone (Resigned, Exited...) or their exit date is past, even before the hourly
+   sync switches them off. */
+const pastLeaver = (u, day) => ROSTER_GONE.test(String(u.roster_status || "").trim()) || (!!isoDate(u.exit_date) && u.exit_date < day);
+/* The day's team of a client, or of a location (its own team when it has one, else the client's): the people Allocate plans
+   (someone alloc.apply would give claims to: an active AR biller who works the client, never a team lead, a desk person, the
+   admin or a leaver), each with the day's numbers (dayLimits) and whether they are out today, marked for their own working day
+   (workDayOf: a night shift after midnight is still the day it began). o.scope: scopePre's read, for many places at once. */
+async function dayTeam(env, c, loc, day, o = {}) {
+  const ids = loc && parseTeam(loc.team_json).length ? parseTeam(loc.team_json) : parseTeam(c.team_json);
+  const listed = ids.length ? await all(env, `SELECT * FROM users WHERE active = 1 AND id IN ${IN_LIST} ORDER BY name`, listArg(ids)) : [];
+  // A location's own team is kept by hand and the roster sync leaves it as it is: someone on it who no longer works the client
+  // (Purview Shastra moved them, a share was taken back or made view only) is left out, as the server would refuse them the
+  // claims and the allocation would promise claims nobody gets.
+  const users = [], pre = o.scope ? { ...o.scope, users: new Map(listed.map((r) => [r.id, r])) } : await billerPre(env, [], listed);
+  for (const u of listed) if (!pastLeaver(u, day) && await billerFor(env, u.id, c.id, pre)) users.push(u);
+  const names = new Set(jsonList(c.roster_names_json).map(projKey));
+  const now = Date.now(), lim = await dayLimits(env, c.targets_json, users);
+  const outK = o.outK || new Set(users.length ? (await all(env, `SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out' AND user_id IN ${IN_LIST}`, addDays(day, -1), day, listArg(users.map((u) => u.id)))).map((r) => r.user_id + "|" + r.day) : []);
+  return users.map((u) => { const p = jsonList(u.projects_json).find((x) => names.has(projKey(x.name)));
+    const { target, own, cap, given: g } = lim.get(u.id);
+    return { id: u.id, name: u.name, designation: u.designation || "", status: u.roster_status || "", exit_date: u.exit_date || "", share: p ? p.share : null, primary: !!(p && p.share == null),
+      target, buffer: ALLOC_BUFFER, cap, cap_own: !!own, given_today: g, room: Math.max(0, cap - g), out: outK.has(u.id + "|" + workDayOf(u.shift, now, day).day) }; });
+}
+/* What one place's allocation would be (nothing is changed). o: client (row), loc (row or null), place (only the place's own
+   claims: a client's own are those with no location; Allocate shows every claim of a client when no location is picked),
+   filters (Allocate's What goes out), strategy, numbers (the team lead's own numbers, person to claims), people (a stand-in team
+   [{ id, capacity }]: the demo's sample allocation), today, scope / outK (for many places at once). The claims are split
+   evenly between the people in today, never more than each one can still take today (target + 10, less given today). */
+async function planPlace(env, o) {
+  const today = o.today || isoToday(), strategy = AL_STRATEGIES.includes(o.strategy) ? o.strategy : "smart";
+  let members;
+  if (o.people) {
+    const rows = o.people.length ? await all(env, `SELECT id, name FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(o.people.map((p) => p.id))) : [], nm = new Map(rows.map((r) => [r.id, r.name]));
+    members = o.people.filter((p) => nm.has(p.id)).map((p) => ({ id: p.id, name: nm.get(p.id), target: null, cap: p.capacity, given_today: 0, room: p.capacity, out: false }));
+  } else members = await dayTeam(env, o.client, o.loc, today, o);
+  const teamIn = members.filter((m) => !m.out), room = teamIn.reduce((t, m) => t + alRoom(m), 0);
+  const out = { members, teamIn, room, total: 0, pool: null, plan: null, short: null, reason: "" };
+  if (!teamIn.length) { out.reason = members.length ? "everyone on the client is out today" : "no people on the client yet"; return out; }
+  const rows = await eligibleClaims(env, o.client.id, o.loc ? o.loc.id : undefined, today);
+  const pool = alRescore(o.place ? rows.filter((c) => (o.loc ? c.location_id === o.loc.id : !c.location_id)) : rows, today);
+  const sel = alSelect(pool, o.filters);
+  out.pool = pool; out.total = sel.length;
+  if (!sel.length) { out.reason = "no open claims"; return out; }
+  if (!room && !o.numbers) out.reason = "everyone has been given their daily target and 10 more today";
+  const caps = o.numbers || alEvenShares(teamIn, alRoom, sel.length);
+  out.plan = alPlan({ claims: sel, users: teamIn.map((m) => ({ id: m.id, name: m.name, capacity: Math.max(0, Math.round(Number(caps[m.id]) || 0)) })), strategy });
+  // fewer claims than the people in today can take: split evenly (or by the team lead's own numbers); what each gets
+  if (sel.length < room) out.short = { total: sel.length, room, people: teamIn.map((m) => ({ id: m.id, name: m.name, target: m.target, cap: m.cap, given: m.given_today || 0, room: alRoom(m),
+    got: (out.plan.perUser.find((p) => p.id === m.id) || {}).count || 0 })) };
+  return out;
+}
+/* Who can be given this many claims, as Allocate's own numbers or a stand-in team: person to a whole number from 0 to 5,000. */
+const alNumbers = (v) => { if (!v || typeof v !== "object" || Array.isArray(v)) return null; const o = {}; for (const [k, n] of Object.entries(v).slice(0, 500)) o[str(k, 60)] = Math.max(0, Math.min(5000, Math.round(num(n, 0)))); return o; };
+/* The give, one statement for a chunk of the plan: [claim, biller, score, reason, tier, age, bucket] each. Only a claim still in the
+   pool is given. AL_GUARD_SQL: and only while the biller is under the day's limit, counted in the database at the moment it gives
+   ([biller, limit, day began] each; GIVEN_SQL, as dayLimits counts), the plan's first claims first, so nobody goes over when a
+   team lead allocates at the same moment or an Allocate screen was opened before another allocation. */
+const AL_ITEMS_SQL = "(SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS u, json_extract(value, '$[2]') AS p, json_extract(value, '$[3]') AS r, json_extract(value, '$[4]') AS t, json_extract(value, '$[5]') AS a, json_extract(value, '$[6]') AS b, key AS k FROM json_each(?))";
+const AL_GUARD_SQL = `SELECT e.id FROM (SELECT g.id, g.u, ROW_NUMBER() OVER (PARTITION BY g.u ORDER BY g.k) AS rn FROM ${AL_ITEMS_SQL} AS g JOIN claims c2 ON c2.id = g.id WHERE c2.client_id = ? AND ${POOL_SQL("c2.")}) AS e
+  JOIN (SELECT json_extract(value, '$[0]') AS u, json_extract(value, '$[1]') AS cap, json_extract(value, '$[2]') AS f FROM json_each(?)) AS lim ON lim.u = e.u
+  WHERE e.rn <= lim.cap - (SELECT COUNT(*) FROM claims d WHERE d.assigned_to = lim.u AND d.assigned_at >= lim.f AND ${GIVEN_SQL("d.")})`;
+const alGiveSql = (guard) => `UPDATE claims SET assigned_to = j.u, assigned_at = ?, state = 'assigned', state_reason = '',
+    priority = CASE claims.priority_set WHEN 'top' THEN ROUND(j.p + 200, 1) WHEN 'high' THEN ROUND(j.p + 60, 1) WHEN 'low' THEN ROUND(j.p * 0.3, 1) ELSE j.p END, priority_base = j.p,
+    priority_reason = CASE WHEN claims.priority_set <> '' THEN claims.priority_set_label || ' · ' || j.r ELSE j.r END, tier = CASE WHEN j.t <> '' THEN j.t ELSE claims.tier END,
+    age_days = COALESCE(j.a, claims.age_days), bucket = CASE WHEN j.b <> '' THEN j.b ELSE claims.bucket END, skipped_at = NULL, skips = 0, first_up = 0, updated_at = ?
+  FROM ${AL_ITEMS_SQL} AS j WHERE claims.id = j.id AND claims.client_id = ? AND ${POOL_SQL("claims.")}${guard ? ` AND claims.id IN (${AL_GUARD_SQL})` : ""} RETURNING id, assigned_to`;
+/* Gives a plan's claims (alloc.apply, alloc.auto and the 5 PM allocation) and says what really went out. Each biller gets at most
+   what they can still take today (target + 10, or the team lead's own number on Team), the plan's first claims first; the rest
+   stay in the pool and the answer says so (QA4-04). The team lead's own numbers typed in the "Today's inventory is less" pop-up
+   (o.own) are given as typed: the pop-up shows each one's limit beside them. o: client_id, location_id, strategy, items (the
+   plan's assignments), summary, own, today, targets_json, pre (billerPre for many places), notice (text for n claims, or none). */
+async function applyAlloc(env, user, o) {
+  const client_id = o.client_id, items = o.items;
+  const userIds = [...new Set(items.map((a) => str(a.user_id, 60)))];
+  const ok = new Set(), pre = o.pre || await billerPre(env, userIds);
+  for (const uid of userIds) if (await billerFor(env, uid, client_id, pre)) ok.add(uid);
+  if (!ok.size) throw bad("Pick active billers on this client. Team leads, and billers whose projects do not include this client, cannot be given its claims.");
+  const today = o.today || isoToday(), now = Date.now(), own = !!o.own;
+  const names = new Map([...ok].map((id) => [id, (pre.users.get(id) || {}).name || ""]));
+  const ids = [...new Set(items.map((a) => str(a.id, 60)))];
+  const before = new Map((await all(env, `SELECT id, assigned_to FROM claims WHERE client_id = ? AND id IN ${IN_LIST}`, client_id, listArg(ids))).map((r) => [r.id, r.assigned_to]));
+  const prevIds = [...new Set([...before.values()].filter(Boolean))];
+  const prevNames = new Map(prevIds.length ? (await all(env, `SELECT id, name FROM users WHERE id IN ${IN_LIST}`, listArg(prevIds))).map((u) => [u.id, u.name]) : []);
+  const room = new Map(), capOf = new Map(), held = new Map(), lims = [];
+  if (!own) {
+    const tj = o.targets_json != null ? o.targets_json : ((await one(env, "SELECT targets_json FROM clients WHERE id = ?", client_id)) || {}).targets_json;
+    const rows = [...ok].map((id) => pre.users.get(id)).filter(Boolean);
+    for (const [id, d] of await dayLimits(env, tj || "{}", rows)) { room.set(id, Math.max(0, d.cap - d.given)); capOf.set(id, d.cap); lims.push([id, d.cap, d.from]); }
+  }
+  const sent = items.filter((a) => {
+    const uid = str(a.user_id, 60);
+    if (!ok.has(uid)) return false;
+    if (own || !room.has(uid)) return true;
+    if (room.get(uid) > 0) { room.set(uid, room.get(uid) - 1); return true; }
+    held.set(uid, (held.get(uid) || 0) + 1); return false;
+  });
+  const row = (a) => [str(a.id, 60), str(a.user_id, 60), num(a.priority, 0), str(a.priority_reason, 300), str(a.tier, 10), a.age_days == null ? null : Math.round(num(a.age_days, 0)), str(a.bucket, 20)];
+  const done = [];
+  for (const part of chunks(sent, 500)) {
+    const L = JSON.stringify(part.map(row));
+    const r = await all(env, alGiveSql(!own), now, now, L, client_id, today, ...(own ? [] : [L, client_id, today, JSON.stringify(lims)]));
+    for (const x of r) done.push(x);
+  }
+  // the claims this allocation really took (another team lead may have taken some of them a moment before): the claim's history
+  // and the biller's bell name only these
+  const via = str(o.strategy, 40) || "allocate";
+  const evs = done.map((x) => [uuid(), x.id, names.get(x.assigned_to) || "", JSON.stringify({ from: before.get(x.id) ? prevNames.get(before.get(x.id)) || "" : "", via })]);
+  for (const part of chunks(evs, 400)) await run(env, `INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?, ?, ?, 'assigned',
+      json_extract(value, '$[2]'), json_extract(value, '$[3]') FROM json_each(?)`, Date.now(), user && user.id ? user.id : null, (user && user.name) || "", JSON.stringify(part));
+  const per = new Map(); for (const x of done) per.set(x.assigned_to, (per.get(x.assigned_to) || 0) + 1);
+  if (per.size && o.notice) await noticeAlloc(env, [...per.entries()], o.notice);
+  const id = uuid();
+  await run(env, "INSERT INTO allocations (id, client_id, location_id, by_user, at, strategy, count, summary_json) VALUES (?,?,?,?,?,?,?,?)",
+    id, client_id, o.location_id || null, (user && user.id) || AUTO_ALLOC_BY, now, via, done.length, str(JSON.stringify(o.summary || {}), 20000));
+  const heldBack = [...held.entries()].map(([uid, n]) => ({ id: uid, name: names.get(uid) || "", n, cap: capOf.get(uid) }));
+  const message = heldBack.length ? heldBack.map((x) => `${x.name || "Someone"} is at today's limit (${x.cap} claims), so ${x.n} more ${x.n === 1 ? "claim stays" : "claims stay"} in the pool`).join("; ") + "." : "";
+  return { applied: done.length, allocation_id: id, skipped: items.length - done.length, held_back: heldBack, message, per, done };
+}
+/* ---- the automatic 5 PM allocation ----
+   Team leads often sign in later than billers, so every working day (Monday to Friday, not a Shastra holiday) at 17:00 India time
+   the app tops up each biller's day from the pool itself, place by place: every active client with its auto-allocate switch on
+   (claims with no location, the client's team) and each of its active locations with the switch on (its own team, else the
+   client's). Each biller is given claims only up to what they can still take today (target + 10, or the team lead's own number,
+   less what they were given today: dayLimits), split evenly when the pool is short, by the smart strategy, highest priority first:
+   the same plan and give as "Allocate open claims now" (planPlace, applyAlloc). Nothing is taken off anyone, and urgent claims
+   are not touched or counted. A client is done as one piece and written down for the day (auto_alloc_runs): the cron fires at
+   17:00, 17:10 and 17:20 (AUTO_ALLOC_CRON), and the hourly job after 17:00 goes on with any client left (a run uses at most about
+   AUTO_ALLOC_BUDGET statements), so every place is covered that day however many clients there are; a client that fails is tried
+   again by the next run. The billers and the client's team leads hear it in the bell (counts only, never patient data). */
+const AUTO_ALLOC_CRON = "30,40,50 11 * * MON-FRI";   // wrangler.toml: 11:30, 11:40 and 11:50 UTC (17:00, 17:10, 17:20 IST). By name: Cloudflare counts 1 as Sunday
+const isAutoAllocCron = (cron) => String(cron || "").trim().replace(/\s+/g, " ").toUpperCase() === AUTO_ALLOC_CRON;
+const AUTO_ALLOC_FROM_MIN = 17 * 60;   // 17:00 IST
+const AUTO_ALLOC_BUDGET = 600, AUTO_ALLOC_BUDGET_HOURLY = 300;
+const AUTO_ALLOC_BY = "brahmastra", AUTO_ALLOC_WHO = { id: null, name: "Brahmastra" };
+const AUTO_ALLOC_STALE_MS = 15 * 60000;   // a client a run claimed and never finished (the run was stopped) is taken over after this
+/* The database, counting each statement it runs (each one in a batch too), so a run knows when to stop. */
+function countingDb(db) {
+  const c = { n: 0 };
+  const wrap = (st) => ({ bind: (...a) => wrap(st.bind(...a)), first: (...a) => { c.n++; return st.first(...a); }, all: () => { c.n++; return st.all(); }, run: () => { c.n++; return st.run(); }, raw: () => { c.n++; return st.raw(); }, _st: st });
+  return { counter: c, db: { prepare: (sql) => wrap(db.prepare(sql)), batch: (stmts) => { c.n += stmts.length; return db.batch(stmts.map((s) => s._st || s)); }, exec: (sql) => { c.n++; return db.exec(sql); } } };
+}
+const istMinutesOf = (ms) => Math.floor(((ms + IST_MIN * 60000) % 86400000) / 60000);
+const plural5 = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+/* The team lead's line for a client: "5 PM allocation, Sunrise Eye Care: 120 claims to 4 billers; 30 short of the day's target." */
+function autoAllocLine(name, given, billers, short, reason, planned) {
+  const head = `5 PM allocation, ${name}: ` + (given ? `${plural5(given, "claim", "claims")} to ${plural5(billers, "biller", "billers")}` : `no claims given (${reason || "no open claims"})`);
+  if (!planned) return head + ".";
+  return head + "; " + (short > 0 ? `${short.toLocaleString("en-US")} short of the day's target.` : "every biller has the day's target.");
+}
+/* One client's 5 PM allocation, every place of it. r: the run's shared reads (scope, every active person, out today, leads). */
+async function autoAllocClient(env, c, locs, r) {
+  const places = [null, ...locs.filter((l) => l.client_id === c.id && l.active && (l.auto_allocate == null || l.auto_allocate))];
+  const per = new Map(), planned = new Map(), reasons = [];
+  let given = 0;
+  for (const loc of places) {
+    const p = await planPlace(env, { client: c, loc, place: true, strategy: "smart", today: r.today, scope: r.scope, outK: r.outK });
+    p.teamIn.forEach((m) => planned.set(m.id, m));
+    if (!p.plan || !p.plan.assignments.length || p.reason) { if (p.reason) reasons.push(p.reason); continue; }
+    const a = await applyAlloc(env, AUTO_ALLOC_WHO, { client_id: c.id, location_id: loc ? loc.id : null, strategy: "auto5pm", items: p.plan.assignments, summary: { auto5pm: true, perUser: p.plan.perUser },
+      today: r.today, targets_json: c.targets_json || "{}", pre: r.pre });
+    for (const [uid, n] of a.per) per.set(uid, (per.get(uid) || 0) + n);
+    given += a.applied;
+  }
+  // short of the day's target: each planned biller's daily target less what they were given today (any client), where positive
+  const rows = [...planned.keys()].map((id) => r.pre.users.get(id)).filter(Boolean);
+  let short = 0;
+  for (const [, d] of rows.length ? await dayLimits(env, c.targets_json || "{}", rows) : []) short += Math.max(0, d.target - d.given);
+  const reason = reasons.includes("no open claims") ? "no open claims" : reasons[0] || "no open claims";
+  const line = autoAllocLine(c.name, given, per.size, short, reason, planned.size);
+  if (per.size) await noticeAlloc(env, [...per.entries()], (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you by Brahmastra (5 PM allocation) for ${c.name}.`);
+  const leads = r.leads.filter((u) => canEditClient(u, c.id)).map((u) => [u.id, 1]);
+  if (leads.length) await noticeAlloc(env, leads, () => line, { view: "allocate", client_id: c.id, kind: "alloc5" });
+  await audit(env, AUTO_ALLOC_WHO, "alloc.auto5pm", c.id, "Automatic 5 PM allocation: " + line.replace(/^5 PM allocation, /, ""));
+  return { given, billers: per.size, short, line };
+}
+/* A run of the 5 PM allocation: the clients not done today, one after another, until about budget statements are used. */
+async function autoAllocRun(env0, { now = Date.now(), budget = AUTO_ALLOC_BUDGET } = {}) {
+  const today = istISO(now);
+  if (!isWorkDay(today)) return { day: today, skipped: "not a working day" };
+  if (istMinutesOf(now) < AUTO_ALLOC_FROM_MIN) return { day: today, skipped: "before 5 PM" };
+  const cdb = countingDb(env0.DB), env = { ...env0, DB: cdb.db };
+  const runs = new Map((await all(env, "SELECT client_id, state, at FROM auto_alloc_runs WHERE day = ?", today)).map((x) => [x.client_id, x]));
+  const clients = (await all(env, "SELECT id, name, team_json, targets_json, roster_names_json FROM clients WHERE active = 1 AND COALESCE(auto_allocate, 1) = 1 ORDER BY name, id"))
+    .filter((c) => { const x = runs.get(c.id); return !x || x.state === "failed" || (x.state === "running" && x.at < now - AUTO_ALLOC_STALE_MS); });
+  const out = { day: today, done: 0, failed: 0, left: 0, given: 0, statements: 0 };
+  if (!clients.length) { out.statements = cdb.counter.n; return out; }
+  // read once for every client of the run: the clients' locations, who works what (scope), every active person, who is out
+  // today (their own working day: yesterday's mark holds for a night shift still under way) and the team leads
+  const locs = await all(env, `SELECT id, client_id, team_json, active, auto_allocate FROM locations WHERE client_id IN ${IN_LIST}`, listArg(clients.map((c) => c.id)));
+  const scope = await scopePre(env), people = await all(env, "SELECT * FROM users WHERE active = 1");
+  const pre = { ...scope, users: new Map(people.map((u) => [u.id, u])) };
+  const outK = new Set((await all(env, "SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out'", addDays(today, -1), today)).map((x) => x.user_id + "|" + x.day));
+  const leads = [];
+  for (const row of people) {
+    const u = publicUser(row);
+    // a team lead of the client: a supervisor (not the admin, a manager or someone over every project, not a desk's) whose own
+    // clients include it, to change
+    if (u.role !== "supervisor" || u.is_admin || u.access_all || u.roster_kind === "manager" || deskOf(u)) continue;
+    u.scope = await scopeOf(env, u, scope);
+    if (u.scope) leads.push(u);
+  }
+  const r = { today, scope, pre, outK, leads };
+  for (const c of clients) {
+    if (out.done + out.failed > 0 && cdb.counter.n >= budget) { out.left++; continue; }
+    // take the client for this run (another run at the same moment, or a retry, leaves it): a new day's row, a failed one, or
+    // one left running by a run that was stopped
+    const t0 = Date.now();
+    const claim = await run(env, `INSERT INTO auto_alloc_runs (day, client_id, at, state, tries) VALUES (?, ?, ?, 'running', 1)
+      ON CONFLICT (day, client_id) DO UPDATE SET at = excluded.at, state = 'running', tries = auto_alloc_runs.tries + 1, error = ''
+      WHERE auto_alloc_runs.state = 'failed' OR (auto_alloc_runs.state = 'running' AND auto_alloc_runs.at < ?)`, today, c.id, t0, t0 - AUTO_ALLOC_STALE_MS);
+    if (!changesOf(claim)) continue;
+    try {
+      const x = await autoAllocClient(env, c, locs, r);
+      await run(env, "UPDATE auto_alloc_runs SET state = 'done', at = ?, given = ?, error = '' WHERE day = ? AND client_id = ?", Date.now(), x.given, today, c.id);
+      out.done++; out.given += x.given;
+    } catch (e) {
+      out.failed++;
+      console.log("5 PM allocation, " + c.name + ": " + (e && e.message));
+      try { await run(env, "UPDATE auto_alloc_runs SET state = 'failed', at = ?, error = ? WHERE day = ? AND client_id = ?", Date.now(), str((e && e.message) || e, 300), today, c.id); } catch (x) { /* left running: taken over later */ }
+    }
+  }
+  out.statements = cdb.counter.n;
+  return out;
 }
 /* The billers a supervisor should hear about: no punch in Shastra an hour after their shift began, not marked out,
    not dismissed today. popup: the person's own team lead, or a team lead of a client they are on (managers, the VP and
@@ -7730,7 +8116,7 @@ const OPS = {
       env.DB.prepare("DELETE FROM note_template_log WHERE template_id IN (SELECT id FROM note_templates WHERE client_id = ?)").bind(ex.id),
       // Everything else kept per client: the escalation tracker, shares, RACI, insurance limits, month-end, snapshots, notices, team tasks, holds and the rest.
       ...["escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
-        "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
+        "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds", "auto_alloc_runs"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
       env.DB.prepare("DELETE FROM claims WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM batches WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM allocations WHERE client_id = ?").bind(ex.id),
@@ -8308,18 +8694,13 @@ const OPS = {
       c.client_id, ...samePatientArgs(c));
     return { patient: c.patient, account_no: c.account_no, rows: rows.map((r) => ({ ...r, mine: r.assigned_to === user.id })) };
   },
+  /* The pool of a client (or a location): eligibleClaims. scored: each scored as of today among them (alRescore), as Allocate
+     shows them; the plan itself is worked out by alloc.plan. */
   "claims.eligible": async ({ env, payload }) => {
     if (!payload.client_id) throw bad("Pick a client.");
-    const where = ["client_id = ?"], params = [payload.client_id];
-    if (payload.location_id) { where.push("location_id = ?"); params.push(payload.location_id); }
     const today = isoDate(payload.today) || isoToday();
-    where.push("((state = 'open') OR (state = 'completed' AND follow_up_on <> '' AND follow_up_on <= ?))"); params.push(today);
-    const rows = await all(env, `SELECT id, location_id, claim_no, account_no, patient, payer, dos, cpt, balance, age_days, bucket, tier, status_class, inventory_kind, worked_before,
-        last_worked_on, follow_up_on, priority, priority_reason, state, skips, escalated, touches, priority_set, priority_set_label, denial_date, handoff_status FROM claims WHERE ${where.join(" AND ")} ORDER BY priority DESC LIMIT 20000`, ...params);
-    // The insurance's TFL / AFL go with each claim, so the score can count the days left.
-    const lims = new Map((await all(env, "SELECT payer_key, tfl_days, afl_days FROM payer_limits WHERE client_id = ?", payload.client_id)).map((l) => [l.payer_key, l]));
-    for (const r of rows) { const l = lims.get(payerKey(r.payer)); r.tfl_days = l ? l.tfl_days : null; r.afl_days = l ? l.afl_days : null; }
-    return { claims: rows };
+    const rows = await eligibleClaims(env, str(payload.client_id, 60), payload.location_id ? str(payload.location_id, 60) : undefined, today);
+    return { claims: payload.scored ? alRescore(rows, today) : rows };
   },
   "claims.get": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
@@ -8443,65 +8824,50 @@ const OPS = {
   },
 
   /* ---- allocation ---- */
+  /* Gives a plan's claims (Allocate's Assign, and the page's older plan): applyAlloc. */
   "alloc.apply": async ({ env, user, payload }) => {
     const { client_id, location_id, strategy } = payload;
     const items = (Array.isArray(payload.assignments) ? payload.assignments : []).filter((a) => a && typeof a === "object");
     if (!client_id) throw bad("Pick a client.");
     if (!items.length) throw bad("Nothing to assign.");
-    const userIds = [...new Set(items.map((a) => str(a.user_id, 60)))];
-    const ok = new Set();
-    const pre = await billerPre(env, userIds);
-    for (const uid of userIds) if (await billerFor(env, uid, client_id, pre)) ok.add(uid);
-    if (!ok.size) throw bad("Pick active billers on this client. Team leads, and billers whose projects do not include this client, cannot be given its claims.");
-    const today = isoDate(payload.today) || isoToday();
-    const now = Date.now();
-    const names = new Map((await all(env, `SELECT id, name FROM users WHERE id IN ${IN_LIST}`, listArg(userIds))).map((u) => [u.id, u.name]));
-    const before = new Map();
-    for (const part of chunks(items.map((a) => str(a.id, 60)), 80)) (await all(env, `SELECT id, assigned_to, state, follow_up_on FROM claims WHERE id IN (${part.map(() => "?").join(",")}) AND client_id = ?`, ...part, client_id)).forEach((r) => before.set(r.id, r));
-    const prevNames = new Map((await all(env, `SELECT id, name FROM users WHERE id IN ${IN_LIST}`, listArg(new Set([...before.values()].map((b) => b.assigned_to).filter(Boolean))))).map((u) => [u.id, u.name]));
-    // The day's limit, read now (QA4-04): an Allocate screen opened before another team lead allocated (or two pressed at once)
-    // planned with room that is gone, and gave the same biller a second day. Each biller gets at most what they can still take
-    // today (target + 10, or the team lead's own number on Team), the plan's first claims first; the rest stay in the pool and
-    // the answer says so. The team lead's own numbers typed in the "Today's inventory is less" pop-up (summary.own_numbers) are
-    // given as typed: the pop-up shows each one's limit beside them. Urgent allocation (alloc.urgent) comes on top, as before.
     const own = !!(payload.summary && typeof payload.summary === "object" && payload.summary.own_numbers);
-    const room = new Map(), capOf = new Map(), held = new Map();
-    if (!own) {
-      const cl = await one(env, "SELECT targets_json FROM clients WHERE id = ?", client_id);
-      const rows = await all(env, `SELECT id, shift, capacity, assign_per_day FROM users WHERE id IN ${IN_LIST}`, listArg([...ok]));
-      for (const [id, d] of await dayLimits(env, cl ? cl.targets_json : "{}", rows)) { room.set(id, Math.max(0, d.cap - d.given)); capOf.set(id, d.cap); }
+    const cname = ((await one(env, "SELECT name FROM clients WHERE id = ?", client_id)) || {}).name || "";
+    const r = await applyAlloc(env, user, { client_id, location_id, strategy, items, summary: payload.summary, own, today: isoDate(payload.today) || isoToday(),
+      notice: (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you by ${user.name || "your team lead"}${cname ? " (" + cname + ")" : ""}.` });
+    return { applied: r.applied, allocation_id: r.allocation_id, skipped: r.skipped, held_back: r.held_back, message: r.message };
+  },
+  /* Allocate's preview: the plan for a client (or a location), nothing given yet (planPlace). filters: What goes out; strategy;
+     numbers: the team lead's own numbers (person to claims) from the "Today's inventory is less" pop-up; place: only the place's
+     own claims (a client's own are those with no location); people: a stand-in team [{ id, capacity }] (the demo's sample). */
+  "alloc.plan": async ({ env, payload }) => {
+    const c = payload.client_id ? await one(env, "SELECT id, name, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
+    if (!c) throw bad("Pick a client.");
+    const loc = payload.location_id ? await one(env, "SELECT id, team_json FROM locations WHERE id = ? AND client_id = ?", str(payload.location_id, 60), c.id) : null;
+    if (payload.location_id && !loc) throw bad("Unknown location.");
+    const people = Array.isArray(payload.people) ? payload.people.filter((p) => p && typeof p === "object").slice(0, 300).map((p) => ({ id: str(p.id, 60), capacity: Math.max(0, Math.min(5000, Math.round(num(p.capacity, 0)))) })) : null;
+    const r = await planPlace(env, { client: c, loc, place: !!payload.place, filters: payload.filters, strategy: payload.strategy, numbers: alNumbers(payload.numbers), people, today: isoDate(payload.today) || isoToday() });
+    return { plan: r.plan || { assignments: [], perUser: [], leftover: 0, leftoverAmt: 0 }, short: r.short, total: r.total, room: r.room, reason: r.reason };
+  },
+  /* "Allocate open claims now" and the allocation after an upload: every open claim of the place (a client's own claims are those
+     with no location) to its people in today, split evenly, each up to what they can still take today; the smart strategy. The
+     same plan and give as the 5 PM allocation. short: fewer claims than the team can take (the page offers its own numbers). */
+  "alloc.auto": async ({ env, user, payload }) => {
+    const c = payload.client_id ? await one(env, "SELECT id, name, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
+    if (!c) throw bad("Pick a client.");
+    const loc = payload.location_id ? await one(env, "SELECT id, team_json FROM locations WHERE id = ? AND client_id = ?", str(payload.location_id, 60), c.id) : null;
+    if (payload.location_id && !loc) throw bad("Unknown location.");
+    const today = isoDate(payload.today) || isoToday();
+    const p = await planPlace(env, { client: c, loc, place: true, strategy: "smart", today });
+    if (p.reason || !p.plan || !p.plan.assignments.length) return { applied: 0, perUser: [], reason: p.reason || "no open claims", short: null };
+    const a = await applyAlloc(env, user, { client_id: c.id, location_id: loc ? loc.id : null, strategy: "auto", items: p.plan.assignments, summary: { auto: true, perUser: p.plan.perUser }, today,
+      targets_json: c.targets_json || "{}", notice: (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you by ${user.name || "your team lead"} (${c.name}).` });
+    // fewer claims than the team can take today: the even split is on their lists; the team lead may set each one's number instead
+    let short = null;
+    if (p.short && a.applied) {
+      const owner = Object.fromEntries(p.plan.assignments.map((x) => [x.id, x.user_id]));
+      short = { ...p.short, owner, claims: p.pool.filter((x) => owner[x.id]).map((x) => ({ id: x.id, priority: x.priority, balance: x.balance, account_no: x.account_no, patient: x.patient, payer: x.payer })) };
     }
-    const sent = items.filter((a) => {
-      const uid = str(a.user_id, 60);
-      if (!ok.has(uid)) return false;
-      if (own || !room.has(uid)) return true;
-      if (room.get(uid) > 0) { room.set(uid, room.get(uid) - 1); return true; }
-      held.set(uid, (held.get(uid) || 0) + 1); return false;
-    });
-    const stmts = sent.map((a) =>
-      env.DB.prepare(`UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = '', priority = ${PRIO_SQL}, priority_base = ?, priority_reason = ${PRIO_REASON_SQL}, tier = CASE WHEN ? <> '' THEN ? ELSE tier END,
-          age_days = COALESCE(?, age_days), bucket = CASE WHEN ? <> '' THEN ? ELSE bucket END, skipped_at = NULL, skips = 0, first_up = 0, updated_at = ?
-        WHERE id = ? AND client_id = ? AND (state = 'open' OR (state = 'completed' AND follow_up_on <> '' AND follow_up_on <= ?)) RETURNING id`)
-        .bind(str(a.user_id, 60), now, ...prioArgs(num(a.priority, 0)), num(a.priority, 0), str(a.priority_reason, 300), str(a.priority_reason, 300), str(a.tier, 10), str(a.tier, 10), a.age_days == null ? null : Math.round(num(a.age_days, 0)),
-          str(a.bucket, 20), str(a.bucket, 20), now, str(a.id, 60), client_id, today));
-    const results = await batchAll(env, stmts, 50);
-    // the claims this allocation really took (another team lead may have taken some of them a moment before): the claim's
-    // history and the biller's bell name only these
-    const done = sent.filter((a, i) => ((results[i] && results[i].results) || []).length);
-    const applied = done.length;
-    const evs = done.map((a) => { const b = before.get(str(a.id, 60)) || {}; return claimEvent(env, str(a.id, 60), user, "assigned", names.get(str(a.user_id, 60)) || "", { from: b.assigned_to ? prevNames.get(b.assigned_to) || "" : "", via: str(strategy, 40) || "allocate" }); });
-    if (evs.length) await batchAll(env, evs, 50);
-    if (applied) {
-      const per = new Map(); for (const a of done) per.set(str(a.user_id, 60), (per.get(str(a.user_id, 60)) || 0) + 1);
-      const cname = ((await one(env, "SELECT name FROM clients WHERE id = ?", client_id)) || {}).name || "";
-      await noticeAlloc(env, [...per.entries()], (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you by ${user.name || "your team lead"}${cname ? " (" + cname + ")" : ""}.`);
-    }
-    const id = uuid();
-    await run(env, "INSERT INTO allocations (id, client_id, location_id, by_user, at, strategy, count, summary_json) VALUES (?,?,?,?,?,?,?,?)",
-      id, client_id, location_id || null, user.id, now, str(strategy, 40), applied, str(JSON.stringify(payload.summary || {}), 20000));
-    const heldBack = [...held.entries()].map(([uid, n]) => ({ id: uid, name: names.get(uid) || "", n, cap: capOf.get(uid) }));
-    const message = heldBack.length ? heldBack.map((x) => `${x.name || "Someone"} is at today's limit (${x.cap} claims), so ${x.n} more ${x.n === 1 ? "claim stays" : "claims stay"} in the pool`).join("; ") + "." : "";
-    return { applied, allocation_id: id, skipped: items.length - applied, held_back: heldBack, message };
+    return { applied: a.applied, perUser: p.plan.perUser, short, message: a.message };
   },
   "alloc.reassign": async ({ env, user, payload }) => {
     const ids = (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000);
@@ -9343,7 +9709,8 @@ const OPS = {
     const rows = payload.client_id
       ? await all(env, "SELECT a.*, u.name AS by_name FROM allocations a LEFT JOIN users u ON u.id = a.by_user WHERE a.client_id = ?" + tail + " ORDER BY a.at DESC LIMIT 50", payload.client_id, ...range)
       : await all(env, `SELECT a.*, u.name AS by_name, c.name AS client_name FROM allocations a LEFT JOIN users u ON u.id = a.by_user LEFT JOIN clients c ON c.id = a.client_id WHERE 1 = 1${scopeSql(user, "a.client_id")}${tail} ORDER BY a.at DESC LIMIT 50`, ...scopeArgs(user), ...range);
-    return { rows: rows.map((r) => { let s = {}; try { s = JSON.parse(r.summary_json); } catch {} return { ...r, summary: s, summary_json: undefined }; }) };
+    // the automatic 5 PM allocation is Brahmastra's own (no person)
+    return { rows: rows.map((r) => { let s = {}; try { s = JSON.parse(r.summary_json); } catch {} return { ...r, by_name: r.by_name || (r.by_user === AUTO_ALLOC_BY ? "Brahmastra (5 PM allocation)" : r.by_name), summary: s, summary_json: undefined }; }) };
   },
 
   /* ---- payment posting & submission: the departments' queue ---- */
@@ -10658,34 +11025,17 @@ const OPS = {
     if (!c) throw bad("Unknown client.");
     const day = isoDate(payload.day) || isoToday();
     const loc = payload.location_id ? await one(env, "SELECT team_json FROM locations WHERE id = ? AND client_id = ?", str(payload.location_id, 60), c.id) : null;
-    const ids = loc && parseTeam(loc.team_json).length ? parseTeam(loc.team_json) : parseTeam(c.team_json);
-    const listed = ids.length ? await all(env, `SELECT * FROM users WHERE active = 1 AND id IN ${IN_LIST} ORDER BY name`, listArg(ids)) : [];
-    // A location's own team is kept by hand and the roster sync leaves it as it is: someone on it who no longer works the client
-    // (Purview Shastra moved them, a share was taken back or made view only) is left out, as the server would refuse them the
-    // claims (alloc.apply) and the allocation would promise claims nobody gets. The client's own team changes only by a team lead's
-    // hand (and gains the new people of its Shastra projects), so everyone on it works the client.
-    // Everyone listed must be someone alloc.apply will give claims to (an active AR biller who works the client): a team lead,
-    // a desk person or the admin added to a team by hand was planned on screen but silently refused by the server, so the
-    // claims shown for them never reached any list.
-    const users = [], pre = await billerPre(env, [], listed);
-    for (const u of listed) if (await billerFor(env, u.id, c.id, pre)) users.push(u);
+    // the people Allocate plans, with what each was given today, their target and their limit for the day (dayTeam: dayLimits);
+    // numbers once kept per client (caps_json, no longer set anywhere on the page) are not used, so the limit is always the one
+    // the team lead sees. Out today: marked for their own working day, as team.setOut keeps it (a night shift after midnight is
+    // still the day it began): looked up under the page's calendar day only, someone marked out at 03:00 was still given a full
+    // share (QA2-01)
+    const members = await dayTeam(env, c, loc, day);
     const caps = jsonObj(c.caps_json);
     const saved = await one(env, "SELECT a.on_json, a.at, u.name AS by_name FROM availability a LEFT JOIN users u ON u.id = a.by_user WHERE a.client_id = ? AND a.day = ?", c.id, day);
     const on = saved ? jsonList(saved.on_json) : null;
-    const names = new Set(jsonList(c.roster_names_json).map(projKey));
-    // what each was given today, their target and their limit for the day (dayLimits); numbers once kept per client (caps_json,
-    // no longer set anywhere on the page) are not used, so the limit is always the one the team lead sees
-    const now = Date.now(), lim = await dayLimits(env, c.targets_json, users);
-    const members = users.map((u) => { const p = jsonList(u.projects_json).find((x) => names.has(projKey(x.name)));
-      const { target, own, cap, given: g } = lim.get(u.id);
-      return { id: u.id, name: u.name, designation: u.designation || "", status: u.roster_status || "", exit_date: u.exit_date || "", share: p ? p.share : null, primary: !!(p && p.share == null),
-        target, buffer: ALLOC_BUFFER, cap, cap_own: !!own, given_today: g, room: Math.max(0, cap - g), on: on ? on.includes(u.id) : true }; });
     // on_ids: everyone ticked for the day (Allocate can tick people outside the project team too); caps: numbers set per person.
-    // out today: marked for their own working day, as team.setOut keeps it (a night shift after midnight is still the day it
-    // began): looked up under the page's calendar day only, someone marked out at 03:00 was still given a full share (QA2-01)
-    const outK = new Set(ids.length ? (await all(env, `SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out' AND user_id IN ${IN_LIST}`, addDays(day, -1), day, listArg(ids))).map((r) => r.user_id + "|" + r.day) : []);
-    const shiftOf = new Map(users.map((u) => [u.id, u.shift]));
-    members.forEach((m) => { m.out = outK.has(m.id + "|" + workDayOf(shiftOf.get(m.id), now, day).day); });
+    members.forEach((m) => { m.on = on ? on.includes(m.id) : true; });
     return { client: { id: c.id, name: c.name }, day, members, on_ids: on, caps, saved: saved ? { at: saved.at, by_name: saved.by_name || "" } : null };
   },
   "team.saveToday": async ({ env, user, payload }) => {
@@ -10776,11 +11126,21 @@ async function claimBundle(env, user, c, opts = {}) {
 
 /* ------------------------------------------------------------ fetch */
 export default {
-  // Every hour: the roster from Purview Shastra (only once SHASTRA_FEED_KEY is set).
+  // Every hour: the roster from Purview Shastra (only once SHASTRA_FEED_KEY is set), the snapshots, reminders and files.
+  // 17:00, 17:10 and 17:20 IST, Monday to Friday (AUTO_ALLOC_CRON): the automatic 5 PM allocation, and nothing else; the hourly
+  // runs after 17:00 go on with any client it has not reached yet (autoAllocRun skips weekends and Shastra holidays).
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
+    if (isAutoAllocCron(event.cron)) {
+      ctx.waitUntil((async () => {
+        try { await ensureReady(env); await loadHolidays(env); const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day}: ${r.done} clients done, ${r.failed} failed, ${r.left} left, ${r.given} claims`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); }
+      })());
+      return;
+    }
     ctx.waitUntil((async () => {
       try { await ensureReady(env); await loadHolidays(env); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) { console.log("Snapshot: " + (e && e.message)); }
+      // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
+      if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
         try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%') ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
       }
