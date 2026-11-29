@@ -168,3 +168,9 @@ Not changed: each is a decision for the owner.
   table per client kept up to date by uploads and saves.
 - **digest.dashboard, team.shareOut, stack.lock (QA9-15).** Read each span's clients' cards and escalation summaries in one
   statement each instead of a few per client; shareEqually's per-person reads through billerPre, as Allocate now does.
+
+## Results
+
+Build done; lint 0 errors (app and worker; the same warnings as before). `node tests/run.mjs`: all 103 passed (suite70 53 of
+53, suite71 17 of 17). Browser: workflows 198 passed, 0 failed; crawl ISSUES 0 (its first run stopped when the browser closed
+under it while another check ran on the same machine; run again, it passed).
