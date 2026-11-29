@@ -413,7 +413,8 @@ else {
   ok("A-16: Brahmastra columns has all 10,500 claims, each once", total === N && cols.rows.length === N && new Set(cols.rows.map((r) => r.id)).size === N, [total, cols.rows.length]);
   ok("A-16: Download CSV (Production layout) has all 10,500 rows, Sr. No 1 to 10,500 in order across the parts", prod.rows.length === N && sr.every((v, i) => v === i + 1) && prod.header.length === AR_HEADER.length, [prod.rows.length, sr[0], sr[sr.length - 1]]);
   const whole = await A("reports.claimsProduction", p);
-  ok("A-16: the server op asked without a page still gives every row", whole.rows.length === N && whole.total === N, [whole.rows.length, whole.total]);
+  // one page a call (QA9-07: a call without a page read every page in one request); the page reads each page in turn, as above
+  ok("A-16: the server op asked without a page gives the first 500 and the total, as Brahmastra columns does", whole.rows.length === 500 && whole.total === N && whole.rows[0][0] === 1, [whole.rows.length, whole.total]);
   await x("DELETE FROM claims WHERE client_id = ?", cl.id);
 }
 

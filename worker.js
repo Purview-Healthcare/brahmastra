@@ -2045,6 +2045,10 @@ async function requireAttachment(env, claimId, saag, since) {
 const claimEvent = (env, claimId, user, kind, text, data) =>
   env.DB.prepare("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES (?,?,?,?,?,?,?,?)")
     .bind(uuid(), claimId, Date.now(), user ? user.id : null, user ? user.name || "" : "", kind, str(text, 500), JSON.stringify(data || {}));
+/* The same line in the timeline of many claims, in one statement (each line its own id, as claimEvent). */
+const claimEvents = (env, claimIds, user, kind, text, data) =>
+  env.DB.prepare(`INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), ?, ?, ?, ?, ?, ? FROM json_each(?)`)
+    .bind(Date.now(), user ? user.id : null, user ? user.name || "" : "", kind, str(text, 500), JSON.stringify(data || {}), JSON.stringify(claimIds.map((id) => [uuid(), id])));
 const isClosedWork = (saag) => saag.bucket === "Closed" || CLOSED_EFFECTIVE.test(saag.effective);
 /* The owner's rule: a claim's follow-up is due 15 days after the date it was worked (DOW + 15), for every client and every
    SAAG status, moved to the next working day when it falls on a weekend or holiday; a biller may pick another date (the payer
@@ -3463,9 +3467,13 @@ async function snapshotInventory(env, day, now) {
   stmts.push(env.DB.prepare(`DELETE FROM inv_snapshots WHERE day < ? AND strftime('%d', day, '+1 day') <> '01' AND strftime('%w', day) <> '0'`).bind(addDays(day, -45)));
   await batchAll(env, stmts, 40);
 }
+/* The hourly job takes the readings (scheduled); a person's request takes them only when that job has missed a run, two hours
+   with none (QA9-09: an hour, so whenever the job started a little late, someone's Dashboard read every client's claims first).
+   The demo and the tests have no hourly job: their requests take them, as before. */
+const SNAP_GAP_MS = 2 * 3600000;
 async function snapshotIfStale(env) {
   const last = await getSetting(env, "snap_at", 0);
-  if (Date.now() - (Number(last) || 0) < 3600000) return;
+  if (Date.now() - (Number(last) || 0) < (env.DEMO ? 3600000 : SNAP_GAP_MS)) return;
   await setSetting(env, "snap_at", Date.now());
   await snapshotClients(env);
 }
@@ -3673,12 +3681,13 @@ async function noticeResponsibility(env, actor, client, before, after) {
       catch (e) { console.log("Responsibility email: " + (e && e.message)); }
     }
   }
-  for (const [uid, col] of removed) {
-    if (actor && uid === actor.id) continue;
-    await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), uid, now,
-      `${who} took you off ${client.name} (${col === "team" ? "billers" : RESP_LABEL[col]}).`, "clients", client.id);
-  }
-  for (const uid of new Set(removed.map(([u]) => u))) await releaseLostClaims(env, actor, uid, client.id);
+  // the lines in the bell in one go, and the clients, shares and people read once for all of them (QA9-14: taking a client's 59
+  // billers off in one save made over 5,000 statements, a few reads a person and a line a claim)
+  await batchAll(env, removed.filter(([uid]) => !(actor && uid === actor.id)).map(([uid, col]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
+    .bind(uuid(), uid, now, `${who} took you off ${client.name} (${col === "team" ? "billers" : RESP_LABEL[col]}).`, "clients", client.id)), 50);
+  const gone = [...new Set(removed.map(([u]) => u))];
+  const pre = gone.length > 1 ? { ...(await scopePre(env)), users: new Map((await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, listArg(gone))).map((r) => [r.id, r])) } : null;
+  for (const uid of gone) await releaseLostClaims(env, actor, uid, client.id, pre);
 }
 /* ---- who sees which projects ----
    Admins and the VP (access_all) see every client, and so does an account added by hand that has no projects
@@ -4058,11 +4067,12 @@ async function autoMapProjects(env) {
 }
 /* Someone who no longer works a client (a share of it taken back or made view only, or Purview Shastra moved them to another
    client) gives that client's claims on their list back to the pool, as when someone leaves (README): each claim's history says
-   so and their bell tells them. Their open hand-offs of it go to the backup, as when someone is switched off. clientId: only that client; none: every client they no longer work. Returns how many. */
-async function releaseLostClaims(env, by, userId, clientId) {
-  const row = userId ? await one(env, "SELECT * FROM users WHERE id = ?", userId) : null;
+   so and their bell tells them. Their open hand-offs of it go to the backup, as when someone is switched off. clientId: only that client; none: every client they no longer work. Returns how many.
+   pre: scopePre's read and these people's rows (users), when many people are taken off at once. */
+async function releaseLostClaims(env, by, userId, clientId, pre = null) {
+  const row = !userId ? null : pre ? pre.users.get(userId) || null : await one(env, "SELECT * FROM users WHERE id = ?", userId);
   if (!row) return 0;
-  const u = publicUser(row), scope = await scopeOf(env, u, null, { noHeld: true });
+  const u = publicUser(row), scope = await scopeOf(env, u, pre, { noHeld: true });
   if (scope == null) return 0;
   const held = await all(env, `SELECT c.id, c.client_id, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
     WHERE c.assigned_to = ? AND c.state IN ('assigned','in_progress')${clientId ? " AND c.client_id = ?" : ""}`, userId, ...(clientId ? [clientId] : []));
@@ -4072,11 +4082,12 @@ async function releaseLostClaims(env, by, userId, clientId) {
     const back = new Set((await all(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ?
       WHERE id IN ${IN_LIST} AND assigned_to = ? AND state IN ('assigned','in_progress') RETURNING id`, Date.now(), listArg(part.map((c) => c.id)), userId)).map((x) => x.id));
     const went = part.filter((c) => back.has(c.id));
-    if (went.length) await batchAll(env, went.map((c) => claimEvent(env, c.id, who, "unassigned", u.name || "")), 50);
+    if (went.length) await claimEvents(env, went.map((c) => c.id), who, "unassigned", u.name || "").run();
     for (const c of went) { const k = per.get(c.client_id) || { name: c.client_name || "", n: 0 }; k.n++; per.set(c.client_id, k); }
   }
   // their open hand-offs of a client they no longer work go on as when they are switched off: to the backup, or back on the desk (R4-D)
-  const hos = await all(env, `SELECT DISTINCT client_id FROM handoffs WHERE status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?)${clientId ? " AND client_id = ?" : ""}`,
+  // (+status: found by the person's own indexes, not by reading every open hand-off; QA9-08)
+  const hos = await all(env, `SELECT DISTINCT client_id FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?)${clientId ? " AND client_id = ?" : ""}`,
     userId, userId, userId, ...(clientId ? [clientId] : []));
   for (const h of hos) if (!scope.includes(h.client_id) || viewOnlyOf(u, h.client_id)) await rerouteHandoffs(env, userId, h.client_id);
   if (per.size) await batchAll(env, [...per.entries()].map(([cid, k]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
@@ -4186,7 +4197,8 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId) {
 /* Open hand-offs of someone who is switched off: they go to the backup, or to whoever the client's profile now names. */
 async function rerouteHandoffs(env, userId, clientId = null) {
   // clientId: only that client's (someone who no longer works it, still active); none: all of them (someone switched off)
-  const open = await all(env, "SELECT h.id, h.dept, h.lead_id, h.backup_id, h.assigned_to, h.client_id FROM handoffs h WHERE h.status IN ('pending','assigned','client') AND (h.lead_id = ? OR h.backup_id = ? OR h.assigned_to = ?)"
+  // (+status: found by the person's own indexes, not by reading every open hand-off; QA9-08)
+  const open = await all(env, "SELECT h.id, h.dept, h.lead_id, h.backup_id, h.assigned_to, h.client_id FROM handoffs h WHERE +h.status IN ('pending','assigned','client') AND (h.lead_id = ? OR h.backup_id = ? OR h.assigned_to = ?)"
     + (clientId ? " AND h.client_id = ?" : ""), userId, userId, userId, ...(clientId ? [clientId] : []));
   if (!open.length) return 0;
   const cls = new Map();
@@ -9186,14 +9198,15 @@ const OPS = {
      nobody has worked it yet). Same filters as the list. Every claim of the list: the page asks for it 500 at a time (page),
      so a big client's file is read in parts; without a page, all of them in one answer. */
   "reports.claimsProduction": async ({ env, user, payload }) => {
-    const rows = []; let total = 0;
-    const onePage = payload.page != null, first = Math.max(1, Math.round(num(payload.page, 1)));
-    for (let page = first; page < first + (onePage ? 1 : 2000); page++) { const rr = await OPS["claims.list"]({ env, user, payload: { ...payload, page, page_size: 500 } }); rows.push(...rr.rows); total = rr.total; if ((first - 1) * 500 + rows.length >= rr.total || !rr.rows.length) break; }
+    // one page of 500 a call, the first when none is asked for, as claims.list: the page reads every page in turn (rpcAllPages), and
+    // a call without a page read every page in one go, up to a million claims in one request (QA9-07)
+    const first = Math.max(1, Math.round(num(payload.page, 1)));
+    const rr = await OPS["claims.list"]({ env, user, payload: { ...payload, page: first, page_size: 500 } }), rows = rr.rows, total = rr.total;
     const people = await all(env, "SELECT id, name, emp_id, city, reports_to FROM users"), byId = new Map(people.map((p) => [p.id, p]));
     const person = (id) => { const p = byId.get(id) || { name: "" }; return { ...p, reports_to_name: (byId.get(p.reports_to) || {}).name || "" }; };
     const cl = new Map((await all(env, "SELECT id, name FROM clients")).map((c) => [c.id, c.name]));
     const workedBy = new Map();
-    for (const part of chunks(rows.map((c) => c.id), 80)) (await all(env, `SELECT id, last_worked_by FROM claims WHERE id IN (${part.map(() => "?").join(",")})`, ...part)).forEach((x) => workedBy.set(x.id, x.last_worked_by));
+    if (rows.length) (await all(env, `SELECT id, last_worked_by FROM claims WHERE id IN ${IN_LIST}`, listArg(rows.map((c) => c.id)))).forEach((x) => workedBy.set(x.id, x.last_worked_by));
     const iWorked = WORKBOOK_HEADER.indexOf("Date Worked"), iAssoc = WORKBOOK_HEADER.indexOf("Associate Name"), iEmp = WORKBOOK_HEADER.indexOf("Emp. ID"), iTl = WORKBOOK_HEADER.indexOf("Team Lead"), iRange = WORKBOOK_HEADER.indexOf("Date Range"), iWeek = WORKBOOK_HEADER.indexOf("Week"), iLoc = WORKBOOK_HEADER.indexOf("Location");
     const iDos = WORKBOOK_HEADER.indexOf("DOS");
     const out = rows.map((c, i) => {
@@ -9512,8 +9525,9 @@ const OPS = {
     const nowc = Date.now();
     // a task on hold (Can't close yet, until its expected close date) is neither past TAT nor due soon here
     const held = `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = handoffs.id AND th.cleared_at IS NULL AND th.until >= '${istISO(nowc)}')`;
+    // +status: the person's own hand-offs are found by their indexes (lead, backup, given to), not by reading every open one (QA9-08)
     const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
-      FROM handoffs WHERE status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?)
+      FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?)
         AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, user.id, user.id, user.id, nowc);
     const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ? LIMIT 1", user.id, user.id, user.id);
     // Which hand-offs this person handles: set on a client (Clients & locations), their department, or given to them
