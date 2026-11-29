@@ -153,6 +153,17 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("R4-B: typed again: the menu click asks", (await discardAsk().count()) === 1 && /#\/queue/.test(p.url()), p.url());
     await discardAsk().locator('button:has-text("Discard")').click(); await t(1500);
     ok("R4-B: Discard moves on to the page clicked", !(await discardAsk().count()) && /#\/history/.test(p.url()), p.url());
+    // the bare start address ("#/"): Back, Forward or a link to it shows the start page (My day for a biller); with text typed in a
+    // pop-up it asks first, as any other address does
+    await p.evaluate(() => { location.hash = "#/"; }); await t(1500);
+    ok("the bare address #/ from My work shows the start page (My day)", /here is your day/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 120));
+    await open("#/history"); await t(500);
+    await p.click("button.fb-tab"); await t(600);
+    await p.locator(".overlay .modal textarea").first().fill("Typed in feedback, then the start address.");
+    await p.evaluate(() => { location.hash = "#/"; }); await t(1000);
+    ok("with text typed in a pop-up, the bare address asks \"Discard what you typed?\" and stays on My work", (await discardAsk().count()) === 1 && /#\/history/.test(p.url()), p.url());
+    await discardAsk().locator('button:has-text("Discard")').click(); await t(1500);
+    ok("Discard moves on to the start page", !(await discardAsk().count()) && /here is your day/i.test(await p.innerText(".main")), p.url());
   });
 
   S("Claims and reports CSV");
@@ -214,6 +225,14 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
         && (await p.locator(".inv-legend button").count()) === 7 && (await p.locator(".inv-it").count()) >= 1 && (await p.locator(".inv-ck tbody tr").count()) === 8, tx.slice(0, 300)); }
     ok("no error on Inventory status", !(await p.locator(".alert.err").count()));
     ok("no Monday digest card on Inventory status", !/Monday digest email/.test(await p.innerText(".main")));
+    // Pending with the desks and team leads: each Open button opens its page (the click once reached the address and the app stopped:
+    // "Converting circular structure to JSON")
+    for (const [label, hash] of [["Open Payment posting", "handoffs"], ["Open Submission", "handoffs"], ["Open Rejections", "handoffs"], ["Open Needs attention", "attention"]]) {
+      await open("#/dashboard"); await t(1500); await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3000);
+      const nErr = errs.length;
+      await p.locator('.pend-box button:has-text("' + label + '")').first().click(); await t(2000);
+      ok("Inventory status › " + label + " opens " + hash + " (the app keeps running)", new RegExp("#/" + hash).test(p.url()) && !/could not start/i.test(await p.innerText("body")) && errs.length === nErr, [p.url(), errs.slice(nErr)]);
+    }
     await open("#/sla"); await t(3500);
     ok("the SLA tab is one embedded app: Drishti's tabs with SLA scorecard and Monday digest beside them", (await p.locator(".ws-tabs button").allInnerTexts()).map((x) => x.trim()).slice(-2).join("|") === "SLA scorecard|Monday digest" && (await p.locator(".rh-iframe").count()) === 1, await p.locator(".ws-tabs button").allInnerTexts());
     ok("no Portfolio sub-tabs on the SLA tab", !(await p.locator(".dash-subtabs").count()));
