@@ -5739,23 +5739,40 @@ const OPS = {
     const lists = { escalations, flagged, attn_tat_hours: ATTN_TAT_HOURS };
     if (!people.length) return { rows: [], totals: { people: 0 }, leads: f.leads, can_pick_lead: f.canPickLead, ...lists };
     const ids = people.map((u) => u.id), ida = listArg(ids);
-    const desk = await all(env, `SELECT c.id, c.assigned_to, c.assigned_at, c.state, c.started_at, c.claim_no, c.payer, c.client_id, c.tier, c.balance, c.follow_up_on, ${URGENT("c.")} AS urgent, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
-      WHERE c.state IN ('assigned','in_progress') AND c.assigned_to IN ${IN_LIST}${cw}${lw}`, ida, ...ca, ...la);
+    // The floor's day is each person's own working day (workDayOf): a Friday night shift still under way after midnight is still
+    // Friday, with its target, and a Sunday night shift under way on Monday morning is still Sunday, with none (QA4-02). The floor is
+    // a working day while anyone's working day is one (Monday to Friday, not a Shastra holiday).
+    const wdays = new Map(people.map((u) => [u.id, workDayOf(u.shift, now, today, off)]));
+    // Left over: allocated before this shift (the one now, or the last one begun) and still not worked (ready: no follow-up date
+    // still to come, or urgent whatever its date, as My day counts it: QA5-02); high priority (the High tier) apart from the rest.
+    const startOf = new Map(people.map((u) => { const sw = shiftWindow(u.shift, now, dayStart); return [u.id, sw ? sw.start : dayStart]; }));
+    // Each person's numbers are counted by the database, each in their own working day (and the start of their shift for left
+    // over), not read claim by claim: a big floor's poll read every claim on everyone's list and every entry of the day (QA9-12).
+    // win: { person: { f: their working day's start, t: its end, s: the start of their shift } }
+    const win = JSON.stringify(Object.fromEntries(people.map((u) => [u.id, { f: wdays.get(u.id).from, t: wdays.get(u.id).to, s: startOf.get(u.id) }])));
+    const perDay = (col, k) => `json_extract(?, '$."' || ${col} || '".${k}')`;
+    const leftSql = `c.state = 'assigned' AND c.assigned_at IS NOT NULL AND c.assigned_at <> 0 AND c.assigned_at < ${perDay("c.assigned_to", "s")} AND (${URGENT("c.")} OR NOT (COALESCE(c.follow_up_on, '') > ?))`;
+    const deskN = new Map((await all(env, `SELECT c.assigned_to AS user_id, COUNT(*) AS on_desk, SUM(c.state = 'assigned') AS untouched, SUM(${leftSql}) AS left_n, SUM(${leftSql} AND c.tier = 'High') AS left_high
+      FROM claims c WHERE c.state IN ('assigned','in_progress') AND c.assigned_to IN ${IN_LIST}${cw}${lw} GROUP BY c.assigned_to`, win, today, win, today, ida, ...ca, ...la)).map((r) => [r.user_id, r]));
+    // the claim each person has open now (the first one, when more than one is open)
+    const curOf = new Map();
+    for (const c of await all(env, `SELECT c.id, c.assigned_to, c.started_at, c.claim_no, c.payer, c.client_id, c.balance, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
+      WHERE c.state = 'in_progress' AND c.assigned_to IN ${IN_LIST}${cw}${lw}`, ida, ...ca, ...la)) if (!curOf.has(c.assigned_to)) curOf.set(c.assigned_to, c);
     // a person's entries on every client (the target is theirs, not the picked client's); "here" marks the picked client's
-    const notes = await all(env, `SELECT nt.user_id, nt.kind, nt.created_at, ${cw || lw ? `CASE WHEN 1 = 1${cw}${lw} THEN 1 ELSE 0 END` : "1"} AS here FROM notes nt JOIN claims c ON c.id = nt.claim_id
-      WHERE nt.kind IN ('work','skip') AND nt.created_at > ? AND nt.user_id IN ${IN_LIST}`, ...ca, ...la, since, ida);
+    const here = cw || lw ? `CASE WHEN 1 = 1${cw}${lw} THEN 1 ELSE 0 END` : "1";
+    const noteN = new Map((await all(env, `SELECT nt.user_id, SUM(nt.kind = 'work') AS work, SUM(nt.kind = 'skip') AS skips, SUM(nt.kind = 'work' AND ${here}) AS work_here,
+        MIN(nt.created_at) AS first, MAX(nt.created_at) AS last FROM notes nt JOIN claims c ON c.id = nt.claim_id
+      WHERE nt.kind IN ('work','skip') AND nt.created_at > ? AND nt.user_id IN ${IN_LIST} AND nt.created_at >= ${perDay("nt.user_id", "f")} AND nt.created_at < ${perDay("nt.user_id", "t")} GROUP BY nt.user_id`,
+      ...ca, ...la, since, ida, win, win)).map((r) => [r.user_id, r]));
     // the claims each person's own entry closed, on that day (BILLER_CLOSED, QA3-06)
-    const closedRows = await all(env, `SELECT c.last_worked_by AS user_id, ${CLOSED_ON} AS completed_at FROM claims c WHERE ${BILLER_CLOSED} AND ${CLOSED_ON} > ? AND c.last_worked_by IN ${IN_LIST}${cw}${lw}`, since, ida, ...ca, ...la);
+    const closedN = new Map((await all(env, `SELECT c.last_worked_by AS user_id, COUNT(*) AS n FROM claims c WHERE ${BILLER_CLOSED} AND ${CLOSED_ON} > ? AND c.last_worked_by IN ${IN_LIST}${cw}${lw}
+      AND ${CLOSED_ON} >= ${perDay("c.last_worked_by", "f")} AND ${CLOSED_ON} < ${perDay("c.last_worked_by", "t")} GROUP BY c.last_worked_by`, since, ida, ...ca, ...la, win, win)).map((r) => [r.user_id, r.n]));
     // the claim each person last worked (their latest entry in the last 7 days, on any client) and when: shown when no claim is open
     const lastWork = new Map((await all(env, `SELECT n.user_id, n.claim_id, MAX(n.created_at) AS at, c.claim_no, c.client_id, cl.name AS client_name FROM notes n JOIN claims c ON c.id = n.claim_id
       LEFT JOIN clients cl ON cl.id = c.client_id WHERE n.kind = 'work' AND n.user_id IN ${IN_LIST} AND n.created_at > ? GROUP BY n.user_id`, ida, now - 7 * 86400000)).map((r) => [r.user_id, r]));
     // Out today: the mark of each person's own working day (a night shift's is the day it began, until it is over: V-05)
     const att = new Map((await all(env, `SELECT user_id, day, status, reason, by_name FROM attendance WHERE day IN (?, ?) AND user_id IN ${IN_LIST}`, addDays(today, -1), today, ida)).map((r) => [r.user_id + "|" + r.day, r]));
     const live = await shastraLive(env);
-    // The floor's day is each person's own working day (workDayOf): a Friday night shift still under way after midnight is still
-    // Friday, with its target, and a Sunday night shift under way on Monday morning is still Sunday, with none (QA4-02). The floor is
-    // a working day while anyone's working day is one (Monday to Friday, not a Shastra holiday).
-    const wdays = new Map(people.map((u) => [u.id, workDayOf(u.shift, now, today, off)]));
     const floorDays = [...new Set([...wdays.values()].map((w) => w.day))];
     const weekdayToday = floorDays.some(isWorkDay);
     // a Shastra holiday on a weekday: nobody is expected in, and the page says which holiday (the weekend says weekend)
@@ -5769,19 +5786,14 @@ const OPS = {
       // worked and closed today: the person's whole working day (from midnight IST; a night shift's is the day it began, until
       // it is over), as Team status and My day count it; the pace is that day's shift from the roster
       const wday = wdays.get(u.id), win = wday.shift;
-      const mine = notes.filter((n) => n.user_id === u.id && n.created_at >= wday.from && n.created_at < wday.to);
-      const work = mine.filter((n) => n.kind === "work"), skips = mine.length - work.length, workHere = work.filter((n) => n.here).length;
+      const nn = noteN.get(u.id) || {}, dn = deskN.get(u.id) || {};
+      const workN = nn.work || 0, skips = nn.skips || 0, workHere = nn.work_here || 0, entries = workN + skips;
       // a night shift belongs to the day it began: one that began on a Sunday (or a holiday) has no target
       const workDay = isWorkDay(wday.day);
-      const first = mine.length ? Math.min(...mine.map((n) => n.created_at)) : null, last = mine.length ? Math.max(...mine.map((n) => n.created_at)) : null;
-      const onDesk = desk.filter((c) => c.assigned_to === u.id);
-      // Left over: allocated before this shift (the one now, or the last one begun) and still not worked (ready: no follow-up date
-      // still to come, or urgent whatever its date, as My day counts it: QA5-02); high priority (the High tier) apart from the rest.
-      const sw = shiftWindow(u.shift, now, dayStart), startOf = sw ? sw.start : dayStart;
-      const left = onDesk.filter((c) => c.assigned_at && c.assigned_at < startOf && c.state === "assigned" && (c.urgent || !(c.follow_up_on && c.follow_up_on > today)));
-      const leftHigh = left.filter((c) => c.tier === "High").length;
-      const closed = closedRows.filter((c) => c.user_id === u.id && c.completed_at >= wday.from && c.completed_at < wday.to).length;
-      const cur = onDesk.find((c) => c.state === "in_progress") || null;
+      const first = entries ? nn.first : null, last = entries ? nn.last : null;
+      const onDeskN = dn.on_desk || 0, leftN = dn.left_n || 0, leftHigh = dn.left_high || 0;
+      const closed = closedN.get(u.id) || 0;
+      const cur = curOf.get(u.id) || null;
       const target = Math.max(1, u.capacity || 35);
       const span = win ? win.len : 9 * 3600000, began = win ? win.start : first;
       const elapsed = began ? Math.min(1, Math.max(0, (now - began) / span)) : 0;
@@ -5789,20 +5801,20 @@ const OPS = {
       const a = att.get(u.id + "|" + wday.day);
       const inShift = win ? now >= win.start && now <= win.end : !!first;
       // Saturday and Sunday: nobody is expected in (as on Team status); whoever works is counted, with no target
-      const offDay = !workDay && !mine.length && !onDesk.some((c) => c.state === "in_progress");
+      const offDay = !workDay && !entries && !cur;
       // Shastra has them out on a working day (leave, comp off, week off, a holiday, not joined yet, marked absent) and they have
       // done nothing here today: out, as with an Out today mark (In today, the day's target, the pace; Rebalance) (V-02)
       const sh = live.state === "ok" ? liveState(live.byUser.get(u.id), u, now) : null;
-      const shOff = workDay && !!(sh && sh.off) && !mine.length && !(cur && cur.started_at && now - cur.started_at < 2 * 3600000);
+      const shOff = workDay && !!(sh && sh.off) && !entries && !(cur && cur.started_at && now - cur.started_at < 2 * 3600000);
       let status = "not_started";
       if ((a && a.status === "out") || shOff) status = "out";
       else if (cur && cur.started_at && now - cur.started_at < 2 * 3600000) status = "working";
-      else if (!onDesk.length && work.length) status = "done";
+      else if (!onDeskN && workN) status = "done";
       else if (last && now - last > 30 * 60000 && inShift) status = "idle";
-      else if (work.length) status = "working";
+      else if (workN) status = "working";
       return { id: u.id, name: u.name, capacity: target, shift: u.shift || "", lead_id: f.leadOf(u).id, lead_name: f.leadOf(u).name, can_act: f.canAct(u.id),
-        on_desk: onDesk.length, carried: left.length, left_high: leftHigh, left_other: left.length - leftHigh, closed, worked: work.length, worked_here: f.narrow ? workHere : null, skips, first, last,
-        idle_min: last ? Math.floor((now - last) / 60000) : null, expected: workDay ? expected : 0, behind: workDay && status !== "out" && work.length < expected - 3,
+        on_desk: onDeskN, carried: leftN, left_high: leftHigh, left_other: leftN - leftHigh, closed, worked: workN, worked_here: f.narrow ? workHere : null, skips, first, last,
+        idle_min: last ? Math.floor((now - last) / 60000) : null, expected: workDay ? expected : 0, behind: workDay && status !== "out" && workN < expected - 3,
         // the open claim only when its client is one of the viewer's: someone seen through a share or a client's team may be on another
         // client's claim, and then nothing of it is shown (claim number, client, payer, balance), only that it is elsewhere
         current: cur ? { ...(inScope(user, cur.client_id) ? { id: cur.id, claim_no: cur.claim_no, client: cur.client_name, payer: cur.payer, balance: cur.balance } : { id: null, claim_no: "", client: "", payer: "", balance: null, elsewhere: true }),
@@ -5810,7 +5822,7 @@ const OPS = {
         // the same rule for the claim last worked: its number and client only when the client is one of the viewer's
         last_claim: lastWork.has(u.id) ? (({ claim_id, claim_no, client_id, client_name, at }) => ({ at, ...(inScope(user, client_id) ? { id: claim_id, claim_no: claim_no || "", client: client_name || "" } : { id: null, claim_no: "", client: "", elsewhere: true }) }))(lastWork.get(u.id)) : null,
         status, out: a && a.status === "out" ? { reason: a.reason, by: a.by_name } : shOff ? { reason: sh.label, by: "Purview Shastra", shastra: true } : null, off_day: offDay, work_day: workDay, in_shift: inShift,
-        untouched: onDesk.filter((c) => c.state === "assigned").length, shastra: sh };
+        untouched: dn.untouched || 0, shastra: sh };
     });
     const rank = { idle: 0, not_started: 1, working: 2, done: 3, out: 4 };
     rows.sort((x, y) => rank[x.status] - rank[y.status] || (y.behind ? 1 : 0) - (x.behind ? 1 : 0) || x.name.localeCompare(y.name));
