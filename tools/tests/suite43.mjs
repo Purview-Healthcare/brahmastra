@@ -15,7 +15,9 @@ S("I-06: the schedules run on the weekdays README gives, the way Cloudflare read
 const toml = fs.readFileSync(path.join(REPO, "wrangler.toml"), "utf8"), src = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 const crons = JSON.parse((toml.match(/^\s*crons\s*=\s*(\[[^\]]*\])/m) || [])[1] || "[]");
 const DIGEST_CRON = (src.match(/const DIGEST_CRON = "([^"]+)"/) || [])[1];
-ok("I-06: wrangler.toml has the hourly, the Monday digest and the TAT reminder schedules", crons.length === 3, crons);
+const AUTO_ALLOC_CRON = (src.match(/const AUTO_ALLOC_CRON = "([^"]+)"/) || [])[1];
+ok("I-06: wrangler.toml has the hourly, the Monday digest, the TAT reminder and the 5 PM allocation schedules", crons.length === 4, crons);
+ok("the 5 PM allocation schedule in wrangler.toml is the one worker.js waits for (AUTO_ALLOC_CRON)", !!AUTO_ALLOC_CRON && crons.includes(AUTO_ALLOC_CRON), { AUTO_ALLOC_CRON, crons });
 ok("I-06: no schedule gives its weekday as a number (Cloudflare counts 1 as Sunday)", crons.every((c) => !/\d/.test(c.trim().split(/\s+/)[4] || "")), crons);
 ok("I-06: the digest schedule in wrangler.toml is the one worker.js waits for (DIGEST_CRON)", !!DIGEST_CRON && crons.includes(DIGEST_CRON), { DIGEST_CRON, crons });
 // Cloudflare's documented fields: minute, hour, day of month, month (1-12 or JAN..DEC), weekday (1-7 = SUN..SAT, or SUN..SAT)
@@ -38,10 +40,14 @@ const istDay = (t) => DOW[new Date(t + IST).getUTCDay()], istHM = (t) => new Dat
 const digestRuns = DIGEST_CRON ? runsOf(DIGEST_CRON) : [];
 ok("I-06: the digest schedule runs only on Monday (IST), 08:30 to 13:20, every 10 minutes", digestRuns.length === 30 && digestRuns.every((t) => istDay(t) === "MON") && istHM(digestRuns[0]) === "08:30" && istHM(digestRuns[29]) === "13:20",
   { n: digestRuns.length, days: [...new Set(digestRuns.map(istDay))], first: digestRuns[0] && istHM(digestRuns[0]) });
-const tatCron = crons.find((c) => c !== DIGEST_CRON && !/^\S+ \* \* \* \*$/.test(c.trim())) || "";
+const tatCron = crons.find((c) => c !== DIGEST_CRON && c !== AUTO_ALLOC_CRON && !/^\S+ \* \* \* \*$/.test(c.trim())) || "";
 const tatRuns = tatCron ? runsOf(tatCron) : [];
 ok("I-06: the TAT reminder schedule runs Monday to Friday at 09:00 and 19:00 IST", tatRuns.length === 10 && [...new Set(tatRuns.map(istDay))].join() === "MON,TUE,WED,THU,FRI" && tatRuns.every((t) => ["09:00", "19:00"].includes(istHM(t))),
   { tatCron, days: [...new Set(tatRuns.map(istDay))], times: [...new Set(tatRuns.map(istHM))] });
+
+const allocRuns = AUTO_ALLOC_CRON ? runsOf(AUTO_ALLOC_CRON) : [];
+ok("the 5 PM allocation schedule runs Monday to Friday at 17:00, 17:10 and 17:20 IST", allocRuns.length === 15 && [...new Set(allocRuns.map(istDay))].join() === "MON,TUE,WED,THU,FRI" && [...new Set(allocRuns.map(istHM))].join() === "17:00,17:10,17:20",
+  { AUTO_ALLOC_CRON, days: [...new Set(allocRuns.map(istDay))], times: [...new Set(allocRuns.map(istHM))] });
 
 // the Worker's own scheduled job at the times Cloudflare would fire it, with a stand-in mail webhook (made-up demo data)
 const mails = [];
