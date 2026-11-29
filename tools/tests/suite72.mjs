@@ -472,6 +472,7 @@ S("60 clients: every one covered the same day, in runs of a reasonable size");
   const day = "2026-12-16", done = async () => (await q1(`SELECT COUNT(*) AS n FROM auto_alloc_runs WHERE day = ? AND state = 'done' AND client_id IN (SELECT value FROM json_each(?))`, day, JSON.stringify(ids))).n;
   const counts = [];
   for (const hm of ["17:00", "17:10", "17:20"]) { const db = hookDb(rig.backend.env.DB, async () => {}); await fire(rig, ALLOC_CRON, atIST(day, hm), db); counts.push([hm, await done(), db.counter.n]); }
+  console.log("  runs (time, clients done, statements):", JSON.stringify(counts));
   ok("the first run stops at its share of statements and the next ones go on (no fixed number of clients a day)", counts[0][1] > 0 && counts[0][1] < 60, counts);
   ok("by 17:20 all 60 clients are done", counts[2][1] === 60, counts);
   ok("no run used more than about 700 statements (each D1 statement with at most 100 values: lists go as one JSON value)", counts.every((c) => c[2] <= 700), counts);
