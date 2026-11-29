@@ -621,7 +621,7 @@ S("The page: one line on Allocate, on Locations and on the client card; the plan
     (wsrc.match(/await planPlace\(/g) || []).length === 3 && (wsrc.match(/await applyAlloc\(/g) || []).length === 3);
   ok("versions: server 2.120.0, page 2.134.0", /const VERSION = "2\.120\.0"/.test(wsrc) && /const APP_VERSION = "2\.134\.0"/.test(src));
   ok("README explains the 5 PM allocation in the allocation part", /#### Automatic 5 PM allocation/.test(readme) && readme.indexOf("#### Automatic 5 PM allocation") > readme.indexOf("### Allocation"));
-  ok("no em dash in the new texts", !/—/.test(src.match(/const AUTO5_LINE[^\n]*/)[0] + wsrc.slice(wsrc.indexOf("---- the allocation plan ----"), wsrc.indexOf("async function autoAllocRun"))));
+  ok("no em dash in the new texts", !/\u2014/.test(src.match(/const AUTO5_LINE[^\n]*/)[0] + wsrc.slice(wsrc.indexOf("---- the allocation plan ----"), wsrc.indexOf("async function autoAllocRun"))));
 }
 
 Date.now = realNow;
