@@ -62,11 +62,14 @@ const signInAgain = async () => { A = as((await login("supervisor@purview-health
 const sun = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
 await A("clients.saveTeam", { client_id: sun.id, team: [U("Biller Rk One"), U("Biller Rk Two")] });
 // hold the next database batch whose SQL matches re until release() is called, so another request lands between a read and its write
-const realBatch = DB.batch.bind(DB);
+// (a batch, or one statement on its own: the allocation's give is one statement)
+const realBatch = DB.batch.bind(DB), realPrepare = DB.prepare.bind(DB);
 const holdNext = (re) => { let release; const gate = new Promise((r) => { release = r; }); let armed = true;
   DB.batch = async (stmts) => { if (armed && stmts.some((s) => re.test(s.sql))) { armed = false; await gate; } return realBatch(stmts); };
+  const held = (st) => { const all = st.all.bind(st), bind = st.bind.bind(st); st.bind = (...a) => held(bind(...a)); st.all = async () => { if (armed) { armed = false; await gate; } return all(); }; return st; };
+  DB.prepare = (sql) => (armed && re.test(sql) ? held(realPrepare(sql)) : realPrepare(sql));
   return () => release(); };
-const unhold = () => { DB.batch = realBatch; };
+const unhold = () => { DB.batch = realBatch; DB.prepare = realPrepare; };
 const tick = () => new Promise((r) => setTimeout(r, 30));
 const fileOf = (rows, extra = {}) => rows.map((c) => ({ match_key: c.match_key, claim_no: c.claim_no, account_no: c.account_no, patient: c.patient, payer: c.payer, dos: c.dos, balance: c.balance, billed: c.billed, cpt: c.cpt, provider: c.provider, status_class: "awaiting", tier: "Medium", priority: 40, ...extra }));
 const COLS = "id, match_key, claim_no, account_no, patient, payer, dos, balance, billed, cpt, provider, location_id";
@@ -387,7 +390,7 @@ S("K-09: two team leads allocating the same claims at the same moment: history a
 {
   const pool = await poolOf(30), t0 = Date.now();
   // lead 1's write waits until lead 2 has taken claims 11 to 30 (lead 1 picked 1 to 20)
-  const release = holdNext(/UPDATE claims SET assigned_to = \?, assigned_at = \?, state = 'assigned'/);
+  const release = holdNext(/UPDATE claims SET assigned_to = j\.u, assigned_at = \?, state = 'assigned'/);   // the give (applyAlloc), one statement for the plan
   const p1 = L1("alloc.apply", { client_id: sun.id, strategy: "smart", assignments: pool.slice(0, 20).map((c) => ({ id: c.id, user_id: U("Biller Rk One"), priority: 50 })) });
   await tick();
   const r2 = await L2("alloc.apply", { client_id: sun.id, strategy: "smart", assignments: pool.slice(10, 30).map((c) => ({ id: c.id, user_id: U("Biller Rk Two"), priority: 50 })) });
