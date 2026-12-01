@@ -1,5 +1,7 @@
 /* Suite 13: each client's own OneDrive folders (Brahmastra Clients / <Client> / Inventory, Production), made when a client is added and by the hourly job for every existing client, and the monthly Production file every saved entry goes to. A fake Microsoft Graph stands in for OneDrive. */
 import { makeRig } from "./rig.mjs";
+// the checks' clock starts on Wednesday 25 Nov 2026, 10:00 India time and runs on (a working day, before the 5 PM allocation, mid-month)
+const CLOCK = Date.UTC(2026, 10, 25, 4, 30);
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 300))); };
@@ -43,7 +45,7 @@ const fetchMock = async (url, init) => {
   return new Response("nope", { status: 500 });
 };
 const mails = [];
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48), MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40) }, fetchMock });
+const rig = await makeRig({ clockAt: CLOCK, envExtra: { SHASTRA_FEED_KEY: "k".repeat(48), MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40) }, fetchMock });
 const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
 await rig.app.seedDemo(() => {});

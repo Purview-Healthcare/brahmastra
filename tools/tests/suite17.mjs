@@ -4,6 +4,8 @@
 // six-month trend, the asks; the team's edits; the client's logo; who may open and change it.
 // Page engine (the app's own code): the same rules as Third Eye: reduction, Pareto 80%, top denials set, rates, movers.
 import { makeRig } from "./rig.mjs";
+// the checks' clock starts on Wednesday 25 Nov 2026, 10:00 India time and runs on (a working day, before the 5 PM allocation, mid-month)
+const CLOCK = Date.UTC(2026, 10, 25, 4, 30);
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond, info }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 300))); };
@@ -22,7 +24,7 @@ const fetchMock = async (url, init, real) => {
   if (url.includes("login.microsoftonline.com") || url.includes("graph.microsoft.com")) throw new Error("no Microsoft in tests");
   return real(url, init);
 };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: FEED_KEY }, fetchMock });
+const rig = await makeRig({ clockAt: CLOCK, envExtra: { SHASTRA_FEED_KEY: FEED_KEY }, fetchMock });
 const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run(); const rows = async (q, ...a) => ((await DB.prepare(q).bind(...a).all()).results || []);
 await app.seedDemo(() => {});

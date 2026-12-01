@@ -22,13 +22,15 @@
 import fs from "fs";
 import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+// the checks' clock starts on Wednesday 25 Nov 2026, 10:00 India time and runs on (a working day, before the 5 PM allocation, mid-month)
+const CLOCK = Date.UTC(2026, 10, 25, 4, 30);
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond, info }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 500))); };
 const errOf = async (fn) => { try { await fn(); return ""; } catch (e) { return String(e && e.message); } };
 const syncErrOf = (fn) => { try { fn(); return ""; } catch (e) { return String(e && e.message); } };
 
-const rig = await makeRig();
+const rig = await makeRig({ clockAt: CLOCK });
 const { as, sha, tryOp } = rig;
 await rig.app.seedDemo(() => {});
 const adm = await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") });
@@ -184,7 +186,7 @@ for (let i = 1; i <= NB; i++) feed.push(P({ emp_id: "B" + pad(i), name: "Test Bi
 feed.push(P({ emp_id: "D1", name: "Test Poster 001", department: "Payment Posting", project: "Sunrise Eye Care", reports_to: "Test Lead 002", email: "tp1@purview-healthcare.com" }));
 const mails = [];
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const rigS = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "made-up-test-key-" + "k".repeat(32), EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40) },
+const rigS = await makeRig({ clockAt: CLOCK, envExtra: { SHASTRA_FEED_KEY: "made-up-test-key-" + "k".repeat(32), EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40) },
   fetchMock: async (url, init) => { if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed }); if (url.includes("mail-hook.test")) { mails.push(JSON.parse(init.body)); return new Response("ok"); } return J({ ok: false, error: "stub" }, 500); } });
 await rigS.app.seedDemo(() => {});
 const loginS = async (email, pw) => rigS.as(null)("auth.login", { email, passHash: await rigS.sha(pw) });
