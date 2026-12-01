@@ -3,6 +3,8 @@
    OneDrive names for long client names, the floor feed's past days, comp off on Live status, the digest's AR for its week, text cut
    without a word, and the SAAG reference page. Made-up people and data only. */
 import { makeRig } from "./rig.mjs";
+// the checks' clock starts on Wednesday 25 Nov 2026, 10:00 India time and runs on (a working day, before the 5 PM allocation, mid-month)
+const CLOCK = Date.UTC(2026, 10, 25, 4, 30);
 import vm from "vm";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -42,7 +44,7 @@ const fetchMock = async (url, init) => {
   if (url.includes("graph.microsoft.com")) return graph(url, init);
   return new Response("nope", { status: 500 });
 };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48), MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
+const rig = await makeRig({ clockAt: CLOCK, envExtra: { SHASTRA_FEED_KEY: "k".repeat(48), MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
 const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const q = async (s, ...a) => (await DB.prepare(s).bind(...a).all()).results;
 const sql = (s, ...a) => DB.prepare(s).bind(...a).run();

@@ -4,7 +4,15 @@ import fs from "fs"; import vm from "vm"; import path from "path"; import { crea
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, "..", "..");
-export async function makeRig({ envExtra = {}, fetchMock = null } = {}) {
+// clockAt (ms): the clock starts at that moment and runs on from there, for the server and the page alike, so a check gives
+// the same answer at any real time of day or month (the hourly job runs the 5 PM allocation after 17:00 India time).
+export function startClockAt(at, appCtx) {
+  const real = Date.__realNow || Date.now; const off = at - real();
+  Date.__realNow = real; Date.now = () => real() + off;
+  if (appCtx) { appCtx.__clockNow = () => Date.now(); vm.runInContext("Date.now = () => __clockNow();", appCtx); }
+}
+export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null } = {}) {
+  if (clockAt != null && !Date.__realNow) startClockAt(clockAt);
   const initSqlJs = require("sql.js");
   globalThis.window = globalThis.window || {}; const _w = console.warn; console.warn = (...a) => { if (!/demo db not saved/.test(String(a[0]))) _w(...a); };
   window.initSqlJs = (o) => initSqlJs({ locateFile: (f) => require.resolve("sql.js/dist/" + f) });
@@ -34,6 +42,7 @@ export async function makeRig({ envExtra = {}, fetchMock = null } = {}) {
     BRAHMASTRA_CONFIG: { API_BASE: "", ALLOWED_DOMAINS: ["*purview*"], THIRD_EYE_URL: "", DRISHTI_URL: "" } };
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
+  if (clockAt != null) { ctx.__clockNow = () => Date.now(); vm.runInContext("Date.now = () => __clockNow();", ctx); }
   vm.runInContext(code, ctx, { filename: "app.js" });
   ctx.getLocalBackend = async () => backend;
   const app = ctx;

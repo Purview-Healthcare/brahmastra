@@ -5,6 +5,8 @@
    by the India date: a run between 00:00 and 05:30 IST is the same week as one at 09:00. A stand-in for Purview Shastra's
    roster; made-up people and data only. */
 import { makeRig } from "./rig.mjs";
+// the checks' clock starts on Wednesday 25 Nov 2026, 10:00 India time and runs on (a working day, before the 5 PM allocation, mid-month)
+const CLOCK = Date.UTC(2026, 10, 25, 4, 30);
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 600))); };
@@ -27,7 +29,7 @@ const fetchMock = async (url) => {
   if (url.includes("brahmastra_floor") || url.includes("brahmastra_wfm")) return J({ ok: true, rows: [] });
   return new Response("nope", { status: 500 });
 };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const rig = await makeRig({ clockAt: CLOCK, envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
 const { as, sha } = rig; const app = rig.app;
 const DB = rig.backend.env.DB; const q = async (s, ...a) => (await DB.prepare(s).bind(...a).all()).results;
 const q1 = async (s, ...a) => (await q(s, ...a))[0];
