@@ -631,6 +631,10 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
 - **A new client needs all of it.** Manage › Clients & locations › Add client opens the setup; it cannot be
   created until each part is filled in. Older clients show **Profile incomplete** with what is missing (and
   when a responsible person has left), the team lead's bell says so, and **Edit profile** completes it.
+- **Add a location from the profile (2.120.1).** Edit profile's Locations part has a name box and **Add location** for
+  anyone who may edit the client (as on the client card): the name is tidied, an empty or existing name is refused in plain
+  words, and the new location is saved at once and shows as a chip without closing the form. Renaming or switching a
+  location off stays on the client card. A new client's locations are listed in the setup and saved with the client.
 - **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
   work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
   take it out of the scope on the profile.

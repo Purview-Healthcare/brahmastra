@@ -376,6 +376,33 @@ S("The page");
   ok("no em dash in the new texts", newBits.length > 2000 && !/—/.test(newBits), newBits.length);
 }
 
+S("Client profile: Add location in the Locations part (an existing client)");
+{
+  const before = (await TI("clients.list")).clients.find((c) => c.id === sun.id);
+  // what the form sends: the typed name with its spaces tidied ("  Northgate   Clinic " is sent as "Northgate Clinic")
+  const typed = "  Northgate   Clinic ", sent = typed.replace(/\s+/g, " ").trim();
+  const r = await T(() => TI("locations.save", { client_id: sun.id, name: sent }));
+  ok("Tina (Sunrise's team lead) adds Northgate Clinic from the form: saved, active", r.ok && r.r.location.name === "Northgate Clinic" && r.r.location.active === true && r.r.location.client_id === sun.id, r);
+  const after = (await TI("clients.list")).clients.find((c) => c.id === sun.id);
+  ok("it is on the client at once, active", after.locations.some((l) => l.name === "Northgate Clinic" && l.active), after.locations.map((l) => l.name));
+  const dup = await T(() => TI("locations.save", { client_id: sun.id, name: "northgate  CLINIC" }));
+  ok("the same name again (other case and spaces) is refused in plain words", !dup.ok && dup.e === "That location already exists for this client.", dup);
+  const empty = await T(() => TI("locations.save", { client_id: sun.id, name: "   " }));
+  ok("an empty name is refused", !empty.ok && /Give the location a name/.test(empty.e), empty);
+  const lara = await T(() => LA("locations.save", { client_id: sun.id, name: "Lara's try" })), arun = await T(() => AR("locations.save", { client_id: sun.id, name: "Arun's try" }));
+  ok("Lara (another client's team lead) and Arun (a biller) cannot add one to Sunrise", !lara.ok && lara.status === 403 && !arun.ok && arun.status === 403, [lara, arun]);
+  ok("nothing was added by them", !(await rows("SELECT 1 FROM locations WHERE client_id = ? AND name LIKE '%try%'", sun.id)).length);
+  ok("the open form is not made out of date by it: the client's stamp (what a profile save checks) is the same", before.stamp && after.stamp === before.stamp, [before.stamp, after.stamp]);
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), form = src.slice(src.indexOf("function ClientProfileForm"), src.indexOf("function ClientProfileForm") + 9000);
+  ok("the form: Add location only for someone who may edit the client (as the client card), saved with locations.save, the chip shown at once",
+    /const canEditLocs = !isNew && client\.can_edit !== false;/.test(form) && /\{canEditLocs && <div className="row mt8 profile-add-loc"/.test(form) && /rpc\("locations\.save", \{ client_id: client\.id, name: n \}\); setLocs\(\(x\) => \[\.\.\.x, r\.location\]\)/.test(form));
+  ok("the form refuses an empty or a duplicate name before asking the server (locKey, as the upload), in plain words",
+    /Type the location's name first\./.test(form) && /locs\.find\(\(l\) => locKey\(l\.name\) === locKey\(n\)\)/.test(form) && /That location already exists for this client\./.test(form));
+  ok("a new client keeps its own list, saved with the client on Save (a duplicate is said, not dropped)", /locations: isNew \? f\.locations : undefined/.test(form) && /is already in the list\./.test(form));
+  ok("README: Add a location from the profile", /\*\*Add a location from the profile \(2\.120\.1\)\.\*\*/.test(fs.readFileSync(path.join(REPO, "README.md"), "utf8")));
+  ok("no em dash in the form's new words", !/\u2014/.test(form.slice(form.indexOf("const [locs, setLocs]"), form.indexOf("const save = async"))));
+}
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
 for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name);

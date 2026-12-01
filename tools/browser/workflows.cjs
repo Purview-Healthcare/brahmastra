@@ -989,6 +989,27 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("and does not hold the save back for it", !/Still needed/.test(await p.innerText(".main")), (await p.innerText(".main")).match(/Still needed[^.]*\./));
   });
 
+  S("Client profile: Add location in the Locations part (2.120.1)");
+  await step("profile-add-location", async () => {
+    await as("tina");
+    await open("#/clients"); await t(1500);
+    await p.locator('.main .card:has-text("Sunrise Eye Care") button:has-text("Edit profile")').first().click(); await t(1200);
+    const m = p.locator(".overlay .modal").first();
+    const box = m.locator('.profile-add-loc input').first();
+    ok("the form's Locations part has a name box and Add location for Tina (she may edit Sunrise)", await box.count() === 1 && await m.locator('.profile-add-loc button:has-text("Add location")').count() === 1);
+    await m.locator('.profile-add-loc button:has-text("Add location")').click(); await t(400);
+    ok("Add with no name says so", /Type the location's name first\./.test(await m.innerText()));
+    await box.fill("Riverside Clinic"); await m.locator('.profile-add-loc button:has-text("Add location")').click(); await t(1500);
+    ok("typed and added: the chip shows at once, the form stays open", await m.locator('.chip:has-text("Riverside Clinic")').count() === 1 && await p.locator(".overlay .modal").count() > 0);
+    const locs = (await rpc("clients.list")).clients.find((c) => c.id === tok.sun).locations;
+    ok("saved on the client", locs.some((l) => l.name === "Riverside Clinic" && l.active), locs.map((l) => l.name));
+    await box.fill("riverside   CLINIC"); await m.locator('.profile-add-loc button:has-text("Add location")').click(); await t(600);
+    ok("the same name again is refused in plain words, nothing added", /That location already exists for this client\./.test(await m.innerText()) && await m.locator('.chip:has-text("Riverside Clinic")').count() === 1);
+    await m.locator('button:has-text("Cancel")').first().click(); await t(800);
+    await as("arun"); await open("#/clients"); await t(1500);
+    ok("a biller has no Edit profile, so no Add location there", !(await p.locator('.main button:has-text("Edit profile")').count()) && !(await p.locator(".profile-add-loc").count()));
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);

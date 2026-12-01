@@ -3368,9 +3368,24 @@ function ClientProfileForm({ ctx, client, onClose, onSaved, initialName }) {
   const deptRe = { ar: /^(ar|accounts)/i, posting: /posting/i, submission: /submission/i, rejection: /submission|rejection/i };
   const opts = (k) => people.slice().sort((a, b) => ((deptRe[k] && deptRe[k].test(b.department || "")) - (deptRe[k] && deptRe[k].test(a.department || ""))) || ((b.role === "supervisor") - (a.role === "supervisor")) || a.name.localeCompare(b.name))
     .map((u) => ({ id: u.id, label: u.name, sub: [u.designation || (u.role === "supervisor" ? "Supervisor" : "Biller"), u.department].filter(Boolean).join(" · ") }));
-  const locCount = isNew ? f.locations.length : (client.locations || []).filter((l) => l.active).length;
+  // an existing client's locations: one added here shows at once (saved straight away with locations.save, as on the client card)
+  const [locs, setLocs] = useState(() => (client && client.locations) || []);
+  const [locMsg, setLocMsg] = useState("");
+  const canEditLocs = !isNew && client.can_edit !== false;
+  const locCount = isNew ? f.locations.length : locs.filter((l) => l.active).length;
   const missing = profileMissing(f, locCount);
-  const addLoc = () => { const n = f.locDraft.trim(), k = (s) => s.replace(/\s+/g, " ").toLowerCase(); if (n && !f.locations.some((l) => k(l) === k(n))) set({ locations: [...f.locations, n], locDraft: "" }); };
+  const addLoc = async () => {
+    const n = f.locDraft.replace(/\s+/g, " ").trim();
+    if (!n) { setLocMsg("Type the location's name first."); return; }
+    if (isNew) {
+      if (f.locations.some((l) => locKey(l) === locKey(n))) { setLocMsg(n + " is already in the list."); return; }
+      setLocMsg(""); set({ locations: [...f.locations, n], locDraft: "" }); return;
+    }
+    const same = locs.find((l) => locKey(l.name) === locKey(n));
+    if (same) { setLocMsg(same.active ? "That location already exists for this client." : "That location already exists for this client, switched off: switch it back on on the client card."); return; }
+    try { const r = await rpc("locations.save", { client_id: client.id, name: n }); setLocs((x) => [...x, r.location]); set({ locDraft: "" }); setLocMsg(""); toast("Location added: " + r.location.name + "."); }
+    catch (e) { setLocMsg(e.message); }
+  };
   const save = async () => {
     setBusy(true); setErr(null);
     try {
@@ -3398,10 +3413,14 @@ function ClientProfileForm({ ctx, client, onClose, onSaved, initialName }) {
         <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
           <div className="scope-grid">{SERVICES_UI.map(([k, l, d]) => <label key={k} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><span><b>{l}</b><span className="tiny muted">{d}</span></span></label>)}</div>
         </Step>
-        <Step n="3" title="Locations" sub={isNew ? "At least one. Inventory is uploaded, allocated and reported per location." : "Add, rename or switch off locations on the client card."}>
-          {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => set({ locDraft: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
+        <Step n="3" title="Locations" sub={isNew ? "At least one. Inventory is uploaded, allocated and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
+          {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
+            {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}
             <div className="pill-list mt8">{f.locations.map((l) => <span key={l} className="chip on">{l} <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => set({ locations: f.locations.filter((x) => x !== l) })}>×</button></span>)}{!f.locations.length && <span className="tiny muted">None yet.</span>}</div></>
-            : <div className="pill-list">{(client.locations || []).filter((l) => l.active).map((l) => <span key={l.id} className="chip on">{l.name}</span>)}{!locCount && <span className="tiny red-ink">No active location: add one on the client card first.</span>}</div>}
+            : <><div className="pill-list">{locs.filter((l) => l.active).map((l) => <span key={l.id} className="chip on">{l.name}</span>)}{!locCount && <span className="tiny red-ink">{canEditLocs ? "No active location: add one here." : "No active location: add one on the client card first."}</span>}</div>
+              {canEditLocs && <div className="row mt8 profile-add-loc" style={{ gap: 6 }}><input className="input sm" style={{ maxWidth: 260 }} value={f.locDraft} placeholder="New location name" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} />
+                <button type="button" className="btn sm" onClick={addLoc}>Add location</button></div>}
+              {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}</>}
         </Step>
         <Step n="4" title="Target and TAT" sub="AR has a daily target. Payment posting and Submission work to a TAT instead: the working hours they have to finish each claim sent to them (Saturday and Sunday not counted).">
           {f.scope.length ? <div className="grid g4">
