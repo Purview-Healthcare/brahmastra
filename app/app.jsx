@@ -169,6 +169,16 @@ const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getD
 const IST_MS = 330 * 60000;
 const istISOOf = (ms) => new Date(Number(ms) + IST_MS).toISOString().slice(0, 10);
 const todayISO = () => istISOOf(Date.now());
+/* The day an entry saved now is worked on (the server's workDayOf): during a night shift (end before start) and up to an hour
+   and a half after it ends, never before 05:00, it is still the day the shift began; any other shift, or none: today. */
+const workDayISO = (shift, now = Date.now()) => {
+  const m = String(shift || "").match(/(\d{1,2})[:.](\d{2})\s*[-–to]+\s*(\d{1,2})[:.](\d{2})/i), today = istISOOf(now);
+  if (!m) return today;
+  const s = +m[1] * 60 + +m[2], e = +m[3] * 60 + +m[4];
+  if (e >= s) return today;
+  const roll = Math.min(s, Math.max(300, e + 90)), min = Math.floor(((now + IST_MS) % 86400000) / 60000);
+  return min < roll ? istISOOf(now - 86400000) : today;
+};
 function fmtDate(iso) { if (!iso) return "–"; const [y, m, d] = String(iso).split("-").map(Number); if (!y || !m || !d) return String(iso); return new Date(y, m - 1, d).toLocaleDateString(LOC, { month: "short", day: "numeric", year: "numeric" }); }
 function fmtWhen(ms) { if (!ms) return "–"; const d = new Date(Number(ms)); return d.toLocaleDateString(LOC, { month: "short", day: "numeric", timeZone: "Asia/Kolkata" }) + ", " + d.toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }); }   // India's time, as the dates
 function dayBounds(iso) { const start = Date.parse(iso + "T00:00:00Z") - IST_MS; return [start, start + 86400000 - 1]; }
@@ -2742,7 +2752,7 @@ function StackAssocRow({ r, onOpen, onEdit }) {
   return (
     <tr className="click" onClick={onOpen}>
       <td className="muted">{r.rank}</td>
-      <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
+      <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title, r.left_on ? "left " + fmtDate(r.left_on) : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
       <td className="num">{r.tracked ? <>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}{r.extra ? <div className="tiny muted" title={stkExtraFiles(r) || undefined}>incl. {fmtInt(r.extra)} extra</div> : null}<div className="b">{stkPct(r.pct)}</div></>
         : <StkTyped can={can} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
           hint="Brahmastra has no work numbers for this role: the team lead types them" onEdit={() => onEdit("prod")} />}</td>
@@ -3166,7 +3176,7 @@ function TeamStatusTab({ ctx, me, go }) {
                 {open && gr.map((r) => <tr key={r.id}>
                   <td><span className="child">•</span><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => go("claims", { assigned_to: r.id, state: "" })}>{r.name}</button>
                     <div><button type="button" className="btn link tiny" style={{ padding: 0 }} title={"What was allocated to " + r.name + " and what they worked, " + word} onClick={() => setAlloc(r)}>allocations</button></div></td>
-                  <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}</td>
+                  <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}{r.left_on ? <div className="tiny muted">left {fmtDate(r.left_on)}</div> : null}</td>
                   <td><span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span></td>
                   <td>{rampCell(r)}</td>
                   <td className="num">{attainStamp(r.attain)}<div className="tiny muted">{r.attain_basis === "done" ? r.count_done + " of " + Math.round(r.target_done) + " to yesterday" : r.count_today + " of " + Math.round(r.target_today) + " today"}{r.attain_basis === "done" && r.count_today ? " · " + r.count_today + " today" : ""}{r.worked_here != null ? " · " + r.worked_here + " on the client picked" : ""}</div>
@@ -4586,7 +4596,8 @@ function BatchesTable({ ctx, onRefresh }) {
   const [busy, setBusy] = useState(false);
   const doUndo = async () => { setBusy(true); try { const r = await rpc("inventory.undoBatch", { batch_id: undo.id }); const cl = (n) => fmtInt(n) + (n === 1 ? " claim" : " claims");
       toast([`Removed ${cl(r.removed)} added by this upload that nobody had touched.`, r.kept ? `${cl(r.kept)} stay: they were opened or worked, have notes or files, or a later file refreshed them.` : "",
-        r.reverted ? `${cl(r.reverted)} this file closed, excluded or reopened went back to how they were.` : "", r.refreshed ? `${cl(r.refreshed)} this file refreshed keep the file's figures.` : ""].filter(Boolean).join(" ")); setUndo(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+        r.reverted ? `${cl(r.reverted)} this file closed, excluded or reopened went back to how they were.` : "", r.restored ? `${cl(r.restored)} that were there before this file are back to their balance, payer and other details from before it.` : "",
+        r.refreshed > (r.restored || 0) ? `${cl(r.refreshed - (r.restored || 0))} a later file refreshed keep that file's figures.` : ""].filter(Boolean).join(" ")); setUndo(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const [dup, setDup] = useState(null);
   const checkDup = async () => { setBusy(true); try { const r = await rpc("inventory.dedupe", { client_id: clientId, dry_run: true }); setDup(r); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const doDedupe = async () => { setBusy(true); try { const r = await rpc("inventory.dedupe", { client_id: clientId }); toast(r.duplicates ? `Merged ${fmtInt(r.duplicates)} duplicate claims into ${fmtInt(r.groups)}.` : "No duplicates found."); setDup(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
@@ -4973,7 +4984,7 @@ function UrgentModal({ ctx, clientId: fixed, defaultClient, ids: ticked, onClose
                 {status && <span className={"small" + (ready ? "" : total ? " red-ink" : " muted")} style={ready ? { color: "var(--tealink)" } : undefined}><b>{status}</b></span>}</div>
               <div className="table-wrap" style={{ maxHeight: 280 }}><table className="t"><tbody>{members.map((m) => <tr key={m.id}>
                 <td style={{ width: 30 }}><input type="checkbox" aria-label={"Give to " + m.name} checked={on.has(m.id)} onChange={() => flip(m.id)} /></td>
-                <td><b>{m.name}</b>{m.designation ? <span className="muted"> · {m.designation}</span> : null}{m.out ? <span className="red-ink"> · out today</span> : null}</td>
+                <td><b>{m.name}</b>{m.designation ? <span className="muted"> · {m.designation}</span> : null}{m.joins ? <span className="muted"> · joins {fmtDate(m.joins)}</span> : m.out ? <span className="red-ink"> · out today</span> : null}</td>
                 <td className="muted small">today {fmtInt(m.given_today)} of {fmtInt(m.cap)}</td>
                 <td style={{ width: 96 }}><input className="input sm" inputMode="numeric" aria-label={"How many for " + m.name} style={{ width: 76 }} value={counts[m.id] == null ? "" : counts[m.id]} placeholder="0" onChange={(e) => setCount(m.id, e.target.value)} /></td>
               </tr>)}</tbody></table></div></>}
@@ -6857,7 +6868,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
             {!ro && <Suggestions claim={c} subStatus={c.last_sub_status} />}
             {!ro && (c.mine || (sup && !q.data.handoff_role && !deskOf(me, null))) && !c.locked && <div className="card stack" style={{ paddingBottom: 0 }}>
               <div className="row between"><h2 style={{ margin: 0 }}>Work this claim</h2><span className="tiny muted">{canSaveEntry(c) ? "Save entry records the SAAG and the note; Add as note keeps just the note (for example on a closed claim)" : c.state === "in_process" ? "It is with a desk now: add a note here; a SAAG entry is saved when it is back on a biller's list." : "Not on a biller's list (" + ((STATE_META[c.state] || [])[1] || c.state) + "): add a note here, or allocate it to save a SAAG entry."}</span></div>
-              <WorkForm key={"wf" + ver} claim={c}
+              <WorkForm key={"wf" + ver} claim={c} shift={(me && me.shift) || ""}
                 newFiles={(q.data.attachments || []).filter((a) => a.created_at > Math.max(0, ...q.data.notes.filter((n) => n.kind === "work").map((n) => n.created_at))).length}
                 attachments={<Attachments plain claimId={c.id} files={q.data.attachments} onChanged={changed} />}
                 buttons={[{ key: "note", label: "Add as note (no SAAG)", noSaag: true, title: "Only the note: DOS, CLM#, denial, source, pre call check, RCA and action" }, ...(canSaveEntry(c) ? [{ key: "save", label: "Save entry", primary: true }] : [])]}
@@ -7011,8 +7022,9 @@ function ClaimTips({ claim, saag, onUseDate }) {
   if (!lines.length) return null;
   return <div className="claim-tips"><div className="tiny muted" style={{ marginBottom: 4 }}>Tips from the team's own work with {d.payer || "this payer"} at this client ({plural(d.claims, "claim")}, last 12 months)</div>{lines}</div>;
 }
-function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact, attachments, newFiles, extraActions }) {
-  const today = todayISO();
+function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact, attachments, newFiles, extraActions, shift }) {
+  // the day this entry is worked on, as the server saves it: a night shift after midnight is still the day it began (shift given)
+  const today = shift === undefined ? todayISO() : workDayISO(shift);
   const init = initial || {};
   const [saag, setSaag] = useState(() => ({ status: "", sub_status: "", action: "", effective: "", bucket: "", ...(init.saag || {}) }));
   const [note, setNote] = useState(() => ({ dos: claim.dos || "", clm: claim.claim_no || "", denial: claim.file_sub_status || "", source: "", ref: "", precheck: [], precheck_text: "", findings: "", ...limitsInit(claim), ...(init.note || {}) }));
@@ -7393,7 +7405,7 @@ function AllocateView({ ctx, params, go, embedded }) {
               {!members ? <Spinner label="Loading the client's people…" /> : !members.length ? <div className="alert warn" style={{ fontSize: 13 }}>Nobody is on this client yet. Add its people on the client card, then come back.</div> : <>
                 <div className="small">Each person on <b>{(ctx.clients.find((c) => c.id === clientId) || {}).name}</b> can be given their daily target and 10 more today, less what they were given today already. Fewer claims than that: they are split evenly.</div>
                 <div className="pill-list">{members.map((m) => <span key={m.id} className={"badge " + (m.out ? "gray" : "teal")} style={m.out ? { opacity: .7 } : null}
-                  title={m.out ? "Marked out today in Team today" : m.target != null ? (m.cap_own ? `Set by the team lead: ${m.cap} a day` : `Daily target ${m.target} and 10 more: ${m.cap} today`) + (m.given_today ? `, ${m.given_today} given already, so ${roomOf(m)} more` : "") : "Daily target"}>{m.name} {m.out ? <span className="red-ink">out today</span> : <b>{roomOf(m)}</b>}{!m.out && m.given_today > 0 && <span className="tiny"> ({m.given_today} given today)</span>}</span>)}</div>
+                  title={m.joins ? `Joins on ${fmtDate(m.joins)}: no claims before that day` : m.out ? "Marked out today in Team today" : m.target != null ? (m.cap_own ? `Set by the team lead: ${m.cap} a day` : `Daily target ${m.target} and 10 more: ${m.cap} today`) + (m.given_today ? `, ${m.given_today} given already, so ${roomOf(m)} more` : "") : "Daily target"}>{m.name} {m.joins ? <span className="muted">joins {fmtDate(m.joins)}</span> : m.out ? <span className="red-ink">out today</span> : <b>{roomOf(m)}</b>}{!m.out && m.given_today > 0 && <span className="tiny"> ({m.given_today} given today)</span>}</span>)}</div>
               </>}
               <div className="small muted">Can take today: <b>{fmtInt(roomIn)}</b> {roomIn === 1 ? "claim" : "claims"} across {teamIn.length} {teamIn.length === 1 ? "person" : "people"}. Someone off today? Mark them in <b>Work › Team today › Out today</b>; they are skipped here and in automatic allocation after an upload.</div>
               <div className="small muted">{AUTO5_LINE}</div>
@@ -10883,7 +10895,7 @@ function WorkPanel({ bundle, ctx, me, onDone, onPatient }) {
       <div className="card stack" style={{ paddingBottom: 0 }}>
         <h2 style={{ margin: 0 }}>Work this claim</h2>
         {sibs.size > 0 && <div className="alert info">The same entry will also be saved on {sibs.size} other claim{sibs.size > 1 ? "s" : ""} of this patient.</div>}
-        <WorkForm claim={c} newFiles={(bundle.attachments || []).filter((a) => a.created_at > lastWorkAt).length} attachments={<Attachments plain claimId={c.id} files={bundle.attachments} onChanged={() => { setVer((v) => v + 1); onDone(null); }} />}
+        <WorkForm claim={c} shift={(me && me.shift) || ""} newFiles={(bundle.attachments || []).filter((a) => a.created_at > lastWorkAt).length} attachments={<Attachments plain claimId={c.id} files={bundle.attachments} onChanged={() => { setVer((v) => v + 1); onDone(null); }} />}
           extraActions={<button className="btn sm" onClick={() => setSkipAsk(true)} disabled={busy}>Skip for now</button>}
           onChange={(s) => setSub(s.saag.sub_status)} buttons={[{ key: "stay", label: "Save" }, { key: "next", label: "Save & next claim", primary: true }]} onSave={save} />
       </div>

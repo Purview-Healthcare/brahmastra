@@ -165,6 +165,17 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS team_task_files (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, update_id TEXT, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
      parts INTEGER NOT NULL DEFAULT 0, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_team_task_files_task ON team_task_files (task_id)`,
+  // what an upload overwrote on a claim that was already there (balance, payer and the other file details), so Undo puts it back
+  `CREATE TABLE IF NOT EXISTS batch_prev (batch_id TEXT NOT NULL, claim_id TEXT NOT NULL, at INTEGER NOT NULL, prev_json TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (batch_id, claim_id))`,
+  `CREATE INDEX IF NOT EXISTS idx_batch_prev_claim ON batch_prev (claim_id)`,
+  // tries counted per caller and per thing (wrong passwords from an address, name searches, test emails): one row a try
+  `CREATE TABLE IF NOT EXISTS auth_hits (k TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_auth_hits ON auth_hits (k, at)`,
+  `CREATE INDEX IF NOT EXISTS idx_auth_hits_at ON auth_hits (at)`,
+  // production rows that could not be written to OneDrive: kept and written by the hourly job, once each
+  `CREATE TABLE IF NOT EXISTS od_outbox (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '',
+     tries INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', taken_at INTEGER, done_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS idx_od_outbox_open ON od_outbox (done_at, at)`,
   // the automatic 5 PM allocation: each client once a working day (done, or failed and tried again by the next run)
   `CREATE TABLE IF NOT EXISTS auto_alloc_runs (day TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'running', tries INTEGER NOT NULL DEFAULT 0,
      given INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, client_id))`,
@@ -426,7 +437,7 @@ function productionRow(c, by, extra) {
     [c.patient, dosSerial, c.payer, c.cpt].map((x) => (x == null ? "" : x)).join(""), c.claim_no || "", c.patient || "", dosSerial === "" ? (c.dos || "") : dosSerial, c.payer || "",
     age == null ? "" : age, ageBucketLetter(age), c.billed == null ? "" : Number(c.billed), Number(c.balance) || 0, c.cpt || "",
     c.last_note || "", c.last_status_code || "", c.last_sub_status || "", c.last_action_code || "", c.last_bucket || "", f.source || "",
-    f.call_start || "", f.call_end || "", mins == null ? "" : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`, excelSerial(istISO(now)),
+    f.call_start || "", f.call_end || "", mins == null ? "" : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`, excelSerial((extra && extra.day) || istISO(now)),
     (by && by.emp_id) || "", (by && by.name) || "", "Production", "", (by && by.reports_to_name) || "", wk.range, wk.week];
 }
 /* A file's link as the Upload log shows it: an https link, else none (QA9-02: any text was kept and drawn as a link, javascript:
@@ -2165,6 +2176,13 @@ const FOLLOW_UP_DAYS = 15;
 /* An urgent claim: given by a team lead's urgent allocation (alloc.urgent) and still on that person's list from then, not
    worked since (queue.complete clears urgent_to). It comes first on their list and in Next claim, whatever its follow-up date. */
 const URGENT = (p = "") => `(${p}urgent_to IS NOT NULL AND ${p}urgent_to = ${p}assigned_to AND ${p}assigned_at <= ${p}urgent_at)`;
+/* An urgent claim moved to another biller stays urgent on their list (the owner's rule, 2.121.0): urgent_to goes with it and its
+   urgent time is the move, the same moment as its new assigned_at, so it is on top of their list and not counted in their day
+   (GIVEN_SQL). Moved to the person who already has it, nothing changes. The SET parts of an UPDATE all read the row as it was,
+   so URGENT() here is the claim before the move. Binds: the new biller (twice) and the time of the move, in this order:
+   to, at, to, to. */
+const URGENT_MOVE = `urgent_at = CASE WHEN ${URGENT()} AND assigned_to <> ? THEN ? ELSE urgent_at END, urgent_to = CASE WHEN ${URGENT()} AND assigned_to <> ? THEN ? ELSE urgent_to END`;
+const urgentMoveArgs = (to, at) => [to, at, to, to];
 const noteFields = (n) => { let f = {}; try { f = JSON.parse(n.fields_json || "{}"); } catch {} return f; };
 
 /* ------------------------------------------------------------- helpers */
@@ -2349,6 +2367,13 @@ const run = (env, sql, ...p) => env.DB.prepare(sql).bind(...d1Vals(p)).run();
    a statement, so a list that grows with the people or the clients (a span, a team, every active client) is never bound one value
    per item; json_each gives the same rows as the list written out. */
 const IN_LIST = "(SELECT value FROM json_each(?))";
+/* What an upload keeps of a claim that was already there before it writes the file's values (batch_prev), for Undo: the file's
+   details, the work fields it can move (put back only while nobody worked the claim since) and the score (only while the claim
+   is in the pool, as the upload itself scores only those). */
+const BATCH_PREV_FILE = ["location_id", "batch_id", "claim_no", "account_no", "patient", "payer", "dos", "cpt", "provider", "billed", "balance", "lines", "lines_json", "age_days", "bucket",
+  "tier", "status_class", "file_status", "file_sub_status", "file_action", "file_comments", "file_bucket", "inventory_kind", "raw_json", "alt_key", "fp_key"];
+const BATCH_PREV_WORK = ["worked_before", "last_worked_on", "follow_up_on"], BATCH_PREV_SCORE = ["priority", "priority_base", "priority_reason"];
+const BATCH_PREV_COLS = [...BATCH_PREV_FILE, ...BATCH_PREV_WORK, ...BATCH_PREV_SCORE, "touches"];
 const listArg = (list) => JSON.stringify([...list]);
 /* Every row of a query, read in parts of `size` (R4-H): a big floor's week or month of desk tasks, its team tasks or its
    escalations are never cut at a fixed count. q has no ORDER BY or LIMIT; order is unique (a rowid last), so the parts neither
@@ -2886,21 +2911,22 @@ async function shareEqually(env, user, src, o) {
   const outK = new Set((await all(env, "SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out'", addDays(today, -1), today)).map((x) => x.user_id + "|" + x.day));
   const isOut = (u) => outK.has(u.id + "|" + workDayOf(u.shift, now, today).day);
   const stateOf = (u) => liveState(live.byUser.get(u.id), u, now).state;
-  const isIn = (u) => !isOut(u) && (live.state !== "ok" || LIVE_IN.has(stateOf(u)) || stateOf(u) === "none");
-  const why = (u) => isOut(u) ? "out today" : ({ leave: "on leave", missing: "not logged in", notin: "not in yet", absent: "absent", out: "logged out", offclock: "not on the clock" })[stateOf(u)] || "not in";
+  const isIn = (u) => !isOut(u) && !joinsLater(u, today) && (live.state !== "ok" || LIVE_IN.has(stateOf(u)) || stateOf(u) === "none");
+  const why = (u) => joinsLater(u, today) ? "joins " + mdy(joinsLater(u, today)) : isOut(u) ? "out today" : ({ leave: "on leave", missing: "not logged in", notin: "not in yet", absent: "absent", out: "logged out", offclock: "not on the clock" })[stateOf(u)] || "not in";
   const claims = await all(env, `SELECT id, client_id, location_id, priority, tier FROM claims WHERE assigned_to = ? AND state = 'assigned'${editScopeSql(user, "client_id")} ORDER BY priority DESC`, src.id, ...editScopeArgs(user));
   // a location with its own team (Locations) shares its claims to the people of that team who are in, as the allocation does;
   // the client's team when none of them is in (QA2-04)
   const locIds = [...new Set(claims.map((c) => c.location_id).filter(Boolean))];
   const locTeam = new Map((locIds.length ? await all(env, `SELECT id, team_json FROM locations WHERE id IN ${IN_LIST}`, listArg(locIds)) : []).map((l) => [l.id, new Set(parseTeam(l.team_json))]));
   const ids = [...new Set(claims.map((c) => c.client_id))];
-  const cls = ids.length ? await all(env, `SELECT id, name, team_json FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)) : [];
+  const cls = ids.length ? await all(env, `SELECT id, name, team_json, active FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)) : [];
   const load = new Map((await all(env, "SELECT assigned_to, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_to IS NOT NULL GROUP BY assigned_to")).map((x) => [x.assigned_to, x.n]));
   const given = new Map(), moves = [], skipped = new Map(), perClient = [];
   let left = 0;
   for (const c of cls) {
     const mine = claims.filter((x) => x.client_id === c.id), on = new Set(parseTeam(c.team_json));
-    const members = team.filter((u) => on.has(u.id)), cands = members.filter(isIn);
+    // a switched-off client's claims are not shared out: they stay where they are (clientOffMsg)
+    const members = team.filter((u) => on.has(u.id)), cands = c.active ? members.filter(isIn) : [];
     members.filter((u) => !isIn(u)).forEach((u) => skipped.set(u.id, { name: u.name, why: why(u) }));
     if (!cands.length) { left += mine.length; perClient.push({ id: c.id, name: c.name, n: mine.length, left: mine.length }); continue; }
     // each claim to whoever has been given the fewest so far (across every client), then the lightest desk
@@ -2917,7 +2943,9 @@ async function shareEqually(env, user, src, o) {
   if (o.dry || !moves.length) return res;
   // a claim moves only while it is still untouched on the desk (its biller may open it this moment): the history, the bell and
   // the counts say what really moved
-  const ran = await batchAll(env, moves.map((m) => env.DB.prepare("UPDATE claims SET assigned_to = ?, assigned_at = ?, updated_at = ? WHERE id = ? AND state = 'assigned' AND assigned_to = ? RETURNING id").bind(m.to.id, now, now, m.claim, src.id)), 50);
+  // an urgent claim stays urgent on the new biller's list (URGENT_MOVE)
+  const ran = await batchAll(env, moves.map((m) => env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = ?, updated_at = ? WHERE id = ? AND state = 'assigned' AND assigned_to = ? RETURNING id`)
+    .bind(...urgentMoveArgs(m.to.id, now), m.to.id, now, now, m.claim, src.id)), 50);
   const made = moves.filter((m, i) => ((ran[i] && ran[i].results) || []).length);
   if (made.length) await batchAll(env, made.map((m) => claimEvent(env, m.claim, user, "assigned", m.to.name, { from: src.name, via: o.via || "rebalance" })), 50);
   if (made.length < moves.length) {
@@ -3089,6 +3117,18 @@ async function eligibleClaims(env, clientId, locationId, today) {
 }
 /* A leaver is never planned: Shastra says they have gone (Resigned, Exited...) or their exit date is past, even before the hourly
    sync switches them off. */
+/* Someone whose date of joining is still to come is given no claims (the owner's rule, 2.121.0): Allocate lists them as "joins
+   <date>", and no allocation (Allocate, the one after an upload, the 5 PM one, urgent, Assign, sharing out) gives them any.
+   Returns their date of joining then, else "". */
+/* A client switched off (active = 0) takes no new uploads and no allocation of any kind (the owner's rule, 2.121.0); its claims,
+   desks and reports stay readable. */
+const clientOffMsg = (name, what) => `${name || "This client"} is switched off (inactive), so ${what}. Its claims and desks can still be read; switch it on in Clients & locations first.`;
+async function clientOnOr(env, clientId, what) {
+  const c = await one(env, "SELECT name, active FROM clients WHERE id = ?", clientId);
+  if (c && !c.active) throw bad(clientOffMsg(c.name, what));
+}
+const joinsLater = (u, day) => { const d = isoDate(u && u.doj); return d && d > day ? d : ""; };
+const joinsMsg = (u, d) => `${u.name || "This person"} joins on ${mdy(d)}: claims can be given to them from that day.`;
 const pastLeaver = (u, day) => ROSTER_GONE.test(String(u.roster_status || "").trim()) || (!!isoDate(u.exit_date) && u.exit_date < day);
 /* The day's team of a client, or of a location (its own team when it has one, else the client's): the people Allocate plans
    (someone alloc.apply would give claims to: an active AR biller who works the client, never a team lead, a desk person, the
@@ -3107,8 +3147,9 @@ async function dayTeam(env, c, loc, day, o = {}) {
   const outK = o.outK || new Set(users.length ? (await all(env, `SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out' AND user_id IN ${IN_LIST}`, addDays(day, -1), day, listArg(users.map((u) => u.id)))).map((r) => r.user_id + "|" + r.day) : []);
   return users.map((u) => { const p = jsonList(u.projects_json).find((x) => names.has(projKey(x.name)));
     const { target, own, cap, given: g } = lim.get(u.id);
+    const joins = joinsLater(u, day);
     return { id: u.id, name: u.name, designation: u.designation || "", status: u.roster_status || "", exit_date: u.exit_date || "", share: p ? p.share : null, primary: !!(p && p.share == null),
-      target, buffer: ALLOC_BUFFER, cap, cap_own: !!own, given_today: g, room: Math.max(0, cap - g), out: outK.has(u.id + "|" + workDayOf(u.shift, now, day).day) }; });
+      target, buffer: ALLOC_BUFFER, cap, cap_own: !!own, given_today: g, room: Math.max(0, cap - g), joins, out: !!joins || outK.has(u.id + "|" + workDayOf(u.shift, now, day).day) }; });
 }
 /* What one place's allocation would be (nothing is changed). o: client (row), loc (row or null), place (only the place's own
    claims: a client's own are those with no location; Allocate shows every claim of a client when no location is picked),
@@ -3160,11 +3201,13 @@ const alGiveSql = (guard) => `UPDATE claims SET assigned_to = j.u, assigned_at =
    plan's assignments), summary, own, today, targets_json, pre (billerPre for many places), notice (text for n claims, or none). */
 async function applyAlloc(env, user, o) {
   const client_id = o.client_id, items = o.items;
+  await clientOnOr(env, client_id, "its claims are not allocated");
   const userIds = [...new Set(items.map((a) => str(a.user_id, 60)))];
-  const ok = new Set(), pre = o.pre || await billerPre(env, userIds);
-  for (const uid of userIds) if (await billerFor(env, uid, client_id, pre)) ok.add(uid);
+  const ok = new Set(), pre = o.pre || await billerPre(env, userIds), today = o.today || isoToday(), later = [];
+  for (const uid of userIds) { const u = await billerFor(env, uid, client_id, pre); if (!u) continue; const d = joinsLater(pre.users.get(uid) || u, today); if (d) later.push(joinsMsg(u, d)); else ok.add(uid); }
+  if (!ok.size && later.length) throw bad(later.join(" "));
   if (!ok.size) throw bad("Pick active billers on this client. Team leads, and billers whose projects do not include this client, cannot be given its claims.");
-  const today = o.today || isoToday(), now = Date.now(), own = !!o.own;
+  const now = Date.now(), own = !!o.own;
   const names = new Map([...ok].map((id) => [id, (pre.users.get(id) || {}).name || ""]));
   const ids = [...new Set(items.map((a) => str(a.id, 60)))];
   const before = new Map((await all(env, `SELECT id, assigned_to FROM claims WHERE client_id = ? AND id IN ${IN_LIST}`, client_id, listArg(ids))).map((r) => [r.id, r.assigned_to]));
@@ -3202,7 +3245,7 @@ async function applyAlloc(env, user, o) {
   await run(env, "INSERT INTO allocations (id, client_id, location_id, by_user, at, strategy, count, summary_json) VALUES (?,?,?,?,?,?,?,?)",
     id, client_id, o.location_id || null, (user && user.id) || AUTO_ALLOC_BY, now, via, done.length, str(JSON.stringify(o.summary || {}), 20000));
   const heldBack = [...held.entries()].map(([uid, n]) => ({ id: uid, name: names.get(uid) || "", n, cap: capOf.get(uid) }));
-  const message = heldBack.length ? heldBack.map((x) => `${x.name || "Someone"} is at today's limit (${x.cap} claims), so ${x.n} more ${x.n === 1 ? "claim stays" : "claims stay"} in the pool`).join("; ") + "." : "";
+  const message = [heldBack.length ? heldBack.map((x) => `${x.name || "Someone"} is at today's limit (${x.cap} claims), so ${x.n} more ${x.n === 1 ? "claim stays" : "claims stay"} in the pool`).join("; ") + "." : "", ...later].filter(Boolean).join(" ");
   return { applied: done.length, allocation_id: id, skipped: items.length - done.length, held_back: heldBack, message, per, done };
 }
 /* ---- the automatic 5 PM allocation ----
@@ -3250,10 +3293,11 @@ async function autoAllocClient(env, c, locs, r) {
     for (const [uid, n] of a.per) per.set(uid, (per.get(uid) || 0) + n);
     given += a.applied;
   }
-  // short of the day's target: each planned biller's daily target less what they were given today (any client), where positive
+  // short of the day's target: each planned biller's day (the team lead's own "Claims to assign a day" for them when one is set,
+  // else the daily target: the owner's rule, 2.121.0) less what they were given today (any client), where positive
   const rows = [...planned.keys()].map((id) => r.pre.users.get(id)).filter(Boolean);
   let short = 0;
-  for (const [, d] of rows.length ? await dayLimits(env, c.targets_json || "{}", rows) : []) short += Math.max(0, d.target - d.given);
+  for (const [, d] of rows.length ? await dayLimits(env, c.targets_json || "{}", rows) : []) short += Math.max(0, (d.own || d.target) - d.given);
   const reason = reasons.includes("no open claims") ? "no open claims" : reasons[0] || "no open claims";
   const line = autoAllocLine(c.name, given, per.size, short, reason, planned.size);
   if (per.size) await noticeAlloc(env, [...per.entries()], (n) => `${n} new claim${n === 1 ? " was" : "s were"} allocated to you by Brahmastra (5 PM allocation) for ${c.name}.`);
@@ -4353,11 +4397,12 @@ async function leadClientIds(env, user, leadId) {
 }
 /* Who the Dashboard's team part shows: the billers this person sees, grouped by whom they report to; narrowed by a
    team lead (managers and above), and by a client or location (its people and anyone working its claims). */
-async function dashTeamFilter(env, user, payload) {
+async function dashTeamFilter(env, user, payload, o = {}) {
   const all0 = await visibleUsers(env, user);
   const byId = new Map(all0.map((u) => [u.id, u]));
   // AR billers: people whose work is only Payment posting or Submission have their own desks and are left out here.
-  const billers = all0.filter(isArBiller);
+  // o.leftFrom: also those who left on that day or after (leftOn), for Team status over dates.
+  const billers = all0.filter((u) => isArBiller(u) || (o.leftFrom && isArLeaver(u, o.leftFrom)));
   const leadOf = (u) => { const l = u.reports_to && byId.get(u.reports_to); return l ? { id: l.id, name: l.name } : { id: "", name: "" }; };
   const canPickLead = isManagerUp(user);
   const counts = new Map();
@@ -4523,6 +4568,11 @@ const isAR = (u) => /^ar$/i.test(String(u.department || "").trim()) || String(u.
 /* The people Team status counts (an active AR biller; no department counts as AR): the Stack report reads their productivity
    from Team status, and has it typed for everyone else. */
 const isArBiller = (u) => u.role === "user" && !!u.active && (!String(u.department || "").trim() || isAR(u));
+/* The last day someone who left worked: Shastra's exit date, else the day they were switched off (as the Stack report's attrition
+   dates it). "" for someone still here, or switched off with neither date. A leaver stays in Team status (dates picked, this week,
+   this month) and the Stack report for the days up to it (the owner's rule, 2.121.0). */
+const leftOn = (u) => (u.active ? "" : isoDate(u.exit_date) || (u.off_at ? istISO(u.off_at) : ""));
+const isArLeaver = (u, from) => u.role === "user" && !u.active && !!leftOn(u) && leftOn(u) >= from && (!String(u.department || "").trim() || isAR(u));
 /* A client's billers (the owner's rule): nobody is ever taken off a client, or changed on it, by anything automatic; only a team lead
    who may change that client does it, by hand (clients.saveTeam). The hourly copy from Purview Shastra only adds the active AR
    billers of the client's Shastra projects who are not on it yet, except anyone a team lead took off it (team_off_json) until a team
@@ -4607,14 +4657,17 @@ async function backToPool(env, c, by, from, then = "") {
 // what sends a claim to the pool, first in the next allocation (backToPool: its biller no longer works the client)
 const POOL_SET = "assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', first_up = 1";
 async function unassignOpen(env, userId, by) {
-  await releaseList(env, by, userId, "they were switched off", false);
+  await releaseList(env, by, userId, "they were switched off", false, true);
   await rerouteHandoffs(env, userId);
 }
 /* Everything on someone's list back to the pool (they left or were switched off, or Shastra moved them off AR), each claim's
    history saying so and, when they still work here, a line in their bell (QA1-02: moved off AR it went silently; Q7: a
    leaver's claims had no history line). */
-async function releaseList(env, by, userId, why, tell) {
-  const held = await all(env, "SELECT c.id, c.client_id, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.assigned_to = ? AND c.state IN ('assigned','in_progress')", userId);
+/* leads: also tell each client's team leads (escalationPeople) how many went back and how many of them were urgent (the owner's
+   rule, 2.121.0: someone who left or was switched off; an urgent claim back in the pool is no longer on anyone's list). */
+async function releaseList(env, by, userId, why, tell, leads = false) {
+  const held = await all(env, `SELECT c.id, c.client_id, cl.name AS client_name, CASE WHEN ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
+    WHERE c.assigned_to = ? AND c.state IN ('assigned','in_progress')`, userId);
   if (!held.length) return 0;
   const who = { id: (by && by.id) || null, name: (by && by.name) || "" }, name = ((await one(env, "SELECT name FROM users WHERE id = ?", userId)) || {}).name || "", per = new Map();
   for (const part of chunks(held, 80)) {
@@ -4622,7 +4675,17 @@ async function releaseList(env, by, userId, why, tell) {
       WHERE id IN ${IN_LIST} AND assigned_to = ? AND state IN ('assigned','in_progress') RETURNING id`, Date.now(), listArg(part.map((c) => c.id)), userId)).map((x) => x.id));
     const went = part.filter((c) => back.has(c.id));
     if (went.length) await batchAll(env, went.map((c) => claimEvent(env, c.id, who, "unassigned", name, { why })), 50);
-    for (const c of went) { const k = per.get(c.client_id) || { name: c.client_name || "", n: 0 }; k.n++; per.set(c.client_id, k); }
+    for (const c of went) { const k = per.get(c.client_id) || { name: c.client_name || "", n: 0, urgent: 0 }; k.n++; if (c.urgent) k.urgent++; per.set(c.client_id, k); }
+  }
+  // "Lena Leaver was switched off: 12 claims of Sunrise Eye Care went back to the pool; 3 of them were urgent." (counts only)
+  if (leads && per.size) {
+    const notes = [];
+    for (const [cid, k] of per) {
+      const text = `${name || "Someone"} was switched off: ${k.n} claim${k.n === 1 ? "" : "s"} of ${k.name || "a client"} went back to the pool`
+        + (k.urgent ? `; ${k.urgent === k.n ? (k.n === 1 ? "it was" : "all of them were") : k.urgent + " of them " + (k.urgent === 1 ? "was" : "were")} urgent, so allocate ${k.urgent === 1 ? "it" : "them"} again first.` : ".");
+      for (const p of await escalationPeople(env, cid)) if (p.id !== userId) notes.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), p.id, Date.now(), text.slice(0, 300), "allocate", cid));
+    }
+    if (notes.length) await batchAll(env, notes, 50);
   }
   if (tell && per.size) await batchAll(env, [...per.entries()].map(([cid, k]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
     .bind(uuid(), userId, Date.now(), `${k.n} claim${k.n === 1 ? "" : "s"} of ${k.name || "a client"} ${k.n === 1 ? "was" : "were"} taken off your list: ${why}, so ${k.n === 1 ? "it went" : "they went"} back to the pool.`, "queue", cid)), 50);
@@ -5151,6 +5214,8 @@ async function stackLeavers(env, users, first, last, cutoff) {
   }
   return out;
 }
+/* On a month's Stack report (first to through): an associate who has joined by then, here or gone on or after its first day. */
+const stackOn = (u, first, through) => !(isoDate(u.doj) && u.doj > through) && (!!u.active || (!!leftOn(u) && leftOn(u) >= first));
 const stackAvg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 /* The month's rows for the whole floor, worked out now. today: India's date. skip: the people already locked for the month (in a
    snapshot, whichever team they were locked with): left out of the rows and of every team's numbers, so nobody counts twice. */
@@ -5160,7 +5225,8 @@ async function stackLive(env, month, today, skip) {
   if (through < first) return out;
   const users = await all(env, "SELECT * FROM users");
   const byId = new Map(users.map((u) => [u.id, u]));
-  const people = users.filter((u) => u.role === "user" && u.active && !(isoDate(u.doj) && u.doj > through) && !(skip && skip.has(u.id)));
+  // someone who left in the month stays for the days they worked (leftOn: the owner's rule, 2.121.0)
+  const people = users.filter((u) => u.role === "user" && stackOn(u, first, through) && !(skip && skip.has(u.id)));
   if (!people.length) return out;
   // Productivity: Team status's own figures for these dates (the finished days of a month under way)
   const ts = await OPS["team.status"]({ env, user: stackSys(), payload: { from: first, to: last, today, tz_offset_min: IST_MIN } });
@@ -5175,10 +5241,10 @@ async function stackLive(env, month, today, skip) {
   const titleOf = (u) => { const p = jsonList(u.projects_json)[0], n = p && (p.name != null ? p.name : p); return n ? projClient.get(projKey(n)) || String(n) : ""; };
   const R = STACK_RULES;
   out.rows = people.map((u) => {
-    const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null;
+    const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null, gone = leftOn(u), upto = gone && gone < through ? gone : through;
     let working = 0, al = 0, lwp = 0, tosSum = 0, tosN = 0, seen = 0;
     const alDays = [], lwpDays = [], lateDays = [], brkDays = [];
-    for (let d = from; d <= through; d = addDays(d, 1)) {
+    for (let d = from; d <= upto; d = addDays(d, 1)) {
       const wd = isWorkDay(d), x = fd && fd.get(d);
       if (wd) working++;
       if (!x) continue;
@@ -5201,7 +5267,7 @@ async function stackLive(env, month, today, skip) {
     // the extra production in Achieved (Team status's own part of it, on the same days), with the files it came from
     const extra = tracked ? t.extra_done || 0 : 0, extraFiles = tracked ? (t.extra_files || []).filter((x) => x.n_done > 0 || x.edited)
       .map((x) => ({ id: x.id, name: x.name, n: x.n_done, file_n: x.file_done, edited: !!x.edited, edit_by: x.edit_by || "", edit_at: x.edit_at || null })) : [];
-    return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
+    return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", left_on: gone, title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
       tracked, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
       avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : "", quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
@@ -5276,7 +5342,7 @@ async function stackView(env, user, span, month, today) {
   const first = month + "-01", last = stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
   const lockedIds = stackLockedIds(locks);
   // worked out now only when someone the viewer sees is not locked yet (in no snapshot of the month)
-  const seen = (await all(env, "SELECT id, reports_to, doj, shift FROM users WHERE role = 'user' AND active = 1")).filter((u) => span.has(u.id) && !(isoDate(u.doj) && u.doj > through));
+  const seen = (await all(env, "SELECT id, reports_to, doj, shift, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => span.has(u.id) && stackOn(u, first, through));
   const over = Date.now() >= stackOverAt(month, seen.map((u) => u.shift));
   const live = seen.some((u) => !lockedIds.has(u.id)) ? await stackLive(env, month, today, lockedIds) : null;
   const rows = [], tls = [];
@@ -6399,7 +6465,8 @@ const OPS = {
     const to = to0 > today ? today : to0;
     const off = Math.round(num(payload.tz_offset_min, IST_MIN)), now = Date.now();
     const start = Date.parse(from + "T00:00:00Z") - off * 60000, end = Date.parse(to + "T00:00:00Z") - off * 60000 + 86400000 - 1;
-    const f = await dashTeamFilter(env, user, payload);
+    // someone who left in these dates stays for the days they worked (leftOn); Today (today_only) is the people here today
+    const f = await dashTeamFilter(env, user, payload, payload.today_only ? {} : { leftFrom: from });
     const cw = f.clientIds ? ` AND c.client_id IN ${IN_LIST}` : "", ca = f.clientIds ? [listArg(f.clientIds)] : [];
     const lw = f.locationId ? " AND c.location_id = ?" : "", la = f.locationId ? [f.locationId] : [];
     let people = f.people;
@@ -6483,7 +6550,7 @@ const OPS = {
       // each day: a full day, a half day or out. Purview Shastra's attendance decides when it has the day (leave, half
       // day, week off, a Saturday worked); otherwise a weekday is a full day unless marked Out today here (Half day: half).
       // Days before the date of joining have no target and no floor time, and are not days out.
-      const fd = fl.byUser.get(u.id), myDay = dayOf(u), doj = isoDate(u.doj);
+      const fd = fl.byUser.get(u.id), myDay = dayOf(u), doj = isoDate(u.doj), gone = leftOn(u);
       // when the person's working day d is over (a night shift's: the morning after, with its roll)
       const dayOver = (d) => Date.parse(d + "T00:00:00Z") - off * 60000 + 86400000 + (wdOf.get(u.id).roll || 0) * 60000;
       let full = 0, half = 0, out = 0, unplanned = 0, tDone = 0, tToday = 0, shares = 0, needAll = 0, needDone = 0, onAll = 0, onDone = 0, idleAll = 0, idleDone = 0, lockedAll = 0, guard = false, brkAll = 0, brkDays = 0, brkOver = 0, unknownDone = 0;
@@ -6492,7 +6559,8 @@ const OPS = {
         // it gets the day's target and 8 hours of floor time, and that day's entries are judged against it
         const x = fd && fd.get(d), sd = x ? shastraDay(x.status) : null, wd = weekday(d);
         let share = 0;
-        if (!(doj && d < doj)) {
+        // days before the date of joining, and after a leaver's last day, have no target and are not days out
+        if (!(doj && d < doj) && !(gone && d > gone)) {
           if (sd) { share = sd.share; if (sd.kind === "in") full++; else if (sd.kind === "half") half++; else if (sd.kind !== "off") { out++; if (sd.kind === "unplanned") unplanned++; } }
           else if (wd) { const a = att.find((y) => y.user_id === u.id && y.day === d); share = !a ? 1 : /half/i.test(a.reason || "") ? 0.5 : 0;
             if (!a) full++; else if (share) half++; else { out++; unplanned++; } }
@@ -6537,7 +6605,7 @@ const OPS = {
       // left over: what was on the person's desk before this working day began (a night shift's day begins at its shift: B-03)
       const mine = desk.filter((c) => c.assigned_to === u.id && c.assigned_at < wdOf.get(u.id).from), leftHigh = mine.filter((c) => c.tier === "High").length;
       // can_act: the viewer has power over this person only inside their own span (D-01)
-      return { id: u.id, name: u.name, lead_id: f.leadOf(u).id, lead_name: f.leadOf(u).name, can_act: f.canAct(u.id), doj: u.doj || "", status: st, capacity: cap,
+      return { id: u.id, name: u.name, lead_id: f.leadOf(u).id, lead_name: f.leadOf(u).name, can_act: f.canAct(u.id) && !gone, doj: u.doj || "", left_on: gone, status: st, capacity: cap,
         days_full: full, days_half: half, days_out: out, days_unplanned: unplanned, days_worked: w.days_worked || 0, worked, closed: cl.get(u.id) || 0, target, attain, attain_basis: basis,
         worked_here: f.narrow ? w.worked_here || 0 : null,
         worked_done: workedDone, target_done: Math.round(tDone * 10) / 10, worked_today: workedToday, target_today: tToday,
@@ -6558,7 +6626,7 @@ const OPS = {
         perf: ramp.kind === "ramp" ? "ramp" : st !== "Production" ? "other" : attain == null ? (worked + taskItems + extra > 0 ? "notarget" : "none") : basis === "today" ? "pending" : attain < PERF_MARK ? "below" : "ok",
         // out today: Shastra's attendance for the person's day when it has it (as for the target: leave, comp off, week off,
         // a holiday, absent: out; a half day: half), else the Out today mark here (V-02)
-        out_today: (() => { const x = fd && fd.get(myDay), sd = x ? shastraDay(x.status) : null; return doj && myDay < doj ? "" : sd ? (sd.kind === "half" ? "half" : sd.share ? "" : "out") : outToday.get(u.id) || ""; })(),
+        out_today: (() => { const x = fd && fd.get(myDay), sd = x ? shastraDay(x.status) : null; return (doj && myDay < doj) || gone ? "" : sd ? (sd.kind === "half" ? "half" : sd.share ? "" : "out") : outToday.get(u.id) || ""; })(),
         escalations: escBy.get(u.id) || [], esc_n: (escBy.get(u.id) || []).length,
         esc_ext: (escBy.get(u.id) || []).filter((e) => e.kind === "external").length, esc_int: (escBy.get(u.id) || []).filter((e) => e.kind === "internal").length,
         start_date: n.start_date || "", end_date: n.end_date || "", comment: n.comment || "", comment_by: n.by_name || "", comment_at: n.at || null };
@@ -6624,7 +6692,7 @@ const OPS = {
     if (!month) {
       // everyone the viewer sees on the month before is locked (in a snapshot of it): then this month
       const prev = stackMonthAdd(cur, -1), locked = stackLockedIds(await stackLocks(env, prev)), end = stackMonthEnd(prev);
-      const mine = (await all(env, "SELECT id, doj FROM users WHERE role = 'user' AND active = 1")).filter((u) => span.has(u.id) && !(isoDate(u.doj) && u.doj > end));
+      const mine = (await all(env, "SELECT id, doj, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => span.has(u.id) && stackOn(u, prev + "-01", end));
       month = mine.length && mine.every((u) => locked.has(u.id)) ? cur : prev;
     }
     const v = await stackView(env, user, span, month, today);
@@ -6633,9 +6701,9 @@ const OPS = {
     const lockedOf = new Map();
     for (const x of await all(env, "SELECT s.month, json_extract(r.value, '$.id') AS id FROM stack_locks s, json_each(s.rows_json, '$.rows') r WHERE s.month >= ?", stackMonthAdd(cur, -12))) {
       if (!lockedOf.has(x.month)) lockedOf.set(x.month, new Set()); lockedOf.get(x.month).add(x.id); }
-    const seenNow = (await all(env, "SELECT id, doj FROM users WHERE role = 'user' AND active = 1")).filter((u) => span.has(u.id));
+    const seenNow = (await all(env, "SELECT id, doj, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => span.has(u.id));
     v.months = Array.from({ length: 13 }, (_, i) => stackMonthAdd(cur, -i)).map((m) => {
-      const L = lockedOf.get(m), end = stackMonthEnd(m), on = seenNow.filter((u) => !(isoDate(u.doj) && u.doj > end)), n = L ? on.filter((u) => L.has(u.id)).length : 0;
+      const L = lockedOf.get(m), end = stackMonthEnd(m), on = seenNow.filter((u) => stackOn(u, m + "-01", end)), n = L ? on.filter((u) => L.has(u.id)).length : 0;
       return { month: m, label: stackMonthLabel(m), locked: n > 0 && n === on.length, partly: n > 0 && n < on.length };
     });
     // extra production: the files counted for the month (team leads and above, not desk people, who alone see the files)
@@ -8330,8 +8398,9 @@ const OPS = {
     const { client_id, location_id, kind, file_name, batch_id, final, rows_read, summary } = payload;
     const claims = Array.isArray(payload.claims) ? payload.claims : [];
     if (kind !== "fresh" && kind !== "worked") throw bad("kind must be fresh or worked.");
-    const client = await one(env, "SELECT id, follow_up_days FROM clients WHERE id = ?", client_id);
+    const client = await one(env, "SELECT id, name, active, follow_up_days FROM clients WHERE id = ?", client_id);
     if (!client) throw bad("Unknown client.");
+    if (!client.active) throw bad(clientOffMsg(client.name, "nothing was loaded"));
     if (location_id) {
       const l = await one(env, "SELECT id, name, active FROM locations WHERE id = ? AND client_id = ?", location_id, client.id);
       if (!l) throw bad("Unknown location.");
@@ -8369,7 +8438,7 @@ const OPS = {
     const altHit = (c) => { const list = (byAlt.get(c._num) || []).filter((r) => !taken.has(r.id)), L = altLetters(c.claim_no);
       return list.find((r) => altLetters(r.claim_no) === L) || list.find((r) => sameLetters(r.claim_no, c.claim_no)) || null; };
     for (const chunk of chunks([...new Set(rows.map((c) => c._fp).filter(Boolean))], 80)) (await all(env, SEL + `fp_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (!byFp.has(r.fp_key)) byFp.set(r.fp_key, []); byFp.get(r.fp_key).push(r); });
-    const stmts = [], added = [];   // added: the new claims' INSERTs (their place in stmts), to find any another load added first
+    const stmts = [], added = [], prevIds = [];   // added: the new claims' INSERTs (their place in stmts), to find any another load added first; prevIds: claims already there
     const taken = new Set(), altSeen = new Map();
     // A previously worked claim whose follow-up date is still to come is worked and waiting, like a claim worked in Brahmastra:
     // it is not in the pool, and comes back into it on that date.
@@ -8425,6 +8494,7 @@ const OPS = {
         continue;
       }
       // existing claim: refresh the file facts, then decide what happens to its state
+      prevIds.push(ex.id);
       let newState = ex.state, reason = null, clearAssign = 0;
       if (exclude) {
         if (closedInFile && ex.state !== "in_progress") { newState = "closed"; reason = "Closed in " + kind + " file" + (vals.file_status ? ": " + vals.file_status : ""); counts.closed++; }
@@ -8468,6 +8538,10 @@ const OPS = {
     // Two loads of the same new claims at the same moment (two team leads, or the same file picked again while it still loads): a
     // claim the other load added after this part read the claims is not added twice; this part refreshes it from its own file.
     let again = null;
+    // what this file overwrites on the claims already there, kept before it is written so Undo can put it back (the first part of
+    // a file that reaches a claim keeps it: a part loaded again does not replace it with this file's own values)
+    for (const part of chunks(prevIds, 400)) await run(env, `INSERT OR IGNORE INTO batch_prev (batch_id, claim_id, at, prev_json) SELECT ?, id, ?, json_object(${BATCH_PREV_COLS.map((k) => `'${k}', ${k}`).join(", ")})
+      FROM claims WHERE id IN ${IN_LIST}`, bid, now, listArg(part));
     if (stmts.length) {
       const res = await batchAll(env, stmts, 40);
       const lost = added.filter((x) => !((res[x.at] && res[x.at].results) || []).length);
@@ -8644,12 +8718,24 @@ const OPS = {
         .bind(uuid(), uid, Date.now(), `${n} claim${n === 1 ? " was" : "s were"} taken off your list: the upload they came from was undone${cname ? " (" + cname + ")" : ""}.`, "queue", b.client_id)), 50);
     }
     const refreshed = await one(env, "SELECT COUNT(*) AS n FROM claims WHERE batch_id = ? AND first_batch_id <> ?", b.id, b.id);
+    // Claims that were there before this file: the balance, payer and every other detail the file wrote go back to what they were
+    // (batch_prev; the owner's rule, 2.121.0), while no later file has refreshed them since (their batch is still this one). The
+    // date worked and the follow-up go back only while nobody worked the claim since, and the score only while it is in the pool.
+    // A stopped upload this load finished is the same file: what was there before the first of the two goes back.
+    const x = (k) => `json_extract(bp.p, '$.${k}')`;
+    const sets = [...BATCH_PREV_FILE.map((k) => `${k} = ${x(k)}`),
+      ...BATCH_PREV_WORK.map((k) => `${k} = CASE WHEN claims.touches = ${x("touches")} THEN ${x(k)} ELSE claims.${k} END`),
+      ...BATCH_PREV_SCORE.map((k) => `${k} = CASE WHEN claims.state IN ('assigned','in_progress','completed') THEN claims.${k} ELSE ${x(k)} END`)];
+    const restored = (await all(env, `UPDATE claims SET ${sets.join(", ")}, updated_at = ? FROM (SELECT claim_id, prev_json AS p, MIN(at) AS first_at FROM batch_prev WHERE batch_id IN ${IN_LIST} GROUP BY claim_id) AS bp
+      WHERE claims.id = bp.claim_id AND claims.batch_id = ? RETURNING claims.id`, now, listArg([b.id, ...stopped]), b.id)).map((r) => r.id);
+    for (const part of chunks(restored, 400)) await claimEvents(env, part, user, "state", "Upload undone: the balance, payer and other file details are back to what they were before " + (b.file_name || "this upload"), { batch: b.id }).run();
     await run(env, "UPDATE batches SET undone_at = ? WHERE id = ?", now, b.id);
+    await run(env, "DELETE FROM batch_prev WHERE batch_id = ?", b.id);
     // Month-end "inventory loaded" was ticked by itself: it goes when no other file with claims is left for that month.
     const month = istISO(b.uploaded_at).slice(0, 7);
     const other = (await all(env, "SELECT uploaded_at FROM batches WHERE client_id = ? AND id <> ? AND undone_at IS NULL AND inserted + updated + reopened + closed + excluded > 0", b.client_id, b.id)).some((x) => istISO(x.uploaded_at).slice(0, 7) === month);
     if (!other) await run(env, "DELETE FROM client_monthend WHERE client_id = ? AND month = ? AND step = 'inventory' AND auto = 1", b.client_id, month);
-    return { removed, kept: Math.max(0, ((added && added.n) || 0) - removed), reverted, refreshed: (refreshed && refreshed.n) || 0 };
+    return { removed, kept: Math.max(0, ((added && added.n) || 0) - removed), reverted, refreshed: (refreshed && refreshed.n) || 0, restored: restored.length };
   },
 
   /* ---- claims (supervisor views) ---- */
@@ -8965,8 +9051,9 @@ const OPS = {
      numbers: the team lead's own numbers (person to claims) from the "Today's inventory is less" pop-up; place: only the place's
      own claims (a client's own are those with no location); people: a stand-in team [{ id, capacity }] (the demo's sample). */
   "alloc.plan": async ({ env, payload }) => {
-    const c = payload.client_id ? await one(env, "SELECT id, name, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
+    const c = payload.client_id ? await one(env, "SELECT id, name, active, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
     if (!c) throw bad("Pick a client.");
+    if (!c.active) throw bad(clientOffMsg(c.name, "its claims are not allocated"));
     const loc = payload.location_id ? await one(env, "SELECT id, team_json FROM locations WHERE id = ? AND client_id = ?", str(payload.location_id, 60), c.id) : null;
     if (payload.location_id && !loc) throw bad("Unknown location.");
     const people = Array.isArray(payload.people) ? payload.people.filter((p) => p && typeof p === "object").slice(0, 300).map((p) => ({ id: str(p.id, 60), capacity: Math.max(0, Math.min(5000, Math.round(num(p.capacity, 0)))) })) : null;
@@ -8977,8 +9064,9 @@ const OPS = {
      with no location) to its people in today, split evenly, each up to what they can still take today; the smart strategy. The
      same plan and give as the 5 PM allocation. short: fewer claims than the team can take (the page offers its own numbers). */
   "alloc.auto": async ({ env, user, payload }) => {
-    const c = payload.client_id ? await one(env, "SELECT id, name, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
+    const c = payload.client_id ? await one(env, "SELECT id, name, active, team_json, targets_json, roster_names_json FROM clients WHERE id = ?", str(payload.client_id, 60)) : null;
     if (!c) throw bad("Pick a client.");
+    if (!c.active) return { applied: 0, perUser: [], reason: clientOffMsg(c.name, "its claims are not allocated"), short: null };
     const loc = payload.location_id ? await one(env, "SELECT id, team_json FROM locations WHERE id = ? AND client_id = ?", str(payload.location_id, 60), c.id) : null;
     if (payload.location_id && !loc) throw bad("Unknown location.");
     const today = isoDate(payload.today) || isoToday();
@@ -8996,14 +9084,18 @@ const OPS = {
   },
   "alloc.reassign": async ({ env, user, payload }) => {
     const ids = (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000);
-    const u = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", payload.user_id);
+    const u = await one(env, "SELECT id, name, doj FROM users WHERE id = ? AND active = 1", payload.user_id);
     if (!ids.length || !u) throw bad("Pick claims and an active team member.");
+    { const d = joinsLater(u, isoDate(payload.today) || isoToday()); if (d) throw bad(joinsMsg(u, d)); }
     // A biller on each claim's client (a team lead may also take claims themselves).
     if (u.id !== user.id) {
       const cids = new Set();
       for (const part of chunks(ids, 80)) (await all(env, `SELECT DISTINCT client_id FROM claims WHERE id IN (${part.map(() => "?").join(",")}) AND state IN ${WORKABLE}${editScopeSql(user, "client_id")}`, ...part, ...editScopeArgs(user))).forEach((r) => cids.add(r.client_id));
       for (const cid of cids) if (!(await billerFor(env, u.id, cid))) throw bad(`${u.name} cannot be given these claims: pick an active biller whose projects include the claim's client.`);
     }
+    // a switched-off client's claims are not given to anyone (clientOffMsg)
+    for (const part of chunks(ids, 80)) { const off = await one(env, `SELECT cl.name FROM claims c JOIN clients cl ON cl.id = c.client_id WHERE c.id IN ${IN_LIST} AND cl.active = 0 LIMIT 1`, listArg(part));
+      if (off) throw bad(clientOffMsg(off.name, "its claims are not allocated")); }
     const now = Date.now();
     let changed = 0;
     const evs = [], evIds = [];
@@ -9014,8 +9106,8 @@ const OPS = {
       evs.push(claimEvent(env, r.id, user, "assigned", u.name, { from: r.prev || "", via: "reassign" })); evIds.push(r.id); }
     const moved = new Set();   // the claims the UPDATE changed: the history names only these
     for (const chunk of chunks(ids, 60)) {
-      const r = await all(env, `UPDATE claims SET assigned_to = ?, assigned_at = ?, state = CASE WHEN state IN ('open','completed','in_progress') THEN 'assigned' ELSE state END, skipped_at = NULL, updated_at = ?
-        WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ${WORKABLE} AND NOT ${onList("")}${editScopeSql(user, "client_id")} RETURNING id`, u.id, now, now, ...chunk, u.id, ...editScopeArgs(user));
+      const r = await all(env, `UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = ?, state = CASE WHEN state IN ('open','completed','in_progress') THEN 'assigned' ELSE state END, skipped_at = NULL, updated_at = ?
+        WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ${WORKABLE} AND NOT ${onList("")}${editScopeSql(user, "client_id")} RETURNING id`, ...urgentMoveArgs(u.id, now), u.id, now, now, ...chunk, u.id, ...editScopeArgs(user));
       r.forEach((x) => moved.add(x.id)); changed += r.length;
     }
     const evsMoved = evs.filter((e, i) => moved.has(evIds[i]));
@@ -9034,8 +9126,9 @@ const OPS = {
      are left out. */
   "alloc.urgent": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
-    const cl = cid ? await one(env, "SELECT id, name FROM clients WHERE id = ?", cid) : null;
+    const cl = cid ? await one(env, "SELECT id, name, active FROM clients WHERE id = ?", cid) : null;
     if (!cl) throw bad("Pick the client of the urgent claims.");
+    if (!cl.active) throw bad(clientOffMsg(cl.name, "its claims are not allocated"));
     editableOr(user, cid);
     const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 2000);
     if (!ids.length) throw bad("Pick the urgent claims.");
@@ -9055,6 +9148,7 @@ const OPS = {
     for (const uid of to) {
       const u = await billerFor(env, uid, cid, pre);
       if (!u) { const n = await one(env, "SELECT name FROM users WHERE id = ?", uid); throw bad(`${(n && n.name) || "Someone you picked"} cannot be given ${cl.name}'s claims: pick active billers who work it.`); }
+      { const d = joinsLater(u, isoDate(payload.today) || isoToday()); if (d) throw bad(joinsMsg(u, d)); }
       people.push(u);
     }
     const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id IN ${IN_LIST} AND c.client_id = ? AND c.state IN ${WORKABLE}
@@ -9270,7 +9364,9 @@ const OPS = {
     const fields = cleanNoteFields(payload.note, c);
     const lastWork = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work'", c.id);
     await requireAttachment(env, c.id, saag, lastWork && lastWork.at);
-    const today = isoDate(payload.today) || isoToday();
+    // the date worked is the person's own working day (the owner's rule): an entry saved after midnight during a night shift is
+    // worked on the day the shift began, and its follow-up counts from that day (workDayOf); until 2.121.0 the calendar date
+    const today = workDayOf(user.shift, Date.now(), isoDate(payload.today) || isoToday()).day;
     const closed = isClosedWork(saag);
     // A follow-up date in the past would make the claim "overdue" the moment it is saved; the earliest is today.
     const wanted = isoDate(payload.follow_up_on);
@@ -9327,7 +9423,7 @@ const OPS = {
     // the backup when the lead is no longer active; a rejected claim to the client's Rejections person first, when one is set).
     const handoff = await sendToDesk(env, user, c.client_id, saag, targets, now, user.id);
     // Copy the entry into the client's / location's OneDrive workbook in the background (when a link is set and Microsoft 365 is configured).
-    if (!env.DEMO && env.MS_CLIENT_SECRET) { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; } }
+    if (!env.DEMO && env.MS_CLIENT_SECRET) { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, day: today, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; } }
     return { completed: targets.length, closed, follow_up_on: followUp, state: newState, comment, handoff };
   },
   /* Open a specific claim from the day list (instead of "next"). Any other claim open on the desk goes back to assigned. */
@@ -10986,11 +11082,13 @@ const OPS = {
       const b = target ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target) : null;
       if (!b) throw bad(route === "biller" ? "The biller who sent it is not active any more: pick another biller." : "Pick the biller.");
       // The same rule as allocation: an active AR biller whose projects include the claim's client.
-      if (!(await billerFor(env, b.id, c.client_id))) throw bad(route === "biller" ? `${b.name} is not an active AR biller on this client any more: pick another biller.` : `${b.name} cannot be given this claim: pick an active AR biller on the claim's client.`);
+      const bu = await billerFor(env, b.id, c.client_id);
+      if (!bu) throw bad(route === "biller" ? `${b.name} is not an active AR biller on this client any more: pick another biller.` : `${b.name} cannot be given this claim: pick an active AR biller on the claim's client.`);
+      { const d = joinsLater(bu, today); if (d) throw bad(joinsMsg(bu, d)); }
       // A claim still with Posting / Submission / Rejections stays there: it comes to this biller when the desk finishes.
       const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
       if (atDesk) {
-        stmts.push(env.DB.prepare("UPDATE claims SET assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL WHERE id = ?").bind(b.id, b.id, now, c.id));
+        stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, c.id));
         // the open hand-offs follow this biller: the desk's notices and the recheck after a submission go to them, and when
         // Submission or Rejections finish the claim goes on their list (handoffs.close looks for this review)
         stmts.push(env.DB.prepare("UPDATE handoffs SET biller_id = ? WHERE claim_id = ? AND status IN ('pending','assigned','client')").bind(b.id, c.id));
@@ -10999,9 +11097,9 @@ const OPS = {
         stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} reviewed claim ${cno} and gave it to you. ${then} Next action: ${next}`.slice(0, 300), "queue", c.client_id));
       } else {
         // A closed claim the team lead sends to a biller is opened again: it is first on their list, as the notice says.
-        stmts.push(env.DB.prepare(`UPDATE claims SET assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END,
+        stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END,
             state = CASE WHEN state IN ('open','assigned','in_progress','completed','closed','in_process') THEN 'assigned' ELSE state END,
-            state_reason = CASE WHEN state IN ('closed','in_process') THEN 'Opened again after supervisor review' ELSE state_reason END, follow_up_on = ?, skipped_at = NULL, first_up = 1 WHERE id = ?`).bind(b.id, b.id, now, today, c.id));
+            state_reason = CASE WHEN state IN ('closed','in_process') THEN 'Opened again after supervisor review' ELSE state_reason END, follow_up_on = ?, skipped_at = NULL, first_up = 1 WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, today, c.id));
         stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} reviewed claim ${cno} and gave it to you, first on your list. Next action: ${next}`.slice(0, 300), "queue", c.client_id));
       }
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", b.name, { why, reviewed, findings, next, origin, waits: atDesk ? atDesk.dept : "", reopened: c.state === "closed" }));

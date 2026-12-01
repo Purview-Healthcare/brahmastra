@@ -354,6 +354,11 @@ UTC one (which is a day behind from 00:00 to 05:30 India time).
 **Team status** is Sasha's Third Eye's Team Status, built from Brahmastra's own entries and the Purview Shastra
 roster, grouped by team lead (no Emp ID):
 
+- **Leavers (2.121.0)**: someone who left in the dates picked (This week, This month, or dates) stays on Team status for the days
+  they worked, with "left <date>" under their date of joining (Shastra's exit date, else the day they were switched off): their
+  target and days count up to that day only. Today shows only the people here today. The Stack report keeps them for the month
+  the same way (their days in the month up to the day they left). Until 2.121.0 they dropped out of both.
+
 - **Status** and date of joining from Purview Shastra: Production, Training, OJT, Serving notice, Sabbatical.
 - **Ramp-up**: Training and OJT are due in production 6 weeks from their start (the start date kept on Team status,
   otherwise the date of joining), or on the date the lead agreed. People past it show in a red banner.
@@ -1048,6 +1053,10 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   date, on the form as when saving. A worked file's claim with a date worked and no follow-up date gets the same. An edited entry's follow-up
   moves to a working day the same way, and a date over a year ahead is refused, as when saving. (Before, it was 30, 14 or 7
   days by status, or the client's own default; the client profile no longer has that setting.)
+  **Night shifts (2.121.0):** the date worked is the person's own working day, as My day and Team status count it: an entry
+  saved after midnight during a night shift (and up to an hour and a half after it ends, never before 05:00) is worked on the
+  day the shift began, so its date worked is that day and its follow-up is that day + 15; the work form shows the same date.
+  (Until 2.121.0 the calendar date was kept.)
 - **Urgent allocation.** A team lead gives claims of one client as urgent, from Allocate (Urgent allocation) or the
   Claims page (tick claims, Urgent...). The box finds the claims three ways, often without a claim number:
   - **Search**: patient name, account #, claim # or payer, and the date of service; tick the claims and add them.
@@ -1065,7 +1074,12 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   first, the Ready to work card says how many, and the biller gets a bell line (how many, no claim or patient details).
   Urgent claims come on top of the day's target + 10 (they are not counted in it); one given again to the same biller (a
   double click, a second team lead) keeps its first urgent time and is still not counted. Worked, a claim is no longer urgent;
-  its history says it was given as urgent.
+  its history says it was given as urgent. **Moved to another biller, it stays urgent (2.121.0):** Assign (the Claims page, the
+  claim, Overdue), sharing out someone's claims (Not logged in, Rebalance) and a Needs attention review that gives it to
+  another biller keep its Urgent tag on the new biller's list, on top and not counted in their day. Someone who leaves or is
+  switched off: their claims go back to the pool, and each client's team leads get a bell line with how many, and how many of
+  them were urgent ("... 12 claims of Sunrise Eye Care went back to the pool; 3 of them were urgent, so allocate them again
+  first."), counts only.
 - **Claims page** opens with every state (Any state); a link from a dashboard figure still opens with its own filter.
   Its **Any posting / submission** filter (2.120.1) has every state a claim can be in with a desk, grouped by desk (Payment
   posting, Submission with its rechecks, Rejections), in the words the desk pages and the claim's tag use: the tag (In process
@@ -1517,7 +1531,10 @@ Claims already in a switched-off location stay as they are.
 opened or worked yet (no entry, never opened, no note, attachment or hand-off), also when the upload had already
 handed them to a biller, who is told in the bell; claims already opened or worked stay, so no work is lost. A claim
 the file closed, excluded or reopened goes back to how it was, also one it reopened that its own automatic
-allocation then gave to a biller, while nobody has opened it (it leaves their list and they are told). Undo of the
+allocation then gave to a biller, while nobody has opened it (it leaves their list and they are told). A claim that was
+already there before the file gets back what the file overwrote (since 2.121.0): its balance, payer and every other detail the
+file wrote (each upload keeps what it overwrote), unless a later file refreshed it since; its date worked and follow-up go back
+only while nobody worked it since, and its score only while it is in the pool. Its history says so. Undo of the
 load that finished an upload stopped part way (**Load the file again**) also removes the untouched claims the
 stopped one added: the two are one file. An upload is undone once. When an upload whose result is still on the
 Upload inventory screen is undone (in Upload history in another tab, or by another team lead), that screen stops
@@ -1572,6 +1589,16 @@ submission", and it has its own count and tick box on Allocate, so a team lead c
 Claims already on a desk are not touched; "Return unworked to pool" or the
 bulk actions on the Claims screen move them.
 
+**Not before the date of joining (2.121.0).** Someone whose date of joining (from Shastra) is still to come is given no claims:
+Allocate lists them as "joins Dec 7, 2026" (not counted in what the team can take), and Allocate, the allocation after an upload,
+the 5 PM allocation, urgent allocation, Assign, sharing out and a Needs attention review all leave them out or say "<name> joins
+on 12/07/2026: claims can be given to them from that day."
+
+**A client switched off (2.121.0).** A client made inactive takes no uploads ("<client> is switched off (inactive), so nothing
+was loaded. ...") and no allocation of any kind: Allocate's preview and Assign, "Allocate open claims now", urgent allocation,
+Assign on the Claims page and the 5 PM allocation all skip it with the same plain message ("... so its claims are not
+allocated. ..."), and sharing out someone's claims leaves its claims where they are. Its claims, desks and reports stay readable.
+
 The plan (each claim's score as of today, the order, the strategy and the even split) is worked out by the server, the same
 code for Allocate's preview, "Allocate open claims now", the allocation after an upload and the 5 PM allocation (until
 2.120.0 the page worked it out itself). For a client with locations each place's claims are taken first and then scored, so a
@@ -1603,8 +1630,9 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
   claim is never given before its follow-up date, the automatic one (date worked + 15) or a date the biller set.
 - **The bell.** Each biller who got claims: "N new claims were allocated to you by Brahmastra (5 PM allocation) for Sunrise Eye
   Care." Each team lead of the client, one line a client every working day, for example "5 PM allocation, Sunrise Eye Care: 120
-  claims to 4 billers; 30 short of the day's target." (short: each planned biller's daily target less what they were given today,
-  where that is more than nothing), "every biller has the day's target." when nobody is short, or "no claims given (no open
+  claims to 4 billers; 30 short of the day's target." (short: each planned biller's day less what they were given today, where
+  that is more than nothing; the day is the team lead's own "Claims to assign a day" for that person when one is set, else the
+  daily target, since 2.121.0), "every biller has the day's target." when nobody is short, or "no claims given (no open
   claims); ..." when nothing went out. Counts only, never patient data. The audit trail has "Automatic 5 PM allocation" for each
   client, by Brahmastra, and Team allocations show it as "Brahmastra (5 PM allocation)".
 - **Twice, or at the same moment.** A second run gives nothing extra (each biller is already at the day's room), and a team lead
