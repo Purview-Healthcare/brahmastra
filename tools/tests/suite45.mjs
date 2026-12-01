@@ -473,7 +473,7 @@ const MAIL = { EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.
   ok("D-07: still at most one code every 45 seconds per email, whoever asks", !r.ok && r.status === 429 && /less than a minute ago/.test(r.e), r);
   const src = fs.readFileSync(REPO + "/worker.js", "utf8");
   ok("D-07: the caller is Cloudflare's CF-Connecting-IP, with one stand-in caller when there is none (the demo, these checks)",
-    /const caller = String\(request\.headers\.get\("CF-Connecting-IP"\) \|\| ""\)\.trim\(\)\.slice\(0, 64\) \|\| "local";/.test(src) && /handler\(\{ env, user, token, payload, ctx, caller \}\)/.test(src));
+    /const caller = String\(request\.headers\.get\("CF-Connecting-IP"\) \|\| ""\)\.trim\(\)\.slice\(0, 64\) \|\| "local";/.test(src) && /handler\(\{ env, user, token: tokenKey, payload, ctx, caller \}\)/.test(src));
   ok("D-07: every op that checks a code passes the caller: Email code (verifyOtp), Access Admin (adminVerify), sign in by name (completeSetup)",
     (src.match(/await checkOtp\(env, [^)]*, caller\)/g) || []).length === 3 && (src.match(/checkOtp\(/g) || []).length === 4);
 }

@@ -49,10 +49,13 @@ ok("the right code signs in", r.ok && r.r.token, r);
 r = await T(async () => pub("auth.sendOtp", { email: "gina.outside@gmail.com" }));
 ok("a roster person with a non-Purview email cannot sign in", !r.ok && /not a Purview address/.test(r.e), r);
 r = await T(async () => pub("auth.sendOtp", { email: "nobody@purview-healthcare.com" }));
-ok("an email with no account is refused", !r.ok && r.status === 404, r);
+// since 2.121.0 (the owner's rule) the answer does not show whether an email has an account: the same answer as for one that has
+// one, but no code reaches anyone, and no code typed for it ever signs in
+ok("an email with no account gets the same answer as one with an account (no 404), and no sign-in", r.ok && r.r.sent === true && r.r.email === "nobody@purview-healthcare.com"
+  && !(await T(async () => pub("auth.verifyOtp", { email: "nobody@purview-healthcare.com", code: "123456" }))).ok, r);
 await sql("UPDATE users SET active = 0 WHERE id = ?", cara.id);
 r = await T(async () => pub("auth.sendOtp", { email: "cara@purview-healthcare.com" }));
-ok("a switched-off account cannot get a code", !r.ok && r.status === 403, r);
+ok("a switched-off account gets the same answer, and no code it could use", r.ok && r.r.sent === true && !r.r.demo_code, r);
 r = await T(async () => CA("queue.summary", {}));
 ok("and its open session stops working", !r.ok, r);
 await sql("UPDATE users SET active = 1 WHERE id = ?", cara.id);
@@ -263,7 +266,8 @@ S("Team tab: people come from Shastra");
 r = await T(async () => TI("users.save", { first_name: "Hand", last_name: "Added", email: "hand.added@purview-healthcare.com", designation: "Biller", role: "user", capacity: 30, active: true }));
 ok("a team lead cannot add a person by hand", !r.ok && /Purview Shastra/.test(r.e), r);
 r = await T(async () => TI("email.test", { to: "tina@purview-healthcare.com" }));
-ok("a team lead can still send a test email", r.ok || !/admin/.test(r.e || ""), r);
+// since 2.121.0 (the owner's rule): the test email is the admin's only
+ok("a team lead cannot send a test email (the admin only)", !r.ok && r.status === 403 && /Only the admin/.test(r.e), r);
 r = await T(async () => A("users.save", { first_name: "Hand", last_name: "Added", email: "hand.added@purview-healthcare.com", designation: "Biller", role: "user", capacity: 30, active: true }));
 ok("the admin still can (exceptions)", r.ok, r);
 

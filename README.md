@@ -67,9 +67,15 @@ domain that contains "purview"). Secrets are not in the repository; add them
 once under **Worker → Settings → Variables and secrets** (they survive every
 deploy):
 
-- `PEPPER` (secret): any long random text, mixed into every password hash and
+- `PEPPER` (secret, **required** since 2.121.0): any long random text, mixed into every password hash and
   sign-in code. Accounts created before it was set keep working (their hash
-  is upgraded at their next sign-in), but do not change it once set.
+  is upgraded at their next sign-in), but do not change it once set (passwords made with the old one no longer
+  match: people then reset with Forgot it?). With `DEMO` off and no `PEPPER` (or the default one written in
+  `worker.js`), every sign-in operation answers "Sign-in is off: the server's PEPPER secret is not set" until it is
+  set; people already signed in keep working.
+- `PASSWORD_PBKDF2` (plain variable, optional): `on` keeps passwords as PBKDF2 of 100,000 rounds (see Security below)
+  from each person's next sign-in. Leave it off on the Workers **Free** plan: one PBKDF2 takes about 20 ms of
+  processor time and the Free plan allows 10 ms a request. Turn it on once the Paid plan is confirmed.
 - `BOOTSTRAP_PASSWORD` (secret, optional): the first team lead's first
   password. Without it the first team lead is
   `supervisor@purview-healthcare.com` / `brahmastra-setup` and must change the
@@ -1233,6 +1239,43 @@ passwords sent at the same moment are counted one by one: five wrong passwords l
 however fast they come, and no more than a network's five codes are ever weighed. No Cloudflare
 setting is needed. Sessions last at least 24 hours after the last use and extend while in use.
 
+**Security (2.121.0, the owner's batch).**
+
+- **Wrong passwords per network.** In front of each account's lock, wrong passwords are counted per network address
+  (Cloudflare's CF-Connecting-IP): once 50 were wrong from one address in the last hour, passwords from there are not
+  checked (and lock no account) for the rest of the hour: "Too many wrong passwords were typed from this network...".
+  A right password counts nothing. 50 leaves room for an office whose people all come from one address.
+- **The lock clears by itself after an hour.** Five wrong passwords lock an account for an hour ("locked for an hour");
+  then the count starts again. Forgot it? or the admin still opens it at once. A team lead's code or reset is refused
+  only while the lock is on.
+- **Sign-in answers never show whether an email has an account.** A password typed for an email with no account, a
+  switched-off account or an account with no password yet gets exactly the answer a wrong password gets ("That email
+  or password doesn't match. 4 tries left...", then locked for an hour), counted per email and per network. **Email
+  code** for such an email answers as for a real one (no "no account" message): a code is kept for it, paced the same
+  way, but never sent, so a code typed for it says "doesn't match" as for anyone. The email's own rule (no email, not
+  a Purview address) is said only after the right password. Name searches on the sign-in screen (Sign in by name) are
+  limited to 600 an hour per network address (the whole office signs in through one address, a few searches a
+  person): "Too many name searches from this network...".
+- **Send a test email**: the admin only, to their own address or a company address (`ALLOWED_DOMAINS`), at most five a
+  day; the Team screen shows the box to the admin only.
+- **Passwords and sessions.** With `PASSWORD_PBKDF2` on, passwords are kept as PBKDF2 (Web Crypto, SHA-256, 100,000
+  rounds, the person's own salt, the `PEPPER`), "pbkdf2$100000$..."; a password kept the older way (one SHA-256 round,
+  or made before `PEPPER` was set) still signs in and is kept the new way from that sign-in. Turned off again, PBKDF2
+  passwords still sign in. Session tokens are kept as their SHA-256, so the sessions table holds no token that works; a
+  session from before 2.121.0 keeps working and is kept as its hash at its next use.
+- **CORS**: only the app's own address (the origin of `APP_URL`) and a page on this computer (localhost, 127.0.0.1) may
+  call the API from a browser; without `APP_URL`, any page, as before.
+- **The page's scripts from cdnjs** (React, ReactDOM, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
+  and `crossorigin="anonymous"`, so a changed file is not run.
+- **meta.info** gives the signed-out only whether codes are on; the allowed domains, the email provider and the sender
+  mailbox only after sign-in.
+- **Allocate's pool** is read up to 20,000 open claims, highest priority first; when a client has more, Allocate says so:
+  "Showing the first 20,000 open claims (highest priority first): the pool has more."
+- **Production rows OneDrive refused** (an AR entry, a desk's step) are kept and written by the hourly job, oldest first,
+  to the month's file they belong to, each once (kept by the claim and the entry's time, or the hand-off and the step's
+  time; a run takes a row before writing it, so two runs never write it twice). The client card's OneDrive line says
+  how many rows are waiting. Before, such a row was lost.
+
 **Email delivery** (needed for codes in production). Set these on the Worker:
 
 | Variable | Value |
@@ -1245,8 +1288,8 @@ setting is needed. Sessions last at least 24 hours after the last use and extend
 
 Without a provider, password sign-in still works and a team lead can hand out
 codes from the Team screen. In demo mode no email is sent: the code is shown
-on screen. The Team screen shows which provider is active and has a **Send a
-test email** button.
+on screen. The Team screen shows which provider is active and, for the admin, a **Send a
+test email** button (to their own or a company address, five a day).
 
 #### Sending codes through Microsoft 365 (Graph), step by step
 
@@ -1443,7 +1486,7 @@ on the sign-in screen, or the code emailed when they sign in by name; a code a t
 or once the email is added in Shastra. The SLA tab tells them so. A roster sync keeps that while the email stays the
 same; typing another email makes it a typed one again. Never put the secret in the repository.
 
-**E. Test.** Sign in as a team lead → Team → **Send a test email**. When it
+**E. Test.** Sign in as the admin → Team → **Send a test email**. When it
 arrives, sign out and try **Sign in with a code**.
 
 ### Locations: who works what

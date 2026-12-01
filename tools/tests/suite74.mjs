@@ -369,7 +369,9 @@ S("The page");
   ok("one button when the list is one desk's (Download CSV), one a layout when it mixes Submission and Rejections", /csvScopes\.length > 1 \? "Download CSV: " \+ DESK_CSV_NAME\[sc\] : "Download CSV"/.test(src));
   ok("the list and the download share one filter on the server (handoffFilter)", (wsrc.match(/= handoffFilter\(user, payload\)/g) || []).length === 2);
   ok("the Claims filter uses HANDOFF_FILTER", /placeholder="Any posting \/ submission" options=\{HANDOFF_FILTER\}/.test(src));
-  ok("versions: server 2.120.1, page 2.134.1", /const VERSION = "2\.120\.1"/.test(wsrc) && /const APP_VERSION = "2\.134\.1"/.test(src));
+  // the desk's Download CSV came in server 2.120.1 and page 2.134.1: those or later (2.121.0 / 2.135.0 the owner's rules and security batch)
+  const verOf = (re, t) => ((re.exec(t) || [])[1] || "0.0.0").split(".").map(Number), atLeast = (v, w) => v[0] !== w[0] ? v[0] > w[0] : v[1] !== w[1] ? v[1] > w[1] : v[2] >= w[2];
+  ok("versions: server 2.120.1 or later, page 2.134.1 or later", atLeast(verOf(/const VERSION = "(\d+\.\d+\.\d+)"/, wsrc), [2, 120, 1]) && atLeast(verOf(/const APP_VERSION = "(\d+\.\d+\.\d+)"/, src), [2, 134, 1]));
   ok("README: the desk's Download CSV and the filter", /\*\*Download CSV \(2\.120\.1\)\.\*\*[\s\S]{0,400}saved layout of that desk's production file/.test(readme) && /Any desk: needs assistance from AR/.test(readme));
   const newBits = [src.slice(src.indexOf("const HANDOFF_FILTER"), src.indexOf("const KindBadge")), src.slice(src.indexOf("// Download CSV: the hand-offs this list shows"), src.indexOf("  return (", src.indexOf("// Download CSV: the hand-offs this list shows"))),
     wsrc.slice(wsrc.indexOf("/* Rejections: the desks' own layout"), wsrc.indexOf("const AR_FMT")), wsrc.slice(wsrc.indexOf('"handoffs.export"'), wsrc.indexOf("/* For the tab badge and the red reminder"))].join("\n");

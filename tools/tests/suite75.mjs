@@ -238,6 +238,14 @@ S("9. The 5 PM line: short of the day's target uses the team lead's own number w
   ok("the line counts Sam's own 5 and Tom's target 20: \"25 short of the day's target\" (was 40)", /no claims given \(no open claims\); 25 short of the day's target\./.test(line || ""), line);
 }
 
+S("Versions");
+{
+  const fs2 = await import("fs"), path2 = await import("path"), { REPO: R } = await import("./rig.mjs");
+  const verOf = (re, t) => ((re.exec(t) || [])[1] || "0.0.0").split(".").map(Number), atLeast = (v, w) => v[0] !== w[0] ? v[0] > w[0] : v[1] !== w[1] ? v[1] > w[1] : v[2] >= w[2];
+  const w = fs2.readFileSync(path2.join(R, "worker.js"), "utf8"), a = fs2.readFileSync(path2.join(R, "app", "app.jsx"), "utf8");
+  ok("server 2.121.0 or later, page 2.135.0 or later", atLeast(verOf(/const VERSION = "(\d+\.\d+\.\d+)"/, w), [2, 121, 0]) && atLeast(verOf(/const APP_VERSION = "(\d+\.\d+\.\d+)"/, a), [2, 135, 0]));
+}
+
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);

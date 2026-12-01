@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.120.1";
+const VERSION = "2.121.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -855,10 +855,12 @@ async function deskProduction(env, user, handoffId, outcome = "") {
     const tok = await graphAppToken(env);
     const loc = await clientProductionFile(env, tok, h.client_id, now, scope);
     await appendDeskRow(tok, loc, row, header, DESK_SHEET[scope] || SCOPE_FOLDER[scope], scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT);
-    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: true, at: now, file: loc.path, claim_no: h.claim_no });
+    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: true, at: now, file: loc.path, claim_no: h.claim_no, waiting: await outboxWaiting(env, h.client_id, scope) });
   } catch (e) {
     const msg = String(e && e.message || e).slice(0, 300);
-    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: false, at: now, error: msg, claim_no: h.claim_no });
+    // kept for the hourly job (retryOutbox), once: by the hand-off and this step's time
+    await outboxKeep(env, "desk:" + handoffId + ":" + step + ":" + now, h.client_id, scope, now, row, h.claim_no, msg);
+    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: false, at: now, error: msg, claim_no: h.claim_no, waiting: await outboxWaiting(env, h.client_id, scope) });
     try { await folderTrouble(env, h.client_id, msg); } catch (x) {}
   }
 }
@@ -1703,16 +1705,65 @@ async function syncEntryToWorkbook(env, claimId, by, extra) {
   const row = productionRow(c, by, extra);
   // Every entry goes to this month's file in the client's own Production folder (Brahmastra Clients / <Client> / Production).
   if (String(env.REPORTS_AUTO || "on").toLowerCase() === "off") return;
+  const at = (extra && extra.ended_at) || Date.now();
   try {
     const tok = await graphAppToken(env);
-    const loc = await clientProductionFile(env, tok, c.client_id, (extra && extra.ended_at) || Date.now());
+    const loc = await clientProductionFile(env, tok, c.client_id, at);
     await appendRowTo(tok, loc, row);
-    await recordWorkbookStatus(env, c.client_id, { ok: true, auto: true, at: Date.now(), file: loc.path, claim_no: c.claim_no });
+    await recordWorkbookStatus(env, c.client_id, { ok: true, auto: true, at: Date.now(), file: loc.path, claim_no: c.claim_no, waiting: await outboxWaiting(env, c.client_id, "ar") });
   } catch (e) {
     const msg = String(e && e.message || e).slice(0, 300);
-    await recordWorkbookStatus(env, c.client_id, { ok: false, auto: true, at: Date.now(), error: msg, claim_no: c.claim_no });
+    // kept, and written by the hourly job (retryOutbox): one row an entry, by the claim and the entry's time
+    await outboxKeep(env, "ar:" + claimId + ":" + at, c.client_id, "ar", at, row, c.claim_no, msg);
+    await recordWorkbookStatus(env, c.client_id, { ok: false, auto: true, at: Date.now(), error: msg, claim_no: c.claim_no, waiting: await outboxWaiting(env, c.client_id, "ar") });
     try { await folderTrouble(env, c.client_id, msg); } catch (x) {}
   }
+}
+/* ---- production rows that could not be written to OneDrive (2.121.0) ----
+   A row whose write failed (Microsoft 365 down, a file locked, a permission missing) is kept in od_outbox under its own id (an AR
+   entry: the claim and the entry's time; a desk's step: the hand-off and the step's time) and the hourly job writes the waiting
+   rows, oldest first, to the file of the month they belong to. A row is taken by one run at a time and marked written as soon as
+   it is, so each row goes in once; one that fails again waits for the next hour. Before, such a row was lost. The client card's
+   OneDrive line says how many are waiting. */
+const OUTBOX_TAKE_MS = 15 * 60000;
+async function outboxKeep(env, id, clientId, scope, at, row, claimNo, error) {
+  try { await run(env, "INSERT OR IGNORE INTO od_outbox (id, client_id, scope, at, row_json, claim_no, tries, error) VALUES (?,?,?,?,?,?,1,?)", id, clientId, scope, at, JSON.stringify(row), str(claimNo, 80), str(error, 300)); }
+  catch (e) { console.log("OneDrive rows kept: " + (e && e.message)); }
+}
+const outboxWaiting = async (env, clientId, scope) => ((await one(env, "SELECT COUNT(*) AS n FROM od_outbox WHERE done_at IS NULL AND client_id = ? AND scope = ?", clientId, scope)) || {}).n || 0;
+// the header, tab and formats of a desk's rows (deskProduction writes them so too)
+const deskSheetOf = (scope) => ({ header: scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER, sheet: DESK_SHEET[scope] || SCOPE_FOLDER[scope],
+  fmt: scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT });
+async function retryOutbox(env, { limit = 100 } = {}) {
+  const now = Date.now(), out = { written: 0, failed: 0 };
+  const rows = await all(env, "SELECT * FROM od_outbox WHERE done_at IS NULL AND (taken_at IS NULL OR taken_at < ?) ORDER BY at, id LIMIT ?", now - OUTBOX_TAKE_MS, limit);
+  if (!rows.length) return out;
+  let tok;
+  try { tok = await graphAppToken(env); } catch (e) { return { ...out, error: String(e && e.message || e).slice(0, 200) }; }
+  const touched = new Map();
+  for (const r of rows) {
+    // this run takes the row (another run at the same moment leaves it)
+    if (!changesOf(await run(env, "UPDATE od_outbox SET taken_at = ? WHERE id = ? AND done_at IS NULL AND (taken_at IS NULL OR taken_at < ?)", Date.now(), r.id, now - OUTBOX_TAKE_MS))) continue;
+    touched.set(r.client_id + "|" + r.scope, r);
+    try {
+      const loc = await clientProductionFile(env, tok, r.client_id, r.at, r.scope);
+      const row = JSON.parse(r.row_json);
+      if (r.scope === "ar") await appendRowTo(tok, loc, row);
+      else { const d = deskSheetOf(r.scope); await appendDeskRow(tok, loc, row, d.header, d.sheet, d.fmt); }
+      await run(env, "UPDATE od_outbox SET done_at = ?, error = '' WHERE id = ?", Date.now(), r.id);
+      out.written++;
+    } catch (e) {
+      await run(env, "UPDATE od_outbox SET tries = tries + 1, error = ?, taken_at = NULL WHERE id = ?", String(e && e.message || e).slice(0, 300), r.id);
+      out.failed++;
+    }
+  }
+  // the client card's line: how many still wait
+  for (const r of touched.values()) {
+    const key = r.scope === "ar" ? r.client_id : r.client_id + ":" + r.scope, st = (await getSetting(env, "workbook_status:" + key, null)) || {};
+    await recordWorkbookStatus(env, key, { ...st, waiting: await outboxWaiting(env, r.client_id, r.scope) });
+  }
+  await run(env, "DELETE FROM od_outbox WHERE done_at IS NOT NULL AND done_at < ?", now - 30 * 86400000);
+  return out;
 }
 const otpCode = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(100000 + (a[0] % 900000)); };
 const otpHash = (env, email, code) => sha256Hex(`otp:${email}:${code}:${env.PEPPER || DEFAULT_PEPPER}`);
@@ -1802,7 +1853,7 @@ async function openSession(env, u, via) {
   const token = randomHex(24);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
-    env.DB.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,?)").bind(token, u.id, now, now + SESSION_MS, via),
+    env.DB.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,?)").bind(await sessionKeyOf(token), u.id, now, now + SESSION_MS, via),
     env.DB.prepare("UPDATE users SET last_login = ? WHERE id = ?").bind(now, u.id),
   ]);
   return { token, user: publicUser({ ...u, last_login: now, via }) };
@@ -2192,11 +2243,26 @@ const denied = (m) => new ApiError(403, m || "Not allowed.");
 const notFound = (m) => new ApiError(404, m || "Not found.");
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
 };
+/* Which web page may call the API from a browser (2.121.0; it was any page, "*"): the app's own address (APP_URL's origin), and a
+   page on this computer (localhost, 127.0.0.1) for development and the demo. Without APP_URL set, any page, as before. */
+function corsOrigin(env, origin) {
+  if (!env.APP_URL) return "*";
+  let app = ""; try { app = new URL(String(env.APP_URL)).origin; } catch (e) { return "*"; }
+  if (origin && origin === app) return origin;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin || "")) return origin;
+  return app;
+}
+function withCors(res, env, request) {
+  const h = new Headers(res.headers);
+  h.set("Access-Control-Allow-Origin", corsOrigin(env, request.headers.get("Origin") || ""));
+  h.set("Vary", "Origin");
+  for (const [k, v] of Object.entries(CORS)) h.set(k, v);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS } });
 }
@@ -2209,15 +2275,63 @@ async function sha256Hex(s) {
 }
 const isHash = (h) => /^[0-9a-f]{64}$/i.test(String(h || ""));
 const hashWith = (salt, passHash, pepper) => sha256Hex(`${salt}:${String(passHash).toLowerCase()}:${pepper}`);
-async function makeHash(env, salt, passHash) { return hashWith(salt, passHash, env.PEPPER || DEFAULT_PEPPER); }
+/* Stored passwords (2.121.0): PBKDF2 with SHA-256 (Web Crypto), PBKDF2_ITER rounds over the page's SHA-256 of the password and the
+   PEPPER secret, with the person's own salt, kept as "pbkdf2$<rounds>$<hex>"; the older single SHA-256 round (hashWith) is still
+   read, and turned into PBKDF2 at the person's next successful sign-in. PBKDF2 is used for new and rehashed passwords only when the
+   PASSWORD_PBKDF2 variable is on: a PBKDF2 of 100,000 rounds takes about 20 ms of processor time, over the Workers Free plan's
+   10 ms a request, so it is switched on once the Paid plan is confirmed (README, Go live). Cloudflare allows at most 100,000. */
+const PBKDF2_ITER = 100000;
+const pbkdf2On = (env) => /^(1|on|yes|true)$/i.test(String(env.PASSWORD_PBKDF2 || ""));
+const isPbkdf2 = (h) => /^pbkdf2\$\d+\$[0-9a-f]{64}$/.test(String(h || ""));
+async function pbkdf2With(salt, passHash, pepper, iter = PBKDF2_ITER) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(passHash).toLowerCase() + ":" + pepper), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("brahmastra:" + salt), iterations: iter }, key, 256);
+  return "pbkdf2$" + iter + "$" + [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// a stored hash, worked out again from what was typed (the scheme and the rounds are the stored hash's own)
+const hashLike = (stored, salt, passHash, pepper) => (isPbkdf2(stored) ? pbkdf2With(salt, passHash, pepper, Number(String(stored).split("$")[1])) : hashWith(salt, passHash, pepper));
+async function makeHash(env, salt, passHash) { return pbkdf2On(env) ? pbkdf2With(salt, passHash, pepperOf(env)) : hashWith(salt, passHash, pepperOf(env)); }
+/* The PEPPER secret is required on the live server (2.121.0): with DEMO off and no PEPPER (or the default written in this file),
+   the sign-in operations refuse to start (PEPPER_OPS), so no password or code is ever made with a pepper anyone can read here. */
+const pepperOf = (env) => env.PEPPER || DEFAULT_PEPPER;
+const pepperMissing = (env) => !env.DEMO && (!env.PEPPER || env.PEPPER === DEFAULT_PEPPER);
+const PEPPER_OPS = new Set(["auth.login", "auth.loginById", "auth.sendOtp", "auth.verifyOtp", "auth.signup", "auth.adminCode", "auth.adminVerify", "auth.setupCode", "auth.completeSetup",
+  "auth.firstPassword", "auth.changePassword", "users.loginCode", "users.resetPassword"]);
+const PEPPER_MSG = "Sign-in is off: the server's PEPPER secret is not set (or is the default). The admin sets it in Cloudflare (Workers › brahmastra-api › Settings › Variables and secrets, as a secret), then sign-in works again.";
+/* Session tokens are kept as their SHA-256 (2.121.0), so the sessions table never holds a token that works. A token from before
+   (kept as it was) is taken once and kept as its hash from then on; a stored hash sent as a token is never taken as one. */
+const sessionKey = (token) => sha256Hex("session:" + token);
+// worked out once per token while this Worker runs (a pure function of the token), so a signed-in request costs no extra hashing
+const SESSION_KEYS = new Map();
+async function sessionKeyOf(token) {
+  let k = SESSION_KEYS.get(token);
+  if (!k) { k = await sessionKey(token); if (SESSION_KEYS.size >= 2000) SESSION_KEYS.clear(); SESSION_KEYS.set(token, k); }
+  return k;
+}
 /* True when the password matches. Accounts created before the PEPPER secret
    was set (hashed with the built-in default) still work: their hash is
    upgraded to the current PEPPER on the spot, so adding PEPPER later never
    locks anyone out. */
 /* Lockout: 5 wrong passwords in a row lock the account. Only a password reset with a one-time code sent to the official email
    on the account (Forgot it?), or the admin's reset, opens it again. A team lead cannot. */
-const LOCK_AFTER = 5;
-const LOCKED_MSG = "This account is locked after " + LOCK_AFTER + " wrong passwords. Use Forgot it? to reset your password with a code sent to your official email, or ask the admin.";
+const LOCK_AFTER = 5, LOCK_MS = 60 * 60000;
+const LOCKED_MSG = "This account is locked for an hour after " + LOCK_AFTER + " wrong passwords. Wait an hour, or use Forgot it? to reset your password with a code sent to your official email, or ask the admin.";
+// a lock clears by itself after an hour (2.121.0): before, only a reset opened it, so anyone who knew an email could keep it locked
+const lockedNow = (u) => !!(u && u.locked_at && Date.now() - u.locked_at < LOCK_MS);
+/* Wrong passwords from one address (the caller, as Cloudflare gives it), on any accounts, in front of each account's own lock:
+   once IP_PW_MAX were wrong in the last hour, that address's passwords are not checked for the rest of the hour (and lock no
+   account), so one address cannot lock many accounts. High enough for an office whose people all come from one address. */
+const IP_PW_MAX = 50;
+const IP_PW_MSG = "Too many wrong passwords were typed from this network in the last hour, so passwords are not checked from here for now. Try again later, or sign in with Email code.";
+/* Tries counted per caller or per thing (auth_hits, one row a try; k: "pw:<address>", "find:<address>", "mail:<user>", "nx:<email>").
+   takeHit writes a try only while fewer than max were made since `since`, in one statement (tries at the same moment cannot pass
+   it), and gives its row id back, so a try that turns out fine can be given back (dropHit). */
+async function takeHit(env, k, max, since) {
+  const r = await one(env, "INSERT INTO auth_hits (k, at) SELECT ?, ? WHERE (SELECT COUNT(*) FROM auth_hits WHERE k = ? AND at > ?) < ? RETURNING rowid AS id", k, Date.now(), k, since, max);
+  return r ? r.id : null;
+}
+const dropHit = (env, id) => (id ? run(env, "DELETE FROM auth_hits WHERE rowid = ?", id) : null);
+const hitsSince = async (env, k, since) => ((await one(env, "SELECT COUNT(*) AS n FROM auth_hits WHERE k = ? AND at > ?", k, since)) || {}).n || 0;
 // after passwordTry: u.failed_logins is the count with this wrong password in it
 const triesLeft = (u) => { const n = LOCK_AFTER - (u.failed_logins || 0); return n + (n === 1 ? " try" : " tries") + " left before the account locks."; };
 /* Each try is counted BEFORE the password is checked, in one statement (QA9-01): read first and written after, passwords sent at
@@ -2225,12 +2339,18 @@ const triesLeft = (u) => { const n = LOCK_AFTER - (u.failed_logins || 0); return
    is taken only while the account is open and has fewer than five counted, so at most five passwords are ever checked before it
    locks; the right password gives its try back (the count starts again from 0). A try sent while another one's answer is still
    being worked out on the fifth count is answered as locked. */
-async function passwordTry(env, u, passHash) {
+async function passwordTry(env, u, passHash, caller = "local") {
+  // a lock an hour old has cleared: the count starts again
+  if (u.locked_at && !lockedNow(u)) { await run(env, "UPDATE users SET locked_at = NULL, failed_logins = 0 WHERE id = ? AND locked_at = ?", u.id, u.locked_at); u.locked_at = null; u.failed_logins = 0; }
   if (u.locked_at) throw new ApiError(423, LOCKED_MSG);
+  // the address's try first (a right password gives it back), then the account's
+  const ipTry = await takeHit(env, "pw:" + caller, IP_PW_MAX, Date.now() - LOCK_MS);
+  if (!ipTry) throw new ApiError(429, IP_PW_MSG);
   const slot = await one(env, "UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ? AND locked_at IS NULL AND failed_logins < ? RETURNING failed_logins", u.id, LOCK_AFTER);
-  if (!slot) throw new ApiError(423, LOCKED_MSG);
+  if (!slot) { await dropHit(env, ipTry); throw new ApiError(423, LOCKED_MSG); }
   const n = Number(slot.failed_logins) || 1;
   if (await passwordOk(env, u, passHash)) {
+    await dropHit(env, ipTry);
     // locked meanwhile by wrong passwords sent at the same moment: the lock holds
     if (!changesOf(await run(env, "UPDATE users SET failed_logins = 0 WHERE id = ? AND locked_at IS NULL", u.id))) throw new ApiError(423, LOCKED_MSG);
     u.failed_logins = 0; return true;
@@ -2239,12 +2359,28 @@ async function passwordTry(env, u, passHash) {
   if (n >= LOCK_AFTER) { await run(env, "UPDATE users SET locked_at = ? WHERE id = ? AND locked_at IS NULL", Date.now(), u.id); throw new ApiError(423, LOCKED_MSG); }
   return false;
 }
+/* A password typed for an email with no account that takes one (none, switched off, or no password yet): answered exactly as a
+   wrong password for an account is (the same tries left, then locked for an hour), so the answer never shows whether the email
+   has an account (2.121.0). Counted per email (nx:) and per address, as a real account's tries are. */
+async function noAccountTry(env, email, caller) {
+  const ipTry = await takeHit(env, "pw:" + caller, IP_PW_MAX, Date.now() - LOCK_MS);
+  if (!ipTry) throw new ApiError(429, IP_PW_MSG);
+  const k = "nx:" + (await sha256Hex("nx:" + email)), since = Date.now() - LOCK_MS;
+  if (!(await takeHit(env, k, LOCK_AFTER, since))) { await dropHit(env, ipTry); throw new ApiError(423, LOCKED_MSG); }
+  const n = await hitsSince(env, k, since);
+  if (n >= LOCK_AFTER) throw new ApiError(423, LOCKED_MSG);
+  throw new ApiError(401, "That email or password doesn't match. " + triesLeft({ failed_logins: n }));
+}
 async function passwordOk(env, u, passHash) {
   if (!u || !u.pass_hash || !isHash(passHash)) return false;
-  if (sameHash(await makeHash(env, u.pass_salt, passHash), u.pass_hash)) return true;
-  if (!env.PEPPER || env.PEPPER === DEFAULT_PEPPER) return false;
-  if (!sameHash(await hashWith(u.pass_salt, passHash, DEFAULT_PEPPER), u.pass_hash)) return false;
-  await run(env, "UPDATE users SET pass_hash = ? WHERE id = ?", await makeHash(env, u.pass_salt, passHash), u.id);
+  // with this server's PEPPER; else with the default one, for a password set before PEPPER was (QA: adding PEPPER never locks
+  // anyone out). A PEPPER changed since is not tried: those passwords no longer match (the person resets with a code).
+  const peppered = sameHash(await hashLike(u.pass_hash, u.pass_salt, passHash, pepperOf(env)), u.pass_hash);
+  const fit = peppered || (!!env.PEPPER && env.PEPPER !== DEFAULT_PEPPER && sameHash(await hashLike(u.pass_hash, u.pass_salt, passHash, DEFAULT_PEPPER), u.pass_hash));
+  if (!fit) return false;
+  // kept as this server keeps new passwords from now on (PBKDF2 when it is on, with this PEPPER); only if nobody changed it meanwhile
+  const want = pbkdf2On(env) ? isPbkdf2(u.pass_hash) && Number(String(u.pass_hash).split("$")[1]) === PBKDF2_ITER : !isPbkdf2(u.pass_hash);
+  if (!want || !peppered) { const h = await makeHash(env, u.pass_salt, passHash); await run(env, "UPDATE users SET pass_hash = ? WHERE id = ? AND pass_hash = ?", h, u.id, u.pass_hash); u.pass_hash = h; }
   return true;
 }
 function sameHash(a, b) { // constant time
@@ -3106,10 +3242,12 @@ function alPlan({ claims, users, strategy }) {
 /* The pool (claims.eligible's rule): unassigned claims ('open'), and worked claims whose follow-up date has come (India's date):
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 const POOL_SQL = (p = "") => `(${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?))`;
+// the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
+const ELIGIBLE_MAX = 20000;
 async function eligibleClaims(env, clientId, locationId, today) {
   const rows = await all(env, `SELECT id, location_id, claim_no, account_no, patient, payer, dos, cpt, balance, age_days, bucket, tier, status_class, inventory_kind, worked_before,
       last_worked_on, follow_up_on, priority, priority_reason, state, skips, escalated, touches, priority_set, priority_set_label, denial_date, handoff_status FROM claims
-      WHERE client_id = ?${locationId ? " AND location_id = ?" : ""} AND ${POOL_SQL()} ORDER BY priority DESC LIMIT 20000`, clientId, ...(locationId ? [locationId] : []), today);
+      WHERE client_id = ?${locationId ? " AND location_id = ?" : ""} AND ${POOL_SQL()} ORDER BY priority DESC LIMIT ${ELIGIBLE_MAX}`, clientId, ...(locationId ? [locationId] : []), today);
   // The insurance's TFL / AFL go with each claim, so the score can count the days left.
   const lims = new Map((await all(env, "SELECT payer_key, tfl_days, afl_days FROM payer_limits WHERE client_id = ?", clientId)).map((l) => [l.payer_key, l]));
   for (const r of rows) { const l = lims.get(payerKey(r.payer)); r.tfl_days = l ? l.tfl_days : null; r.afl_days = l ? l.afl_days : null; }
@@ -3489,13 +3627,18 @@ async function crInventory(env, clientId, loc, day, today) {
   return { as_of: day, source: "rebuilt", cells: crCells(rows, day) };
 }
 /* ------------------------------------------------------------- auth */
-async function userFromToken(env, token) {
+/* key: the token's hash (sessionKey), as the sessions table keeps it. A session from before 2.121.0 is kept under the token itself:
+   it is found that way once (never for text shaped like a stored hash, so a hash read from the table is no token) and kept as its
+   hash from then on. */
+async function userFromToken(env, token, key) {
   if (!token) return null;
-  const row = await one(env, "SELECT s.expires_at AS s_exp, s.via AS s_via, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", token);
+  const Q = "SELECT s.expires_at AS s_exp, s.via AS s_via, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?";
+  let row = await one(env, Q, key);
+  if (!row && !/^[0-9a-f]{64}$/i.test(token)) { row = await one(env, Q, token); if (row) await run(env, "UPDATE sessions SET token = ? WHERE token = ?", key, token); }
   if (!row) return null;
   const now = Date.now();
-  if (row.s_exp < now || !row.active) { await run(env, "DELETE FROM sessions WHERE token = ?", token); return null; }
-  if (row.s_exp - now < SESSION_KEEP_MS) await run(env, "UPDATE sessions SET expires_at = ? WHERE token = ?", now + SESSION_MS, token);
+  if (row.s_exp < now || !row.active) { await run(env, "DELETE FROM sessions WHERE token = ?", key); return null; }
+  if (row.s_exp - now < SESSION_KEEP_MS) await run(env, "UPDATE sessions SET expires_at = ? WHERE token = ?", now + SESSION_MS, key);
   return publicUser({ ...row, via: row.s_via || "password" });
 }
 /* Allowed email domains. Entries can be exact (purview-healthcare.com), a suffix (*.purview-healthcare.com)
@@ -5064,6 +5207,11 @@ const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] :
 const DESK_NOT = /^(inventory\.|alloc\.|attention\.|queue\.|creport\.|denials\.|coach\.|claims\.(eligible|setState|setPriority|priorityLog)$|reports\.(arInventory|saveArInventory|work|desk)$|supervisor\.allocations$|team\.(huddle|today|saveToday|status|range|activity|saveNote|setOut|shareOut|sharePlan|rebalance|alertSnooze|alertDismiss)$)/;
 const unreadable = (v, depth = 0) => v !== null && typeof v === "object" && depth < 10
   && (Object.prototype.hasOwnProperty.call(v, "toString") || Object.prototype.hasOwnProperty.call(v, "valueOf") || Object.values(v).some((x) => unreadable(x, depth + 1)));
+// name searches an hour from one address (auth.lookup): the whole office signs in through one address, a few searches a person
+const LOOKUP_MAX = 600;
+// codes kept (never sent) an hour for emails with no account, from one address (auth.sendOtp)
+const NO_ACCOUNT_CODES = 100;
+const EMAIL_TEST_MAX = 5;
 const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "auth.signup", "meta.info", "auth.lookup", "auth.setupCode", "auth.completeSetup", "auth.loginById", "auth.adminCode", "auth.adminVerify", "auth.firstPassword"]);
 /* Read-only claim lists a biller may open for the clients they are responsible for (posting, submission...). */
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
@@ -5705,13 +5853,21 @@ async function extraFiles(env, user, span, month) {
 }
 
 const OPS = {
-  "meta.info": async ({ env }) => ({ app: "brahmastra-api", version: VERSION, demo: !!env.DEMO, domains: allowedDomains(env), email: !!env.EMAIL_PROVIDER, email_provider: String(env.EMAIL_PROVIDER || "").toLowerCase(),
-    email_from: env.EMAIL_PROVIDER ? String(env.EMAIL_FROM || "") : "", email_sender: env.EMAIL_PROVIDER === "graph" ? String(env.MS_SENDER || "") : "", designations: DESIGNATIONS,
-    roster: !!(await getSetting(env, "roster_meta", null)) }),
+  // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after
+  // sign-in (2.121.0)
+  "meta.info": async ({ env, user }) => ({ app: "brahmastra-api", version: VERSION, demo: !!env.DEMO, domains: user ? allowedDomains(env) : [], email: !!env.EMAIL_PROVIDER,
+    email_provider: user ? String(env.EMAIL_PROVIDER || "").toLowerCase() : "", email_from: user && env.EMAIL_PROVIDER ? String(env.EMAIL_FROM || "") : "",
+    email_sender: user && env.EMAIL_PROVIDER === "graph" ? String(env.MS_SENDER || "") : "", designations: DESIGNATIONS, roster: !!(await getSetting(env, "roster_meta", null)) }),
   /* Team lead: send a test message through the configured provider to prove the email setup works. */
   "email.test": async ({ env, user, payload }) => {
+    // the admin only, to their own address or a company address, at most EMAIL_TEST_MAX a day (2.121.0: any team lead could send
+    // the company mailbox's mail to any address, without a limit)
+    if (!user.is_admin) throw denied("Only the admin can send a test email.");
     const to = mailClean(payload.to || user.email);
     if (!mailOk(to)) throw bad("Enter a valid email address.");
+    if (to !== mailClean(user.email) && !domainOk(env, to)) throw bad("Send the test to your own address or a company address (" + allowedDomains(env).join(", ") + ").");
+    const dayStart = Date.parse(istISO(Date.now()) + "T00:00:00Z") - IST_MIN * 60000;
+    if (!(await takeHit(env, "mail:" + user.id, EMAIL_TEST_MAX, dayStart))) throw new ApiError(429, `${EMAIL_TEST_MAX} test emails were sent today. Try again tomorrow.`);
     const provider = String(env.EMAIL_PROVIDER || "").toLowerCase();
     const when = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
     await sendEmail(env, { to, subject: "Brahmastra test email", text: `This is a test from Brahmastra sent at ${when} through ${provider}. If you received it, sign-in codes will arrive the same way.`,
@@ -5720,23 +5876,29 @@ const OPS = {
   },
 
   /* ---- auth: password, or a one-time code sent by email ---- */
-  "auth.login": async ({ env, payload }) => {
+  "auth.login": async ({ env, payload, caller }) => {
     const email = mailClean(payload.email);
     if (!mailOk(email) || !isHash(payload.passHash)) throw bad("Enter your email and password.");
     const u = await one(env, "SELECT * FROM users WHERE email = ?", email);
-    const fail = () => new ApiError(401, "That email or password doesn't match.");
-    if (!u || !u.active) throw fail();
+    // no account, switched off, or no password yet: the same answer as a wrong password (2.121.0: the answer showed which emails
+    // have an account); someone with no password yet signs in by name or with Email code
+    if (!u || !u.active || !u.pass_hash) await noAccountTry(env, email, caller);
+    if (!(await passwordTry(env, u, payload.passHash, caller))) throw new ApiError(401, "That email or password doesn't match. " + triesLeft(u));
+    // the email's own rule (no email, not a Purview address) only to whoever typed its password
     const block = await signInBlock(env, u); if (block) throw new ApiError(403, block);
-    if (!u.pass_hash) throw new ApiError(401, "This account has no password yet. Sign in with a code sent to your email, then set a password from the menu if you want one.");
-    if (!(await passwordTry(env, u, payload.passHash))) throw new ApiError(401, "That email or password doesn't match. " + triesLeft(u));
     return openSession(env, u, "password");
   },
-  "auth.sendOtp": async ({ env, payload }) => {
+  "auth.sendOtp": async ({ env, payload, caller }) => {
     const email = mailClean(payload.email);
     if (!mailOk(email)) throw bad("Enter your email address.");
     const u = await one(env, "SELECT id, active, role, source, email, email_missing FROM users WHERE email = ?", email);
-    if (!u) throw new ApiError(404, "No Brahmastra account uses that email. People come from the Purview Shastra roster: ask your team lead.");
-    if (!u.active) throw new ApiError(403, "This account is switched off. Ask your team lead.");
+    // an email with no account (or a switched-off one) is answered as one with an account (2.121.0: a 404 said which emails have
+    // one): a code is kept for it, paced the same way, but never sent, so typing a code for it says "doesn't match" as for anyone
+    // (an address that asks for many such emails in an hour stops making them: the answer stays the same)
+    if (!u || !u.active) {
+      if (await takeHit(env, "nocode:" + caller, NO_ACCOUNT_CODES, Date.now() - 3600000)) await issueOtp(env, email, "none", {});
+      return { email, sent: true };
+    }
     const block = await signInBlock(env, u); if (block) throw new ApiError(403, block);
     const code = await issueOtp(env, email, "login", {});
     return { email, ...(await deliverOtp(env, email, code, "login")) };
@@ -5781,9 +5943,11 @@ const OPS = {
      Everyone is already in the roster, so the screen looks the person up by name, shows the matches with
      their employee ID, and the first time they prove it is them with a one-time code (emailed, or handed
      over by their team lead when they have no usable email) and set their password. After that: name + password. */
-  "auth.lookup": async ({ env, payload }) => {
+  "auth.lookup": async ({ env, payload, caller }) => {
     const q = str(payload.q, 80).trim().toLowerCase().replace(/[%_]/g, " ");
     if (q.length < 2) return { matches: [] };
+    // limited per address (2.121.0): LOOKUP_MAX name searches an hour
+    if (!(await takeHit(env, "find:" + caller, LOOKUP_MAX, Date.now() - 3600000))) throw new ApiError(429, "Too many name searches from this network in the last hour. Wait a little, or sign in with Email code.");
     const like = likeAny(q);
     const rows = await all(env, `SELECT id, name, emp_id, designation, department, email, email_missing, pass_hash, role FROM users
       WHERE active = 1 AND (lower(name) LIKE ?${LIKE_ESC} OR lower(emp_id) LIKE ?${LIKE_ESC} OR (role = 'admin' AND ? LIKE '%admin%')) ORDER BY role = 'admin' DESC, name LIMIT 8`, like, like, q);
@@ -5809,7 +5973,7 @@ const OPS = {
     if (!u || u.role === "admin") throw bad("Pick your name from the list first.");
     const extra = ((await getSetting(env, "extra_emails", [])) || []).map(mailClean);
     const mailable = !u.email_missing && mailOk(u.email) && (domainOk(env, u.email) || extra.includes(mailClean(u.email)));
-    if (!mailable) return { via: u.locked_at ? "admin" : "lead" };
+    if (!mailable) return { via: lockedNow(u) ? "admin" : "lead" };
     const code = await issueOtp(env, u.email, "setup", {});
     const d = await deliverOtp(env, u.email, code, "setup");
     return { via: "email", email_hint: maskEmail(u.email), ...d };
@@ -5848,13 +6012,13 @@ const OPS = {
     if (!changesOf(r)) throw bad("You already have a password. Sign in with it, or use Forgot it? to reset it.");
     return openSession(env, { ...u, pass_hash: hash, must_change: 0 }, "password");
   },
-  "auth.loginById": async ({ env, payload }) => {
+  "auth.loginById": async ({ env, payload, caller }) => {
     const u = await one(env, "SELECT * FROM users WHERE id = ?", str(payload.user_id, 60));
     const fail = () => new ApiError(401, "That password doesn't match.");
     if (!u || !u.active || u.role === "admin") throw fail();
     if (!isHash(payload.passHash)) throw bad("Enter your password.");
     if (!u.pass_hash) throw new ApiError(401, "No password set here yet. Use First time here to create one.");
-    if (!(await passwordTry(env, u, payload.passHash))) throw new ApiError(401, "That password doesn't match. " + triesLeft(u));
+    if (!(await passwordTry(env, u, payload.passHash, caller))) throw new ApiError(401, "That password doesn't match. " + triesLeft(u));
     await nameSignInOk(env, u);
     return openSession(env, u, "password");
   },
@@ -6024,7 +6188,7 @@ const OPS = {
   "users.loginCode": async ({ env, user, payload }) => {
     const ex = await one(env, "SELECT id, email, email_missing, pass_hash, role, source, active, name, locked_at FROM users WHERE id = ?", payload.id);
     if (!ex) throw bad("Unknown user.");
-    if (ex.locked_at && !user.is_admin) throw denied("This account is locked after wrong passwords. Only the admin, or a code to the person's own official email (Forgot it?), can open it.");
+    if (lockedNow(ex) && !user.is_admin) throw denied("This account is locked after wrong passwords. Only the admin, or a code to the person's own official email (Forgot it?), can open it (or wait an hour).");
     if (!(await inSpan(env, user, ex.id))) throw notYours();
     if (!(await mayActAs(env, user, ex.id))) throw denied("Only an admin, or the person they report to, can do this for a team lead, manager or admin.");
     if (!ex.active) throw bad("This account is switched off.");
@@ -6043,7 +6207,7 @@ const OPS = {
     if (!ex) throw bad("Unknown user.");
     if (!(await inSpan(env, user, ex.id))) throw notYours();
     if (!(await mayActAs(env, user, ex.id))) throw denied("Only an admin, or the person they report to, can do this for a team lead, manager or admin.");
-    if (ex.locked_at && !user.is_admin) throw denied("This account is locked after wrong passwords. Only the admin, or a code to the person's own official email (Forgot it?), can open it.");
+    if (lockedNow(ex) && !user.is_admin) throw denied("This account is locked after wrong passwords. Only the admin, or a code to the person's own official email (Forgot it?), can open it (or wait an hour).");
     const salt = randomHex(16);
     const hash = await makeHash(env, salt, payload.passHash);
     await env.DB.batch([
@@ -8911,7 +9075,7 @@ const OPS = {
     if (!payload.client_id) throw bad("Pick a client.");
     const today = isoDate(payload.today) || isoToday();
     const rows = await eligibleClaims(env, str(payload.client_id, 60), payload.location_id ? str(payload.location_id, 60) : undefined, today);
-    return { claims: payload.scored ? alRescore(rows, today) : rows };
+    return { claims: payload.scored ? alRescore(rows, today) : rows, capped: rows.length >= ELIGIBLE_MAX, max: ELIGIBLE_MAX };
   },
   "claims.get": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
@@ -11337,7 +11501,7 @@ async function claimBundle(env, user, c, opts = {}) {
 }
 
 /* ------------------------------------------------------------ fetch */
-export default {
+const WORKER = {
   // Every hour: the roster from Purview Shastra (only once SHASTRA_FEED_KEY is set), the snapshots, reminders and files.
   // 17:00, 17:10 and 17:20 IST, Monday to Friday (AUTO_ALLOC_CRON): the automatic 5 PM allocation, and nothing else; the hourly
   // runs after 17:00 go on with any client it has not reached yet (autoAllocRun skips weekends and Shastra holidays).
@@ -11356,6 +11520,12 @@ export default {
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
         try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%') ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
       }
+      // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
+      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) {
+        try { const r = await retryOutbox(env); if (r.written || r.failed) console.log(`OneDrive rows: ${r.written} written, ${r.failed} still waiting`); } catch (e) { console.log("OneDrive rows: " + (e && e.message)); }
+      }
+      // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
+      try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
@@ -11369,10 +11539,13 @@ export default {
       }
     })());
   },
-  async fetch(request, env, ctx) {
+  async fetch(request, env, ctx) { return withCors(await handleRequest(request, env, ctx), env, request); },
+};
+// every request (fetch above adds the CORS headers to its answer)
+async function handleRequest(request, env, ctx) {
     let opName = "", who = null;   // for the error handler: which action, by whom
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204 });
     try {
       if (!env.DB) throw new ApiError(500, "No D1 database is bound as DB. Add the binding in the Worker settings.");
       await ensureReady(env);
@@ -11395,8 +11568,11 @@ export default {
         // Only the ops themselves: OPS["constructor"], "__proto__", "toString" and the like are inherited from every object.
         const handler = Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : null;
         if (!handler) throw new ApiError(404, "Unknown operation: " + op);
-        const user = await userFromToken(env, token); who = user;
+        // the session is found by its token's hash; the ops that look at the table (sign out, other sessions) get the hash too
+        const tokenKey = token ? await sessionKeyOf(token) : "";
+        const user = await userFromToken(env, token, tokenKey); who = user;
         if (!PUBLIC_OPS.has(op) && !user) throw new ApiError(401, "Please sign in.");
+        if (PEPPER_OPS.has(op) && pepperMissing(env)) throw new ApiError(503, PEPPER_MSG);
         if (user && user.must_change && !["auth.changePassword", "auth.me", "auth.logout", "auth.deleteMyAccount", "meta.info"].includes(op)) throw new ApiError(403, "Please set a new password first.");
         if (SUPERVISOR_OPS.test(op) && (!user || user.role !== "supervisor") && !(user && DESK_READ_OPS.test(op))) throw denied("Supervisor access is needed for this.");
         if (ADMIN_OPS.test(op) && (!user || !user.is_admin)) throw denied("Admin access is needed for this.");
@@ -11413,7 +11589,7 @@ export default {
         const caller = String(request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64) || "local";
         // typed text over a box's limit is refused with a message (never cut); a long file name keeps its ending (.pdf)
         typedTooLong(op, payload); fileNamesKept(op, payload);
-        const result = await handler({ env, user, token, payload, ctx, caller });
+        const result = await handler({ env, user, token: tokenKey, payload, ctx, caller });
         return json(result || { ok: true });
       }
       throw new ApiError(404, "Not found.");
@@ -11425,5 +11601,5 @@ export default {
       // Our own errors say what to do; anything unexpected is not shown as is (it can carry internals).
       return json({ error: (e instanceof ApiError && e.message) || "Server error." }, status);
     }
-  },
-};
+}
+export default WORKER;
