@@ -6690,9 +6690,10 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const page = pg.k === fkey ? pg.n : 1;
   if (pg.k !== fkey) setPg({ k: fkey, n: 1 });   // so coming back to the same filters starts on page 1 too
   // a picked card asks the server for exactly what it counts (Past TAT includes the late ones waiting on the client)
-  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined };
-  const q = useRpc("handoffs.list", { ...listArgs, page, page_size: DESK_PAGE },
+  const q = useRpc("handoffs.list", { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined, page, page_size: DESK_PAGE },
     [dept, view, pick, clientId, span && span[0], span && span[1], hideClient, page]);
+  // the same filters for the Download CSV (every page of them)
+  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined };
   // A new hand-off (the desk count changed): the list refreshes by itself.
   const deskN = handoffs ? handoffs.n : null, firstN = useRef(true);
   useEffect(() => { if (firstN.current) { firstN.current = false; return; } q.reload(); }, [deskN]);

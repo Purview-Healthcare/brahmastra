@@ -364,7 +364,8 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
 S("The page");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), wsrc = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
-  ok("the desk page's Download CSV asks handoffs.export with the list's own filters (listArgs) and writes it with arrayCSV", /rpcAllPages\("handoffs\.export", \{ \.\.\.listArgs, scope \}/.test(src) && /useRpc\("handoffs\.list", \{ \.\.\.listArgs, page, page_size: DESK_PAGE \}/.test(src) && /downloadText\(arrayCSV\(r\.header, r\.rows\)/.test(src));
+  ok("the desk page's Download CSV asks handoffs.export with the list's own filters (listArgs) and writes it with arrayCSV", /rpcAllPages\("handoffs\.export", \{ \.\.\.listArgs, scope \}/.test(src)
+    && (() => { const a = (/useRpc\("handoffs\.list", \{ (.*?), page, page_size: DESK_PAGE \}/.exec(src) || [])[1], b = (/const listArgs = \{ (.*?) \};/.exec(src) || [])[1]; return !!a && a === b; })() && /downloadText\(arrayCSV\(r\.header, r\.rows\)/.test(src));
   ok("one button when the list is one desk's (Download CSV), one a layout when it mixes Submission and Rejections", /csvScopes\.length > 1 \? "Download CSV: " \+ DESK_CSV_NAME\[sc\] : "Download CSV"/.test(src));
   ok("the list and the download share one filter on the server (handoffFilter)", (wsrc.match(/= handoffFilter\(user, payload\)/g) || []).length === 2);
   ok("the Claims filter uses HANDOFF_FILTER", /placeholder="Any posting \/ submission" options=\{HANDOFF_FILTER\}/.test(src));
