@@ -334,7 +334,9 @@ const postingWorld = async ({ backup = true } = {}) => {
   const self = await w.T(() => w.A("users.delete", { id: me.id }));
   ok("E-09: the admin deleting their own account is told plainly (no Delete my account to point to)", !self.ok && self.e === "You can't delete your own account.", self.e);
   const otp = await w.T(() => w.as(null)("auth.sendOtp", { email: "nobody.here@purview-healthcare.com" }));
-  ok("D-12: an email with no account points to the roster, not to a sign-up", !otp.ok && /Purview Shastra roster/.test(otp.e) && !/create a team lead account/i.test(otp.e), otp.e);
+  // since 2.121.0 (the owner's rule) an email with no account gets the answer any email gets (it never shows which emails have
+  // one): still no sign-up anywhere
+  ok("D-12: an email with no account gets the neutral answer (no 404, no sign-up offered)", otp.ok && otp.r.sent === true && !/create a team lead account|sign.?up/i.test(JSON.stringify(otp.r)), otp);
 }
 
 {
