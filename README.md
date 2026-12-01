@@ -1063,11 +1063,18 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   double click, a second team lead) keeps its first urgent time and is still not counted. Worked, a claim is no longer urgent;
   its history says it was given as urgent.
 - **Claims page** opens with every state (Any state); a link from a dashboard figure still opens with its own filter.
-  Its **Any posting / submission** filter has each claim tag once, including **Posting needs assistance from AR**,
-  **Submission needs assistance from AR** (with the rechecks) and **Rejections needs assistance from AR**, and
-  **Any desk: needs assistance from AR** (2.120.1): exactly the claims a desk sent back whose tag still says so, until AR sends them to
-  the desk again. The count, the selection and both CSV downloads follow it. The desk's **Assistance from AR** tab lists the
-  same claims while none was sent again; it keeps a return for 30 days as the desk's record even after AR sends the claim back.
+  Its **Any posting / submission** filter (2.120.1) has every state a claim can be in with a desk, grouped by desk (Payment
+  posting, Submission with its rechecks, Rejections), in the words the desk pages and the claim's tag use: the tag (In process
+  with the desk), **on the desk (Open)**, **sent, not yet given to anyone**, **given to a person**, **past TAT**, **under 4 hours
+  left on the TAT**, **on hold (can't close yet)**, **waiting on client (needs assistance from client)**, **waiting on client,
+  time to chase**, Submission's **recheck due now**, **<desk> needs assistance from AR**, **completed in the last 30 days**, and
+  the tags after it (Payment posted; Submitted, recheck to come; accepted; rejected). Then **Any desk: on the desk (Open)**,
+  **past TAT**, **on hold**, **waiting on client** and **Any desk: needs assistance from AR**. A desk state lists the claims
+  with a hand-off in that state by the desk page's own rule, so its count is that desk's card or tab for the same clients (one
+  claim counted once); the Submission group leaves out the Rejections tab's. "Needs assistance from AR" follows the claim's tag:
+  the claims a desk sent back, until AR sends them to the desk again; the desk's **Assistance from AR** tab lists the same claims
+  while none was sent again, and keeps a return for 30 days as the desk's record even after AR sends the claim back. The count,
+  the selection and both CSV downloads follow the filter.
 - **Only a team lead takes anyone off a client.** A client's billers are everyone on its list: the people of its Purview
   Shastra projects, added by themselves every hour, and everyone a team lead adds on the client card or Locations. Once
   someone is on it, nothing automatic takes them off or changes it; only a team lead who may change that client does, by

@@ -675,12 +675,37 @@ function handoffFilter(user, payload) {
   // the cards on top list exactly what they count: late = past the TAT and not on hold (waiting on the client included,
   // the clock keeps running, unless hidden); held = on hold (Can't close yet) until its expected close date
   const today = istISO(now), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
-  const heldSql = `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= '${today}')`;
-  const vw = view === "mine" ? " AND h.status IN ('pending','assigned') AND h.assigned_to = ?" : view === "client" ? " AND h.status = 'client'" : view === "done" ? " AND h.status IN ('complete','rejected') AND h.done_at > ?"
-    : view === "assist" ? " AND h.status IN ('assistance','back') AND h.done_at > ?" : view === "late" ? ` AND h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${heldSql}`
-    : view === "held" ? ` AND h.status IN ('pending','assigned','client') AND ${heldSql}` : hideClient ? " AND h.status IN ('pending','assigned')" : " AND (h.status IN ('pending','assigned') OR (h.status = 'client' AND h.chase_at <= ?))";
-  const vwArgs = view === "mine" ? [user.id] : view === "done" || view === "assist" ? [month] : view === "late" ? [now] : view === "client" || view === "held" || hideClient ? [] : [now];
+  const heldSql = deskHeldSql(today);
+  // each tab and card by the rule the Claims filter uses too (deskStateSql); Assigned to me is the person's own
+  const [vsql, vargs2] = view === "mine" ? ["h.status IN ('pending','assigned') AND h.assigned_to = ?", [user.id]] : deskStateSql(view, now, hideClient) || deskStateSql("open", now, hideClient);
+  const vw = " AND " + vsql, vwArgs = vargs2;
   return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql };
+}
+/* A hand-off on hold (Can't close yet) until its expected close date. */
+const deskHeldSql = (today) => `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= '${today}')`;
+/* Each state a hand-off can be in on a desk page, as its tabs, cards and lines count it (alias h), with the values it needs:
+   open (the Open tab and card: on the desk, and waiting on the client once it is time to chase), pending (sent, not yet given
+   to anyone), assigned (given to a person), late (Past TAT: still with the desk, waiting on the client included, not on hold),
+   held (On hold), client (Waiting on client), chase (waiting on the client 3 working days: time to chase), soon (under 4 hours
+   left on the TAT), recheck (a recheck after submitting that is open now), done (Completed: completed or a recheck rejected in
+   the last 30 days), assist (Assistance from AR: sent back in the last 30 days). The Claims filter (desk:<desk>:<state>) lists the
+   claims with such a hand-off by the same rule. hideClient: Open and Past TAT without the claims waiting on the client. */
+function deskStateSql(state, now, hideClient = false) {
+  const month = now - 30 * 86400000, held = deskHeldSql(istISO(now)), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
+  switch (state) {
+    case "open": return hideClient ? ["h.status IN ('pending','assigned')", []] : ["(h.status IN ('pending','assigned') OR (h.status = 'client' AND h.chase_at <= ?))", [now]];
+    case "pending": return ["h.status = 'pending'", []];
+    case "assigned": return ["h.status = 'assigned'", []];
+    case "late": return [`h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${held}`, [now]];
+    case "held": return [`h.status IN ('pending','assigned','client') AND ${held}`, []];
+    case "client": return ["h.status = 'client'", []];
+    case "chase": return ["h.status = 'client' AND h.chase_at <= ?", [now]];
+    case "soon": return [`h.status IN ('pending','assigned','client') AND h.due_at >= ? AND h.due_at <= ? AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ?) AND NOT ${held}`, [now, addWorkingHours(now, DUE_SOON_HOURS), now]];
+    case "recheck": return ["h.dept = 'subcheck' AND h.status IN ('pending','assigned') AND COALESCE(h.available_at, 0) <= ?", [now]];
+    case "done": return ["h.status IN ('complete','rejected') AND h.done_at > ?", [month]];
+    case "assist": return ["h.status IN ('assistance','back') AND h.done_at > ?", [month]];
+    default: return null;
+  }
 }
 const AR_FMT = fmtFor(WORKBOOK_HEADER, ["DOS", "Date Worked"], ["Billed Amount($)", "Balance Amount($)"]);
 const SUB_FMT = fmtFor(SUB_HEADER, ["Date", "Allocation Date", "DOW"], ["Balance", "VEC Patient Balance"]);
@@ -4849,6 +4874,8 @@ const postedClosed = (c) => !!c && c.state === "closed" && c.handoff_status === 
    same for Submission, with its rechecks, and Rejections) is its handoff_status <desk>_back, or the older <desk>_assist. The
    Claims filter "assist:<desk>" or "assist:any" lists exactly those. */
 const AR_ASSIST_STATUS = { posting: ["posting_back", "posting_assist"], submission: ["submission_back", "submission_assist"], rejection: ["rejection_back", "rejection_assist"] };
+// the desks of the Claims filter: Payment posting, Submission with its rechecks (as its tag), Rejections, or any desk
+const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "subcheck"], rejection: ["rejection"], any: ["posting", "submission", "subcheck", "rejection"] };
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
@@ -8646,8 +8673,15 @@ const OPS = {
     if (payload.escalated) where.push("c.escalated = 1");
     // "<desk> needs assistance from AR" (assist:posting, assist:submission, assist:rejection) or any desk (assist:any): the claims whose
     // tag says so, a desk's <desk>_back or the older <desk>_assist (handoffAssistStatuses, the tag's own rule)
-    if (payload.handoff_status) { const hs = str(payload.handoff_status, 30), aa = handoffAssistStatuses(hs);
-      if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); } else { where.push("c.handoff_status = ?"); params.push(hs); } }
+    // A desk state (desk:<desk>:<state>, or desk:any:<state>): the claims with a hand-off in that state, by the desk page's own rule
+    // (deskStateSql), so the count is the desk's tab or card for the same clients
+    if (payload.handoff_status) { const hs = str(payload.handoff_status, 40), aa = handoffAssistStatuses(hs), ds = /^desk:(posting|submission|rejection|any):([a-z]+)$/.exec(hs);
+      const dq = ds && deskStateSql(ds[2], Date.now());
+      if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); }
+      else if (ds && dq && !(ds[2] === "recheck" && ["posting", "rejection"].includes(ds[1]))) { const dd = FILTER_DESK_DEPTS[ds[1]];
+        where.push(`EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.dept IN (${dd.map(() => "?").join(",")}) AND ${dq[0]})`); params.push(...dd, ...dq[1]); }
+      else if (ds) where.push("0 = 1");
+      else { where.push("c.handoff_status = ?"); params.push(hs); } }
     // Posting / submission people see what is handed to their desk, and every claim of a client they are responsible for.
     { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
       if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); } }

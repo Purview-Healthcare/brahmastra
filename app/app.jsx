@@ -1128,11 +1128,25 @@ const HANDOFF_META = { with_posting: ["purple", "In process · Payment Posting"]
   submission_accepted: ["green", "Submission accepted · final check done"], submission_rejected: ["red", "Submission rejected"],
   with_rejection: ["red", "In process · Rejections"], rejection_assist: ["red", "Rejections needs assistance from AR"], rejection_back: ["amber", "Rejections needs assistance from AR"], rejection_client: ["amber", "Rejections needs assistance from client"] };
 const HandoffBadge = ({ status, style }) => (status && HANDOFF_META[status] ? <span className={"badge " + HANDOFF_META[status][0]} style={{ marginLeft: 4, ...(style || {}) }}>{HANDOFF_META[status][1]}</span> : null);
-/* The Claims filter "Any posting / submission": each tag once. "<desk> needs assistance from AR" is one choice per desk (the tag's
-   <desk>_back and the older <desk>_assist alike: the server's assist:<desk>), and one for any desk. */
+/* The Claims filter "Any posting / submission": every state a claim can be in with a desk, grouped by desk, in the words the desk
+   pages and the claim's tag use. A tag (In process, Payment posted, Submitted...) lists the claims with that tag; a desk state
+   (desk:<desk>:<state>) lists the claims with a hand-off in that state by the desk page's own rule, so its count is that desk's
+   tab or card; "<desk> needs assistance from AR" (assist:<desk>) is the tag's rule (<desk>_back and the older <desk>_assist). */
+const DESK_FILTER_STATES = [["open", "on the desk (Open)"], ["pending", "sent, not yet given to anyone"], ["assigned", "given to a person"], ["late", "past TAT"],
+  ["soon", "under 4 hours left on the TAT"], ["held", "on hold (can't close yet)"], ["client", "waiting on client (needs assistance from client)"], ["chase", "waiting on client, time to chase"]];
+const deskFilterGroup = (d, name, tags, extra) => [
+  ...tags.slice(0, 1).map((k) => ({ id: k, label: HANDOFF_META[k][1] })),
+  ...DESK_FILTER_STATES.map(([st, w]) => ({ id: "desk:" + d + ":" + st, label: name + ": " + w })),
+  ...extra,
+  { id: "assist:" + d, label: HANDOFF_META[d + "_back"][1] },
+  { id: "desk:" + d + ":done", label: name + ": completed in the last 30 days" },
+  ...tags.slice(1).map((k) => ({ id: k, label: HANDOFF_META[k][1] }))];
 const HANDOFF_FILTER = [{ id: "", label: "Any posting / submission" },
-  ...Object.entries(HANDOFF_META).filter(([k]) => !/_back$/.test(k)).map(([k, m]) => { const a = /^(posting|submission|rejection)_assist$/.exec(k); return { id: a ? "assist:" + a[1] : k, label: m[1] }; }),
-  { id: "assist:any", label: "Any desk: needs assistance from AR" }];
+  ...deskFilterGroup("posting", "Payment posting", ["with_posting", "posted"], []),
+  ...deskFilterGroup("submission", "Submission", ["with_submission", "submitted", "submission_accepted", "submission_rejected"], [{ id: "desk:submission:recheck", label: "Submission: recheck due now (accepted or rejected?)" }]),
+  ...deskFilterGroup("rejection", "Rejections", ["with_rejection"], []),
+  { id: "desk:any:open", label: "Any desk: on the desk (Open)" }, { id: "desk:any:late", label: "Any desk: past TAT" }, { id: "desk:any:held", label: "Any desk: on hold" },
+  { id: "desk:any:client", label: "Any desk: waiting on client" }, { id: "assist:any", label: "Any desk: needs assistance from AR" }];
 const KindBadge = ({ claim }) => (claim.worked_before ? <span className="badge purple">worked before</span> : <span className="badge green">fresh</span>);
 /* Horizontal bars. Hover shows the full figures; a click (when onClick is given) filters the dashboard to that slice, and isOn marks the active slice. */
 function Bars({ rows, labelOf, valueOf, fmt = fmtMoney, subOf, onClick, isOn, countOf }) {
@@ -4696,7 +4710,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           <input className="input sm" style={{ width: 84 }} type="number" placeholder="max $" value={f.max_balance} onChange={(e) => set("max_balance", e.target.value)} />
           <Combo sm width={180} value={f.saag_status} onChange={(v) => set("saag_status", v)} placeholder="Any SAAG status" options={[{ id: "", label: "Any SAAG status" }, ...SAAG.statuses.map((x) => ({ id: x, label: x }))]} />
           <Combo sm width={140} value={f.saag_bucket} onChange={(v) => set("saag_bucket", v)} placeholder="Any bucket" options={[{ id: "", label: "Any bucket" }, ...BUCKETS4.map((b) => ({ id: b, label: b }))]} />
-          <Combo sm width={200} value={f.handoff_status || ""} onChange={(v) => setF((x) => ({ ...x, handoff_status: v, state: v ? "" : x.state, page: 1 }))} placeholder="Any posting / submission" options={HANDOFF_FILTER} />
+          <Combo sm width={260} value={f.handoff_status || ""} onChange={(v) => setF((x) => ({ ...x, handoff_status: v, state: v ? "" : x.state, page: 1 }))} placeholder="Any posting / submission" options={HANDOFF_FILTER} />
           <label className="check small"><input type="checkbox" checked={f.follow_up_due} onChange={(e) => set("follow_up_due", e.target.checked)} /> Follow-up due</label>
           <label className="check small" style={{ color: "var(--red-ink)" }}><input type="checkbox" checked={f.overdue} onChange={(e) => set("overdue", e.target.checked)} /> Overdue, no new entry</label>
           {f.min_age ? <label className="check small"><input type="checkbox" checked onChange={() => set("min_age", "")} /> Over {f.min_age - 1} days old</label> : null}
