@@ -375,9 +375,10 @@ S("The bell: each biller who got claims, and each team lead of the client, count
   ok("Tara: 25, the claims this run gave her", of(tara, "alloc").join() === "25 new claims were allocated to you by Brahmastra (5 PM allocation) for Top Up Clinic.", of(tara));
   ok("one claim reads \"1 new claim was\" (none here: the counts say claims)", !notes.some((n) => /^1 new claims/.test(n.text)));
   ok("nobody who got nothing hears anything (Xena, Gus at his limit)", !of(xena).length && !of(g1, "alloc").length);
-  // Top Up Clinic: 45 + 25 + 45 + 12 = 127 claims to 4 billers; short of the day's target (35 each): Wren, whose own number is 12, by 23
-  ok("both team leads of Top Up Clinic have its line: \"5 PM allocation, Top Up Clinic: 127 claims to 4 billers; 23 short of the day's target.\"",
-    [lead1, lead2].every((u) => of(u, "alloc5").includes("5 PM allocation, Top Up Clinic: 127 claims to 4 billers; 23 short of the day's target.")), [of(lead1), of(lead2)]);
+  // Top Up Clinic: 45 + 25 + 45 + 12 = 127 claims to 4 billers. Short of the day's target: Wren's day is the team lead's own number
+  // for her, 12 (the owner's rule since 2.121.0; before, her target of 35 left her 23 short), so nobody is short
+  ok("both team leads of Top Up Clinic have its line: \"5 PM allocation, Top Up Clinic: 127 claims to 4 billers; every biller has the day's target.\"",
+    [lead1, lead2].every((u) => of(u, "alloc5").includes("5 PM allocation, Top Up Clinic: 127 claims to 4 billers; every biller has the day's target.")), [of(lead1), of(lead2)]);
   ok("Short Clinic's line has no team lead to go to (none is on its project), and Target Clinic's neither", !notes.some((n) => n.kind === "alloc5" && [shortC, tgt].includes(n.client_id)));
   ok("the team lead's line opens Allocate for the client; a manager is not a team lead and hears nothing", notes.filter((n) => n.kind === "alloc5" && n.user_id === lead1).every((n) => n.view === "allocate" && n.client_id) && !of(mgr).length);
   ok("Empty Clinic: \"no claims given (no open claims); 65 short of the day's target.\" (Eve has 5 of 35, Eli none)", of(lead1, "alloc5").includes("5 PM allocation, Empty Clinic: no claims given (no open claims); 65 short of the day's target."), of(lead1));
@@ -388,7 +389,7 @@ S("The bell: each biller who got claims, and each team lead of the client, count
   ok("no patient name, claim number or account in any notice or audit line", !texts.some((t) => pats.some((p) => t.includes(p)) || /Testpatient|S72-/.test(t)));
   const aud = await q("SELECT user_name, client_id, detail FROM audit_log WHERE action = 'alloc.auto5pm' ORDER BY detail");
   ok("the audit trail has \"Automatic 5 PM allocation\" for each client done, by Brahmastra", aud.length === 9 && aud.every((a) => /^Automatic 5 PM allocation: /.test(a.detail) && a.user_name === "Brahmastra")
-    && aud.some((a) => a.detail === "Automatic 5 PM allocation: Top Up Clinic: 127 claims to 4 billers; 23 short of the day's target."), aud.map((a) => a.detail));
+    && aud.some((a) => a.detail === "Automatic 5 PM allocation: Top Up Clinic: 127 claims to 4 billers; every biller has the day's target."), aud.map((a) => a.detail));
   const L = await tokenOf(lead1), bell = await L("notify.list", { today: MON });
   ok("in Tina's bell (notify.list) the line shows", (bell.items || []).some((i) => /^5 PM allocation, Top Up Clinic: 127 claims to 4 billers/.test(i.text)), (bell.items || []).map((i) => i.text));
   const U = await tokenOf(uma), qd = await U("queue.list", {}).catch((e) => ({ error: e.message }));

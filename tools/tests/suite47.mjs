@@ -212,7 +212,12 @@ ok("a month that is not a month is refused", !r.ok && r.status === 400, r);
 S("October as the manager sees it: the associate stack");
 let mo = await MO("stack.month", {});
 ok("with no month picked, the manager gets October (the month before, not locked yet)", mo.month === OCT && mo.label === "October 2026" && mo.through === D(10, 31) && !mo.current && mo.over, pick(mo, ["month", "through", "current"]));
-ok("her span: the 7 associates of Tess's and Lara's teams, not the SME, not the leavers, not the team leads", mo.rows.map((x) => x.name).sort().join() === "Asha Able,Bilal Bright,Chen Calm,Dora Desk,Jo Joiner,Lena Lake,Omar Oak", mo.rows.map((x) => x.name));
+// the owner's rule since 2.121.0: someone who left in the month stays for the days they worked (Gus, exit date Oct 20); Uma, switched
+// off with no date, cannot be placed and stays out
+ok("her span: the 7 associates of Tess's and Lara's teams and Gus (left Oct 20, for his days), not the SME, not Uma (no leaving date), not the team leads",
+  mo.rows.map((x) => x.name).sort().join() === "Asha Able,Bilal Bright,Chen Calm,Dora Desk,Gus Gone,Jo Joiner,Lena Lake,Omar Oak", mo.rows.map((x) => x.name));
+const gusRow = byName(mo, "Gus Gone");
+ok("Gus (since 2.121.0): his 13 working days to Oct 20 (Oct 2 a holiday), 40 done of 130 expected, left Oct 20", gusRow && gusRow.working === 13 && gusRow.achieved === 40 && gusRow.expected === 130 && gusRow.left_on === D(10, 20), pick(gusRow, ["working", "achieved", "expected", "left_on"]));
 const KS = ["achieved", "expected", "working", "al", "lwp", "present", "late", "brk", "tos", "quality", "pkt", "tp"];
 let asha = byName(mo, "Asha Able");
 ok("Asha: ECN, title (the client), DOJ, team lead", asha.emp_id === "PHC-A1" && asha.title === SUN && asha.doj === "2026-01-05" && asha.lead_name === "Tess Lead", pick(asha, ["emp_id", "title", "doj", "lead_name"]));
@@ -230,11 +235,11 @@ ok("Chen: a 61-minute break is over the 60-minute limit (1 day: 0.5); 181 of 200
 ok("Omar: a half day without pay is LWP 0.5: Attendance 0; 3 breaks over: 0", omar.lwp === 0.5 && omar.s.att === 0 && omar.brk === 3 && omar.s.brk === 0, pick(omar, KS));
 ok("Jo joined Oct 19: 10 working days from then, the not-joined days are neither AL nor LWP, 100 of 100 (Productivity 8)", jo.working === 10 && jo.al === 0 && jo.lwp === 0 && jo.achieved === 100 && jo.expected === 100 && jo.s.prod === 8, pick(jo, KS));
 ok("Dora works on Posting: Team status does not count her, so Achieved and Expected are to enter (productivity 0 until then)", !dora.tracked && dora.achieved === null && dora.expected === null && dora.s.prod === 0 && dora.to_enter.includes("prod"), pick(dora, ["tracked", "achieved", "to_enter"]));
-ok("the month's state: a draft, nothing locked, 7 PKT, 7 quality and 1 productivity to enter", mo.lock.locked === 0 && mo.lock.teams === 2 && mo.to_enter.pkt === 7 && mo.to_enter.quality === 7 && mo.to_enter.prod === 1, { lock: mo.lock, te: mo.to_enter });
+ok("the month's state: a draft, nothing locked, 8 PKT, 8 quality (Gus's too) and 1 productivity to enter", mo.lock.locked === 0 && mo.lock.teams === 2 && mo.to_enter.pkt === 8 && mo.to_enter.quality === 8 && mo.to_enter.prod === 1, { lock: mo.lock, te: mo.to_enter });
 ok("the manager can lock October (it is over) and tick; she cannot unlock", mo.can_lock && mo.manager && !mo.can_unlock, pick(mo, ["can_lock", "can_unlock", "manager"]));
 const ts = await MO("team.status", { from: D(10, 1), to: D(10, 31), today: D(11, 12), tz_offset_min: 330 });
 const same = ts.rows.filter((x) => mo.rows.some((y) => y.id === x.id)).map((x) => { const y = mo.rows.find((z) => z.id === x.id); return [x.name, x.count_done, y.achieved, x.target_done, y.expected]; });
-ok("Achieved and Expected are exactly Team status's numbers for the same dates", same.length === 6 && same.every(([, a, b, c, d]) => a === b && c === d), same);
+ok("Achieved and Expected are exactly Team status's numbers for the same dates (Gus's too)", same.length === 7 && same.every(([, a, b, c, d]) => a === b && c === d), same);
 
 S("Typing: PKT, Team player, Quality and the fallbacks");
 const tid = (n) => U(n).id;
@@ -257,7 +262,7 @@ for (const [n, f, v] of [["Lena Lake", "pkt", "96"], ["Lena Lake", "quality", "9
 r = await save(TE, "Jo Joiner", "pkt", "50"); r = await save(TE, "Jo Joiner", "pkt", ""); ok("an empty value takes a typed one back", r.ok && r.r.value === "", r);
 let te = await TE("stack.month", { month: OCT });
 asha = byName(te, "Asha Able");
-ok("the team lead sees her own team only (5), and no team lead row while October is a draft", te.rows.length === 5 && te.rows.every((x) => x.lead_name === "Tess Lead") && te.tls.length === 0 && !te.manager && !te.can_lock, te.rows.map((x) => x.name));
+ok("the team lead sees her own team only (5, and Gus who left), and no team lead row while October is a draft", te.rows.length === 6 && te.rows.every((x) => x.lead_name === "Tess Lead") && te.tls.length === 0 && !te.manager && !te.can_lock, te.rows.map((x) => x.name));
 ok("Asha with her typed values: PKT 100% (2), quality 98.6% (8), Team player Yes with the reason, each with who and when", asha.pkt === 1 && asha.s.pkt === 2 && asha.quality === 0.986 && asha.s.qual === 8 && asha.tp_typed.note === "Covered the team's deficit, mentoring" && asha.pkt_typed.by === "Tess Lead" && asha.pkt_typed.at === IST(2026, 11, 12, 15), pick(asha, ["pkt", "quality", "pkt_typed", "tp_typed"]));
 ok("Asha: 10 + 8 + 10 + 4.5 + 5 = 37.5 of 40, 93.75%: Stack 5", asha.s.others === 4.5 && asha.s.total === 37.5 && asha.s.pct === 0.9375 && asha.s.stack === 5, asha.s);
 const B2 = byName(te, "Bilal Bright"), C2 = byName(te, "Chen Calm"), D2 = byName(te, "Dora Desk"), J2 = byName(te, "Jo Joiner");
@@ -265,7 +270,8 @@ ok("Bilal: 6 + 8 (94.51%) + 10 + 2.5 (PKT 94.5% is 0.5) + 3 = 29.5, 73.75%: Stac
 ok("Chen: Team player No (0, with the reason): 2 + 0 + 0 + 1.5 + 5 = 8.5: Stack 0", C2.tp === false && C2.tp_typed.note === "Did not help on the backlog" && C2.s.total === 8.5 && C2.s.stack === 0, C2.s);
 ok("Dora: typed 230 of 200 (115%, 10), 99% (10), PKT 99.51% (2): 38 of 40, 95%: Stack 5", D2.achieved === 230 && D2.expected === 200 && D2.s.prod === 10 && D2.s.qual === 10 && D2.s.pkt === 2 && D2.s.total === 38 && D2.s.stack === 5 && !D2.to_enter.length, D2.s);
 ok("Jo: 8 + 0 + 10 + 3 + 5 = 26 of 40, exactly 65%: Stack 1", J2.s.total === 26 && J2.s.pct === 0.65 && J2.s.stack === 1, J2.s);
-ok("ranked by percentage: Dora, Asha, Bilal, Jo, Chen", te.rows.map((x) => x.rank + " " + x.name.split(" ")[0]).join() === "1 Dora,2 Asha,3 Bilal,4 Jo,5 Chen", te.rows.map((x) => x.rank + x.name));
+ok("ranked by percentage: Dora, Asha, Bilal, Jo, Gus, Chen", te.rows.map((x) => x.rank + " " + x.name.split(" ")[0]).join() === "1 Dora,2 Asha,3 Bilal,4 Jo,5 Gus,6 Chen", te.rows.map((x) => x.rank + x.name));
+ok("Gus: 40 of 130 is 30.77% (0), nothing typed: Stack 0", byName(te, "Gus Gone").s.prod === 0 && byName(te, "Gus Gone").s.stack === 0, byName(te, "Gus Gone").s);
 
 S("The team lead stack: the manager's ticks and the attrition");
 r = await save(MO, "Tess Lead", "th1", "yes"); ok("the manager ticks Tess's first Team handling tick", r.ok && r.r.by === "Mona Manager", r);
@@ -278,17 +284,17 @@ r = await save(MO, "Tess Lead", "attrition", "3"); ok("Tess's attrition is not t
 mo = await MO("stack.month", { month: OCT });
 let tess = tlOf(mo, "Tess Lead"), lara = tlOf(mo, "Lara Lead");
 ok("the manager sees both team lead rows", mo.tls.length === 2 && tess && lara, mo.tls.map((x) => x.name));
-ok("Tess: productivity is the team's average (103.6%: 10), quality the average of those with one (97.37%: 8)", tess.team_n === 5 && Math.abs(tess.prod - (1.13 + 194 / 195 + 0.905 + 1.15 + 1) / 5) < 1e-12 && tess.s.prod === 10 && tess.qual_n === 3 && Math.abs(tess.quality - (0.986 + 0.9451 + 0.99) / 3) < 1e-12 && tess.s.qual === 8, pick(tess, ["prod", "quality", "qual_n"]));
-ok("Tess: shrinkage averaged over the whole team (3.33%: 10), Gus left (1: 4), adherence 2 + 3 + 1 = 6 (4)", Math.abs(tess.shrink - (3.5 / 21) / 5) < 1e-12 && tess.s.shrink === 10 && tess.attrition === 1 && tess.left[0].name === "Gus Gone" && tess.left[0].day === D(10, 20) && tess.s.attr === 4 && tess.adherence === 6 && tess.s.adh === 4, pick(tess, ["shrink", "attrition", "left", "adherence"]));
-ok("Tess: 4 + 5 ticks, the addition point is the average Stack (5 + 3 + 0 + 5 + 1) / 5 = 2.8", tess.s.th === 4 && tess.s.cf === 5 && tess.ticks.th1.by === "Mona Manager" && tess.ticks.th5.v === "no" && Math.abs(tess.addition - 2.8) < 1e-12, pick(tess, ["ticks", "addition"]));
-ok("Tess: 10 + 8 + 10 + 4 + 4 + 4 + 5 + 2.8 = 47.8 of 50, 95.6%: Stack 4 (just under 96%)", Math.abs(tess.s.total - 47.8) < 1e-9 && tess.s.stack === 4 && !tess.to_enter.length, tess.s);
+ok("Tess: productivity is the team's average, Gus's 40 / 130 in it (91.46%: 6), quality the average of those with one (97.37%: 8)", tess.team_n === 6 && Math.abs(tess.prod - (1.13 + 194 / 195 + 0.905 + 1.15 + 1 + 40 / 130) / 6) < 1e-12 && tess.s.prod === 6 && tess.qual_n === 3 && Math.abs(tess.quality - (0.986 + 0.9451 + 0.99) / 3) < 1e-12 && tess.s.qual === 8, pick(tess, ["prod", "quality", "qual_n"]));
+ok("Tess: shrinkage averaged over the whole team, Gus too (2.78%: 10), Gus left (1: 4), adherence 2 + 3 + 1 = 6 (4)", Math.abs(tess.shrink - (3.5 / 21) / 6) < 1e-12 && tess.s.shrink === 10 && tess.attrition === 1 && tess.left[0].name === "Gus Gone" && tess.left[0].day === D(10, 20) && tess.s.attr === 4 && tess.adherence === 6 && tess.s.adh === 4, pick(tess, ["shrink", "attrition", "left", "adherence"]));
+ok("Tess: 4 + 5 ticks, the addition point is the average Stack (5 + 3 + 0 + 5 + 1 + 0) / 6 = 2.33", tess.s.th === 4 && tess.s.cf === 5 && tess.ticks.th1.by === "Mona Manager" && tess.ticks.th5.v === "no" && Math.abs(tess.addition - 14 / 6) < 1e-12, pick(tess, ["ticks", "addition"]));
+ok("Tess: 6 + 8 + 10 + 4 + 4 + 4 + 5 + 2.33 = 43.33 of 50, 86.67%: Stack 3", Math.abs(tess.s.total - (41 + 14 / 6)) < 1e-9 && tess.s.stack === 3 && !tess.to_enter.length, tess.s);
 ok("Lara: Uma was switched off with no exit date and worked in October, so Brahmastra cannot tell: attrition to enter", lara.left_unknown.join() === "Uma Unknown" && lara.to_enter.includes("attrition") && lara.attrition === 0, pick(lara, ["attrition", "left_unknown", "to_enter"]));
 r = await save(LA, "Lara Lead", "attrition", "1"); ok("a team lead does not type the attrition", !r.ok && r.status === 403, r);
 r = await save(MO, "Lara Lead", "attrition", "1.5"); ok("the attrition is a whole number", !r.ok && /number of people who left/.test(r.e), r);
 r = await save(MO, "Lara Lead", "attrition", "1"); ok("the manager types it", r.ok, r);
 mo = await MO("stack.month", { month: OCT }); lara = tlOf(mo, "Lara Lead");
 ok("Lara: 6 + 0 + 10 + 4 + 5 + 0 + 0 + 2 = 27 of 50, 54%: Stack 0; ten ticks still to confirm", lara.attrition === 1 && lara.attrition_typed.by === "Mona Manager" && lara.s.total === 27 && lara.s.stack === 0 && lara.to_enter.length === 10, { s: lara.s, te: lara.to_enter });
-ok("the manager's to-enter list: Jo's and Chen's PKT and quality, and Lara's ten ticks", mo.to_enter.pkt === 2 && mo.to_enter.quality === 2 && mo.to_enter.prod === 0 && mo.to_enter.ticks === 10 && mo.to_enter.attrition === 0, mo.to_enter);
+ok("the manager's to-enter list: Jo's, Chen's and Gus's PKT and quality, and Lara's ten ticks", mo.to_enter.pkt === 3 && mo.to_enter.quality === 3 && mo.to_enter.prod === 0 && mo.to_enter.ticks === 10 && mo.to_enter.attrition === 0, mo.to_enter);
 ok("team leads ranked by percentage: Tess, then Lara", mo.tls.map((x) => x.rank + " " + x.name).join() === "1 Tess Lead,2 Lara Lead", mo.tls.map((x) => x.name));
 const vi = await VI("stack.month", { month: OCT });
 ok("the VP sees every team in her span", ["Asha Able", "Lena Lake", "Omar Oak"].every((n) => byName(vi, n)) && vi.tls.length >= 2 && vi.manager, vi.rows.map((x) => x.name));
@@ -303,9 +309,9 @@ ok("November cannot be locked before it is over", !r.ok && /November 2026 can be
 S("Lock the month");
 r = await T(() => TE("stack.lock", { month: OCT })); ok("a team lead cannot lock", !r.ok && r.status === 403, r);
 r = await T(() => MO("stack.lock", { month: OCT }));
-ok("the manager locks October: 2 teams, 7 people", r.ok && r.r.locked === 2 && r.r.people === 7, r);
+ok("the manager locks October: 2 teams, 8 people (Gus too)", r.ok && r.r.locked === 2 && r.r.people === 8, r);
 const audLock = (await rows("SELECT * FROM audit_log WHERE action = 'stack.lock'"))[0];
-ok("the lock is in the audit trail", audLock && /October 2026 locked: 2 teams, 7 people \(/.test(audLock.detail) && audLock.user_name === "Mona Manager", audLock);
+ok("the lock is in the audit trail", audLock && /October 2026 locked: 2 teams, 8 people \(/.test(audLock.detail) && audLock.user_name === "Mona Manager", audLock);
 r = await T(() => MO("stack.lock", { month: OCT })); ok("locking again finds nothing left to lock", !r.ok && /already locked/.test(r.e), r);
 // after the lock, the work and the typed values move on: the locked month does not
 await work("Bilal Bright", 2, 20);
