@@ -398,6 +398,37 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/clients"); await t(1500);
     ok("Snail sees the client he posts for in My clients", /Sunrise Eye Care/.test(await p.innerText(".main")) && /you are responsible here/.test(await p.innerText(".main")));
     ok("with no edit buttons", !(await p.locator('.main button:has-text("Edit profile")').count()));
+    // Download CSV on the desk page (2.120.1): the Completed tab, in the Payment posting production file's columns
+    await open("#/handoffs"); await t(1500);
+    await p.locator('.main .chip:has-text("Completed")').first().click(); await t(1800);
+    const f = await dl(() => p.locator('.main button:has-text("Download CSV")').first().click());
+    const txt = fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""), head = txt.split(/\r?\n/)[0];
+    ok("the posting desk's Download CSV: the Payment posting file's columns in order, then the status, who sent it, when and the TAT",
+      head.startsWith("Client,UID,Date,Patient,Invoice,Insurance,Location,CPT,Billed,Balance,Check / EFT #,Check / EFT date,Payment type,Posted date,Allowed,Paid,Adjustment,Adjustment reason,Deductible,Co-insurance,Co-pay,Patient responsibility,Write-off,Balance after posting,")
+      && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT$/.test(head), head);
+    ok("...with the claim just posted: its check number, Posted, Completed: payment posted, sent by Arun Agent", txt.includes(c.claim_no) && /,Posted,/.test(txt) && /Completed: payment posted/.test(txt) && /Arun Agent/.test(txt), txt.slice(0, 600));
+    ok("...named after the desk and the tab", /^Payment posting - Completed - \d{4}-\d{2}-\d{2}\.csv$/.test(path.basename(f)), path.basename(f));
+  });
+
+  S("Claims: the claims a desk sent back needing assistance from AR (2.120.1)");
+  await step("assist filter", async () => {
+    await as("arun");
+    const c = (await rpc("queue.next", {})).claim;
+    await rpc("attachments.add", { claim_id: c.id, name: "eob.pdf", type: "application/pdf", data: btoa("%PDF-1.4 eob") });
+    await rpc("queue.complete", { id: c.id, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up" } });
+    await as("snail");
+    const h = (await rpc("handoffs.list", {})).rows.find((x) => x.claim_id === c.id);
+    await rpc("handoffs.close", { id: h.id, outcome: "back", reason: "Missing or wrong information from AR", note: "The EOB attached is for another patient, please attach the right one" });
+    await as("tina");
+    await open("#/claims"); await t(1500);
+    await p.locator('.main .combo:has(.combo-val:has-text("Any posting / submission")) .combo-ctl').first().click(); await t(300);
+    ok("the filter offers Posting needs assistance from AR once, and Any desk: needs assistance from AR", await p.locator('.combo-item:has-text("Posting needs assistance from AR")').count() === 1
+      && await p.locator('.combo-item:has-text("Any desk: needs assistance from AR")').count() === 1);
+    await p.locator('.combo-item:has-text("Posting needs assistance from AR")').first().click(); await t(2500);
+    const want = await rpc("claims.list", { handoff_status: "assist:posting", page_size: 500 });
+    const trs = await p.locator(".main table tbody tr").allInnerTexts();
+    ok("picked: the claim Snail sent back is listed, with its tag", trs.some((x) => x.includes(c.claim_no) && /Posting needs assistance from AR/.test(x)), trs.slice(0, 3));
+    ok("only claims whose tag says Posting needs assistance from AR, as many as the server counts", want.total >= 1 && trs.length === want.total && trs.every((x) => /Posting needs assistance from AR/.test(x)), [trs.length, want.total]);
   });
 
   S("A biller with no department who does the recheck keeps My day");
