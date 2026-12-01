@@ -619,7 +619,9 @@ S("The page: one line on Allocate, on Locations and on the client card; the plan
     !/function (planAllocation|rescore|evenShares)\(/.test(src) && /rpc\("alloc\.plan"/.test(src) && /rpc\("alloc\.auto"/.test(src));
   ok("one implementation on the server: Allocate's preview, alloc.auto and the 5 PM run all plan with planPlace and give with applyAlloc",
     (wsrc.match(/await planPlace\(/g) || []).length === 3 && (wsrc.match(/await applyAlloc\(/g) || []).length === 3);
-  ok("versions: server 2.120.0, page 2.134.0", /const VERSION = "2\.120\.0"/.test(wsrc) && /const APP_VERSION = "2\.134\.0"/.test(src));
+  // the 5 PM allocation came in server 2.120.0 and page 2.134.0: those or later (2.120.1 / 2.134.1 added the desk's Download CSV)
+  const verOf = (re, t) => ((re.exec(t) || [])[1] || "0.0.0").split(".").map(Number), atLeast = (v, w) => v[0] !== w[0] ? v[0] > w[0] : v[1] !== w[1] ? v[1] > w[1] : v[2] >= w[2];
+  ok("versions: server 2.120.0 or later, page 2.134.0 or later", atLeast(verOf(/const VERSION = "(\d+\.\d+\.\d+)"/, wsrc), [2, 120, 0]) && atLeast(verOf(/const APP_VERSION = "(\d+\.\d+\.\d+)"/, src), [2, 134, 0]));
   ok("README explains the 5 PM allocation in the allocation part", /#### Automatic 5 PM allocation/.test(readme) && readme.indexOf("#### Automatic 5 PM allocation") > readme.indexOf("### Allocation"));
   ok("no em dash in the new texts", !/\u2014/.test(src.match(/const AUTO5_LINE[^\n]*/)[0] + wsrc.slice(wsrc.indexOf("---- the allocation plan ----"), wsrc.indexOf("async function autoAllocRun"))));
 }

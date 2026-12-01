@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.120.0";
+const VERSION = "2.120.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -600,6 +600,88 @@ function postingRow(h, user, proof, action, now, comment) {
     n(p.allowed), n(paid), n(p.adjustment), p.adj_reason || "", n(p.deductible), n(p.coinsurance), n(p.copay), pr, n(p.writeoff), after,
     msDateCell(h.created_at), "", msDateCell(now), user.emp_id || "", user.name || "", done ? "Posted" : action, comment];
 }
+/* Rejections: the desks' own layout (DESK_HEADER), one row per action. The Date and Within TAT are of the moment of the action;
+   tatAt is the moment Within TAT is read at, when there is no action yet (the desk's Download CSV of a hand-off still open). */
+function rejectionRow(h, user, proof, action, now, tatAt = now) {
+  return [SR_NO, now ? excelSerial(istISO(now)) : "", DEPT_LABEL[h.dept] || h.dept, user.name || "", h.client_name || "", h.location_name || "", h.claim_no || "", h.account_no || "", h.patient || "", h.payer || "",
+    dateCell(h.dos), Number(h.balance) || 0, action, proof.date ? dateCell(proof.date) : "", proof.ref || proof.code || "", proof.amount == null ? "" : Number(proof.amount), h.reason || "", h.note || "", h.created_by_name || "",
+    h.created_at ? excelSerial(istISO(h.created_at)) : "", h.due_at ? (tatAt <= h.due_at ? "Yes" : "No") : ""];
+}
+/* The desk's Download CSV (handoffs.export): each desk's saved layout, the one its rows go to OneDrive in (Payment posting,
+   Submission with its rechecks, Rejections), column for column, then what the desk list shows beside it: the hand-off's
+   status now, who sent it and when, its TAT and whether it is (or was done) within it. */
+const EXPORT_LAYOUT = {
+  posting: { header: POST_HEADER, dates: ["Date", "Check / EFT date", "Posted date", "Allocation Date", "DOW"], depts: ["posting"], name: "Payment posting" },
+  submission: { header: SUB_HEADER, dates: ["Date", "Allocation Date", "DOW"], depts: ["submission", "subcheck"], name: "Submission" },
+  rejection: { header: DESK_HEADER, dates: ["Date", "DOS", "Proof date", "Sent at"], depts: ["rejection"], name: "Rejections" },
+};
+// (the Rejections layout already has the status, who sent it and Within TAT: only the time it was sent and the TAT are added)
+const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT"];
+const exportExtra = (scope) => (scope === "rejection" ? EXPORT_EXTRA.filter((x) => !/^(Desk status|Sent by \(AR\)|Within TAT)$/.test(x)) : EXPORT_EXTRA);
+// the hand-off's status in words, as the desk's own steps name it in the saved file
+function deskStatusOf(h) {
+  if (h.status === "complete") return h.dept === "posting" ? "Completed: payment posted" : h.dept === "subcheck" ? "Recheck: accepted" : "Completed: submitted";
+  const st = { rejected: "Rejected", back: "Need assistance from AR", assistance: "Need assistance from AR", client: "Need assistance from client" }[h.status];
+  if (st) return st;
+  if (h.desk_state === "pending") return "Pending";
+  if (h.desk_state === "in_process") return "In process";
+  if (h.desk_state === "other") return "Other" + (h.reason ? ": " + h.reason : "");
+  return h.status === "assigned" && h.assigned_name ? "Assigned to " + h.assigned_name : "Open";
+}
+// an Excel date number (as the saved file holds it) written mm/dd/yyyy, as the CSV downloads write dates
+const serialMDY = (v) => { if (typeof v !== "number" || !isFinite(v)) return v; const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000), p2 = (x) => String(x).padStart(2, "0"); return `${p2(d.getUTCMonth() + 1)}/${p2(d.getUTCDate())}/${d.getUTCFullYear()}`; };
+// a moment as mm/dd/yyyy hh:mm, India time
+const istMDYTime = (ms) => { if (!ms) return ""; const d = istDate(ms), p2 = (x) => String(x).padStart(2, "0"); return `${p2(d.getUTCMonth() + 1)}/${p2(d.getUTCDate())}/${d.getUTCFullYear()} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
+function exportRow(scope, h, n, now) {
+  const L = EXPORT_LAYOUT[scope], proof = jsonObj(h.proof_json), done = !["pending", "assigned", "client"].includes(h.status);
+  // who did the last step and when: the desk person who finished it (blank while it is still open)
+  const by = done ? { name: h.done_by_name || h.done_name || "", emp_id: h.done_emp || "" } : {}, at = done ? h.done_at : null;
+  const action = deskStatusOf(h);
+  const comment = ["back", "assistance", "client", "rejected"].includes(h.status) || (!done && h.desk_state === "other") ? [h.reason, h.note].filter(Boolean).join(": ") : (h.note || "");
+  const row = scope === "posting" ? postingRow(h, by, proof, action, at, comment) : scope === "submission" ? submissionRow(h, by, proof, action, at, comment) : rejectionRow(h, by, proof, action, at, done ? h.done_at : now);
+  L.dates.forEach((d) => { const i = L.header.indexOf(d); if (i >= 0) row[i] = serialMDY(row[i]); });
+  const out = row.map((v) => (v === SR_NO ? n : v));
+  const within = !h.due_at ? "" : (done ? h.done_at : now) <= h.due_at ? "Yes" : "No";
+  const extra = { "Desk status": action, "Sent by (AR)": h.created_by_name || "", "Sent at (IST)": istMDYTime(h.created_at),
+    "TAT (working hours)": tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), "TAT due (IST)": istMDYTime(h.due_at), "Within TAT": within };
+  return [...out, ...exportExtra(scope).map((k) => extra[k])];
+}
+/* The desk list's filter (handoffs.list), and the desk's Download CSV (handoffs.export) by the same rule: who may see each hand-off,
+   the desk's departments, the client, the dates it was sent to the desk, and the tab or card picked. */
+function handoffFilter(user, payload) {
+  // Who sees what: the admin and all-project leads everything; others their own hand-offs (lead, backup, assignee) and their projects'.
+  let vis = "1 = 1"; const vargs = [];
+  if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
+    const or = ["h.lead_id = ?", "h.backup_id = ?", "h.assigned_to = ?"]; vargs.push(user.id, user.id, user.id);
+    if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); vargs.push(listArg(user.scope)); }
+    vis = "(" + or.join(" OR ") + ")";
+  }
+  const desk = user.is_admin ? null : userDesk(user);
+  // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
+  const dept = ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
+  // The Submission chip also shows the follow-up checks after submitting and the rejections.
+  let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : ""); const bargs = [...vargs, ...(dept && dept !== "submission" ? [dept] : [])];
+  // One client, and the dates a claim was sent to the desk (the day the AR biller saved the entry that sent it)
+  const cid = str(payload.client_id, 60);
+  if (cid) { base += " AND h.client_id = ?"; bargs.push(cid); }
+  const sFrom = num(payload.from_ms, 0), sTo = num(payload.to_ms, 0);
+  if (sFrom) { base += " AND h.created_at >= ?"; bargs.push(sFrom); }
+  if (sTo) { base += " AND h.created_at <= ?"; bargs.push(sTo); }
+  const now = Date.now(), month = now - 30 * 86400000;
+  const view = str(payload.view, 20) || "open";
+  // open: on the clock · mine: given to me · client: waiting on the client (the clock keeps running) · done: completed or rejected · assist: returned to AR
+  // hide_client: Open without the claims waiting on the client (and the Past TAT count without them too)
+  const hideClient = !!payload.hide_client && view !== "client";
+  // the cards on top list exactly what they count: late = past the TAT and not on hold (waiting on the client included,
+  // the clock keeps running, unless hidden); held = on hold (Can't close yet) until its expected close date
+  const today = istISO(now), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
+  const heldSql = `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= '${today}')`;
+  const vw = view === "mine" ? " AND h.status IN ('pending','assigned') AND h.assigned_to = ?" : view === "client" ? " AND h.status = 'client'" : view === "done" ? " AND h.status IN ('complete','rejected') AND h.done_at > ?"
+    : view === "assist" ? " AND h.status IN ('assistance','back') AND h.done_at > ?" : view === "late" ? ` AND h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${heldSql}`
+    : view === "held" ? ` AND h.status IN ('pending','assigned','client') AND ${heldSql}` : hideClient ? " AND h.status IN ('pending','assigned')" : " AND (h.status IN ('pending','assigned') OR (h.status = 'client' AND h.chase_at <= ?))";
+  const vwArgs = view === "mine" ? [user.id] : view === "done" || view === "assist" ? [month] : view === "late" ? [now] : view === "client" || view === "held" || hideClient ? [] : [now];
+  return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql };
+}
 const AR_FMT = fmtFor(WORKBOOK_HEADER, ["DOS", "Date Worked"], ["Billed Amount($)", "Balance Amount($)"]);
 const SUB_FMT = fmtFor(SUB_HEADER, ["Date", "Allocation Date", "DOW"], ["Balance", "VEC Patient Balance"]);
 // Rejections (the desks' own layout): its dates as Excel dates in mm/dd/yyyy and its amounts as money, as the other two desks
@@ -732,9 +814,7 @@ async function deskProduction(env, user, handoffId, outcome = "") {
   // Submission (with its rechecks) in the team's Conso layout, Payment posting with the amounts, Rejections as before
   const header = scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER;
   const row = scope === "submission" ? submissionRow(h, user, proof, action, now, comment) : scope === "posting" ? postingRow(h, user, proof, action, now, comment)
-    : [SR_NO, excelSerial(istISO(now)), DEPT_LABEL[h.dept] || h.dept, user.name || "", h.client_name || "", h.location_name || "", h.claim_no || "", h.account_no || "", h.patient || "", h.payer || "",
-    dateCell(h.dos), Number(h.balance) || 0, action, proof.date ? dateCell(proof.date) : "", proof.ref || proof.code || "", proof.amount == null ? "" : Number(proof.amount), h.reason || "", h.note || "", h.created_by_name || "",
-    h.created_at ? excelSerial(istISO(h.created_at)) : "", h.due_at ? (now <= h.due_at ? "Yes" : "No") : ""];
+    : rejectionRow(h, user, proof, action, now);
   try {
     const tok = await graphAppToken(env);
     const loc = await clientProductionFile(env, tok, h.client_id, now, scope);
@@ -4765,6 +4845,12 @@ async function canSeeClaim(env, user, c) {
 /* A claim Posting closed (the payment posted, the claim closed): anyone signed in may open it to read, and nobody can edit
    its earlier notes. Adding a note or an entry stays with the people above. */
 const postedClosed = (c) => !!c && c.state === "closed" && c.handoff_status === "posted";
+/* A claim waiting for assistance from AR after a desk sent it back: the claim's tag "Posting needs assistance from AR" (and the
+   same for Submission, with its rechecks, and Rejections) is its handoff_status <desk>_back, or the older <desk>_assist. The
+   Claims filter "assist:<desk>" or "assist:any" lists exactly those. */
+const AR_ASSIST_STATUS = { posting: ["posting_back", "posting_assist"], submission: ["submission_back", "submission_assist"], rejection: ["rejection_back", "rejection_assist"] };
+const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
+  return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
 async function canViewClaim(env, user, c) { return postedClosed(c) || (await canSeeClaim(env, user, c)); }
 /* An upload that lists a Posting Closed claim as open again reopens it (a payer take-back: the owner keeps that). The entries and
@@ -8558,7 +8644,10 @@ const OPS = {
     if (payload.worked_before === true) where.push("c.worked_before = 1");
     if (payload.worked_before === false) where.push("c.worked_before = 0");
     if (payload.escalated) where.push("c.escalated = 1");
-    if (payload.handoff_status) { where.push("c.handoff_status = ?"); params.push(str(payload.handoff_status, 30)); }
+    // "<desk> needs assistance from AR" (assist:posting, assist:submission, assist:rejection) or any desk (assist:any): the claims whose
+    // tag says so, a desk's <desk>_back or the older <desk>_assist (handoffAssistStatuses, the tag's own rule)
+    if (payload.handoff_status) { const hs = str(payload.handoff_status, 30), aa = handoffAssistStatuses(hs);
+      if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); } else { where.push("c.handoff_status = ?"); params.push(hs); } }
     // Posting / submission people see what is handed to their desk, and every claim of a client they are responsible for.
     { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
       if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); } }
@@ -9717,37 +9806,7 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
-    // Who sees what: the admin and all-project leads everything; others their own hand-offs (lead, backup, assignee) and their projects'.
-    let vis = "1 = 1"; const vargs = [];
-    if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
-      const or = ["h.lead_id = ?", "h.backup_id = ?", "h.assigned_to = ?"]; vargs.push(user.id, user.id, user.id);
-      if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); vargs.push(listArg(user.scope)); }
-      vis = "(" + or.join(" OR ") + ")";
-    }
-    const desk = user.is_admin ? null : userDesk(user);
-    // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
-    const dept = ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
-    // The Submission chip also shows the follow-up checks after submitting and the rejections.
-    let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : ""); const bargs = [...vargs, ...(dept && dept !== "submission" ? [dept] : [])];
-    // One client, and the dates a claim was sent to the desk (the day the AR biller saved the entry that sent it)
-    const cid = str(payload.client_id, 60);
-    if (cid) { base += " AND h.client_id = ?"; bargs.push(cid); }
-    const sFrom = num(payload.from_ms, 0), sTo = num(payload.to_ms, 0);
-    if (sFrom) { base += " AND h.created_at >= ?"; bargs.push(sFrom); }
-    if (sTo) { base += " AND h.created_at <= ?"; bargs.push(sTo); }
-    const now = Date.now(), month = now - 30 * 86400000;
-    const view = str(payload.view, 20) || "open";
-    // open: on the clock · mine: given to me · client: waiting on the client (the clock keeps running) · done: completed or rejected · assist: returned to AR
-    // hide_client: Open without the claims waiting on the client (and the Past TAT count without them too)
-    const hideClient = !!payload.hide_client && view !== "client";
-    // the cards on top list exactly what they count: late = past the TAT and not on hold (waiting on the client included,
-    // the clock keeps running, unless hidden); held = on hold (Can't close yet) until its expected close date
-    const today = istISO(now), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
-    const heldSql = `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= '${today}')`;
-    const vw = view === "mine" ? " AND h.status IN ('pending','assigned') AND h.assigned_to = ?" : view === "client" ? " AND h.status = 'client'" : view === "done" ? " AND h.status IN ('complete','rejected') AND h.done_at > ?"
-      : view === "assist" ? " AND h.status IN ('assistance','back') AND h.done_at > ?" : view === "late" ? ` AND h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${heldSql}`
-      : view === "held" ? ` AND h.status IN ('pending','assigned','client') AND ${heldSql}` : hideClient ? " AND h.status IN ('pending','assigned')" : " AND (h.status IN ('pending','assigned') OR (h.status = 'client' AND h.chase_at <= ?))";
-    const vwArgs = view === "mine" ? [user.id] : view === "done" || view === "assist" ? [month] : view === "late" ? [now] : view === "client" || view === "held" || hideClient ? [] : [now];
+    const { base, bargs, vw, vwArgs, dept, cid, now, month, hideClient, today, onDesk, heldSql } = handoffFilter(user, payload);
     // A page of the list (page, page_size up to 500, total), as claims.list: a busy desk reaches every row, page by page
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
@@ -9796,6 +9855,25 @@ const OPS = {
         if (r.can_assign && !assignees[k]) assignees[k] = team.filter((m) => onDeskFor(m, r.dept, r.client_id)).map((m) => ({ id: m.id, name: m.name })); }
     }
     return { rows: out, total, page, page_size: size, reasons: ASSIST_REASONS, reject_reasons: REJECT_REASONS, reject_codes: REJECT_CODES, tat_hours: tats.size === 1 ? [...tats][0] : HANDOFF_TAT_HOURS, tat_varies: tats.size > 1, due_soon_hours: DUE_SOON_HOURS, stats: st || {}, hold_reasons: TAT_HOLD_REASONS, assignees };
+  },
+  /* Download CSV on the desk page: the hand-offs the list shows (the same tab or card, client and sent dates, and only those this
+     person may see: handoffFilter, the list's own rule), every page of them, in the layout that desk's rows are saved in OneDrive
+     (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
+  "handoffs.export": async ({ env, user, payload }) => {
+    const scope = EXPORT_LAYOUT[payload.scope] ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
+    const { base, bargs, vw, vwArgs, now } = handoffFilter(user, payload);
+    const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
+    const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
+    const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
+    const total = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
+    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
+        cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
+        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name
+      FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
+      LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
+      WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 ELSE 1 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
+      ...a, size, (page - 1) * size);
+    return { scope, name: L.name, header: [...L.header, ...exportExtra(scope)], rows: hs.map((h, i) => exportRow(scope, h, (page - 1) * size + i + 1, now)), total, page, page_size: size };
   },
   /* For the tab badge and the red reminder: open hand-offs this person answers for, and how many are past their TAT. */
   /* The Payment posting / Submission dashboard: what came in, what was done and how fast, by client, person and day. */

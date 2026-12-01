@@ -850,6 +850,18 @@ Monday" and "what reached us on Monday". The counts at the top follow the filter
 the desk's order; when there are more, **Prev** and **Next** under it reach the rest, and the counts on top always count
 every one.
 
+**Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
+same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
+in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
+check / EFT number and date, payment type, posted date, allowed, paid, adjustment and its reason, deductible, co-insurance,
+co-pay, patient responsibility, write-off, balance after posting, allocation date, DOW, EMPID, posted by, status, comment),
+Submission's Production Format Conso columns (its rechecks too), or the Rejections file's. After them come **Desk status**,
+**Sent by (AR)**, **Sent at (IST)**, **TAT (working hours)**, **TAT due (IST)** and **Within TAT** (Rejections already has
+the status, the sender and Within TAT, so only the time sent and the TAT are added). A claim still open has its posting
+columns empty; a finished one has exactly the row saved in OneDrive, with dates written mm/dd/yyyy. A list holding both
+Submission's and Rejections' work has a button for each layout. Each person downloads only the hand-offs the list shows
+them: their own desk's and, for a team lead, their own clients'.
+
 **Each client's TAT.** The person setting up the client sets the Payment posting TAT and the Submission TAT in
 working hours (Saturday and Sunday not counted; 24 to start). Rejections and the recheck after a resubmission use the
 Submission TAT. Only AR has a daily target; Payment posting, Submission and Rejections work to the TAT. The month's
@@ -1051,6 +1063,11 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   double click, a second team lead) keeps its first urgent time and is still not counted. Worked, a claim is no longer urgent;
   its history says it was given as urgent.
 - **Claims page** opens with every state (Any state); a link from a dashboard figure still opens with its own filter.
+  Its **Any posting / submission** filter has each claim tag once, including **Posting needs assistance from AR**,
+  **Submission needs assistance from AR** (with the rechecks) and **Rejections needs assistance from AR**, and
+  **Any desk: needs assistance from AR** (2.120.1): exactly the claims a desk sent back whose tag still says so, until AR sends them to
+  the desk again. The count, the selection and both CSV downloads follow it. The desk's **Assistance from AR** tab lists the
+  same claims while none was sent again; it keeps a return for 30 days as the desk's record even after AR sends the claim back.
 - **Only a team lead takes anyone off a client.** A client's billers are everyone on its list: the people of its Purview
   Shastra projects, added by themselves every hour, and everyone a team lead adds on the client card or Locations. Once
   someone is on it, nothing automatic takes them off or changes it; only a team lead who may change that client does, by
