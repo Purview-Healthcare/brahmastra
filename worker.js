@@ -5852,6 +5852,12 @@ async function extraFiles(env, user, span, month) {
   return [...files.values()].map((f) => ({ ...f, edited_at: f.edited_at || null, can_remove: can && f.mine_rows > 0, can_edit: can })).sort((a, b) => b.at - a.at);
 }
 
+const REVIEW_LABELS = [["found", "Review found"], ["todo", "To do"], ["send", "Send to"], ["issues", "Production issues"]];
+function reviewParts(text) {
+  const out = {}; let any = false;
+  for (const seg of String(text || "").split(/\s*\|\s*/)) for (const [k, lab] of REVIEW_LABELS) { const m = seg.match(new RegExp("^" + lab + "\\s*:\\s*([\\s\\S]*)$", "i")); if (m && m[1].trim()) { out[k] = m[1].trim(); any = true; } }
+  return any && (out.found || out.todo) ? out : null;
+}
 const OPS = {
   // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after
   // sign-in (2.121.0)
@@ -9122,6 +9128,9 @@ const OPS = {
     // Claims from before the event log: the first upload and the current assignment still show.
     const batch = c.first_batch_id ? await one(env, "SELECT b.file_name, b.kind, u.name AS by_name FROM batches b LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.id = ?", c.first_batch_id) : null;
     out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · ") } });
+    // the review feedback in the file's comments ("Review found / To do / Send to / Production issues"), shown with the upload it came in
+    const rv = reviewParts(c.file_comments);
+    if (rv) { const up = events.find((e) => e.kind === "refreshed"); out.push({ at: (up ? up.at : c.created_at) + 1, kind: "review", who: "", text: "", changes: {}, data: rv }); }
     if (c.assigned_at && !events.some((e) => e.kind === "assigned")) out.push({ at: c.assigned_at, kind: "assigned", who: "", text: c.assigned_name || "", data: {}, changes: {} });
     if (c.escalated && c.escalated_at && !notes.some((n) => n.kind === "work" && Math.abs(n.created_at - c.escalated_at) < 5000)) out.push({ at: c.escalated_at, kind: "escalated", who: "", text: "" });
     out.sort((a, b) => b.at - a.at);

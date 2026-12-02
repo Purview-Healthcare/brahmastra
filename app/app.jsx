@@ -6143,12 +6143,29 @@ function LatestWork({ c }) {
     </div>
   );
 }
+/* The review feedback from the inventory file ("Review found / To do / Send to / Production issues" in the comments), in red at the
+   top of the claim so the biller sees what to fix without opening the full details. The same parts show on the claim's timeline. */
+const REVIEW_PARTS = [["found", "Review found", "What was found"], ["todo", "To do", "What to do"], ["send", "Send to", "Send to"], ["issues", "Production issues", "Production issues"]];
+function reviewOf(text) {
+  const out = {}; let any = false;
+  for (const seg of String(text || "").split(/\s*\|\s*/)) for (const [k, lab] of REVIEW_PARTS) { const m = seg.match(new RegExp("^" + lab + "\\s*:\\s*([\\s\\S]*)$", "i")); if (m && m[1].trim()) { out[k] = m[1].trim(); any = true; } }
+  return any && (out.found || out.todo) ? out : null;
+}
+function ReviewList({ r }) {
+  return <dl className="review-dl">{REVIEW_PARTS.filter(([k]) => r[k]).map(([k, , label]) => <React.Fragment key={k}><dt>{label}</dt><dd className={k === "todo" ? "b" : ""}>{r[k]}</dd></React.Fragment>)}</dl>;
+}
+function ReviewBox({ c }) {
+  const r = reviewOf(c.file_comments);
+  if (!r) return null;
+  return <div className="review-box" role="alert"><div className="review-h">⚠ Review feedback: fix this on the claim</div><ReviewList r={r} /></div>;
+}
 function ClaimInfo({ c, siblings }) {
   const raw = c.raw || {};
   const [more, setMore] = useState(false);
   const lines = Array.isArray(c.lines) ? c.lines : [];
   return (
     <div className="stack" style={{ gap: 14 }}>
+      <ReviewBox c={c} />
       <LatestWork c={c} />
       <div className="grid g2">
         <div className="card tight"><div className="cv-sec">🏥 Insurance &amp; claim</div>
@@ -6224,7 +6241,7 @@ function NoteForm({ c, files, onChanged }) {
 }
 /* The history tab on the right edge and the timeline panel it opens: newest first, grouped by day, each entry with its time. */
 const HIST_FILTERS = [["all", "Everything"], ["work", "Work"], ["note", "Notes"], ["handoff", "Posting & submission"], ["file", "Files"], ["assign", "Assignments"], ["upload", "Uploads"]];
-const HIST_GROUP = { work: "work", edited: "work", skip: "work", returned: "work", opened: "work", escalated: "work", answer: "note", note: "note", file: "file", assigned: "assign", unassigned: "assign", state: "assign", loaded: "upload", refreshed: "upload", file_work: "work", handoff_check: "handoff", handoff_rejected: "handoff", handoff_sent: "handoff", handoff_assigned: "handoff", handoff_done: "handoff", handoff_assist: "handoff", handoff_none: "handoff", handoff_back: "handoff", handoff_client: "handoff", handoff_resume: "handoff", handoff_client_sent: "handoff", handoff_pending: "handoff", handoff_inprocess: "handoff", handoff_other: "handoff", review_to_biller: "note", review_to_dept: "note" };
+const HIST_GROUP = { work: "work", edited: "work", skip: "work", returned: "work", opened: "work", escalated: "work", answer: "note", note: "note", file: "file", assigned: "assign", unassigned: "assign", state: "assign", loaded: "upload", refreshed: "upload", review: "note", file_work: "work", handoff_check: "handoff", handoff_rejected: "handoff", handoff_sent: "handoff", handoff_assigned: "handoff", handoff_done: "handoff", handoff_assist: "handoff", handoff_none: "handoff", handoff_back: "handoff", handoff_client: "handoff", handoff_resume: "handoff", handoff_client_sent: "handoff", handoff_pending: "handoff", handoff_inprocess: "handoff", handoff_other: "handoff", review_to_biller: "note", review_to_dept: "note" };
 const CHANGE_LABEL = { state: "State", bucket: "Bucket", follow_up: "Follow-up", status: "SAAG status" };
 const fmtTime = (ms) => new Date(Number(ms)).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const dayKey = (ms) => istISOOf(ms);   // the IST day, as Today and Yesterday below
@@ -6265,6 +6282,7 @@ function HistEvent({ it, onEdit, onFile }) {
     case "assigned": dot = D("#E4EEFA", "👤"); title = "Assigned to " + (it.text || "someone"); body = <>{(it.who || (it.data && it.data.via)) && <div className="m">{it.who ? "by " + it.who : ""}{it.data && it.data.via ? (it.who ? " · " : "") + ({ smart: "Allocate", auto: "auto allocation", reassign: "reassigned", allocate: "Allocate", own: "team lead's own numbers (short inventory)" }[it.data.via] || it.data.via) : ""}</div>}{it.data && it.data.from ? <div className="chg">Assigned: <s>{it.data.from}</s> → <b>{it.text}</b></div> : null}</>; break;
     case "unassigned": dot = D("#EEF1F0", "👤"); title = "Unassigned" + (it.text ? " from " + it.text : "") + who; break;
     case "state": dot = D("#EEF1F0", "⇄"); title = "State changed" + who; body = <><Changes changes={it.changes} />{it.text ? <div className="m">{it.text}</div> : null}</>; break;
+    case "review": dot = D("var(--red-soft)", "⚠"); title = <span style={{ color: "var(--red-ink)" }}>Review feedback from the file</span>; body = <div className="review-box tl"><ReviewList r={it.data || {}} /></div>; break;
     case "loaded": dot = D("#EEF1F0", "⤴"); title = "Loaded from inventory"; body = <><div className="m">{[it.text, it.who ? "by " + it.who : ""].filter(Boolean).join(" · ")}</div>{it.data && it.data.file_status ? <div className="x">File said: {it.data.file_status}</div> : null}</>; break;
     case "priority": { const d = it.data || {}; dot = D("#EEE7FB", d.level === "low" ? "↓" : d.level ? "↑" : "⟲"); title = "Priority " + (d.level ? (PRIORITY_LEVELS_UI[d.level] || {}).label : "back to automatic") + who;
       body = <><div className="x"><b>{d.category}</b>{d.comment ? ": " + d.comment : ""}</div><div className="m">{d.from != null ? "score " + d.from + " → " + d.to : ""}{d.n > 1 ? " · with " + (d.n - 1) + " other claims" : ""}</div></>; break; }
@@ -6896,6 +6914,7 @@ function ClaimFacts({ c }) {
   const [more, setMore] = useState(false);
   return (
     <div className="stack">
+      <ReviewBox c={c} />
       <LatestWork c={c} />
       <div className="card tight">
         <div className="row between top">
