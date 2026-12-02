@@ -1699,6 +1699,11 @@ opened, Back to My day, Next) goes back exactly as it was: Worked stays Worked, 
 
 ### The claim profile
 
+**Review feedback (2.122.0).** When the inventory file's comments carry review parts ("Review found:", "To do:", "Send to:",
+"Production issues:", separated by "|"), the claim shows them in a red box at the top, with no click needed (My day and the
+Claims page), and the claim's history has a red "Review feedback from the file" entry with the same parts, just after the
+upload it came in. A claim needs "Review found" or "To do" for the box; without them nothing extra shows. (Check: suite77.)
+
 Everything about the claim in one place: the file facts, service lines, the
 priority reasons, the patient's other open claims (an entry can be applied to
 them too; when its action needs the document, the EOB or letter attached to the first claim is attached to each of them,
