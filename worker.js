@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.123.1";
+const VERSION = "2.123.2";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -673,7 +673,9 @@ function handoffFilter(user, payload) {
   // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
   const dept = ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
   // The Submission chip also shows the follow-up checks after submitting and the rejections.
-  let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : ""); const bargs = [...vargs, ...(dept && dept !== "submission" ? [dept] : [])];
+  let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : "")
+    // a claim sent back that a team lead then gave to an AR person leaves the desk's Assistance from AR tab (deskGivenAwaySql)
+    + (desk ? ` AND NOT (h.status IN ('back','assistance')${deskGivenAwaySql(user, "h.claim_id").replace(/^ AND NOT /, " AND ")})` : ""); const bargs = [...vargs, ...(dept && dept !== "submission" ? [dept] : [])];
   // One client, and the dates a claim was sent to the desk (the day the AR biller saved the entry that sent it)
   const cid = str(payload.client_id, 60);
   if (cid) { base += " AND h.client_id = ?"; bargs.push(cid); }
@@ -5093,6 +5095,11 @@ async function handoffRole(env, user, claimId) {
 async function canSeeClaim(env, user, c) {
   const dd = deskDepts(user);
   if (dd) {
+    if (c.assigned_to && c.assigned_to !== user.id && c.reviewed_at) {
+      const lb = await one(env, "SELECT MAX(done_at) AS t FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance')", c.id);
+      const od = await one(env, "SELECT 1 AS x FROM handoffs WHERE claim_id = ? AND status IN ('pending','assigned','client') LIMIT 1", c.id);
+      if (deskGivenAway(user, c, lb && lb.t, od)) return false;
+    }
     // Payment posting and Submission people, team leads too, see the claims handed to their desk, and every claim of a client they
     // are responsible for (README); never the rest of the client's claims, whatever their role
     if (user.resp_clients && user.resp_clients.has(c.client_id)) return true;
@@ -5228,6 +5235,18 @@ function userDesk(user) {
   const p = d.has("posting"), s = d.has("submission");
   return p && s ? "both" : p ? "posting" : s ? "submission" : null;
 }
+/* Claims a team lead gave to an AR person (Review, Give for review) after a desk sent them back: on that person's list, not open
+   with any desk again. Payment posting and Submission people do not see these (the owner, Dec 2026: "if claims are assigned to
+   Asjad then it should not be visible to Mohsin's account"), in Claims, search, the claim itself, or their desk's Assistance
+   from AR tab, until a desk gets the claim again. idExpr: the claim id column. */
+const deskGivenAwaySql = (user, idExpr) => {
+  if (!deskOf(user)) return "";
+  const me = "'" + String(user.id).replace(/'/g, "''") + "'";
+  return ` AND NOT (${idExpr} IN (SELECT k.id FROM claims k WHERE k.assigned_to IS NOT NULL AND k.assigned_to <> ${me}
+    AND COALESCE(k.reviewed_at, 0) > COALESCE((SELECT MAX(hx.done_at) FROM handoffs hx WHERE hx.claim_id = k.id AND hx.status IN ('back','assistance')), 0)
+    AND NOT EXISTS (SELECT 1 FROM handoffs ho WHERE ho.claim_id = k.id AND ho.status IN ('pending','assigned','client'))))`;
+};
+const deskGivenAway = (user, c, lastBack, openDesk) => !!deskOf(user) && !!c.assigned_to && c.assigned_to !== user.id && (c.reviewed_at || 0) > (lastBack || 0) && !openDesk;
 const deskSql = (user, col) => { const d = userDesk(user); return d && !user.is_admin ? ` AND ${col} IN (SELECT claim_id FROM handoffs WHERE dept IN (${DESK_DEPTS[d].map((x) => "'" + x + "'").join(",")}))` : ""; };
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
@@ -7377,7 +7396,7 @@ const OPS = {
     // lead, back up or were given) and the claims of a client they are responsible for.
     const rc = sup ? [] : [...new Set([...(user.resp_clients || []), ...(user.scope_view_only || [])])];   // + view-only shares (QA1-01)
     const mine = "c.assigned_to = ? OR c.last_worked_by = ? OR c.id IN (SELECT claim_id FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ?)" + (rc.length ? ` OR c.client_id IN ${IN_LIST}` : "");
-    const rows = await all(env, `SELECT c.id, c.client_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, c.last_worked_by, c.handoff_status,
+    const rows = await all(env, `SELECT c.id, c.client_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, c.last_worked_by, c.handoff_status, c.reviewed_at,
         cl.name AS client_name, u.name AS assigned_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE (c.claim_no LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC}) AND (${sup ? "1 = 1" + scopeSql(user, "c.client_id") : mine} OR ${POSTED_CLOSED_SQL})
       ORDER BY CASE WHEN c.claim_no = ? OR c.account_no = ? THEN 0 ELSE 1 END, CASE WHEN c.state IN ('open','assigned','in_progress') THEN 0 ELSE 1 END, c.balance DESC LIMIT 40`,
@@ -7391,7 +7410,7 @@ const OPS = {
         : sup ? leadFor(user, c.client_id) || c.assigned_to === user.id || c.last_worked_by === user.id || postedClosed(c) || viewShareOf(user, c) : inScope(user, c.client_id) || postedClosed(c);
       if (may) ok.push(c);
     }
-    return { claims: ok.map(({ assigned_to, last_worked_by, handoff_status, ...c }) => ({ ...c, posted: handoff_status === "posted" && c.state === "closed" })) };
+    return { claims: ok.map(({ assigned_to, last_worked_by, handoff_status, reviewed_at, ...c }) => ({ ...c, posted: handoff_status === "posted" && c.state === "closed" })) };
   },
   /* ---- The bell: what needs this person now, each with the page that deals with it ---- */
   /* Repeat denials on this person's clients: the same claim denied again for the same reason, and the payer and reason seen on
@@ -8976,7 +8995,9 @@ const OPS = {
       else { where.push("c.handoff_status = ?"); params.push(hs); } }
     // Posting / submission people see what is handed to their desk, and every claim of a client they are responsible for.
     { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
-      if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); } }
+      if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); }
+      // a claim a team lead gave to an AR person is not a desk person's to see (README), team leads with clients too
+      if (deskOf(user)) where.push(deskGivenAwaySql(user, "c.id").replace(/^ AND /, "")); }
     if (payload.provider) { where.push("c.provider LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.provider, 80).trim())); }
     if (payload.cpt) { where.push("c.cpt LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.cpt, 40).trim())); }
     if (payload.payer_like) { where.push("c.payer LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.payer_like, 80).trim())); }
@@ -9022,7 +9043,8 @@ const OPS = {
     if (user.scope) { where.push(`client_id IN ${IN_LIST}`); params.push(listArg(user.scope)); }
     if (user.role !== "supervisor") { where.push("(assigned_to = ? OR last_worked_by = ?)"); params.push(user.id, user.id); }
     // desk people: values from the claims sent to their desk (and the clients they are responsible for), as Claims lists them
-    if (deskOf(user)) { const rc = [...(user.resp_clients || [])]; where.push(`(${deskSql(user, "id").replace(/^ AND /, "")}${rc.length ? ` OR client_id IN ${IN_LIST}` : ""})`); params.push(...(rc.length ? [listArg(rc)] : [])); }
+    if (deskOf(user)) { const rc = [...(user.resp_clients || [])]; where.push(`(${deskSql(user, "id").replace(/^ AND /, "")}${rc.length ? ` OR client_id IN ${IN_LIST}` : ""})`); params.push(...(rc.length ? [listArg(rc)] : []));
+      where.push(deskGivenAwaySql(user, "id").replace(/^ AND /, "")); }
     if (payload.client_id) { where.push("client_id = ?"); params.push(str(payload.client_id, 60)); }
     if (payload.location_id) { where.push("location_id = ?"); params.push(str(payload.location_id, 60)); }
     const w = where.join(" AND ");
@@ -9048,7 +9070,9 @@ const OPS = {
     // desk people: the claims sent to their desk (and the clients they are responsible for), as Claims lists them (one "id IN" clause,
     // as the queries below put "c." in front of each clause)
     if (deskOf(user) && !ro) { const rc = [...(user.resp_clients || [])], dd = deskDepts(user);
-      where.push(`id IN (SELECT h.claim_id FROM handoffs h WHERE h.dept IN (${dd.map(() => "?").join(",")})${rc.length ? ` UNION SELECT k.id FROM claims k WHERE k.client_id IN ${IN_LIST}` : ""})`); params.push(...dd, ...(rc.length ? [listArg(rc)] : [])); }
+      where.push(`id IN (SELECT h.claim_id FROM handoffs h WHERE h.dept IN (${dd.map(() => "?").join(",")})${rc.length ? ` UNION SELECT k.id FROM claims k WHERE k.client_id IN ${IN_LIST}` : ""})`); params.push(...dd, ...(rc.length ? [listArg(rc)] : []));
+ }
+    if (deskOf(user)) where.push(`id IN (SELECT id FROM claims WHERE 1 = 1${deskGivenAwaySql(user, "id")})`);
     // Dashboard date range: only claims with activity in the window (loaded, refreshed, worked or closed then).
     if (payload.from_ms != null || payload.to_ms != null) { where.push("updated_at BETWEEN ? AND ?"); params.push(num(payload.from_ms, 0), num(payload.to_ms, Date.now())); }
     if (payload.client_id) { where.push("client_id = ?"); params.push(payload.client_id); }
@@ -9107,7 +9131,7 @@ const OPS = {
     const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.dos, c.cpt, c.payer, c.provider, c.balance, c.age_days, c.tier, c.state, c.assigned_to, u.name AS assigned_name, c.priority, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_bucket, c.last_note, c.last_worked_on, c.file_status, c.file_sub_status, l.name AS location_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN locations l ON l.id = c.location_id
-      WHERE c.client_id = ? AND ${samePatientSql("c.")}${dk ? deskSql(user, "c.id") : ""} ORDER BY c.state IN ('open','assigned','in_progress','completed') DESC, c.priority DESC LIMIT 200`,
+      WHERE c.client_id = ? AND ${samePatientSql("c.")}${dk ? deskSql(user, "c.id") : ""}${deskGivenAwaySql(user, "c.id")} ORDER BY c.state IN ('open','assigned','in_progress','completed') DESC, c.priority DESC LIMIT 200`,
       c.client_id, ...samePatientArgs(c));
     return { patient: c.patient, account_no: c.account_no, rows: rows.map((r) => ({ ...r, mine: r.assigned_to === user.id })) };
   },

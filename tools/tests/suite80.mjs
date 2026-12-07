@@ -109,6 +109,11 @@ S("The Submission desk shows AR's SAAG and comment; the admin sends the open cla
 
 S("Bulk give for review");
 {
+  // before: the Submission lead still sees the claims sent back (their Assistance from AR tab, Claims, the claim itself)
+  const before = (await QU("handoffs.list", { dept: "submission", view: "assist", page_size: 500 })).rows.filter((r) => subIds.includes(r.claim_id));
+  ok("before giving: the Submission lead sees them in Assistance from AR", before.length === 3, before.length);
+  const cl0 = (await QU("claims.list", { client_id: sun.id, page_size: 500 })).rows.filter((r) => subIds.includes(r.id));
+  ok("before giving: and in Claims", cl0.length === 3, cl0.length);
   const r0 = await T(() => TI("attention.bulkGive", { ids: subIds, user_id: U("Arun Agent").id, note: "x" }));
   ok("a note is a must", !r0.ok && r0.status === 400, r0);
   const r1 = await T(() => TI("attention.bulkGive", { ids: subIds, user_id: U("Cyra Agent").id, note: "Review these returned claims" }));
@@ -119,8 +124,35 @@ S("Bulk give for review");
   const fd = (await TI("attention.fromDesks")).rows.filter((x) => subIds.includes(x.claim_id));
   ok("they now show as reviewed (out of To review)", fd.every((x) => x.reviewed), fd.map((x) => x.reviewed));
   ok("Arun gets one bell line with the claim numbers", (await bells("Arun Agent")).some((t) => /gave you 3 claims to review/.test(t)));
+  // the owner's rule: given to an AR person, the claims leave the desk people's sight (Assistance from AR, Claims, search, the claim)
+  const after = (await QU("handoffs.list", { dept: "submission", view: "assist", page_size: 500 })).rows.filter((r) => subIds.includes(r.claim_id));
+  ok("given to an AR person: gone from the Submission lead's Assistance from AR tab", after.length === 0, after.length);
+  const cl1 = (await QU("claims.list", { client_id: sun.id, page_size: 500 })).rows.filter((r) => subIds.includes(r.id));
+  ok("…and from their Claims list", cl1.length === 0, cl1.length);
+  const g1 = await T(() => QU("claims.get", { id: subIds[0] }));
+  ok("…and they cannot open the claim", !g1.ok && g1.status === 403, g1);
+  const no1 = (await claim(subIds[0])).claim_no;
+  const sr = await QU("search.global", { q: no1 });
+  ok("…and search does not find it for them", !JSON.stringify(sr).includes(subIds[0]), sr);
+  const tl = await TI("claims.get", { id: subIds[0] });
+  ok("the AR team lead still opens it", tl.claim && tl.claim.id === subIds[0]);
+  const ar = await AR("claims.get", { id: subIds[0] });
+  ok("the AR person it was given to opens it", ar.claim && ar.claim.id === subIds[0]);
   const r3 = await T(() => AR("attention.bulkGive", { ids: subIds, user_id: U("Arun Agent").id, note: "Review these returned claims" }));
   ok("a biller cannot give claims out", !r3.ok && r3.status === 403, r3);
+}
+
+S("Back on a desk: the desk sees it again");
+{
+  // Arun works one and sends it to Submission again: open with the desk, Quin sees it
+  const id = subIds[0];
+  await AR("queue.open", { id }); await AR("queue.complete", { id, saag: { status: "Claim Not On File", sub_status: "Exam", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" }, note: { source: "Portal", findings: "Fixed the entry, sending again, made-up" }, desk: true });
+  const g = await T(() => QU("claims.get", { id }));
+  ok("sent to Submission again: the Submission lead opens it", g.ok && g.r.claim.id === id, g);
+  const open = (await QU("handoffs.list", { dept: "submission", page_size: 500 })).rows.filter((r) => r.claim_id === id);
+  ok("…and it is on their desk", open.length === 1, open.length);
+  const other = await T(() => QU("claims.get", { id: subIds[1] }));
+  ok("the other given claims stay hidden from them", !other.ok && other.status === 403, other);
 }
 
 S("The page and the README");
@@ -133,6 +165,7 @@ S("The page and the README");
   ok("the claim profile shows the insurance plan and the carrier", /<dt>Insurance plan<\/dt>/.test(src) && /<dt>Carrier<\/dt>/.test(src));
   ok("README: carrier and plan", /\*\*Carrier and insurance plan \(2\.123\.1\)\.\*\*/.test(readme));
   ok("README: send a desk back and bulk give", /\*\*Send a desk back to AR, and give out for review in bulk \(2\.123\.1\)\.\*\*/.test(readme));
+  ok("README: claims given to an AR person are hidden from desk people", /\*\*Given to AR, hidden from the desks \(2\.123\.2\)\.\*\*/.test(readme));
 }
 
 const failed = results.filter((x) => !x.pass);

@@ -904,6 +904,8 @@ the claim numbers. Skipped, with why: someone not an AR person on the client, a 
 with a desk. The desk rows now show AR's SAAG status and sub-status and the AR comment, or say "No SAAG from AR" / "No
 comment from AR".
 
+**Given to AR, hidden from the desks (2.123.2).** When a team lead gives a claim sent back by a desk to an AR person (Give for review, alone or in bulk), the claim is that AR person's. Payment posting and Submission people, their team leads too, no longer see it: it leaves their Assistance from AR tab, their Claims list, its counts and filter values, search, and they cannot open it. AR team leads and the AR person still see it. If the claim is sent to the desk again, the desk sees it again.
+
 **Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
 same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
 in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
