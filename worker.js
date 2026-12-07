@@ -4843,6 +4843,36 @@ const placeholderEmail = (row) => (row.emp_id || row.name).toLowerCase().replace
 const HANDOFF_TAT_HOURS = 24;
 /* The client's TAT for a department, in working hours: Payment posting, or Submission (also for Rejections and the recheck). */
 const tatHours = (cl, dept) => { const v = Number(cl && cl[(dept === "posting" ? "posting" : "submission") + "_tat_hours"]); return v > 0 ? v : HANDOFF_TAT_HOURS; };
+/* Payment posting with a balance left (the owner, Dec 2026): a reason from the list and a next action are needed; "No action needed"
+   only for "Claim already posted"; Other (reason or action) needs a comment; a payment over the balance needs the credit box (then it
+   goes for review); a negative payment or write-off is refused; the page's balance must still be the claim's. */
+const POST_REASONS = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue",
+  "Eligibility issue", "Incorrect billing/coding", "Medical records required", "Claim submitted to incorrect payer", "Duplicate claim", "Contractual adjustment pending", "Underpayment", "Other"];
+const POST_ACTIONS = { ar: "Need AR assistance", client: "Need client assistance", both: "Need AR and client assistance", none: "No action needed", other: "Other", credit: "Credit / overpayment to review" };
+function postingBalanceRule(c, proof, p) {
+  const r2 = (x) => Math.round(x * 100) / 100, bal = r2(Number(c.balance) || 0);
+  for (const [k, l] of [["paid", "payment"], ["writeoff", "write-off"]]) if (proof[k] != null && proof[k] < 0) throw bad(`A negative ${l} cannot be posted here. A reversal or a refund is done in the practice system and noted on the claim.`);
+  if (p.seen_balance != null && p.seen_balance !== "" && Math.abs(Number(p.seen_balance) - bal) > 0.005)
+    throw new ApiError(409, `The claim's balance changed since you opened it: it is $${bal.toFixed(2)} now. Close this, open it again and check the amounts.`);
+  const paid = proof.paid == null ? null : proof.paid;
+  const after = r2(bal - (paid || 0) - (proof.adjustment || 0) - (proof.writeoff || 0));
+  const reason = POST_REASONS.includes(p.post_reason) ? p.post_reason : "", action = Object.prototype.hasOwnProperty.call(POST_ACTIONS, p.post_action) ? p.post_action : "";
+  const comment = str(p.post_comment, 1000).trim();
+  if (after < -0.005) {
+    if (p.credit !== true) throw bad(`The payment is more than the balance: $${Math.abs(after).toFixed(2)} over. Check the amounts, or tick "This is a credit / overpayment" so it goes for review.`);
+    if (!commentOk(comment)) throw bad("Write a few words on the credit / overpayment for the review.");
+    proof.post = { reason: "Credit / overpayment", action: "credit", after, comment };
+    return { after, paid, reason: "Credit / overpayment", action: "credit", comment, route: true };
+  }
+  if (after <= 0.005 && paid != null && paid > 0) return { after: 0, paid, route: false };   // paid in full: no reason or action needed
+  if (!reason) throw bad(`A balance of $${Math.max(0, after).toFixed(2)} is left after posting: pick the reason.`);
+  if (!action || action === "credit") throw bad("Pick the next action for the balance left.");
+  if (action === "none" && reason !== "Claim already posted") throw bad(`"No action needed" is only for "Claim already posted". A balance left with "${reason}" needs AR or client assistance.`);
+  if (reason === "Claim already posted" && action === "none" && p.confirm_posted !== true) throw bad("Confirm the claim was already posted (tick the box), with the earlier check / EFT number as the reference.");
+  if ((reason === "Other" || action === "other") && !commentOk(comment)) throw bad("Write a comment for Other, a few words at least.");
+  proof.post = { reason, action, after, ...(comment ? { comment } : {}) };
+  return { after, paid, reason, action, comment, route: action !== "none" };
+}
 const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections" };
 /* Who gets a new hand-off for a department of a client: the lead set on the profile, or the backup when the lead is not active.
    null when the department is not done by a person, or nobody set is active. */
@@ -10363,7 +10393,7 @@ const OPS = {
     const STILL = h.status === "client" ? "status = 'client'" : "status IN ('pending','assigned')";
     // went: where a rejected recheck went (rejection, submission, biller, or kept: the claim was already closed and stays so)
     // pool: the claim came back to AR but its biller no longer works the client, so it went to the pool (backToPool, QA3-02)
-    let guard = null, listed = false, went = "", pool = null;
+    let guard = null, listed = false, went = "", pool = null, post = null;
     if (outcome === "complete") {
       const p = payload.proof || {};
       // amounts: optional, a number when given (Paid is the "amount posted" the reports add up)
@@ -10383,6 +10413,12 @@ const OPS = {
           const total = Math.round((proof.paid + (proof.deductible || 0) + (proof.coinsurance || 0) + (proof.copay || 0) + (proof.adjustment || 0)) * 100) / 100;
           if (Math.abs(proof.allowed - total) > 0.005) throw bad(`The amounts do not add up: allowed ${proof.allowed.toFixed(2)}, but paid + deductible + co-insurance + co-pay + adjustment = ${total.toFixed(2)}. Check the EOB.`);
         }
+        // The owner's rule (Dec 2026): every claim posted with a balance left has a reason and a next action. The balance after posting
+        // is worked out here from the claim's balance now (never the page's copy): balance - paid - adjustment - write-off.
+        post = postingBalanceRule(c, proof, p);
+        // the same claim posted again with the same check / EFT number: refused unless the person says it is a second payment
+        const dup = proof.ref ? await one(env, "SELECT done_by_name, done_at FROM handoffs WHERE claim_id = ? AND dept = 'posting' AND status = 'complete' AND id <> ? AND json_extract(proof_json, '$.ref') = ? LIMIT 1", c.id, h.id, proof.ref) : null;
+        if (dup && p.dup_ok !== true) throw bad(`This claim was already posted with ${proof.ref}${dup.done_by_name ? " by " + dup.done_by_name : ""} on ${mdy(istISO(dup.done_at))}. If it is a second payment, tick "Post it again".`);
       } else {
         proof = { date: isoDate(p.date), ref: txt(p.ref, 80), mode: txt(p.mode, 40) };
         // for the Submission file (the team's Conso layout): typed by the person, editable for now
@@ -10398,6 +10434,21 @@ const OPS = {
       if (h.dept !== "subcheck" && (!proof.date || !proof.ref)) throw bad(h.dept === "posting" ? "Enter the posted date and the check / EFT number." : "Enter the submitted date and the batch or claim ID.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, proof_json = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, JSON.stringify(proof), note, h.id);
       if (h.dept === "posting") {
+        if (post && post.route) {
+          // Posted with a balance left and help needed (AR, the client, both, other, or a credit to review): the claim does not close. It
+          // goes to the client's AR team lead (Needs attention › Sent back by Posting), held off the pool, with the balance left.
+          const label = DEPT_LABEL.posting, text = `${label}: posted ${post.paid == null ? "no payment" : "$" + post.paid.toFixed(2)}, balance left $${post.after.toFixed(2)}. ${post.reason} · ${POST_ACTIONS[post.action]}${post.comment ? ": " + post.comment : ""}`;
+          stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posting_back', balance = ?, last_note = ?, state = CASE WHEN state = 'in_process' THEN 'in_process' ELSE state END,
+              state_reason = CASE WHEN state = 'in_process' THEN ? ELSE state_reason END, updated_at = ? WHERE id = ?`).bind(post.after, text.slice(0, 600), "Payment posted with a balance left: waiting for the team lead", now, c.id));
+          stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, assigned_to, assigned_at, done_at, done_by, done_by_name, reason, note, biller_id, from_dept)
+              VALUES (?,?,?,'posting','back',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'post_balance')`).bind(uuid(), c.id, h.client_id, now + 1, user.id, user.name, "Posted with a balance left", addWorkingHours(now, ATTN_TAT_HOURS), user.id, user.id, now + 1, now + 1, user.id, user.name,
+              post.reason.slice(0, 80), `${POST_ACTIONS[post.action]}. Balance left $${post.after.toFixed(2)} after posting.${post.comment ? " " + post.comment : ""}`.slice(0, 2000), h.biller_id || c.assigned_to || c.last_worked_by || null));
+          stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, text.slice(0, 2000), now));
+          const line = `${label}: claim ${c.claim_no || c.account_no || ""} was posted with $${post.after.toFixed(2)} left (${post.reason}, ${POST_ACTIONS[post.action].toLowerCase()}). Give it to a biller in Needs attention › Sent back.`;
+          const leads = await escalationPeople(env, h.client_id), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", h.client_id);
+          for (const id of new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)])) if (id !== user.id)
+            stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", h.client_id));
+        } else
         // Payment posted: the work is done, so the claim closes for AR (posting QA audits it later).
         stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = 'posted', last_effective = CASE WHEN state IN ('in_process','closed') THEN 'Posting Closed' ELSE last_effective END, last_bucket = CASE WHEN state IN ('in_process','closed') THEN 'Closed' ELSE last_bucket END, state = CASE WHEN state = 'in_process' THEN 'closed' ELSE state END, state_reason = CASE WHEN state = 'in_process' THEN 'Payment posted' ELSE state_reason END, updated_at = ? WHERE id = ?").bind(now, c.id));
       } else if (h.dept === "submission" || h.dept === "rejection") {
@@ -10736,6 +10787,105 @@ const OPS = {
     const now = Date.now();
     return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !(r.reviewed_at && r.reviewed_at > r.done_at),
       sent_by_id: r.assigned_to || r.biller_id || r.created_by || null, sent_by_name: r.biller_name || "", reviewed: !!r.reviewed_at && r.reviewed_at > r.done_at })), people: await reviewPeople(env, user) };
+  },
+  /* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
+     need AR's help, mostly fresh claims the client sent the desk directly (not in the AR inventory), from their own Excel or one by
+     one. Each one lands in Needs attention › Sent back by Posting / Submission for the client's AR team leads and everyone the
+     client is shared with (they all get a bell line, claim numbers only), who give it to a biller with Review. Until then a new or
+     unassigned claim is held off the pool (In process, "<desk> needs assistance from AR"), so the 5 PM run never hands it out
+     first. A claim already on a biller's list goes to that biller first, as Need assistance from AR on a desk does. */
+  "desk.toAR": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    if (!inScope(user, cl.id)) throw outOfScope();
+    writableOr(user, cl.id);
+    if (!cl.active) throw bad(clientOffMsg(cl.name, "nothing was sent"));
+    const dept = ["posting", "submission"].includes(payload.dept) ? payload.dept : "";
+    if (!dept) throw bad("Pick Payment posting or Submission.");
+    const desk = userDesk(user);
+    if (!user.is_admin && !(desk === "both" || desk === dept)) throw denied("Only the Payment posting and Submission teams (and their supervisors) send claims to AR here.");
+    const rows = (Array.isArray(payload.claims) ? payload.claims : []).filter((c) => c && typeof c === "object" && !Array.isArray(c));
+    if (!rows.length) throw bad("Add at least one claim.");
+    if (rows.length > 1000) throw bad("Send at most 1,000 claims at a time.");
+    const reason0 = str(payload.reason, 80).trim(), note0 = str(payload.note, 2000).trim();
+    const now = Date.now(), today = isoDate(payload.today) || isoToday(), pfx = HO_PREFIX[dept], label = DEPT_LABEL[dept];
+    const due = addWorkingHours(now, ATTN_TAT_HOURS);
+    const out = { added: 0, to_lead: 0, to_biller: 0, skipped: [] };
+    const seen = new Set(), stmts = [], billerNotes = new Map(), nos = [];
+    let i = 0;
+    for (const c of rows) {
+      i++;
+      const claim_no = str(c.claim_no, 80).trim(), patient = str(c.patient, 160).trim(), dos = isoDate(c.dos);
+      const reason = str(c.reason, 80).trim() || reason0, note = str(c.note, 2000).trim() || note0;
+      const row = Number(c.row) > 0 ? Math.round(Number(c.row)) : i, name = claim_no || patient || "row " + row;
+      const skip = (why) => out.skipped.push({ row, claim_no, why });
+      if (!claim_no && !(patient && dos)) { skip("no claim number (or patient and date of service)"); continue; }
+      if (!reason) { skip("pick what is needed from AR"); continue; }
+      if (!commentOk(note)) { skip("write what AR should do, a few words at least"); continue; }
+      const alt = claim_no ? altKeyOf(claim_no) : "", fp = fpKeyOf(patient, dos);
+      const key = str(c.match_key, 300) || (claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp);
+      if (seen.has(key)) { skip("the same claim is in the list twice"); continue; }
+      seen.add(key);
+      const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
+        || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+        || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
+      const text = `${label} needs assistance from AR (${reason}): ${note}`;
+      let cid;
+      if (ex) {
+        if (postedClosed(ex)) { skip("Payment posting already closed it (posted)"); continue; }
+        const open = await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND status IN ('pending','assigned','client') LIMIT 1", ex.id);
+        if (open) { skip(`it is open with ${DEPT_LABEL[open.dept] || open.dept}: use Need assistance from AR there`); continue; }
+        if (ex.state === IN_PROCESS && !ex.assigned_to && /_back$/.test(ex.handoff_status || "")) { skip("it is already waiting for the team lead (Needs attention › Sent back)"); continue; }
+        cid = ex.id;
+        // on an active biller's list: first on that list today, as Need assistance from AR on a desk does; otherwise held for the team lead
+        const bu = ex.assigned_to && ["assigned", "in_progress", "completed"].includes(ex.state) ? await billerFor(env, ex.assigned_to, cl.id) : null;
+        if (bu) {
+          stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = CASE WHEN state = 'in_progress' THEN state ELSE 'assigned' END, state_reason = '', follow_up_on = ?, skipped_at = NULL, first_up = 1, last_note = ?, updated_at = ? WHERE id = ?`)
+            .bind(pfx + "_back", today, text.slice(0, 600), now, ex.id));
+          billerNotes.set(ex.assigned_to, [...(billerNotes.get(ex.assigned_to) || []), ex.claim_no || name]);
+          out.to_biller++;
+        } else {
+          stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, assigned_to = NULL, assigned_at = NULL, started_at = NULL, follow_up_on = '', skipped_at = NULL, last_note = ?, updated_at = ? WHERE id = ?`)
+            .bind(pfx + "_back", IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`, text.slice(0, 600), now, ex.id));
+          out.to_lead++;
+        }
+      } else {
+        // a new claim, as an upload stores it (the page reads the file the same way), held for the team lead
+        cid = uuid();
+        const bal = num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const no = claim_no || generatedClaimNo(fp);
+        stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
+            billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
+            inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
+          VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','','','','','fresh',0,'','',?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
+          cid, cl.id, str(c.location_id, 60) || null, key, no, str(c.account_no, 80), patient, str(c.payer, 160), dos, str(c.cpt, 200), str(c.provider, 160),
+          billed, bal, Math.max(1, Math.round(num(c.lines, 1))), str(JSON.stringify(Array.isArray(c.lines_json) ? c.lines_json : []), 20000), age, str(c.bucket, 20), str(c.tier, 10) || "Medium",
+          str(c.status_class, 20) || "unknown", num(c.priority, 0), str(c.priority_reason, 300), IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`,
+          str(JSON.stringify(c.raw && typeof c.raw === "object" ? c.raw : {}), 20000), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
+        out.added++; out.to_lead++;
+      }
+      // the request itself: a hand-off the desk closed as "needs assistance from AR", so it shows in Needs attention (Sent back) and
+      // on the desk's own Assistance from AR tab; from_dept 'to_ar' marks one the desk started (no AR work came before it)
+      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, assigned_to, assigned_at, done_at, done_by, done_by_name, reason, note, biller_id, from_dept)
+          VALUES (?,?,?,?,'back',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'to_ar')`).bind(uuid(), cid, cl.id, dept, now, user.id, user.name, "Sent to AR by " + label, due, user.id, user.id, now, now, user.id, user.name, reason, note, ex && ex.assigned_to ? ex.assigned_to : null));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, user.id, user.name, text, now));
+      stmts.push(claimEvent(env, cid, user, "handoff_back", label, { dept, reason, note, to_ar: true, added: !ex }));
+      nos.push((ex && (ex.claim_no || ex.account_no)) || claim_no || "a claim with no number");
+    }
+    if (!stmts.length) return out;
+    // the client's AR team leads and everyone the client is shared with: one bell line each, claim numbers only (never patient details)
+    const sent = out.to_lead + out.to_biller;
+    const tlNames = (await clientTeamLeads(env, cl.id, null)) || [];
+    const leads = await escalationPeople(env, cl.id), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", cl.id);
+    const tell = new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)].filter((id) => id !== user.id));
+    const line = `${user.name} (${label}) sent ${sent} ${sent === 1 ? "claim" : "claims"} of ${cl.name} that need AR's help` + (out.to_lead ? `: ${out.to_lead} wait for you to give to a biller (Needs attention › Sent back).` : ".")
+      + ` Claim ${nos.slice(0, 5).join(", ")}${nos.length > 5 ? ` and ${nos.length - 5} more` : ""}.`;
+    for (const id of tell) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cl.id));
+    for (const [bid, nos] of billerNotes) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
+      .bind(uuid(), bid, now, `${label}: ${user.name} needs assistance from AR on ${nos.length === 1 ? "claim " + nos[0] : nos.length + " claims (" + nos.slice(0, 5).join(", ") + (nos.length > 5 ? "…" : "") + ")"}, first on your list.`.slice(0, 300), "queue", cl.id));
+    await batchAll(env, stmts);
+    await audit(env, user, "desk.toAR", cl.id, `${label}: ${sent} sent (${out.added} new, ${out.to_lead} to the team lead, ${out.to_biller} to billers), ${out.skipped.length} skipped`);
+    return { ...out, no_lead: !tlNames.length };
   },
   "attention.clientSent": async ({ env, user, payload }) => {
     const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", str(payload.id, 60));

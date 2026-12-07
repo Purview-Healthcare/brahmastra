@@ -106,6 +106,9 @@ await part("D1: the six desk options and what each one needs (Payment posting)",
   ok("an amount that is not a number is refused", !r.ok && r.status === 400, r);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "70" } });
   ok("allowed 100 with only paid 70 (no adjustment) is refused", !r.ok, r);
+  // 2.123.0 posting rule: paid + adjustment + write-off more than the balance is a credit to review, so this claim's balance is
+  // what the EOB pays (900.00) and the posting leaves $0
+  await sql("UPDATE claims SET balance = 900 WHERE id = ?", ids[0]);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "$1,000.00", paid: "$800.50", adjustment: "99.50", deductible: "50", coinsurance: "30", copay: "20" } });
   ok("amounts with $ and commas that add up exactly are accepted", r.ok, r);
   ok("the claim is closed, Payment posted, read only", (await claim(ids[0])).state === "closed" && (await claim(ids[0])).handoff_status === "posted" && (await call(AR, "claims.get", { id: ids[0] })).claim.locked, await brief(ids[0]));

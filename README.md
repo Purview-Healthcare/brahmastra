@@ -865,6 +865,33 @@ Monday" and "what reached us on Monday". The counts at the top follow the filter
 the desk's order; when there are more, **Prev** and **Next** under it reach the rest, and the counts on top always count
 every one.
 
+**Desks send claims to AR (2.123.0).** Payment posting and Submission people (and their supervisors) press **Send claims
+to AR** on their page and send claims that need AR's help: one claim, or the desk's own Excel (the same reading as an
+upload; a column such as "Help needed" or "Comment" is the note per row). Each claim needs what is needed from AR (the
+reason) and a note of a few words. A claim not in Brahmastra yet is added as a fresh claim. A new claim, or one nobody has,
+is held for the team lead: In process, "<desk> needs assistance from AR: waiting for the team lead", off the pool, so the
+5 PM run does not hand it out. It shows in **Needs attention › Sent back by Posting / Submission** for the client's AR team
+leads (admins when the client has none) and everyone the client is shared with; each of them gets one bell line with the
+desk, the count and the claim numbers (never patient details). They give it to a biller with **Review**. A claim already
+on a biller's list goes first on that list, and that biller gets the bell line. Skipped, with the row and why: no claim
+number (or patient and date of service), no reason, a note too short, the same claim twice, a claim Posting closed, a claim
+open with a desk, or a claim already waiting for the team lead. TAT for the team lead: 48 working hours.
+
+**Posting a balance left (2.123.0).** When Payment posting completes a posting, Brahmastra works out the balance left at
+once: balance minus paid, adjustment and write-off. Paid in full ($0 left): no reason or action. A balance left: the
+**reason** is a must (Claim already posted, Claim denied, Partial payment received, Payment pending, Claim not processed by
+insurance, Authorization issue, Eligibility issue, Incorrect billing/coding, Medical records required, Claim submitted to
+incorrect payer, Duplicate claim, Contractual adjustment pending, Underpayment, Other) and so is the **next action** (Need
+AR assistance, Need client assistance, both, Other, or No action needed). **No action needed** is only for **Claim already
+posted**, with a tick that confirms it (the earlier check / EFT number is the reference); then the claim closes as posted.
+Other (reason or action) needs a comment. Any other answer does not close the claim: it goes to the client's AR team lead
+like a claim sent back (Needs attention › Sent back), In process, with the balance left, the reason, the action and the
+comment, and the team lead and shared people get a bell line. More than the balance is refused unless ticked **This is a
+credit / overpayment** with a comment; then it goes to the team lead for review. A negative payment or write-off is
+refused (reversals are done in the practice system). If someone changed the balance after the form opened, it is refused
+until opened again. The same claim posted again with the same check / EFT number is refused until **Post it again** is
+ticked. The reason, action and balance after are kept with the posting (the claim's history).
+
 **Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
 same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
 in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the

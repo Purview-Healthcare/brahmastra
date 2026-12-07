@@ -708,7 +708,7 @@ function buildClaims({ rows, mapping, kind, today }) {
       location: f.location, worked_before: kind === "worked" ? 1 : 0,
       last_worked_on: kind === "worked" ? (lines.map((l) => l.date_worked).filter(Boolean).sort().pop() || "") : "",
       follow_up_on: kind === "worked" ? (lines.map((l) => l.follow_up).filter(Boolean).sort().pop() || "") : "",
-      exclude_reason: exclude, raw: compactRaw(f.raw),
+      exclude_reason: exclude, raw: compactRaw(f.raw), row_idx: f.idx,
     });
   });
   const included = claims.filter((c) => !c.exclude_reason);
@@ -6596,6 +6596,49 @@ function SubmissionFileFields({ p, setP }) {
     </div>
   );
 }
+/* Payment posting with a balance left (the owner, Dec 2026; the server checks the same): the balance after posting is worked out as the
+   amounts are typed; with money left (or no payment) a reason and a next action are needed; "No action needed" only for "Claim
+   already posted" (with a tick); Other needs a comment; more than the balance needs the credit tick; negative amounts are refused. */
+const POST_REASONS_UI = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue",
+  "Eligibility issue", "Incorrect billing/coding", "Medical records required", "Claim submitted to incorrect payer", "Duplicate claim", "Contractual adjustment pending", "Underpayment", "Other"];
+const POST_ACTIONS_UI = [["ar", "Need AR assistance"], ["client", "Need client assistance"], ["both", "Need AR and client assistance"], ["other", "Other"], ["none", "No action needed"]];
+function postRuleUI(h, p) {
+  const n = (k) => (p[k] !== "" && p[k] != null && isFinite(Number(p[k])) ? Number(p[k]) : null);
+  const paid = n("paid"), bal = Number(h.balance) || 0;
+  const after = Math.round((bal - (paid || 0) - (n("adjustment") || 0) - (n("writeoff") || 0)) * 100) / 100;
+  if ((paid != null && paid < 0) || (n("writeoff") != null && n("writeoff") < 0)) return { after, kind: "neg", ok: false, why: "A negative payment or write-off cannot be posted here." };
+  if (after < -0.005) return { after, kind: "credit", ok: p.credit === true && commentOkUI(p.post_comment), why: p.credit ? "Write a few words on the credit / overpayment." : "The payment is more than the balance." };
+  if (after <= 0.005 && paid != null && paid > 0) return { after: 0, kind: "zero", ok: true };
+  const r = p.post_reason, a = p.post_action;
+  const why = !r ? "Pick the reason for the balance left." : !a ? "Pick the next action." : a === "none" && r !== "Claim already posted" ? '"No action needed" is only for "Claim already posted".'
+    : r === "Claim already posted" && a === "none" && p.confirm_posted !== true ? "Tick that the claim was already posted." : (r === "Other" || a === "other") && !commentOkUI(p.post_comment) ? "Write a comment for Other." : "";
+  return { after, kind: "left", ok: !why, why };
+}
+function PostingBalanceRule({ h, p, setP }) {
+  const rule = postRuleUI(h, p);
+  const set = (o) => setP({ ...p, ...o });
+  if (rule.kind === "zero") return <div className="alert info small">✓ Paid in full: the balance after posting is $0.00. No reason or action is needed.</div>;
+  if (rule.kind === "neg") return <div className="alert err small">{rule.why} A reversal or a refund is done in the practice system and noted on the claim.</div>;
+  if (rule.kind === "credit") return (
+    <div className="post-rule stack" style={{ gap: 8 }}>
+      <div className="b red-ink">The payment is {fmtMoney(Math.abs(rule.after), 2)} more than the balance of {fmtMoney(h.balance, 2)}.</div>
+      <label className="check small"><input type="checkbox" checked={p.credit === true} onChange={(e) => set({ credit: e.target.checked })} /> This is a credit / overpayment: send it to the AR team lead for review</label>
+      {p.credit && <Field label="Comment" hint="At least a few words"><textarea className="textarea" style={{ minHeight: 50 }} value={p.post_comment || ""} onChange={(e) => set({ post_comment: e.target.value })} placeholder="e.g. Paid twice by the payer, refund needed." /></Field>}
+    </div>);
+  return (
+    <div className="post-rule stack" style={{ gap: 8 }}>
+      <div className="b">Balance left after posting: <span className="red-ink">{fmtMoney(rule.after, 2)}</span> <span className="muted small" style={{ fontWeight: 400 }}>· a reason and the next action are needed</span></div>
+      <div className="grid g2">
+        <Field label="Reason"><Combo value={p.post_reason || ""} onChange={(v) => set({ post_reason: v, ...(v !== "Claim already posted" && p.post_action === "none" ? { post_action: "" } : {}) })} placeholder="Pick the reason…" options={POST_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>
+        <Field label="Next action"><div className="row" style={{ gap: 5, flexWrap: "wrap" }}>{POST_ACTIONS_UI.map(([k, l]) => { const off = k === "none" && p.post_reason !== "Claim already posted";
+          return <button key={k} type="button" className={"chip " + (p.post_action === k ? "on" : "")} disabled={off} title={off ? 'Only for "Claim already posted"' : ""} onClick={() => set({ post_action: k })}>{l}</button>; })}</div></Field>
+      </div>
+      {p.post_reason === "Claim already posted" && p.post_action === "none" && <label className="check small"><input type="checkbox" checked={p.confirm_posted === true} onChange={(e) => set({ confirm_posted: e.target.checked })} /> I confirm it was already posted (the check / EFT number above is the earlier one)</label>}
+      {(p.post_reason === "Other" || p.post_action === "other" || ["ar", "client", "both"].includes(p.post_action)) && <Field label={p.post_reason === "Other" || p.post_action === "other" ? "Comment" : "Comment (optional)"} hint={p.post_reason === "Other" || p.post_action === "other" ? "At least a few words" : ""}><textarea className="textarea" style={{ minHeight: 50 }} value={p.post_comment || ""} onChange={(e) => set({ post_comment: e.target.value })} placeholder="What AR or the client needs to do." /></Field>}
+      <div className="tiny muted">{p.post_action === "none" ? "The claim closes as posted." : p.post_action ? "The payment is posted and the claim goes to the client's AR team lead (Needs attention › Sent back by Posting) with the balance left, who gives it to a biller." : ""}</div>
+      {rule.why && <div className="tiny red-ink">{rule.why}</div>}
+    </div>);
+}
 function HandoffCloseModal({ act, onClose, onDone }) {
   const { h, outcome } = act;
   const [p, setP] = useState({ date: todayISO(), ref: "", amount: "", mode: "", code: "",
@@ -6609,8 +6652,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const [files, setFiles] = useState([]);
   const posting = h.dept === "posting", check = h.dept === "subcheck";
-  const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || postingCheck(p).ok) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
-  const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? "Completed: payment posted." : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
+  const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok && postRuleUI(h, p).ok)) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
+  const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
   const go = async () => {
     setBusy(true); setErr(null);
@@ -6618,7 +6661,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
       const names = [];
       if (outcome === "complete") for (const f of files) { await rpc("attachments.add", { claim_id: h.claim_id, name: f.name, type: f.type, data: await fileToBase64(f) }); names.push(f.name); }
       // seen: where the hand-off stood on this screen, so a choice made after someone else moved it is refused (409) and the list reloads
-      const r = await rpc("handoffs.close", { id: h.id, outcome, proof: { ...p, files: names }, reason, note, seen: h.status });
+      const r = await rpc("handoffs.close", { id: h.id, outcome, proof: { ...p, files: names, ...(posting ? { seen_balance: h.balance } : {}) }, reason, note, seen: h.status });
       // listed: a team lead's review gave the claim to a biller while it was here, so it is on their list now (no 15-day wait)
       // where a rejected recheck went: the Rejections person, the Submission team, the biller's list, or nowhere (the claim was closed)
       const went = r && r.went && { rejection: "Rejected: sent to the Rejections person to correct and resubmit.", submission: "Rejected: sent to the Submission team to correct and resubmit.",
@@ -6684,6 +6727,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
             {h.dept === "rejection" && <Field label="Rejection code (what was wrong)"><Combo value={p.code} onChange={(v) => setP({ ...p, code: v })} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
           </div>
           {posting && <PostingAmounts h={h} p={p} setP={setP} />}
+          {posting && <PostingBalanceRule h={h} p={p} setP={setP} />}
+          {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
           {h.dept === "submission" && <SubmissionFileFields p={p} setP={setP} />}
           <Field label="Comment (optional)"><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything AR or QA should know about this one." /><TextLimit v={note} max={2000} /></Field>
           <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY[h.dept] || PROOF_WHY.submission} />
@@ -6718,6 +6763,112 @@ function handoffDueKey(h) {
 const DESK_PAGE = 500;
 // each desk's production file in OneDrive, whose columns the desk's Download CSV uses (handoffs.export)
 const DESK_CSV_NAME = { posting: "Payment posting", submission: "Submission", rejection: "Rejections" };
+/* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
+   need AR's help, mostly fresh ones the client sent them directly, from their Excel or one by one. They go to the client's AR team
+   lead (and everyone the client is shared with) in Needs attention › Sent back, who gives each one to a biller. */
+// the server's commentOk: a few words (8 characters, two words, a letter)
+const commentOkUI = (t) => { const x = String(t || "").trim(); return x.length >= 8 && x.split(/\s+/).filter((w) => w.length >= 2).length >= 2 && /[a-zA-Z]/.test(x); };
+const chunksUI = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
+const TOAR_HELP_COL = /help|assist|need|issue|remark|reason|comment|note|query|question|ar\s*action/i;
+function DeskToArModal({ ctx, me, desk, onClose, onDone }) {
+  const [clientId, setClientId] = useState("");
+  const [dept, setDept] = useState(desk === "submission" ? "submission" : "posting");
+  const [mode, setMode] = useState("one");
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [one, setOne] = useState({ claim_no: "", patient: "", dos: "", payer: "", balance: "", account_no: "" });
+  const [file, setFile] = useState(null);
+  const [table, setTable] = useState(null);
+  const [helpCol, setHelpCol] = useState("");
+  const [odOpen, setOdOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [res, setRes] = useState(null);
+  const client = ctx.clients.find((c) => c.id === clientId);
+  const today = todayISO();
+  const reasons = AR_REASONS_UI[dept] || AR_REASONS_UI.posting;
+  const readFile = (buf, name, extra) => {
+    const sheets = readWorkbook(buf, name);
+    if (!sheets.length) throw new Error("No rows were found in " + name + ".");
+    const t = tableFromSheet(sheets[bestInventorySheet(sheets)].rows);
+    setFile({ name, ...(extra || {}) }); setTable({ ...t, mapping: autoMap(t.headers) });
+    setHelpCol(t.headers.find((h) => TOAR_HELP_COL.test(h) && !/date|status/i.test(h)) || "");
+  };
+  const onFile = async (f) => { if (!f) return; setErr(null); try { readFile(await f.arrayBuffer(), f.name); } catch (e) { setErr(e.message); } };
+  const onOd = ({ bytes, name, webUrl }) => { setErr(null); try { readFile(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), name, { webUrl, source: "onedrive" }); setOdOpen(false); } catch (e) { setErr(e.message); } };
+  // the file's claims, read the way an inventory upload reads them; each claim's own "help needed" text from the picked column
+  const built = useMemo(() => {
+    if (!table || !table.rows.length) return null;
+    const b = buildClaims({ rows: table.rows, mapping: table.mapping, kind: "fresh", today });
+    const helpOf = new Map();
+    table.rows.forEach((r, i) => { if (helpCol && String(r[helpCol] || "").trim()) helpOf.set(i, String(r[helpCol]).trim()); });
+    return b.claims.map((c) => ({ ...c, row: c.row_idx + table.headerRow + 2, note: helpOf.get(c.row_idx) || "" }));
+  }, [table, helpCol]);
+  const noteOk = commentOkUI(note);
+  const rowsReady = mode === "one" ? (one.claim_no.trim() || (one.patient.trim() && one.dos)) && noteOk : built && built.length && built.every((c) => commentOkUI(c.note) || noteOk);
+  const ok = clientId && reason && rowsReady && !busy;
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const claims = mode === "one" ? [{ ...one, balance: one.balance === "" ? 0 : parseMoney(one.balance), note }] : built;
+      const tot = { added: 0, to_lead: 0, to_biller: 0, skipped: [], no_lead: false };
+      for (const part of chunksUI(claims, 200)) {
+        const r = await rpc("desk.toAR", { client_id: clientId, dept, reason, note, today, claims: part });
+        tot.added += r.added; tot.to_lead += r.to_lead; tot.to_biller += r.to_biller; tot.skipped.push(...(r.skipped || [])); tot.no_lead = tot.no_lead || r.no_lead;
+      }
+      setRes(tot); onDone && onDone();
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  if (res) return (
+    <Modal title="Sent to AR" onClose={onClose} narrow footer={<button className="btn primary" onClick={onClose}>Done</button>}>
+      <div className="stack">
+        <div><b>{plural(res.to_lead + res.to_biller, "claim")}</b> sent to AR{res.added ? ` (${res.added} new in Brahmastra)` : ""}.</div>
+        {res.to_lead > 0 && <div className="small">{plural(res.to_lead, "claim waits", "claims wait")} for {client ? client.name + "'s" : "the client's"} AR team lead to give to a biller. Everyone the client is shared with sees {res.to_lead === 1 ? "it" : "them"} too.</div>}
+        {res.to_biller > 0 && <div className="small">{plural(res.to_biller, "claim was", "claims were")} already on a biller's list: first on that list now.</div>}
+        {res.no_lead && <div className="alert warn small">This client has no AR team lead on the roster, so the admins were told instead. Ask for a team lead to be set.</div>}
+        {res.skipped.length > 0 && <div className="alert err small"><b>{plural(res.skipped.length, "row was", "rows were")} not sent:</b><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.skipped.slice(0, 20).map((x, i) => <li key={i}>Row {x.row}{x.claim_no ? " (" + x.claim_no + ")" : ""}: {x.why}</li>)}</ul>{res.skipped.length > 20 && <div>…and {res.skipped.length - 20} more.</div>}</div>}
+        <div className="tiny muted">You see each one under <b>Assistance from AR</b> on your desk.</div>
+      </div>
+    </Modal>
+  );
+  const box = (k, label, type) => <Field label={label}><input className="input" type={type || "text"} value={one[k]} onChange={(e) => setOne({ ...one, [k]: e.target.value })} /></Field>;
+  return (
+    <Modal title="Send claims to AR" sub="Claims that need AR's help, for example fresh claims the client sent you directly. They go to the client's AR team lead, who gives them to a biller." onClose={busy ? undefined : onClose} wide
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={!ok} onClick={send}>{busy ? "Sending…" : mode === "one" ? "Send to AR" : `Send ${built ? plural(built.length, "claim") : "claims"} to AR`}</button></>}>
+      <div className="stack">
+        <div className="grid g2">
+          <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} />
+          {(desk === "both" || !desk) ? <Field label="From"><div className="row" style={{ gap: 5 }}>{[["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (dept === k ? "on" : "")} onClick={() => { setDept(k); setReason(""); }}>{l}</button>)}</div></Field>
+            : <Field label="From"><div className="small" style={{ paddingTop: 8 }}>{DEPT_NAME[dept]}</div></Field>}
+        </div>
+        <div className="row" style={{ gap: 5 }}>{[["one", "One claim"], ["file", "From Excel"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (mode === k ? "on" : "")} onClick={() => setMode(k)}>{l}</button>)}</div>
+        {mode === "one" ? <div className="grid g3">{box("claim_no", "Claim #")}{box("patient", "Patient")}{box("dos", "Date of service", "date")}{box("payer", "Payer")}{box("balance", "Balance")}{box("account_no", "Account #")}</div>
+          : <div className="stack" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" className="btn" onClick={() => setOdOpen(true)}>Pick from OneDrive</button>
+              <label className="btn">Pick a file<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} /></label>
+              {file && <span className="small">📄 {file.name}</span>}
+            </div>
+            {table && <>
+              <div className="small">{plural(table.rows.length, "row")} read · {built ? plural(built.length, "claim") : "no claims"} found{!table.mapping.claim_no ? <span className="red-ink"> · no claim number column recognised: rows are matched by patient and date of service</span> : null}</div>
+              <Field label="What help is needed (column)" hint="Each claim's own text from this column. Rows with it empty use the comment below."><select className="input" value={helpCol} onChange={(e) => setHelpCol(e.target.value)}><option value="">(none: use the comment below for all)</option>{table.headers.map((h) => <option key={h} value={h}>{h}</option>)}</select></Field>
+              {built && built.length > 0 && <div className="table-wrap" style={{ maxHeight: 220 }}><table><thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="num">Balance</th><th>Help needed</th></tr></thead><tbody>
+                {built.slice(0, 50).map((c, i) => <tr key={i}><td className="mono">{c.claim_no || "–"}</td><td>{c.patient || "–"}</td><td>{fmtDate(c.dos)}</td><td>{c.payer || "–"}</td><td className="num">{fmtMoney(c.balance, 2)}</td><td className={commentOkUI(c.note) || noteOk ? "" : "red-ink"}>{c.note || (noteOk ? <span className="muted">(the comment below)</span> : "empty")}</td></tr>)}
+              </tbody></table>{built.length > 50 && <div className="tiny muted">…and {built.length - 50} more.</div>}</div>}
+            </>}
+            {odOpen && <OneDrivePicker folderLink={client && client.od && client.od.link} onClose={() => setOdOpen(false)} onPick={onOd} />}
+          </div>}
+        <div className="grid g2">
+          <Field label="What is needed from AR"><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>
+          <Field label={mode === "one" ? "Comment" : "Comment (for rows with no text of their own)"} hint="At least a few words"><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What AR should do, e.g. call the payer for the correct member ID." /><TextLimit v={note} max={2000} /></Field>
+        </div>
+        <div className="tiny muted">They go to {client ? client.name + "'s" : "the client's"} AR team lead and everyone the client is shared with (a bell line, claim numbers only), in Needs attention › Sent back. A claim already on a biller's list goes first on that list. You follow them under <b>Assistance from AR</b>.</div>
+        <ErrorBox error={err} />
+      </div>
+    </Modal>
+  );
+}
 function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const desk = deskOf(me, handoffs);
   const hd = (handoffs && handoffs.depts) || [];
@@ -6748,6 +6899,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [open, setOpen] = useState(null);
   const [act, setAct] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [toAr, setToAr] = useState(false);
   const all0 = q.data ? q.data.rows : [];
   const rows = pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0;
   const st = (q.data && q.data.stats) || {};
@@ -6776,7 +6928,10 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   };
   return (
     <div className="stack">
+      <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
+        {(desk || me.is_admin) && <button className="btn primary" onClick={() => setToAr(true)} title="Claims that need AR's help: they go to the client's AR team lead">⤴ Send claims to AR</button>}</div>
+      {toAr && <DeskToArModal ctx={ctx} me={me} desk={desk} onClose={() => setToAr(false)} onDone={changed} />}
       {desk && me.role !== "supervisor" && <MyStackCard />}
       <div className="grid g6">
         <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
@@ -8343,7 +8498,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "stack.extra": "Counted an extra production file",
-  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller",
+  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",

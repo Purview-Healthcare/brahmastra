@@ -47,7 +47,16 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null 
   ctx.getLocalBackend = async () => backend;
   const app = ctx;
   // rpc as a given token
-  const as = (token) => async (op, payload) => { app.setToken(token); return app.rpc(op, payload); };
+  // The owner's posting rule (Dec 2026): a payment posted with a balance left needs a reason and a next action. The older checks post
+  // part payments to close the claim, as they did before the rule; they keep that meaning with the one answer that closes it: "Claim
+  // already posted", no action needed, confirmed. (A payload with post_reason, or rule: true, is sent as it is: suite79 checks the rule.)
+  const withPostDefault = (op, payload) => {
+    if (op !== "handoffs.close" || !payload || payload.rule === true || (payload.outcome !== "complete" && payload.outcome !== undefined)) return payload;
+    const pr = payload.proof && typeof payload.proof === "object" && !Array.isArray(payload.proof) ? payload.proof : null;
+    if (!pr || pr.post_reason !== undefined || pr.credit !== undefined) return payload;
+    return { ...payload, proof: { ...pr, post_reason: "Claim already posted", post_action: "none", confirm_posted: true } };
+  };
+  const as = (token) => async (op, payload) => { app.setToken(token); return app.rpc(op, withPostDefault(op, payload)); };
   const tryOp = async (fn) => { try { return { ok: true, r: await fn() }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
   return { app, backend, worker, as, tryOp, liveEnv, sha: (p) => app.sha256Hex(p) };
 }
