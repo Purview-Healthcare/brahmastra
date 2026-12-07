@@ -892,6 +892,18 @@ refused (reversals are done in the practice system). If someone changed the bala
 until opened again. The same claim posted again with the same check / EFT number is refused until **Post it again** is
 ticked. The reason, action and balance after are kept with the posting (the claim's history).
 
+**Send a desk back to AR, and give out for review in bulk (2.123.1).** The admin can send every claim still open with
+Submission (and Rejections), or with Payment posting, back to AR in one step, for one client or all, with a note of a few
+words (a dry run counts them first). Each open hand-off is closed as sent back ("Returned to AR by the admin" and the
+note), and the claim is held for the team lead (In process, "<desk> needs assistance from AR: waiting for the team lead").
+The client's team leads and shared people get one bell line with the count. In **Needs attention › Sent back by Posting /
+Submission** the team lead filters by department, reason, who sent it back and biller, and by To review, Reviewed or All;
+ticks claims (or all shown) and presses **Give for review**: one person and a note of a few words. Each claim goes first on
+that person's list (an active AR person on the claim's client), counts as reviewed, and the person gets one bell line with
+the claim numbers. Skipped, with why: someone not an AR person on the client, a claim Posting closed, a claim still open
+with a desk. The desk rows now show AR's SAAG status and sub-status and the AR comment, or say "No SAAG from AR" / "No
+comment from AR".
+
 **Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
 same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
 in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
@@ -1736,6 +1748,12 @@ both). A % or _ typed in a search box is that character, not a wildcard. A claim
 opened, Back to My day, Next) goes back exactly as it was: Worked stays Worked, a claim on the list stays on the list.
 
 ### The claim profile
+
+**Carrier and insurance plan (2.123.1).** When the inventory file has a carrier column and a plan column beside the
+insurance (for example CarrierName and PlanName), both are kept in full on the claim, as in the file, and the claim profile
+shows them (Insurance plan, Carrier) when they differ from the payer. The payer stays as before. A cell left empty never
+wipes what is there. Claims loaded before this keep the whole row of the file, so the admin fills the carrier and plan for
+a client from the column names (a dry run counts them first). The desk list shows the plan under the payer.
 
 **Review feedback (2.122.0).** When the inventory file's comments carry review parts ("Review found:", "To do:", "Send to:",
 "Production issues:", separated by "|"), the claim shows them in a red box at the top, with no click needed (My day and the

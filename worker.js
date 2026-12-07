@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.123.0";
+const VERSION = "2.123.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -274,6 +274,8 @@ const EXTRA_COLUMNS = {
     // Date of the denial / EOB, from the biller's note: the appeal filing limit (AFL) counts from it.
     ["denial_date", "TEXT NOT NULL DEFAULT ''"],
     ["patient_dob", "TEXT NOT NULL DEFAULT ''"], ["member_id", "TEXT NOT NULL DEFAULT ''"], ["patient_phone", "TEXT NOT NULL DEFAULT ''"],
+    // The file's other insurance columns, kept in full beside the payer (2.123.1): the carrier and the insurance plan.
+    ["carrier", "TEXT NOT NULL DEFAULT ''"], ["plan", "TEXT NOT NULL DEFAULT ''"],
     // First on the biller's list until they save an entry: sent back by a department, or given to them by the supervisor after a review.
     ["first_up", "INTEGER NOT NULL DEFAULT 0"], ["reviewed_at", "INTEGER"], ["reviewed_by_name", "TEXT NOT NULL DEFAULT ''"],
     // Urgent allocation (alloc.urgent): when, for whom and by whom; urgent while it is still on that person's list from then and not worked
@@ -8661,7 +8663,7 @@ const OPS = {
       const closedInFile = exclude === "closed";
       const vals = {
         location_id: location_id || (ex ? undefined : null),
-        claim_no: str(c.claim_no, 80), account_no: str(c.account_no, 80), patient: str(c.patient, 160), payer: str(c.payer, 160),
+        claim_no: str(c.claim_no, 80), account_no: str(c.account_no, 80), patient: str(c.patient, 160), payer: str(c.payer, 160), carrier: str(c.carrier, 200).trim(), plan: str(c.plan, 200).trim(),
         dos: isoDate(c.dos), cpt: str(c.cpt, 200), provider: str(c.provider, 160), billed: c.billed == null ? null : num(c.billed, 0),
         balance: num(c.balance, 0), lines: Math.max(1, Math.round(num(c.lines, 1))), lines_json: str(JSON.stringify(c.lines_json || []), 20000),
         age_days: c.age_days == null ? null : Math.round(num(c.age_days, 0)), bucket: str(c.bucket, 20), tier: str(c.tier, 10),
@@ -8673,6 +8675,8 @@ const OPS = {
       const followUp = kind === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
       // Each upload's own copy of what the file said (status, action, comment, who worked it and when), so a claim in both the
       // September and the October worked file keeps both entries in its history even though the claim shows the latest file.
+      // the file's carrier and insurance plan, kept in full beside the payer (an empty cell never wipes what is there)
+      const insStmt = (id) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN ? <> '' THEN ? ELSE carrier END, plan = CASE WHEN ? <> '' THEN ? ELSE plan END WHERE id = ?").bind(vals.carrier, vals.carrier, vals.plan, vals.plan, id);
       const fileWork = (id) => (kind === "worked" || vals.file_comments ? claimEvent(env, id, user, "file_work", str(file_name, 200), fileSnapshot(kind, vals, c, lastWorked, followUp)) : null);
       if (!ex) {
         const waits = !exclude && !!followUp && followUp > today;
@@ -8691,6 +8695,7 @@ const OPS = {
           vals.billed, vals.balance, vals.lines, vals.lines_json, vals.age_days, vals.bucket, vals.tier, vals.status_class, vals.file_status, vals.file_sub_status,
           vals.file_action, vals.file_comments, vals.file_bucket, kind, kind === "worked" ? 1 : 0, lastWorked, followUp, vals.priority, vals.priority_reason,
           state, reason, vals.raw_json, now, now, c._alt, c._fp));
+        if (vals.carrier || vals.plan) stmts.push(insStmt(nid));
         continue;
       }
       // existing claim: refresh the file facts, then decide what happens to its state
@@ -8711,6 +8716,7 @@ const OPS = {
       // The state (and the biller on it) changes only while the claim still has the state this part read: a team lead who allocates
       // it, or a biller who saves it, between this part's read and its write keeps their change, and the history names no change.
       const refreshed = { kind, batch: bid, file_status: [vals.file_status, vals.file_sub_status].filter(Boolean).join(" · "), balance: vals.balance };
+      if (vals.carrier || vals.plan) stmts.push(insStmt(ex.id));
       stmts.push(newState === ex.state ? claimEvent(env, ex.id, user, "refreshed", str(file_name, 200), refreshed)
         : env.DB.prepare("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) SELECT ?, id, ?, ?, ?, 'refreshed', ?, CASE WHEN state = ? THEN ? ELSE ? END FROM claims WHERE id = ?")
           .bind(uuid(), Date.now(), user.id, user.name || "", str(file_name, 200), ex.state, JSON.stringify({ ...refreshed, changes: { state: [ex.state, newState] }, ...(postedClosed(ex) ? { posted_closed: true } : {}) }), JSON.stringify(refreshed), ex.id));
@@ -10144,7 +10150,7 @@ const OPS = {
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const total = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${base}${vw}`, ...bargs, ...vwArgs)) || {}).n || 0;
-    const rows = await all(env, `SELECT h.*, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.last_note, c.last_status_code, c.last_sub_status, cl.name AS client_name, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat, cl.subcheck_hours AS cl_subcheck_hours,
+    const rows = await all(env, `SELECT h.*, c.claim_no, c.patient, c.payer, c.plan, c.carrier, c.dos, c.balance, c.billed, c.cpt, c.last_note, c.last_status_code, c.last_sub_status, cl.name AS client_name, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat, cl.subcheck_hours AS cl_subcheck_hours,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns,
         a.name AS assigned_name, l.name AS lead_name, b.name AS backup_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
@@ -10775,6 +10781,101 @@ const OPS = {
   },
   /* Sent back to AR: claims Posting, Submission or Rejections returned with "Need assistance from AR" in the last 30 days that
      nobody on AR has worked since. They show for the AR team leads (and up) of the client until a biller saves an entry. */
+  /* Claims loaded before 2.123.1 keep the whole file row (raw_json): fill the carrier and the insurance plan from the columns named
+     (admin only; dry_run counts). An empty cell and a claim that already has the value are left alone. */
+  "claims.fillInsurance": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied("Only the admin fills the carrier and plan from the uploaded files.");
+    const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    const col = (v) => { const x = str(v, 80).trim(); if (x && !/^[A-Za-z0-9 _.\/#&()-]+$/.test(x)) throw bad("That column name has a character that cannot be used."); return x; };
+    const planCol = col(payload.plan_col), carrierCol = col(payload.carrier_col);
+    if (!planCol && !carrierCol) throw bad("Name the plan column, the carrier column, or both.");
+    const out = { plan: 0, carrier: 0, dry_run: !!payload.dry_run };
+    for (const [f, c] of [["plan", planCol], ["carrier", carrierCol]]) {
+      if (!c) continue;
+      const path = '$."' + c + '"';
+      const where = `client_id = ? AND ${f} = '' AND json_valid(raw_json) AND TRIM(COALESCE(CAST(json_extract(raw_json, ?) AS TEXT), '')) <> ''`;
+      if (payload.dry_run) out[f] = ((await one(env, `SELECT COUNT(*) AS n FROM claims WHERE ${where}`, cl.id, path)) || {}).n || 0;
+      else out[f] = changesOf(await run(env, `UPDATE claims SET ${f} = SUBSTR(TRIM(CAST(json_extract(raw_json, ?) AS TEXT)), 1, 200) WHERE ${where}`, path, cl.id, path));
+    }
+    if (!payload.dry_run) await audit(env, user, "claims.fillInsurance", cl.id, `plan ${out.plan}, carrier ${out.carrier}`);
+    return out;
+  },
+  /* The admin sends every claim still open with Submission (and Rejections) back to AR (the owner, Dec 2026): each open hand-off is
+     closed as sent back ("Returned to AR by the admin" and the note), the claim is held for the team lead (In process, "<desk> needs
+     assistance from AR: waiting for the team lead") and lands in Needs attention › Sent back, where the team leads filter them and
+     give them out in bulk for review. dry_run counts. One bell line per client team lead / shared person, claim counts only. */
+  "handoffs.returnAll": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied("Only the admin sends a whole desk back to AR.");
+    const dept = payload.dept === "posting" ? "posting" : "submission";
+    const depts = dept === "submission" ? ["submission", "rejection"] : ["posting"];
+    const cid = str(payload.client_id, 60), note = str(payload.note, 2000).trim();
+    if (!payload.dry_run && !commentOk(note)) throw bad("Write why they go back to AR, a few words at least.");
+    const rows = await all(env, `SELECT h.*, c.claim_no, c.state AS c_state, c.handoff_status AS c_ho FROM handoffs h JOIN claims c ON c.id = h.claim_id
+      WHERE h.dept IN (${depts.map(() => "?").join(",")}) AND h.status IN ('pending','assigned','client')${cid ? " AND h.client_id = ?" : ""} ORDER BY h.client_id, h.created_at`, ...depts, ...(cid ? [cid] : []));
+    const byClient = new Map(); for (const r of rows) { if (!byClient.has(r.client_id)) byClient.set(r.client_id, []); byClient.get(r.client_id).push(r); }
+    if (payload.dry_run) return { dry_run: true, total: rows.length, clients: [...byClient].map(([id, list]) => ({ client_id: id, n: list.length })) };
+    const now = Date.now(), label = DEPT_LABEL[dept], pfx = HO_PREFIX[dept], reason = "Returned to AR by the admin";
+    const due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
+    for (const r of rows) {
+      // the open hand-off is closed as sent back (Needs attention › Sent back lists it), with the admin as the one who sent it
+      stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ?, due_at = CASE WHEN due_at IS NULL OR due_at < ? THEN ? ELSE due_at END
+          WHERE id = ? AND status IN ('pending','assigned','client')`).bind(now, user.id, user.name, reason, note, now, due, r.id));
+      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = CASE WHEN state = 'closed' THEN state ELSE ? END, state_reason = CASE WHEN state = 'closed' THEN state_reason ELSE ? END,
+          follow_up_on = '', first_up = 0, updated_at = ? WHERE id = ?`).bind(pfx + "_back", IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`, now, r.claim_id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), r.claim_id, user.id, user.name, `${DEPT_LABEL[r.dept]}: ${reason}. ${note}`.slice(0, 2000), now));
+      stmts.push(claimEvent(env, r.claim_id, user, "handoff_back", DEPT_LABEL[r.dept], { dept: r.dept, reason, note, returned_by_admin: true }));
+    }
+    for (const [clientId, list] of byClient) {
+      const cl = await one(env, "SELECT name FROM clients WHERE id = ?", clientId);
+      const leads = await escalationPeople(env, clientId), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", clientId);
+      const tell = new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)].filter((id) => id !== user.id));
+      const line = `${list.length} ${list.length === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from ${label} (${reason}). Give them out for review in Needs attention › Sent back.`;
+      for (const id of tell) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", clientId));
+      await audit(env, user, "handoffs.returnAll", clientId, `${list.length} sent back to AR from ${label}: ${note}`.slice(0, 500));
+    }
+    if (stmts.length) await batchAll(env, stmts, 40);
+    return { ok: true, total: rows.length, clients: [...byClient].map(([id, list]) => ({ client_id: id, n: list.length })) };
+  },
+  /* Give claims from Needs attention › Sent back to one person for review, in bulk (the owner, Dec 2026): each claim goes first on
+     that person's list (an active AR person on the claim's client, the rule of Review), with the team lead's note; it counts as
+     reviewed, so it leaves the "to review" rows. A claim Posting closed, or one still open with a desk, is skipped with why. */
+  "attention.bulkGive": async ({ env, user, payload }) => {
+    const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 500);
+    if (!ids.length) throw bad("Pick at least one claim.");
+    const note = str(payload.note, 1000).trim();
+    if (!commentOk(note)) throw bad("Write what they should review, a few words at least.");
+    const b = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", str(payload.user_id, 60));
+    if (!b) throw bad("Pick the person to give them to.");
+    const now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const out = { given: 0, skipped: [] }, stmts = [], nos = [];
+    for (const id of ids) {
+      const c = await one(env, "SELECT * FROM claims WHERE id = ?", id);
+      if (!c) { out.skipped.push({ id, why: "not found" }); continue; }
+      const cno = c.claim_no || c.account_no || "a claim";
+      if (!canEditClient(user, c.client_id)) { out.skipped.push({ id, claim_no: cno, why: "you cannot edit this client" }); continue; }
+      if (postedClosed(c)) { out.skipped.push({ id, claim_no: cno, why: "Posting closed it (read only)" }); continue; }
+      if (await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND status IN ('pending','assigned','client') LIMIT 1", c.id)) { out.skipped.push({ id, claim_no: cno, why: "still open with a desk" }); continue; }
+      const bu = await billerFor(env, b.id, c.client_id);
+      if (!bu) { out.skipped.push({ id, claim_no: cno, why: `${b.name} is not an active AR person on this client` }); continue; }
+      { const d = joinsLater(bu, today); if (d) { out.skipped.push({ id, claim_no: cno, why: joinsMsg(bu, d) }); continue; } }
+      stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END,
+          state = CASE WHEN state IN ('open','assigned','in_progress','completed','closed','in_process') THEN 'assigned' ELSE state END,
+          state_reason = CASE WHEN state IN ('closed','in_process') THEN 'Given for review by the team lead' ELSE state_reason END, follow_up_on = ?, skipped_at = NULL, first_up = 1,
+          escalated = 0, reviewed_at = ?, reviewed_by_name = ?, last_note = ?, updated_at = ? WHERE id = ?`)
+        .bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, today, now, user.name, `Review: ${note}`.slice(0, 600), now, c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, `Given to ${b.name} for review: ${note}`.slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, user, "review_to_biller", b.name, { why: "Sent back by a department", next: note, bulk: true, reopened: c.state === "closed" }));
+      out.given++; nos.push(cno);
+    }
+    if (out.given) {
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now,
+        `${user.name} gave you ${out.given} ${out.given === 1 ? "claim" : "claims"} to review, first on your list: ${nos.slice(0, 5).join(", ")}${nos.length > 5 ? ` and ${nos.length - 5} more` : ""}. ${note}`.slice(0, 300), "queue", null));
+      await batchAll(env, stmts, 40);
+      await audit(env, user, "attention.bulkGive", null, `${out.given} to ${b.name}: ${note}`.slice(0, 500));
+    }
+    return { ...out, to: b.name };
+  },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
