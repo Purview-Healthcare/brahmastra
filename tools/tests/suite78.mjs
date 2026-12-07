@@ -1,0 +1,62 @@
+/* Suite 78: the help bot (Ask Brahmastra). The round button opens a panel that searches a fixed help index in the page.
+   Checks the index: at least 40 topics, each with a title, who it is for, keywords and 2 to 6 steps; every "Take me there"
+   page is a real page of the app; the usual questions find the right topic first; simple text with no em dash; and the
+   button is left out of the feedback screenshot and of printing. */
+import fs from "fs"; import vm from "vm";
+import { makeRig, REPO } from "./rig.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 600))); };
+const rig = await makeRig({});
+const { app } = rig;
+const T = vm.runInContext("HELP_TOPICS", app);
+const POP = vm.runInContext("HELP_POPULAR", app);
+const search = vm.runInContext("helpSearch", app);
+const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8");
+const css = fs.readFileSync(REPO + "/index.html", "utf8");
+
+S("The help index");
+ok("at least 40 topics", T.length >= 40, T.length);
+ok("ids are unique", new Set(T.map((t) => t.id)).size === T.length);
+const bad = T.filter((t) => !t.t || !t.who || !t.k || !Array.isArray(t.s) || t.s.length < 2 || t.s.length > 6 || t.s.some((x) => !x || typeof x !== "string") || !t.f || !t.f.split(" ").every((g) => ["b", "l", "d", "dl"].includes(g)));
+ok("every topic has a title, who, keywords, 2 to 6 steps and the users it is for", !bad.length, bad.map((t) => t.id));
+ok("the popular lists name real topics, for each kind of user", ["b", "l", "d", "dl"].every((g) => POP[g] && POP[g].length >= 5 && POP[g].every((id) => T.some((t) => t.id === id))), POP);
+
+S("Take me there opens real pages");
+// the pages the app renders (the view switch in App), and the old names it still opens
+const body = src.slice(src.indexOf("const body = !ctx.loaded"), src.indexOf(": <QueueView {...props} />;"));
+const views = new Set([...body.matchAll(/view === "([a-z0-9]+)"/g)].map((m) => m[1]).concat(["queue"]));
+const alias = Object.keys(vm.runInContext("NAV_ALIAS", app));
+alias.forEach((a) => views.add(a));
+ok("the page list was read", views.size > 20 && views.has("allocate") && views.has("handoffs"), [...views]);
+const wrong = T.flatMap((t) => (t.to || []).filter(([v]) => !views.has(v)).map(([v]) => t.id + " -> " + v));
+ok("every Take me there page exists", !wrong.length, wrong);
+ok("most topics have a page to go to", T.filter((t) => (t.to || []).length).length >= 35);
+
+S("Search finds the right topic first");
+const first = (q) => (search(q)[0] || {}).id;
+ok("assign claims -> Allocate", first("assign claims") === "allocate", search("assign claims").slice(0, 3).map((t) => t.id));
+ok("allocate / give claims also find Allocate", first("allocate") === "allocate" && first("give claims") === "allocate", [first("allocate"), first("give claims")]);
+ok("add client -> Add a new client", first("add client") === "addclient", search("add client").slice(0, 3).map((t) => t.id));
+ok("add location -> Add a location", first("add location") === "addlocation", search("add location").slice(0, 3).map((t) => t.id));
+ok("upload inventory -> Upload an inventory file", first("upload inventory") === "upload", search("upload inventory").slice(0, 3).map((t) => t.id));
+ok("posting -> Payment posting desk", first("posting") === "postingdesk", search("posting").slice(0, 3).map((t) => t.id));
+ok("How do I skip a claim? (question words ignored, any case)", first("How do I SKIP a claim?") === "skip");
+ok("a light typo still finds it (asign claims, escalte)", first("asign claims") === "allocate" && first("escalte") === "escalate", [first("asign claims"), first("escalte")]);
+ok("the start of a word is enough (alloc)", first("alloc") === "allocate", first("alloc"));
+ok("dark mode -> theme", first("dark mode") === "theme");
+ok("nonsense finds nothing (the panel offers feedback)", search("zzqx wobble").length === 0 && search("").length === 0 && search("how do I").length === 0);
+ok("the panel says no match and opens the Feedback form", src.includes("No match. Try other words, or send us feedback.") && /onFeedback\(\)/.test(src) && src.includes("onFeedback={() => setFbOpen(true)}"));
+
+S("Simple text, and the button stays out of the way");
+const block = src.slice(src.indexOf("/* ---------- Help bot (Ask Brahmastra) ----------"), src.indexOf("/* ---------- end of Help bot (Ask Brahmastra) ---------- */"));
+ok("the help code is one block", block.length > 5000);
+ok("no em dash in the topics or the panel", !/—/.test(JSON.stringify(T)) && !/—/.test(block));
+ok("the feedback screenshot leaves the help bot out", /ignoreElements[^\n]*help-bot/.test(src));
+ok("hidden when printing", /@media print\{\.help-bot\{display:none/.test(css));
+ok("round, 52px, dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:52px;height:52px;border-radius:50%/.test(css) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Help: how do I…"'));
+ok("a dialog with a label, Esc closes it", block.includes('role="dialog"') && block.includes('aria-labelledby="help-bot-h"') && block.includes('e.key === "Escape"'));
+const fails = results.filter((x) => !x.pass);
+console.log(`\n${results.length - fails.length} of ${results.length} passed.`);
+if (fails.length) { console.log("FAILED: " + fails.map((f) => f.name).join("; ")); process.exit(1); }
+process.exit(0);

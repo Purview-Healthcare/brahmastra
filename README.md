@@ -1708,6 +1708,17 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 - **Twice, or at the same moment.** A second run gives nothing extra (each biller is already at the day's room), and a team lead
   allocating at the same moment cannot put a biller over the limit: the give checks it claim by claim in the database.
 
+### Help bot (Ask Brahmastra)
+
+Every signed-in page has a round **?** button, bottom left (so it does not cover the Feedback tab). Drag it anywhere with
+the mouse or a finger (or move it with the arrow keys); this browser remembers the spot, and it always stays inside the
+window. A click, a tap, Enter or Space opens **Ask Brahmastra**: a search box and, with nothing typed, the popular topics
+for this person (billers, team leads, Payment posting and Submission people each get their own). Type in plain words
+("assign claims", "add client", "undo upload"): it finds the topic even with a small typo or only the start of a word.
+Each topic says who it is for and gives 2 to 6 short steps, and **Take me there** opens the page when this person can
+open it. With no match it offers **Send feedback** (the Feedback form). Esc or ✕ closes it. The help is a fixed list in
+the page (over 60 topics, no network call); the button is not printed and not in a feedback screenshot. (Check: suite78.)
+
 ### The biller's day
 
 **My day** lists everything on the biller's desk plus what they worked today,

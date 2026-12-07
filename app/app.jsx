@@ -1691,6 +1691,300 @@ function SettingsView({ me, setMe, ctx }) {
   );
 }
 
+/* ---------- Help bot (Ask Brahmastra) ----------
+   A round button on every signed-in page (bottom left, drag it anywhere; the spot is kept in this browser). It opens a
+   panel that finds how to do something in the app: a fixed help index in simple words, searched here in the page (no
+   network). "Take me there" shows only for a page this person can open. Check: suite78. */
+// who a topic is for: b = AR biller, l = AR team lead and up, d = Payment posting / Submission person, dl = their team lead
+const HELP_TOPICS = [
+  { id: "allocate", t: "Assign claims to billers (Allocate)", k: "assign allocate allocation give claims hand out distribute divide split share work pool assigning", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Inventory & allocation, then 3 · Allocate.", "Pick the client, and a location if you want one place only.", "Filter the pool if you need to: fresh or worked, tier, status, payer, minimum balance.",
+      "Pick a strategy, for example Smart batching (one patient stays with one person).", "Press Preview allocation to see who gets how many.", "Press Assign to give the claims. Each biller gets a line in the bell."], to: [["allocate"]] },
+  { id: "auto5pm", t: "How the 5 PM automatic allocation works", k: "automatic auto allocation 5pm five evening top up topup schedule cron", who: "Team leads and billers", f: "b l",
+    s: ["Every working day (Monday to Friday) at 5 PM India time, Brahmastra tops up each biller's day from the pool.", "Each biller gets claims only up to their daily target and 10 more, less what they already got today.",
+      "Nobody marked Out today gets claims. A Shastra holiday has no 5 PM allocation.", "Only places with Allocate automatically switched on are done (Clients & locations, Billers & today's team).",
+      "Billers and team leads get a line in the bell with the counts."], to: [["locations"]] },
+  { id: "urgent", t: "Urgent claims (Urgent allocation)", k: "urgent priority rush first red tag hot important asap", who: "Team leads and up", f: "l",
+    s: ["Open Allocate and press Urgent allocation. Or on Claims, tick claims and press Urgent….", "Find the claims: search by patient, account, claim # or payer, upload a file, or paste claim numbers.",
+      "Tick the billers and type how many each one gets, or press Split evenly.", "Press Allocate. The claims go to the top of each biller's list with a red Urgent tag.",
+      "Urgent claims come on top of the daily target + 10. They are not counted in it."], to: [["allocate"]] },
+  { id: "urgentbiller", t: "What the red Urgent tag means", k: "urgent tag red top first priority", who: "Billers", f: "b",
+    s: ["Your team lead gave you this claim as urgent.", "It sits at the top of My day. Work the next claim opens it first.", "Once you work it, it is no longer urgent. Its history says it was given as urgent."], to: [["queue"]] },
+  { id: "target", t: "Daily target and the +10 rule", k: "daily target limit quota how many claims per day capacity plus 10 cap", who: "Everyone on AR", f: "b l",
+    s: ["Each biller can be given their daily target and 10 more in one day. A target of 25 gets up to 35.", "The target is the client's AR follow-up target on its profile. Without one, it is the person's Claims per day on Team.",
+      "A team lead can set an exact number on Team (Claims to assign a day). That number wins.", "Urgent claims come on top and are not counted."], to: [["team"]] },
+  { id: "locations", t: "Which billers work each client and location", k: "map billers location team who works today billers & today's team allocate open claims now switch automatic", who: "Team leads and up", f: "l",
+    s: ["Open Manage, then Clients & locations, then the Billers & today's team tab.", "Each client and location lists the billers mapped to it.", "A location with no billers of its own uses the client's billers.",
+      "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
+  { id: "addclient", t: "Add a new client", k: "add new client create client setup onboard customer practice", who: "Team leads and up", f: "l",
+    s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill every part: scope of work, locations, a daily target for each part, the production file and the responsible person for each part.",
+      "The client is saved only when every part is filled in."], to: [["clients"]] },
+  { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
+    s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In the Locations part, type the name and press Add location.",
+      "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]] },
+  { id: "profile", t: "Fix a client that says Profile incomplete", k: "profile incomplete missing edit profile scope responsible person target client setup", who: "Team leads and up", f: "l dl",
+    s: ["Open Manage, then Clients & locations.", "A client with gaps shows Profile incomplete and what is missing.", "Press Edit profile and fill the missing parts.",
+      "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]] },
+  { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup recheck desk owner set person", who: "Team leads and up", f: "l dl",
+    s: ["Open Manage, then Clients & locations, and find the client.", "On the client card or in Edit profile, pick the responsible person for each part, and a backup if you want.",
+      "Submission also names who does the recheck after a claim is submitted.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
+  { id: "share", t: "Share a client with someone (Shared with)", k: "share client crossover access view only can edit give access another team", who: "Team leads, managers and the VP", f: "l",
+    s: ["Open Manage, then Clients & locations, and find the client card.", "Under Shared with, press + Share this client and pick the person.", "Pick View only (they can look, not change) or Can edit (they work it like their own client).",
+      "You can take a share back at any time. SMEs cannot share."], to: [["clients"]] },
+  { id: "changehistory", t: "See what changed on a client", k: "change history client audit who changed profile log", who: "Team leads and up", f: "l dl",
+    s: ["Open Manage, then Clients & locations, and find the client.", "Press Change history on the client card.", "It lists every change with who made it and when."], to: [["clients"]] },
+  { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Inventory & allocation, then 1 · Upload inventory.", "Pick the client, and the location.", "Pick Fresh inventory (never worked) or Previously worked inventory.",
+      "Open OneDrive and pick the file, or drop an Excel or CSV file from your computer.", "If a column is not found, the column check asks you to point at the right one.",
+      "The claims load and go to the location's billers, unless you untick Allocate after loading."], to: [["inventory"]] },
+  { id: "freshworked", t: "Fresh or previously worked inventory", k: "fresh previously worked inventory kind type date worked comments follow up", who: "Team leads and up", f: "l",
+    s: ["Fresh inventory: claims never worked. New claims are added and claims already on file are refreshed.", "Previously worked inventory: claims the team or the client already touched.",
+      "For previously worked files, map the Date worked and Comments columns.", "Each claim then gets a follow-up date and comes back to the pool when it is due."], to: [["inventory"]] },
+  { id: "undo", t: "Undo an upload", k: "undo upload remove wrong file mistake revert delete batch upload history", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Inventory & allocation, then 2 · Upload history.", "Find the upload and press Undo.", "It removes the claims that upload added which nobody opened or worked yet.",
+      "Claims already opened or worked stay, so no work is lost.", "An upload can be undone once."], to: [["inventory"]] },
+  { id: "uploadstopped", t: "An upload stopped part way", k: "upload stopped part way error failed load the file again half", who: "Team leads and up", f: "l",
+    s: ["Upload history marks it: stopped part way, upload it again.", "Press Load the file again, or upload the same file again.", "Claims already loaded are refreshed, never added twice. The rest are added."], to: [["inventory"]] },
+  { id: "patientdetails", t: "Fill missing patient details", k: "patient details report demographics pm report missing vlookup fill gaps", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Inventory & allocation, then + Patient details report.", "Upload the other report (demographics or PM report).", "It is matched by claim # or account # and fills the gaps."], to: [["inventory"]] },
+  { id: "nextclaim", t: "Work my next claim (My day)", k: "work next claim start my day begin queue list open claim today", who: "Billers", f: "b",
+    s: ["Open My day.", "Press Work the next claim. It opens your highest priority claim.", "Read the claim, then fill the work form: the SAAG entry, the note and the follow-up.",
+      "Press Save, or Save & next claim to go on.", "Only one claim is open at a time."], to: [["queue"]] },
+  { id: "mydaycolors", t: "What the colours on My day mean", k: "colour color green yellow white rows my day list filter", who: "Billers", f: "b",
+    s: ["Green: your entry closed the claim.", "Yellow: worked today with another status.", "White: not worked yet.", "Use the filters (claim #, patient, payer, status and more) to find a claim."], to: [["queue"]] },
+  { id: "saag", t: "Fill the SAAG entry and the note", k: "saag status sub-status action note rca findings denial source ref pre call check bucket entry template", who: "Billers", f: "b",
+    s: ["Pick the SAAG Status, then Sub-status, then Action. Only valid choices are offered.", "The bucket fills in by itself. You can change it, except for the desk actions.",
+      "Fill the note boxes: DOS, CLM#, DENIAL, SOURCE and REF (a call needs its reference), PRE CALL CHECK and RCA / FINDINGS.",
+      "Use Insert a template above the RCA box to add ready text.", "Check the note preview, then save."], to: [["queue"]] },
+  { id: "skip", t: "Skip a claim", k: "skip later pass not now come back postpone", who: "Billers", f: "b",
+    s: ["In the open claim, press Skip for now (next to the save buttons).", "Type why if you want (for example: payer portal down), then press Skip.",
+      "The claim goes to the back of your list. Your team lead can see it was skipped."], to: [["queue"]] },
+  { id: "backtoday", t: "Leave a claim without saving", k: "back to my day leave close claim without saving cancel exit", who: "Billers", f: "b",
+    s: ["Press ← Back to my day at the top of the claim.", "The claim goes back exactly as it was, still on your list."], to: [["queue"]] },
+  { id: "escalate", t: "Escalate a claim to my team lead", k: "escalate flag team lead help stuck question ask supervisor", who: "Billers", f: "b",
+    s: ["Fill the work form as usual.", "Tick Flag for my team lead (escalate).", "Save. The claim shows in your team lead's Needs attention, under Flagged by billers.",
+      "When they answer, you get a line in the bell."], to: [["queue"]] },
+  { id: "reviewbox", t: "What the red review box on a claim means", k: "red box review found to do send to production issues feedback qa", who: "Billers and team leads", f: "b l",
+    s: ["The inventory file had review notes in its comments.", "The red box at the top shows them: Review found, To do, Send to and Production issues.", "Read the To do part and work the claim the way it says.",
+      "The claim history has the same notes, just after the upload."], to: [["queue"]] },
+  { id: "history", t: "See a claim's history", k: "claim history timeline log what happened past entries notes", who: "Everyone", f: "b l d dl",
+    s: ["Open the claim.", "Press the CLAIM HISTORY tab on the right edge.", "It lists every entry, note, file and move, with date and time."], to: [] },
+  { id: "followup", t: "How the follow-up date is set", k: "follow up followup date due 15 days date worked next comes back pool when", who: "Billers and team leads", f: "b l",
+    s: ["Every follow-up is due 15 days after the date worked.", "If that day is a weekend or a holiday, it moves to the next working day.", "The work form shows the date and why.",
+      "Pick another date only when the payer gave you one.", "On the due date the claim comes back to the pool."], to: [["queue"]] },
+  { id: "senddesk", t: "Send a claim to Payment posting or Submission", k: "send posting submission resubmit paper claim need to post correction desk hand off handoff rejected", who: "Billers", f: "b",
+    s: ["Pick the SAAG action. The action decides where the claim goes.", "Need to Post or Posting Correction goes to Payment posting.",
+      "Need to Resubmit, Need to Submit Paper Claim, or Correction, Resubmission & Reprocessing goes to Submission.", "A Claim Rejected entry goes to the Rejections person first.",
+      "While the desk has it, the claim is In process and leaves your list."], to: [["queue"]] },
+  { id: "postingdesk", t: "Payment posting desk", k: "posting payment post desk complete completed era eob hand off handoff", who: "Payment posting people", f: "d dl",
+    s: ["Open your desk tab (Payment posting, or Posting & submission).", "Open a claim from the Open list.", "Choose Completed (with proof), In process, Pending, Need assistance from AR, Need assistance from client or Other.",
+      "Every choice needs a comment, except Completed.", "Completed closes the claim as Payment posted.", "Each hand-off has a TAT in working hours. Red means past the TAT."], to: [["handoffs"]] },
+  { id: "deskchoices", t: "Need assistance from AR or from the client", k: "need assistance ar client pending in process send back return waiting on client client answered", who: "Payment posting and Submission people", f: "d dl",
+    s: ["Need assistance from AR: the claim goes back to the biller, first on their list, with your reason.", "The third return of the same claim goes to their team lead.",
+      "Need assistance from client: it stays with you under Waiting on client. The TAT keeps running.", "When the client answers, press Client answered to put it back in the Open list.",
+      "Pending and In process keep the claim open on your desk."], to: [["handoffs"]] },
+  { id: "submissiondesk", t: "Submission desk and the recheck", k: "submission submit resubmit recheck 48 hours accepted rejected rejections desk", who: "Submission people", f: "d dl",
+    s: ["Open your desk tab (Submission, or Posting & submission).", "Submit the claim, then choose Completed.", "The claim goes back to the biller with a 15 day follow-up.",
+      "A recheck opens after the client's recheck time (48 working hours unless the client needs it sooner).", "The recheck is marked Accepted, or Rejected (it goes to Rejections, then Submission)."], to: [["handoffs"]] },
+  { id: "recheck", t: "Recheck a resubmitted claim", k: "recheck resubmitted accepted rejected again final check", who: "Billers", f: "b",
+    s: ["On My day, look under Resubmitted · recheck.", "It shows the time left. It opens after the client's recheck time.", "Check the payer has the claim, then mark Accepted or Rejected again.",
+      "Rejected again goes straight back to Rejections (or Submission) to fix."], to: [["queue"]] },
+  { id: "rejections", t: "Rejections", k: "rejection rejected claim rejected fix resubmit rejections person code", who: "Submission and Rejections people", f: "d dl b",
+    s: ["A Claim Rejected entry, or a rejected recheck, goes to the client's Rejections person first.", "With no Rejections person, it goes to Submission.",
+      "It is at the top of their list. They fix and resubmit it within the client's TAT."], to: [["handoffs"]] },
+  { id: "deskcsv", t: "Download CSV on the desks", k: "download csv export excel desk posting submission rejections production file", who: "Payment posting and Submission people", f: "d dl",
+    s: ["Open your desk tab and set the client and the sent dates you want.", "Press Download CSV.", "You get the claims the list shows, in the same columns as the desk's production file in OneDrive.",
+      "Then come Desk status, Sent by (AR), Sent at, TAT and Within TAT."], to: [["handoffs"]] },
+  { id: "deskassign", t: "Give a hand-off to someone on the desk", k: "assign hand off handoff desk person reassign give colleague", who: "Desk leads and backups", f: "d dl",
+    s: ["Open your desk tab and open the hand-off.", "Pick a person of the same desk who works that client.", "Only those people are offered."], to: [["handoffs"]] },
+  { id: "pasttat", t: "Past TAT and Can't close yet", k: "past tat late overdue hold can't close yet expected date reminder red", who: "Team leads and desk leads", f: "l dl",
+    s: ["Claims past their TAT are at the top of each list, in red.", "On a row past its TAT, press Can't close yet.", "Give why and the expected close date (up to 30 days).",
+      "No reminders until that date. Clear hold undoes it."], to: [["handoffs"], ["attention"]] },
+  { id: "claimsfilters", t: "Find claims (Claims page filters)", k: "claims page filter find search list state any posting submission turning 90 aged export", who: "Team leads and up", f: "l dl",
+    s: ["Open Claims.", "It opens with every state. Use the filters to narrow the list.", "Any posting / submission shows claims by where they are on a desk.",
+      "The age box has Turning 90 in 7 days and Turning 90 in 14 days.", "Tick claims to assign them, or download the list."], to: [["claims"]] },
+  { id: "attention", t: "Needs attention and Review", k: "needs attention review flagged escalation sent back answer biller department", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Needs attention.", "Tabs: Flagged by billers, Sent back by Posting / Submission, Client requests, Team tasks.", "Press Review on a claim and fill the four notes.",
+      "Send it to the biller who sent it, another biller, or back to the department.", "It turns red after 48 working hours."], to: [["attention"]] },
+  { id: "clientrequests", t: "Client requests", k: "client request need assistance from client send mark sent chase", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Needs attention, then Client requests.", "Send the request to the client (email, portal, call or fax).", "Press Mark sent to client.",
+      "If the client has not answered in 3 working days, the claim comes back as Chase the client."], to: [["attention", { tab: "client" }]] },
+  { id: "teamtasks", t: "Give a team task", k: "team task add task assign work list era batch eligibility", who: "Team leads, SMEs and up", f: "l dl",
+    s: ["Open Work, then Needs attention, then Team tasks. (Posting and Submission team leads: Work, then Team tasks.)", "Press + Add task.",
+      "Fill the client, received from, scope, task, description, TAT and the task count.", "Pick who does it. The count is split evenly; you can change each share.",
+      "Each person gets their share with a line in the bell."], to: [["attention", { tab: "tasks" }], ["teamtasks"]] },
+  { id: "mytasks", t: "Update a task from my team lead", k: "my tasks task update done completed help progress team lead", who: "Everyone", f: "b d",
+    s: ["Tasks show on My day (Tasks from your team lead) and on My tasks.", "Press Update.", "Save how many are done, the status and a comment.",
+      "Need help from team lead needs a comment."], to: [["mytasks"]] },
+  { id: "escalations", t: "Escalation tracker (client escalations)", k: "escalation tracker client complaint log escalation sr root cause close", who: "SMEs and up", f: "l dl",
+    s: ["Open Work, then Escalation tracker.", "Press + Log an escalation and fill every field.", "Open over 24 hours: the team lead gives a reason and an expected close date.",
+      "To close it, fill Error (Y/N), root cause, corrective and preventive action and the close date."], to: [["escalations"]] },
+  { id: "live", t: "Live status (who is working now)", k: "live status floor now working idle who online today realtime", who: "Team leads and up", f: "l",
+    s: ["Open Live status.", "Needs you lists escalations, client requests to send and missed tasks.", "Working now shows each biller, their claim and their pace against the target.",
+      "Click a biller's name to open their claims."], to: [["live"]] },
+  { id: "outtoday", t: "Mark someone out today and share their claims", k: "out today leave absent half day rebalance reallocate not logged in sick", who: "Team leads and up", f: "l",
+    s: ["Open Live status and find the person.", "Press Out today and give a reason.", "Press Rebalance to share their untouched claims equally between the people who are in.",
+      "In after all gives the day back."], to: [["live"]] },
+  { id: "teamstatus", t: "Team status", k: "team status dashboard production attainment target report people", who: "Team leads and up", f: "l",
+    s: ["Open Dashboard, then Team status.", "Pick the client, team lead and dates (Today, This week, This month, Custom).", "See each person's work against the target."], to: [["dashboard", { tab: "team" }]] },
+  { id: "invstatus", t: "Inventory status", k: "inventory status dashboard aging ar over 90 where claims stand", who: "Team leads and up", f: "l",
+    s: ["Open Dashboard, then Inventory status.", "See where every claim stands today, client by client.", "It shows what to work first to meet the SLA this month."], to: [["dashboard", { tab: "inventory" }]] },
+  { id: "deskdash", t: "Desk dashboard", k: "dashboard desk posting submission needs you now received submitted", who: "Payment posting and Submission team leads", f: "dl",
+    s: ["Open Dashboard.", "Needs you now lists the first hand-offs by due time.", "It also shows why claims needed AR's help and, for Submission, rejections by code."], to: [["dashboard"]] },
+  { id: "client360", t: "Client 360 and the client report", k: "client 360 report health pdf call pack month end checklist", who: "Team leads, managers and the VP", f: "l",
+    s: ["Open Dashboard, then Client 360 report.", "Pick the client. Press Open Client 360 for the one page view.", "It shows the health line, AR, over 90, SLA, requests waiting on the client and the month-end checklist.",
+      "Client call pack (PDF) prints it for a meeting."], to: [["dashboard", { tab: "report" }]] },
+  { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l",
+    s: ["Open Dashboard, then Stack report.", "It shows each person's month in points and a Stack from 5 to 0."], to: [["dashboard", { tab: "stack" }]] },
+  { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
+    s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]] },
+  { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
+    s: ["Open SLA.", "Pick the SLA scorecard tab.", "It shows the score for one client and period, and what pulls it down."], to: [["sla"]] },
+  { id: "digest", t: "Monday digest email", k: "monday digest email weekly summary manager", who: "Team leads and up", f: "l dl",
+    s: ["Every Monday morning the digest email goes out.", "Open SLA, then Monday digest, to preview it or email yourself a copy.", "Turn it off or on in Settings, Email."], to: [["sla"]] },
+  { id: "raci", t: "RACI page", k: "raci responsible accountable consulted informed missed tasks", who: "SMEs and up", f: "l dl",
+    s: ["Open RACI.", "One row per client: who is Responsible, Accountable, Consulted and Informed.", "Each row also counts missed tasks."], to: [["raci"]] },
+  { id: "roles", t: "Who sees what (roles)", k: "role roles access permission biller team lead admin manager see pages why can't", who: "Everyone", f: "b l d dl",
+    s: ["Billers see My day and My work.", "Team leads see Live status, Dashboard, Claims, Work and Manage for their own clients.", "Payment posting and Submission people see their desk.",
+      "Settings has What you can see. It explains why you see what you see."], to: [["settings"]] },
+  { id: "search", t: "Search for a page, client or claim (Ctrl+K)", k: "search find ctrl k claim number patient account page jump", who: "Everyone", f: "b l d dl",
+    s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
+  { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me", who: "Everyone", f: "b l d dl",
+    s: ["Press the bell at the top right.", "Each line opens the page that deals with it.", "The number counts what is new since you last opened it."], to: [] },
+  { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
+    s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
+  { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
+    s: ["Press the Feedback tab on the right edge of the page.", "Pick what it is: something is wrong, an idea, or this helped me.", "Write a few words. Add a picture with Capture this screen if it helps.",
+      "Send it. Shreya and Sweety get it."], to: [] },
+  { id: "signin", t: "Sign in the first time", k: "sign in login first time code password email otp", who: "Everyone", f: "b l d dl",
+    s: ["On the sign-in screen, find your name.", "A one-time code goes to your official email.", "Type the code and choose a password.", "After that, sign in with your name and password."], to: [] },
+  { id: "password", t: "Change or reset my password", k: "password change reset forgot set new", who: "Everyone", f: "b l d dl",
+    s: ["Open Settings from your name at the top right.", "Use Password & sign-in to change it.", "Forgot it? On the sign-in screen press Forgot it?, or ask your team lead for a sign-in code."], to: [["settings"]] },
+  { id: "signincode", t: "Give someone a sign-in code or reset a password", k: "sign-in code reset password team member locked out help login", who: "Team leads and up", f: "l dl",
+    s: ["Open Manage, then Team.", "Find the person.", "Press Sign-in code or Reset password.", "The pop-up says how they use it."], to: [["team"]] },
+  { id: "theme", t: "Dark mode, theme and text size", k: "dark mode theme navy gold light colour color text size bigger font settings", who: "Everyone", f: "b l d dl",
+    s: ["Open Settings from your name at the top right.", "Under Appearance pick Light, Navy, Gold or Match my computer. Navy and Gold are dark.", "Pick the text size: Normal or Larger.",
+      "It is saved to your account, so it follows you to any computer."], to: [["settings"]] },
+  { id: "templates", t: "Note templates", k: "note templates rca findings text ready insert", who: "Team leads and up", f: "l",
+    s: ["Open Manage, then Note templates.", "Add text for RCA / findings, for every client or one.", "Billers pick it from Insert a template above the RCA box."], to: [["templates"]] },
+  { id: "saagref", t: "SAAG reference", k: "saag reference matrix status sub-status action effective bucket", who: "Team leads and up", f: "l",
+    s: ["Open Manage, then SAAG reference.", "Pick a status and a sub-status to see the actions, the Effective Matrix value and the bucket."], to: [["saag"]] },
+  { id: "coach", t: "A biller's coaching card", k: "coaching card biller performance 1:1 notes skips", who: "Team leads and up", f: "l",
+    s: ["Press Search (Ctrl+K) and type the biller's name.", "Open their coaching card.", "It shows entries a day, skips, escalations and 1:1 notes (the biller never sees these)."], to: [] },
+];
+// what shows with nothing typed, for each kind of user
+const HELP_POPULAR = { b: ["nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "recheck", "mytasks"],
+  l: ["allocate", "upload", "addclient", "addlocation", "auto5pm", "urgent", "attention", "undo", "outtoday", "teamtasks"],
+  d: ["postingdesk", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
+  dl: ["postingdesk", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
+const HELP_STOP = new Set("a an and are at be can do does for from get go how i in into is it me my of on or the to what when where which who why will with you your need want please there this".split(" "));
+const helpStem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w.replace(/s$/, ""));
+const helpWords = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").split(" ").filter((w) => w.length > 1 && !HELP_STOP.has(w)).map(helpStem);
+// one letter wrong, missing or extra (a light typo)
+const helpNear = (a, b) => {
+  if (Math.abs(a.length - b.length) > 1 || a.length < 4 || b.length < 4) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1;
+};
+const HELP_INDEX = HELP_TOPICS.map((t) => ({ t, t0: helpWords(t.t)[0], tw: new Set(helpWords(t.t)), kw: new Set(helpWords(t.k)), sw: new Set(helpWords(t.s.join(" ") + " " + t.who)) }));
+/* The topics that match what was typed, best first: title words count most (the first word of the title a little more),
+   then keywords, then the steps; a word may be the
+   start of a longer one ("alloc"), or have one letter wrong. `grp` (b, l, d, dl) lifts the topics for that kind of user. */
+function helpSearch(q, grp) {
+  const qs = [...new Set(helpWords(q))];
+  if (!qs.length) return [];
+  const out = [];
+  for (const x of HELP_INDEX) {
+    let sum = 0, hits = 0;
+    for (const w of qs) {
+      // the start of a word: the closer in length, the better ("alloc" is nearer to "allocate" than to "allocation")
+      const pre = (set) => (w.length < 3 ? 0 : Math.max(0, ...[...set].map((v) => (v.startsWith(w) ? w.length / v.length : v.length >= 4 && w.startsWith(v) ? v.length / w.length : 0))));
+      const near = (set) => [...set].some((v) => helpNear(v, w));
+      const p = Math.max(pre(x.tw), pre(x.kw));
+      const s = x.tw.has(w) ? (x.t0 === w ? 11 : 10) : x.kw.has(w) ? 8 : p ? 4 + p : near(x.tw) || near(x.kw) ? 4 : x.sw.has(w) ? 2 : pre(x.sw) ? 1 : 0;
+      if (s) { sum += s; hits++; }
+    }
+    if (!sum) continue;
+    out.push({ t: x.t, score: sum + (hits === qs.length ? 20 : 0) + (grp && x.t.f.split(" ").includes(grp) ? 3 : 0) });
+  }
+  // weak matches (one common word in the steps) are left out when much better ones are there
+  const best = out.reduce((m, r) => Math.max(m, r.score), 0);
+  return out.filter((r) => r.score >= best * 0.4).sort((a, b) => b.score - a.score || a.t.t.length - b.t.t.length).map((r) => r.t);
+}
+const HELP_POS_KEY = "brahmastra2:helpbot";
+const HELP_SIZE = 52, HELP_EDGE = 12;
+function helpPosLoad() { try { const p = JSON.parse(localStorage.getItem(HELP_POS_KEY) || "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null; } catch (e) { return null; } }
+function helpPosSave(p) { try { localStorage.setItem(HELP_POS_KEY, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })); } catch (e) {} }
+function HelpBot({ me, allowed, desk, onGo, onFeedback }) {
+  const grp = me.role === "supervisor" ? (desk ? "dl" : "l") : desk ? "d" : "b";
+  const [pos, setPos] = useState(helpPosLoad);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(null);   // the topic opened in the list (the first one when null)
+  const [win, setWin] = useState(() => [window.innerWidth, window.innerHeight]);
+  const btn = useRef(null), inp = useRef(null), drag = useRef(null), dragged = useRef(false);
+  useEffect(() => { const f = () => setWin([window.innerWidth, window.innerHeight]); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const clamp = (p) => ({ x: Math.max(HELP_EDGE, Math.min(win[0] - HELP_SIZE - HELP_EDGE, p.x)), y: Math.max(HELP_EDGE, Math.min(win[1] - HELP_SIZE - HELP_EDGE, p.y)) });
+  const at = clamp(pos || { x: 16, y: win[1] - HELP_SIZE - 16 });
+  useEffect(() => { if (open && inp.current) inp.current.focus(); }, [open]);
+  const close = () => { setOpen(false); setQ(""); setShown(null); setTimeout(() => { if (btn.current) btn.current.focus(); }, 0); };
+  const down = (e) => { if (e.button !== 0) return; drag.current = { sx: e.clientX, sy: e.clientY, ox: at.x, oy: at.y, moved: false }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} };
+  const move = (e) => {
+    const d = drag.current; if (!d) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 6) return;   // a short wobble is still a click
+    d.moved = true; setPos(clamp({ x: d.ox + dx, y: d.oy + dy }));
+  };
+  const up = (e) => { const d = drag.current; drag.current = null; if (d && d.moved) { dragged.current = true; helpPosSave(clamp({ x: d.ox + e.clientX - d.sx, y: d.oy + e.clientY - d.sy })); } };
+  const click = () => { if (dragged.current) { dragged.current = false; return; } if (open) close(); else setOpen(true); };
+  // arrow keys move the circle too, for people who do not use a mouse
+  const keys = (e) => {
+    const step = e.shiftKey ? 60 : 20, m = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!m) return; e.preventDefault(); const p = clamp({ x: at.x + m[0], y: at.y + m[1] }); setPos(p); helpPosSave(p);
+  };
+  const found = q.trim() ? helpSearch(q, grp) : null;
+  const list = found ? found.slice(0, 8) : (HELP_POPULAR[grp] || []).map((id) => HELP_TOPICS.find((t) => t.id === id)).filter(Boolean);
+  const openId = shown || (found && found[0] ? found[0].id : null);
+  const dest = (t) => (t.to || []).find(([v]) => allowed.includes(v));
+  // the panel sits beside the circle, on the side with more room, and stays inside the window (a phone: full width at the bottom)
+  const phone = win[0] <= 600, W = Math.min(390, win[0] - 2 * HELP_EDGE);
+  const above = at.y - HELP_EDGE > win[1] - at.y - HELP_SIZE - HELP_EDGE;
+  const left = at.x + HELP_SIZE / 2 < win[0] / 2 ? at.x : at.x + HELP_SIZE - W;
+  const place = phone ? {} : { left: Math.max(HELP_EDGE, Math.min(win[0] - W - HELP_EDGE, left)), width: W,
+    ...(above ? { bottom: win[1] - at.y + 10, maxHeight: at.y - 10 - HELP_EDGE } : { top: at.y + HELP_SIZE + 10, maxHeight: win[1] - at.y - HELP_SIZE - 10 - HELP_EDGE }) };
+  return (
+    <>
+      <button type="button" ref={btn} className={"help-bot help-fab" + (open ? " on" : "")} style={{ left: at.x, top: at.y }} aria-label="Help: how do I…" aria-expanded={open} aria-haspopup="dialog"
+        title="Ask Brahmastra: how do I… (drag to move)" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click} onKeyDown={keys}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.5" /><circle cx="12" cy="18" r=".6" fill="currentColor" /></svg>
+      </button>
+      {open && <div className={"help-bot help-panel" + (phone ? " phone" : "")} style={place} role="dialog" aria-modal="false" aria-labelledby="help-bot-h"
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
+        <div className="help-head"><h2 id="help-bot-h">Ask Brahmastra</h2><button type="button" className="help-x" aria-label="Close help" onClick={close}>✕</button></div>
+        <input ref={inp} className="input help-q" type="search" value={q} aria-label="What do you want to do?" placeholder="How do I… e.g. assign claims, add client"
+          onChange={(e) => { setQ(e.target.value); setShown(null); }} />
+        <div className="help-sub" aria-live="polite">{found ? (found.length ? plural(found.length, "topic") + " found" : "") : "Popular for you"}</div>
+        <div className="help-list">
+          {found && !found.length && <div className="help-none">No match. Try other words, or send us feedback.
+            <div><button type="button" className="btn sm" onClick={() => { close(); onFeedback(); }}>Send feedback</button></div></div>}
+          {list.map((t) => { const on = t.id === openId, to = dest(t); return (
+            <div key={t.id} className={"help-item" + (on ? " on" : "")}>
+              <button type="button" className="help-t" aria-expanded={on} onClick={() => setShown(on ? "-" : t.id)}>{t.t}</button>
+              {on && <div className="help-body">
+                <div className="help-who">For: {t.who}</div>
+                <ol>{t.s.map((x, i) => <li key={i}>{x}</li>)}</ol>
+                {to && <button type="button" className="btn sm primary" onClick={() => { close(); onGo(to[0], to[1]); }}>Take me there</button>}
+              </div>}
+            </div>); })}
+        </div>
+        <div className="help-foot">Drag the circle to move it. Esc closes this.</div>
+      </div>}
+    </>
+  );
+}
+/* ---------- end of Help bot (Ask Brahmastra) ---------- */
+
 /* ---------- shell ---------- */
 // Older screen names still open, inside the merged tabs.
 const NAV_ALIAS = { allocate: "inventory", locations: "clients", queue: "mydesk", teamtoday: "live", portfolio: "dashboard", reports: "claims" };
@@ -2106,6 +2400,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
       {fbOpen && <FeedbackModal page={pageLabel} onClose={() => setFbOpen(false)} />}
+      <HelpBot me={me} allowed={allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} />
     </div>
   );
 }
@@ -7930,7 +8225,7 @@ async function captureScreen(mask) {
   const opts = (w, h, x, y, bg) => ({ x, y, width: w, height: h, windowWidth: w, windowHeight: h, scale, useCORS: true, logging: false, backgroundColor: bg,
     // Gradient text (the logo) draws as a solid block in screenshots, so it is given a plain colour in the copy.
     onclone: (d) => { d.querySelectorAll(".wordmark .g, .wordmark .b").forEach((e) => { e.style.background = "none"; e.style.webkitTextFillColor = "currentColor"; e.style.color = e.classList.contains("g") ? "#12B886" : ""; }); if (mask) maskPhi(d); },
-    ignoreElements: (el) => !!(el.classList && (el.classList.contains("fb-tab") || el.classList.contains("toast") || el.classList.contains("overlay"))) });
+    ignoreElements: (el) => !!(el.classList && (el.classList.contains("fb-tab") || el.classList.contains("help-bot") || el.classList.contains("toast") || el.classList.contains("overlay"))) });
   const base = await h2c(document.body, opts(W, H, window.scrollX, window.scrollY, getComputedStyle(document.body).backgroundColor));
   for (const fr of document.querySelectorAll("iframe")) {
     const r = fr.getBoundingClientRect();
