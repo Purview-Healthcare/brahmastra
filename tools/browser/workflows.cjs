@@ -391,6 +391,15 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // the EOB amounts must add up (allowed = paid + deductible + co-insurance + co-pay + adjustment): 120.50 = 90.50 + 20 + 10
     const amt = async (label, v) => { const f = m.locator(".field", { hasText: label }).locator('input[type="number"]').first(); if (await f.count()) await f.fill(v); };
     await amt("Allowed", "120.50"); await amt("Paid", "90.50"); await amt("Deductible", ""); await amt("Co-insurance", "20"); await amt("Co-pay", ""); await amt("Adjustment", "10");
+    // 2.123.0: a balance left needs a reason and the next action before Mark completed is on; this one was already posted
+    const rb = m.locator(".post-rule");
+    if (await rb.count()) {
+      ok("a balance left shows the rule box and Mark completed waits for a reason", /Balance left after posting/.test(await rb.innerText()) && !(await m.locator('button.btn.primary').first().isEnabled()));
+      await rb.locator(".combo-ctl").first().click(); await t(300);
+      await p.locator(".combo-list .combo-q").first().fill("already posted"); await p.locator(".combo-list .combo-q").first().press("Enter"); await t(300);
+      await rb.locator('button.chip:has-text("No action needed")').click(); await t(200);
+      await rb.locator('label.check:has-text("I confirm") input').check(); await t(300);
+    }
     ok("the posting amounts add up, so Mark completed is on", /The amounts add up/.test(await m.innerText()) && await m.locator('button.btn.primary').first().isEnabled());
     await m.locator('button.btn.primary').first().click(); await t(2000);
     const cl = (await rpc("claims.get", { id: c.id })).claim;
