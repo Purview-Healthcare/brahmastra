@@ -9257,7 +9257,7 @@ function FilesView({ ctx, me, handoffs }) {
             <button type="button" className="btn link" style={{ display: "block", padding: "4px 6px 4px 18px", textAlign: "left" }} onClick={() => toggle(c.id)}>{open[c.id] ? "📂" : "📁"} {c.name}</button>
             {open[c.id] && c.months.map((m) => { const k = c.id + "|" + m.month, tot = Object.values(m.rows).reduce((t, n) => t + n, 0);
               return <div key={k}>
-                <button type="button" className="btn link" style={{ display: "block", padding: "3px 6px 3px 36px", textAlign: "left" }} onClick={() => toggle(k)}>{open[k] ? "📂" : "📁"} {m.month}{m.month === tree.month ? <span className="tiny muted"> (this month)</span> : null}{!open[k] && tot ? <span className="tiny muted"> · {fmtInt(tot)} rows</span> : null}</button>
+                <button type="button" className="btn link" style={{ display: "block", padding: "3px 6px 3px 36px", textAlign: "left" }} onClick={() => toggle(k)}>{open[k] ? "📂" : "📁"} {m.month}{m.month === tree.month ? <span className="tiny muted"> (this month)</span> : null}{!open[k] && tot ? <span className="tiny muted"> · {plural(tot, "row")}</span> : null}</button>
                 {open[k] && ["inventory", "production"].map((fd) => <button key={fd} type="button" className={"btn link" + (isSel(c.id, m.month, fd) ? " b" : "")}
                   style={{ display: "block", padding: "3px 6px 3px 54px", textAlign: "left", ...(isSel(c.id, m.month, fd) ? { background: "var(--soft)", borderRadius: 8 } : {}) }}
                   onClick={() => setSel({ client_id: c.id, month: m.month, folder: fd })}>📁 {fd === "inventory" ? "Inventory" : "Production"} <span className="tiny muted">({fd === "inventory" ? m.uploads : fmtInt(tot)})</span></button>)}

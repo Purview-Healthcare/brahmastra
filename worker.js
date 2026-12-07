@@ -1776,8 +1776,8 @@ async function outboxKeep(env, id, clientId, scope, at, row, claimNo, error) {
 }
 const outboxWaiting = async (env, clientId, scope) => ((await one(env, "SELECT COUNT(*) AS n FROM od_outbox WHERE done_at IS NULL AND client_id = ? AND scope = ?", clientId, scope)) || {}).n || 0;
 // the header, tab and formats of a desk's rows (deskProduction writes them so too)
-const deskSheetOf = (scope) => ({ header: scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER, sheet: DESK_SHEET[scope] || SCOPE_FOLDER[scope],
-  fmt: scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT });
+const deskSheetOf = (scope) => { const header = scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER; return { header, sheet: DESK_SHEET[scope] || SCOPE_FOLDER[scope],
+  fmt: scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT }; };
 async function retryOutbox(env, { limit = 100 } = {}) {
   const now = Date.now(), out = { written: 0, failed: 0 };
   const rows = await all(env, "SELECT * FROM od_outbox WHERE done_at IS NULL AND (taken_at IS NULL OR taken_at < ?) ORDER BY at, id LIMIT ?", now - OUTBOX_TAKE_MS, limit);
