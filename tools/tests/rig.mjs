@@ -56,7 +56,17 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null 
     if (!pr || pr.post_reason !== undefined || pr.credit !== undefined) return payload;
     return { ...payload, proof: { ...pr, post_reason: "Claim already posted", post_action: "none", confirm_posted: true } };
   };
-  const as = (token) => async (op, payload) => { app.setToken(token); return app.rpc(op, withPostDefault(op, payload)); };
+  /* The older checks post made-up EOB amounts on whichever claim they were given, so the amounts can be more than that claim's
+     balance; since 2.123.0 that is a credit to review. To keep their meaning (the posting closes the claim), the made-up claim's
+     balance is raised to what the EOB pays first. A check of the rule itself sends rule: true and is left alone. */
+  const fitBalance = async (op, payload) => {
+    if (op !== "handoffs.close" || !payload || payload.rule === true || (payload.outcome !== "complete" && payload.outcome !== undefined)) return;
+    const pr = payload.proof; if (!pr || typeof pr !== "object" || pr.credit !== undefined || pr.post_reason !== undefined) return;
+    const n = (v) => { const x = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return isFinite(x) && x > 0 ? x : 0; };
+    const need = Math.round((n(pr.paid) + n(pr.adjustment) + n(pr.writeoff)) * 100) / 100; if (!need) return;
+    try { await backend.env.DB.prepare("UPDATE claims SET balance = ? WHERE id = (SELECT claim_id FROM handoffs WHERE id = ? AND dept = 'posting') AND COALESCE(balance, 0) < ?").bind(need, String(payload.id || ""), need).run(); } catch (e) {}
+  };
+  const as = (token) => async (op, payload) => { await fitBalance(op, payload); app.setToken(token); return app.rpc(op, withPostDefault(op, payload)); };
   const tryOp = async (fn) => { try { return { ok: true, r: await fn() }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
   return { app, backend, worker, as, tryOp, liveEnv, sha: (p) => app.sha256Hex(p) };
 }

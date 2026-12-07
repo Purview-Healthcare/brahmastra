@@ -439,6 +439,8 @@ S("W-06: an upload reopening a Posting Closed claim is kept (the owner's decisio
   const eob = await AR("attachments.add", { claim_id: c.id, name: "eob.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 made-up eob").toString("base64") });
   await AR("queue.complete", { id: c.id, ...POST, desk: true });
   const h = await q1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'posting'", c.id);
+  // 2.123.0 posting rule: more than the balance is a credit to review, so this made-up claim's balance is what the EOB pays
+  await sql("UPDATE claims SET balance = 180 WHERE id = ?", c.id);
   await R["Paula Post"]("handoffs.close", { id: h.id, outcome: "complete", seen: "pending", proof: { date: todayIST(), ref: "CHK-77", allowed: "180", paid: "150", adjustment: "30" } });
   const before = await q1("SELECT state, handoff_status FROM claims WHERE id = ?", c.id);
   // the client's next file lists it again (a payer take-back)
