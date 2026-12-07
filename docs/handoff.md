@@ -5,6 +5,8 @@ Brahmastra is the AR medical-billing app (server `worker.js` on Cloudflare Worke
 Right now: get the finished "round 3" work onto GitHub as a pull request, then live after the owner's OK.
 
 ## 02 Current state
+- Update 7 Dec 2026: live is server 2.123.2 / page 2.137.1 (main ad2bbd0). In work: 2.124.0 / page 2.138.0, Files (Client > Month > Inventory and Production, rows kept in the new prod_rows table, Source Brahmastra or Manual) and Type a claim (desk.typeClaim) on the Payment posting and Submission desks; checks in tools/tests/suite81.mjs. Parked: uploading the Posting / Submission ledgers to match the inventory.
+- Older notes below (30 Nov) are history.
 - Live: `main` = commit `adc95e3` (server 2.119.0, page 2.133.0). Nothing from round 3 is live.
 - Round 3 is finished and fully checked, and saved on GitHub: branch `claude/nifty-ramanujan-8pd33h`, with a pull request to main waiting for the owner.
 - The whole work is in the backup file `brahmastra-round3-all.patch` (made with `git format-patch --stdout adc95e3..HEAD`, about 7 MB). After `git am`, HEAD's title is "suite72: the em dash check written as an escape", `VERSION = "2.120.0"`, `APP_VERSION = "2.134.0"`.

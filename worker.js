@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.123.2";
+const VERSION = "2.124.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -176,6 +176,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS od_outbox (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '',
      tries INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', taken_at INTEGER, done_at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS idx_od_outbox_open ON od_outbox (done_at, at)`,
+  // every production row (AR entries, each desk step, claims typed by hand), kept in Brahmastra too: the Files page (2.124.0)
+  `CREATE TABLE IF NOT EXISTS prod_rows (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, month TEXT NOT NULL, at INTEGER NOT NULL,
+     source TEXT NOT NULL DEFAULT 'brahmastra', claim_no TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_prod_rows_month ON prod_rows (client_id, month, scope, at)`,
   // the automatic 5 PM allocation: each client once a working day (done, or failed and tried again by the next run)
   `CREATE TABLE IF NOT EXISTS auto_alloc_runs (day TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'running', tries INTEGER NOT NULL DEFAULT 0,
      given INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, client_id))`,
@@ -837,7 +841,6 @@ async function clientProductionFile(env, tok, clientId, ms, scope = "ar") {
 }
 /* Every action a Payment posting / Submission / Rejections desk takes on a hand-off is a row in that scope's file. */
 async function deskProduction(env, user, handoffId, outcome = "") {
-  if (String(env.REPORTS_AUTO || "on").toLowerCase() === "off") return;
   const h = await one(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
       cl.name AS client_name, cl.code AS client_code, l.name AS location_name
     FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE h.id = ?`, handoffId);
@@ -852,21 +855,56 @@ async function deskProduction(env, user, handoffId, outcome = "") {
   const step = outcome || h.status;
   const comment = ["back", "client", "other", "rejected"].includes(step) ? [h.reason, h.note].filter(Boolean).join(": ") : (h.note || "");
   // Submission (with its rechecks) in the team's Conso layout, Payment posting with the amounts, Rejections as before
-  const header = scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER;
   const row = scope === "submission" ? submissionRow(h, user, proof, action, now, comment) : scope === "posting" ? postingRow(h, user, proof, action, now, comment)
     : rejectionRow(h, user, proof, action, now);
+  return deskRowOut(env, { id: "desk:" + handoffId + ":" + step + ":" + now, client_id: h.client_id, scope, at: now, claim_no: h.claim_no, by_name: user.name || "", row });
+}
+/* A desk's production row: kept in Brahmastra (prod_rows, the Files page), then written to this month's OneDrive file; a row that
+   cannot be written waits for the hourly job (retryOutbox), once, under the same id. */
+// Returns the OneDrive write still to do (a promise, for ctx.waitUntil), or null when there is none (no Microsoft 365 on this server).
+async function deskRowOut(env, r) {
+  await keepProdRow(env, r);
+  if (String(env.REPORTS_AUTO || "on").toLowerCase() === "off" || env.DEMO || !env.MS_CLIENT_SECRET) return null;
+  return deskRowOneDrive(env, r);
+}
+async function deskRowOneDrive(env, r) {
+  const d = deskSheetOf(r.scope);
   try {
     const tok = await graphAppToken(env);
-    const loc = await clientProductionFile(env, tok, h.client_id, now, scope);
-    await appendDeskRow(tok, loc, row, header, DESK_SHEET[scope] || SCOPE_FOLDER[scope], scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT);
-    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: true, at: now, file: loc.path, claim_no: h.claim_no, waiting: await outboxWaiting(env, h.client_id, scope) });
+    const loc = await clientProductionFile(env, tok, r.client_id, r.at, r.scope);
+    await appendDeskRow(tok, loc, r.row, d.header, d.sheet, d.fmt);
+    await recordWorkbookStatus(env, r.client_id + ":" + r.scope, { ok: true, at: r.at, file: loc.path, claim_no: r.claim_no, waiting: await outboxWaiting(env, r.client_id, r.scope) });
   } catch (e) {
     const msg = String(e && e.message || e).slice(0, 300);
-    // kept for the hourly job (retryOutbox), once: by the hand-off and this step's time
-    await outboxKeep(env, "desk:" + handoffId + ":" + step + ":" + now, h.client_id, scope, now, row, h.claim_no, msg);
-    await recordWorkbookStatus(env, h.client_id + ":" + scope, { ok: false, at: now, error: msg, claim_no: h.claim_no, waiting: await outboxWaiting(env, h.client_id, scope) });
-    try { await folderTrouble(env, h.client_id, msg); } catch (x) {}
+    await outboxKeep(env, r.id, r.client_id, r.scope, r.at, r.row, r.claim_no, msg);
+    await recordWorkbookStatus(env, r.client_id + ":" + r.scope, { ok: false, at: r.at, error: msg, claim_no: r.claim_no, waiting: await outboxWaiting(env, r.client_id, r.scope) });
+    try { await folderTrouble(env, r.client_id, msg); } catch (x) {}
   }
+}
+/* ---- Files (2.124.0) ----
+   Every production row is kept in Brahmastra too (prod_rows), by client, month (IST) and team, with where it came from: "brahmastra"
+   (work done in Brahmastra) or "manual" (a claim typed by hand, Type a claim). The Files page lists them as Client > Month >
+   Inventory (the uploads that month) and Production (one file per team), and builds each file to download with Source first. The
+   OneDrive files stay as they are, their columns unchanged (the team's lookups). A row is kept once, by its id. */
+async function keepProdRow(env, r) {
+  try {
+    await run(env, "INSERT OR IGNORE INTO prod_rows (id, client_id, scope, month, at, source, claim_no, by_name, row_json) VALUES (?,?,?,?,?,?,?,?,?)",
+      str(r.id, 300), r.client_id, r.scope, istISO(r.at).slice(0, 7), r.at, r.source === "manual" ? "manual" : "brahmastra", str(r.claim_no, 80), str(r.by_name, 120), JSON.stringify(r.row));
+  } catch (e) { console.log("production row kept: " + (e && e.message)); }
+}
+const FILE_SCOPES = ["ar", "posting", "submission", "rejection"];
+const FILE_LABEL = { ar: "AR", posting: "Posting", submission: "Submission", rejection: "Rejections" };
+const fileLayout = (scope) => (scope === "ar" ? { header: WORKBOOK_HEADER, fmt: AR_FMT } : deskSheetOf(scope));
+// who sees a client's files: the admin; a supervisor (team lead) on the clients they cover; a Payment posting or Submission person on
+// their own clients (and only their own team's production and the inventory); an AR person on the clients they work
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fileNameOf = (cl, scope, month) => `${cl.code || cl.name} - ${FILE_LABEL[scope]} production - ${MONTH_SHORT[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}.xlsx`;
+function filesScopesFor(user, clientId) {
+  if (user.is_admin) return FILE_SCOPES;
+  const desk = deskOf(user);
+  if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return null; return desk === "both" ? ["posting", "submission"] : [desk]; }
+  if (!inScope(user, clientId)) return null;
+  return FILE_SCOPES;
 }
 /* When a client's folders or production file cannot be written, its AR person and team leads hear about it once a day. */
 async function folderTrouble(env, clientId, error) {
@@ -1707,9 +1745,11 @@ async function syncEntryToWorkbook(env, claimId, by, extra) {
   // The Team Lead column: the person the biller reports to, when the session did not carry the name.
   if (by && by.reports_to && !by.reports_to_name) { const r = await one(env, "SELECT name FROM users WHERE id = ?", by.reports_to); if (r) by = { ...by, reports_to_name: r.name }; }
   const row = productionRow(c, by, extra);
-  // Every entry goes to this month's file in the client's own Production folder (Brahmastra Clients / <Client> / Production).
-  if (String(env.REPORTS_AUTO || "on").toLowerCase() === "off") return;
   const at = (extra && extra.ended_at) || Date.now();
+  // kept in Brahmastra first (the Files page), whatever happens with OneDrive
+  await keepProdRow(env, { id: "ar:" + claimId + ":" + at, client_id: c.client_id, scope: "ar", at, claim_no: c.claim_no, by_name: (by && by.name) || "", row });
+  // Every entry goes to this month's file in the client's own Production folder (Brahmastra Clients / <Client> / Production).
+  if (String(env.REPORTS_AUTO || "on").toLowerCase() === "off" || env.DEMO || !env.MS_CLIENT_SECRET) return;
   try {
     const tok = await graphAppToken(env);
     const loc = await clientProductionFile(env, tok, c.client_id, at);
@@ -9656,7 +9696,7 @@ const OPS = {
     // the backup when the lead is no longer active; a rejected claim to the client's Rejections person first, when one is set).
     const handoff = await sendToDesk(env, user, c.client_id, saag, targets, now, user.id);
     // Copy the entry into the client's / location's OneDrive workbook in the background (when a link is set and Microsoft 365 is configured).
-    if (!env.DEMO && env.MS_CLIENT_SECRET) { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, day: today, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; } }
+    { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, day: today, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil && !env.DEMO && env.MS_CLIENT_SECRET) ctx.waitUntil(p); else await p; } }
     return { completed: targets.length, closed, follow_up_on: followUp, state: newState, comment, handoff };
   },
   /* Open a specific claim from the day list (instead of "next"). Any other claim open on the desk goes back to assigned. */
@@ -10637,7 +10677,8 @@ const OPS = {
         : cur && ["pending", "assigned", "client"].includes(cur.status) ? "Someone else changed this hand-off at the same moment. Open it again to see where it stands." : "This hand-off is already closed.");
     }
     await env.DB.batch(stmts);
-    if (!env.DEMO && env.MS_CLIENT_SECRET) { const p = deskProduction(env, user, h.id, outcome); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+    // the row is kept in Brahmastra now (Files); the OneDrive write after the answer
+    { const p = await deskProduction(env, user, h.id, outcome); if (p) { if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; } }
     // listed: the claim went on a biller's list now (a team lead's review gave it to them while the desk had it)
     // pool: it came back to AR but its biller no longer works the client, so nobody has it now (QA3-02)
     return { ok: true, ...(listed ? { listed: true } : {}), ...(went ? { went } : {}), ...(pool ? { pool: true } : {}) };
@@ -10919,6 +10960,166 @@ const OPS = {
      client is shared with (they all get a bell line, claim numbers only), who give it to a biller with Review. Until then a new or
      unassigned claim is held off the pool (In process, "<desk> needs assistance from AR"), so the 5 PM run never hands it out
      first. A claim already on a biller's list goes to that biller first, as Need assistance from AR on a desk does. */
+  /* ---- Type a claim (2.124.0) ----
+     A Payment posting or Submission person types a claim they got from the client (all of them may). It goes into this month's
+     production file of their team with Source "Manual" (Files), and to OneDrive as their other rows do. The inventory:
+       not in it: Posting with nothing left (paid in full, or "Claim already posted") adds it closed as posted; anything else (a balance
+         left, or a Submission claim) adds it to AR's open pool
+       in it: sent to AR, as Send claims to AR does (the team lead confirms it or gives it to a biller); a claim Posting already closed
+         (posted) stays as it is
+     Posting with a balance left needs the reason (the same list and rule as a posting on the desk). */
+  "desk.typeClaim": async ({ env, user, payload, ctx }) => {
+    const cl = await one(env, "SELECT id, name, code, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    const dept = ["posting", "submission"].includes(payload.dept) ? payload.dept : "";
+    if (!dept) throw bad("Pick Payment posting or Submission.");
+    const desk = userDesk(user);
+    if (!user.is_admin && !(desk === "both" || desk === dept)) throw denied("Only the Payment posting and Submission teams type claims here.");
+    if (!user.is_admin && !(user.resp_clients && user.resp_clients.has(cl.id)) && !leadFor(user, cl.id)) throw denied("This client is not one of yours.");
+    writableOr(user, cl.id);
+    if (!cl.active) throw bad(clientOffMsg(cl.name, "nothing was saved"));
+    const label = DEPT_LABEL[dept], now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const claim_no = str(payload.claim_no, 80).trim(), patient = str(payload.patient, 160).trim(), dos = isoDate(payload.dos);
+    if (!claim_no && !(patient && dos)) throw bad("Type the claim number (or the patient and the date of service).");
+    const money = (v, what, need) => {
+      if (v == null || v === "") { if (need) throw bad(`Type the ${what}.`); return null; }
+      const n = Number(String(v).replace(/[$,\s]/g, ""));
+      if (!Number.isFinite(n)) throw bad(`The ${what} is not a number.`);
+      if (n < 0) throw bad(`A negative ${what} cannot be typed here.`);
+      return Math.round(n * 100) / 100;
+    };
+    const billed = money(payload.billed, "billed amount", false), given = money(payload.balance, "balance", false);
+    const comment = str(payload.comment, 1000).trim(), location_id = str(payload.location_id, 60) || null;
+    if (location_id && !(await one(env, "SELECT 1 AS x FROM locations WHERE id = ? AND client_id = ?", location_id, cl.id))) throw bad("Unknown location.");
+    // the claim in the inventory, found as Send claims to AR finds it
+    const alt = claim_no ? altKeyOf(claim_no) : "", fp = fpKeyOf(patient, dos);
+    const key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp;
+    if (key === "fp:") throw bad("Type the claim number (or the patient and the date of service).");
+    const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
+      || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+      || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
+    const balance = ex ? Math.round((Number(ex.balance) || 0) * 100) / 100 : given != null ? given : billed != null ? billed : 0;
+    let post = null, proof = {}, line;
+    if (dept === "posting") {
+      proof = { paid: money(payload.paid, "payment", true), adjustment: money(payload.adjustment, "adjustment", false), writeoff: money(payload.writeoff, "write-off", false),
+        ref: str(payload.ref, 80).trim(), check_date: isoDate(payload.check_date) || "", pay_type: str(payload.pay_type, 40).trim(), date: isoDate(payload.posted_date) || today,
+        adj_reason: str(payload.adj_reason, 160).trim() };
+      const reason = str(payload.post_reason, 80).trim();
+      // a balance left: "Claim already posted" closes (no action); any other reason needs AR
+      post = postingBalanceRule({ balance }, proof, { post_reason: reason, post_action: reason === "Claim already posted" ? "none" : "ar", confirm_posted: true, post_comment: comment });
+      if (post.action === "credit") throw bad("The payment is more than the balance. Check the amounts.");
+      line = `Typed by ${label}: paid $${(post.paid || 0).toFixed(2)}` + (proof.adjustment ? `, adjustment $${proof.adjustment.toFixed(2)}` : "") + (proof.ref ? `, ${proof.ref}` : "")
+        + (post.after > 0.005 ? `, balance left $${post.after.toFixed(2)} (${post.reason})` : ", nothing left") + (comment ? `. ${comment}` : "");
+    } else {
+      proof = { type: str(payload.sub_type, 60).trim(), mode: str(payload.sub_mode, 60).trim(), claim_type: str(payload.claim_type, 60).trim(), inv_status: "Submitted", bucket: "Payer",
+        date: isoDate(payload.sub_date) || today };
+      line = `Typed by ${label}: submitted on ${proof.date}` + (proof.claim_type ? ` (${proof.claim_type})` : "") + (comment ? `. ${comment}` : "");
+    }
+    const settled = dept === "posting" && (post.after <= 0.005 || post.reason === "Claim already posted");
+    const out = { claim_no: (ex && ex.claim_no) || claim_no || generatedClaimNo(fp), in_inventory: !!ex };
+    if (ex && postedClosed(ex)) {
+      out.result = "closed_already";
+      await batchAll(env, [env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), ex.id, user.id, user.name, line.slice(0, 2000), now),
+        claimEvent(env, ex.id, user, "typed", label, { dept, typed: true })]);
+      out.claim_id = ex.id;
+    } else if (ex) {
+      // sent to AR as Send claims to AR does: the team lead confirms it (posted) or gives it to a biller
+      const why = dept === "submission" ? "Submitted by Submission: follow up" : settled ? "Posted by Payment posting: confirm" : post.reason;
+      const r = await OPS["desk.toAR"]({ env, user, payload: { client_id: cl.id, dept, today, claims: [{ match_key: ex.match_key, claim_no: ex.claim_no, patient, dos, reason: why, note: line }] } });
+      out.claim_id = ex.id;
+      if (r.skipped && r.skipped.length) { out.result = "noted"; out.why = r.skipped[0].why;
+        await batchAll(env, [env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), ex.id, user.id, user.name, line.slice(0, 2000), now),
+          claimEvent(env, ex.id, user, "typed", label, { dept, typed: true })]); }
+      else out.result = "to_ar";
+    } else {
+      // not in the inventory: added, closed as posted when Posting left nothing, otherwise to AR's open pool
+      const cid = uuid(), left = dept === "posting" ? Math.max(0, post.after) : balance;
+      const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+      const raw = { "Typed by": user.name || "", "Typed on": today, Source: "Manual" };
+      await batchAll(env, [env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
+          billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
+          inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, completed_at, closed_at)
+        VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,'',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'',?,?,?,?,?,?,?,?,?,?,?)`).bind(
+        cid, cl.id, location_id, key, out.claim_no, str(payload.account_no, 80).trim(), patient, str(payload.payer, 160).trim(), dos || "", str(payload.cpt, 200).trim(),
+        billed, left, age, settled ? "closed" : "open", settled ? "Payment posted" : "", JSON.stringify(raw), now, now, claim_no ? alt : "", fp, settled ? "posted" : "", line.slice(0, 600),
+        settled ? now : null, settled ? now : null),
+        env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, user.id, user.name, line.slice(0, 2000), now),
+        claimEvent(env, cid, user, "typed", label, { dept, typed: true, added: true })]);
+      out.claim_id = cid; out.result = settled ? "new_closed" : "new_open";
+      if (!settled) {
+        // the client's AR team leads hear of it (claim number only)
+        const leads = await escalationPeople(env, cl.id), st = [];
+        for (const u of leads) if (u.id !== user.id) st.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
+          .bind(uuid(), u.id, now, `${user.name} (${label}) typed claim ${out.claim_no} of ${cl.name}: not in the inventory, added to the open pool.`.slice(0, 300), "attention", cl.id));
+        if (st.length) await batchAll(env, st);
+      }
+    }
+    // the production row, Source "Manual"
+    const c = ex || {};
+    const h = { client_code: cl.code, client_name: cl.name, location_name: "", claim_no: out.claim_no, account_no: c.account_no || str(payload.account_no, 80).trim(), patient: c.patient || patient,
+      payer: c.payer || str(payload.payer, 160).trim(), dos: c.dos || dos || "", cpt: c.cpt || str(payload.cpt, 200).trim(), billed: c.billed != null ? c.billed : billed, balance,
+      raw_json: c.raw_json || "{}", status: "complete", dept, created_at: now, file_status: c.file_status || "", file_comments: c.file_comments || "", file_bucket: c.file_bucket || "", saag_action: "" };
+    if (location_id || c.location_id) { const l = await one(env, "SELECT name FROM locations WHERE id = ?", location_id || c.location_id); h.location_name = (l && l.name) || ""; }
+    const note = "Typed by hand" + (dept === "posting" && post.after > 0.005 ? `: balance left $${post.after.toFixed(2)} (${post.reason})` : "") + (comment ? `: ${comment}` : "");
+    const row = dept === "posting" ? postingRow(h, user, proof, "Posted", now, note) : submissionRow(h, user, proof, "Submitted", now, note);
+    const later = await deskRowOut(env, { id: "manual:" + uuid(), client_id: cl.id, scope: dept, at: now, source: "manual", claim_no: out.claim_no, by_name: user.name || "", row });
+    if (later) { if (ctx && ctx.waitUntil) ctx.waitUntil(later); else await later; }
+    await audit(env, user, "desk.typeClaim", cl.id, `${label}: typed claim ${out.claim_no} (${out.result})`);
+    return out;
+  },
+  /* Files: the clients this person may see, each with its months (this month always) and what each month holds */
+  "files.tree": async ({ env, user }) => {
+    const cls = (await all(env, "SELECT id, name, code FROM clients WHERE active = 1 ORDER BY name")).filter((c) => filesScopesFor(user, c.id));
+    const ids = cls.map((c) => c.id), month = isoToday().slice(0, 7), by = new Map();
+    for (const part of chunks(ids, 80)) {
+      if (!part.length) continue;
+      const q = part.map(() => "?").join(",");
+      for (const r of await all(env, `SELECT client_id, month, scope, COUNT(*) AS n FROM prod_rows WHERE client_id IN (${q}) GROUP BY client_id, month, scope`, ...part)) {
+        const k = r.client_id + "|" + r.month; by.set(k, { ...(by.get(k) || {}), [r.scope]: r.n });
+      }
+      for (const r of await all(env, `SELECT client_id, uploaded_at FROM batches WHERE client_id IN (${q}) AND undone_at IS NULL`, ...part)) {
+        const k = r.client_id + "|" + istISO(r.uploaded_at).slice(0, 7), o = by.get(k) || {}; o.uploads = (o.uploads || 0) + 1; by.set(k, o);
+      }
+    }
+    return { month, clients: cls.map((c) => {
+      const sc = filesScopesFor(user, c.id), ms = new Set([month]);
+      for (const k of by.keys()) if (k.startsWith(c.id + "|")) ms.add(k.slice(c.id.length + 1));
+      return { id: c.id, name: c.name, code: c.code || "", scopes: sc, months: [...ms].sort().reverse().map((m) => { const o = by.get(c.id + "|" + m) || {};
+        return { month: m, uploads: o.uploads || 0, rows: Object.fromEntries(sc.map((x) => [x, o[x] || 0])) }; }) };
+    }) };
+  },
+  /* One month of a client: its production files (one per team: rows, from Brahmastra, typed by hand, last row) and its uploads */
+  "files.month": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, code FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    const sc = filesScopesFor(user, cl.id);
+    if (!sc) throw denied("This client is not one of yours.");
+    const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
+    const agg = await all(env, "SELECT scope, source, COUNT(*) AS n, MAX(at) AS last FROM prod_rows WHERE client_id = ? AND month = ? GROUP BY scope, source", cl.id, month);
+    const files = sc.map((scope) => { const xs = agg.filter((r) => r.scope === scope);
+      return { scope, label: FILE_LABEL[scope], name: fileNameOf(cl, scope, month), rows: xs.reduce((t, r) => t + r.n, 0), manual: xs.filter((r) => r.source === "manual").reduce((t, r) => t + r.n, 0),
+        last: xs.reduce((t, r) => Math.max(t, r.last || 0), 0) || null }; });
+    const [y, m] = month.split("-").map(Number), from = istDayStart(month + "-01"), to = istDayStart(new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)) - 1;
+    const uploads = await all(env, `SELECT b.id, b.file_name, b.kind, b.uploaded_at, b.rows_read, b.inserted, b.updated, b.closed, l.name AS location_name, u.name AS by_name
+      FROM batches b LEFT JOIN locations l ON l.id = b.location_id LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.client_id = ? AND b.undone_at IS NULL AND b.uploaded_at BETWEEN ? AND ? ORDER BY b.uploaded_at DESC LIMIT 500`, cl.id, from, to);
+    return { client: { id: cl.id, name: cl.name, code: cl.code || "" }, month, files, uploads };
+  },
+  /* One production file to download: its team's columns with Source first, oldest row first, Sr. No counted in the file */
+  "files.rows": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, code FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    const sc = filesScopesFor(user, cl.id);
+    if (!sc) throw denied("This client is not one of yours.");
+    const scope = String(payload.scope || "");
+    if (!sc.includes(scope)) throw denied("That file is not one you can open.");
+    const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
+    const lay = fileLayout(scope), MAX = 20000;
+    const rs = await all(env, "SELECT source, row_json FROM prod_rows WHERE client_id = ? AND month = ? AND scope = ? ORDER BY at, id LIMIT ?", cl.id, month, scope, MAX + 1);
+    let sr = 0;
+    const rows = rs.slice(0, MAX).map((r) => { let v = []; try { v = JSON.parse(r.row_json); } catch (e) {} if (!Array.isArray(v)) v = [];
+      return [r.source === "manual" ? "Manual" : "Brahmastra", ...v.map((x) => (x === SR_NO ? ++sr : x))]; });
+    return { name: fileNameOf(cl, scope, month), sheet: FILE_LABEL[scope], header: ["Source", ...lay.header], fmt: ["General", ...lay.fmt], rows, more: rs.length > MAX };
+  },
   "desk.toAR": async ({ env, user, payload }) => {
     const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
     if (!cl) throw bad("Unknown client.");
