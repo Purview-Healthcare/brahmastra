@@ -160,6 +160,7 @@ S("The page and the README");
   ok("the page mirrors the rule (postRuleUI) and sends seen_balance", /function postRuleUI\(/.test(src) && /seen_balance: h\.balance/.test(src));
   ok("'No action needed' only with Claim already posted on the page", /none.*Claim already posted/s.test(src.slice(src.indexOf("function PostingBalanceRule"), src.indexOf("function PostingBalanceRule") + 4000)));
   ok("the Send claims to AR button and form exist", /function DeskToArModal\(/.test(src) && /Send claims to AR/.test(src) && /rpc\("desk\.toAR"/.test(src));
+  ok("the help bot explains both (Send claims to AR, Money left on a claim)", /id: "sendtoar"/.test(src) && /id: "balanceleft"/.test(src));
   ok("README: the posting rule", /\*\*Posting a balance left \(2\.123\.0\)\.\*\*/.test(readme));
   ok("README: desks send claims to AR", /\*\*Desks send claims to AR \(2\.123\.0\)\.\*\*/.test(readme));
 }
