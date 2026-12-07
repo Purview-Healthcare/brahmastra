@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.124.0";
+const VERSION = "2.124.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -2455,6 +2455,7 @@ const TYPED_MAX = {
   "queue.skip": { reason: [500, "The reason"] },
   "coach.noteAdd": { text: [2000, "The note"] },
   "claims.setPriority": { comment: [600, "The comment"] },
+  "claims.setFileSaag": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -5308,7 +5309,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^roster\./;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$)/;
 const EDIT_OPS = /^(escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -9262,6 +9263,34 @@ const OPS = {
       if (stmts.length) await batchAll(env, stmts, 50);
     }
     return { changed };
+  },
+  /* Admin only: set the inventory SAAG (the file's Status, Sub status, Action, Bucket) on claims, for example "Client assistance
+     needed" from a client's allocation email. It never touches the balance or anything else the file gave; a closed claim
+     (paid or posted) is skipped. dry_run shows what would change. Each claim gets a note on its history. */
+  "claims.setFileSaag": async ({ env, user, payload }) => {
+    const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 2000);
+    const status = str(payload.status, 200).trim(), sub = str(payload.sub_status, 200).trim(), action = str(payload.action, 200).trim(), bucket = str(payload.bucket, 200).trim();
+    const note = str(payload.note, 600).trim();
+    if (!ids.length) throw bad("Pick claims.");
+    if (!status) throw bad("Write the Status.");
+    if (!commentOk(note)) throw bad("Write a short note on why, a few words at least.");
+    const now = Date.now(); let changed = 0, same = 0; const skipped = [];
+    for (const part of chunks(ids, 80)) {
+      const rows = await all(env, `SELECT id, client_id, state, file_status, file_sub_status, file_action, file_bucket FROM claims WHERE id IN (${part.map(() => "?").join(",")})`, ...part);
+      const stmts = [];
+      for (const r of rows) {
+        if (r.state === "closed") { skipped.push(r.id); continue; }
+        if (r.file_status === status && r.file_sub_status === sub && r.file_action === action && r.file_bucket === bucket) { same++; continue; }
+        changed++;
+        if (payload.dry_run) continue;
+        stmts.push(env.DB.prepare(`UPDATE claims SET file_status = ?, file_sub_status = ?, file_action = ?, file_bucket = ?, updated_at = ? WHERE id = ?`).bind(status, sub, action, bucket, now, r.id));
+        stmts.push(claimEvent(env, r.id, user, "file_saag", note, { from: [r.file_status, r.file_sub_status, r.file_action, r.file_bucket], to: [status, sub, action, bucket] }));
+      }
+      if (stmts.length) await batchAll(env, stmts, 50);
+    }
+    const found = changed + same + skipped.length;
+    if (!payload.dry_run && changed) await audit(env, user, "claims.setFileSaag", null, `${changed} claim${changed === 1 ? "" : "s"}: ${[status, sub, action, bucket].filter(Boolean).join(" · ")}. ${note}`);
+    return { changed, same, skipped_closed: skipped.length, not_found: ids.length - found, dry_run: !!payload.dry_run };
   },
   /* Every priority change with its reason, for reviewing how allocation can be better. */
   "claims.priorityLog": async ({ env, user, payload }) => {
