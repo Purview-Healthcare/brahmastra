@@ -2456,6 +2456,7 @@ const TYPED_MAX = {
   "coach.noteAdd": { text: [2000, "The note"] },
   "claims.setPriority": { comment: [600, "The comment"] },
   "claims.setFileSaag": { note: [600, "The note"] },
+  "claims.setInsurance": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -5309,7 +5310,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$)/;
 const EDIT_OPS = /^(escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -9291,6 +9292,33 @@ const OPS = {
     const found = changed + same + skipped.length;
     if (!payload.dry_run && changed) await audit(env, user, "claims.setFileSaag", null, `${changed} claim${changed === 1 ? "" : "s"}: ${[status, sub, action, bucket].filter(Boolean).join(" · ")}. ${note}`);
     return { changed, same, skipped_closed: skipped.length, not_found: ids.length - found, dry_run: !!payload.dry_run };
+  },
+  /* Admin only: set the carrier and the insurance plan on claims from a newer client file (rows of {id, carrier, plan}). An empty
+     value leaves the field as it is; nothing else on the claim changes. dry_run counts. Each changed claim gets a history line. */
+  "claims.setInsurance": async ({ env, user, payload }) => {
+    const rows = (Array.isArray(payload.rows) ? payload.rows : []).slice(0, 2000).map((r) => ({ id: str(r && r.id, 60), carrier: str(r && r.carrier, 200).trim(), plan: str(r && r.plan, 200).trim() }))
+      .filter((r) => r.id && (r.carrier || r.plan));
+    const note = str(payload.note, 600).trim();
+    if (!rows.length) throw bad("Send claims with a carrier or a plan.");
+    if (!commentOk(note)) throw bad("Write a short note on why, a few words at least.");
+    const want = new Map(rows.map((r) => [r.id, r])), now = Date.now();
+    let carrier = 0, plan = 0, claimsChanged = 0, found = 0;
+    for (const part of chunks([...want.keys()], 80)) {
+      const cur = await all(env, `SELECT id, carrier, plan FROM claims WHERE id IN (${part.map(() => "?").join(",")})`, ...part);
+      const stmts = [];
+      for (const c of cur) {
+        found++;
+        const w = want.get(c.id), toC = w.carrier && w.carrier !== c.carrier ? w.carrier : null, toP = w.plan && w.plan !== c.plan ? w.plan : null;
+        if (!toC && !toP) continue;
+        claimsChanged++; if (toC) carrier++; if (toP) plan++;
+        if (payload.dry_run) continue;
+        stmts.push(env.DB.prepare("UPDATE claims SET carrier = ?, plan = ?, updated_at = ? WHERE id = ?").bind(toC || c.carrier, toP || c.plan, now, c.id));
+        stmts.push(claimEvent(env, c.id, user, "insurance", note, { changes: { ...(toC ? { carrier: [c.carrier, toC] } : {}), ...(toP ? { plan: [c.plan, toP] } : {}) } }));
+      }
+      if (stmts.length) await batchAll(env, stmts, 50);
+    }
+    if (!payload.dry_run && claimsChanged) await audit(env, user, "claims.setInsurance", null, `${claimsChanged} claim${claimsChanged === 1 ? "" : "s"}: carrier ${carrier}, plan ${plan}. ${note}`);
+    return { claims: claimsChanged, carrier, plan, same: found - claimsChanged, not_found: want.size - found, dry_run: !!payload.dry_run };
   },
   /* Every priority change with its reason, for reviewing how allocation can be better. */
   "claims.priorityLog": async ({ env, user, payload }) => {

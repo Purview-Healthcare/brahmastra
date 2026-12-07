@@ -68,11 +68,37 @@ S("Dry run, then the change");
   ok("the claim history shows it", JSON.stringify(h).includes('"file_saag"'), Object.keys(h));
 }
 
+S("Carrier and plan from a newer file");
+{
+  const ids = open.slice(0, 2);
+  await DB.prepare("UPDATE claims SET carrier = 'Old Carrier', plan = 'Old Plan' WHERE id IN (?, ?)").bind(...ids).run();
+  const bal = (await claim(ids[0])).balance;
+  let r = await T(() => A("claims.setInsurance", { rows: [{ id: ids[0], plan: "New Plan" }], note: "" }));
+  ok("insurance: a note is needed", !r.ok && r.status === 400, r);
+  const users = (await A("users.list")).users, u = users.find((x) => x.name === "Tina Lead");
+  const tok = (await login(u.email, "pw-" + u.email)).token;
+  r = await T(() => as(tok)("claims.setInsurance", { rows: [{ id: ids[0], plan: "New Plan" }], note: NOTE }));
+  ok("insurance: a team lead (not the admin) is refused", !r.ok && r.status === 403, r);
+  const rowsIn = [{ id: ids[0], plan: "New Plan", carrier: "" }, { id: ids[1], carrier: "New Carrier", plan: "Old Plan" }, { id: "no-such-claim", plan: "X" }];
+  r = await A("claims.setInsurance", { rows: rowsIn, note: NOTE, dry_run: true });
+  ok("insurance dry run: counts, nothing changed", r.dry_run && r.claims === 2 && r.plan === 1 && r.carrier === 1 && r.not_found === 1 && (await claim(ids[0])).plan === "Old Plan", r);
+  r = await A("claims.setInsurance", { rows: rowsIn, note: NOTE });
+  const c0 = await claim(ids[0]), c1 = await claim(ids[1]);
+  ok("insurance: plan replaced, empty carrier left as it was", c0.plan === "New Plan" && c0.carrier === "Old Carrier", [c0.carrier, c0.plan]);
+  ok("insurance: carrier replaced, same plan untouched", c1.carrier === "New Carrier" && c1.plan === "Old Plan", [c1.carrier, c1.plan]);
+  ok("insurance: balance untouched", c0.balance === bal);
+  const ev = await rows("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'insurance'", ids[0]);
+  ok("insurance: history line from and to", ev.length === 1 && JSON.parse(ev[0].data_json).changes.plan[1] === "New Plan", ev);
+  ok("insurance: audited", (await rows("SELECT 1 FROM audit_log WHERE action = 'claims.setInsurance'")).length === 1);
+  r = await A("claims.setInsurance", { rows: rowsIn, note: NOTE });
+  ok("insurance again: nothing to change", r.claims === 0 && r.same === 2, r);
+}
+
 S("The page and the README");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8"), w = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-  ok("admin only in the worker", /const ADMIN_OPS = \/\^\(roster\\\.\|claims\\\.setFileSaag\$\)\//.test(w));
-  ok("page: history line and audit label", /case "file_saag":/.test(src) && /"claims\.setFileSaag": "Changed the inventory SAAG on claims"/.test(src));
+  ok("admin only in the worker", /const ADMIN_OPS = \/\^\(roster\\\.\|claims\\\.setFileSaag\$\|claims\\\.setInsurance\$\)\//.test(w));
+  ok("page: history line and audit label", /case "file_saag":/.test(src) && /"claims\.setFileSaag": "Changed the inventory SAAG on claims"/.test(src) && /case "insurance":/.test(src) && /carrier: "Carrier", plan: "Plan"/.test(src));
   ok("README: the rule", /\*\*Inventory SAAG by the admin \(2\.124\.1\)\.\*\*/.test(readme));
   ok("versions", /const VERSION = "2\.124\.1"/.test(w) && /const APP_VERSION = "2\.138\.1"/.test(src));
 }
