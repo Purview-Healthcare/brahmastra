@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.124.1";
+const VERSION = "2.125.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -6208,8 +6208,10 @@ async function ledgerWriteRows(env, tok, lg, recs) {
       if (c.kind === "money" || c.kind === "days") { const n = xlNum(v); return n == null || Number.isNaN(n) ? String(v) : n; }
       return String(v);
     }));
-    // writeRange keeps text from becoming a formula; the Balance left formula is the template's own (posting only)
-    await graphCall(tok, "PATCH", base + `/range(address='A${at}:${last}${at + rows.length - 1}')`, { values: rows.map((r) => r.map((v, j) => (cols[j].kind === "formula" ? v : xlText(v)))) });
+    // writeRange keeps typed text from becoming a formula; the Balance left formula (the template's own, posting only) goes in its own column after
+    const fj = cols.findIndex((c) => c.kind === "formula");
+    await writeRange(tok, base + `/range(address='A${at}:${last}${at + rows.length - 1}')`, rows.map((r) => r.map((v, j) => (j === fj ? "" : v))));
+    if (fj >= 0) { const fc = colLetter(fj + 1); await graphCall(tok, "PATCH", base + `/range(address='${fc}${at}:${fc}${at + rows.length - 1}')`, { formulas: rows.map((r) => [r[fj]]) }); }
     at += rows.length;
   }
   return at - lastRow - 1;

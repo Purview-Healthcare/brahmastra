@@ -48,7 +48,7 @@ const graph = async (url, init) => {
   if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
     const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
     if (r[2] === "Ledger" && b.protected) { const back = LAYOUT[b.kind].findIndex((c) => c.g === "back"); if (c0 >= back) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
-    body.values.forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
@@ -259,6 +259,17 @@ S("The admin's import of past ledgers (the REC trial)");
   ok("its rows are written under the header, dates as Excel dates, the formula kept", hb.sheets.Ledger[2][2] === "Testpatient, Hist" && typeof hb.sheets.Ledger[2][3] === "number" && /^=IF\(H3=/.test(hb.sheets.Ledger[2][LAYOUT.posting.find((c) => c.h === "Balance left").col - 1]), hb.sheets.Ledger[2]);
   later(); await A("ledger.sync", { id: r.id });
   ok("past rows need no Emp ID; a paid claim not in Brahmastra is Recorded only", /^Recorded only/.test(hb.sheets.Ledger[2][LAYOUT.posting.find((c) => c.h === "Brahmastra result").col - 1]), hb.sheets.Ledger[2].slice(-7));
+}
+
+S("The page, the README, the versions");
+{
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+  ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
+  ok("desk: the Ledger board with filters, rows picked at once, and the row and claim counts on the left", /function LedgerBoard\(/.test(src) && /className="card tight ledger-side"/.test(src) && /<div className="l">Rows<\/div>/.test(src) && /<div className="l">Claims<\/div>/.test(src)
+    && /type="checkbox" checked=\{allOn\}/.test(src) && /"Next step", distinct/.test(src) && /rpc\("ledger\.decide"/.test(src));
+  ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
+  ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme));
+  ok("versions", /const VERSION = "2\.125\.\d+"/.test(W) && /const APP_VERSION = "2\.139\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

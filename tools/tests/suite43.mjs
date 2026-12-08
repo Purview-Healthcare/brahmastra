@@ -16,7 +16,9 @@ const toml = fs.readFileSync(path.join(REPO, "wrangler.toml"), "utf8"), src = fs
 const crons = JSON.parse((toml.match(/^\s*crons\s*=\s*(\[[^\]]*\])/m) || [])[1] || "[]");
 const DIGEST_CRON = (src.match(/const DIGEST_CRON = "([^"]+)"/) || [])[1];
 const AUTO_ALLOC_CRON = (src.match(/const AUTO_ALLOC_CRON = "([^"]+)"/) || [])[1];
-ok("I-06: wrangler.toml has the hourly, the Monday digest, the TAT reminder and the 5 PM allocation schedules", crons.length === 4, crons);
+const LEDGER_CRON = (src.match(/LEDGER_CRON = "([^"]+)"/) || [])[1];
+ok("I-06: wrangler.toml has the hourly, the Monday digest, the TAT reminder, the 5 PM allocation and the ledger (every minute) schedules", crons.length === 5, crons);
+ok("I-06: the ledger schedule in wrangler.toml is the one worker.js waits for (LEDGER_CRON), every minute", LEDGER_CRON === "* * * * *" && crons.includes(LEDGER_CRON), { LEDGER_CRON, crons });
 ok("the 5 PM allocation schedule in wrangler.toml is the one worker.js waits for (AUTO_ALLOC_CRON)", !!AUTO_ALLOC_CRON && crons.includes(AUTO_ALLOC_CRON), { AUTO_ALLOC_CRON, crons });
 ok("I-06: no schedule gives its weekday as a number (Cloudflare counts 1 as Sunday)", crons.every((c) => !/\d/.test(c.trim().split(/\s+/)[4] || "")), crons);
 ok("I-06: the digest schedule in wrangler.toml is the one worker.js waits for (DIGEST_CRON)", !!DIGEST_CRON && crons.includes(DIGEST_CRON), { DIGEST_CRON, crons });

@@ -159,8 +159,9 @@ S("The page and the README");
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
   ok("the page mirrors the rule (postRuleUI) and sends seen_balance", /function postRuleUI\(/.test(src) && /seen_balance: h\.balance/.test(src));
   ok("'No action needed' only with Claim already posted on the page", /none.*Claim already posted/s.test(src.slice(src.indexOf("function PostingBalanceRule"), src.indexOf("function PostingBalanceRule") + 4000)));
-  ok("the Send claims to AR button and form exist", /function DeskToArModal\(/.test(src) && /Send claims to AR/.test(src) && /rpc\("desk\.toAR"/.test(src));
-  ok("the help bot explains both (Send claims to AR, Money left on a claim)", /id: "sendtoar"/.test(src) && /id: "balanceleft"/.test(src));
+  // 2.139.0: the owner replaced Send claims to AR with the ledger (Need AR / client assistance rows go to the AR team lead through desk.toAR)
+  ok("Send claims to AR is now the ledger: no button or form on the page, the ledger board and its help instead", !/function DeskToArModal\(/.test(src) && !/⤴ Send claims to AR/.test(src) && /function LedgerBoard\(/.test(src) && /OPS\["desk\.toAR"\]/.test(fs.readFileSync(path.join(REPO, "worker.js"), "utf8")));
+  ok("the help bot explains the ledger and Money left on a claim", /id: "ledger"/.test(src) && /id: "balanceleft"/.test(src));
   ok("README: the posting rule", /\*\*Posting a balance left \(2\.123\.0\)\.\*\*/.test(readme));
   ok("README: desks send claims to AR", /\*\*Desks send claims to AR \(2\.123\.0\)\.\*\*/.test(readme));
 }

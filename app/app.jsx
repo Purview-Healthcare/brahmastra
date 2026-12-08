@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.138.1";
+const APP_VERSION = "2.139.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1791,18 +1791,14 @@ const HELP_TOPICS = [
     s: ["Enter the amounts. Brahmastra shows the balance left at once.", "Paid in full ($0 left): nothing more to pick.", "Money left: pick the reason, then the next action (AR assistance, client assistance, both, or Other).",
       "No action needed is only for Claim already posted. Tick to confirm it.", "Other needs a comment. Paid more than the balance? Tick This is a credit / overpayment and write a few words. It goes to the team lead for review.",
       "A balance left goes to the client's AR team lead (Needs attention, Sent back). It does not close."], to: [["handoffs"]] },
-  { id: "typeclaim", t: "Type a claim you got from the client", k: "type a claim manual entry by hand typed ledger client sent posting submission new claim not in inventory", who: "Payment posting and Submission people", f: "d dl",
-    s: ["Open your desk page and press Type a claim.", "Pick the client and type the claim: claim #, patient, date of service, payer, billed.",
-      "Posting: type the paid amount, adjustment and check / EFT #. A balance left needs the reason. Submission: the date and type.",
-      "Press Save claim. It goes into this month's production file of your team as Manual (Files).",
-      "Not in the inventory: it is added. Posting with nothing left closes it; anything else goes to AR's open pool. In the inventory: it goes to the client's AR team lead."], to: [["handoffs"]] },
   { id: "files", t: "Files: monthly inventory and production files", k: "files folder month monthly production file inventory download excel source manual brahmastra ledger", who: "Everyone", f: "b l d dl",
     s: ["Open Files.", "Pick the client, then the month, then Inventory or Production.", "Production has one file per team. Press Download for one file, or Download the whole month for all, a tab per team.",
       "The first column, Source, says Brahmastra (work done here) or Manual (typed by hand).", "Inventory lists the files uploaded that month, with the date and who uploaded them."], to: [["files"]] },
-  { id: "sendtoar", t: "Send claims to AR from your desk", k: "send claims to ar fresh new excel upload help assistance from ar team lead desk to ar", who: "Payment posting and Submission people", f: "d dl",
-    s: ["Open your desk page and press Send claims to AR.", "Pick the client. Choose One claim, or From Excel (your usual sheet).", "Pick what is needed from AR and write a note. From Excel, pick the column that has the note per row.",
-      "Press Send. You see how many went, and the rows skipped and why. The claims go to the client's AR team lead and everyone the client is shared with (Needs attention, Sent back). They give each one to a biller.",
-      "A claim already on a biller's list goes first on that list."], to: [["handoffs"]] },
+  { id: "ledger", t: "The monthly ledger (Posting and Submission)", k: "ledger excel onedrive sync posting submission monthly emp id supervisor kept open would do live type a claim send claims to ar", who: "Payment posting and Submission people, supervisors", f: "d dl",
+    s: ["Open your desk page and press Ledger, then Open ledger in OneDrive. The path is also on the client's card (Clients & locations).", "Type each claim in the Ledger sheet. Pick from the dropdowns; pick your own Emp ID (your name comes from Shastra).",
+      "Brahmastra reads the ledger every 2 minutes, or press Sync now. The purple columns show what it did and the AR / team lead's answer.",
+      "Posted - closed or Submitted - AR follow up: when every check passes, the claim is closed or marked submitted. A problem keeps it open with the problem written in the row.",
+      "Need AR / client assistance, Denial, a balance left: the claim goes to the client's AR team lead.", "Supervisor: on a kept-open row pick the decision, write a comment and your Emp ID, or pick rows on the Ledger board and press Close, Send to AR or Send to client."], to: [["handoffs"]] },
   { id: "deskchoices", t: "Need assistance from AR or from the client", k: "need assistance ar client pending in process send back return waiting on client client answered", who: "Payment posting and Submission people", f: "d dl",
     s: ["Need assistance from AR: the claim goes back to the biller, first on their list, with your reason.", "The third return of the same claim goes to their team lead.",
       "Need assistance from client: it stays with you under Waiting on client. The TAT keeps running.", "When the client answers, press Client answered to put it back in the Open list.",
@@ -1899,8 +1895,8 @@ const HELP_TOPICS = [
 // what shows with nothing typed, for each kind of user
 const HELP_POPULAR = { b: ["nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "recheck", "mytasks"],
   l: ["allocate", "upload", "addclient", "addlocation", "auto5pm", "urgent", "attention", "undo", "outtoday", "teamtasks"],
-  d: ["postingdesk", "sendtoar", "balanceleft", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
-  dl: ["postingdesk", "sendtoar", "balanceleft", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
+  d: ["postingdesk", "ledger", "balanceleft", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
+  dl: ["postingdesk", "ledger", "balanceleft", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
 const HELP_STOP = new Set("a an and are at be can do does for from get go how i in into is it me my of on or the to what when where which who why will with you your need want please there this".split(" "));
 const helpStem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w.replace(/s$/, ""));
 const helpWords = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").split(" ").filter((w) => w.length > 1 && !HELP_STOP.has(w)).map(helpStem);
@@ -3879,6 +3875,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
   const shownClients = ctx.clients.filter((c) => (cf === "all" || (cf === "active" && c.active) || (cf === "inactive" && !c.active) || (cf === "setup" && (c.profile_gaps || []).length > 0) || (cf === "mine" && c.responsible_me))
     && (!cqn || [c.name, c.code, ...(c.locations || []).map((l) => l.name)].some((x) => String(x || "").toLowerCase().includes(cqn))));
   const dirQ = useRpc("users.directory", {}, [], !ro);
+  const ledgerQ = useRpc("ledger.list", {}, []);
   const dir = (dirQ.data && dirQ.data.people) || [];
   const [edit, setEdit] = useState(null);
   const [locName, setLocName] = useState({});
@@ -3961,6 +3958,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
                   <td style={{ textAlign: "right" }}>{sc.link && <a className="btn sm" href={sc.link} target="_blank" rel="noopener">Open</a>}</td></tr>); })}
             </tbody></table>}
           </div>}
+          <ClientLedgers c={c} lq={ledgerQ} me={me} />
           <div className="small mt8"><b>Scope of work:</b> {(c.scope_of_work || []).length ? (c.scope_of_work || []).map((k) => <span key={k} className="badge teal" style={{ marginRight: 4 }}>{SERVICE_UI_NAME[k]}{c.targets && c.targets[k] ? " · " + c.targets[k] + " a day" : ""}</span>) : <span className="muted">not set</span>}</div>
           {(c.profile_gaps || []).length > 0 && <div className="alert warn mt8" style={{ fontSize: 13 }}><b>Profile incomplete:</b> {c.profile_gaps.join(", ")}. {c.can_edit !== false ? <button className="btn link sm" style={{ padding: 0 }} onClick={() => setProf({ client: c })}>Complete it</button> : "A supervisor completes it."}</div>}
           <ResponsibilityRow c={c} dept="ar" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
@@ -7126,171 +7124,150 @@ function handoffDueKey(h) {
 const DESK_PAGE = 500;
 // each desk's production file in OneDrive, whose columns the desk's Download CSV uses (handoffs.export)
 const DESK_CSV_NAME = { posting: "Payment posting", submission: "Submission", rejection: "Rejections" };
-/* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
-   need AR's help, mostly fresh ones the client sent them directly, from their Excel or one by one. They go to the client's AR team
-   lead (and everyone the client is shared with) in Needs attention › Sent back, who gives each one to a biller. */
 // the server's commentOk: a few words (8 characters, two words, a letter)
 const commentOkUI = (t) => { const x = String(t || "").trim(); return x.length >= 8 && x.split(/\s+/).filter((w) => w.length >= 2).length >= 2 && /[a-zA-Z]/.test(x); };
 const chunksUI = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
-/* Type a claim (2.124.0): a Payment posting or Submission person types a claim they got from the client. It goes into this month's
-   production file of their team with Source "Manual" (Files). Not in the inventory: added (to AR's open pool, or closed when Posting left
-   nothing). In it: sent to AR, as Send claims to AR does. A balance left after posting needs the reason. */
-function TypeClaimModal({ ctx, me, desk, onClose, onDone }) {
-  const [clientId, setClientId] = useState("");
-  const [dept, setDept] = useState(desk === "submission" ? "submission" : "posting");
-  const [f, setF] = useState({ claim_no: "", account_no: "", patient: "", dos: "", payer: "", cpt: "", billed: "", balance: "", paid: "", adjustment: "", ref: "", posted_date: todayISO(),
-    post_reason: "", comment: "", sub_date: todayISO(), sub_type: "", claim_type: "" });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const [res, setRes] = useState(null);
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const m = (v) => (String(v).trim() === "" ? null : parseMoney(v));
-  const base = m(f.balance) != null ? m(f.balance) : m(f.billed);
-  const left = dept === "posting" && base != null ? Math.round((base - (m(f.paid) || 0) - (m(f.adjustment) || 0)) * 100) / 100 : null;
-  const needReason = dept === "posting" && left != null && left > 0.005;
-  const ok = clientId && (f.claim_no.trim() || (f.patient.trim() && f.dos)) && (dept !== "posting" || (f.paid.trim() !== "" && (!needReason || f.post_reason)))
-    && (f.post_reason !== "Other" || commentOkUI(f.comment)) && !busy;
-  const save = async () => {
-    setBusy(true); setErr(null);
-    try { const r = await rpc("desk.typeClaim", { client_id: clientId, dept, today: todayISO(), ...f, post_reason: needReason ? f.post_reason : f.post_reason === "Claim already posted" ? f.post_reason : "" }); setRes(r); onDone && onDone(); }
-    catch (e) { setErr(e.message); }
-    setBusy(false);
-  };
-  if (res) return (
-    <Modal title="Claim saved" onClose={onClose} narrow footer={<><button className="btn" onClick={() => { setRes(null); setF({ ...f, claim_no: "", account_no: "", patient: "", dos: "", payer: "", cpt: "", billed: "", balance: "", paid: "", adjustment: "", ref: "", post_reason: "", comment: "" }); }}>Type another</button><button className="btn primary" onClick={onClose}>Done</button></>}>
-      <div className="stack">
-        <div>Claim <b>{res.claim_no}</b> is in this month's {dept === "posting" ? "Posting" : "Submission"} production file, as typed by hand.</div>
-        <div className="small">{{ new_open: "It was not in the inventory: it was added and went to AR's open pool.", new_closed: "It was not in the inventory: it was added, closed as posted.",
-          to_ar: "It was in the inventory: it went to the client's AR team lead to confirm or give to a biller.", closed_already: "It was in the inventory, already closed as posted: it stays so. Your note is on the claim.",
-          noted: "It was in the inventory but was not sent to AR (" + (res.why || "") + "). Your note is on the claim." }[res.result] || ""}</div>
-      </div>
-    </Modal>
-  );
-  const box = (k, label, type, ph) => <Field label={label}><input className="input" type={type || "text"} value={f[k]} placeholder={ph || ""} onChange={(e) => set(k, e.target.value)} /></Field>;
-  return (
-    <Modal title="Type a claim" sub={"For a claim you got from the client. It goes into this month's " + (dept === "posting" ? "Posting" : "Submission") + " production file as typed by hand (Files)."} onClose={busy ? undefined : onClose} wide
-      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>{busy ? "Saving…" : "Save claim"}</button></>}>
-      <div className="stack">
-        <div className="grid g2">
-          <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} />
-          {(desk === "both" || !desk) ? <Field label="Team"><div className="row" style={{ gap: 5 }}>{[["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (dept === k ? "on" : "")} onClick={() => setDept(k)}>{l}</button>)}</div></Field>
-            : <Field label="Team"><div className="small" style={{ paddingTop: 8 }}>{DEPT_NAME[dept]}</div></Field>}
-        </div>
-        <div className="grid g3">{box("claim_no", "Claim #")}{box("account_no", "Account #")}{box("patient", "Patient")}{box("dos", "Date of service", "date")}{box("payer", "Payer")}{box("cpt", "CPT")}{box("billed", "Billed")}{box("balance", "Balance (if not the billed)")}</div>
-        {dept === "posting" ? <>
-          <div className="grid g3">{box("paid", "Paid")}{box("adjustment", "Adjustment")}{box("ref", "Check / EFT #")}{box("posted_date", "Posted date", "date")}
-            <Field label="Balance left"><div className="input" style={{ padding: "8px 10px", fontWeight: 700 }}>{left == null ? "–" : fmtMoney(Math.max(0, left), 2)}</div></Field></div>
-          {(needReason || f.post_reason) && <div className="grid g2">
-            <Field label={needReason ? "Why a balance? (a must)" : "Reason"}><Combo value={f.post_reason} onChange={(v) => set("post_reason", v)} placeholder="Pick the reason…" options={POST_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>
-            <div className="small muted" style={{ paddingTop: 22 }}>{f.post_reason === "Claim already posted" ? "Already posted: the claim closes (no AR work)." : "Any other reason: the claim goes to AR."}</div></div>}
-          {left != null && left < -0.005 && <div className="alert err small">The payment is more than the balance. Check the amounts.</div>}
-        </> : <div className="grid g3">{box("sub_date", "Submitted on", "date")}{box("sub_type", "Submission type", "text", "e.g. Electronic")}{box("claim_type", "Claim type", "text", "e.g. New, Resubmission")}</div>}
-        <Field label={f.post_reason === "Other" ? "Comment (a must for Other)" : "Comment"}><input className="input" value={f.comment} onChange={(e) => set("comment", e.target.value)} /></Field>
-        <div className="tiny muted">Not in the inventory: it is added and goes to AR's open pool{dept === "posting" ? " (closed as posted when nothing is left)" : ""}. In the inventory: it goes to the client's AR team lead.</div>
-        {err && <div className="alert err small">{err}</div>}
-      </div>
-    </Modal>
-  );
+/* ---- Ledgers (2.125.0 / page 2.139.0) ----
+   A client's monthly Posting and Submission ledgers in OneDrive (Brahmastra makes them; the team types there, Brahmastra reads
+   them every 2 minutes). On the client card: the file paths with Open in OneDrive and Copy path. On the desk: the Ledger board,
+   every row with what Brahmastra did, filters, many rows picked at once, and the row and claim counts on the left. Type a claim
+   and Send claims to AR are gone: the ledger does both. */
+const LEDGER_RESULT_TONE = { closed: "green", submitted: "green", sent: "blue", decided: "teal", recorded: "gray", would: "amber", problem: "red", check: "purple", hold: "amber", todo: "blue", gone: "gray" };
+const LEDGER_STATUS_UI = { problem: "Kept open / needs fixing", would: "Would do", todo: "From AR: to work", check: "To check", hold: "On hold", sent: "Sent to AR team lead", decided: "Supervisor decided",
+  closed: "Closed", submitted: "Submitted", recorded: "Recorded only", gone: "Row deleted" };
+const LEDGER_KIND_UI = { posting: "Posting ledger", submission: "Submission ledger" };
+const copyPath = async (p) => { try { await navigator.clipboard.writeText(p); toast("Path copied."); } catch (e) { toast("Could not copy here; select the path instead.", "err"); } };
+function ledgerSyncLine(l) {
+  const s = l.sync || {};
+  if (!l.last_sync_at) return "not synced yet";
+  if (s.ok === false) return "last sync failed: " + String(s.error || "").slice(0, 140);
+  return "synced " + fmtWhen(l.last_sync_at) + (s.by ? " by " + s.by : "") + (s.rows != null ? " · " + plural(s.rows, "row") : "") + (s.acted ? " · " + s.acted + " acted on" : "") + (s.waiting ? " · " + s.waiting + " waiting" : "");
 }
-const TOAR_HELP_COL = /help|assist|need|issue|remark|reason|comment|note|query|question|ar\s*action/i;
-function DeskToArModal({ ctx, me, desk, onClose, onDone }) {
-  const [clientId, setClientId] = useState("");
-  const [dept, setDept] = useState(desk === "submission" ? "submission" : "posting");
-  const [mode, setMode] = useState("one");
-  const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
-  const [one, setOne] = useState({ claim_no: "", patient: "", dos: "", payer: "", balance: "", account_no: "" });
-  const [file, setFile] = useState(null);
-  const [table, setTable] = useState(null);
-  const [helpCol, setHelpCol] = useState("");
-  const [odOpen, setOdOpen] = useState(false);
+function ClientLedgers({ c, lq, me }) {
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const [res, setRes] = useState(null);
-  const client = ctx.clients.find((c) => c.id === clientId);
-  const today = todayISO();
-  const reasons = AR_REASONS_UI[dept] || AR_REASONS_UI.posting;
-  const readFile = (buf, name, extra) => {
-    const sheets = readWorkbook(buf, name);
-    if (!sheets.length) throw new Error("No rows were found in " + name + ".");
-    const t = tableFromSheet(sheets[bestInventorySheet(sheets)].rows);
-    setFile({ name, ...(extra || {}) }); setTable({ ...t, mapping: autoMap(t.headers) });
-    setHelpCol(t.headers.find((h) => TOAR_HELP_COL.test(h) && !/date|status/i.test(h)) || "");
-  };
-  const onFile = async (f) => { if (!f) return; setErr(null); try { readFile(await f.arrayBuffer(), f.name); } catch (e) { setErr(e.message); } };
-  const onOd = ({ bytes, name, webUrl }) => { setErr(null); try { readFile(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), name, { webUrl, source: "onedrive" }); setOdOpen(false); } catch (e) { setErr(e.message); } };
-  // the file's claims, read the way an inventory upload reads them; each claim's own "help needed" text from the picked column
-  const built = useMemo(() => {
-    if (!table || !table.rows.length) return null;
-    const b = buildClaims({ rows: table.rows, mapping: table.mapping, kind: "fresh", today });
-    const helpOf = new Map();
-    table.rows.forEach((r, i) => { if (helpCol && String(r[helpCol] || "").trim()) helpOf.set(i, String(r[helpCol]).trim()); });
-    return b.claims.map((c) => ({ ...c, row: c.row_idx + table.headerRow + 2, note: helpOf.get(c.row_idx) || "" }));
-  }, [table, helpCol]);
-  const noteOk = commentOkUI(note);
-  const rowsReady = mode === "one" ? (one.claim_no.trim() || (one.patient.trim() && one.dos)) && noteOk : built && built.length && built.every((c) => commentOkUI(c.note) || noteOk);
-  const ok = clientId && reason && rowsReady && !busy;
-  const send = async () => {
-    setBusy(true); setErr(null);
-    try {
-      const claims = mode === "one" ? [{ ...one, balance: one.balance === "" ? 0 : parseMoney(one.balance), note }] : built;
-      const tot = { added: 0, to_lead: 0, to_biller: 0, skipped: [], no_lead: false };
-      for (const part of chunksUI(claims, 200)) {
-        const r = await rpc("desk.toAR", { client_id: clientId, dept, reason, note, today, claims: part });
-        tot.added += r.added; tot.to_lead += r.to_lead; tot.to_biller += r.to_biller; tot.skipped.push(...(r.skipped || [])); tot.no_lead = tot.no_lead || r.no_lead;
-      }
-      setRes(tot); onDone && onDone();
-    } catch (e) { setErr(e.message); }
-    setBusy(false);
-  };
-  if (res) return (
-    <Modal title="Sent to AR" onClose={onClose} narrow footer={<button className="btn primary" onClick={onClose}>Done</button>}>
-      <div className="stack">
-        <div><b>{plural(res.to_lead + res.to_biller, "claim")}</b> sent to AR{res.added ? ` (${res.added} new in Brahmastra)` : ""}.</div>
-        {res.to_lead > 0 && <div className="small">{plural(res.to_lead, "claim waits", "claims wait")} for {client ? client.name + "'s" : "the client's"} AR team lead to give to a biller. Everyone the client is shared with sees {res.to_lead === 1 ? "it" : "them"} too.</div>}
-        {res.to_biller > 0 && <div className="small">{plural(res.to_biller, "claim was", "claims were")} already on a biller's list: first on that list now.</div>}
-        {res.no_lead && <div className="alert warn small">This client has no AR team lead on the roster, so the admins were told instead. Ask for a team lead to be set.</div>}
-        {res.skipped.length > 0 && <div className="alert err small"><b>{plural(res.skipped.length, "row was", "rows were")} not sent:</b><ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{res.skipped.slice(0, 20).map((x, i) => <li key={i}>Row {x.row}{x.claim_no ? " (" + x.claim_no + ")" : ""}: {x.why}</li>)}</ul>{res.skipped.length > 20 && <div>…and {res.skipped.length - 20} more.</div>}</div>}
-        <div className="tiny muted">You see each one under <b>Assistance from AR</b> on your desk.</div>
-      </div>
-    </Modal>
-  );
-  const box = (k, label, type) => <Field label={label}><input className="input" type={type || "text"} value={one[k]} onChange={(e) => setOne({ ...one, [k]: e.target.value })} /></Field>;
+  const [mode, setMode] = useState(null);
+  const list = ((lq.data && lq.data.ledgers) || []).filter((l) => l.client_id === c.id);
+  const canMake = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
+  const make = async () => { setBusy(true); try { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const sync = async (l) => { setBusy(true); try { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return (
-    <Modal title="Send claims to AR" sub="Claims that need AR's help, for example fresh claims the client sent you directly. They go to the client's AR team lead, who gives them to a biller." onClose={busy ? undefined : onClose} wide
-      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={!ok} onClick={send}>{busy ? "Sending…" : mode === "one" ? "Send to AR" : `Send ${built ? plural(built.length, "claim") : "claims"} to AR`}</button></>}>
-      <div className="stack">
-        <div className="grid g2">
-          <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} />
-          {(desk === "both" || !desk) ? <Field label="From"><div className="row" style={{ gap: 5 }}>{[["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (dept === k ? "on" : "")} onClick={() => { setDept(k); setReason(""); }}>{l}</button>)}</div></Field>
-            : <Field label="From"><div className="small" style={{ paddingTop: 8 }}>{DEPT_NAME[dept]}</div></Field>}
+    <div className="od-box mt8">
+      <div className="small row between"><b>Ledgers</b>{canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}</div>
+      {!list.length ? <div className="tiny muted mt8">No ledgers yet.{canMake ? " Make this month's: one Posting and one Submission ledger in OneDrive, covering every location." : ""}</div>
+        : <table className="od-files"><tbody>{list.map((l) => <tr key={l.id}>
+          <td className="b">{LEDGER_KIND_UI[l.kind]}<div className="tiny muted">{l.title}</div>
+            <span className={"badge " + (l.mode === "live" ? "green" : "amber")} title={l.mode === "live" ? "Brahmastra acts on the rows" : "Brahmastra shows what it would do; nothing changes in AR"}>{l.mode === "live" ? "Live" : "Would do"}</span></td>
+          <td className="small"><span className="mono">{l.path}</span><div className="tiny muted">{ledgerSyncLine(l)}</div></td>
+          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+            {safeHref(l.web_url) && <a className="btn sm primary" href={safeHref(l.web_url)} target="_blank" rel="noopener">Open in OneDrive ↗</a>}
+            <button className="btn sm" onClick={() => copyPath(l.path)}>Copy path</button>
+            <button className="btn sm" disabled={busy} onClick={() => sync(l)}>Sync now</button>
+            {me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setMode(l)}>{l.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}</td></tr>)}</tbody></table>}
+      {mode && <LedgerModeModal l={mode} onClose={() => setMode(null)} onDone={() => { setMode(null); lq.reload(); }} />}
+    </div>);
+}
+function LedgerModeModal({ l, onClose, onDone }) {
+  const [note, setNote] = useState(""), [busy, setBusy] = useState(false), live = l.mode !== "live";
+  const go = async () => { setBusy(true); try { await rpc("ledger.setMode", { id: l.id, mode: live ? "live" : "would", note }); toast(live ? "Live: Brahmastra acts on the rows from the next sync." : "Would do: nothing changes in AR."); onDone(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <Modal title={(live ? "Turn Live: " : "Set to Would do: ") + LEDGER_KIND_UI[l.kind] + " " + l.title} onClose={busy ? undefined : onClose} narrow
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className={"btn " + (live ? "primary" : "")} disabled={busy || note.trim().length < 8} onClick={go}>{live ? "Turn Live" : "Set to Would do"}</button></>}>
+    <div className="small">{live ? "From the next sync Brahmastra acts on the rows: closes claims whose checks pass, marks submissions, sends claims to the AR team lead. Rows already showing Would do are acted on, 150 a sync." : "Brahmastra keeps reading the ledger and shows what it would do, but changes nothing in AR."}</div>
+    <Field label="Why (a few words)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} autoFocus /></Field>
+  </Modal>;
+}
+function LedgerBoard({ ctx, me, kinds }) {
+  const lq = useRpc("ledger.list", {}, []);
+  const all = ((lq.data && lq.data.ledgers) || []).filter((l) => kinds.includes(l.kind));
+  const [lid, setLid] = useState("");
+  const lg = all.find((l) => l.id === lid) || all.find((l) => !l.history && l.month === (lq.data && lq.data.month)) || all[0] || null;
+  const rq = useRpc("ledger.rows", lg ? { id: lg.id } : {}, [lg && lg.id], !!lg);
+  const [f, setF] = useState({ status: "", next: "", loc: "", who: "", q: "" });
+  const [sel, setSel] = useState(new Set());
+  const [busy, setBusy] = useState(false);
+  const [dec, setDec] = useState(null);
+  const rows0 = (rq.data && rq.data.rows) || [];
+  const qn = f.q.trim().toLowerCase();
+  const rows = rows0.filter((r) => (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc) && (!f.who || (r.emp_name || r.emp_id) === f.who)
+    && (!qn || [r.claim_no, r.patient, r.payer, r.problem, r.result].some((x) => String(x || "").toLowerCase().includes(qn))));
+  const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
+  const claimsOf = (xs) => new Set(xs.map((r) => r.claim_id || "row:" + r.rid)).size;
+  const byStatus = Object.keys(LEDGER_STATUS_UI).map((k) => { const xs = rows0.filter((r) => r.status === k); return { k, n: xs.length, c: claimsOf(xs) }; }).filter((x) => x.n);
+  const sync = async () => { if (!lg) return; setBusy(true); try { const r = await rpc("ledger.sync", { id: lg.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); rq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const pickable = (r) => ["problem", "check", "hold"].includes(r.status) && !r.gone;
+  const toggle = (rid) => { const s = new Set(sel); s.has(rid) ? s.delete(rid) : s.add(rid); setSel(s); };
+  const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
+  const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
+  const picked = rows0.filter((r) => sel.has(r.rid));
+  const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Next step", "Brahmastra result", "Problem", "By", "Supervisor", "AR / TL answer"],
+    rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, r.next_step, r.result, r.problem, r.emp_name || r.emp_id, r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
+  const sup = rq.data && rq.data.supervisor;
+  if (lq.loading && !lq.data) return <div className="card"><Spinner /></div>;
+  if (!all.length) return <div className="card"><Empty>No ledger yet for your clients. The admin or the client's team lead makes them on the client's card (Clients & locations › Ledgers).</Empty></div>;
+  return (
+    <div className="stack">
+      <div className="card tight">
+        <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <select className="input" value={lg ? lg.id : ""} onChange={(e) => { setLid(e.target.value); setSel(new Set()); }} aria-label="Ledger">
+              {all.map((l) => <option key={l.id} value={l.id}>{l.client_name} · {LEDGER_KIND_UI[l.kind]} · {l.title}</option>)}</select>
+            {lg && <span className={"badge " + (lg.mode === "live" ? "green" : "amber")}>{lg.mode === "live" ? "Live" : "Would do: nothing changes in AR yet"}</span>}
+          </div>
+          {lg && <div className="row" style={{ gap: 6 }}>
+            {safeHref(lg.web_url) && <a className="btn primary" href={safeHref(lg.web_url)} target="_blank" rel="noopener" title={lg.path}>Open ledger in OneDrive ↗</a>}
+            <button className="btn" onClick={() => copyPath(lg.path)}>Copy path</button>
+            <button className="btn" disabled={busy} onClick={sync} title="Brahmastra reads the ledger every 2 minutes; this reads it now">⟳ Sync now</button></div>}
         </div>
-        <div className="row" style={{ gap: 5 }}>{[["one", "One claim"], ["file", "From Excel"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (mode === k ? "on" : "")} onClick={() => setMode(k)}>{l}</button>)}</div>
-        {mode === "one" ? <div className="grid g3">{box("claim_no", "Claim #")}{box("patient", "Patient")}{box("dos", "Date of service", "date")}{box("payer", "Payer")}{box("balance", "Balance")}{box("account_no", "Account #")}</div>
-          : <div className="stack" style={{ gap: 8 }}>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <button type="button" className="btn" onClick={() => setOdOpen(true)}>Pick from OneDrive</button>
-              <label className="btn">Pick a file<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} /></label>
-              {file && <span className="small">📄 {file.name}</span>}
-            </div>
-            {table && <>
-              <div className="small">{plural(table.rows.length, "row")} read · {built ? plural(built.length, "claim") : "no claims"} found{!table.mapping.claim_no ? <span className="red-ink"> · no claim number column recognised: rows are matched by patient and date of service</span> : null}</div>
-              <Field label="What help is needed (column)" hint="Each claim's own text from this column. Rows with it empty use the comment below."><select className="input" value={helpCol} onChange={(e) => setHelpCol(e.target.value)}><option value="">(none: use the comment below for all)</option>{table.headers.map((h) => <option key={h} value={h}>{h}</option>)}</select></Field>
-              {built && built.length > 0 && <div className="table-wrap" style={{ maxHeight: 220 }}><table><thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="num">Balance</th><th>Help needed</th></tr></thead><tbody>
-                {built.slice(0, 50).map((c, i) => <tr key={i}><td className="mono">{c.claim_no || "–"}</td><td>{c.patient || "–"}</td><td>{fmtDate(c.dos)}</td><td>{c.payer || "–"}</td><td className="num">{fmtMoney(c.balance, 2)}</td><td className={commentOkUI(c.note) || noteOk ? "" : "red-ink"}>{c.note || (noteOk ? <span className="muted">(the comment below)</span> : "empty")}</td></tr>)}
-              </tbody></table>{built.length > 50 && <div className="tiny muted">…and {built.length - 50} more.</div>}</div>}
-            </>}
-            {odOpen && <OneDrivePicker folderLink={client && client.od && client.od.link} onClose={() => setOdOpen(false)} onPick={onOd} />}
-          </div>}
-        <div className="grid g2">
-          <Field label="What is needed from AR"><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>
-          <Field label={mode === "one" ? "Comment" : "Comment (for rows with no text of their own)"} hint="At least a few words"><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What AR should do, e.g. call the payer for the correct member ID." /><TextLimit v={note} max={2000} /></Field>
-        </div>
-        <div className="tiny muted">They go to {client ? client.name + "'s" : "the client's"} AR team lead and everyone the client is shared with (a bell line, claim numbers only), in Needs attention › Sent back. A claim already on a biller's list goes first on that list. You follow them under <b>Assistance from AR</b>.</div>
-        <ErrorBox error={err} />
+        {lg && <div className="tiny muted mt8"><span className="mono">{lg.path}</span> · {ledgerSyncLine(lg)}</div>}
       </div>
-    </Modal>
-  );
+      <div className="row top" style={{ gap: 12, alignItems: "flex-start" }}>
+        <div className="card tight ledger-side" style={{ width: 230, flex: "none" }}>
+          <div className="kpi"><div className="l">Rows</div><div className="v">{fmtInt(rows.length)}</div><div className="s">{rows.length === rows0.length ? "in the ledger" : "of " + fmtInt(rows0.length) + " (filtered)"}</div></div>
+          <div className="kpi mt8"><div className="l">Claims</div><div className="v">{fmtInt(claimsOf(rows))}</div><div className="s">{rows.length === rows0.length ? "different claims" : "of " + fmtInt(claimsOf(rows0))}</div></div>
+          <div className="mt8">{byStatus.map((x) => <button key={x.k} className={"ledger-stat " + (f.status === x.k ? "on" : "")} onClick={() => { setF({ ...f, status: f.status === x.k ? "" : x.k }); setSel(new Set()); }}>
+            <span className={"badge " + LEDGER_RESULT_TONE[x.k]}>{LEDGER_STATUS_UI[x.k]}</span><span className="small"><b>{fmtInt(x.n)}</b> {x.n === 1 ? "row" : "rows"} · {plural(x.c, "claim")}</span></button>)}</div>
+        </div>
+        <div className="card tight" style={{ flex: 1, minWidth: 0 }}>
+          <ErrorBox error={rq.error} />
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <input className="input" type="search" placeholder="Claim #, patient, payer, problem…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ maxWidth: 240 }} aria-label="Search the ledger" />
+            {[["status", "Result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]])],
+              ["next", "Next step", distinct(rows0.map((r) => r.next_step)).map((x) => [x, x])], ["loc", "Location", distinct(rows0.map((r) => r.location)).map((x) => [x, x])],
+              ["who", "Person", distinct(rows0.map((r) => r.emp_name || r.emp_id)).map((x) => [x, x])]].map(([k, l, opts]) =>
+              <select key={k} className="input" value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setSel(new Set()); }} aria-label={l} style={{ maxWidth: 200 }}>
+                <option value="">{l}: all</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>)}
+            {(f.status || f.next || f.loc || f.who || f.q) && <button className="btn sm link" onClick={() => { setF({ status: "", next: "", loc: "", who: "", q: "" }); setSel(new Set()); }}>Clear filters</button>}
+            <button className="btn sm" disabled={!rows.length} onClick={csv} style={{ marginLeft: "auto" }}>Download CSV</button>
+          </div>
+          {sel.size > 0 && <div className="alert info row between mt8"><span><b>{plural(sel.size, "row")}</b> picked ({plural(claimsOf(picked), "claim")})</span>
+            {sup ? <span className="row" style={{ gap: 6 }}>{["Close - with comment", "Send to AR", "Send to client"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close with a comment" : d}</button>)}
+              <button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button></span> : <span className="tiny muted">Only the client's supervisor or team lead decides kept-open rows.</span>}</div>}
+          {rq.loading && !rq.data && <Spinner />}
+          <div className="table-wrap mt8"><table className="t"><thead><tr>
+            <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title="Pick every kept-open, to-check or on-hold row shown" /></th>
+            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Location</th><th>Payer</th><th>Next step</th><th>Brahmastra</th><th>By</th><th>AR / TL answer</th></tr></thead>
+            <tbody>{rows.slice(0, 1000).map((r) => <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
+              <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
+              <td className="small mono">{r.row_no}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
+              <td className="small">{r.location}</td><td className="small">{r.payer}</td><td className="small">{r.next_step}</td>
+              <td style={{ maxWidth: 280 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}</td>
+              <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
+              <td className="tiny" style={{ maxWidth: 240 }}>{r.answer}</td></tr>)}
+              {rq.data && !rows.length && <tr><td colSpan={11}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+          {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
+        </div>
+      </div>
+      {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
+    </div>);
+}
+function LedgerDecideModal({ lg, decision, rids, n, onClose, onDone }) {
+  const [comment, setComment] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
+  const go = async () => { setBusy(true); try { const r = await rpc("ledger.decide", { id: lg.id, rids, decision, comment }); setRes(r); if (!r.skipped.length) { toast(plural(r.done, "row") + " done."); onDone(); } } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const what = decision === "Close - with comment" ? "Close the claims" : decision === "Send to AR" ? "Send to the AR team lead" : "Send to the client (through the AR team lead)";
+  return <Modal title={what + ": " + plural(n, "row")} sub="A comment is always needed. It goes on each claim and into the ledger." onClose={busy ? undefined : (res ? onDone : onClose)} narrow
+    footer={res ? <button className="btn primary" onClick={onDone}>Done</button> : <><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || comment.trim().length < 8} onClick={go}>{what}</button></>}>
+    {!res ? <Field label="Comment"><textarea className="input" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} autoFocus /></Field>
+      : <div className="small"><b>{plural(res.done, "row")} done.</b>{res.skipped.length > 0 && <ul>{res.skipped.map((s) => <li key={s.rid}>Row {s.row}: {s.why}</li>)}</ul>}</div>}
+  </Modal>;
 }
 function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const desk = deskOf(me, handoffs);
@@ -7322,8 +7299,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [open, setOpen] = useState(null);
   const [act, setAct] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [toAr, setToAr] = useState(false);
-  const [typing, setTyping] = useState(false);
+  // the desk's two boards: the hand-offs (Desk list) and the month's ledger (Ledger)
+  const [board, setBoard] = useState(params && params.board === "ledger" ? "ledger" : "desk");
+  const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
   const rows = pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0;
   const st = (q.data && q.data.stats) || {};
@@ -7354,10 +7332,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
-        {(desk || me.is_admin) && <div className="row" style={{ gap: 8 }}><button className="btn" onClick={() => setToAr(true)} title="Claims that need AR's help: they go to the client's AR team lead">⤴ Send claims to AR</button>
-          <button className="btn primary" onClick={() => setTyping(true)} title="A claim you got from the client: it goes into this month's production file">✍ Type a claim</button></div>}</div>
-      {toAr && <DeskToArModal ctx={ctx} me={me} desk={desk} onClose={() => setToAr(false)} onDone={changed} />}
-      {typing && <TypeClaimModal ctx={ctx} me={me} desk={desk} onClose={() => setTyping(false)} onDone={changed} />}
+        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"]].map(([k, l]) =>
+          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
+      {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
       {desk && me.role !== "supervisor" && <MyStackCard />}
       <div className="grid g6">
         <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
@@ -7418,6 +7395,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
           <Pager page={q.data.page} pageSize={q.data.page_size} total={q.data.total} onPage={(n) => setPg({ k: fkey, n })} /></div>}
       </div>
       {act && <HandoffCloseModal act={act} onClose={() => setAct(null)} onDone={() => { setAct(null); changed(); }} />}
+      </>}
       {hold && <HoldModal row={hold} reasons={(q.data && q.data.hold_reasons) || []} maxDays={30} onClose={() => setHold(null)} onDone={() => { setHold(null); changed(); }} />}
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={changed} />}
     </div>
@@ -8927,7 +8905,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "stack.extra": "Counted an extra production file",
-  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
