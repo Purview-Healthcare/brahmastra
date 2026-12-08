@@ -261,6 +261,32 @@ S("The admin's import of past ledgers (the REC trial)");
   ok("past rows need no Emp ID; a paid claim not in Brahmastra is Recorded only", /^Recorded only/.test(hb.sheets.Ledger[2][LAYOUT.posting.find((c) => c.h === "Brahmastra result").col - 1]), hb.sheets.Ledger[2].slice(-7));
 }
 
+S("One sync of a ledger at a time (2.125.1); the admin reads a Would do ledger again");
+{
+  const H = (await rows("SELECT * FROM ledgers WHERE kind = 'posting' AND history = 1"))[0];
+  const extra = Array.from({ length: 6 }, (_, i) => ({ "Patient name": "Testpatient, Twin" + i, DOS: "2026-04-0" + (i + 1), Location: "Downtown", Payer: "VSP", Billed: 50, "Check / EFT #": "T" + i, "Check / EFT date": "04/20/2026", "Payment type": "EFT", "Posted date": "04/21/2026", Paid: 50, "Next step": "Posted - closed" }));
+  const w = await A("ledger.import", { client_id: cl.id, kind: "posting", title: "Jan to Nov 2026", key: "hist-2026", rows: extra, append: true });
+  ok("six more past rows added to the same file", !w.made && w.written === 6, w);
+  later();
+  const both = await Promise.all([A("ledger.sync", { id: H.id }), A("ledger.sync", { id: H.id })]);
+  const n = (await rows("SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND gone = 0", H.id))[0].n;
+  ok("Sync now twice at once: one reads the sheet, the other is told it is busy", both.filter((x) => x.results[0].busy).length === 1 && both.filter((x) => !x.results[0].busy && x.results[0].ok).length === 1, both.map((x) => x.results[0]));
+  ok("...so every new row is kept once, not twice (7 rows in the sheet, 7 in Brahmastra)", n === 7, n);
+  const lk = (await rows("SELECT sync_lock FROM ledgers WHERE id = ?", H.id))[0];
+  ok("...and the ledger is free again after the sync", lk.sync_lock == null, lk);
+  let r = await T(() => U.S1.as("ledger.reset", { id: H.id, note: "made-up" }));
+  ok("only the admin reads a ledger again", !r.ok && r.status === 403, r);
+  r = await T(() => A("ledger.reset", { id: H.id, note: "" }));
+  ok("a note is needed", !r.ok && r.status === 400, r);
+  r = await T(() => A("ledger.reset", { id: LS.id, note: "Rows were kept twice, made-up" }));
+  ok("a Live ledger is never read again from the start", !r.ok && r.status === 400 && /Would do/.test(r.e), r);
+  await DB.prepare("UPDATE ledger_rows SET gone = 0, rid = rid || 'x' WHERE ledger_id = ? AND row_no = 3").bind(H.id).run();
+  r = await A("ledger.reset", { id: H.id, note: "Rows were kept twice, made-up" });
+  const after = await rows("SELECT rid, gone FROM ledger_rows WHERE ledger_id = ?", H.id);
+  const sheetRids = OD.books.get(H.item_id).sheets.Ledger.slice(2).map((x) => x[LAYOUT.posting.find((c) => c.h === "Row ID").col - 1]).filter(Boolean);
+  ok("read again: Brahmastra keeps exactly the sheet's rows, with the sheet's Row IDs", r.ok && after.length === 7 && after.every((x) => !x.gone && sheetRids.includes(x.rid)), [r.ok, after.length, sheetRids.length]);
+}
+
 S("The page, the README, the versions");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
@@ -268,7 +294,7 @@ S("The page, the README, the versions");
   ok("desk: the Ledger board with filters, rows picked at once, and the row and claim counts on the left", /function LedgerBoard\(/.test(src) && /className="card tight ledger-side"/.test(src) && /<div className="l">Rows<\/div>/.test(src) && /<div className="l">Claims<\/div>/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /"Next step", distinct/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
-  ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme));
+  ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
   ok("versions", /const VERSION = "2\.125\.\d+"/.test(W) && /const APP_VERSION = "2\.139\.\d+"/.test(src));
 }
 

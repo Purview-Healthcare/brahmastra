@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.125.0";
+const VERSION = "2.125.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -269,6 +269,8 @@ const SCHEMA = [
 /* Columns added after the first release. ensureReady() adds any that an
    existing database is missing, so upgrades need no manual migration. */
 const EXTRA_COLUMNS = {
+  // one sync of a ledger at a time (2.125.1): the time the running sync took the ledger
+  ledgers: [["sync_lock", "INTEGER"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
   attachments: [["source_id", "TEXT"]],
@@ -2480,6 +2482,7 @@ const TYPED_MAX = {
   "claims.setInsurance": { note: [600, "The note"] },
   "ledger.decide": { comment: [1000, "The comment"] },
   "ledger.setMode": { note: [600, "The note"] },
+  "ledger.reset": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -5335,7 +5338,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|ledger\.(import|setMode)$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|ledger\.(import|setMode|reset)$)/;
 const EDIT_OPS = /^(ledger\.(create|decide)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -6254,7 +6257,19 @@ function ledgerAnswer(c, actedAt, names) {
 }
 
 /* One sync of a ledger: read the Ledger sheet, judge every row, act on new or changed rows (Live), write the purple columns back. */
-async function ledgerSync(env, lg, opt = {}) {
+/* one sync of a ledger at a time: two syncs together (Sync now while the minute job runs) would each give the same new rows their own
+   Row IDs, so every row would be kept twice (2.125.1). The second one gets the last summary back, marked busy. */
+const LEDGER_LOCK_MS = 300000;
+async function ledgerSync(env, lg0, opt = {}) {
+  const t = Date.now();
+  if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg0.id, t - LEDGER_LOCK_MS)))
+    return { ...jsonObj(lg0.sync_json), busy: true };
+  try {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", lg0.id);
+    return await ledgerSyncOnce(env, lg, opt);
+  } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg0.id, t); }
+}
+async function ledgerSyncOnce(env, lg, opt = {}) {
   const now = Date.now(), today = isoToday(), by = opt.by || null;
   const tok = opt.tok || await graphAppToken(env);
   const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
@@ -11617,6 +11632,25 @@ const OPS = {
       catch (e) { const err = String(e && e.message || e).slice(0, 300); await run(env, "UPDATE ledgers SET last_sync_at = ?, sync_json = ? WHERE id = ?", Date.now(), JSON.stringify({ ok: false, at: Date.now(), error: err }), lg.id); out.push({ id: lg.id, ok: false, error: err }); }
     }
     return { results: out };
+  },
+  /* the admin starts a Would do ledger's rows again from the sheet (nothing was acted on): Brahmastra's copy is cleared and read again */
+  "ledger.reset": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    const note = str(payload.note, 600).trim();
+    if (!commentOk(note)) throw bad("Write a note: why the ledger is read again.");
+    if (lg.mode !== "would") throw bad("Only a ledger in Would do mode is read again: turn it back to Would do first.");
+    const acted = await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND acted_hash <> ''", lg.id);
+    if (acted && acted.n) throw bad("Brahmastra has acted on rows of this ledger: it cannot be read again from the start.");
+    const t = Date.now();
+    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg.id, t - LEDGER_LOCK_MS))) throw bad("The ledger is syncing now: try again in a minute.");
+    try {
+      await env.DB.batch([env.DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = ?").bind(lg.id),
+        env.DB.prepare("UPDATE ledgers SET last_sync_at = NULL, sync_json = '{}' WHERE id = ?").bind(lg.id)]);
+    } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
+    await audit(env, user, "ledger.reset", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: read again from the sheet. ${note}`);
+    const res = await ledgerSync(env, { ...lg, sync_json: "{}" }, { by: user, manual: true });
+    return { id: lg.id, ...res };
   },
   /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
   "ledger.setMode": async ({ env, user, payload }) => {
