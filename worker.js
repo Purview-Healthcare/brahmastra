@@ -248,6 +248,22 @@ const SCHEMA = [
      user_id TEXT NOT NULL DEFAULT '', auto_id TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '', file_n INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0,
      n_by TEXT NOT NULL DEFAULT '', n_at INTEGER, pick_by TEXT NOT NULL DEFAULT '', pick_at INTEGER, PRIMARY KEY (upload_id, line, day))`,
   `CREATE INDEX IF NOT EXISTS idx_extra_lines_user ON extra_lines (user_id, day)`,
+  /* Ledgers (2.125.0): a client's monthly Posting / Submission ledger in OneDrive (month YYYY-MM, or the admin's key for past months:
+     history 1), mode 'would' (shows what it would do) or 'live' (acts); its rows by Brahmastra's Row ID: the team's columns
+     (data_json, its hash), what Brahmastra judged (status, result, problem) and the version it acted on (acted_hash). */
+  `CREATE TABLE IF NOT EXISTS ledgers (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, kind TEXT NOT NULL, month TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', drive_id TEXT NOT NULL DEFAULT '',
+     item_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '', web_url TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'would', history INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL, created_by_name TEXT NOT NULL DEFAULT '', last_sync_at INTEGER, last_sync_by TEXT NOT NULL DEFAULT '', sync_json TEXT NOT NULL DEFAULT '{}', lists_at INTEGER,
+     active INTEGER NOT NULL DEFAULT 1, UNIQUE (client_id, kind, month))`,
+  `CREATE TABLE IF NOT EXISTS ledger_rows (ledger_id TEXT NOT NULL, rid TEXT NOT NULL, row_no INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}',
+     claim_id TEXT, claim_no TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '', emp_id TEXT NOT NULL DEFAULT '', emp_name TEXT NOT NULL DEFAULT '', next_step TEXT NOT NULL DEFAULT '',
+     result TEXT NOT NULL DEFAULT '', problem TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', acted_hash TEXT NOT NULL DEFAULT '', acted_at INTEGER, sup_name TEXT NOT NULL DEFAULT '',
+     answer TEXT NOT NULL DEFAULT '', gone INTEGER NOT NULL DEFAULT 0, first_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, work_day TEXT NOT NULL DEFAULT '', PRIMARY KEY (ledger_id, rid))`,
+  `CREATE INDEX IF NOT EXISTS idx_ledger_rows_status ON ledger_rows (ledger_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_ledger_rows_claim ON ledger_rows (claim_id)`,
+  // claims AR sent to a desk, waiting to be added as new rows of that desk's ledger (written at its next sync)
+  `CREATE TABLE IF NOT EXISTS ledger_out (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, claim_id TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, done_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS idx_ledger_out ON ledger_out (ledger_id, done_at)`,
 ];
 
 /* Columns added after the first release. ensureReady() adds any that an
@@ -499,6 +515,11 @@ async function appendRowTo(tok, loc, values, header = WORKBOOK_HEADER) {
 const REPORTS_ROOT = "Brahmastra Reports";
 const REPORTS_OWNER_DEFAULT = "Purviewautomate@purview-healthcare.com";
 const PROD_TEMPLATE_B64 = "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";
+/* LEDGER_TPL_START (made by tools/ledger/ledger_template.py: do not edit by hand) */
+const LEDGER_LAYOUT = {"posting":[{"h":"Claim # / Invoice","g":"match","need":true,"kind":"text","col":1},{"h":"Account # / MRN","g":"match","need":false,"kind":"text","col":2},{"h":"Patient name","g":"match","need":true,"kind":"text","col":3},{"h":"DOS","g":"match","need":true,"kind":"date","col":4},{"h":"Location","g":"match","need":true,"kind":"text","col":5},{"h":"Payer","g":"match","need":true,"kind":"text","col":6},{"h":"CPT","g":"match","need":false,"kind":"text","col":7},{"h":"Billed","g":"match","need":true,"kind":"money","col":8},{"h":"Check / EFT #","g":"work","need":true,"kind":"text","col":9},{"h":"Check / EFT date","g":"work","need":true,"kind":"date","col":10},{"h":"Payment type","g":"work","need":true,"kind":"text","col":11},{"h":"Posted date","g":"work","need":true,"kind":"date","col":12},{"h":"Allowed","g":"work","need":false,"kind":"money","col":13},{"h":"Paid","g":"work","need":true,"kind":"money","col":14},{"h":"Adjustment","g":"work","need":false,"kind":"money","col":15},{"h":"Adjustment code (CARC)","g":"work","need":false,"kind":"text","col":16},{"h":"Deductible","g":"work","need":false,"kind":"money","col":17},{"h":"Co-insurance","g":"work","need":false,"kind":"money","col":18},{"h":"Co-pay","g":"work","need":false,"kind":"money","col":19},{"h":"Patient resp","g":"work","need":false,"kind":"money","col":20},{"h":"Write-off","g":"work","need":false,"kind":"money","col":21},{"h":"Balance left","g":"work","need":false,"kind":"formula","col":22},{"h":"Next step","g":"next","need":true,"kind":"text","col":23},{"h":"Reason","g":"next","need":false,"kind":"text","col":24},{"h":"Denial code (CARC / RARC)","g":"next","need":false,"kind":"text","col":25},{"h":"Comment","g":"next","need":false,"kind":"text","col":26},{"h":"Posted by (Emp ID)","g":"who","need":true,"kind":"text","col":27},{"h":"Date worked","g":"who","need":true,"kind":"date","col":28},{"h":"Supervisor decision","g":"sup","need":false,"kind":"text","col":29},{"h":"Supervisor comment","g":"sup","need":false,"kind":"text","col":30},{"h":"Supervisor Emp ID","g":"sup","need":false,"kind":"text","col":31},{"h":"Brahmastra result","g":"back","need":false,"kind":"text","col":32},{"h":"Problem","g":"back","need":false,"kind":"text","col":33},{"h":"Posted by (name)","g":"back","need":false,"kind":"text","col":34},{"h":"Supervisor (name)","g":"back","need":false,"kind":"text","col":35},{"h":"AR / TL answer","g":"back","need":false,"kind":"text","col":36},{"h":"Synced on","g":"back","need":false,"kind":"text","col":37},{"h":"Row ID","g":"back","need":false,"kind":"text","col":38}],"submission":[{"h":"Claim # / Invoice","g":"match","need":true,"kind":"text","col":1},{"h":"Account # / MRN","g":"match","need":false,"kind":"text","col":2},{"h":"Patient name","g":"match","need":true,"kind":"text","col":3},{"h":"DOS","g":"match","need":true,"kind":"date","col":4},{"h":"Location","g":"match","need":true,"kind":"text","col":5},{"h":"Payer","g":"match","need":true,"kind":"text","col":6},{"h":"Payer ID","g":"match","need":false,"kind":"text","col":7},{"h":"CPT","g":"match","need":false,"kind":"text","col":8},{"h":"Billed","g":"match","need":true,"kind":"money","col":9},{"h":"Submission date","g":"work","need":true,"kind":"date","col":10},{"h":"Submission type","g":"work","need":true,"kind":"text","col":11},{"h":"Mode","g":"work","need":true,"kind":"text","col":12},{"h":"Clearinghouse batch #","g":"work","need":false,"kind":"text","col":13},{"h":"Payer claim # (ICN)","g":"work","need":false,"kind":"text","col":14},{"h":"Status","g":"work","need":true,"kind":"text","col":15},{"h":"Next step","g":"next","need":true,"kind":"text","col":16},{"h":"Reason","g":"next","need":false,"kind":"text","col":17},{"h":"Rejection code","g":"next","need":false,"kind":"text","col":18},{"h":"Follow up after (days)","g":"next","need":false,"kind":"days","col":19},{"h":"Comment","g":"next","need":false,"kind":"text","col":20},{"h":"Submitted by (Emp ID)","g":"who","need":true,"kind":"text","col":21},{"h":"Date worked","g":"who","need":true,"kind":"date","col":22},{"h":"Supervisor decision","g":"sup","need":false,"kind":"text","col":23},{"h":"Supervisor comment","g":"sup","need":false,"kind":"text","col":24},{"h":"Supervisor Emp ID","g":"sup","need":false,"kind":"text","col":25},{"h":"Brahmastra result","g":"back","need":false,"kind":"text","col":26},{"h":"Problem","g":"back","need":false,"kind":"text","col":27},{"h":"Submitted by (name)","g":"back","need":false,"kind":"text","col":28},{"h":"Supervisor (name)","g":"back","need":false,"kind":"text","col":29},{"h":"AR / TL answer","g":"back","need":false,"kind":"text","col":30},{"h":"Synced on","g":"back","need":false,"kind":"text","col":31},{"h":"Row ID","g":"back","need":false,"kind":"text","col":32}]};
+const LEDGER_LISTS = {"posting":{"next":["Posted - closed","Posted - balance left","Need AR assistance","Need client assistance","Denial","Poster to check","Credit / overpayment"],"reasons":["Claim already posted","Claim denied","Partial payment received","Payment pending","Claim not processed by insurance","Authorization issue","Eligibility issue","Incorrect billing/coding","Medical records required","Claim submitted to incorrect payer","Duplicate claim","Contractual adjustment pending","Underpayment","No EOB / ERA attached","Wrong EOB or wrong information from AR","Amount mismatch","Patient / account not found","Payer not set up","Duplicate payment","Need EOB / ERA from the client","Need payment / deposit details","Need patient or account details","Posted to wrong claim / patient","Wrong amount posted","Other"],"modes":["EFT","Check","Virtual card","ERA","Eyefinity","Payspan","APEX","Instamed","Portal","Fax EOB","AR EOB","Patient payment","Other"]},"submission":{"next":["Submitted - AR follow up","Need AR assistance","Need client assistance","Rejected - fix and resubmit","Submission to check","On hold"],"reasons":["Missing claim data","Wrong information from AR","No payer ID / address","Authorization missing","Duplicate claim","Not ready to submit","Need corrected demographics / insurance","Need signature or documents","Need authorization / referral","Need coding clarification","Subscriber / member ID invalid","Patient name or DOB mismatch","Payer ID or address invalid","Rendering / billing NPI invalid or missing","Taxonomy missing","Diagnosis code invalid","CPT or modifier invalid","Place of service invalid","Timely filing","Coordination of benefits","Other"],"modes":["Electronic","Paper","Portal","Fax"],"types":["Fresh claim","Corrected claim","Resubmission","Secondary claim","Appeal"],"status":["Submitted","Accepted by clearinghouse","Accepted by payer","Rejected by clearinghouse","Rejected by payer","On hold","Not submitted"]},"sup":["Close - with comment","Send to AR","Send to client"]};
+const LEDGER_TPL_B64 = { posting: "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tx9l/NWHD8gff/rjf/9wxn//xJnpfmZ6ODNdZ6aPZ6bbmW8/6u1HoeLMfD8zP5yZrzPzxzPz7cy3H/X2o3Bx5nk/83w487zOPD+eed7OfPtRbz/KLM687mdeD2de15nXxzOv25lvP+rtR1nFmff9zPvhzPs68/545n078+1Hvf0ouzjzuZ/5PJz5XGc+H898bme+/ai3H+UUZ25P91N//HPq/3Tu9nSdvD19PHt7up3eohb5kOIRmj9Ce3yEdn+EdnuEZo/Q7BGaPUKrHqH7I/THR+j3R+i3R+j2CN0eodsj9OoRfJztcZ3tPs9222ezgVrUIq3aaPORtseVtvtM222nzYZqUYu0aqvNx9oe19ruc223vTYbrEUt0qrNNh9te1xtu8+23XbbbLgWtUirttt8vO1xve0+33bbb7MBW9Qirdpw8xG3xxW3+4zbbcfNhmxRi7Rqy83H3B7X3O5zbrc9Nxu0RS3Sqk1333R/3HS/b7rfNt1t0xa1SK823X3T/XHT/b7pftt0t01b1CK92nT3TffHTff7pvtt0902bVGL9GrT3TfdHzfd75vut01327RFLdKrTXffdH/cdL9vut823W3TFrVIrzbdfdP9cdP9vul+23S3TVvUIr3adPdN98dN9/um+23T3TZtUYv0atPdN90fN93vm+63TXfbtEUt0qtNd990f9x0v2+63zbdbdMWtUivNt190/1x0/2+6X7bdLdNW9Qivdr08E2Px02P+6bHbdPDNm1Ri4xq08M3PR43Pe6bHrdND9u0RS0yqk0P3/R43PS4b3rcNj1s0xa1yKg2PcIn0emzaP802j6PxifS+Ewan0pXmx6+6fG46XHf9LhtetimLWqRUW16+KbH46bHfdPjtulhm7aoRUa16eGbHo+bHvdNj9umh23aohYZ1aaHb3o8bnrcNz1umx62aYtaZFSbHr7p8bjpcd/0uG162KYtapFRbXr4psfjpsd90+O26WGbtqhFRrVp8k3T46bpvmm6bZps0xa1CFWbJt80PW6a7pum26bJNm1Ri1C1afJN0+Om6b5pum2abNMWtQhVmybfND1umu6bptumyTZtUYtQ+efj8Afk9Cdk/yOy/RkZf0jGn5Lxx+Rq0+SbpsdN033TdNs02aYtahGqNk2+aXrcNN03TbdNk23aohahatPkm6bHTdN903TbNNmmLWoRqjZNvml63DTdN023TZNt2qIWoWrT5Jumx03TfdN02zTZpi1qEao2zb5pftw03zfNt02zbdqiFuFq0+yb5sdN833TfNs026YtahGuNs2+aX7cNN83zbdNs23aohbhatPsm+bHTfN903zbNNumLWoRrjbNvml+3DTfN823TbNt2qIW4fJrX+GLX+mrX/7lL/v6F74Ahq+A4Utg1abZN82Pm+b7pvm2abZNW9QiXG2afdP8uGm+b5pvm2bbtEUtwtWm2TfNj5vm+6b5tmm2TVvUIlxtmn3T/Lhpvm+ab5tm27RFLcLVpqdvej5uet43PW+bnrZpi1pkVpuevun5uOl53/S8bXrapi1qkVltevqm5+Om533T87bpaZu2qEVmtenpm56Pm573Tc/bpqdt2qIWmdWmp296Pm563jc9b5uetmmLWmRWm56+6fm46Xnf9LxtetqmLWqRWX5dO3xhO31l27+0bV/bxhe38dVtfHm72vT0Tc/HTc/7pudt09M2bVGLzGrT0zc9Hzc975uet01P27RFLTKrTU/f9Hzc9Lxvet42PW3TFrXIrDa9fNPrcdPrvul12/SyTVvUIqva9PJNr8dNr/um123TyzZtUYusatPLN70eN73um163TS/btEUtsqpNL9/0etz0um963Ta9bNMWtciqNr180+tx0+u+6XXb9LJNW9Qiq9r08k2vx02v+6bXbdPLNm1Ri6xq08s3vR43ve6bXrdNL9u0RS2yyr+zCn9plf7Wyv/ayv7eCn9xhb+5wl9dVZtevun1uOl13/S6bXrZpi1qkVVtevmm1+Om133T67bpZZu2qEVWtentm96Pm973Te/bprdt2qIW2dWmt296P2563ze9b5vetmmLWmRXm96+6f246X3f9L5tetumLWqRXW16+6b346b3fdP7tultm7aoRXa16e2b3o+b3vdN79umt23aohbZ1aa3b3o/bnrfN71vm962aYtaZFeb3r7p/bjpfd/0vm1626YtapFdbXr7pvfjpvd90/u26W2btqhFdvn30eEvpNPfSPtfSdvfSeMvpfG30vhr6WrT2ze9Hze975vet01v27RFLbKrTR/f9Hnc9Llv+tw2fWzTFrXIqTZ9fNPncdPnvulz2/SxTVvUIqfa9PFNn8dNn/umz23TxzZtUYucatPHN30eN33umz63TR/btEUtcqpNH9/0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", submission: "UEsDBBQAAAAIAGUwiF1Gx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6kDkQ9ip68zy51hbYpbYT67+0EP255ecgboi6JIia2mEXxLuRtMzLHDUDWI/o+y8qhiqHke64x3YGMsRoPpB8eA8OibdeAhTEMOMzit7Dp1C5GZ3XPlkJ3sjpRJsPiWDQ6sScfq9wcChDneiU+ixNLOZcrBf+LU8sVU57mym/8ZAW/B7oXUEsDBBQAAAAIAGUwiF3FsLLf7gAAACsCAAARAAAAZG9jUHJvcHMvY29yZS54bWzNks9qwzAMh19l+J7ITiAMk+aysVMLgxU2djO22prFf7A1kr79kqxNGdsD7Gjp50+fQK2OUoeEzylETGQx342u91nquGEnoigBsj6hU7mcEn5qHkJyiqZnOkJU+kMdESrOG3BIyihSMAOLuBJZ1xotdUJFIV3wRq/4+Jn6BWY0YI8OPWUQpQDWzRPjeexbuAFmGGFy+buAZiUu1T+xSwfYJTlmu6aGYSiHeslNOwh4221flnUL6zMpr3H6la2kc8QNu05+rR8e90+sq3jVFKIq+P2eN5LXUoj32fWH303YBWMP9h8bXwW7Fn7dRfcFUEsDBBQAAAAIAGUwiF2ZXJwjEAYAAJwnAAATAAAAeGwvdGhlbWUvdGhlbWUxLnhtbO1aW3PaOBR+76/QeGf2bQvGNoG2tBNzaXbbtJmE7U4fhRFYjWx5ZJGEf79HNhDLlg3tkk26mzwELOn7zkVH5+g4efPuLmLohoiU8nhg2S/b1ru3L97gVzIkEUEwGaev8MAKpUxetVppAMM4fckTEsPcgosIS3gUy9Zc4FsaLyPW6rTb3VaEaWyhGEdkYH1eLGhA0FRRWm9fILTlHzP4FctUjWWjARNXQSa5iLTy+WzF/NrePmXP6TodMoFuMBtYIH/Ob6fkTlqI4VTCxMBqZz9Wa8fR0kiAgsl9lAW6Sfaj0xUIMg07Op1YznZ89sTtn4zK2nQ0bRrg4/F4OLbL0otwHATgUbuewp30bL+kQQm0o2nQZNj22q6RpqqNU0/T933f65tonAqNW0/Ta3fd046Jxq3QeA2+8U+Hw66JxqvQdOtpJif9rmuk6RZoQkbj63oSFbXlQNMgAFhwdtbM0gOWXin6dZQa2R273UFc8FjuOYkR/sbFBNZp0hmWNEZynZAFDgA3xNFMUHyvQbaK4MKS0lyQ1s8ptVAaCJrIgfVHgiHF3K/99Ze7yaQzep19Os5rlH9pqwGn7bubz5P8c+jkn6eT101CznC8LAnx+yNbYYcnbjsTcjocZ0J8z/b2kaUlMs/v+QrrTjxnH1aWsF3Pz+SejHIju932WH32T0duI9epwLMi15RGJEWfyC265BE4tUkNMhM/CJ2GmGpQHAKkCTGWoYb4tMasEeATfbe+CMjfjYj3q2+aPVehWEnahPgQRhrinHPmc9Fs+welRtH2Vbzco5dYFQGXGN80qjUsxdZ4lcDxrZw8HRMSzZQLBkGGlyQmEqk5fk1IE/4rpdr+nNNA8JQvJPpKkY9psyOndCbN6DMawUavG3WHaNI8ev4F+Zw1ChyRGx0CZxuzRiGEabvwHq8kjpqtwhErQj5iGTYacrUWgbZxqYRgWhLG0XhO0rQR/FmsNZM+YMjszZF1ztaRDhGSXjdCPmLOi5ARvx6GOEqa7aJxWAT9nl7DScHogstm/bh+htUzbCyO90fUF0rkDyanP+kyNAejmlkJvYRWap+qhzQ+qB4yCgXxuR4+5Xp4CjeWxrxQroJ7Af/R2jfCq/iCwDl/Ln3Ppe+59D2h0rc3I31nwdOLW95GblvE+64x2tc0LihjV3LNyMdUr5Mp2DmfwOz9aD6e8e362SSEr5pZLSMWkEuBs0EkuPyLyvAqxAnoZFslCctU02U3ihKeQhtu6VP1SpXX5a+5KLg8W+Tpr6F0PizP+Txf57TNCzNDt3JL6raUvrUmOEr0scxwTh7LDDtnPJIdtnegHTX79l125COlMFOXQ7gaQr4Dbbqd3Do4npiRuQrTUpBvw/npxXga4jnZBLl9mFdt59jR0fvnwVGwo+88lh3HiPKiIe6hhpjPw0OHeXtfmGeVxlA0FG1srCQsRrdguNfxLBTgZGAtoAeDr1EC8lJVYDFbxgMrkKJ8TIxF6HDnl1xf49GS49umZbVuryl3GW0iUjnCaZgTZ6vK3mWxwVUdz1Vb8rC+aj20FU7P/lmtyJ8MEU4WCxJIY5QXpkqi8xlTvucrScRVOL9FM7YSlxi84+bHcU5TuBJ2tg8CMrm7Oal6ZTFnpvLfLQwJLFuIWRLiTV3t1eebnK56Inb6l3fBYPL9cMlHD+U751/0XUOufvbd4/pukztITJx5xREBdEUCI5UcBhYXMuRQ7pKQBhMBzZTJRPACgmSmHICY+gu98gy5KRXOrT45f0Usg4ZOXtIlEhSKsAwFIRdy4+/vk2p3jNf6LIFthFQyZNUXykOJwT0zckPYVCXzrtomC4Xb4lTNuxq+JmBLw3punS0n/9te1D20Fz1G86OZ4B6zh3OberjCRaz/WNYe+TLfOXDbOt4DXuYTLEOkfsF9ioqAEativrqvT/klnDu0e/GBIJv81tuk9t3gDHzUq1qlZCsRP0sHfB+SBmOMW/Q0X48UYq2msa3G2jEMeYBY8wyhZjjfh0WaGjPVi6w5jQpvQdVA5T/b1A1o9g00HJEFXjGZtjaj5E4KPNz+7w2wwsSO4e2LvwFQSwMEFAAAAAgAZTCIXSIHdXeVBAAAzAsAABgAAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWyVVttu4zYQ/ZWBXzYBEsvKbi7rOgZyK9bY7tqwvZv2kZZGFmtJVEkqiv++M5QsKUittkAuFC8zZ2bOHHJSKr0zMaKF1zTJzO0gtjYfe54JYkyFGaocM1qJlE6FpU+99UyuUYTuUJp4F6PRlZcKmQ2mEze30NOJKmwiM1xoMEWaCr2/x0SVtwN/cJhYym1secKbTnKxxRXaH/lC05fXWAllipmRKgON0e3gzh/f+Td8wO34KbE0nTFwKBuldvwxC28HI0aECQaWTQj694IPmCRsiXD8VRsdND75YHd8sP6rC56C2QiDDyp5lqGNbwc3AwgxEkVil6r8gnVAl2wvUIlxf6Gs9voXowEEhbEqrU8ThFRm1X/xWmfCqw46r4/CiulEqxI0r5I5Hjjo7hQ5kxlneWU1rUo6Z6erYpNK43KWYLhFPfEsmeVFL6BfMtfYvGhsXryz9m7zx2bzRwfg/ZEKwJf5M8zW8Dxffl31+P7UmPt0xNB6nyPsVaFdXYECsjHCby4ocAkawr0WMZHUagGOkiAt4AvqPVxwcguLBk6UBiKsMbDaZwFk5F9mnZOnwx6Ylw3MyyMwFzLYQaRV6uCFWuWhKjMzhKc0h9njGHLe4OKg+Xr2DfJSS8bptmQixcraKq5WZRV3Xug8QSB6FClZ74F81UC+Ogb5jS0QGjtwPhD0P1QBgcgyZcFyFQiAxiGsY9xT5slNGQvbDSGUIRHdxg4q4xBZ6MZ3S/DAokiJjSL8QM4yU6Luw3/d4L8+gv9RAUMLqbUtgqgcRpZo0YFE7Y4hs0YSTx55q8y2zI8iCxWlmyzENPOLg9kgBGnAqiTsA3jTALz597b53Gz+3Ns2qx+Lp+XP2Wq+7PHsj1oVGB0xNCelgx3m9pyVm3Nz5kI0RY76RRruBmIkVYISGEinFCcPiTII51UNA5WS7NozWCFXUVER23GQSFo7PTuwVhy2H0ou9YHjfYF05OyYks2zZO+QVy6JO50Q6KetGVHVxRISR+8aPFRJkZRiT6VGDLG3pH4rhf5/0EK/FUO/Xw2/P/2+htX6adHnvNVC/5gYOlm3zOhz7qlIJXSdQpGPu5SnG5sLW/fgEGZRLYZuAXJhDJqzOqdCppwiuop3ZNU09rmMlEIq7UbQIVd+8qdbn3WvObnj9G7pWiUO+ZcgyWGa232vpPqtpvrHRPXBRTKuYUaKepYo2F5toaDGj2RCVxycsBbUKhkVttB45uRhg4TaaRc8zlenb847VeNIv6kQXT8gO7DCFgbaXFPUd0FAvcSr95U710us0sK8vUcqr7aUAbLsqMylpzcTrVT7x7T6O3GXK0C1k8aKjIx74CartugsjGGJwpDrmu+s13UGt6x4VMpakpvW6UXXCrF/TImX+CcGFSsj+eoySjety1+DhierfZz5gBN+AEgJJ/7UN3u3vGh21O9rVTM3oQh7obaS7L/X5HcPI3uw6wGpZUxyPwbzf6AcjrlAWAOrUP8Rotd5y/E795vQW0m3boIR4RwNr6kHdPV0rD6syt3zbqMsPRbdMKZSoeYNtB4pZQ8f/GJsHvDTvwFQSwMEFAAAAAgAZTCIXRhuE57qBwAAwykAABgAAAB4bC93b3Jrc2hlZXRzL3NoZWV0Mi54bWztWmtv2zoS/Stc3X5IF72xJcVuKsQBFD9unKdrO8mm32ibibWRRC1Fx/X++h1SjzgyWToGigWMWxSBxOEZjg7PkEMmJ0vKXtI5IRz9jMI4bVlzzhOvVkuncxLh9JAmJAbLE2UR5vDKnmtpwgieSVAU1px6vVmLcBBbpyeybcBOT+iCh0FMBgyliyjCbHVGQrpsWbZVNAyD5zkXDbXTkwQ/kxHhd8mAwVut9DILIhKnAY0RI08ty7c9v+cIgOxxH5BluvaMxKdMKH0RL/1Zy6pbwnVM0M9REgYwmGuhVf7oWIjT5Io88TYJw5bVARue8uCVDADRsiaUcxrJICFkjjm0PTH6XxLL8UlIoDMElsje4CrrqrBlnsRIems+ThZAFpAvqPpP/t1WSYv4tvXngoCenB/ge4JT0qbhQzDj85Z1bKEZecKLkA/p8pzknDeEvykNU/kTLbO+dtNC00UK4eRgEQFfhUQSFwWxbInwz3zW1qGuEerkUKcCdepGqJtD3eqothZ6lEOPcujRxwNu5NBGFdowQps5tFmBfjMiv+bIrx9GHufI42q4en4bOfRbDv32cX6F90wR9Y/TZJdy2tCTfuQSXAjKripqi7m1C0nZG5o6MoMLUdlVVW2hZbuQlV3VlbNF2IWw7KqynGMzuNCWXRWXoNIELuRlf0BfJbgQmF1V2JEZ7BQKczYUZg7bKRTmfEBhhbadcsnaUJiZbadQmFNVmLvFNxcKczbWrS2+uVCYs6EwPbhZgAuFOVWF/WKqSnChMGdDYXrCSnChMGdDYVuAC4U5VYW5+k2tALuFwtwPrGEluFCYu6EwM2FuoTBXKqyWbclyP+9gjk9PGF0iJpDgWTzIokDuErCNB7EosUacgTUAHD9thziI0AGn4JVP5xAJn6MzhudQyHGGP5/UOIwi+tamucezzOOx9ChKuNLS1lo6WktXa+lpLX9pLedaS19rucgs3zQMjedEloloRmOioONS6/hKa7nWWm60llutZZBZhHqUX/AwxxzF5CdHB28zKyrHFEFRyedBqprm79rxhlrLSGsZay13efS2NnqKcDxDyzmJFWHeax0/5I4djePRIiHsNUgpQwc0DleCjBeS8D/F+QVBHilp+Zd2vEet5UceiauJpBeEIZmhyWot89DBjKKYcsRXCUFzwogqGt/XDurr89TXJ6qvz1Rfn6q+MldrwGG5IMEsiIPE255QHi3KlcrJWDr65VL1B6qhfvxKgylB/1StTgYv/nRKFzGXfq6HNwoPbYOHAeYBAQ8xjtQhdAwOOrcjJa5rwF3RKZbnQBW4Z4x6RZgS+ddWyH5HAT03TdlgrED1DaizLB1UsV7k0IY2pydRkMrz/wwO4Eofl9v7kLmn8nFl8HFNZ2rgtQHYDglmQfw8p4uUwMlc7Ml/KPzcGPxkkzbNU+ag375RLR+3Jio45otU+SGDHNrUQG/EfpNykijR3w3oIcEpVS33QyPw3/llyRSmQOFgZHDQo2EIK9YiQfiJA4UHM7xSbgRjg6M2jSJYJhTIuxypq8mkADnPdoSDbpRA8n1W0nhv8NQROSCKF006PeT4Y/MWOSPTQOSEakvc3stUS8rj9k4yRhQ+fuQ+dKXc2u7KSLoIVXH4vsHJgNFJSCIV9MwAfT+xYv9Q7ulto5u3wkXrpGNw4g9hAxxfQWmVLglTeeiawljFU/gUpST8ngE8hByrzmFWL9TWDjP5tS7leU5nV6GwD4KgxZ1nKm5s89a7OKy2C7Q8RNGJWBWy1iBOCRN3m+uv57DQM4jxJZX98YJTKMog/zNHUxLDqkwzRHav3abhIoqzlhkEwEnZYhde11uS4JXyMQbpZO8Zpgwjd1rGnr2XZphrLh7gyPcWW37F7XhQftXr8jwYEfYsb4NTJMsccXBca80QF7Z3a7/rnbU/2N6jqn1ge2NVu297fVX7ne3dq9p/iMv47GL6Lc7TE9io8T0Og5ksbsrAbRH5e1txu91xvU5DfDFMMV12GE06dBnnc06X/ThZ8GuSpviZlI1dxigrG8Uci3X+LMTxi3wlwj4OuDhs+7J4yNtgpRdVAJZtX1AYvBBkOzXXrjl1p3loySKhZWUIODowzAVoQviSEFEKi6lchNg+7fjj7oFTr9e/2F9sSNrSUHRx8i626OJ8cdc6OUDaezJ05HRdr/s7yRkE0xf0xGgEJ0cCdKS8JEqaMHrF4YK871LStNZ/lN1swFkgWWepdQVd0n986nxyPPjRrNfXmdqShJ7r9f5PJIzhPI3gvzi7BfEbA2gAe06KHkmKOIWDJlRGAYfld7XEq1/Qs8QshnpQxVBXMNTdkaG+6/V/aw7FCEcik6tpFC+iCWFlIjUOG3XYxij6hGA/41A1fn7LKag5Ihwa0upPSBfxT5lQVdv2eXThehd/LzIaci5d73IfFpm+SKH+jil05XpX+0BCW5DQ3pGEW9e73QcSLgQJFzuSMHC9wT6Q4AsS/B1J+O563/eBhDNBwtmOJAxdb7j3hcelYOhyR4ZGrjf6nQx18Cp9v6uKG5yMM1sw4DYb5Wcv5zQ07ai2chMFLzvsm3eud7cPOdITCujtqIB717v/u7LSkPPgeg/7oJBzoZDzHRXy6HqP+0DClmlSaUizP2+8xuw5iFMUkidx93P4tWEhlv3OLHuBQeWXZX8QKB/nBM/kpdVhQ9whUV68iEuX8u82T/8HUEsDBBQAAAAIAGUwiF1He1bx2AUAAPUaAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDMueG1slVldc+I2FP0rGp7ahyzYDl+ZJDNANt2E3Q1Dtt1nYQusrm25klhCf32vbGOnHd0LfUn48Dk+90NHV+b2oPQPkwph2VueFeaul1pb3vT7Jk5Fzs0HVYoCvtkqnXMLb/Wub0oteFKB8qwfDgajfs5l0bu/rT5b6ftbtbeZLMRKM7PPc66Pc5Gpw10v6J0+WMtdat0H/fvbku/Eq7C/lysN7/otSyJzURipCqbF9q43C26W0dABqiv+kOJg3r1mLpSNUj/cm6fkrjdwikQmYusoOPz7KRYiyxwT6PirIe2193TA969P7I9V8BDMhhuxUNl3mdj0rjfpsURs+T6za3X4JJqAKoGxykz1lx3qa0O4ON4bq/IGDApyWdT/+VuTiEsAYQMILwVEDSC6FHDdAK4vBQwbwPBSwKgBjC4FjBvA+FLApAFMLgVMG8D0UkAwOFVucDGkLXbddHWXVC32wC2/v9XqwLS7Hvjci6pPgRBuBa0lC7emXq2GryUA7f1X8WaZsaK87Vvgcx/24wY7P4NdC25U4QEuzgBX/AjL0jJ7LAXrsy8qER6WhzMsn1XM3br0QD+eFyC0B/d4BvcxL9nTgwf427k081ywX7Za5ew15cZq/quH5dMZltd9KfRPaZQG24il8Qf/dJZlk0tTmaIrgIfh+RyD5XZvPMDlGeACKv0fXB86tm3bsG3bkBJvrUjYFZut2VZlsCuwvbd9MY4vLvpix+KMy5wlsG58PYyhP7rtQKtCxr4KYqhFpowAzQdpUxar3PW/r3YY/lELk9aKfQU7my5fsVCtL1fXRJGitkgRaipQH6gOhzwby4vY12RzDP0dkrtjsqgHBtem1bqZrX1VwkhWvPSu8E8Y4FUUCbPKf5snDLVQWkM7QLhoaTDoLI5F6ZCbI4AF19CSqdobX66W6P1froKAqNV1W6trqlZxJp0f0/VCGRQrnZ+CM4KZ8ySBVvWZwwIjWClteeYrFoY4FavW7SsYhlwL09qfr1oY7n21SmT3WGJgV6URUaVhW6UhKvvPus2u2Fa+MQ7h6zoSX/RzjGa2t6nS8u96WeW1D/pKhRE88jdftrHLX0WsigRmdXx5nI34kuWBkbjET4jEj9rEjy7YLKHfUhH/8CUcgz/sy0zCmCLQBDxh0FlZCu+qeMYQ71OG9igGhlSFIZGqcZuqMcLwUrBUZb6dZo5BvirL3Enw6JKLtvPz/7/jEoO4MMdEmJNTmPMJaZit7yciVzvNy1TGBuxPFmavEQd9RikhDYbaqTGgi2ZKRDNto5lS0Ri5K2Ci04K5yVLFezedeOc7jMaNDENCSDBolQT4UQSk8H85VN8d24XW3nWwRJlAzXBAqQk6NQFd5qQZFLXcSvS4sURZQMmUcv4g7JQQM5yJtdzADttnucg39VYri588k952QamcHKr7g6iTg09WthoWCnekgX55eJm7nQRGtTj1iqFmlwHVvcF1pwadHU6TByhpRg8yM9QWHZBihp0YfM8qEuE2KijURmaZe/V19XQS5DTie+4SpXXaImrKC0adNszfv/E3Vaj8SCogNoeAbpxxpwCz3gfJd4WCCdMtK0FWiXLvAXU2CTr/DlDTXH2rKgFreyuheSghlPEOqe0y6Kw3wExzlfEYltCWGXeqj+mUEM4bDiPqTN1ZL3ou/yZzkR1htMyQzsCfpKyvqM4MO6cNUY9USoPN1o4P2diIQmylf/9BSUAHVY6w89kQM8cXm/pHJhQBNyUz37rpMkTddE3PI+F1x4F64JreZMJhx4F5jKsj6X/hqCPBbMIFQy7PcNyRoEPdjJ7Zw0nHgS1P4AjJykw7DmxhOR3k9hS1C2sZoTNNOKUGkSjoKNBBJBpRnR2FHQX6wGsWRKSMrlEj9HHF+GZIC+k6NUJP0eObkLKLqOvUCD3DTjAh/XfPwd0PQl+43sE8zjKxBabBhzFQ6vo3lvqNVWX1aH2jrFV59TKF04jQ7gL4fquUPb1xT9vbX7ru/wFQSwMEFAAAAAgAZTCIXawT/kaqAwAAiBkAAA0AAAB4bC9zdHlsZXMueG1s3Vltj9o4EP4rUba6T1XzRrLkDpBa2kiV2mql3Q/31RAHrHNezjFb6K+vJw5JoJ4V9FgpuqAltmfmmWc8Y+xkZ7U8cPq4pVRa+5wX9dzeSln96Tj1ektzUr8rK1ooSVaKnEjVFRunrgQlaQ1GOXd8142cnLDCXsyKXZ7ksrbW5a6Qc9vvhix9+5zObS+a2JaGW5Ypndt57qSpc1CX7Rj1w1P9P/7dlfKvN/p29/buzn3numDqtO4Xs6wsehaea+sRBU5yaj0TPreXhLOVYGCWkZzxgx72YWBd8lJYUsWvvHkwUv/QYk/3YGpanJwVpWicaw/6e9Wq92his5rbrps01+X6XhK8D6/Qd5P7KPp0uf6HSRi48eX6k/swjK7QjxPPD67Qjz76048v66OCLkmTgVpzg4pgnJ9VhBpZzCoiJRVFojqNUTP4i8hq20+HSpXERpCD54f2xQZ1yVkKLjdLJLkD0/8ImnhJmMQ3Bh2U1e1AB7V3O9BBgd4OdFDFtwMdlPoNsx98miZ4STU3tRpWpUip6NeDfRxazDjNpDIXbLOFuywrB4RSlrlqpIxsyoI0a+Vo0TYU7Jpy/ggbyt/ZCfY+G/yeu/BrXnRNRahtahjdAfwhmsYewPq/h2tV7LmUH3YqnKLpwyZCHwTN2L7p77OOAIYevyq6/6roL8wMqSp+eBAKci0ZePAu96gKtTO0eLn+h2rMLUtTWhwTus/OiLVHgXFSC8dKzZzO+FVLMTCF/Z6zTZFTvcqviJoc7axtKdgP5Q227bUaoOKakM9J3SDkYIwhT8ZIKhwjqWiMpO7HSMrrSfmvQ+qZCsnWA0rWd0GqJ7qXx4P8hfwmI+cXjpxfNHJ+9yPnNx0jv+lNjolOe6oeHN1PDu7dqAVvTub2N3gNw3sIa7VjXLLis+ng0kOqxwiy4vQUX+mnNCM7Lp864dzu219pynZ53Gk9QFitVt/+As8pXtS9SFC+WJHSPU2XbVc9GZ0+yzYXGJxL+pczv0owGy0zS0CG+cEYYDbaCvPzf4pnisajZRi3qVEyRW2mqI22MkmWzQfzY7aJ1WWONI6DIIqwGV0ujQyW2LxFEfyZ0TBuYIH5AU/XzTWebbxCXq4DLKcvVQgWKV6JWKT4XIPEPG9gEcfmbGN+wALLAlY74N/sB2rKbBMEkFWMG7aCcUkcYxKoRXONRhEyOxF8zPnBVkkQxLFZAjIzgyDAJLAacQnGADhgkiBo9sGz/cg57lNO/7+XxU9QSwMEFAAAAAgAZTCIXZeKuxzAAAAAEwIAAAsAAABfcmVscy8ucmVsc52SuW7DMAxAf8XQnjAH0CGIM2XxFgT5AVaiD9gSBYpFnb+v2qVxkAsZeT08EtweaUDtOKS2i6kY/RBSaVrVuAFItiWPac6RQq7ULB41h9JARNtjQ7BaLD5ALhlmt71kFqdzpFeIXNedpT3bL09Bb4CvOkxxQmlISzMO8M3SfzL38ww1ReVKI5VbGnjT5f524EnRoSJYFppFydOiHaV/Hcf2kNPpr2MitHpb6PlxaFQKjtxjJYxxYrT+NYLJD+x+AFBLAwQUAAAACABlMIhd0Gc/r5ABAACyAwAADwAAAHhsL3dvcmtib29rLnhtbLWTXUvsMBCG/0oNC97ZbvUIZ9kuiOIHyFFUvJW0mW4H81GSWVf99WeSWq0I4o1XycyEN8+8kyy3zj/Wzj1mz0bbUImOqF/keWg6MDLsuR4sV1rnjSQO/ToPvQepQgdARudlURzmRqIVq+Wode3zaeAIGkJnORkT9wjb8FGPYfaEAWvUSC+VSHsNIjNo0eArqEoUIgud2547j6/OktS3jXdaV2I+FO7BEzZf0rcR8k7WIWVI1jeSQSpxWLBgiz5QOpH0JTM+AR9OZ+WG3ClqAn8iCc682/Ro17HEXeSTNpIP4zqYuPA/sdG1LTZw4pqNAUuDjx50BLShwz6IzEoDlbhhtzMDsSO+4kIN3RFjTbzyC+SCv1AJ8PdgLkGtwU9Yym9Yyl9mwUBhgrL/jtKhUmAnJPtpbOOsFLRoQf1jlc/Rm/DDs7Zm7+F9/rKWgfvSLr6wyRCGa+J2tTsYs7szO5qVi9nR6WxeFOUyn4ivPkV8Mas11z6LSxIsD/7M//K73Gh9zLkre+mkGp/c+F1W/wFQSwMEFAAAAAgAZTCIXbts6uy6AAAAGgMAABoAAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc8WTOQ6DMBBFr4J8AIYlSREBVRraiAtYMCxiseWZKHD7ECjAUoo0iMr6Y/n9V4yjJ3aSGzVQ3Whyxr4bKBY1s74DUF5jL8lVGof5plSmlzxHU4GWeSsrhMDzbmD2DJFEe6aTTRr/IaqybHJ8qPzV48A/wPBWpqUakYWTSVMhxwLGbhsTLIfvzmThpEUsTFr4As4WCiyh4Hyh0BIKDxQinjqkzWbNVv3lwHqe3+LWvsR1aC/J9esA1ldIPlBLAwQUAAAACABlMIhdpvxKWyMBAADfBAAAEwAAAFtDb250ZW50X1R5cGVzXS54bWzNlM9OwzAMxl+l6nVqMobEAa27AFfYgRcIjbtGzT/F3ujeHrfdJoFGxTQkuDRqbH8/x5+S5es+Amadsx7LvCGK91Ji1YBTKEIEz5E6JKeIf9NGRlW1agNyMZ/fySp4Ak8F9Rr5avkItdpayp463kYTfJknsJhnD2NizypzFaM1lSKOy53XXyjFgSC4csjBxkSccUIuzxL6yPeAQ93LDlIyGrK1SvSsHGfJzkqkvQUU0xJnegx1bSrQodo6LhEYEyiNDQA5K0bR2TSZeMIwfm+u5g8yU0DOXKcQkR1LcDnuaElfXUQWgkRm+ognIktffT7o3dagf8jm8b6H1A5+oByW62f82eOT/oV9LP5JH7d/2MdbCO1vX7l+FU4Zf+TL4V1bfQBQSwECFAMUAAAACABlMIhdRsdNSJUAAADNAAAAEAAAAAAAAAAAAAAAgAEAAAAAZG9jUHJvcHMvYXBwLnhtbFBLAQIUAxQAAAAIAGUwiF3FsLLf7gAAACsCAAARAAAAAAAAAAAAAACAAcMAAABkb2NQcm9wcy9jb3JlLnhtbFBLAQIUAxQAAAAIAGUwiF2ZXJwjEAYAAJwnAAATAAAAAAAAAAAAAACAAeABAAB4bC90aGVtZS90aGVtZTEueG1sUEsBAhQDFAAAAAgAZTCIXSIHdXeVBAAAzAsAABgAAAAAAAAAAAAAAICBIQgAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUAxQAAAAIAGUwiF0YbhOe6gcAAMMpAAAYAAAAAAAAAAAAAACAgewMAAB4bC93b3Jrc2hlZXRzL3NoZWV0Mi54bWxQSwECFAMUAAAACABlMIhdR3tW8dgFAAD1GgAAGAAAAAAAAAAAAAAAgIEMFQAAeGwvd29ya3NoZWV0cy9zaGVldDMueG1sUEsBAhQDFAAAAAgAZTCIXawT/kaqAwAAiBkAAA0AAAAAAAAAAAAAAIABGhsAAHhsL3N0eWxlcy54bWxQSwECFAMUAAAACABlMIhdl4q7HMAAAAATAgAACwAAAAAAAAAAAAAAgAHvHgAAX3JlbHMvLnJlbHNQSwECFAMUAAAACABlMIhd0Gc/r5ABAACyAwAADwAAAAAAAAAAAAAAgAHYHwAAeGwvd29ya2Jvb2sueG1sUEsBAhQDFAAAAAgAZTCIXbts6uy6AAAAGgMAABoAAAAAAAAAAAAAAIABlSEAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzUEsBAhQDFAAAAAgAZTCIXab8SlsjAQAA3wQAABMAAAAAAAAAAAAAAIABhyIAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAsACwDKAgAA2yMAAAAA" };
+/* LEDGER_TPL_END */
 const MONTHS_LONG = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // OneDrive does not allow these in file or folder names.
 const odClean = (s) => String(s || "").replace(/["*:<>?/\\|#%]+/g, " ").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -2457,6 +2478,8 @@ const TYPED_MAX = {
   "claims.setPriority": { comment: [600, "The comment"] },
   "claims.setFileSaag": { note: [600, "The note"] },
   "claims.setInsurance": { note: [600, "The note"] },
+  "ledger.decide": { comment: [1000, "The comment"] },
+  "ledger.setMode": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -4965,6 +4988,8 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId) {
     } else hs.push(claimEvent(env, t.id, user, "handoff_none", DEPT_LABEL[dept], { dept, mode: mode === "person" ? "unset" : mode || "unset" }));
   }
   if (hs.length) await batchAll(env, hs, 40);
+  // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
+  if (mode === "person" && lead) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
   return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
 }
@@ -5310,8 +5335,8 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$)/;
-const EDIT_OPS = /^(escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|ledger\.(import|setMode)$)/;
+const EDIT_OPS = /^(ledger\.(create|decide)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
 const SETTINGS_ADMIN_OWN = ["extra_emails", "roster_meta", "feedback_to"];
@@ -5951,6 +5976,517 @@ function reviewParts(text) {
   for (const seg of String(text || "").split(/\s*\|\s*/)) for (const [k, lab] of REVIEW_LABELS) { const m = seg.match(new RegExp("^" + lab + "\\s*:\\s*([\\s\\S]*)$", "i")); if (m && m[1].trim()) { out[k] = m[1].trim(); any = true; } }
   return any && (out.found || out.todo) ? out : null;
 }
+/* ---- Ledgers (2.125.0, the owner, Dec 2026) ----
+   One Payment posting ledger and one Submission ledger per client per month, made by Brahmastra in the client's OneDrive folder
+   (Production › Payment posting / Submission) from the templates in LEDGER_TPL_B64 (tools/ledger/ledger_template.py). The team
+   types its work there; Brahmastra reads the Ledger sheet every 2 minutes (and on Sync now) and acts on each new or changed row:
+     Posting "Posted - closed" whose checks all pass closes the claim (Payment posted); Submission "Submitted - AR follow up" whose
+     checks pass marks it submitted with its follow-up. A failed check keeps the claim open ("Kept open") with the problem written
+     in the row, for the supervisor. Need AR / client assistance, Denial, Credit, a balance left: the claim goes to the client's AR
+     team lead (Needs attention › Sent back), as Send claims to AR did. Poster / Submission to check, Rejected, On hold: the desk's
+     To check list, nothing changes in AR.
+   The supervisor decides a kept-open row in the sheet (Supervisor decision, comment, Emp ID) or in Brahmastra: Close with a comment,
+   Send to AR, Send to client (both go to the AR team lead). Only the client's Posting / Submission supervisor or a team lead.
+   Brahmastra never edits the team's columns: it writes only the purple ones (result, problem, names from Shastra by Emp ID, the AR /
+   team lead's answer, synced on, its Row ID), so sorting or filtering the sheet keeps each row its own.
+   A ledger starts in "Would do" mode: every row shows what Brahmastra would do and nothing changes in AR until the admin turns it
+   Live (the owner's trial on REC). A deleted row undoes nothing: the team lead hears of it once. */
+const LEDGER_KINDS = ["posting", "submission"];
+const LEDGER_LABEL = { posting: "Posting ledger", submission: "Submission ledger" };
+const LEDGER_HEAD = { posting: "Posting Ledger -", submission: "Submission Ledger -" };
+const LEDGER_SYNC_MS = 110000, LEDGER_ACT_MAX = 150, LEDGER_ROWS_MAX = 6000, LEDGER_CRON = "* * * * *";
+const isLedgerCron = (cron) => String(cron || "").trim().replace(/\s+/g, " ") === LEDGER_CRON;
+const ledgerCols = (kind) => LEDGER_LAYOUT[kind];
+const ledgerTeamCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g !== "back");
+const ledgerBackCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g === "back");
+const r2 = (x) => Math.round(x * 100) / 100;
+const LEDGER_STATUS = { closed: "Closed", submitted: "Submitted", sent: "Sent to AR team lead", kept: "Kept open", check: "To check", hold: "On hold", recorded: "Recorded only",
+  would: "Would do", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted" };
+/* a cell from the sheet: Excel dates come as serial numbers; a date typed as text (mm/dd/yyyy) is read too */
+const xlIso = (v) => {
+  if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+  const s = String(v == null ? "" : v).trim(); if (!s) return "";
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
+  if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return isoDate(`${y}-${String(m[1]).padStart(2, "0")}-${String(m[2]).padStart(2, "0")}`); }
+  if ((m = s.match(/^(\d{4}-\d{2}-\d{2})/))) return isoDate(m[1]);
+  return "";
+};
+const xlSerial = (iso) => { const t = Date.parse(iso + "T00:00:00Z"); return isFinite(t) ? Math.round(t / 86400000) + 25569 : ""; };
+const xlNum = (v) => { if (v === "" || v == null) return null; if (typeof v === "number") return v; const n = Number(String(v).replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1")); return Number.isFinite(n) ? n : NaN; };
+const xlStr = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+const nameKey = (s) => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+const ledgerMonthLabel = (month) => (/^\d{4}-\d{2}$/.test(month) ? MONTHS_LONG[Number(month.slice(5, 7)) - 1] + " " + month.slice(0, 4) : month);
+const ledgerStamp = (ms) => { const d = istDate(ms); return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} IST`; };
+const ledgerBase = (lg) => `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}/workbook`;
+/* who may see a client's ledgers of a kind: the admin, the desk people of that kind on the client, AR people in scope (to read) */
+function ledgerKindsFor(user, clientId) {
+  if (user.is_admin) return LEDGER_KINDS;
+  const desk = deskOf(user);
+  if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return []; return desk === "both" ? LEDGER_KINDS : [desk]; }
+  return inScope(user, clientId) ? LEDGER_KINDS : [];
+}
+/* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
+const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
+  || (!deskOf(u) && canEditClient(u, clientId)))));
+/* the claims of a client, once per sync, with every key a ledger row may name */
+async function ledgerClaimIndex(env, clientId) {
+  const rows = await all(env, `SELECT id, client_id, location_id, match_key, alt_key, fp_key, claim_no, account_no, patient, payer, dos, billed, balance, state, handoff_status, assigned_to,
+      reviewed_at, reviewed_by_name, last_note, updated_at FROM claims WHERE client_id = ?`, clientId);
+  const by = { no: new Map(), alt: new Map(), acct: new Map(), fp: new Map(), nm: new Map(), id: new Map() };
+  const put = (m, k, c) => { if (!k) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(c)) m.get(k).push(c); };
+  for (const c of rows) {
+    by.id.set(c.id, c); put(by.no, normText(c.claim_no), c); put(by.alt, c.alt_key, c); if (c.account_no && c.dos) put(by.acct, normText(c.account_no) + "|" + c.dos, c);
+    put(by.fp, c.fp_key, c); if (c.dos) put(by.nm, nameKey(c.patient) + "|" + c.dos, c);
+  }
+  return by;
+}
+/* Claim # first (as typed, or its digits-only form), then Account # + DOS, then the patient and DOS (in any name order) */
+function ledgerFind(ix, f) {
+  const tries = [];
+  if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
+  if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
+  if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push(ix.nm.get(nameKey(f.patient) + "|" + f.dos)); }
+  for (const t of tries) if (t && t.length) return t.length === 1 ? { claim: t[0] } : { many: t.length };
+  return {};
+}
+/* a row's team columns, by header, into the fields the checks read */
+function ledgerFields(kind, rec) {
+  const g = (h) => rec[h];
+  const f = { claim_no: xlStr(g("Claim # / Invoice")), account_no: xlStr(g("Account # / MRN")), patient: xlStr(g("Patient name")), dos_raw: g("DOS"), dos: xlIso(g("DOS")),
+    location: xlStr(g("Location")), payer: xlStr(g("Payer")), cpt: xlStr(g("CPT")), billed: xlNum(g("Billed")), next: xlStr(g("Next step")), reason: xlStr(g("Reason")), comment: xlStr(g("Comment")),
+    day: xlIso(g("Date worked")), sup: xlStr(g("Supervisor decision")), sup_comment: xlStr(g("Supervisor comment")), sup_emp: xlStr(g("Supervisor Emp ID")).toUpperCase() };
+  if (kind === "posting") Object.assign(f, { emp: xlStr(g("Posted by (Emp ID)")).toUpperCase(), check: xlStr(g("Check / EFT #")), check_date: xlIso(g("Check / EFT date")), check_raw: g("Check / EFT date"),
+    pay_type: xlStr(g("Payment type")), posted: xlIso(g("Posted date")), posted_raw: g("Posted date"), allowed: xlNum(g("Allowed")), paid: xlNum(g("Paid")), adj: xlNum(g("Adjustment")),
+    adj_code: xlStr(g("Adjustment code (CARC)")), ded: xlNum(g("Deductible")), coins: xlNum(g("Co-insurance")), copay: xlNum(g("Co-pay")), pr: xlNum(g("Patient resp")), wo: xlNum(g("Write-off")),
+    code: xlStr(g("Denial code (CARC / RARC)")) });
+  else Object.assign(f, { emp: xlStr(g("Submitted by (Emp ID)")).toUpperCase(), sub_date: xlIso(g("Submission date")), sub_raw: g("Submission date"), sub_type: xlStr(g("Submission type")),
+    mode: xlStr(g("Mode")), batch: xlStr(g("Clearinghouse batch #")), icn: xlStr(g("Payer claim # (ICN)")), status: xlStr(g("Status")), code: xlStr(g("Rejection code")),
+    days: xlNum(g("Follow up after (days)")), payer_id: xlStr(g("Payer ID")) });
+  return f;
+}
+const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === "formula" || xlStr(rec[c.h]) === "");
+/* What Brahmastra does with a row: the checks of the owner's picture 4. ctx: { ix, users (emp -> user), today, history, seenChecks }
+   Returns { status, result, problems: [], act: null | { type, reason, note, left } , claim } */
+function ledgerJudge(kind, f, ctx) {
+  const P = [], today = ctx.today, money = (x) => "$" + Number(x).toFixed(2);
+  const emp = f.emp ? ctx.users.get(f.emp) : null;
+  if (!ctx.history) { if (!f.emp) P.push("Emp ID missing: pick your Emp ID"); else if (!emp) P.push(`Emp ID ${f.emp} is not in Shastra`); }
+  if (!f.next && /^From AR/.test(f.comment)) return { status: "todo", result: "From AR: to work", problems: [], act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
+  if (!f.next) return { status: "problem", result: "Needs fixing", problems: [...P, "Pick the Next step"], act: null };
+  const L = LEDGER_LISTS[kind];
+  if (!L.next.includes(f.next)) return { status: "problem", result: "Needs fixing", problems: [...P, `Next step "${f.next}" is not in the list`], act: null };
+  if (f.reason && !L.reasons.includes(f.reason)) P.push(`Reason "${f.reason}" is not in the list`);
+  const found = ledgerFind(ctx.ix, f), c = found.claim || null;
+  if (found.many) P.push(`${found.many} claims in Brahmastra match this row: type the Claim # to pick one`);
+  if (!f.claim_no && !(f.patient && f.dos)) P.push("Type the Claim # (or the Patient name and DOS)");
+  const futureOr = (iso, raw, label) => { if (!iso) { P.push(raw ? `${label} is not a date` : `${label} missing`); return false; } if (iso > today) { P.push(`${label} is in the future`); return false; } return true; };
+  const nums = ["billed", "allowed", "paid", "adj", "ded", "coins", "copay", "pr", "wo", "days"].filter((k) => Number.isNaN(f[k]));
+  for (const k of nums) P.push(`${{ billed: "Billed", allowed: "Allowed", paid: "Paid", adj: "Adjustment", ded: "Deductible", coins: "Co-insurance", copay: "Co-pay", pr: "Patient resp", wo: "Write-off", days: "Follow up after (days)" }[k]} is not a number`);
+  const billedB = c ? (c.billed != null ? Number(c.billed) : Number(c.balance)) : null;
+  const billedOk = () => { if (c && f.billed != null && !Number.isNaN(f.billed) && billedB != null && Math.abs(f.billed - billedB) > 0.005) P.push(`Billed ${money(f.billed)} is not Brahmastra's ${money(billedB)}`); };
+  const needReason = (why) => { if (!f.reason) P.push(`Pick the Reason (${why})`); };
+  const route = (reason, note, extra = {}) => ({ type: "toAR", reason, note, ...extra });
+  const note = [f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ");
+  const done = (status, result, act) => ({ status: P.length ? "problem" : status, result: P.length ? (status === "closed" || status === "submitted" ? "Kept open" : "Needs fixing") : result, problems: P, act: P.length ? null : act, claim: c, emp });
+  if (kind === "posting") {
+    if (f.next === "Posted - closed") {
+      if (!c && !found.many) { if (!P.length) return { status: "recorded", result: "Recorded only: not in Brahmastra (paid, nothing for AR)", problems: [], act: null, claim: null, emp }; }
+      if (!f.check) P.push("Check / EFT # missing");
+      futureOr(f.check_date, f.check_raw, "Check / EFT date"); futureOr(f.posted, f.posted_raw, "Posted date");
+      if (f.paid == null) P.push("Paid missing"); else if (f.paid < 0) P.push("Paid is below 0");
+      if (f.allowed != null && f.paid != null && !Number.isNaN(f.allowed) && f.paid - f.allowed > 0.005) P.push(`Paid ${money(f.paid)} is more than Allowed ${money(f.allowed)}`);
+      const parts = [f.ded, f.coins, f.copay].filter((x) => x != null && !Number.isNaN(x));
+      if (parts.length && f.pr != null && !Number.isNaN(f.pr) && Math.abs(parts.reduce((a, b) => a + b, 0) - f.pr) > 0.005) P.push(`Patient resp ${money(f.pr)} is not Deductible + Co-insurance + Co-pay (${money(parts.reduce((a, b) => a + b, 0))})`);
+      const pr = f.pr != null && !Number.isNaN(f.pr) ? f.pr : parts.reduce((a, b) => a + b, 0);
+      const base = f.billed != null && !Number.isNaN(f.billed) ? f.billed : billedB;
+      if (base == null) P.push("Billed missing");
+      else { const left = r2(base - (f.paid || 0) - (f.adj || 0) - (f.wo || 0) - pr); if (Math.abs(left) > 0.005) P.push(`Balance left is ${money(left)}, not $0.00: pick Posted - balance left, or fix the amounts`); }
+      billedOk();
+      if (c && f.check && ctx.seenChecks) { const k = c.id + "|" + normText(f.check); if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push(`Check / EFT # ${f.check} is already on this claim in another row`); else ctx.seenChecks.set(k, f.rid); }
+      if (c && postedClosed(c) && !P.length) return { status: "closed", result: "Already closed (posted)", problems: [], act: null, claim: c, emp };
+      return done("closed", "Closed in AR", { type: "close", note: `Posted ${f.paid == null ? "" : money(f.paid)}${f.check ? ", check / EFT " + f.check : ""}${f.comment ? ": " + f.comment : ""}` });
+    }
+    if (f.next === "Posted - balance left") {
+      needReason("why a balance is left");
+      const base = f.billed != null && !Number.isNaN(f.billed) ? f.billed : billedB;
+      const pr = f.pr != null && !Number.isNaN(f.pr) ? f.pr : [f.ded, f.coins, f.copay].filter((x) => x != null && !Number.isNaN(x)).reduce((a, b) => a + b, 0);
+      const left = base == null ? null : r2(base - (f.paid || 0) - (f.adj || 0) - (f.wo || 0) - pr);
+      if (left != null && left <= 0.005) P.push(`Balance left is ${money(left)}: pick Posted - closed (or Credit / overpayment)`);
+      return done("sent", "Sent to AR team lead", route(f.reason || "Partial payment received", `Posted ${f.paid == null ? "no payment" : money(f.paid)}, balance left ${left == null ? "?" : money(left)}. ${note}`, { left }));
+    }
+    if (f.next === "Denial") { needReason("the denial"); if (!f.code) P.push("Denial code missing"); return done("sent", "Sent to AR team lead (denial)", route(f.reason || "Claim denied", "Denial: " + note)); }
+    if (f.next === "Poster to check") return done("check", "To check (poster)", null);
+    if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
+  } else {
+    if (f.next === "Submitted - AR follow up") {
+      if (!c && !found.many) P.push("Claim not in Brahmastra: pick Need AR assistance to add it");
+      if (futureOr(f.sub_date, f.sub_raw, "Submission date") && f.dos && f.sub_date < f.dos) P.push("Submission date is before the DOS");
+      if (!f.sub_type) P.push("Pick the Submission type"); if (!f.mode) P.push("Pick the Mode");
+      if (!/^(Submitted|Accepted)/.test(f.status)) P.push(f.status ? `Status "${f.status}" is not Submitted or Accepted` : "Pick the Status");
+      billedOk();
+      if (c && f.sub_date && ctx.seenChecks) { const k = c.id + "|sub|" + f.sub_date; if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push("This claim is already submitted on this day in another row"); else ctx.seenChecks.set(k, f.rid); }
+      const days = f.days != null && !Number.isNaN(f.days) && f.days > 0 ? Math.round(f.days) : 15;
+      return done("submitted", `Submitted: AR follow up in ${days} days`, { type: "submitted", days, note: `Submitted ${f.sub_date ? mdy(f.sub_date) : ""} (${f.sub_type || "claim"}, ${f.mode || "mode?"})${f.batch ? ", batch " + f.batch : ""}${f.comment ? ": " + f.comment : ""}` });
+    }
+    if (f.next === "Rejected - fix and resubmit") { needReason("the rejection"); if (!f.code) P.push("Rejection code missing"); return done("check", "To check (rejection)", null); }
+    if (f.next === "Submission to check") return done("check", "To check (submission)", null);
+    if (f.next === "On hold") { needReason("why on hold"); return done("hold", "On hold", null); }
+  }
+  if (f.next === "Need AR assistance") { needReason("what AR should do"); return done("sent", "Sent to AR team lead", route(f.reason || "Need AR assistance", note)); }
+  if (f.next === "Need client assistance") { needReason("what the client should send"); return done("sent", "Sent to AR team lead (client)", route("Need client assistance" + (f.reason ? ": " + f.reason : ""), note)); }
+  return { status: "problem", result: "Needs fixing", problems: [...P, `Next step "${f.next}" is not for this ledger`], act: null };
+}
+
+/* the Lists sheet's client columns: D Location, E Payer, F Emp ID, G Name (from Shastra), refreshed on create and every 6 hours */
+async function ledgerLists(env, tok, lg) {
+  const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
+  const payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
+  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
+  const pre = await scopePre(env), team = [];
+  for (const u of people) {
+    const d = userDesk(u);
+    if (d === lg.kind || d === "both") { team.push(u); continue; }
+    if (u.role === "supervisor" && !u.is_admin) { try { const sc = await scopeOf(env, u, pre); if (!sc || sc.includes(lg.client_id)) team.push(u); } catch (e) {} }
+  }
+  const rows = [["Location", "Payer", "Emp ID", "Name (from Shastra)"]];
+  for (let i = 0; i < 600; i++) rows.push([locs[i] || "", payers[i] || "", team[i] ? team[i].emp_id : "", team[i] ? team[i].name : ""]);
+  await writeRange(tok, ledgerBase(lg) + `/worksheets/${encodeURIComponent("Lists")}/range(address='D1:G601')`, rows);
+  await run(env, "UPDATE ledgers SET lists_at = ? WHERE id = ?", Date.now(), lg.id);
+  return { locations: locs.length, payers: payers.length, people: Math.min(600, team.length) };
+}
+/* make (or find) a ledger file in the client's Payment posting / Submission production folder */
+async function ledgerMake(env, user, clientId, kind, month, opt = {}) {
+  if (!LEDGER_KINDS.includes(kind)) throw bad("Pick Posting or Submission.");
+  const have = await one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", clientId, kind, month);
+  if (have && have.item_id) return { ledger: have, made: false };
+  const tok = await graphAppToken(env);
+  const c = await ensureClientFolders(env, clientId, tok);
+  if (!c) throw bad("Unknown client.");
+  const folderId = (jsonObj(c.od_prod_json)[kind] || {}).id;
+  if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[kind] + " folder is missing in OneDrive.");
+  const label = opt.title || ledgerMonthLabel(month);
+  const name = odFileName(LEDGER_HEAD[kind], odClientName(c), "- " + label) + ".xlsx";
+  const at = `/drives/${encodeURIComponent(c.od_drive_id)}/items/${encodeURIComponent(folderId)}:/${encodeURIComponent(name)}:`;
+  let it = null;
+  try { it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl"); }
+  catch (e) {
+    if (!/\(404/.test(String(e.message))) throw e;
+    const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content?@microsoft.graph.conflictBehavior=fail", { method: "PUT",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(LEDGER_TPL_B64[kind]) });
+    if (r.ok) it = await r.json();
+    else if (r.status === 409) it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl");
+    else throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
+  }
+  const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
+  const link = await odShareLink(tok, drive, it.id, it.webUrl || "");
+  const path = [CLIENT_ROOT, odClientName(c), "Production", SCOPE_FOLDER[kind], it.name].join(" › "), now = Date.now();
+  const id = have ? have.id : uuid();
+  if (have) await run(env, "UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
+  else await run(env, `INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    id, clientId, kind, month, label, drive, it.id, it.name, path, link, opt.history ? "would" : ((await one(env, "SELECT mode FROM ledgers WHERE client_id = ? AND kind = ? AND history = 0 ORDER BY month DESC LIMIT 1", clientId, kind)) || {}).mode || "would",
+    opt.history ? 1 : 0, now, (user && user.name) || "Brahmastra");
+  const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", id);
+  try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); }
+  if (user) await audit(env, user, "ledger.create", clientId, `${LEDGER_LABEL[kind]} ${label} made: ${path}`);
+  return { ledger: lg, made: true };
+}
+/* rows typed by Brahmastra into a new ledger (the admin's import of a client's past ledgers, or AR sending a claim to a desk):
+   the team columns only, after the last row with anything in it */
+async function ledgerWriteRows(env, tok, lg, recs) {
+  const cols = ledgerTeamCols(lg.kind), last = colLetter(cols.length), base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
+  const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+  const vals = (used && used.values) || [];
+  let lastRow = 2;
+  const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1;
+  vals.forEach((r, i) => { if (top + i > 2 && r.slice(0, cols.length).some((v, j) => cols[j].kind !== "formula" && xlStr(v) !== "")) lastRow = top + i; });
+  let at = lastRow + 1;
+  for (const part of chunks(recs, 400)) {
+    const rows = part.map((rec, k) => cols.map((c) => {
+      if (c.kind === "formula") { const r = at + k; return `=IF(H${r}="","",H${r}-N(N${r})-N(O${r})-N(U${r})-N(T${r}))`; }
+      const v = rec[c.h]; if (v == null || v === "") return "";
+      if (c.kind === "date") { const iso = xlIso(v); return iso ? xlSerial(iso) : String(v); }
+      if (c.kind === "money" || c.kind === "days") { const n = xlNum(v); return n == null || Number.isNaN(n) ? String(v) : n; }
+      return String(v);
+    }));
+    // writeRange keeps text from becoming a formula; the Balance left formula is the template's own (posting only)
+    await graphCall(tok, "PATCH", base + `/range(address='A${at}:${last}${at + rows.length - 1}')`, { values: rows.map((r) => r.map((v, j) => (cols[j].kind === "formula" ? v : xlText(v)))) });
+    at += rows.length;
+  }
+  return at - lastRow - 1;
+}
+async function ledgerProtect(tok, base, on) {
+  try {
+    if (on) await graphCall(tok, "POST", base + "/protection/protect", { options: { allowAutoFilter: true, allowSort: true, allowInsertRows: true, allowDeleteRows: true, allowFormatCells: true, allowFormatColumns: true, allowFormatRows: true } });
+    else await graphCall(tok, "POST", base + "/protection/unprotect", {});
+  } catch (e) { /* a sheet someone unprotected by hand, or protected with a password: written as it is */ }
+}
+async function ledgerQueue(env, clientId, kind, claimIds, note) {
+  const lg = await one(env, "SELECT id FROM ledgers WHERE client_id = ? AND kind = ? AND month = ? AND active = 1 AND item_id <> ''", clientId, kind, isoToday().slice(0, 7));
+  if (!lg || !claimIds.length) return 0;
+  const now = Date.now();
+  await batchAll(env, claimIds.map((id) => env.DB.prepare("INSERT INTO ledger_out (id, ledger_id, claim_id, note, at) VALUES (?,?,?,?,?)").bind(uuid(), lg.id, id, str(note, 300), now)), 40);
+  return claimIds.length;
+}
+async function ledgerFlushOut(env, tok, lg) {
+  const outs = await all(env, `SELECT o.id, o.note, c.claim_no, c.account_no, c.patient, c.dos, c.payer, c.cpt, c.billed, c.balance, l.name AS location FROM ledger_out o JOIN claims c ON c.id = o.claim_id
+    LEFT JOIN locations l ON l.id = c.location_id WHERE o.ledger_id = ? AND o.done_at IS NULL ORDER BY o.at LIMIT 400`, lg.id);
+  if (!outs.length) return 0;
+  const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
+    CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note }));
+  await ledgerWriteRows(env, tok, lg, recs);
+  await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
+  return outs.length;
+}
+/* the AR / team lead's answer on a row Brahmastra sent to AR: where the claim is now */
+function ledgerAnswer(c, actedAt, names) {
+  if (!c) return "";
+  const after = (c.updated_at || 0) > (actedAt || 0);
+  let s;
+  if (c.state === "closed") s = postedClosed(c) ? "Closed (posted)" : "Closed in AR";
+  else if (c.state === IN_PROCESS && /_back$|_assist$/.test(c.handoff_status || "")) s = "Waiting for the AR team lead";
+  else if (c.assigned_to && c.reviewed_at && c.reviewed_at >= (actedAt || 0)) s = `Given to ${names.get(c.assigned_to) || "a biller"} by ${c.reviewed_by_name || "the team lead"}`;
+  else if (c.handoff_status === "submitted") s = "Submitted: with AR for follow up";
+  else if (c.assigned_to) s = `With ${names.get(c.assigned_to) || "a biller"}`;
+  else s = "Open in AR";
+  return (after && c.last_note && !/^(Payment Posting|Submission)( needs assistance from AR)?/.test(c.last_note) ? `${s}: ${c.last_note}` : s).slice(0, 300);
+}
+
+/* One sync of a ledger: read the Ledger sheet, judge every row, act on new or changed rows (Live), write the purple columns back. */
+async function ledgerSync(env, lg, opt = {}) {
+  const now = Date.now(), today = isoToday(), by = opt.by || null;
+  const tok = opt.tok || await graphAppToken(env);
+  const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
+  let fromAR = 0; try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + (e && e.message)); }
+  const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+  const vals = (used && used.values) || [];
+  const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1, left = m0 ? m0[1] : "A";
+  if (left !== "A") throw new ApiError(409, "The Ledger sheet's first column was deleted: put the columns back as the template has them.");
+  const hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v))));
+  if (hi < 0) throw new ApiError(409, "The Ledger sheet's header row (Claim # / Invoice ...) is missing.");
+  const heads = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, ""));
+  const pos = new Map(heads.map((h, i) => [h, i]));
+  const missing = ledgerCols(lg.kind).filter((c) => !pos.has(c.h)).map((c) => c.h);
+  if (missing.length) throw new ApiError(409, "The Ledger sheet is missing columns: " + missing.slice(0, 5).join(", ") + ". Put them back as the template has them.");
+  const back = ledgerBackCols(lg.kind), backIdx = back.map((c) => pos.get(c.h));
+  const firstBack = Math.min(...backIdx), lastBack = Math.max(...backIdx);
+  if (lastBack - firstBack !== back.length - 1) throw new ApiError(409, "The purple columns were moved apart: put them back together as the template has them.");
+  const users = new Map(), names = new Map();
+  for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> '' OR active = 1")).map(publicUser)) { names.set(u.id, u.name); if (u.emp_id && (u.active || !users.has(u.emp_id.toUpperCase()))) users.set(u.emp_id.toUpperCase(), u); }
+  const ix = await ledgerClaimIndex(env, lg.client_id);
+  const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
+  const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
+  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map() };
+  let blank = 0;
+  for (let i = hi + 1; i < vals.length; i++) {
+    const r = vals[i], rec = {};
+    for (const c of ledgerCols(lg.kind)) rec[c.h] = r[pos.get(c.h)];
+    if (ledgerEmpty(lg.kind, rec)) { blank++; continue; }
+    let rid = xlStr(rec["Row ID"]);
+    if (!rid || seen.has(rid)) rid = "R" + uuid().replace(/-/g, "").slice(0, 9).toUpperCase();
+    seen.add(rid);
+    const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") team[c.h] = rec[c.h] == null ? "" : rec[c.h];
+    const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
+    const f = ledgerFields(lg.kind, team); f.rid = rid;
+    rows.push({ i, sheetRow: top + i, rid, team, hash, f, oldBack: backIdx.map((j) => (r[j] == null ? "" : r[j])), prev: old.get(rid) || null });
+  }
+  if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
+  // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
+  for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
+  // the supervisor's decision on a kept-open, to-check or on-hold row
+  const supOk = new Map();
+  for (const x of rows) {
+    const f = x.f; x.sup = null;
+    if (!f.sup && !f.sup_emp && !f.sup_comment) continue;
+    const sp = [];
+    const su = f.sup_emp ? users.get(f.sup_emp) : null;
+    if (!f.sup) sp.push("Supervisor: pick the decision");
+    else if (!LEDGER_LISTS.sup.includes(f.sup)) sp.push(`Supervisor decision "${f.sup}" is not in the list`);
+    if (!f.sup_emp) sp.push("Supervisor Emp ID missing"); else if (!su) sp.push(`Supervisor Emp ID ${f.sup_emp} is not in Shastra`);
+    else {
+      if (!supOk.has(su.id)) { const u2 = { ...su }; try { u2.scope = await scopeOf(env, u2); } catch (e) { u2.scope = []; } supOk.set(su.id, ledgerSupervisorOk(u2, lg.client_id, lg.kind)); }
+      if (!supOk.get(su.id)) sp.push(`${su.name} is not a ${lg.kind === "posting" ? "Posting" : "Submission"} supervisor or team lead of ${cl ? cl.name : "this client"}`);
+    }
+    if (!commentOk(f.sup_comment)) sp.push("Supervisor comment: a few words at least");
+    if (!["problem", "check", "hold"].includes(x.j.status) && f.sup) sp.push("Supervisor decisions are only for kept-open, to-check or on-hold rows");
+    const sh = (await sha256Hex(JSON.stringify([f.sup, f.sup_comment, f.sup_emp]))).slice(0, 16);
+    x.sup = { ok: !sp.length, problems: sp, user: su, hash: sh };
+  }
+  // what to do now: Live acts once per version of a row (acted_hash); Would do only says what it would do
+  const live = lg.mode === "live", acts = [];
+  for (const x of rows) {
+    const p = x.prev, j = x.j;
+    x.status = j.status; x.result = j.result; x.problem = j.problems.join("; ");
+    // decided by the supervisor in Brahmastra (ledger.decide): stays decided until the team changes the row
+    if (p && p.status === "decided" && /^app:/.test(p.acted_hash) && p.hash === x.hash) { x.status = p.status; x.result = p.result; x.problem = ""; continue; }
+    if (x.sup && x.sup.ok) {
+      const key = "sup:" + x.sup.hash;
+      if (p && p.acted_hash === key) { x.status = "decided"; x.result = p.result; x.problem = ""; continue; }
+      const d = x.f.sup, claim = j.claim || null;
+      const act = d === "Close - with comment" ? { type: "close", note: `Closed by supervisor ${x.sup.user.name}: ${x.f.sup_comment}`, sup: true }
+        : { type: "toAR", reason: d === "Send to client" ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${x.sup.user.name}: ${x.f.sup_comment}. ${x.problem}`.slice(0, 1900), sup: true };
+      if (act.type === "close" && !claim) { x.problem = "Supervisor: the claim is not in Brahmastra, so there is nothing to close"; continue; }
+      if (!live) { x.status = "would"; x.result = "Would do: " + (act.type === "close" ? "close (supervisor)" : d.toLowerCase() + " via the AR team lead"); continue; }
+      acts.push({ x, act, key, actor: x.sup.user, claim });
+      continue;
+    }
+    if (x.sup && !x.sup.ok && x.f.sup) x.problem = [x.problem, ...x.sup.problems].filter(Boolean).join("; ");
+    if (!j.act) { if (p && p.acted_hash && p.acted_hash.split(":")[1] === x.hash) { x.status = p.status; x.result = p.result; } continue; }
+    const key = j.act.type + ":" + x.hash;
+    if (p && p.acted_hash === key) { x.status = p.status; x.result = p.result; x.problem = p.problem; continue; }
+    if (!live) { x.status = "would"; x.result = "Would do: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: "mark submitted, AR follow up" }[j.act.type]; continue; }
+    acts.push({ x, act: j.act, key, actor: j.emp || null, claim: j.claim || null });
+  }
+  const todo = acts.slice(0, LEDGER_ACT_MAX), later = acts.length - todo.length;
+  for (const a of acts.slice(LEDGER_ACT_MAX)) { a.x.status = "would"; a.x.result = "Waiting: Brahmastra acts on it in the next sync"; }
+  if (todo.length) await ledgerAct(env, lg, cl, todo, today);
+  // the purple columns: result, problem, names from Shastra, the AR / team lead's answer, synced on, Row ID
+  const fresh = live ? await ledgerClaimIndex(env, lg.client_id) : ix;
+  const outBack = [], stmts = [];
+  let changed = 0;
+  const counts = {};
+  for (const x of rows) {
+    const p = x.prev, j = x.j;
+    const claimId = (x.claimId || (j.claim && j.claim.id) || (p && p.claim_id)) || null;
+    const actedAt = x.actedAt || (p && p.acted_at) || null;
+    const ans = ["sent", "decided", "closed", "submitted"].includes(x.status) && claimId ? ledgerAnswer(fresh.id.get(claimId), actedAt, names) : "";
+    const empName = x.f.emp ? (users.get(x.f.emp) || {}).name || "" : "";
+    const supName = x.f.sup_emp ? (users.get(x.f.sup_emp) || {}).name || "" : "";
+    const vals6 = [x.result, x.problem, empName, supName, ans];
+    const same = vals6.every((v, k) => xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid;
+    outBack.push({ row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], same });
+    counts[x.status] = (counts[x.status] || 0) + 1;
+    const acted_hash = x.actedKey || (p ? p.acted_hash : "");
+    const dirty = !p || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName;
+    if (!dirty) continue;
+    changed++;
+    const loc = x.f.location;
+    stmts.push(env.DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, location, emp_id, emp_name, next_step, result, problem, status, acted_hash, acted_at,
+        sup_name, answer, gone, first_at, updated_at, work_day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)
+      ON CONFLICT (ledger_id, rid) DO UPDATE SET row_no = excluded.row_no, hash = excluded.hash, data_json = excluded.data_json, claim_id = excluded.claim_id, claim_no = excluded.claim_no,
+        location = excluded.location, emp_id = excluded.emp_id, emp_name = excluded.emp_name, next_step = excluded.next_step, result = excluded.result, problem = excluded.problem, status = excluded.status,
+        acted_hash = excluded.acted_hash, acted_at = excluded.acted_at, sup_name = excluded.sup_name, answer = excluded.answer, gone = 0, updated_at = excluded.updated_at, work_day = excluded.work_day`)
+      .bind(lg.id, x.rid, x.sheetRow, x.hash, JSON.stringify(x.team), claimId, (claimId && fresh.id.get(claimId) ? fresh.id.get(claimId).claim_no : x.f.claim_no) || "", loc, x.f.emp, empName, x.f.next,
+        str(x.result, 300), str(x.problem, 1000), x.status, acted_hash, actedAt, supName, ans, p ? p.first_at : now, now, x.f.day || ""));
+  }
+  // rows gone from the sheet: kept (marked deleted); one bell line to the team leads for rows Brahmastra had acted on
+  const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
+  if (goneRows.length) {
+    stmts.push(env.DB.prepare(`UPDATE ledger_rows SET gone = 1, status = 'gone', updated_at = ? WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))`).bind(now, lg.id, JSON.stringify(goneRows.map((r) => r.rid))));
+    const acted = goneRows.filter((r) => r.acted_hash);
+    if (acted.length) {
+      const leads = await escalationPeople(env, lg.client_id);
+      const line = `${acted.length} ${acted.length === 1 ? "row was" : "rows were"} deleted from ${cl ? cl.name : "a client"}'s ${LEDGER_LABEL[lg.kind]} (${lg.title}) after Brahmastra acted on ${acted.length === 1 ? "it" : "them"}: ${acted.slice(0, 5).map((r) => r.claim_no || r.rid).join(", ")}. Nothing was undone.`;
+      for (const u of leads) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), u.id, now, line.slice(0, 300), "attention", lg.client_id));
+    }
+  }
+  if (stmts.length) await batchAll(env, stmts, 40);
+  // one write of the purple block, only when something in it changed
+  let wrote = 0;
+  if (outBack.some((o) => !o.same)) {
+    const first = outBack[0].row, lastRow = outBack[outBack.length - 1].row, byRow = new Map(outBack.map((o) => [o.row, o.v]));
+    const block = []; for (let r = first; r <= lastRow; r++) block.push(byRow.get(r) || back.map(() => ""));
+    await ledgerProtect(tok, base, false);
+    try {
+      for (let s = 0; s < block.length; s += 1000) {
+        const part = block.slice(s, s + 1000), r0 = first + s;
+        await writeRange(tok, base + `/range(address='${colLetter(firstBack + 1)}${r0}:${colLetter(lastBack + 1)}${r0 + part.length - 1}')`, part.map((r) => r.map((v) => (v == null ? "" : v))));
+      }
+    } finally { await ledgerProtect(tok, base, true); }
+    wrote = outBack.filter((o) => !o.same).length;
+  }
+  if (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000)) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  const summary = { ok: true, at: now, by: by ? by.name : "Brahmastra", rows: rows.length, from_ar: fromAR, changed, acted: todo.length, waiting: later, wrote, gone: goneRows.length, counts, mode: lg.mode };
+  await run(env, "UPDATE ledgers SET last_sync_at = ?, last_sync_by = ?, sync_json = ? WHERE id = ?", now, summary.by, JSON.stringify(summary), lg.id);
+  return summary;
+}
+/* Live: close, mark submitted, or send to the AR team lead (desk.toAR, as Send claims to AR did) */
+async function ledgerAct(env, lg, cl, todo, today) {
+  const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
+  const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
+  const toAR = [];
+  for (const a of todo) {
+    const { x, act } = a, c = a.claim, who = a.actor || sys, line = `${LEDGER_LABEL[lg.kind]} ${lg.title}, row ${x.sheetRow}: `;
+    x.actedKey = a.key; x.actedAt = now; x.claimId = c ? c.id : null;
+    if (act.type === "close") {
+      if (c.state === "closed" && postedClosed(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already closed (posted)"; continue; }
+      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posted', state = 'closed', state_reason = 'Payment posted', balance = 0, last_effective = 'Posting Closed', last_bucket = 'Closed',
+          closed_at = COALESCE(closed_at, ?), completed_at = COALESCE(completed_at, ?), last_note = ?, updated_at = ? WHERE id = ?`).bind(now, now, (line + act.note).slice(0, 600), now, c.id));
+      stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')`)
+        .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, 2000), c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note).slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Closed by the supervisor (ledger)" : "Closed: posted in the ledger", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
+      x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Closed by the supervisor" : "Closed in AR";
+    } else if (act.type === "submitted") {
+      const fu = workingDayOnOrAfter(addDays(today, act.days));
+      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', follow_up_on = ?, last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END,
+          last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state = 'in_process' THEN 'open' ELSE state END,
+          state_reason = CASE WHEN state = 'in_process' THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
+      stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
+        .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note).slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, who, "ledger", "Submitted (ledger): follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
+      x.status = "submitted"; x.result = `Submitted: AR follow up on ${mdy(fu)}`;
+    } else {
+      // a claim open with this desk: its hand-off ends here (the ledger row is the desk's answer), so desk.toAR can take it
+      if (c) stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN (${lg.kind === "posting" ? "'posting'" : "'submission','rejection','subcheck'"}) AND status IN ('pending','assigned','client')`)
+        .bind(now, who.id, who.name, "Answered in the ledger: sent to AR", c.id));
+      if (c && act.left != null && act.left > 0.005) stmts.push(env.DB.prepare("UPDATE claims SET balance = ?, updated_at = ? WHERE id = ? AND state <> 'closed'").bind(act.left, now, c.id));
+      toAR.push(a);
+    }
+  }
+  if (stmts.length) await batchAll(env, stmts, 40);
+  // desk.toAR, once per person (the poster / supervisor is who sent it), each row its own reason and note
+  const byWho = new Map(); for (const a of toAR) { const k = (a.actor && a.actor.id) || ""; if (!byWho.has(k)) byWho.set(k, []); byWho.get(k).push(a); }
+  for (const [, list] of byWho) {
+    const who = list[0].actor || sys;
+    const actor = { ...who, is_admin: true, scope: null, resp_clients: new Set(), department: "", departments_also: "" };
+    const claims = list.map((a, k) => { const c = a.claim, f = a.x.f;
+      const loc = c ? c.location_id : null;
+      return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
+        billed: c ? c.billed : f.billed, balance: c ? c.balance : (a.act.left != null ? a.act.left : f.billed), account_no: f.account_no, cpt: f.cpt, location_id: loc,
+        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} row ${a.x.sheetRow}: ` + a.act.note).slice(0, 1990), raw: { "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location } }; });
+    // a new claim needs its location: the ledger's Location by name
+    for (const c of claims) if (!c.location_id && c.raw.Location) { const l = await one(env, "SELECT id FROM locations WHERE client_id = ? AND lower(name) = lower(?) AND active = 1", lg.client_id, c.raw.Location); if (l) c.location_id = l.id; }
+    let res;
+    try { res = await OPS["desk.toAR"]({ env, user: actor, payload: { client_id: lg.client_id, dept: lg.kind, claims, today } }); }
+    catch (e) { for (const a of list) { a.x.status = "problem"; a.x.result = "Not sent: " + String(e && e.message || e).slice(0, 200); a.x.actedKey = ""; } continue; }
+    const skip = new Map((res.skipped || []).map((s) => [s.row, s.why]));
+    list.forEach((a, k) => {
+      const why = skip.get(k + 1);
+      if (why && /already waiting for the team lead/.test(why)) { a.x.status = "sent"; a.x.result = "Already with the AR team lead"; }
+      else if (why) { a.x.status = "problem"; a.x.result = "Not sent to AR"; a.x.problem = [a.x.problem, "Not sent: " + why].filter(Boolean).join("; "); a.x.actedKey = ""; }
+      else { a.x.status = a.act.sup ? "decided" : "sent"; a.x.result = a.act.sup ? (/client/.test(a.act.reason) ? "Supervisor: sent to client via the AR team lead" : "Supervisor: sent to AR team lead") : a.x.result.replace(/^Would do: .*/, "Sent to AR team lead"); }
+    });
+  }
+  // the claim ids of claims desk.toAR added
+  const need = todo.filter((a) => !a.x.claimId && a.x.status !== "problem");
+  if (need.length) { const ix = await ledgerClaimIndex(env, lg.client_id); for (const a of need) { const r = ledgerFind(ix, a.x.f); if (r.claim) a.x.claimId = r.claim.id; } }
+  await audit(env, null, "ledger.act", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${todo.length} rows acted on`);
+}
+/* every minute: the ledgers not synced for 2 minutes (this month's, last month's in the first 5 days, past-months ledgers the admin made), a few a run */
+async function ledgerCron(env) {
+  if (!env.MS_CLIENT_SECRET) return;
+  const month = isoToday().slice(0, 7), day = Number(isoToday().slice(8, 10));
+  const prev = (() => { const [y, m] = month.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
+  const months = day <= 5 ? [month, prev] : [month];
+  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?)
+    ORDER BY COALESCE(last_sync_at, 0) LIMIT 3`, ...months, Date.now() - LEDGER_SYNC_MS);
+  if (!list.length) return;
+  const tok = await graphAppToken(env);
+  for (const lg of list) {
+    try { await ledgerSync(env, lg, { tok }); }
+    catch (e) { await run(env, "UPDATE ledgers SET last_sync_at = ?, sync_json = ? WHERE id = ?", Date.now(), JSON.stringify({ ok: false, at: Date.now(), error: String(e && e.message || e).slice(0, 300) }), lg.id); }
+  }
+}
+/* the 1st of a month: this month's two ledgers for every client that has had ledgers */
+async function ledgerMonthStart(env) {
+  if (!env.MS_CLIENT_SECRET) return;
+  const month = isoToday().slice(0, 7);
+  const want = await all(env, `SELECT DISTINCT l.client_id, l.kind FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0
+    AND NOT EXISTS (SELECT 1 FROM ledgers n WHERE n.client_id = l.client_id AND n.kind = l.kind AND n.month = ?) LIMIT 4`, month);
+  for (const w of want) { try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + (e && e.message)); } }
+}
+
 const OPS = {
   // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after
   // sign-in (2.121.0)
@@ -11017,6 +11553,133 @@ const OPS = {
      client is shared with (they all get a bell line, claim numbers only), who give it to a biller with Review. Until then a new or
      unassigned claim is held off the pool (In process, "<desk> needs assistance from AR"), so the 5 PM run never hands it out
      first. A claim already on a biller's list goes to that biller first, as Need assistance from AR on a desk does. */
+  /* ---- Ledgers (2.125.0) ---- */
+  /* a client's ledgers (or every client's this person may see), with their rows counted by status */
+  "ledger.list": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    const ls = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1${cid ? " AND l.client_id = ?" : ""} ORDER BY c.name, l.kind, l.month DESC`, ...(cid ? [cid] : []));
+    const mine = ls.filter((l) => ledgerKindsFor(user, l.client_id).includes(l.kind));
+    const counts = new Map();
+    for (const part of chunks(mine.map((l) => l.id), 80)) {
+      if (!part.length) continue;
+      for (const r of await all(env, `SELECT ledger_id, status, COUNT(*) AS n, COUNT(DISTINCT claim_id) AS claims FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 GROUP BY ledger_id, status`, ...part))
+        counts.set(r.ledger_id, { ...(counts.get(r.ledger_id) || {}), [r.status]: r.n });
+    }
+    return { month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
+      ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: l.path,
+        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {},
+        supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
+  },
+  /* make this month's Posting and Submission ledgers of a client (the admin, or the client's team lead) */
+  "ledger.create": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    if (!(user.is_admin || (user.role === "supervisor" && !deskOf(user) && canEditClient(user, cl.id)))) throw denied("The admin or the client's team lead makes its ledgers.");
+    if (!cl.active) throw bad(clientOffMsg(cl.name, "no ledger was made"));
+    const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
+    const kinds = LEDGER_KINDS.includes(payload.kind) ? [payload.kind] : LEDGER_KINDS;
+    const out = [];
+    for (const k of kinds) { const r = await ledgerMake(env, user, cl.id, k, month); out.push({ kind: k, made: r.made, path: r.ledger.path, web_url: r.ledger.web_url, id: r.ledger.id }); }
+    return { ledgers: out };
+  },
+  /* the admin: a client's past ledgers in one file (the REC trial): made in Would do mode, with the rows given (by the template's headers) */
+  "ledger.import": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    const kind = LEDGER_KINDS.includes(payload.kind) ? payload.kind : "";
+    if (!kind) throw bad("Pick Posting or Submission.");
+    const title = str(payload.title, 60).trim(), key = str(payload.key, 40).trim();
+    if (!title || !/^[a-z0-9-]{3,40}$/.test(key)) throw bad("Give the ledger a title and a key (like hist-2026).");
+    const recs = (Array.isArray(payload.rows) ? payload.rows : []).filter((r) => r && typeof r === "object" && !Array.isArray(r));
+    if (recs.length > LEDGER_ROWS_MAX) throw bad(`At most ${LEDGER_ROWS_MAX} rows.`);
+    const heads = new Set(ledgerTeamCols(kind).map((c) => c.h)), extra = new Set();
+    for (const r of recs) for (const k of Object.keys(r)) if (!heads.has(k)) extra.add(k);
+    if (extra.size) throw bad("Not a column of the ledger: " + [...extra].slice(0, 5).join(", "));
+    const { ledger, made } = await ledgerMake(env, user, cl.id, kind, key, { history: true, title });
+    const tok = await graphAppToken(env);
+    const n = recs.length && (payload.append === true || made) ? await ledgerWriteRows(env, tok, ledger, recs) : 0;
+    await audit(env, user, "ledger.import", cl.id, `${LEDGER_LABEL[kind]} ${title}: ${n} rows written (Would do mode)`);
+    return { id: ledger.id, path: ledger.path, web_url: ledger.web_url, made, written: n };
+  },
+  /* Sync now: anyone who sees the ledger, at most every 20 seconds */
+  "ledger.sync": async ({ env, user, payload }) => {
+    const ids = payload.id ? [str(payload.id, 60)] : [];
+    let ls = ids.length ? await all(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", ids[0])
+      : await all(env, "SELECT * FROM ledgers WHERE client_id = ? AND active = 1 AND (month = ? OR history = 1)", str(payload.client_id, 60), isoToday().slice(0, 7));
+    ls = ls.filter((l) => ledgerKindsFor(user, l.client_id).includes(l.kind) && (!payload.kind || l.kind === payload.kind));
+    if (!ls.length) throw bad("No ledger of yours to sync.");
+    const tok = await graphAppToken(env), out = [];
+    for (const lg of ls) {
+      if (lg.last_sync_at && Date.now() - lg.last_sync_at < 20000) { out.push({ id: lg.id, ...jsonObj(lg.sync_json), recent: true }); continue; }
+      try { out.push({ id: lg.id, ...(await ledgerSync(env, lg, { tok, by: user, manual: true })) }); }
+      catch (e) { const err = String(e && e.message || e).slice(0, 300); await run(env, "UPDATE ledgers SET last_sync_at = ?, sync_json = ? WHERE id = ?", Date.now(), JSON.stringify({ ok: false, at: Date.now(), error: err }), lg.id); out.push({ id: lg.id, ok: false, error: err }); }
+    }
+    return { results: out };
+  },
+  /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
+  "ledger.setMode": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    const mode = payload.mode === "live" ? "live" : "would";
+    const note = str(payload.note, 600).trim();
+    if (!commentOk(note)) throw bad("Write why, a few words at least.");
+    await run(env, "UPDATE ledgers SET mode = ?, last_sync_at = NULL WHERE id = ?", mode, lg.id);
+    await audit(env, user, "ledger.setMode", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${mode === "live" ? "Live (Brahmastra acts)" : "Would do (nothing changes in AR)"}. ${note}`);
+    return { id: lg.id, mode };
+  },
+  /* the rows of a ledger (or of a client's ledgers of a kind) for the desk's dashboard: filters and counts are the page's */
+  "ledger.rows": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
+    if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
+    const rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.answer,
+        r.gone, r.updated_at, r.work_day, c.state AS claim_state, c.balance AS claim_balance FROM ledger_rows r LEFT JOIN claims c ON c.id = r.claim_id WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
+    const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code"];
+    return { ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, title: lg.title, mode: lg.mode, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
+      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind),
+      rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
+        return { ...r, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer) }; }) };
+  },
+  /* the supervisor in Brahmastra: Close with a comment, Send to AR, Send to client, for kept-open / to-check / on-hold rows (Live ledgers) */
+  "ledger.decide": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (!ledgerSupervisorOk(user, lg.client_id, lg.kind)) throw denied("Only the client's Posting / Submission supervisor or a team lead decides kept-open rows.");
+    writableOr(user, lg.client_id);
+    const decision = LEDGER_LISTS.sup.includes(payload.decision) ? payload.decision : "";
+    if (!decision) throw bad("Pick Close, Send to AR or Send to client.");
+    const comment = str(payload.comment, 1000).trim();
+    if (!commentOk(comment)) throw bad("Write a comment, a few words at least.");
+    const rids = [...new Set((Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)).filter(Boolean))].slice(0, 500);
+    if (!rids.length) throw bad("Pick at least one row.");
+    const rows = await all(env, `SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))`, lg.id, JSON.stringify(rids));
+    const ix = await ledgerClaimIndex(env, lg.client_id), cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
+    const out = { done: 0, skipped: [] }, todo = [];
+    for (const r of rows) {
+      if (!["problem", "check", "hold", "would"].includes(r.status)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "not kept open (" + (LEDGER_STATUS[r.status] || r.status) + ")" }); continue; }
+      const team = jsonObj(r.data_json), f = ledgerFields(lg.kind, team); f.rid = r.rid;
+      const claim = (r.claim_id && ix.id.get(r.claim_id)) || ledgerFind(ix, f).claim || null;
+      if (decision === "Close - with comment" && !claim) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "the claim is not in Brahmastra" }); continue; }
+      const act = decision === "Close - with comment" ? { type: "close", note: `Closed by supervisor ${user.name}: ${comment}`, sup: true }
+        : { type: "toAR", reason: decision === "Send to client" ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${user.name}: ${comment}. ${r.problem}`.slice(0, 1900), sup: true };
+      todo.push({ x: { f, rid: r.rid, sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r });
+    }
+    if (todo.length) {
+      if (lg.mode !== "live") throw bad("This ledger is in Would do mode: nothing changes in AR until the admin turns it Live.");
+      await ledgerAct(env, lg, cl, todo, isoToday());
+      const now = Date.now(), stmts = [];
+      for (const a of todo) {
+        if (a.x.status === "problem") { out.skipped.push({ rid: a.x.rid, row: a.x.sheetRow, why: a.x.problem || "not sent" }); continue; }
+        out.done++;
+        stmts.push(env.DB.prepare("UPDATE ledger_rows SET status = ?, result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, claim_id = COALESCE(?, claim_id), updated_at = ? WHERE ledger_id = ? AND rid = ?")
+          .bind(a.x.status, str(a.x.result, 300), a.key, now, user.name, a.x.claimId, now, lg.id, a.x.rid));
+      }
+      if (stmts.length) await batchAll(env, stmts, 40);
+      // the purple columns catch up at the next sync (the row's version did not change, so it is not acted on again)
+      await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+      await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${decision} on ${out.done} rows: ${comment}`.slice(0, 500));
+    }
+    return out;
+  },
   /* ---- Type a claim (2.124.0) ----
      A Payment posting or Submission person types a claim they got from the client (all of them may). It goes into this month's
      production file of their team with Source "Manual" (Files), and to OneDrive as their other rows do. The inventory:
@@ -12049,6 +12712,8 @@ const WORKER = {
   // runs after 17:00 go on with any client it has not reached yet (autoAllocRun skips weekends and Shastra holidays).
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
+    // every minute: the ledgers due a sync (nothing else runs on this schedule)
+    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); } })()); return; }
     if (isAutoAllocCron(event.cron)) {
       ctx.waitUntil((async () => {
         try { await ensureReady(env); await loadHolidays(env); const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day}: ${r.done} clients done, ${r.failed} failed, ${r.left} left, ${r.given} claims`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); }
@@ -12069,6 +12734,7 @@ const WORKER = {
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
+      try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }

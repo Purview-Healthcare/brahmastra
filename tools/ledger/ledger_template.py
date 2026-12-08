@@ -1,0 +1,147 @@
+"""Builds the two monthly ledger workbooks Brahmastra makes in OneDrive (Payment posting, Submission) and embeds them in
+worker.js between the LEDGER_TPL markers, with the column layout the sync reads. Run: python3 tools/ledger/ledger_template.py
+No patient data: the templates are empty. Brahmastra fills the Lists sheet's client columns (locations, payers, Emp IDs)."""
+import openpyxl, base64, io, json, re, sys, os
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, Protection
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.utils import get_column_letter as L
+
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+ROWS = 1000  # formatted rows (a row after these still syncs; it only has no number format or formula)
+G = {"match": ("1F3A5F", "Claim (to match with Brahmastra)"), "work": ("0F766E", "The work done"), "next": ("B45309", "What next (Brahmastra acts on this)"),
+     "who": ("475569", "Who and when"), "sup": ("9F1239", "Supervisor (only on kept-open rows)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
+POST_NEXT = ["Posted - closed", "Posted - balance left", "Need AR assistance", "Need client assistance", "Denial", "Poster to check", "Credit / overpayment"]
+SUB_NEXT = ["Submitted - AR follow up", "Need AR assistance", "Need client assistance", "Rejected - fix and resubmit", "Submission to check", "On hold"]
+POST_REASONS = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue", "Eligibility issue",
+  "Incorrect billing/coding", "Medical records required", "Claim submitted to incorrect payer", "Duplicate claim", "Contractual adjustment pending", "Underpayment",
+  "No EOB / ERA attached", "Wrong EOB or wrong information from AR", "Amount mismatch", "Patient / account not found", "Payer not set up", "Duplicate payment",
+  "Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Posted to wrong claim / patient", "Wrong amount posted", "Other"]
+SUB_REASONS = ["Missing claim data", "Wrong information from AR", "No payer ID / address", "Authorization missing", "Duplicate claim", "Not ready to submit",
+  "Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification",
+  "Subscriber / member ID invalid", "Patient name or DOB mismatch", "Payer ID or address invalid", "Rendering / billing NPI invalid or missing", "Taxonomy missing",
+  "Diagnosis code invalid", "CPT or modifier invalid", "Place of service invalid", "Timely filing", "Coordination of benefits", "Other"]
+PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APEX", "Instamed", "Portal", "Fax EOB", "AR EOB", "Patient payment", "Other"]
+SUB_MODES = ["Electronic", "Paper", "Portal", "Fax"]
+SUB_TYPES = ["Fresh claim", "Corrected claim", "Resubmission", "Secondary claim", "Appeal"]
+SUB_STATUS = ["Submitted", "Accepted by clearinghouse", "Accepted by payer", "Rejected by clearinghouse", "Rejected by payer", "On hold", "Not submitted"]
+SUP = ["Close - with comment", "Send to AR", "Send to client"]
+CODES = ["CO-4", "CO-11", "CO-16", "CO-18", "CO-22", "CO-27", "CO-29", "CO-45", "CO-50", "CO-96", "CO-97", "CO-109", "CO-119", "CO-131", "CO-197", "CO-204", "CO-252", "CO-253",
+  "PR-1", "PR-2", "PR-3", "PR-27", "PR-96", "PR-119", "PR-204", "OA-18", "OA-23", "OA-109", "N290", "N362", "MA130", "A7:562", "A7:21", "A8:562"]
+# Lists sheet columns: fixed letters the sync refreshes (D Location, E Payer, F Emp ID, G Name)
+LISTS = ["Next step", "Reason", "Payment type / Mode", "Location", "Payer", "Emp ID", "Name (from Shastra)", "Supervisor decision", "Submission type", "Status", "Codes"]
+# (header, width, needed, kind, list) kind: text|date|money|num|days|formula; list: Lists column letter, ! = strict, ~ = warning only
+POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
+          ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
+        ("work", [("Check / EFT #", 14, 1, "text", ""), ("Check / EFT date", 11, 1, "date", ""), ("Payment type", 12, 1, "text", "!C"), ("Posted date", 11, 1, "date", ""),
+          ("Allowed", 10, 0, "money", ""), ("Paid", 10, 1, "money", ""), ("Adjustment", 10, 0, "money", ""), ("Adjustment code (CARC)", 11, 0, "text", "~K"),
+          ("Deductible", 10, 0, "money", ""), ("Co-insurance", 10, 0, "money", ""), ("Co-pay", 9, 0, "money", ""), ("Patient resp", 10, 0, "money", ""), ("Write-off", 9, 0, "money", ""),
+          ("Balance left", 11, 0, "formula", "")]),
+        ("next", [("Next step", 21, 1, "text", "!A"), ("Reason", 28, 0, "text", "!B"), ("Denial code (CARC / RARC)", 13, 0, "text", "~K"), ("Comment", 40, 0, "text", "")]),
+        ("who", [("Posted by (Emp ID)", 12, 1, "text", "!F"), ("Date worked", 11, 1, "date", "")]),
+        ("sup", [("Supervisor decision", 18, 0, "text", "!H"), ("Supervisor comment", 30, 0, "text", ""), ("Supervisor Emp ID", 12, 0, "text", "!F")]),
+        ("back", [("Brahmastra result", 22, 0, "text", ""), ("Problem", 40, 0, "text", ""), ("Posted by (name)", 18, 0, "text", ""), ("Supervisor (name)", 18, 0, "text", ""),
+          ("AR / TL answer", 36, 0, "text", ""), ("Synced on", 15, 0, "text", ""), ("Row ID", 10, 0, "text", "")])]
+SUB = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
+          ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("Payer ID", 9, 0, "text", ""), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
+       ("work", [("Submission date", 11, 1, "date", ""), ("Submission type", 15, 1, "text", "!I"), ("Mode", 11, 1, "text", "!C"), ("Clearinghouse batch #", 13, 0, "text", ""),
+          ("Payer claim # (ICN)", 14, 0, "text", ""), ("Status", 20, 1, "text", "!J")]),
+       ("next", [("Next step", 23, 1, "text", "!A"), ("Reason", 28, 0, "text", "!B"), ("Rejection code", 12, 0, "text", "~K"), ("Follow up after (days)", 10, 0, "days", ""), ("Comment", 40, 0, "text", "")]),
+       ("who", [("Submitted by (Emp ID)", 12, 1, "text", "!F"), ("Date worked", 11, 1, "date", "")]),
+       ("sup", [("Supervisor decision", 18, 0, "text", "!H"), ("Supervisor comment", 30, 0, "text", ""), ("Supervisor Emp ID", 12, 0, "text", "!F")]),
+       ("back", [("Brahmastra result", 22, 0, "text", ""), ("Problem", 40, 0, "text", ""), ("Submitted by (name)", 18, 0, "text", ""), ("Supervisor (name)", 18, 0, "text", ""),
+          ("AR / TL answer", 36, 0, "text", ""), ("Synced on", 15, 0, "text", ""), ("Row ID", 10, 0, "text", "")])]
+thin = Side(style="thin", color="C9D3DD")
+
+def build(kind, cols, nexts, reasons, modes, readme):
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Ledger"
+    flat = [it for _, items in cols for it in items]; idx = {it[0]: i + 1 for i, it in enumerate(flat)}
+    c = 1; groups = {}
+    for g, items in cols:
+        color, label = G[g]; s = c
+        for (h, w, req, k, lst) in items:
+            cell = ws.cell(2, c, h + (" *" if req else "")); cell.font = Font(bold=True, color="FFFFFF"); cell.fill = PatternFill("solid", fgColor=color)
+            cell.alignment = Alignment(wrap_text=True, vertical="center"); ws.column_dimensions[L(c)].width = w
+            groups[h] = g; c += 1
+        ws.merge_cells(start_row=1, start_column=s, end_row=1, end_column=c - 1)
+        b = ws.cell(1, s, label); b.font = Font(bold=True, color=color); b.alignment = Alignment(horizontal="center")
+        for k in range(s, c): ws.cell(1, k).fill = PatternFill("solid", fgColor="F1F5F9")
+    purple = PatternFill("solid", fgColor="F3E8FF")
+    col = lambda h: L(idx[h])
+    for i, (h, w, req, k, lst) in enumerate(flat, 1):
+        cd = ws.column_dimensions[L(i)]
+        cd.protection = Protection(locked=(groups[h] == "back"))
+        if groups[h] == "back": cd.fill = purple
+        if k == "date": cd.number_format = "mm/dd/yyyy"
+        if k == "money" or k == "formula": cd.number_format = '"$"#,##0.00'
+    for r in range(3, 3 + ROWS):
+        for i, (h, w, req, k, lst) in enumerate(flat, 1):
+            if k == "formula":
+                cell = ws.cell(r, i); cell.number_format = '"$"#,##0.00'; cell.protection = Protection(locked=False)
+                cell.value = (f'=IF({col("Billed")}{r}="","",{col("Billed")}{r}-N({col("Paid")}{r})-N({col("Adjustment")}{r})-N({col("Write-off")}{r})-N({col("Patient resp")}{r}))')
+    last = 2 + ROWS + 4000  # validations reach well past the formatted rows
+    lt = wb.create_sheet("Lists")
+    vals = {"A": nexts, "B": reasons, "C": modes, "H": SUP, "I": SUB_TYPES, "J": SUB_STATUS, "K": CODES}
+    for j, h in enumerate(LISTS, 1):
+        lt.cell(1, j, h).font = Font(bold=True); lt.column_dimensions[L(j)].width = 28
+        for n, v in enumerate(vals.get(L(j), []), 2): lt.cell(n, j, v)
+    lt.sheet_state = "hidden"
+    for i, (h, w, req, k, lst) in enumerate(flat, 1):
+        rng = f"{L(i)}3:{L(i)}{last}"
+        if lst:
+            strict, letter = lst[0] == "!", lst[1]
+            dv = DataValidation(type="list", formula1=f"=Lists!${letter}$2:${letter}$600", allow_blank=True, showErrorMessage=True,
+                                errorStyle="stop" if strict else "warning", errorTitle="Pick from the list",
+                                error="Pick a value from the list." if strict else "This is not in the list. Press Yes to keep it anyway.")
+        elif k == "date":
+            dv = DataValidation(type="date", operator="between", formula1="DATE(2000,1,1)", formula2="DATE(2100,12,31)", allow_blank=True, showErrorMessage=True,
+                                errorTitle="A date", error="Type a date, like 12/31/2026.")
+        elif k == "money":
+            dv = DataValidation(type="decimal", operator="between", formula1="-1000000", formula2="1000000", allow_blank=True, showErrorMessage=True,
+                                errorTitle="An amount", error="Type a number, like 125.50 (no $ or text).")
+        elif k == "days":
+            dv = DataValidation(type="whole", operator="between", formula1="1", formula2="365", allow_blank=True, showErrorMessage=True, errorTitle="Days", error="Type days from 1 to 365.")
+        else: continue
+        ws.add_data_validation(dv); dv.add(rng)
+    ws.freeze_panes = "D3"; ws.row_dimensions[2].height = 40; ws.auto_filter.ref = f"A2:{L(len(flat))}{2 + ROWS}"
+    p = ws.protection; p.sheet = True; p.autoFilter = False; p.sort = False; p.insertRows = False; p.deleteRows = False; p.formatColumns = False; p.formatRows = False; p.formatCells = False
+    rm = wb.create_sheet("Read me", 0); rm.column_dimensions["A"].width = 120
+    for l in readme: rm.append([l])
+    rm["A1"].font = Font(bold=True, size=14)
+    for row in rm.iter_rows(min_row=2):
+        if row[0].value and str(row[0].value).isupper(): row[0].font = Font(bold=True, color="1F3A5F")
+    wb.active = 1
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    open(os.path.join(HERE, f"ledger_{kind}.xlsx"), "wb").write(data)
+    layout = [{"h": h, "g": groups[h], "need": bool(req), "kind": k, "col": i} for i, (h, w, req, k, lst) in enumerate(flat, 1)]
+    return base64.b64encode(data).decode(), layout
+
+COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 2 minutes (or press Sync now in Brahmastra).",
+  "Pick from the dropdowns. Emp ID: pick your own Emp ID. Brahmastra writes your name from Shastra in the purple columns.",
+  "Purple columns are Brahmastra's. You cannot type there. They show what Brahmastra did with the row and the AR / team lead's answer.",
+  "Do not delete a row after Brahmastra acted on it. Deleting it undoes nothing; the team lead is told.", "",
+  "SUPERVISOR", "On a kept-open row, the supervisor picks a decision (Close - with comment, Send to AR, Send to client), writes a comment and their Emp ID.",
+  "Only the client's supervisor or team lead can decide. A comment is always needed.", ""]
+pb, pl = build("posting", POST, POST_NEXT, POST_REASONS, PAY_TYPES, ["Payment posting ledger", ""] + COMMON + ["NEXT STEP",
+  "Posted - closed: Brahmastra checks the row. If every check passes, the claim is closed in AR. If not, it stays open with the problem written here.",
+  "Checks: claim found once, Check / EFT # and dates filled (not in the future), Paid 0 or more and not over Allowed, Billed - Paid - Adjustment - Write-off - Patient resp = 0,",
+  "Patient resp = Deductible + Co-insurance + Co-pay (when given), no repeated Check / EFT # on the claim, Billed the same as in Brahmastra.",
+  "Posted - balance left: Reason needed. The claim goes to the AR team lead with the balance left.",
+  "Need AR assistance / Need client assistance / Credit / overpayment: Reason needed. The claim goes to the AR team lead.",
+  "Denial: Reason and Denial code needed. The claim goes to the AR team lead.", "Poster to check: stays on the Posting desk's To check list. Nothing changes in AR."])
+sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission ledger", ""] + COMMON + ["NEXT STEP",
+  "Submitted - AR follow up: Brahmastra checks the row. If every check passes, the claim is marked submitted and comes back to AR for follow up after the days given (15 if empty).",
+  "Checks: claim found, Submission date filled (not in the future, not before the DOS), Submission type and Mode picked, Status Submitted or Accepted, Billed the same as in Brahmastra, not twice on one day.",
+  "Need AR assistance / Need client assistance: Reason needed. The claim goes to the AR team lead.",
+  "Rejected - fix and resubmit: Reason and Rejection code needed. Stays on the Submission desk's To check list.",
+  "Submission to check / On hold: stays on the Submission desk's To check list. On hold needs a Reason."])
+js = ("/* LEDGER_TPL_START (made by tools/ledger/ledger_template.py: do not edit by hand) */\n"
+      f"const LEDGER_LAYOUT = {json.dumps({'posting': pl, 'submission': sl}, separators=(',', ':'))};\n"
+      f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS}, 'sup': SUP}, separators=(',', ':'))};\n"
+      f'const LEDGER_TPL_B64 = {{ posting: "{pb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
+w = os.path.join(ROOT, "worker.js"); src = open(w).read()
+if "/* LEDGER_TPL_START" in src: src = re.sub(r"/\* LEDGER_TPL_START.*?/\* LEDGER_TPL_END \*/", lambda m: js, src, flags=re.S)
+else:
+    anchor = "const MONTHS_LONG = "
+    src = src.replace(anchor, js + "\n" + anchor, 1)
+open(w, "w").write(src)
+print("posting", len(pb), "submission", len(sb), "cols", len(pl), len(sl))

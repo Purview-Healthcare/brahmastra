@@ -38,4 +38,4 @@ MS_CLIENT_ID = "111e229f-1aab-4b75-9282-811742bfd707"
 # Weekdays by name: Cloudflare counts 1 as Sunday, so "1" would mean Sunday, not Monday.
 # The Monday schedule must stay the same as DIGEST_CRON in worker.js, and the 5 PM one the same as AUTO_ALLOC_CRON.
 [triggers]
-crons = ["17 * * * *", "*/10 3-7 * * MON", "30 3,13 * * MON-FRI", "30,40,50 11 * * MON-FRI"]
+crons = ["* * * * *", "17 * * * *", "*/10 3-7 * * MON", "30 3,13 * * MON-FRI", "30,40,50 11 * * MON-FRI"]
