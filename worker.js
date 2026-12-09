@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.131.0";
+const VERSION = "2.132.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -224,6 +224,12 @@ const SCHEMA = [
      PRIMARY KEY (user_id, day, by_id))`,
   // EV folders (2.131.0): each month's OneDrive folder of appointment sheets (prod) or QA sheets, for the whole client
   // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every hour
+  // the day summary (2.132.0): a biller's own targets on a client and their change log, Needs attention counts at each summary, the summaries sent
+  `CREATE TABLE IF NOT EXISTS biller_targets (client_id TEXT NOT NULL, user_id TEXT NOT NULL, prod INTEGER, qa REAL, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS biller_target_log (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, from_v TEXT NOT NULL DEFAULT '', to_v TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_biller_target_log ON biller_target_log (client_id, at)`,
+  `CREATE TABLE IF NOT EXISTS day_counts (client_id TEXT NOT NULL, at INTEGER NOT NULL, counts_json TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (client_id, at))`,
+  `CREATE TABLE IF NOT EXISTS day_mails (client_id TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (client_id, day))`,
   `CREATE TABLE IF NOT EXISTS ev_folders (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', month TEXT NOT NULL, kind TEXT NOT NULL,
      link TEXT NOT NULL DEFAULT '', drive_id TEXT NOT NULL DEFAULT '', item_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', web_url TEXT NOT NULL DEFAULT '',
      found_by TEXT NOT NULL DEFAULT '', set_by_name TEXT NOT NULL DEFAULT '', set_at INTEGER NOT NULL, read_at INTEGER, read_error TEXT NOT NULL DEFAULT '',
@@ -426,20 +432,22 @@ const UPLOAD_STOPPED_MS = 3 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 20000;
 const fetchT = (url, init = {}, ms = FETCH_TIMEOUT_MS) => fetch(url, { ...init, ...(!init.signal && globalThis.AbortSignal && globalThis.AbortSignal.timeout ? { signal: globalThis.AbortSignal.timeout(ms) } : {}) });
 function splitFrom(from) { const m = String(from || "").match(/^\s*(.*?)\s*<([^>]+)>\s*$/); return m ? { name: m[1].replace(/^"|"$/g, ""), email: m[2] } : { name: "Brahmastra", email: String(from || "").trim() }; }
-async function sendEmail(env, { to, subject, text, html, attachments }) {
+async function sendEmail(env, { to, cc, subject, text, html, attachments }) {
   const att = Array.isArray(attachments) ? attachments : [];
+  // to: one address or a list; cc: an optional list (the day summary, 2.132.0)
+  const toL = (Array.isArray(to) ? to : [to]).filter(Boolean), ccL = (Array.isArray(cc) ? cc : []).filter((x) => x && !toL.includes(x));
   const provider = String(env.EMAIL_PROVIDER || "").toLowerCase().trim();
   if (!provider) throw new ApiError(503, "Email is not set up on the server yet (EMAIL_PROVIDER). A team lead can give you a sign-in code from the Team screen instead.");
   const from = splitFrom(env.EMAIL_FROM || "Brahmastra <no-reply@purview-healthcare.com>");
   const fail = async (r, who) => { let t = ""; try { t = (await r.text()).slice(0, 300); } catch {} throw new ApiError(502, `${who} did not accept the email (${r.status}${t ? ": " + t : ""}).`); };
   if (provider === "resend") {
-    const r = await fetchT("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: `${from.name} <${from.email}>`, to: [to], subject, text, html, ...(att.length ? { attachments: att.map((a) => ({ filename: a.name, content: a.b64 })) } : {}) }) });
+    const r = await fetchT("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ from: `${from.name} <${from.email}>`, to: toL, ...(ccL.length ? { cc: ccL } : {}), subject, text, html, ...(att.length ? { attachments: att.map((a) => ({ filename: a.name, content: a.b64 })) } : {}) }) });
     if (!r.ok) await fail(r, "Resend");
   } else if (provider === "brevo") {
-    const r = await fetchT("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ sender: { name: from.name, email: from.email }, to: [{ email: to }], subject, textContent: text, htmlContent: html, ...(att.length ? { attachment: att.map((a) => ({ name: a.name, content: a.b64 })) } : {}) }) });
+    const r = await fetchT("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ sender: { name: from.name, email: from.email }, to: toL.map((email) => ({ email })), ...(ccL.length ? { cc: ccL.map((email) => ({ email })) } : {}), subject, textContent: text, htmlContent: html, ...(att.length ? { attachment: att.map((a) => ({ name: a.name, content: a.b64 })) } : {}) }) });
     if (!r.ok) await fail(r, "Brevo");
   } else if (provider === "sendgrid") {
-    const r = await fetchT("https://api.sendgrid.com/v3/mail/send", { method: "POST", headers: { Authorization: "Bearer " + env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ personalizations: [{ to: [{ email: to }] }], from: { email: from.email, name: from.name }, subject, content: [{ type: "text/plain", value: text }, { type: "text/html", value: html }], ...(att.length ? { attachments: att.map((a) => ({ content: a.b64, filename: a.name, type: a.type, disposition: "attachment" })) } : {}) }) });
+    const r = await fetchT("https://api.sendgrid.com/v3/mail/send", { method: "POST", headers: { Authorization: "Bearer " + env.EMAIL_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ personalizations: [{ to: toL.map((email) => ({ email })), ...(ccL.length ? { cc: ccL.map((email) => ({ email })) } : {}) }], from: { email: from.email, name: from.name }, subject, content: [{ type: "text/plain", value: text }, { type: "text/html", value: html }], ...(att.length ? { attachments: att.map((a) => ({ content: a.b64, filename: a.name, type: a.type, disposition: "attachment" })) } : {}) }) });
     if (!r.ok) await fail(r, "SendGrid");
   } else if (provider === "graph") {
     const tr = await fetchT(`https://login.microsoftonline.com/${encodeURIComponent(env.MS_TENANT_ID || "")}/oauth2/v2.0/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -448,11 +456,11 @@ async function sendEmail(env, { to, subject, text, html, attachments }) {
     const tok = (await tr.json()).access_token;
     const sender = env.MS_SENDER || from.email;
     const r = await fetchT(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
-      body: JSON.stringify({ message: { subject, body: { contentType: "HTML", content: html }, toRecipients: [{ emailAddress: { address: to } }],
+      body: JSON.stringify({ message: { subject, body: { contentType: "HTML", content: html }, toRecipients: toL.map((address) => ({ emailAddress: { address } })), ...(ccL.length ? { ccRecipients: ccL.map((address) => ({ emailAddress: { address } })) } : {}),
         ...(att.length ? { attachments: att.map((a) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name: a.name, contentType: a.type, contentBytes: a.b64 })) } : {}) }, saveToSentItems: false }) });
     if (!r.ok) await fail(r, "Microsoft Graph");
   } else if (provider === "webhook") {
-    const r = await fetchT(env.EMAIL_WEBHOOK_URL || "", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret: env.EMAIL_API_KEY || "", to, subject, text, html, ...(att.length ? { attachments: att } : {}) }) });
+    const r = await fetchT(env.EMAIL_WEBHOOK_URL || "", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret: env.EMAIL_API_KEY || "", to: Array.isArray(to) ? toL.join(",") : to, ...(ccL.length ? { cc: ccL.join(",") } : {}), subject, text, html, ...(att.length ? { attachments: att } : {}) }) });
     if (!r.ok) await fail(r, "The email webhook");
   } else throw new ApiError(503, "Unknown EMAIL_PROVIDER '" + provider + "'. Use resend, brevo, sendgrid, graph or webhook.");
 }
@@ -2684,6 +2692,7 @@ const TYPED_MAX = {
   "queue.complete": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
+  "daysum.setTarget": { reason: [300, "The reason"] },
   "attention.clientSent": { note: [600, "The comment"] },
   "queue.skip": { reason: [500, "The reason"] },
   "coach.noteAdd": { text: [2000, "The note"] },
@@ -5342,6 +5351,201 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
   return { id, ...it };
 }
 
+/* ------------------------------------------------------------ the day summary (2.132.0)
+   For each client, every working day: Needs attention at the start of the day (the last summary) and now, each biller's
+   production and QA against their own targets, the AR claims worked by status, the hand-offs to Posting and Submission, and
+   for Eligibility Verification each verifier's form types with and without Recently verified. Shown on Needs attention ›
+   Day summary, and emailed by 11 PM US Eastern time (the 22:17 run) to the client's team lead and backups, with their managers,
+   the VP and the client's RACI (Accountable, Consulted, Informed) in Cc. */
+const DAY_QA_TARGET = 98;
+const DAY_SYS = { id: "", role: "supervisor", is_admin: 1, access_all: 1, scope: null, name: "Brahmastra" };
+const DAY_SEND_HOUR = 22;   // US Eastern: the 22:17 run sends (by 11 PM), the 23:17 run catches what it missed
+const DAY_CATS = [["esc", "Escalated, waiting on the team lead"], ["client_send", "Client requests to send"], ["sent_back", "Sent back by posting / submission"],
+  ["f3", "3+ follow-ups, still open"], ["fu_due", "Follow-up due, not worked yet"], ["fresh", "Fresh claims not worked yet"]];
+const DAY_EV_LEFT = /^\s*$|pending|not\s*verified|to\s*do|not\s*done|^open$/i;
+/* US Eastern date and hour of a moment (daylight saving included) */
+function nyParts(ms) {
+  const p = Object.fromEntries(new globalThis.Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { day: p.year + "-" + p.month + "-" + p.day, hour: Number(p.hour) % 24, weekday: p.weekday };
+}
+const dayLabel = (iso) => { const d = new Date(iso + "T12:00:00Z"); return d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) + " " + d.getUTCDate() + " " + MONTHS_LONG[d.getUTCMonth()] + " " + d.getUTCFullYear(); };
+const pct1 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10) / 10);
+/* Needs attention for one client, now */
+async function dayAttn(env, clientId, now) {
+  const a = await OPS["attention.count"]({ env, user: DAY_SYS, payload: { client_id: clientId } });
+  const today = istISO(now);
+  const fu = await one(env, `SELECT COUNT(*) AS n FROM claims WHERE client_id = ? AND state IN ${WORKABLE} AND follow_up_on <> '' AND follow_up_on <= ?`, clientId, today);
+  const fr = await one(env, "SELECT COUNT(*) AS n FROM claims WHERE client_id = ? AND state IN ('open','assigned','in_progress') AND worked_before = 0 AND touches = 0", clientId);
+  return { esc: a.escalations || 0, client_send: a.client_to_send || 0, sent_back: a.from_desks || 0, f3: a.followups3 || 0, fu_due: (fu && fu.n) || 0, fresh: (fr && fr.n) || 0 };
+}
+/* a biller's own targets on a client (null: the client's default) */
+async function dayTargetsOf(env, clientId) {
+  return new Map((await all(env, "SELECT * FROM biller_targets WHERE client_id = ?", clientId)).map((r) => [r.user_id, r]));
+}
+/* Who gets the email: To the client's team lead and backups (AR and EV people on its profile); Cc the managers and VP above
+   them and the client's RACI Accountable, Consulted and Informed. Nobody twice; leavers and people without an email left out. */
+async function dayPeople(env, c, raciRow) {
+  const users = await all(env, "SELECT id, name, email, email_missing, reports_to, designation, access_all, role, active FROM users");
+  const byId = new Map(users.map((u) => [u.id, u])), sc = jsonList(c.scope_json);
+  const to = [], cc = [], seen = new Set();
+  const add = (list, id, why) => { const u = byId.get(id); if (!u || !u.active || seen.has(id)) return; seen.add(id); list.push({ id, name: u.name, why, email: u.email_missing ? "" : u.email || "" }); };
+  for (const [k, lab] of [["ar", "AR"], ["ev", "EV"]]) if (sc.includes(k) && c[k + "_mode"] === "person") {
+    add(to, c[k + "_lead"], k === "ev" ? "EV supervisor (accountable)" : "team lead (AR responsible)"); add(to, c[k + "_backup"], lab + " backup 1"); add(to, c[k + "_backup2"], lab + " backup 2");
+  }
+  for (const t of [...to]) { let u = byId.get(t.id), hops = 0;
+    while (u && u.reports_to && hops++ < 8) { u = byId.get(u.reports_to); if (u) add(cc, u.id, isVicePresident(u) ? "VP" : "manager"); } }
+  if (raciRow) for (const [k, why] of [["a", "Accountable"], ["c", "Consulted"], ["i", "Informed"]]) for (const p of raciRow[k] || []) add(cc, p.id, why);
+  for (const u of users) if (isVicePresident(u)) add(cc, u.id, "VP");
+  return { to, cc };
+}
+/* the whole summary of one client: from the last summary (start of day) to now */
+async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
+  const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
+  if (!c) throw bad("Unknown client.");
+  const sc = jsonList(c.scope_json), hasAr = !sc.length || sc.some((k) => k !== "ev"), hasEv = sc.includes("ev");
+  const last = await one(env, "SELECT at, counts_json FROM day_counts WHERE client_id = ? AND at < ? ORDER BY at DESC LIMIT 1", clientId, now - 3600000);
+  const from = last ? last.at : now - 86400000, ny = nyParts(now), month = istISO(now).slice(0, 7);
+  const own = await dayTargetsOf(env, clientId);
+  const out = { client: { id: c.id, name: c.name, code: c.code || "" }, scope: sc, day: ny.day, day_label: dayLabel(ny.day), from, to: now, started_at: last ? last.at : null };
+  const end = await dayAttn(env, clientId, now), start = last ? jsonObj(last.counts_json) : null;
+  out.attention = { cats: DAY_CATS.map(([k, label]) => ({ key: k, label, start: start && start[k] != null ? start[k] : null, end: end[k] })), end };
+  if (hasAr) {
+    const prod = new Map((await all(env, `SELECT n.user_id, COUNT(DISTINCT n.claim_id) AS n FROM notes n JOIN claims c ON c.id = n.claim_id
+      WHERE c.client_id = ? AND n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? GROUP BY n.user_id`, clientId, from, now)).map((r) => [r.user_id, r.n]));
+    const ids = [...new Set([...parseTeam(c.team_json), ...prod.keys()])];
+    const urows = ids.length ? await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST} AND (role = 'user' OR id IN ${IN_LIST}) ORDER BY name`, listArg(ids), listArg([...prod.keys(), "-"])) : [];
+    const people = urows.filter((u) => u.active || prod.has(u.id));
+    const lim = await dayLimits(env, c.targets_json, people);
+    const qa = (await qaMonth(env, [clientId], month)).get(clientId), qaBy = new Map((qa.by_user || []).map((x) => [x.user_id, x]));
+    const billers = people.map((u) => { const o = own.get(u.id) || {}, q = qaBy.get(u.id);
+      const target = o.prod != null ? o.prod : lim.get(u.id).target, done = prod.get(u.id) || 0, qt = o.qa != null ? o.qa : DAY_QA_TARGET;
+      const score = q && q.audits && q.score != null ? pct1(q.score * 100) : null;
+      return { user_id: u.id, name: u.name, status: u.roster_status || "", target, own_target: o.prod != null, production: done, achieved: target ? Math.round(done / target * 100) : null,
+        qa_target: qt, own_qa: o.qa != null, qa_score: score, qa_audits: (q && q.audits) || 0, qa_met: score == null ? null : score >= qt, qa_gap: score == null ? null : pct1(qt - score) }; });
+    const tT = billers.reduce((a, b) => a + (b.target || 0), 0), tP = billers.reduce((a, b) => a + b.production, 0);
+    const statuses = (await all(env, `SELECT COALESCE(NULLIF(n.status, ''), 'No status') AS s, COUNT(DISTINCT n.claim_id) AS n FROM notes n JOIN claims c ON c.id = n.claim_id
+      WHERE c.client_id = ? AND n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? GROUP BY s ORDER BY n DESC`, clientId, from, now));
+    const ho = await all(env, `SELECT CASE WHEN dept = 'posting' THEN 'posting' ELSE 'submission' END AS g, SUM(CASE WHEN created_at >= ? AND created_at < ? THEN 1 ELSE 0 END) AS sent,
+      SUM(CASE WHEN status IN ('pending','assigned') THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status IN ('pending','assigned') AND due_at < ? THEN 1 ELSE 0 END) AS late FROM handoffs WHERE client_id = ? GROUP BY g`, from, now, now, clientId);
+    const hg = (g) => { const r = ho.find((x) => x.g === g) || {}; return { sent: r.sent || 0, pending: r.pending || 0, late: r.late || 0 }; };
+    out.ar = { billers, team: { target: tT, production: tP, achieved: tT ? Math.round(tP / tT * 100) : null, qa_target: DAY_QA_TARGET, qa_score: qa.audits && qa.score != null ? pct1(qa.score * 100) : null, qa_audits: qa.audits || 0 },
+      statuses: statuses.map((s) => ({ status: s.s, n: s.n })), worked: statuses.reduce((a, s) => a + s.n, 0), posting: hg("posting"), submission: hg("submission") };
+  }
+  if (hasEv) {
+    const d = ny.day, m = d.slice(0, 7), def = await evDefaultTarget(env, clientId);
+    const rows = await all(env, "SELECT emp_id, verifier, user_id, form_type, status, urgent, day, issue FROM dentalev_rows WHERE client_id = ? AND month = ? AND day <= ?", clientId, m, d);
+    const good = rows.filter((r) => !r.issue), todays = good.filter((r) => r.day === d);
+    const tg = new Map((await all(env, "SELECT verifier_key, target FROM dentalev_targets WHERE client_id = ? AND month = ?", clientId, m)).map((r) => [r.verifier_key, r.target]));
+    const qaRows = await all(env, "SELECT emp_id, verifier, score FROM dentalev_qa WHERE client_id = ? AND month = ? AND issue = '' AND score IS NOT NULL", clientId, m);
+    const forms = [...todays.reduce((mp, r) => mp.set(r.form_type || "Other", (mp.get(r.form_type || "Other") || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).map(([f]) => f);
+    const nonRv = forms.filter((f) => !EV_RV.test(f)), shown = nonRv.slice(0, 7), rvForms = forms.filter((f) => EV_RV.test(f));
+    const keyOf = (r) => r.user_id || "v:" + evKey(r.verifier);
+    const ppl = new Map();
+    for (const r of good) { const k = keyOf(r); if (!ppl.has(k)) ppl.set(k, { key: k, user_id: r.user_id || "", name: r.verifier || r.emp_id, emp_id: r.emp_id, days: new Set(), mi: 0, mx: 0, today: [] });
+      const p = ppl.get(k), rv = EV_RV.test(r.form_type || ""); p.days.add(r.day); p.mi++; if (!rv) p.mx++; if (r.day === d) p.today.push(r); }
+    const verifiers = [...ppl.values()].filter((p) => p.today.length).map((p) => {
+      const byForm = {}; for (const r of p.today) { const f = EV_RV.test(r.form_type || "") ? "RV" : shown.includes(r.form_type || "Other") ? (r.form_type || "Other") : "Other"; byForm[f] = (byForm[f] || 0) + 1; }
+      const ti = p.today.length, tx = p.today.filter((r) => !EV_RV.test(r.form_type || "")).length, dn = p.days.size || 1;
+      const target = tg.has(evKey(p.name)) ? tg.get(evKey(p.name)) : def;
+      const qs = qaRows.filter((q) => (q.emp_id && q.emp_id === p.emp_id) || evKey(q.verifier) === evKey(p.name)).map((q) => q.score);
+      const o = (p.user_id && own.get(p.user_id)) || {}, qt = o.qa != null ? o.qa : DAY_QA_TARGET, score = qs.length ? pct1(qs.reduce((a, b) => a + b, 0) / qs.length) : null;
+      return { key: p.key, user_id: p.user_id, name: p.name, forms: byForm, total_incl: ti, total_excl: tx, avg_incl: pct1(p.mi / dn), avg_excl: pct1(p.mx / dn), target,
+        achieved_incl: target ? Math.round(ti / target * 100) : null, achieved_excl: target ? Math.round(tx / target * 100) : null, qa_target: qt, qa_score: score, qa_met: score == null ? null : score >= qt };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    const ti = verifiers.reduce((a, v) => a + v.total_incl, 0), tx = verifiers.reduce((a, v) => a + v.total_excl, 0), tt = verifiers.reduce((a, v) => a + v.target, 0);
+    const allToday = rows.filter((r) => r.day === d), left = todays.filter((r) => DAY_EV_LEFT.test(r.status || ""));
+    const stat = [...todays.reduce((mp, r) => mp.set(r.status || "No status", (mp.get(r.status || "No status") || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).map(([status, n]) => ({ status, n }));
+    const qAll = qaRows.map((q) => q.score);
+    out.ev = { day: d, forms: [...shown, ...(forms.some((f) => !EV_RV.test(f) && !shown.includes(f)) ? ["Other"] : []), ...(rvForms.length ? ["RV"] : [])], verifiers,
+      team: { total_incl: ti, total_excl: tx, target: tt, achieved_incl: tt ? Math.round(ti / tt * 100) : null, achieved_excl: tt ? Math.round(tx / tt * 100) : null, qa_score: qAll.length ? pct1(qAll.reduce((a, b) => a + b, 0) / qAll.length) : null, qa_audits: qAll.length },
+      appointments: allToday.length, verified: todays.length - left.length, left: left.length, urgent_left: left.filter((r) => r.urgent).length, issues: allToday.filter((r) => r.issue).length, statuses: stat };
+  }
+  const raci = raciRow !== undefined ? raciRow : ((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.find((r) => r.client_id === clientId) || null);
+  out.people = await dayPeople(env, c, raci);
+  out.subject = daySubject(out);
+  return out;
+}
+function daySubject(s) {
+  const parts = [s.client.name, (s.ar && s.ev ? "AR & EV" : s.ev ? "EV" : "AR") + " day summary", s.day_label];
+  const q = (v) => (v == null ? "QA in process" : "QA " + v + "%");
+  if (s.ar) parts.push((s.ev ? "AR production " : "Production ") + (s.ar.team.achieved == null ? "–" : s.ar.team.achieved + "%"), q(s.ar.team.qa_score));
+  if (s.ev) parts.push((s.ar ? "EV production " : "Production ") + (s.ev.team.achieved_excl == null ? "–" : s.ev.team.achieved_excl + "% excl. RV"), (s.ar ? "EV " : "") + q(s.ev.team.qa_score));
+  return parts.join(" · ");
+}
+function dayHtml(s, appUrl) {
+  const th = "text-align:right;font-size:11px;color:#627079;padding:6px;border-bottom:1px solid #dfe4ea", thl = th.replace("right", "left");
+  const td = "padding:6px;border-bottom:1px solid #f0f2f5;font-size:13px;text-align:right", tdl = td.replace("text-align:right", "text-align:left");
+  const col = (ok) => (ok == null ? "#0f1b24" : ok ? "#0E6B5A" : "#B42318");
+  const h = (t) => `<div style="font-weight:700;font-size:14px;margin:16px 0 6px">${htmlEsc(t)}</div>`;
+  const tbl = (head, rows) => `<table style="width:100%;border-collapse:collapse">${"<tr>" + head.map((x, i) => `<th style="${i ? th : thl}">${htmlEsc(x)}</th>`).join("") + "</tr>"}${rows.join("")}</table>`;
+  const tr = (cells) => "<tr>" + cells.map((x, i) => `<td style="${i ? td : tdl}">${x}</td>`).join("") + "</tr>";
+  const fmt = (v) => (v == null ? "–" : htmlEsc(String(v)));
+  let b = "";
+  b += h("Needs attention: start of day and now") + tbl(["", "Start of day", "Now", "Change"], s.attention.cats.map((x) => { const ch = x.start == null ? null : x.end - x.start;
+    return tr([htmlEsc(x.label), fmt(x.start), fmt(x.end), ch == null ? "–" : `<span style="color:${ch > 0 ? "#B42318" : "#0E6B5A"}">${ch > 0 ? "▲ " + ch : ch < 0 ? "▼ " + -ch : "0"}</span>`]); }));
+  if (s.ar) {
+    b += h("AR: each biller's production and quality") + tbl(["Biller", "Prod. target", "Production", "Achieved", "QA target", "QA score"],
+      [...s.ar.billers.map((x) => tr([htmlEsc(x.name), fmt(x.target), fmt(x.production), `<span style="color:${col(x.achieved == null ? null : x.achieved >= 100)}">${fmt(x.achieved)}%</span>`, x.qa_target + "%", `<span style="color:${col(x.qa_met)}">${x.qa_score == null ? "QA in process" : x.qa_score + "%"}</span>`])),
+        tr(["<b>Team</b>", "<b>" + s.ar.team.target + "</b>", "<b>" + s.ar.team.production + "</b>", "<b>" + fmt(s.ar.team.achieved) + "%</b>", s.ar.team.qa_target + "%", "<b>" + (s.ar.team.qa_score == null ? "QA in process" : s.ar.team.qa_score + "%") + "</b>"])]);
+    b += `<p style="font-size:13px;margin:10px 0 0">Claims worked by status: ${s.ar.statuses.length ? s.ar.statuses.map((x) => htmlEsc(x.status) + " " + x.n).join(" · ") : "none"}<br>` +
+      `Sent to posting ${s.ar.posting.sent} · pending with posting ${s.ar.posting.pending} (${s.ar.posting.late} over TAT) · sent to submission ${s.ar.submission.sent} · pending with submission ${s.ar.submission.pending} (${s.ar.submission.late} over TAT)</p>`;
+  }
+  if (s.ev) {
+    const e = s.ev;
+    b += h("Eligibility Verification: each verifier") + `<p style="font-size:13px;margin:0 0 6px">Appointments ${e.appointments} · verified ${e.verified} · left ${e.left}${e.urgent_left ? " (" + e.urgent_left + " urgent)" : ""}${e.issues ? " · data issues " + e.issues : ""}</p>` +
+      tbl(["Verifier", ...e.forms, "Total incl. RV", "Avg/day incl.", "Total excl. RV", "Avg/day excl.", "Target", "Achieved incl.", "Achieved excl.", "QA"],
+        [...e.verifiers.map((v) => tr([htmlEsc(v.name), ...e.forms.map((f) => fmt(v.forms[f] || 0)), v.total_incl, fmt(v.avg_incl), v.total_excl, fmt(v.avg_excl), v.target, fmt(v.achieved_incl) + "%",
+          `<span style="color:${col(v.achieved_excl == null ? null : v.achieved_excl >= 100)}">${fmt(v.achieved_excl)}%</span>`, `<span style="color:${col(v.qa_met)}">${v.qa_score == null ? "–" : v.qa_score + "%"}</span>`])),
+          tr(["<b>Team</b>", ...e.forms.map((f) => "<b>" + e.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0) + "</b>"), "<b>" + e.team.total_incl + "</b>", "", "<b>" + e.team.total_excl + "</b>", "", "<b>" + e.team.target + "</b>", fmt(e.team.achieved_incl) + "%", "<b>" + fmt(e.team.achieved_excl) + "%</b>", e.team.qa_score == null ? "–" : e.team.qa_score + "%"])]);
+  }
+  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?tab=day&client_id=" + encodeURIComponent(s.client.id) : "";
+  return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:760px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
+<div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${htmlEsc(s.client.name)} · day summary</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(s.day_label)} · from Brahmastra</div></div>
+<div style="padding:12px 22px 18px">${b}${link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open the day summary</a></p>` : ""}</div></div>`;
+}
+function dayText(s) {
+  const L = [s.subject, ""];
+  for (const x of s.attention.cats) L.push(`${x.label}: start ${x.start == null ? "–" : x.start}, now ${x.end}`);
+  if (s.ar) { L.push("", "AR billers:"); for (const x of s.ar.billers) L.push(`${x.name}: ${x.production} of ${x.target} (${x.achieved == null ? "–" : x.achieved + "%"}), QA ${x.qa_score == null ? "in process" : x.qa_score + "%"} (target ${x.qa_target}%)`); }
+  if (s.ev) { L.push("", "EV verifiers:"); for (const v of s.ev.verifiers) L.push(`${v.name}: incl. RV ${v.total_incl} (avg ${v.avg_incl}), excl. RV ${v.total_excl} (avg ${v.avg_excl}), target ${v.target}, QA ${v.qa_score == null ? "–" : v.qa_score + "%"}`); }
+  return L.join("\n");
+}
+async function daySend(env, s, { only } = {}) {
+  const to = only ? [only] : s.people.to.filter((p) => p.email), cc = only ? [] : s.people.cc.filter((p) => p.email && !to.some((t) => t.email === p.email));
+  if (!to.length) return { sent: 0, why: "Nobody to send it to: set the client's team lead on its profile." };
+  await sendEmail(env, { to: to.map((p) => p.email), cc: cc.map((p) => p.email), subject: s.subject, text: dayText(s), html: dayHtml(s, env.APP_URL) });
+  return { sent: to.length + cc.length };
+}
+/* every hour: a client's first count (so its first summary has a start), and from 22:00 US Eastern on a weekday, the summary */
+async function dayCron(env, { now = Date.now(), max = 25 } = {}) {
+  const cls = await all(env, "SELECT id, scope_json FROM clients WHERE active = 1 ORDER BY name");
+  let started = 0, sent = 0, failed = 0;
+  for (const c of cls) if (!(await one(env, "SELECT 1 AS x FROM day_counts WHERE client_id = ? LIMIT 1", c.id))) {
+    try { await run(env, "INSERT OR IGNORE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(await dayAttn(env, c.id, now))); started++; } catch (e) { console.log("Day summary count: " + (e && e.message)); }
+  }
+  const ny = nyParts(now);
+  if (ny.hour < DAY_SEND_HOUR || ["Sat", "Sun"].includes(ny.weekday)) return { started, sent, failed, due: false };
+  const raci = new Map((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.map((r) => [r.client_id, r]));
+  let n = 0;
+  for (const c of cls) {
+    if (n >= max) break;
+    if (await one(env, "SELECT 1 AS x FROM day_mails WHERE client_id = ? AND day = ?", c.id, ny.day)) continue;
+    n++;
+    try {
+      const s = await daySummary(env, c.id, { now, raciRow: raci.get(c.id) || null });
+      await run(env, "INSERT OR REPLACE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(s.attention.end));
+      let r = { sent: 0 };
+      if (env.EMAIL_PROVIDER && !env.DEMO && (await getSetting(env, "day_summary_enabled", true)) !== false) r = await daySend(env, s);
+      await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, r.sent || 0, r.why || "");
+      if (r.sent) sent++;
+    } catch (e) { failed++; console.log("Day summary " + c.id + ": " + (e && e.message)); }
+  }
+  // counts older than 60 days are not needed
+  await run(env, "DELETE FROM day_counts WHERE at < ?", now - 60 * 86400000);
+  return { started, sent, failed, due: true };
+}
+
 /* Team leads and SMEs see their own projects; managers also every project of the people below them. */
 async function recomputeScopes(env) {
   const users = await all(env, "SELECT id, reports_to, roster_kind, projects_json, scope_projects_json, source, active FROM users");
@@ -5910,7 +6114,7 @@ const userDepts = (user) => rowDepts({ department: user && user.department, depa
 const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
-const EV_ALLOWED = /^(dentalev\.|evfolders\.|auth\.|feedback\.|meta\.info$|settings\.get$)/;
+const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -5930,9 +6134,9 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 /* Read-only claim lists a biller may open for the clients they are responsible for (posting, submission...). */
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
-const SUPERVISOR_OPS = /^(tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
+const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
 const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|ledger\.(import|setMode|reset)$)/;
-const EDIT_OPS = /^(ledger\.(create|decide)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
+const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
 const SETTINGS_ADMIN_OWN = ["extra_emails", "roster_meta", "feedback_to"];
@@ -12242,6 +12446,72 @@ const OPS = {
     }
     return { ok: true, folders: out };
   },
+  /* the day summary (2.132.0): one client's day so far (Needs attention › Day summary and the client card) */
+  "daysum.get": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (!inScope(user, cid)) throw outOfScope();
+    const s = await daySummary(env, cid);
+    const sent = await all(env, "SELECT day, at, sent, error FROM day_mails WHERE client_id = ? ORDER BY day DESC LIMIT 7", cid);
+    return { ...s, people: { to: s.people.to.map(({ email, ...p }) => ({ ...p, no_email: !email })), cc: s.people.cc.map(({ email, ...p }) => ({ ...p, no_email: !email })) },
+      sent, send_at: "11:00 PM US Eastern (by the 22:17 run), Monday to Friday", can_edit: leadFor(user, cid) };
+  },
+  "daysum.preview": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!inScope(user, cid)) throw outOfScope();
+    const s = await daySummary(env, cid);
+    return { subject: s.subject, html: dayHtml(s, env.APP_URL) };
+  },
+  "daysum.sendMe": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!inScope(user, cid)) throw outOfScope();
+    const me = await one(env, "SELECT name, email, email_missing FROM users WHERE id = ?", user.id);
+    if (!me || !me.email || me.email_missing) throw bad("Your account has no email to send it to.");
+    const s = await daySummary(env, cid);
+    await daySend(env, { ...s, subject: "Test · " + s.subject }, { only: { email: me.email, name: me.name } });
+    return { ok: true, to: me.email };
+  },
+  /* each biller's production and QA targets on a client: their own, else the client's default */
+  "daysum.targets": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!inScope(user, cid)) throw outOfScope();
+    const c = await one(env, "SELECT id, team_json, targets_json, scope_json FROM clients WHERE id = ?", cid);
+    if (!c) throw bad("Unknown client.");
+    const ids = parseTeam(c.team_json), own = await dayTargetsOf(env, cid);
+    const us = ids.length ? await all(env, `SELECT * FROM users WHERE active = 1 AND id IN ${IN_LIST} ORDER BY name`, listArg(ids)) : [];
+    const lim = await dayLimits(env, c.targets_json, us);
+    const evPeople_ = jsonList(c.scope_json).includes("ev") ? await all(env, "SELECT DISTINCT r.user_id AS id, u.name, u.roster_status FROM dentalev_rows r JOIN users u ON u.id = r.user_id WHERE r.client_id = ? AND r.month = ? AND u.active = 1", cid, istISO(Date.now()).slice(0, 7)) : [];
+    const rows = [...us.filter((u) => u.role === "user").map((u) => ({ u, kind: "ar" })), ...evPeople_.filter((u) => !ids.includes(u.id)).map((u) => ({ u, kind: "ev" }))].map(({ u, kind }) => { const o = own.get(u.id) || {};
+      return { user_id: u.id, name: u.name, status: u.roster_status || "", kind, prod_default: kind === "ar" ? lim.get(u.id).target : null, prod: o.prod != null ? o.prod : null, qa: o.qa != null ? o.qa : null,
+        reason: o.reason || "", by_name: o.by_name || "", at: o.at || null, self: u.id === user.id }; });
+    const log = await all(env, "SELECT user_name, what, from_v, to_v, reason, by_name, at FROM biller_target_log WHERE client_id = ? ORDER BY at DESC LIMIT 50", cid);
+    return { rows, log, qa_default: DAY_QA_TARGET, prod_default: Math.round(num(jsonObj(c.targets_json).ar, 0)) || null, can_edit: leadFor(user, cid) };
+  },
+  "daysum.setTarget": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60), uid = str(payload.user_id, 60);
+    editableOr(user, cid);
+    if (user.role !== "supervisor") throw denied("Team leads and above change targets.");
+    if (uid === user.id) throw denied("Nobody changes their own target: ask your team lead or manager.");
+    const u = await one(env, "SELECT id, name FROM users WHERE id = ?", uid);
+    if (!u) throw bad("Unknown biller.");
+    const reason = str(payload.reason, 300).trim();
+    if (!reason) throw bad("Say why the target is changed.");
+    const ex = await one(env, "SELECT * FROM biller_targets WHERE client_id = ? AND user_id = ?", cid, uid);
+    const val = (v, lo, hi, msg, whole) => { if (v === null || v === "" || v === undefined) return null; const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi || (whole && Math.round(n) !== n)) throw bad(msg); return n; };
+    const prod = payload.prod === undefined ? (ex ? ex.prod : null) : val(payload.prod, 1, 999, "The production target must be a whole number from 1 to 999.", true);
+    const qa = payload.qa === undefined ? (ex ? ex.qa : null) : val(payload.qa, 50, 100, "The QA target must be from 50 to 100 (%).", false);
+    const now = Date.now(), by = user.name || "";
+    const ch = [];
+    if ((ex ? ex.prod : null) !== prod) ch.push(["production a day", ex && ex.prod != null ? String(ex.prod) : "client default", prod != null ? String(prod) : "client default"]);
+    if ((ex ? ex.qa : null) !== qa) ch.push(["QA target", ex && ex.qa != null ? ex.qa + "%" : DAY_QA_TARGET + "% (default)", qa != null ? qa + "%" : DAY_QA_TARGET + "% (default)"]);
+    if (!ch.length) return { ok: true, changed: false };
+    if (prod == null && qa == null) await run(env, "DELETE FROM biller_targets WHERE client_id = ? AND user_id = ?", cid, uid);
+    else await run(env, `INSERT INTO biller_targets (client_id, user_id, prod, qa, reason, by_name, at) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(client_id, user_id) DO UPDATE SET prod = excluded.prod, qa = excluded.qa, reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`, cid, uid, prod, qa, reason, by, now);
+    for (const [what, f, t] of ch) await run(env, "INSERT INTO biller_target_log (id, client_id, user_id, user_name, what, from_v, to_v, reason, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?)", uuid(), cid, uid, u.name, what, f, t, reason, by, now);
+    await audit(env, user, "daysum.target", cid, `${u.name}: ` + ch.map(([w, f, t]) => `${w} ${f} → ${t}`).join("; ") + ` (${reason})`);
+    return { ok: true, changed: true };
+  },
   "qa.list": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60), month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : qaMonthOf(Date.now());
     const cl = await all(env, `SELECT id, name FROM clients WHERE active = 1${cid ? " AND id = ?" : ""}${scopeSql(user, "id")} ORDER BY name`, ...(cid ? [cid] : []), ...scopeArgs(user));
@@ -13696,6 +13966,8 @@ const WORKER = {
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
+      // the day summary (2.132.0): each client's first count, and from 22:00 US Eastern on a weekday the email (not the Monday digest run)
+      if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started || r.sent || r.failed) console.log(`Day summary: ${r.started} started, ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }

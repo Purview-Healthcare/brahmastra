@@ -255,3 +255,24 @@ at most 93 days a call, so longer dates are asked for in parts and joined. Until
 |---|---|---|
 | `SHASTRA_FEED_KEY` | **secret** | the key made when the function was added in Shastra's Supabase |
 | `SHASTRA_URL`, `SHASTRA_PUBLIC_KEY` | text (optional) | only if Shastra's Supabase project changes |
+
+## Day summary (2.132.0)
+
+One email a client each working day (Mon to Fri), sent by **11 PM US Eastern** (the 10 PM hour run; the 11 PM run
+catches any missed). Also on screen: **Needs attention > Day summary**, the EV screen's Day summary tab, and the client card.
+
+- **To:** the client's team lead (AR person or EV person) and the backups. **Cc:** the managers and the VP above them,
+  and whoever is Accountable, Consulted and Informed on the client's RACI. Nobody twice.
+- **Subject (AR):** `Sunrise Eye Care · AR day summary · Wed 9 Dec 2026 · Production 88% · QA 97.4%`.
+  **Subject (EV):** `… · EV day summary · … · Production 100% excl. RV · QA …`.
+- **Needs attention:** each category at the start of the day (the counts saved with the last summary; the first time,
+  the first hourly count) and now, with the change. No "came in / cleared" columns.
+- **AR, each biller:** production (claims worked today, each claim once) against the production target, and QA score
+  against the QA target. Then claims worked by status, and hand-offs: sent to posting, pending with posting, pending
+  with submission, and how many are over TAT. No paid-claims or sent-to-posting columns in the biller table.
+- **EV, each verifier:** form-type counts (Recently verified, RV, in its own column), total and average a day both with
+  and without RV, the EV target, achieved % both ways, and QA. Production % in the subject is without RV.
+- **Targets:** QA target is **98%** by default. A team lead or above can change one biller's production and QA target
+  on the client card, always with a reason (production 1 to 999, QA 50 to 100). Nobody changes their own. Every change
+  is kept (from, to, who, why) and shows in the change history. EV production targets stay on the EV screen.
+- Emails carry counts and names of staff only, never patient names. Demo mode never sends.
