@@ -503,6 +503,30 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the posting person sees it straight away", (await rpc("clients.list")).clients.some((c) => c.name === "Dr. Montella Eye Care"));
   });
 
+  S("New client with only Eligibility Verification (2.131.0: it used to send you back to Manage)");
+  await step("newclient-ev", async () => {
+    await as("admin");
+    await open("#/clients"); await t(1500);
+    await p.click('button:has-text("Add client")'); await t(600);
+    const m = p.locator(".overlay .modal").first();
+    await m.locator('input[placeholder^="e.g. Dr. Montella"]').fill("Smile Dental EV");
+    await m.locator('label.scope-opt:has-text("Eligibility Verification")').click(); await t(400);
+    ok("the form stays open (no crash back to Manage)", (await p.locator(".overlay .modal").count()) === 1 && /Smile Dental EV/.test(await m.locator('input[placeholder^="e.g. Dr. Montella"]').inputValue()));
+    const body = await m.innerText();
+    ok("no follow-up for EV only, and no location needed", /None: EV has no follow-up/.test(body) && /Optional for Eligibility Verification/.test(body), body.slice(0, 400));
+    ok("a daily EV target, 25 to start", (await m.locator('.field:has-text("Daily EV target") input').inputValue()) === "25");
+    const row = (l) => m.locator('.row:has(> b:text-is("Eligibility Verification"))');
+    await pick(row(), "Tina Lead");
+    ok("Supervisor 2 is still needed", await m.locator('button:has-text("Create client")').isDisabled() && /second Eligibility Verification supervisor/.test(await m.innerText()));
+    await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
+    ok("this month's appointment sheets folder is still needed", await m.locator('button:has-text("Create client")').isDisabled() && /appointment sheets folder/.test(await m.innerText()));
+    await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);
+    ok("Create client is on", !(await m.locator('button:has-text("Create client")').isDisabled()), (await m.innerText()).slice(-300));
+    await m.locator('button:has-text("Create client")').click(); await t(2500);
+    ok("the EV-only client is created, with no location", (await rpc("clients.list")).clients.some((c) => c.name === "Smile Dental EV") && /Smile Dental EV/.test(await p.innerText(".main")));
+    ok("its card has the EV folders box", /Eligibility Verification · folders for/.test(await p.innerText(".main")));
+  });
+
   S("Live status: Shastra, the not-logged-in alert, equal reallocation");
   await step("shastra-live", async () => {
     // Shastra now: Arun has no punch 65 minutes into the shift; Cara punched in
