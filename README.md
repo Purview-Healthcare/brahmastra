@@ -656,6 +656,12 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
 - **The RACI starts from the profile (2.126.0).** Until a client's RACI row is saved: Accountable is the AR follow-up person
   and their backups, then the roster's team leads on the client; Responsible is its billers; Consulted is the managers over
   the project, else the AR follow-up person's own manager; Informed is the VP (fixed).
+- **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
+  to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
+  whole desk, counted on its own), **Every desk together**, and **3+ follow-ups, still open**. That last list is the claims
+  billers followed up on 3 times or more (3 work entries or more by billers) that are not paid (not closed) and not waiting on
+  the client. It is a highlight for the team leads and the backups only: the claims stay in allocation as they are, nothing
+  about them changes, and they do not add to the Needs attention number. It downloads as a CSV.
 - **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
   work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
   take it out of the scope on the profile.
