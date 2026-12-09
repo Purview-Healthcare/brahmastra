@@ -604,7 +604,8 @@ counts it as the person's work done on that day, the same way a claim worked cou
 
 The SLA tab reads as one embedded app, like Sasha's Third Eye: Drishti opens inside it, signed in as you, in
 Brahmastra's theme (Light, Navy or Gold, flat cards and all), with Drishti's own tabs (Overview, Clients,
-Formulas, Guide, Q&A and Feedback) in Brahmastra's tab row and two tabs of Brahmastra's own beside them, **SLA
+Formulas) in Brahmastra's tab row (Drishti's own Feedback, Guide and Q&A tabs are not drawn since 2.129.0: Brahmastra's
+Feedback tab and the Ask me anything bot do those jobs, and the bot has the SLA how-tos; Drishti on its own keeps them) and two tabs of Brahmastra's own beside them, **SLA
 scorecard** and **Monday digest**. Drishti's pages are where the period's reports are uploaded or a value is typed;
 the scorecard reads them a few minutes later. **Save AR Inventory to OneDrive** above the page writes today's AR
 Inventory report to the client's SLA & KPI folder for Drishti to pick, as "AR Inventory report - <Client> - <date>.xlsx"
