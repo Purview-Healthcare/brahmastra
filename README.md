@@ -1788,9 +1788,11 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 
 ### Help bot (Ask Brahmastra)
 
-Every signed-in page has a round **?** button, bottom left (so it does not cover the Feedback tab). Drag it anywhere with
+Every signed-in page has a round bot button, bottom left (so it does not cover the Feedback tab), with a label beside it:
+**Ask me anything** about workflow, or how to set anything up (2.129.0; on a phone just "Ask me anything"). The label sits on
+the side of the circle with more room, hides while the panel is open, and a click on it opens the panel too. Drag it anywhere with
 the mouse or a finger (or move it with the arrow keys); this browser remembers the spot, and it always stays inside the
-window. A click, a tap, Enter or Space opens **Ask Brahmastra**: a search box and, with nothing typed, the popular topics
+window. A click, a tap, Enter or Space opens **Ask me anything**: a search box and, with nothing typed, the popular topics
 for this person (billers, team leads, Payment posting and Submission people each get their own). Type in plain words
 ("assign claims", "add client", "undo upload"): it finds the topic even with a small typo or only the start of a word.
 Each topic says who it is for and gives 2 to 6 short steps, and **Take me there** opens the page when this person can

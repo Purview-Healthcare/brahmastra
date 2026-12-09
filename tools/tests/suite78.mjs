@@ -55,6 +55,10 @@ ok("no em dash in the topics or the panel", !/—/.test(JSON.stringify(T)) && !/
 ok("the feedback screenshot leaves the help bot out", /ignoreElements[^\n]*help-bot/.test(src));
 ok("hidden when printing", /@media print\{\.help-bot\{display:none/.test(css));
 ok("round, 52px, dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:52px;height:52px;border-radius:50%/.test(css) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Help: how do I…"'));
+ok("2.129: a bot face in the circle and an 'Ask me anything' label beside it", block.includes('className={"help-bot help-lbl"') && block.includes("<b>Ask me anything</b>") && block.includes("about workflow, or how to set anything up") && block.includes('<rect x="4" y="7" width="16" height="12" rx="4" />'));
+ok("2.129: the label hides while the panel is open, is not a second tab stop, and opens the panel", block.includes("{!open && <button") && block.includes('tabIndex={-1} aria-hidden="true" onClick={() => setOpen(true)}'));
+ok("2.129: the label sits on the side with more room, short on a phone", block.includes("const lblRight =") && block.includes('(phone ? " short" : "")') && /\.help-lbl\{position:fixed/.test(css) && /\.help-lbl\.short/.test(css));
+ok("2.129: panel is titled 'Ask me anything'", block.includes('<h2 id="help-bot-h">Ask me anything</h2>'));
 ok("a dialog with a label, Esc closes it", block.includes('role="dialog"') && block.includes('aria-labelledby="help-bot-h"') && block.includes('e.key === "Escape"'));
 const fails = results.filter((x) => !x.pass);
 console.log(`\n${results.length - fails.length} of ${results.length} passed.`);
