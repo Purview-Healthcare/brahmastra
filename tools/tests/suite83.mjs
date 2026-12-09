@@ -295,7 +295,7 @@ S("The page, the README, the versions");
     && /type="checkbox" checked=\{allOn\}/.test(src) && /"Next step", distinct/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
-  ok("versions", /const VERSION = "2\.12[5-9]\.\d+"/.test(W) && /const APP_VERSION = "(2\.139|2\.14[0-3])\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.12[5-9]\.\d+"/.test(W) && /const APP_VERSION = "(2\.139|2\.14[0-6])\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);
