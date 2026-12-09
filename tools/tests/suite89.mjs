@@ -1,0 +1,249 @@
+/* Suite 89 (2.131.0 / page 2.146.0): Eligibility Verification clients. Adding a client with only Eligibility Verification works
+   (no follow-up, no AR target, a daily EV target, no location needed, the creator plus a second supervisor), the month's
+   OneDrive folders (appointment sheets and QA, for the whole client or a location's own) are read by Brahmastra every hour,
+   the new month's folder is found by its name, and the supervisors are reminded each morning until it is added.
+   Made-up people and made-up patients only (a fake Microsoft Graph). */
+import fs from "fs"; import path from "path";
+import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
+const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
+
+// ---- a fake OneDrive: folders, files, sheets; share links resolve by the link ----
+const OD = { items: new Map(), kids: new Map(), sheets: new Map(), csv: new Map(), calls: [] };
+const item = (id, name, parent, extra = {}) => { const it = { id, name, webUrl: "https://od.example/" + id, parentReference: { driveId: "d1", id: parent }, ...extra }; OD.items.set(id, it);
+  if (parent) OD.kids.set(parent, [...(OD.kids.get(parent) || []).filter((k) => k.id !== id), it]); return it; };
+const folder = (id, name, parent) => item(id, name, parent, { folder: { childCount: 0 } });
+const file = (id, name, parent, etag) => item(id, name, parent, { file: {}, eTag: etag || "e1" });
+const unfile = (id) => { const it = OD.items.get(id); OD.items.delete(id); OD.kids.set(it.parentReference.id, (OD.kids.get(it.parentReference.id) || []).filter((k) => k.id !== id)); };
+const linkOf = (id) => "https://purview-my.sharepoint.example/:f:/g/personal/x/" + id;
+const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
+const graph = async (url, init = {}) => {
+  const u = new URL(url), m = (init.method || "GET").toUpperCase(), p = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
+  OD.calls.push(m + " " + p); let r;
+  if ((r = p.match(/^\/shares\/u!([^/]+)\/driveItem$/))) {
+    const link = Buffer.from(r[1].replace(/_/g, "/").replace(/-/g, "+"), "base64").toString("utf8"), id = link.split("/").pop();
+    return OD.items.has(id) ? J(OD.items.get(id)) : J({ error: "nf" }, 404);
+  }
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: OD.kids.get(r[1]) || [] });
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/content$/))) return OD.csv.has(r[1]) ? new Response(OD.csv.get(r[1]), { status: 200 }) : J({ error: "nf" }, 404);
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) return J({ value: (OD.sheets.get(r[1]) || []).map((s) => ({ id: s.id, name: s.name, visibility: s.hidden ? "Hidden" : "Visible" })) });
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange\(valuesOnly=true\)$/))) { const s = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); return s ? J({ values: s.values }) : J({ error: "nf" }, 404); }
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)$/))) return OD.items.has(r[1]) ? J(OD.items.get(r[1])) : J({ error: "nf" }, 404);
+  return J({ error: "not faked: " + m + " " + p }, 404);
+};
+const mails = [];
+const fetchMock = async (url, init) => {
+  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
+  if (url.includes("graph.microsoft.com")) return graph(url, init);
+  if (url.includes("api.resend.com") || url.includes("sendgrid") || url.includes("mail")) { mails.push(JSON.parse(init.body || "{}")); return J({ id: "m" + mails.length }); }
+  return J({ ok: false }, 404);
+};
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger|QA|EV )/.test(String(a[0]))) return; _log(...a); };
+// 9 December 2026, 10:00 in India
+const T0 = Date.UTC(2026, 11, 9, 4, 30);
+const realNow = Date.now; Date.now = () => T0;
+const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
+Date.now = () => T0;
+const { as, tryOp, sha, app } = rig;
+const DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run();
+const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+await app.seedDemo(() => {});
+const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
+let A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
+const relog = async () => { A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token); };
+for (const [f, l] of [["Tara", "Lead"], ["Vik", "Lead"]]) await A("users.save", { first_name: f, last_name: l, email: f.toLowerCase() + ".lead@purview-healthcare.com", designation: "Team Lead", role: "supervisor", capacity: 40, active: true });
+const users = (await A("users.list")).users;
+const me = (await A("auth.me")).user;
+const sups = ["Tara Lead", "Vik Lead"].map((n) => users.find((u) => u.name === n));
+const biller = users.find((u) => u.active && u.role === "user");
+await sql("UPDATE users SET emp_id = 'EV901' WHERE id = ?", biller.id);
+await sql("UPDATE users SET emp_id = 'EV902' WHERE id = ?", sups[1].id);
+const cron = async () => { const waits = []; await rig.worker.default.scheduled({ cron: "0 * * * *" }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+
+const PROD_HEAD = ["Appointment Date", "Employee ID", "Patient Name", "Primary Insurance", "Form Type", "Status", "Est Plan Entry Time (h:mm)"];
+const QA_HEAD = ["Audit Date", "Employee ID", "Auditor", "Patient Name", "Score", "Result", "Error"];
+// the December folders: Appointments Dec 2026 (two sheets in a workbook, one hidden, and a CSV), QA Dec 2026
+folder("root", "EV", null); folder("cl1", "Smile Dental", "root");
+folder("pdec", "Appointments Dec 2026", "cl1"); folder("qdec", "QA Dec 2026", "cl1");
+file("wb1", "Dec 01.xlsx", "pdec", "a1");
+OD.sheets.set("wb1", [
+  { id: "s1", name: "Sheet1", values: [["Smile Dental appointment sheet"], PROD_HEAD, ["2026-12-01", "EV901", "Test Patient A", "Test Payer", "Full", "Done", "0:20"], ["2026-12-01", "EV902", "Test Patient B", "Test Payer", "Full", "Done", "0:15"], ["2026-12-01", "", "Test Patient C", "Test Payer", "Full", "Done", "0:10"]] },
+  { id: "s2", name: "Old", hidden: true, values: [PROD_HEAD, ["2026-12-01", "EV901", "Hidden Patient", "X", "Full", "Done", "0:20"]] },
+]);
+file("csv1", "Dec 02.csv", "pdec", "c1");
+OD.csv.set("csv1", PROD_HEAD.join(",") + "\n2026-12-02,EV901,\"Test, Patient D\",Test Payer,Full,Done,0:30\n");
+file("wbq", "QA Dec.xlsx", "qdec", "q1");
+OD.sheets.set("wbq", [{ id: "s1", name: "Audits", values: [QA_HEAD, ["2026-12-01", "EV901", "Test Auditor", "Test Patient A", "100%", "Pass", ""]] }]);
+file("junk", "notes.docx", "pdec", "x");
+
+S("1. The page: adding an EV-only client no longer sends you back to Manage");
+{
+  ok("the profile carries the EV supervisors (the cause of the crash)", /ev: pick\("ev_mode", "ev_lead", "ev_backup"\)/.test(src));
+  ok("the form reads f.resp[s] safely", /if \(!\(f\.resp\[s\] && f\.resp\[s\]\.lead\)\)/.test(src));
+  ok("the creator is the accountable EV supervisor on a new client", /p\.resp\.ev = \{ \.\.\.p\.resp\.ev, lead: me\.id \}/.test(src));
+  ok("a daily EV target, 25 to start", /p\.targets = \{ \.\.\.p\.targets, ev: 25 \}/.test(src) && /label="Daily EV target"/.test(src));
+  ok("no follow-up for EV only", /None: EV has no follow-up/.test(src));
+  ok("location optional for EV only", /f\.scope\.some\(\(k\) => k !== "ev"\)\) m\.push\("a location"\)/.test(src) && /Optional for Eligibility Verification/.test(src));
+  ok("Supervisor (accountable), Supervisor 2 (needed), Supervisor 3 (optional)", /Supervisor \(accountable\)…/.test(src) && /Supervisor 2 \(needed\)…/.test(src) && /Supervisor 3 \(optional\)…/.test(src));
+  ok("a new EV client needs this month's appointment sheets folder", /this month's appointment sheets folder/.test(src));
+  ok("folders for the whole client and, optionally, each location", /Whole client: appointment sheets folder \(production\)/.test(src) && /A location keeps its own sheets\?/.test(src));
+  ok("the save sends ev_folders and says any that did not open", /ev_folders: isNew && f\.scope\.includes\("ev"\)/.test(src) && /r\.ev_warnings/.test(src));
+  ok("the client card has the EV folders box", /function ClientEvFolders\(/.test(src) && /\(c\.scope_of_work \|\| \[\]\)\.includes\("ev"\) && <ClientEvFolders/.test(src));
+  ok("an EV-only client has no AR QA tracker or ledgers on its card", /!evOnlyScope\(c\.scope_of_work\) && <ClientLedgers/.test(src) && /!evOnlyScope\(c\.scope_of_work\) && <ClientQa/.test(src));
+  ok("the card turns red with the month's links needed", /ev-need/.test(src) && /folder links needed/.test(src));
+  ok("a help topic", /id: "evfolders"/.test(src));
+  ok("plain change-history labels", /"ev\.folder": "Set a client's EV folder"/.test(src) && /"ev\.folderRemove": "Took off a client's EV folder"/.test(src));
+}
+
+S("2. Adding an EV-only client: no location, two supervisors, a target");
+let cid;
+{
+  const base = { name: "Smile Dental", code: "SMD", profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: me.id, backup: "", backup2: "" } } } };
+  const e1 = await tryOp(() => A("clients.save", base));
+  ok("one supervisor only is refused: a second supervisor is needed", !e1.ok && /second supervisor for Eligibility Verification/.test(e1.e), e1 && e1.e);
+  ok("no location is not asked for", e1 && !/location/.test(e1.e), e1 && e1.e);
+  const e2 = await tryOp(() => A("clients.save", { ...base, profile: { ...base.profile, targets: {}, resp: { ev: { lead: me.id, backup: sups[0].id } } } }));
+  ok("the daily EV target is needed", !e2.ok && /daily target for Eligibility Verification/.test(e2.e), e2 && e2.e);
+  const eAr = await tryOp(() => A("clients.save", { name: "Plain AR Co", profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: me.id } } } }));
+  ok("an AR client still needs a location", !eAr.ok && /at least one location/.test(eAr.e), eAr && eAr.e);
+  const r = await A("clients.save", { ...base, profile: { ...base.profile, resp: { ev: { lead: me.id, backup: sups[0].id, backup2: sups[1].id } } },
+    ev_folders: [{ location: "", kind: "prod", link: linkOf("pdec") }, { location: "", kind: "qa", link: linkOf("qdec") }, { location: "", kind: "qa", link: "" }] });
+  cid = r.client.id;
+  ok("created with no location", !!cid && (await rows("SELECT COUNT(*) AS n FROM locations WHERE client_id = ?", cid))[0].n === 0, r);
+  ok("no folder warnings", Array.isArray(r.ev_warnings) && r.ev_warnings.length === 0, r.ev_warnings);
+  const c = (await rows("SELECT * FROM clients WHERE id = ?", cid))[0];
+  ok("the three supervisors are kept", c.ev_mode === "person" && c.ev_lead === me.id && c.ev_backup === sups[0].id && c.ev_backup2 === sups[1].id, c);
+  ok("the EV target is kept", JSON.parse(c.targets_json).ev === 25, c.targets_json);
+  const gaps = (await A("clients.list")).clients.find((x) => x.id === cid);
+  ok("the profile is complete (no missing location)", gaps && !(gaps.profile_gaps || []).some((g) => /location/.test(g)), gaps && gaps.profile_gaps);
+}
+
+S("3. The folders are read: rows, employee IDs, data issues");
+{
+  const fs_ = await rows("SELECT * FROM ev_folders WHERE client_id = ? ORDER BY kind", cid);
+  ok("two folders for December: appointment sheets and QA", fs_.length === 2 && fs_.every((f) => f.month === "2026-12" && f.drive_id === "d1") && fs_.map((f) => f.kind).join() === "prod,qa", fs_);
+  const pr = await rows("SELECT * FROM dentalev_rows WHERE client_id = ? ORDER BY day, patient", cid);
+  ok("production rows from the workbook and the CSV (hidden sheet and .docx skipped)", pr.length === 4 && !pr.some((x) => x.patient === "Hidden Patient"), pr.map((x) => x.patient));
+  ok("the employee ID finds the person", pr.find((x) => x.patient === "Test Patient A").user_id === biller.id);
+  ok("a row with no employee ID goes under Data issues", pr.find((x) => x.patient === "Test Patient C").issue !== "");
+  ok("CSV quotes are read", pr.some((x) => x.patient === "Test, Patient D" && x.mins === 30));
+  ok("each row says the folder file it came from", pr.every((x) => /^EV folder: Dec 0[12]\.(xlsx|csv)$/.test(x.file)), pr.map((x) => x.file));
+  const qa = await rows("SELECT * FROM dentalev_qa WHERE client_id = ?", cid);
+  ok("QA rows from the QA folder", qa.length === 1 && qa[0].score === 100, qa);
+  const prod = fs_.find((f) => f.kind === "prod");
+  ok("the folder keeps its totals", prod.files_n === 2 && prod.rows_n === 3 && prod.issues_n === 1 && prod.read_error === "", prod);
+  const l = await A("evfolders.list", { client_id: cid });
+  ok("the card list: December, both folders, nothing needed, can edit", l.month === "2026-12" && l.folders.length === 2 && !l.needs_prod && l.can_edit && l.files[prod.id].length === 2, l);
+  const audit = (await rows("SELECT detail FROM audit_log WHERE action = 'ev.folder' AND client_id = ?", cid)).map((x) => x.detail);
+  ok("the change history says the folders were set", audit.length === 2 && audit.some((d) => /Appointment sheets folder for 2026-12 set to Appointments Dec 2026/.test(d)), audit);
+}
+
+S("4. Every hour: only changed sheets are read again; a sheet taken out takes its rows out");
+{
+  OD.calls.length = 0;
+  Date.now = () => T0 + 60 * 60000; await cron();
+  ok("nothing changed: the workbook is not opened again", !OD.calls.some((c) => /wb1\/workbook/.test(c)), OD.calls);
+  OD.sheets.get("wb1")[0].values.push(["2026-12-03", "EV901", "Test Patient E", "Test Payer", "Full", "Done", "0:20"]);
+  file("wb1", "Dec 01.xlsx", "pdec", "a2");
+  Date.now = () => T0 + 120 * 60000; await cron();
+  ok("a changed sheet is read again", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ? AND issue = ''", cid))[0].n === 4);
+  unfile("csv1");
+  const r = await A("evfolders.read", { client_id: cid, force: true });
+  ok("Read now works", r.ok && r.folders.length === 2 && r.folders.every((f) => !f.error), r);
+  ok("the CSV's rows left with it", !(await rows("SELECT patient FROM dentalev_rows WHERE client_id = ?", cid)).some((x) => x.patient === "Test, Patient D"));
+  const f = (await rows("SELECT * FROM ev_folders WHERE client_id = ? AND kind = 'prod'", cid))[0];
+  ok("totals follow", f.files_n === 1 && f.rows_n === 3, f);
+}
+
+S("5. A location's own folder; links that are not folders");
+let cid2, locN;
+{
+  folder("cl2", "Bright Dental", "root"); folder("pnorth", "North Dec 2026", "cl2"); folder("pall", "Bright Dec 2026", "cl2");
+  file("wbn", "N1.xlsx", "pnorth", "n1");
+  OD.sheets.set("wbn", [{ id: "s1", name: "S", values: [[...PROD_HEAD, "Location"], ["2026-12-04", "EV901", "Test Patient N", "P", "Full", "Done", "0:20", "Somewhere else"]] }]);
+  file("afile", "just a file.xlsx", "cl2", "f");
+  const r = await A("clients.save", { name: "Bright Dental", locations: ["North", "South"], profile: { scope: ["ev", "ar"], targets: { ev: 30, ar: 40 }, tat: {}, resp: { ev: { lead: me.id, backup: sups[0].id }, ar: { lead: me.id } } },
+    ev_folders: [{ location: "North", kind: "prod", link: linkOf("pnorth") }, { location: "", kind: "prod", link: linkOf("afile") }, { location: "Nowhere", kind: "qa", link: linkOf("pall") }] });
+  cid2 = r.client.id;
+  ok("the client is made even when a folder link is wrong", !!cid2);
+  ok("a file link is refused: a folder is needed", r.ev_warnings.some((w) => /a file, not a folder/.test(w)), r.ev_warnings);
+  ok("an unknown location is said", r.ev_warnings.some((w) => /No location Nowhere/.test(w)), r.ev_warnings);
+  locN = (await rows("SELECT id FROM locations WHERE client_id = ? AND name = 'North'", cid2))[0].id;
+  const f = (await rows("SELECT * FROM ev_folders WHERE client_id = ?", cid2));
+  ok("North's own folder is kept for North", f.length === 1 && f[0].location_id === locN, f);
+  const pr = await rows("SELECT * FROM dentalev_rows WHERE client_id = ?", cid2);
+  ok("a row from North's folder counts for North", pr.length === 1 && pr[0].location === "North" && pr[0].file === "EV folder: North / N1.xlsx", pr);
+  const s = await A("evfolders.save", { client_id: cid2, kind: "prod", month: "2026-12", link: linkOf("pall") });
+  ok("the whole-client folder is added from the card", s.ok && s.folder.name === "Bright Dec 2026" && s.read && s.read.files === 0, s);
+  const bad = await tryOp(() => A("evfolders.save", { client_id: cid2, kind: "prod", month: "2026-12", link: "not a link" }));
+  ok("a link must start with https://", !bad.ok && /https:\/\//.test(bad.e));
+  const tok = (await login(biller.email, "brahmastra-demo").catch(() => null));
+  if (tok && tok.token) { const e = await tryOp(() => as(tok.token)("evfolders.save", { client_id: cid2, kind: "qa", link: linkOf("pall") })); ok("a biller cannot set EV folders", !e.ok && /supervisors|denied|not allowed|scope/i.test(e.e), e && e.e); }
+  else ok("a biller cannot set EV folders (checked on the server)", /Only the client's supervisors set its EV folders/.test(W));
+}
+
+S("6. A new month: last month kept and still read until the 5th, the new folder found by name, a reminder until added");
+{
+  folder("pjan", "Appointments Jan 2027", "cl1");
+  file("wbj", "Jan 02.xlsx", "pjan", "j1");
+  OD.sheets.set("wbj", [{ id: "s1", name: "S", values: [PROD_HEAD, ["2027-01-02", "EV901", "Test Patient J", "P", "Full", "Done", "0:20"]] }]);
+  // 2 January 2027, 08:30 in India: before the reminder hour
+  const jan2 = Date.UTC(2027, 0, 2, 3, 0);
+  OD.sheets.get("wb1")[0].values.push(["2026-12-31", "EV901", "Test Patient Late", "Test Payer", "Full", "Done", "0:20"]);
+  file("wb1", "Dec 01.xlsx", "pdec", "a3");
+  Date.now = () => jan2; await relog(); await cron();
+  const jf = await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid);
+  ok("January's appointment sheets folder found by name", jf.length === 1 && jf[0].kind === "prod" && jf[0].found_by === "auto" && jf[0].name === "Appointments Jan 2027", jf);
+  ok("its sheet is read", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ? AND month = '2027-01'", cid))[0].n === 1);
+  ok("December's folder is still read on the 2nd (a late entry counts)", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ? AND patient = 'Test Patient Late'", cid))[0].n === 1);
+  ok("no QA folder named for January: not made up", !jf.some((f) => f.kind === "qa"));
+  const l = await A("evfolders.list", { client_id: cid });
+  ok("the card: January, December under history, read until the 5th", l.month === "2027-01" && l.history.length === 2 && l.history.every((f) => f.month === "2026-12") && l.prev_read_until === 5 && !l.needs_prod, l);
+  ok("no reminder before 9 AM", (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE client_id = ? AND text LIKE 'Add %EV folder links%'", cid2))[0].n === 0);
+  // 10:00 in India: Bright Dental has no January folder (its name carries no match)
+  Date.now = () => jan2 + 90 * 60000; mails.length = 0; await cron();
+  const n2 = await rows("SELECT user_id, text, view FROM user_notices WHERE client_id = ? AND text LIKE 'Add %EV folder links%'", cid2);
+  ok("the EV supervisors get a bell to add January's links", n2.length === 2 && n2.every((x) => /Add January's EV folder links for Bright Dental/.test(x.text) && x.view === "clients") && new Set(n2.map((x) => x.user_id)).has(me.id), n2);
+  ok("Smile Dental (folder found) gets none", (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE client_id = ? AND text LIKE 'Add January%'", cid))[0].n === 0);
+  Date.now = () => jan2 + 150 * 60000; await cron();
+  ok("once a day only", (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE client_id = ? AND text LIKE 'Add %EV folder links%'", cid2))[0].n === 2);
+  const l2 = await A("evfolders.list", { client_id: cid2 });
+  ok("Bright Dental's card is red: January's links needed", l2.needs_prod && l2.folders.length === 0 && l2.history.length === 2, l2);
+  // 3 January: added, no more reminders
+  folder("pjanb", "Bright Jan 2027", "cl2");
+  const jan3 = Date.UTC(2027, 0, 3, 5, 0); Date.now = () => jan3; await relog();
+  await A("evfolders.save", { client_id: cid2, kind: "prod", month: "2027-01", link: linkOf("pjanb") });
+  await cron();
+  ok("added: no reminder the next day", (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE client_id = ? AND text LIKE 'Add %EV folder links%'", cid2))[0].n === 2);
+  // 6 January: December is no longer read
+  OD.sheets.get("wb1")[0].values.push(["2026-12-31", "EV901", "Test Patient Too Late", "Test Payer", "Full", "Done", "0:20"]);
+  file("wb1", "Dec 01.xlsx", "pdec", "a4");
+  Date.now = () => Date.UTC(2027, 0, 6, 5, 0); await relog(); await cron();
+  ok("after the 5th last month's folder is history only", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE patient = 'Test Patient Too Late'"))[0].n === 0);
+}
+
+S("7. Taking a folder off; AR places leave EV-only clients out");
+{
+  const f = (await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid))[0];
+  await A("evfolders.remove", { id: f.id });
+  ok("the folder and its rows are gone", (await rows("SELECT COUNT(*) AS n FROM ev_folders WHERE id = ?", f.id))[0].n === 0 && (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ? AND month = '2027-01'", cid))[0].n === 0);
+  ok("the change history says so", (await rows("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ev.folderRemove'"))[0].n === 1);
+  ok("the AR QA tracker job skips EV-only clients", /sc\.length && sc\.every\(\(k\) => k === "ev"\)/.test(W) && (await rows("SELECT COUNT(*) AS n FROM qa_trackers WHERE client_id = ?", cid))[0].n === 0);
+  ok("EV people can use the folder ops", /EV_ALLOWED[^\n]*evfolders/.test(W));
+}
+
+S("8. The rules are written down");
+{
+  ok("the EV rules say how the folders work", /appointment sheets folder/i.test(readme) && /5th/.test(readme) && /9 AM/.test(readme) && /found by (its )?name/i.test(readme));
+  ok("the EV rules say an EV-only client needs no location and no follow-up", /Eligibility Verification only[\s\S]{0,400}(no|not need a) location/i.test(readme) || /EV-only client[\s\S]{0,300}location/i.test(readme));
+}
+
+Date.now = realNow;
+const failed = results.filter((r) => !r.pass);
+console.log = _log;
+if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
+console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
+process.exit(failed.length ? 1 : 0);

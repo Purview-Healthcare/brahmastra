@@ -41,3 +41,27 @@ patient, insurance, form type, status, patient type, location, urgent and the Es
 employee ID, date, verifier, auditor, patient, score, result, error and comments for QA. Sending the same file and
 sheet again replaces the rows it held, so a corrected file never doubles the month.
 
+
+## An EV client and its monthly folders (2.131.0)
+
+- **Adding an EV-only client.** A client with only Eligibility Verification ticked has no follow-up and no AR
+  target. It needs a **daily EV target** (25 to start), and **no location**: an EV-only client may have none (the
+  client itself is the one place); locations stay optional. The person who adds it is the **Supervisor
+  (accountable)**; **Supervisor 2 is needed**, Supervisor 3 is optional. A client that also has AR work still needs
+  at least one location.
+- **The folders.** Each month the team keeps one appointment sheet a day in a OneDrive folder, and the QA sheets in
+  another. On a new client, and after that on the client card (**Eligibility Verification · folders**), a
+  supervisor pastes this month's **appointment sheets folder** (production) and **QA folder** for the whole client.
+  A location that keeps its own sheets may get its own folders (optional); a row from a location's own folder counts
+  for that location. Each row carries the **employee ID**.
+- **Reading.** Brahmastra reads every Excel or CSV file in the folders **every hour** (only files that changed; hidden
+  sheets are skipped), and on **Read now**. The rows fill the EV dashboard; a file taken out of the folder takes its
+  rows out; rows that cannot count go under Data issues. A link that is a file, not a folder, is refused.
+- **A new month.** Last month's links move to the card's history. Last month's folders are still read **until the
+  5th** (late entries), then kept as history only. The new month's folder is **found by name** when it sits next to
+  last month's and is named the same way ("Appointments Dec 2026" to "Appointments Jan 2027"; "2026-12" and
+  "December" work too). Until this month's appointment sheets folder is there, the card is red and the client's EV
+  supervisors get a bell line and an email **each morning from 9 AM** (India time), once a day, until it is added.
+- An EV-only client is left out of AR places: no AR QA tracker, no posting or submission ledgers on its card.
+- Who may set the folders: admins and the client's supervisors (not view-only shares). Every change is in the
+  change history ("Set a client's EV folder", "Took off a client's EV folder").

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.130.0";
+const VERSION = "2.131.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -222,6 +222,15 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_ev_rows_batch ON ev_rows (batch_id)`,
   `CREATE TABLE IF NOT EXISTS shastra_alerts (user_id TEXT NOT NULL, day TEXT NOT NULL, by_id TEXT NOT NULL, state TEXT NOT NULL, until_at INTEGER, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (user_id, day, by_id))`,
+  // EV folders (2.131.0): each month's OneDrive folder of appointment sheets (prod) or QA sheets, for the whole client
+  // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every hour
+  `CREATE TABLE IF NOT EXISTS ev_folders (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', month TEXT NOT NULL, kind TEXT NOT NULL,
+     link TEXT NOT NULL DEFAULT '', drive_id TEXT NOT NULL DEFAULT '', item_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', web_url TEXT NOT NULL DEFAULT '',
+     found_by TEXT NOT NULL DEFAULT '', set_by_name TEXT NOT NULL DEFAULT '', set_at INTEGER NOT NULL, read_at INTEGER, read_error TEXT NOT NULL DEFAULT '',
+     files_n INTEGER NOT NULL DEFAULT 0, rows_n INTEGER NOT NULL DEFAULT 0, issues_n INTEGER NOT NULL DEFAULT 0, UNIQUE(client_id, location_id, month, kind))`,
+  `CREATE TABLE IF NOT EXISTS ev_folder_files (folder_id TEXT NOT NULL, item_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', stamp TEXT NOT NULL DEFAULT '',
+     read_at INTEGER, rows_n INTEGER NOT NULL DEFAULT 0, issues_n INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (folder_id, item_id))`,
+  `CREATE TABLE IF NOT EXISTS ev_reminders (client_id TEXT NOT NULL, month TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (client_id, month, day))`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
      to_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS floor_days (user_id TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL DEFAULT '', tof_min INTEGER, idle_min INTEGER, locked_min INTEGER,
@@ -646,7 +655,9 @@ async function qaRead(env, qt, tok) {
    month for its first 5 days, so late audits still count) */
 async function qaCron(env, { makeMax = 8, readMax = 20 } = {}) {
   const now = Date.now(), month = qaMonthOf(now), tok = await graphAppToken(env); let made = 0, read = 0;
-  for (const c of await all(env, "SELECT id FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM qa_trackers WHERE scope = 'ar' AND month = ? AND item_id <> '') ORDER BY name LIMIT ?", month, makeMax)) {
+  // an EV-only client keeps its QA in its EV folders, not in the AR QA tracker (2.131.0)
+  for (const c of (await all(env, "SELECT id, scope_json FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM qa_trackers WHERE scope = 'ar' AND month = ? AND item_id <> '') ORDER BY name LIMIT ?", month, makeMax * 3))
+    .filter((c) => { const sc = jsonList(c.scope_json); return !(sc.length && sc.every((k) => k === "ev")); }).slice(0, makeMax)) {
     try { await qaMake(env, null, c.id, month, tok); made++; } catch (e) { console.log("QA tracker: " + (e && e.message)); }
   }
   const months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
@@ -4549,7 +4560,8 @@ async function checkProfile(env, p, { isNew, locations }) {
   const scope = SERVICES.map(([k]) => k).filter((k) => Array.isArray(p.scope) && p.scope.includes(k));
   const resp = p.resp || {}, miss = [], cols = {}, targets = {}, ids = [];
   if (!scope.length) miss.push("the scope of work");
-  if (!locations) miss.push("at least one location");
+  // an EV-only client may have no location: the client itself is the one place (2.131.0)
+  if (!locations && scope.some((k) => k !== "ev")) miss.push("at least one location");
   for (const [s] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
     if (scope.includes(s)) {
@@ -4559,6 +4571,8 @@ async function checkProfile(env, p, { isNew, locations }) {
         if (t < 1 || t > 5000) miss.push(t > 5000 ? `a daily target for ${SERVICE_NAME[s]} from 1 to 5000 (not ${t})` : `a daily target for ${SERVICE_NAME[s]} (1 to 5000)`); else targets[s] = t; }
       const lead = str(resp[s] && resp[s].lead, 60), backup = str(resp[s] && resp[s].backup, 60), backup2 = str(resp[s] && resp[s].backup2, 60);
       if (!lead) miss.push(`who is responsible for ${SERVICE_NAME[s]}`);
+      // EV: the supervisor who adds the client and at least one more supervisor (they get the month-end folder reminder)
+      if (s === "ev" && lead && (!backup || backup === lead)) miss.push("a second supervisor for Eligibility Verification");
       cols[m] = "person"; cols[l] = lead || null; cols[b] = backup && backup !== lead ? backup : null;
       // backup 2 only next to a backup 1, never the person or backup 1 again
       cols[BACKUP2[s]] = cols[b] && backup2 && backup2 !== lead && backup2 !== cols[b] ? backup2 : null;
@@ -4611,7 +4625,8 @@ const plainName = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase
    longer works it gives its claims on their list back to the pool, as when a share is taken back (R4-C). */
 const RESP_LABEL = { ar_lead: "AR follow-up person (accountable)", ar_backup: "AR follow-up backup", posting_lead: "Payment posting person", posting_backup: "Payment posting backup",
   submission_lead: "Submission person", submission_backup: "Submission backup", submission_check_person: "Submission follow-up person (the recheck after submitting)", rejection_lead: "Rejections person", rejection_backup: "Rejections backup",
-  ar_backup2: "AR follow-up backup 2", posting_backup2: "Payment posting backup 2", submission_backup2: "Submission backup 2", rejection_backup2: "Rejections backup 2" };
+  ar_backup2: "AR follow-up backup 2", posting_backup2: "Payment posting backup 2", submission_backup2: "Submission backup 2", rejection_backup2: "Rejections backup 2",
+  ev_lead: "Eligibility Verification supervisor (accountable)", ev_backup: "Eligibility Verification supervisor 2", ev_backup2: "Eligibility Verification supervisor 3" };
 async function noticeResponsibility(env, actor, client, before, after) {
   const on = (row, m, l) => (row && row[m] === "person" && row[l]) || null;
   const added = [], removed = [];
@@ -5015,6 +5030,10 @@ async function evSaveRows(env, user, payload, kind) {
   evCanEdit(user);
   const cls = await evClients(env, user);
   const client_id = evScoped(user, payload.client_id, cls);
+  return evSaveRowsFor(env, client_id, payload, kind, user.name || user.email || "");
+}
+// the same for a sheet Brahmastra read from an EV folder itself (no person behind it: "Brahmastra (EV folder)")
+async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
   const file = str(payload.file, 300).trim(), sheet = str(payload.sheet, 200).trim();
   if (!file) throw bad("Which file?");
   const list = Array.isArray(payload.rows) ? payload.rows : [];
@@ -5025,7 +5044,7 @@ async function evSaveRows(env, user, payload, kind) {
   const fallbackMonth = evMonth(payload.month);
   const seen = new Set((await all(env, `SELECT day, emp_id, verifier, patient, form_type FROM dentalev_rows WHERE client_id = ? AND month = ? AND issue = ''`, client_id, fallbackMonth))
     .map((r) => (r.emp_id || evKey(r.verifier)) + "|" + r.day + "|" + evKey(r.patient) + "|" + evKey(r.form_type)));
-  const now = Date.now(), by = user.name || user.email || "";
+  const now = Date.now(), by = savedBy || "";
   const stmts = []; const counts = { kept: 0, flagged: 0, no_date: 0, no_emp: 0, not_in_shastra: 0, dup: 0 };
   for (const r of list) {
     const day = isoDate(r.day || r.date || "");
@@ -5056,6 +5075,273 @@ async function evSaveRows(env, user, payload, kind) {
   if (stmts.length) await batchAll(env, stmts);
   return { ok: true, rows: list.length, ...counts, left: counts.flagged };
 }
+/* ---- EV folders (2.131.0) ----
+   An EV client keeps one OneDrive folder of appointment sheets (production) and one of QA sheets each month, for the whole
+   client or, when a location keeps its own sheets, for that location. Brahmastra reads every sheet in them every hour (only
+   the files that changed), matches the columns by their names as the page does (DEV_PROD_COLS / DEV_QA_COLS in app.jsx: keep
+   the two in step) and keeps the rows as an upload would. A row from a location's own folder counts for that location. Last
+   month's folders are still read until the 5th (late entries). On the 1st the new month needs its links: Brahmastra looks for
+   a folder named like last month's with the new month in its name, and otherwise reminds the client's EV supervisors every
+   morning (the bell and an email) until a link is added. */
+const EV_PROD_COLS = [
+  ["emp_id", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
+  ["day", ["appointment date", "appt date", "app date", "date of appointment", "work date", "worked date", "date worked", "verification date", "verified date", "date verified", "verified on", "ev date", "date"]],
+  ["verifier", ["verifier s name", "verifier name", "verifier", "verified by", "done by", "worked by", "checked by", "agent", "agent name", "associate", "user", "employee", "resource"]],
+  ["patient", ["full name", "patient name", "pt name", "patient", "name"]],
+  ["payer", ["pins name", "primary insurance", "primary insurance carrier", "insurance carrier", "insurance name", "insurance", "payer", "payer name", "carrier", "plan name"]],
+  ["form_type", ["form type", "form"]],
+  ["status", ["status", "plan update", "eligibility status", "verification status"]],
+  ["pat_type", ["patient type", "pt type", "new or existing"]],
+  ["mins", ["est plan entry time h mm", "est plan entry time", "est time", "estimated plan entry time", "plan entry time", "time taken", "handling time", "aht", "tat"]],
+  ["location", ["location", "office", "practice", "clinic", "site", "branch"]],
+  ["urgent", ["urgent", "urgent yes no", "priority", "rush", "stat"]],
+];
+const EV_QA_COLS = [
+  ["emp_id", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
+  ["day", ["audit date", "date of audit", "audited on", "appointment date", "appt date", "work date", "date worked", "date"]],
+  ["verifier", ["verifier s name", "verifier name", "verifier", "auditee", "agent", "agent name", "associate", "done by", "worked by", "verified by", "employee"]],
+  ["auditor", ["auditor", "auditor name", "audited by", "qa name", "qa auditor", "reviewer", "reviewed by"]],
+  ["patient", ["full name", "patient name", "pt name", "patient", "name"]],
+  ["score", ["score", "quality score", "qa score", "accuracy", "accuracy percentage", "percentage", "marks"]],
+  ["result", ["result", "pass fail", "audit result", "outcome", "status"]],
+  ["error", ["error", "error type", "error category", "error description", "error parameter", "parameter"]],
+  ["comments", ["comments", "comment", "remarks", "feedback", "notes", "note", "description"]],
+];
+const evNormHead = (h) => String(h == null ? "" : h).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function evMatchCols(headers, cols) {
+  const H = headers.map((h, i) => ({ i, n: evNormHead(h) })), used = new Set(), map = {};
+  for (const [key, syns] of cols) {
+    let x = null;
+    for (const sy of syns) { x = H.find((c) => !used.has(c.i) && c.n === sy); if (x) break; }
+    if (!x) for (const sy of syns) { if (sy.length < 4) continue; x = H.find((c) => !used.has(c.i) && c.n && (" " + c.n + " ").includes(" " + sy + " ")); if (x) break; }
+    if (x) { used.add(x.i); map[key] = x.i; }
+  }
+  return map;
+}
+const evCell = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+function evMinsOf(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return v > 0 && v < 1 ? Math.round(v * 1440) : Math.round(v);
+  const s = String(v).trim(), m = /^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/.exec(s);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const n = Number(s.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? (n > 0 && n < 1 ? Math.round(n * 1440) : Math.round(n)) : 0;
+}
+const evScoreOf = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/[^0-9.]/g, "")); if (!Number.isFinite(n)) return null; return n > 0 && n <= 1 ? Math.round(n * 1000) / 10 : Math.round(n * 100) / 100; };
+const evUrgentOf = (v, words) => { const s = evCell(v); return s ? /^(y|yes|1|true|urgent|rush|stat|high)$/i.test(s) : /\burgent\b|\brush\b|\bstat\b/i.test(words || ""); };
+/* One sheet's values (rows of cells, as Graph's usedRange gives them) to the rows evSaveRowsFor keeps. The header is the first
+   of the top 10 rows that names a date and an employee ID or verifier. null when the sheet is not an EV sheet of that kind. */
+function evRowsFromValues(values, kind) {
+  const cols = kind === "qa" ? EV_QA_COLS : EV_PROD_COLS;
+  let hi = -1, map = null;
+  for (let i = 0; i < Math.min(10, values.length); i++) {
+    const m = evMatchCols(values[i] || [], cols);
+    if (m.day != null && (m.emp_id != null || m.verifier != null) && (!map || Object.keys(m).length > Object.keys(map).length)) { hi = i; map = m; }
+  }
+  if (!map) return null;
+  const t = (r, k, n) => (map[k] != null ? evCell(r[map[k]]) : "").slice(0, n);
+  const rows = [];
+  for (const r of values.slice(hi + 1)) {
+    if (!Array.isArray(r) || r.every((v) => v === "" || v == null)) continue;
+    const day = xlIso(map.day != null ? r[map.day] : "") || "", emp_id = t(r, "emp_id", 40), verifier = t(r, "verifier", 120);
+    rows.push(kind === "qa"
+      ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60), error: t(r, "error", 300), comments: t(r, "comments", 1000) }
+      : { day, emp_id, verifier, patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
+          location: t(r, "location", 120), mins: evMinsOf(map.mins != null ? r[map.mins] : ""), urgent: evUrgentOf(map.urgent != null ? r[map.urgent] : "", t(r, "form_type", 60) + " " + t(r, "status", 60)) });
+  }
+  return { rows, cols: Object.keys(map).length };
+}
+const EV_FOLDER_READ_MS = 50 * 60000, EV_FILES_MAX = 40, EV_REMIND_HOUR = 9;
+const EV_KIND_NAME = { prod: "Appointment sheets", qa: "QA sheets" };
+const evFolderFile = (f, name) => "EV folder: " + (f.location_name ? f.location_name + " / " : "") + name;
+const evShareId = (link) => "u!" + btoa(unescape(encodeURIComponent(String(link).trim()))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+/* A pasted folder link to its drive and item: the page sends them when the person's own Microsoft sign-in could open it,
+   otherwise Brahmastra asks OneDrive with its own sign-in. */
+async function evResolveFolder(env, tok, link, driveId, itemId) {
+  let it = null;
+  if (driveId && itemId) it = await graphCall(tok, "GET", `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}?$select=id,name,folder,webUrl,parentReference`);
+  else it = await graphCall(tok, "GET", "/shares/" + evShareId(link) + "/driveItem?$select=id,name,folder,webUrl,parentReference");
+  if (!it || !it.id) throw bad("That OneDrive link did not open.");
+  if (!it.folder) throw bad("That link is a file, not a folder: paste the link of the folder that holds the month's sheets.");
+  return { drive_id: (it.parentReference && it.parentReference.driveId) || driveId || "", item_id: it.id, name: it.name || "", web_url: it.webUrl || link };
+}
+async function evFolderLabel(env, f) {
+  if (!f.location_id) return { ...f, location_name: "" };
+  const l = await one(env, "SELECT name FROM locations WHERE id = ?", f.location_id);
+  return { ...f, location_name: (l && l.name) || "" };
+}
+/* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
+   the folder's kind. A file taken out of the folder takes its rows out too. */
+async function evFolderRead(env, f, tok, { force = false } = {}) {
+  f = await evFolderLabel(env, f);
+  try {
+    tok = tok || await graphAppToken(env);
+    const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(f.item_id)}/children?$top=200&$select=id,name,file,folder,eTag,lastModifiedDateTime`)) || {}).value || [];
+    const files = kids.filter((k) => k.file && /\.(xlsx|xlsm|csv)$/i.test(k.name || "") && !/^~\$/.test(k.name || "")).slice(0, EV_FILES_MAX);
+    const before = new Map((await all(env, "SELECT * FROM ev_folder_files WHERE folder_id = ?", f.id)).map((x) => [x.item_id, x]));
+    const table = f.kind === "qa" ? "dentalev_qa" : "dentalev_rows";
+    for (const [id, old] of before) if (!files.some((k) => k.id === id)) {
+      await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(f, old.name));
+      await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ? AND item_id = ?", f.id, id);
+    }
+    let readN = 0;
+    for (const k of files) {
+      const stamp = String(k.eTag || k.lastModifiedDateTime || ""), old = before.get(k.id);
+      if (!force && old && old.stamp === stamp && !old.error) continue;
+      const fileName = evFolderFile(f, k.name);
+      let rowsN = 0, issuesN = 0, error = "";
+      try {
+        const sheets = [];
+        if (/\.csv$/i.test(k.name)) {
+          const r = await fetchT("https://graph.microsoft.com/v1.0" + `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(k.id)}/content`, { headers: { Authorization: "Bearer " + tok } });
+          if (!r.ok) throw new Error("OneDrive said " + r.status);
+          sheets.push({ name: "CSV", values: csvRows(await r.text()) });
+        } else {
+          const base = `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(k.id)}/workbook/worksheets`;
+          const list = ((await graphCall(tok, "GET", base + "?$select=id,name,visibility")) || {}).value || [];
+          for (const w of list.filter((w) => w.visibility !== "Hidden" && w.visibility !== "VeryHidden").slice(0, 12)) {
+            const u = await graphCall(tok, "GET", base + "/" + encodeURIComponent(w.id) + "/usedRange(valuesOnly=true)?$select=values");
+            sheets.push({ name: w.name, values: (u && u.values) || [] });
+          }
+        }
+        await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, fileName);
+        for (const sh of sheets) {
+          const got = evRowsFromValues(sh.values, f.kind);
+          if (!got || !got.rows.length) continue;
+          if (f.location_name && f.kind !== "qa") got.rows.forEach((r) => { r.location = f.location_name; });
+          for (let i = 0; i < got.rows.length; i += 2000) {
+            const r = await evSaveRowsFor(env, f.client_id, { file: fileName, sheet: sh.name, rows: got.rows.slice(i, i + 2000), replace: i === 0, month: f.month }, f.kind, "Brahmastra (EV folder)");
+            rowsN += r.kept; issuesN += r.flagged;
+          }
+        }
+        if (!rowsN && !issuesN) error = "No sheet with a date and an employee ID column";
+      } catch (e) { error = str((e && e.message) || e, 300); }
+      await run(env, `INSERT INTO ev_folder_files (folder_id, item_id, name, stamp, read_at, rows_n, issues_n, error) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(folder_id, item_id) DO UPDATE SET name = excluded.name, stamp = excluded.stamp, read_at = excluded.read_at, rows_n = excluded.rows_n, issues_n = excluded.issues_n, error = excluded.error`,
+        f.id, k.id, str(k.name, 300), error ? "" : stamp, Date.now(), rowsN, issuesN, error);
+      readN++;
+    }
+    const t = (await one(env, "SELECT COUNT(*) AS n, COALESCE(SUM(rows_n),0) AS r, COALESCE(SUM(issues_n),0) AS i FROM ev_folder_files WHERE folder_id = ?", f.id)) || {};
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now(), t.n || 0, t.r || 0, t.i || 0, f.id);
+    return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN };
+  } catch (e) {
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), str((e && e.message) || e, 300), f.id);
+    throw e;
+  }
+}
+/* A simple CSV reader (quotes, commas, new lines inside quotes). */
+function csvRows(text) {
+  const out = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; } else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); out.push(row); row = []; cell = ""; } else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); out.push(row); }
+  return out;
+}
+const EV_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/* The new month's folder name from last month's: "Dec 2026" to "Jan 2027", "December" to "January", "2026-12" to "2027-01",
+   "12-2026" to "01-2027". null when last month's name carries no month. */
+function evNextFolderName(name, fromMonth, toMonth) {
+  const [fy, fm] = fromMonth.split("-").map(Number), [ty, tm] = toMonth.split("-").map(Number);
+  let s = String(name || ""), hit = false;
+  const sub = (re, to) => { if (re.test(s)) { s = s.replace(re, to); hit = true; } };
+  sub(new RegExp("\\b" + fy + "-" + String(fm).padStart(2, "0") + "\\b"), ty + "-" + String(tm).padStart(2, "0"));
+  sub(new RegExp("\\b" + String(fm).padStart(2, "0") + "([-_. ])" + fy + "\\b"), String(tm).padStart(2, "0") + "$1" + ty);
+  const full = EV_MONTHS[fm - 1], short = full.slice(0, 3);
+  sub(new RegExp("\\b" + full + "\\b", "i"), EV_MONTHS[tm - 1]);
+  if (!new RegExp("\\b" + EV_MONTHS[tm - 1] + "\\b", "i").test(s) || fm === tm) sub(new RegExp("\\b" + short + "\\b", "i"), EV_MONTHS[tm - 1].slice(0, 3));
+  if (hit && fy !== ty) s = s.replace(new RegExp("\\b" + fy + "\\b"), String(ty));
+  return hit && s !== name ? s : null;
+}
+/* The EV supervisors of a client: the accountable one and the two others (the EV responsible person and backups). */
+async function evSupervisors(env, clientId) {
+  const c = await one(env, "SELECT ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", clientId);
+  const ids = c && c.ev_mode === "person" ? [c.ev_lead, c.ev_backup, c.ev_backup2].filter(Boolean) : [];
+  return ids.length ? all(env, `SELECT id, name, email, email_missing, active FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(ids)) : [];
+}
+const evIsClient = (c) => jsonList(c.scope_json).includes("ev");
+/* Every hour: the month's folders that are due (and last month's until the 5th), the new month's folders looked for by
+   name, and the morning reminder for a client still missing this month's appointment sheets folder. */
+async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
+  const month = istISO(now).slice(0, 7), dom = Number(istISO(now).slice(8, 10)), prev = prevMonthISO(month);
+  let tok = null; const token = async () => (tok = tok || await graphAppToken(env));
+  let found = 0, read = 0, reminded = 0;
+  const evClientsAll = (await all(env, "SELECT id, name, scope_json FROM clients WHERE active = 1 ORDER BY name")).filter(evIsClient);
+  // the new month's folders, by last month's names
+  for (const c of evClientsAll) {
+    const have = new Set((await all(env, "SELECT location_id || '|' || kind AS k FROM ev_folders WHERE client_id = ? AND month = ?", c.id, month)).map((r) => r.k));
+    for (const old of await all(env, "SELECT * FROM ev_folders WHERE client_id = ? AND month = ?", c.id, prev)) {
+      if (have.has(old.location_id + "|" + old.kind)) continue;
+      const want = evNextFolderName(old.name, prev, month); if (!want) continue;
+      try {
+        const it = await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(old.item_id)}?$select=parentReference`);
+        const parent = it && it.parentReference && it.parentReference.id; if (!parent) continue;
+        const kids = ((await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(parent)}/children?$top=500&$select=id,name,folder,webUrl`)) || {}).value || [];
+        const hit = kids.find((k) => k.folder && String(k.name).trim().toLowerCase() === want.trim().toLowerCase());
+        if (!hit) continue;
+        await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,'auto','Brahmastra',?)`,
+          uuid(), c.id, old.location_id, month, old.kind, hit.webUrl || "", old.drive_id, hit.id, hit.name, hit.webUrl || "", now);
+        found++;
+      } catch (e) { console.log("EV folder look-up: " + (e && e.message)); }
+    }
+  }
+  // read what is due
+  const months = [month, ...(dom <= 5 ? [prev] : [])];
+  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
+    try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
+  }
+  // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
+  const hour = Number(new Date(now + IST_MIN * 60000).getUTCHours());
+  if (hour >= EV_REMIND_HOUR) {
+    const today = istISO(now);
+    for (const c of evClientsAll) {
+      if (await one(env, "SELECT 1 AS x FROM ev_folders WHERE client_id = ? AND month = ? AND kind = 'prod'", c.id, month)) continue;
+      if (await one(env, "SELECT 1 AS x FROM ev_reminders WHERE client_id = ? AND month = ? AND day = ?", c.id, month, today)) continue;
+      await run(env, "INSERT OR IGNORE INTO ev_reminders (client_id, month, day) VALUES (?,?,?)", c.id, month, today);
+      const ml = EV_MONTHS[Number(month.slice(5)) - 1];
+      const text = `Add ${ml}'s EV folder links for ${c.name}: the appointment sheets folder and the QA folder. ${ml}'s EV production is not counted until they are added.`;
+      for (const u of await evSupervisors(env, c.id)) {
+        await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), u.id, now, text, "clients", c.id);
+        if (env.EMAIL_PROVIDER && u.email && !u.email_missing) {
+          const link = env.APP_URL ? env.APP_URL.replace(/\/+$/, "") + "/#/clients" : "";
+          try { await sendEmail(env, { to: u.email, subject: `Add ${ml}'s EV folder links for ${c.name}`, text: text + (link ? "\n\nOpen the client card: " + link : ""),
+            html: `<div style="font:14px/1.5 Segoe UI,Arial,sans-serif;color:#0F1B24;max-width:600px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#0E8C74;font-weight:700">Brahmastra</div><p>${htmlEsc(text)}</p>${link ? `<p><a href="${htmlEsc(link)}" style="display:inline-block;background:#14B8A6;color:#04211D;font-weight:700;padding:9px 16px;border-radius:8px;text-decoration:none">Open the client card</a></p>` : ""}</div>` }); }
+          catch (e) { console.log("EV reminder email: " + (e && e.message)); }
+        }
+        reminded++;
+      }
+    }
+  }
+  return { found, read, reminded };
+}
+/* Who may set a client's EV folders: admins, and the supervisors on the client (not view-only shares). */
+async function evFolderClient(env, user, clientId) {
+  const c = await one(env, "SELECT id, name, scope_json, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", str(clientId, 60));
+  if (!c) throw bad("Unknown client.");
+  if (user.scope) { if (user.role !== "supervisor" && ![c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) throw denied("Only the client's supervisors set its EV folders."); editableOr(user, c.id); }
+  return c;
+}
+async function evFolderSave(env, user, c, { location_id = "", kind, month, link, drive_id, item_id }, tok) {
+  if (!["prod", "qa"].includes(kind)) throw bad("Which folder: appointment sheets or QA?");
+  link = str(link, 1500).trim();
+  if (!/^https:\/\//i.test(link)) throw bad("Paste the whole OneDrive folder link, starting with https://");
+  if (location_id && !(await one(env, "SELECT 1 AS x FROM locations WHERE id = ? AND client_id = ?", location_id, c.id))) throw bad("That location is not on this client.");
+  const it = await evResolveFolder(env, tok || await graphAppToken(env), link, str(drive_id, 200), str(item_id, 200));
+  const ex = await one(env, "SELECT id FROM ev_folders WHERE client_id = ? AND location_id = ? AND month = ? AND kind = ?", c.id, location_id, month, kind);
+  const id = ex ? ex.id : uuid(), now = Date.now();
+  if (ex) await run(env, "UPDATE ev_folders SET link = ?, drive_id = ?, item_id = ?, name = ?, web_url = ?, found_by = '', set_by_name = ?, set_at = ?, read_at = NULL, read_error = '' WHERE id = ?",
+    link, it.drive_id, it.item_id, it.name, it.web_url, user.name || "", now, id);
+  else await run(env, "INSERT INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    id, c.id, location_id, month, kind, link, it.drive_id, it.item_id, it.name, it.web_url, user.name || "", now);
+  if (ex) { const old = await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", id); const f = await evFolderLabel(env, { location_id, kind });
+    for (const o of old) await run(env, `DELETE FROM ${kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, c.id, evFolderFile(f, o.name));
+    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); }
+  await audit(env, user, "ev.folder", c.id, `${EV_KIND_NAME[kind]} folder for ${month}${location_id ? " (a location's own)" : ""} set to ${it.name}`);
+  return { id, ...it };
+}
+
 /* Team leads and SMEs see their own projects; managers also every project of the people below them. */
 async function recomputeScopes(env) {
   const users = await all(env, "SELECT id, reports_to, roster_kind, projects_json, scope_projects_json, source, active FROM users");
@@ -5349,13 +5635,14 @@ const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["subm
 const SERVICE_NAME = Object.fromEntries([...SERVICES, ["subcheck", "Submission follow-up"]]);
 const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting_mode", "posting_lead"], ["posting_mode", "posting_backup"], ["submission_mode", "submission_lead"], ["submission_mode", "submission_backup"],
   ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"], ["ev_mode", "ev_lead"], ["ev_mode", "ev_backup"],
-  ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"]];
+  ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"], ["ev_mode", "ev_backup2"]];
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
   if (!scope.length) g.push("scope of work");
-  if (!locCount) g.push("a location");
+  if (!locCount && scope.some((k) => k !== "ev")) g.push("a location");   // an EV-only client may have none (2.131.0)
   for (const s of scope) {
+    if (s === "ev" && !(c.ev_mode === "person" && c.ev_backup)) g.push("a second Eligibility Verification supervisor");
     if (!NO_TARGET.has(s) && !(Number(targets[s]) > 0)) g.push(SERVICE_NAME[s] + " target");
     const [m, l] = RESP_COLS[s];
     if (c[m] !== "person" || !c[l]) g.push(SERVICE_NAME[s] + " responsible person");
@@ -5623,7 +5910,7 @@ const userDepts = (user) => rowDepts({ department: user && user.department, depa
 const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
-const EV_ALLOWED = /^(dentalev\.|auth\.|feedback\.|meta\.info$|settings\.get$)/;
+const EV_ALLOWED = /^(dentalev\.|evfolders\.|auth\.|feedback\.|meta\.info$|settings\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -9411,7 +9698,22 @@ const OPS = {
     try { created = (await ensureClientFolders(env, id)) || created; } catch (e) { /* recorded on the client; the hourly job tries again */ }
     await noticeResponsibility(env, user, created, {}, created);
     await audit(env, user, "client.save", id, `created with locations ${locNames.join(", ")}; production file ${link ? link : "kept by Brahmastra"}; ` + (await describeProfile(env, created)).join("; "));
-    return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" } };
+    // the EV folders the setup carries (whole client, or a location by its name): a folder that does not open is said, the client stays
+    const evWarn = [];
+    if (p.scope.includes("ev") && Array.isArray(payload.ev_folders) && payload.ev_folders.length) {
+      const locIds = new Map((await all(env, "SELECT id, name FROM locations WHERE client_id = ?", id)).map((l) => [plainName(l.name), l.id]));
+      let tok = null;
+      for (const x of payload.ev_folders.slice(0, 40)) {
+        if (!x || !str(x.link, 1500).trim()) continue;
+        try { tok = tok || await graphAppToken(env);
+          const location_id = x.location ? locIds.get(plainName(str(x.location, 160))) || "" : "";
+          if (x.location && !location_id) throw bad("No location " + str(x.location, 160));
+          const r = await evFolderSave(env, user, created, { location_id, kind: x.kind, month: istISO(now).slice(0, 7), link: x.link, drive_id: x.drive_id, item_id: x.item_id }, tok);
+          try { await evFolderRead(env, await one(env, "SELECT * FROM ev_folders WHERE id = ?", r.id), tok, { force: true }); } catch (e) { /* read again by the hourly job */ }
+        } catch (e) { evWarn.push((EV_KIND_NAME[x.kind] || "Folder") + (x.location ? " (" + str(x.location, 160) + ")" : "") + ": " + str((e && e.message) || e, 200)); }
+      }
+    }
+    return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn };
   },
   /* Delete a client with everything under it: locations, uploads, claims, notes, allocation history. Confirmed by name on the screen. */
   "clients.delete": async ({ env, user, payload }) => {
@@ -11894,6 +12196,52 @@ const OPS = {
   /* a client's ledgers (or every client's this person may see), with their rows counted by status */
   /* QA trackers (2.128.0): a client's month files and figures (the client's Quality tab), or every client in scope for a month
      (dashboards). month defaults to this month (IST). */
+  /* ---- EV folders (2.131.0): a client's appointment sheets and QA folders, month by month ---- */
+  "evfolders.list": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, scope_json, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Unknown client.");
+    if (user.scope && !inScope(user, c.id)) throw outOfScope();
+    const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
+    const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", c.id);
+    const lname = new Map(locs.map((l) => [l.id, l.name]));
+    const rows = await all(env, "SELECT id, location_id, month, kind, link, name, web_url, found_by, set_by_name, set_at, read_at, read_error, files_n, rows_n, issues_n FROM ev_folders WHERE client_id = ? ORDER BY month DESC, location_id, kind", c.id);
+    const shape = (f) => ({ ...f, location_name: f.location_id ? lname.get(f.location_id) || "(location switched off)" : "" });
+    const files = {};
+    for (const f of rows.filter((f) => f.month === month)) files[f.id] = await all(env, "SELECT name, read_at, rows_n, issues_n, error FROM ev_folder_files WHERE folder_id = ? ORDER BY name", f.id);
+    const dom = Number(istISO(Date.now()).slice(8, 10));
+    return { client_id: c.id, month, prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
+      history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => f.month === month && f.kind === "prod"),
+      can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
+  },
+  "evfolders.save": async ({ env, user, payload }) => {
+    const c = await evFolderClient(env, user, payload.client_id);
+    const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
+    const r = await evFolderSave(env, user, c, { location_id: str(payload.location_id, 60), kind: payload.kind, month, link: payload.link, drive_id: payload.drive_id, item_id: payload.item_id });
+    let read = null;
+    try { const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", r.id); read = await evFolderRead(env, f, null, { force: true }); } catch (e) { read = { error: str((e && e.message) || e, 300) }; }
+    return { ok: true, folder: r, read };
+  },
+  "evfolders.remove": async ({ env, user, payload }) => {
+    const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", str(payload.id, 60));
+    if (!f) throw bad("That folder is not on the client.");
+    const c = await evFolderClient(env, user, f.client_id);
+    const lf = await evFolderLabel(env, f);
+    for (const o of await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", f.id)) await run(env, `DELETE FROM ${f.kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(lf, o.name));
+    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", f.id);
+    await run(env, "DELETE FROM ev_folders WHERE id = ?", f.id);
+    await audit(env, user, "ev.folderRemove", c.id, `${EV_KIND_NAME[f.kind]} folder for ${f.month}${f.location_id ? " (a location's own)" : ""} taken off (${f.name}); its rows are out of the month`);
+    return { ok: true };
+  },
+  "evfolders.read": async ({ env, user, payload }) => {
+    const c = await evFolderClient(env, user, payload.client_id);
+    const month = istISO(Date.now()).slice(0, 7), dom = Number(istISO(Date.now()).slice(8, 10));
+    const months = [month, ...(dom <= 5 ? [prevMonthISO(month)] : [])];
+    const tok = await graphAppToken(env), out = [];
+    for (const f of await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND month IN (${months.map(() => "?").join(",")})`, c.id, ...months)) {
+      try { out.push({ id: f.id, ...(await evFolderRead(env, f, tok, { force: !!payload.force })) }); } catch (e) { out.push({ id: f.id, error: str((e && e.message) || e, 300) }); }
+    }
+    return { ok: true, folders: out };
+  },
   "qa.list": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60), month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : qaMonthOf(Date.now());
     const cl = await all(env, `SELECT id, name FROM clients WHERE active = 1${cid ? " AND id = ?" : ""}${scopeSql(user, "id")} ORDER BY name`, ...(cid ? [cid] : []), ...scopeArgs(user));
@@ -13346,6 +13694,8 @@ const WORKER = {
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
       // the QA trackers: this month's file for every client, and a read of the ones due (hourly, not the Monday digest run)
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
+      // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
+      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }
