@@ -38,7 +38,7 @@ ok("the EV team lead is a lead, the verifier is not", U("Eva Lead").role === "su
 
 // clients for the two EV projects
 const newClient = async (name) => {
-  const made = await A("clients.save", { name, profile: { scope: ["ev"], targets: { ev: 25 }, resp: { ev: { lead: U("Mira Manager").id } } }, locations: [{ name: "Main" }] });
+  const made = await A("clients.save", { name, profile: { scope: ["ev"], targets: { ev: 25 }, resp: { ev: { lead: U("Mira Manager").id, backup: U("Eva Lead").id } } }, locations: [{ name: "Main" }] });
   return made.client || made;
 };
 const clients = (await A("clients.list")).clients;

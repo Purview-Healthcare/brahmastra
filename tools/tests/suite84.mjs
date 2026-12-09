@@ -43,7 +43,7 @@ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.read
 S("A team lead adds a client: they are its AR follow-up person to start with; up to two backups, an SME too");
 let hill;
 {
-  ok("the form fills in the team lead who adds the client as its AR follow-up person (they can change it)", /if \(isNew && me && me\.role === "supervisor"\) p\.resp\.ar = \{ \.\.\.p\.resp\.ar, lead: me\.id \}/.test(src) && (src.match(/<ClientProfileForm ctx=\{ctx\} me=\{me\}/g) || []).length === 3);
+  ok("the form fills in the team lead who adds the client as its AR follow-up person (they can change it)", /if \(isNew && me && me\.role === "supervisor"\) \{? ?p\.resp\.ar = \{ \.\.\.p\.resp\.ar, lead: me\.id \}/.test(src) && (src.match(/<ClientProfileForm ctx=\{ctx\} me=\{me\}/g) || []).length === 3);
   ok("the form: Backup 1, and Backup 2 once Backup 1 is picked", /placeholder="Backup 1 \(optional\)…"/.test(src) && /\{f\.resp\[k\]\.backup && <Combo width=\{210\} value=\{f\.resp\[k\]\.backup2 \|\| ""\}/.test(src));
   const prof = (b1, b2) => ({ scope: ["ar"], targets: { ar: 30 }, resp: { ar: { lead: U("Tina Lead").id, backup: b1, backup2: b2 } } });
   const r = await TI("clients.save", { name: "Hilltop Vision", code: "HIL", follow_up_days: 30, active: true, locations: ["Main"], profile: prof(U("Arun Agent").id, U("Sam Expert").id) });

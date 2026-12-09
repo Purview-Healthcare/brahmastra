@@ -3700,7 +3700,7 @@ function profileMissing(f, locCount) {
   const m = [];
   if (!f.name.trim()) m.push("client name");
   if (!f.scope.length) m.push("scope of work");
-  if (!locCount && f.scope.some((k) => k !== "ev")) m.push("a location");   // an EV-only client may have none (2.131.0)
+  if (!locCount && !evOnlyScope(f.scope)) m.push("a location");   // an EV-only client may have none (2.131.0)
   for (const s of f.scope) {
     if (s === "ar" && !(Number(f.targets[s]) > 0)) m.push(SERVICE_UI_NAME[s] + " target");
     else if (s === "ar" && Math.round(Number(f.targets[s])) > 5000) m.push(SERVICE_UI_NAME[s] + " target from 1 to 5000");

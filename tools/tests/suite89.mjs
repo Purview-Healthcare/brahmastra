@@ -86,7 +86,7 @@ S("1. The page: adding an EV-only client no longer sends you back to Manage");
   ok("the creator is the accountable EV supervisor on a new client", /p\.resp\.ev = \{ \.\.\.p\.resp\.ev, lead: me\.id \}/.test(src));
   ok("a daily EV target, 25 to start", /p\.targets = \{ \.\.\.p\.targets, ev: 25 \}/.test(src) && /label="Daily EV target"/.test(src));
   ok("no follow-up for EV only", /None: EV has no follow-up/.test(src));
-  ok("location optional for EV only", /f\.scope\.some\(\(k\) => k !== "ev"\)\) m\.push\("a location"\)/.test(src) && /Optional for Eligibility Verification/.test(src));
+  ok("location optional for EV only", /if \(!locCount && !evOnlyScope\(f\.scope\)\) m\.push\("a location"\)/.test(src) && /Optional for Eligibility Verification/.test(src));
   ok("Supervisor (accountable), Supervisor 2 (needed), Supervisor 3 (optional)", /Supervisor \(accountable\)…/.test(src) && /Supervisor 2 \(needed\)…/.test(src) && /Supervisor 3 \(optional\)…/.test(src));
   ok("a new EV client needs this month's appointment sheets folder", /this month's appointment sheets folder/.test(src));
   ok("folders for the whole client and, optionally, each location", /Whole client: appointment sheets folder \(production\)/.test(src) && /A location keeps its own sheets\?/.test(src));

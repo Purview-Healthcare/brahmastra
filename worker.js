@@ -4561,7 +4561,7 @@ async function checkProfile(env, p, { isNew, locations }) {
   const resp = p.resp || {}, miss = [], cols = {}, targets = {}, ids = [];
   if (!scope.length) miss.push("the scope of work");
   // an EV-only client may have no location: the client itself is the one place (2.131.0)
-  if (!locations && scope.some((k) => k !== "ev")) miss.push("at least one location");
+  if (!locations && !(scope.length && scope.every((k) => k === "ev"))) miss.push("at least one location");
   for (const [s] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
     if (scope.includes(s)) {
@@ -5640,7 +5640,7 @@ const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
   if (!scope.length) g.push("scope of work");
-  if (!locCount && scope.some((k) => k !== "ev")) g.push("a location");   // an EV-only client may have none (2.131.0)
+  if (!locCount && !(scope.length && scope.every((k) => k === "ev"))) g.push("a location");   // an EV-only client may have none (2.131.0)
   for (const s of scope) {
     if (s === "ev" && !(c.ev_mode === "person" && c.ev_backup)) g.push("a second Eligibility Verification supervisor");
     if (!NO_TARGET.has(s) && !(Number(targets[s]) > 0)) g.push(SERVICE_NAME[s] + " target");
