@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.133.0";
+const VERSION = "2.133.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -5342,6 +5342,16 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   return { found, read, reminded };
 }
 /* Who may set a client's EV folders: admins, and the supervisors on the client (not view-only shares). */
+/* read EV folders after the answer is sent (ctx.waitUntil); without ctx (or if cut short) read_at stays empty and the hourly job reads them */
+function evReadLater(env, ctx, ids, tok) {
+  if (!ids.length || !ctx || typeof ctx.waitUntil !== "function") return;
+  ctx.waitUntil((async () => {
+    for (const id of ids) {
+      try { tok = tok || await graphAppToken(env); const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", id); if (f) await evFolderRead(env, f, tok, { force: true }); }
+      catch (e) { console.log("EV folder read later: " + (e && e.message)); }
+    }
+  })());
+}
 async function evFolderClient(env, user, clientId) {
   const c = await one(env, "SELECT id, name, scope_json, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", str(clientId, 60));
   if (!c) throw bad("Unknown client.");
@@ -9965,7 +9975,7 @@ const OPS = {
     if (bits.length) await audit(env, user, "client.team", ex.client_id, (payload.location_id ? "Billers at " + (old && old.name) : "Billers on the client") + ": " + bits.join("; "));
     return { team, auto_allocate: !!auto };
   },
-  "clients.save": async ({ env, user, payload }) => {
+  "clients.save": async ({ env, user, payload, ctx }) => {
     // A change leaves alone what it does not send: no code, Active or follow-up days in it keeps the client's own (M-13, N-15).
     const ex = payload.id ? await one(env, "SELECT * FROM clients WHERE id = ?", payload.id) : null;
     if (payload.id && !ex) throw bad("Unknown client.");
@@ -10036,16 +10046,18 @@ const OPS = {
     const evWarn = [];
     if (p.scope.includes("ev") && Array.isArray(payload.ev_folders) && payload.ev_folders.length) {
       const locIds = new Map((await all(env, "SELECT id, name FROM locations WHERE client_id = ?", id)).map((l) => [plainName(l.name), l.id]));
-      let tok = null;
+      let tok = null; const readIds = [];
       for (const x of payload.ev_folders.slice(0, 40)) {
         if (!x || !str(x.link, 1500).trim()) continue;
         try { tok = tok || await graphAppToken(env);
           const location_id = x.location ? locIds.get(plainName(str(x.location, 160))) || "" : "";
           if (x.location && !location_id) throw bad("No location " + str(x.location, 160));
           const r = await evFolderSave(env, user, created, { location_id, kind: x.kind, month: istISO(now).slice(0, 7), link: x.link, drive_id: x.drive_id, item_id: x.item_id }, tok);
-          try { await evFolderRead(env, await one(env, "SELECT * FROM ev_folders WHERE id = ?", r.id), tok, { force: true }); } catch (e) { /* read again by the hourly job */ }
+          readIds.push(r.id);
         } catch (e) { evWarn.push((EV_KIND_NAME[x.kind] || "Folder") + (x.location ? " (" + str(x.location, 160) + ")" : "") + ": " + str((e && e.message) || e, 200)); }
       }
+      // the sheets are read after the answer (2.133.1): a folder of many daily sheets took minutes and the page stayed on Saving…
+      evReadLater(env, ctx, readIds, tok);
     }
     return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn };
   },
@@ -12550,12 +12562,13 @@ const OPS = {
       history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => f.month === month && f.kind === "prod"),
       can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
   },
-  "evfolders.save": async ({ env, user, payload }) => {
+  "evfolders.save": async ({ env, user, payload, ctx }) => {
     const c = await evFolderClient(env, user, payload.client_id);
     const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
     const r = await evFolderSave(env, user, c, { location_id: str(payload.location_id, 60), kind: payload.kind, month, link: payload.link, drive_id: payload.drive_id, item_id: payload.item_id });
-    let read = null;
-    try { const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", r.id); read = await evFolderRead(env, f, null, { force: true }); } catch (e) { read = { error: str((e && e.message) || e, 300) }; }
+    // the sheets are read after the answer (2.133.1); the hourly job reads any it did not finish
+    evReadLater(env, ctx, [r.id], null);
+    const read = null;
     return { ok: true, folder: r, read };
   },
   "evfolders.remove": async ({ env, user, payload }) => {

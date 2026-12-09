@@ -57,6 +57,8 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
 - **Reading.** Brahmastra reads every Excel or CSV file in the folders **every hour** (only files that changed; hidden
   sheets are skipped), and on **Read now**. The rows fill the EV dashboard; a file taken out of the folder takes its
   rows out; rows that cannot count go under Data issues. A link that is a file, not a folder, is refused.
+- **Saving does not wait for the reading (2.133.1).** Saving a client or a folder answers at once; Brahmastra reads the
+  sheets just after (a few minutes for a month of daily sheets). Anything not finished is read by the hourly job.
 - **A new month.** Last month's links move to the card's history. Last month's folders are still read **until the
   5th** (late entries), then kept as history only. The new month's folder is **found by name** when it sits next to
   last month's and is named the same way ("Appointments Dec 2026" to "Appointments Jan 2027"; "2026-12" and

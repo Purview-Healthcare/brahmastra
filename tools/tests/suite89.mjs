@@ -114,6 +114,13 @@ let cid;
   cid = r.client.id;
   ok("created with no location", !!cid && (await rows("SELECT COUNT(*) AS n FROM locations WHERE client_id = ?", cid))[0].n === 0, r);
   ok("no folder warnings", Array.isArray(r.ev_warnings) && r.ev_warnings.length === 0, r.ev_warnings);
+  // 2.133.1: the save answers at once; the sheets are read after it (ctx.waitUntil, else the hourly job). A folder of many daily
+  // sheets kept the page on Saving… for minutes.
+  ok("the save does not wait for the sheets (nothing read yet)", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ?", cid))[0].n === 0
+    && (await rows("SELECT read_at FROM ev_folders WHERE client_id = ?", cid)).every((x) => x.read_at == null));
+  { const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+    ok("the server reads them after the answer (ctx.waitUntil) on the client save and the folder save", /function evReadLater\(env, ctx, ids, tok\)[\s\S]{0,200}ctx\.waitUntil/.test(W) && /evReadLater\(env, ctx, readIds, tok\)/.test(W) && /evReadLater\(env, ctx, \[r\.id\], null\)/.test(W)); }
+  await A("evfolders.read", { client_id: cid, force: true });
   const c = (await rows("SELECT * FROM clients WHERE id = ?", cid))[0];
   ok("the three supervisors are kept", c.ev_mode === "person" && c.ev_lead === me.id && c.ev_backup === sups[0].id && c.ev_backup2 === sups[1].id, c);
   ok("the EV target is kept", JSON.parse(c.targets_json).ev === 25, c.targets_json);
@@ -168,6 +175,7 @@ let cid2, locN;
   const r = await A("clients.save", { name: "Bright Dental", locations: ["North", "South"], profile: { scope: ["ev", "ar"], targets: { ev: 30, ar: 40 }, tat: {}, resp: { ev: { lead: me.id, backup: sups[0].id }, ar: { lead: me.id } } },
     ev_folders: [{ location: "North", kind: "prod", link: linkOf("pnorth") }, { location: "", kind: "prod", link: linkOf("afile") }, { location: "Nowhere", kind: "qa", link: linkOf("pall") }] });
   cid2 = r.client.id;
+  await A("evfolders.read", { client_id: cid2, force: true });
   ok("the client is made even when a folder link is wrong", !!cid2);
   ok("a file link is refused: a folder is needed", r.ev_warnings.some((w) => /a file, not a folder/.test(w)), r.ev_warnings);
   ok("an unknown location is said", r.ev_warnings.some((w) => /No location Nowhere/.test(w)), r.ev_warnings);
@@ -177,7 +185,9 @@ let cid2, locN;
   const pr = await rows("SELECT * FROM dentalev_rows WHERE client_id = ?", cid2);
   ok("a row from North's folder counts for North", pr.length === 1 && pr[0].location === "North" && pr[0].file === "EV folder: North / N1.xlsx", pr);
   const s = await A("evfolders.save", { client_id: cid2, kind: "prod", month: "2026-12", link: linkOf("pall") });
-  ok("the whole-client folder is added from the card", s.ok && s.folder.name === "Bright Dec 2026" && s.read && s.read.files === 0, s);
+  ok("the whole-client folder is added from the card; its sheets are read after the answer", s.ok && s.folder.name === "Bright Dec 2026" && s.read === null, s);
+  const rd = (await A("evfolders.read", { client_id: cid2, force: true })).folders.find((x) => x.id === s.folder.id);
+  ok("read: the whole-client folder has no sheets of its own", rd && rd.files === 0, rd);
   const bad = await tryOp(() => A("evfolders.save", { client_id: cid2, kind: "prod", month: "2026-12", link: "not a link" }));
   ok("a link must start with https://", !bad.ok && /https:\/\//.test(bad.e));
   const tok = (await login(biller.email, "brahmastra-demo").catch(() => null));
