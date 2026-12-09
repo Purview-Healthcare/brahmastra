@@ -1,0 +1,95 @@
+### The biller's day
+
+**My day** lists everything on the biller's desk plus what they worked today,
+in priority order, with filters for claim #, patient, account, payer,
+provider, CPT, amount, SAAG status, bucket and state. Rows are coloured:
+
+- **green**: the SAAG entry closed the claim (bucket Closed, or Effective Matrix
+  Processing-Closed / Payment-Cash In Bank);
+- **yellow**: worked today with any other status;
+- **white**: not worked yet.
+
+**Work the next claim** opens the highest-priority claim; clicking any row opens
+that claim instead. Only one claim is open per biller at a time (Next pressed in two tabs at once opens the same claim in
+both). A % or _ typed in a search box is that character, not a wildcard. A claim opened and left without a save (another claim
+opened, Back to My day, Next) goes back exactly as it was: Worked stays Worked, a claim on the list stays on the list.
+
+### The claim profile
+
+**Carrier and insurance plan (2.123.1).** When the inventory file has a carrier column and a plan column beside the
+insurance (for example CarrierName and PlanName), both are kept in full on the claim, as in the file, and the claim profile
+shows them (Insurance plan, Carrier) when they differ from the payer. The payer stays as before. A cell left empty never
+wipes what is there. Claims loaded before this keep the whole row of the file, so the admin fills the carrier and plan for
+a client from the column names (a dry run counts them first). The desk list shows the plan under the payer.
+
+**Review feedback (2.122.0).** When the inventory file's comments carry review parts ("Review found:", "To do:", "Send to:",
+"Production issues:", separated by "|"), the claim shows them in a red box at the top, with no click needed (My day and the
+Claims page), and the claim's history has a red "Review feedback from the file" entry with the same parts, just after the
+upload it came in. A claim needs "Review found" or "To do" for the box; without them nothing extra shows. (Check: suite77.)
+
+Everything about the claim in one place: the file facts, service lines, the
+priority reasons, the patient's other open claims (an entry can be applied to
+them too; when its action needs the document, the EOB or letter attached to the first claim is attached to each of them,
+stored once), **Suggested next steps** from the Gurukul denial library (matched to
+the SAAG sub-status or the file's wording, searchable), and the **history** of
+every entry.
+
+A work entry has two parts:
+
+1. **SAAG**: Status › Sub-status › Action from the matrix (only valid
+   combinations are offered). The Effective Matrix value comes from the
+   workbook and sets the **bucket** (Payer, Client, Closed or Purview), which
+   the biller can change.
+2. **Note**, in the team's fixed format, each field its own box: DOS
+   (MM/DD/YYYY), CLM#, DENIAL, SOURCE and REF (a call needs its reference),
+   PRE CALL CHECK (what was verified before acting) and RCA / FINDINGS. There is no separate
+   note ACTION: the action is the one picked in the SAAG entry above it. (Entries written before
+   this change keep the ACTION they were saved with.)
+
+The note is stored as **one cell**, for example:
+
+```
+DOS: 08/09/2026 | CLM#: 7711130 | DENIAL: TFL - Timely filing | SOURCE: Call, REF: 88120345 | PRE CALL CHECK: Eligibility active on DOS; Claim status with payer | RCA/FINDINGS: ... | SAAG: Claim Denied > TFL Exceeded/No POTFL > Need to Appeal | BUCKET: Client | EFFECTIVE: Pending-Client Assistance | FOLLOW-UP: 11/10/2026
+```
+
+A closing entry closes the claim: the SAAG entry's bucket is Closed or its Effective Matrix value is
+Processing-Closed or Payment-Cash In Bank. Any other entry sets a follow-up date (14
+days for Client Assistance, 7 for Purview internal review, 30 for the
+collectible buckets, or the client's default) and the claim comes back into the
+allocation pool when the date arrives.
+
+Entries can be **edited at any time** by their author or a team lead (no time
+limit); another biller cannot edit them, and each edit shows in the claim history.
+Editing a claim's latest entry into Need to Post, a resubmission or a paper claim
+sends the claim to that desk, exactly as saving it that way does. An edit never
+undoes a team lead's Close or Exclude: only a claim its own entry closed opens
+again when that entry is edited into a follow-up.
+
+### SAAG reference and updates
+
+**SAAG** shows the matrix: pick a status, a sub-status, and see the actions
+with their Effective Matrix and bucket. The four desk actions show where the work form puts them, Purview's workflow
+(tagged "workflow"): Need to Post/Posting Correction lands in AR Closed-Pending Posting (Closed); Need to Resubmit,
+Need to Submit Paper Claim and Correction, Resubmission & Reprocessing land in Pending-Submission (Purview). When the
+workbook changes, run
+
+```
+powershell -ExecutionPolicy Bypass -File dev\build-saag.ps1 -Workbook "C:\path\SAAG_Claim_Entry_Tool.xlsx"
+```
+
+and commit the new `lib/saag.js`. The whole team gets it on the next refresh.
+The bucket mapping lives in `EFFECTIVE_BUCKET` in `index.html`.
+
+### Reports
+
+**Claims › Entries** lists every entry with its claim (worked claims, skips, plain
+notes) for a date range, client, location or biller. **Download CSV** gives the
+Production Conso layout (the team's consolidation columns, one row per entry; DOS and Date Worked written
+mm/dd/yyyy, in the Claims file too);
+**Brahmastra columns** gives the SAAG fields, every note field and the one-cell
+note. **Team** shows claims worked per person per day. **Claims** exports the
+filtered claim list in the Production layout too, one row per claim with its
+last SAAG entry (blank work columns for claims nobody worked), or Brahmastra's
+own columns. The Claims page's age box also has **Turning 90 in 7 days** and **Turning 90 in 14 days** (open claims
+77 to 90 days old by date of service, the same list as the Dashboard's Turning 90 card), so they can be picked with
+any other filter, selected and assigned, or downloaded.

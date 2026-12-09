@@ -1,0 +1,456 @@
+#### Client 360
+
+**Dashboard › Client 360 report › Open Client 360** (or **Open Client 360** on a client card, a client's name on the RACI page, or Ctrl+K) shows one
+client on one page, for team leads, managers and the VP (and anyone a client is shared with, read-only):
+
+- a health line (**On track / Needs attention / At risk**) with the plain reasons: over-90 above the 15% target, SLA
+  below 90%, claims past or near timely filing, escalations over 24 hours, old requests waiting on the client,
+  many missed tasks;
+- AR balance (against a month ago), over 90 days (a share of the money owed, its dollars the same money: credit balances
+  are left out, as on the Dashboard), the SLA score (the one the scorecard, the Portfolio and the digest show: Drishti's
+  for a month Drishti has scored, the score typed at month-end for a month it has not), collected (from payment posting
+  hand-offs, against the period before), dollars waiting on the client, dollars at timely-filing risk;
+- AR and the over-90 share of the money owed by month (Brahmastra keeps one reading a day, so the trend fills in by itself);
+- denial and rejection reasons from billers' entries, in dollars (each claim's balance once, however often it was worked);
+- every request waiting on the client, how long (since it was sent to the client, else since it was paused), longest
+  first, whether it was sent, and the client's average reply time; its "oldest" (and the health reason and the Monday
+  digest's) is the longest any request has waited;
+- escalations, missed tasks, entries made, RACI;
+- the **month-end checklist** (inventory uploaded, internal reports reviewed, AR Inventory sent to the SLA
+  scorecard, client pack built, SLA scored with its score, pack sent), each with a due working day of the next
+  month, never later than the 5th (month end closes on the 5th); it opens on last month while any of last month's
+  steps is not done, else on this month (a client added this month has no last month to close); inventory and the
+  scorecard step tick by themselves; a score typed for a month Drishti has scored gives way to Drishti's, and the
+  step says so;
+- the **client call log**: calls, emails, meetings, notes and the next call with what to prepare (up to 2,000 characters
+  an entry: the box counts them, and a longer entry is refused, never cut).
+
+**Client call pack (PDF)** prints the page or saves it as a PDF for the meeting. Changes to the log and the
+month-end checklist are kept in the audit trail.
+
+#### Dashboard › Client 360 report (present it, edit it, send the PDF)
+
+The client report is Brahmastra's own, built from Brahmastra's data: nothing is exported or uploaded. It follows
+Sasha's Third Eye's client report (its `client.html`) page for page and rule for rule; Third Eye itself is not
+changed and keeps working on its own address. Team leads and above, for their own clients.
+
+**It starts with the data and the dates.** Opening the tab shows the start screen:
+1. **Data.** EV production is the one thing to upload, because Brahmastra does not do eligibility checks: *Upload EV
+   from OneDrive* reads the file in the browser, finds its columns by their usual names (date of the check, DOS,
+   insurance, status or verification type, action, done by, account, comment) and shows what it found before
+   *Save to the report*. The patient's name, birth date, member ID, phone and address are never read. Each date
+   column is read in one order: once a date such as 13/10/2026 shows the column is day first, 05/10/2026 is 5 Oct. The rows are
+   kept for the client (and location), so the whole team sees the same EV page; a new file for the same dates
+   replaces the old rows (in each month it has checks in, from its first to its last check there), and *Remove* takes
+   a file out. Below, everything Brahmastra fills by itself is listed with
+   the figure each page will show (or "nothing in these dates; the page is left out").
+2. **Dates.** Monthly, Weekly or Custom, whether to compare with the period before, and the location.
+
+**Create dashboard** opens the report. *Made before* reopens a period the team already made in one click, and
+*Change data or dates* on the dashboard goes back to the start.
+
+**Pages** (1280 x 720, like slides), in this order everywhere (the pages list, Present and the PDF): Cover (with the
+client's logo), Executive summary, EV, Submission, Rejections, Payment posting, Inventory analysis, Inventory
+breakdown, AR production, Denials, Top denials: RCA and Client assistance. A page with nothing in the period shows
+greyed out in the list and stays out of the PDF and Present (the period before alone, which the comparison reads,
+does not count).
+
+**Where the figures come from**
+
+| Page | From |
+|---|---|
+| Inventory | the claims open in AR at the end of the period against the end of the period before (aging from the date of service: 0-30 ... 181-360 and 360 plus, Future DOS for a date of service typed in the future, and Unknown age for a claim with no date of service or age), and where the claims open at the period before went: AR close (closed by AR), AR close · sent to Posting (the entry's hand-off, whatever the milliseconds between it and the entry), Posting close (posted and closed), Pending Submission, Submission close · AR follow-up (a submitted claim comes back to AR for its follow-up), Excluded |
+| AR production, Denials, RCA | billers' work entries in the period (SAAG status, sub-status, action and bucket); a claim with no entry is *Not worked yet*; a claim worked twice counts once, at its latest entry, in the KPIs, the charts and the filters (a filter picks claims by their latest entry, so a clicked bar matches the KPIs; the line under Claims worked gives the work entries); Denials and RCA count, of the same claims AR production shows with the same filters, those with a denied entry in the period, each by its latest denial (a denial reason picked on the page picks by that denial's reason), and the denial rate is of AR production's claims worked; rejections read from the AR entries count the same way |
+| Submission, Rejections, Payment posting | the Submission, Rejections and Payment posting desks (posted amounts and check details from the posting proof); the rejection rate is of the claims submitted in the period (of the claims worked for a client with no Submission records), and a period with no submission has no rate |
+| Client assistance | requests sent to the client, with their reason and whether they were answered; a request counts in every period it was waiting, however long ago it was sent |
+| EV | the EV production file uploaded on the start screen (verifications, insurance wise, verification type or status) |
+| Executive summary | the headline of each page and the six-month AR and collections trend; always the whole client (the page filters do not apply to it) |
+
+**Inventory at a past date.** Brahmastra keeps a snapshot of every client's open inventory (every hour, by the hourly job, or by
+the next page that needs one when the job has missed a run; and after each upload; month ends and Sundays are kept, other days for 45 days). Today's inventory is live.
+For a date before the snapshots started, the inventory is rebuilt from the claims' history (claims loaded by then
+that had not yet been closed, excluded or sent to a desk) and the page says so.
+
+**Money owed, as on the Dashboard.** Over 90 days, older than 120 or 360 days and every share of money on the
+inventory pages (age groups, payers, status, actions) are of the money owed: credit balances are left out (the page
+says how much), a Future DOS claim is owed but never old, and a claim with no age is never counted as old.
+
+**Third Eye's rules, kept as they are:** periods by month, week (Monday to Sunday) or custom dates, each compared
+with the period of the same length before it; working days Monday to Friday (here with the Shastra holidays left out
+too, as the TAT clock counts them); payer names merged across spellings;
+the Pareto rule (the reasons that make 80% are highlighted, the long tail folds into *Other*); the movers insights
+(a change counts at 3 claims or $500 and 5% of the total); the top denial set for the RCA (the 80% set when it has
+3 to 6 reasons, else the top 3 or 5); closed, rejected, denied and paid read the same way as Third Eye reads them.
+
+**Interactive, like Power BI.** Hover any bar for its figures; click a bar, a slice or a row to filter the page
+(Shift+click adds to the filter), or use the filter buttons; **Same filters on every page** keeps them when you
+change page. Each chart switches between claims (#) and dollars ($) and can show its table (amounts with their
+cents, so its Total is the sum of the rows shown). **Claims behind this
+view**, under the page, lists them with search and CSV; click one to open the claim.
+
+**Editing (team leads and up).** Click any title or insight line to change it, remove a line or add your own; fill
+the RCA and the plan per denial reason, the asks of the client and the focus for next period. Edits are kept in
+Brahmastra for that client, period and location, so the whole team sees the same report, and each save is in the
+audit trail. Nobody's change is lost to someone else's later save: when another team lead saved the same page after you
+opened it, your change is not saved, the page says who changed it and when, and shows their version so you can make yours
+again. Untick a page under **In PDF** to leave it out of the PDF and Present. **View as client** hides the editing.
+**Add the client's logo** takes a PNG, JPG or WebP from the Purviewautomate OneDrive (shrunk to a small image).
+
+**Present** shows the ticked pages full screen (arrow keys move, C clears the filters, Esc leaves).
+**Download PDF** gives one file with one widescreen page per ticked page, in the order above, always the full picture (no filters); **PDF of this view**
+appears when filters are set and prints the pages with them. The PDF is saved from the browser's print dialog
+(Save as PDF), named after the client and the period.
+
+#### Live status: what everyone is on now (team leads and up)
+
+**Live status** is the floor right now, refreshed every 30 seconds while the tab is open. Filters: client (and
+location) and **team lead** (assistant managers, managers and the VP; a team lead sees their own team). On top,
+**Needs you** lists escalations, client requests to send and missed tasks; then in today, working now, idle now,
+worked today against the target, closed today and **left over** (allocated before this shift and not worked) split
+into **high priority** (the High tier) and other. Worked and closed today count the whole day from midnight IST,
+entries before the shift time too, as Team status and My day do (a night shift's count to the day it began).
+The floor's day is each person's own working day too: at 02:40 on a Saturday a Friday night shift still under way is
+Friday, so the cards give its target and do not say weekend; on Monday at 01:00 a Sunday night shift has no target while the
+day shift's Monday does. Left over counts an urgent claim whatever its follow-up date, as My day's ready to work does.
+Closed (here, on Team status and in the claims activity) counts a claim on the day it was closed, as Inventory status
+does, and a biller's closed only the claims their own entry closed, never one a team lead closed later; a claim Posting
+closes after the biller's Need to Post entry is that biller's close, on the day of the entry.
+
+- **Working now** (on the floor now): each biller with their **Shastra** status (below), their status in Brahmastra (working, **idle**
+  after 30 minutes without an entry in their shift, not started, out today), the claim they have open with its client, payer and balance and how long they have
+  been on it, or, with no claim open, the claim they last worked (in the last 7 days) with its client and how long ago (the claim
+  number opens the claim; a claim of a client that is not yours shows only as another client's claim), pace today against their target, on desk, closed today and left
+  over. Managers and above see the billers grouped by team lead: each group opens and closes (a closed group shows
+  working, idle and on desks), **Expand all** / **Collapse all**, or **One list**. Click a biller's name to open
+  **their claims**.
+- **Open escalations**: the Escalation tracker's open escalations on your clients (and the client, location or team lead
+  picked), the red ones first, then the oldest first: the client, the SR number (and the claim number when it has one), who logged it and how long ago, and
+  the working hours it has been open. Red as in the tracker: open over 24 working hours with no reason given yet, or past
+  the expected close date.
+- **Flagged by billers**: the claims billers flagged for the team lead that still wait for an answer, as in Needs attention,
+  the red ones first, then the oldest first: the claim number (it opens the claim), client, who flagged it and how long ago, and the working hours waiting; red past
+  the 48 working hours, not while it is on hold. The **Live status** tab counts these two lists, red when one of them is red.
+- Below the floor: unassigned claims, claims with Posting / Submission and follow-ups due today.
+- Posting and Submission people are not on the floor: they have their own desks.
+- **Shastra**: each person's attendance in Purview Shastra now, read every 2 minutes with Shastra's own rules
+  (the day rolls at 05:00 IST, late is 10 minutes past the shift start, Saturday and Sunday are the week off unless
+  Shastra says otherwise): **Present** or **Late** with the time in, **On break**, **Logged out**, **Not in yet**,
+  **On leave** (or week off, holiday, comp off, also when marked on the person's own attendance), **Not joined yet** (marked
+  so, or a date of joining still ahead) and **Not logged in** in red once someone has no punch in an hour after their
+  shift began. On a working day someone Shastra has out (any of those days off, or marked absent) who has done nothing
+  here today counts as out, as with Out today: not in today, not in the day's target, never behind, and **Rebalance**
+  shares their claims. Needs `dev/shastra-live-feed.sql` run once in Shastra's Supabase (the same key as the roster feed).
+- **Not logged in** alert: the person's team lead (and the team leads of their clients) get a pop-up on whatever page
+  they have open, a red line on Live status, an entry in the bell and, once they allow it, a notification on their
+  computer while Brahmastra is open. Managers, the VP and admins see the bell. The pop-up shows the claims on their
+  desk not started (and how many are high priority) and exactly how they would be shared, with **Reallocate equally**,
+  **Mark out only**, **Remind me in 30 min** and **They told me · dismiss** (for everyone, for the day).
+- **Reallocate equally** shares the untouched claims (assigned, not started) of each client between the people on
+  that client's team who are logged in to Shastra and not marked out: the same number each (the extra one to the
+  lightest desk), highest priority first. Claims they already started stay with them. They are marked Out today
+  (*In after all* gives the day back). **Rebalance**, for someone marked **Out today**, follows the same equal rule.
+  A claim of a location with its own team (Locations) goes to the people of that team who are in, as the allocation
+  does; to the client's team only when none of them is in.
+  Each move is in the audit trail and on the claim's history.
+- **New claims notice**: whenever claims are given to a biller (Allocate, reassigning, Rebalance, Reallocate), they
+  see "N new claims were allocated to you" at the top of their screen with who gave them and why, in the bell and,
+  once they allow it, on their computer. *Open my list* or *OK* closes it.
+- **Out today** marks someone absent with a reason (**Half day** counts 4 hours of floor time on Team status). The mark,
+  and a dismissed or snoozed not-logged-in alert, hold for the person's working day: a night shift's is the day it began,
+  until it is over, so they are not lost at midnight and the alert does not come back at 05:00 for the same missed shift.
+  The allocation reads the mark the same way: a night-shift biller marked out at 03:00 gets no claims.
+- The **coaching card** (entries a day over 30 days against target, skips, carried over, escalations, hand-offs sent
+  back, average note length, days out, the statuses they enter most, and **1:1 notes** that team leads and up see and
+  the biller never does) opens from **Search** (Ctrl+K) on a biller's name. QA scores stay in Sasha's Third Eye.
+- **Manage › Note templates**: text for RCA / findings, for every client or one, written by team leads and up.
+  Billers pick one from **Insert a template** above the RCA box. Any team lead and up may edit or remove any template,
+  and every change shows: each template says who changed it last and when, and opens its timeline (added, each edit with
+  the old and the new title and text, removed, restored, with who and when); a removed template stays under **Removed**,
+  with who removed it and when, and can be restored; every change is also in the audit trail.
+- On **Work this claim**, a biller sees the three SAAG combinations the team used most in the last 90 days for
+  that payer (or the client when the payer is new); one click fills status, sub-status, action and bucket.
+
+#### Dashboard: Team status, Inventory status, Client 360 report
+
+**Dashboard** has four parts: **Team status**, **Inventory status** (every client's account at a glance, below),
+**Client 360 report** (pick the client, then its report pack: the *Dashboard › Client 360 report* section
+above) and **Stack report** (each person's month in points and a Stack from 5 to 0, below). Team status and Inventory status share the filters client, **team lead** (managers and up) and the dates:
+**Today, This week, This month, Custom**. Every page takes today, its weeks and months and the latest date it allows
+from India's clock (IST), whatever the computer's own time zone, and shows times (notes, history, last entry, the
+downloads) in India's time too. The server does the same when a request carries no day: it takes India's date, never the
+UTC one (which is a day behind from 00:00 to 05:30 India time).
+
+**Team status** is Sasha's Third Eye's Team Status, built from Brahmastra's own entries and the Purview Shastra
+roster, grouped by team lead (no Emp ID):
+
+- **Leavers (2.121.0)**: someone who left in the dates picked (This week, This month, or dates) stays on Team status for the days
+  they worked, with "left <date>" under their date of joining (Shastra's exit date, else the day they were switched off): their
+  target and days count up to that day only. Today shows only the people here today. The Stack report keeps them for the month
+  the same way (their days in the month up to the day they left). Until 2.121.0 they dropped out of both.
+
+- **Status** and date of joining from Purview Shastra: Production, Training, OJT, Serving notice, Sabbatical.
+- **Ramp-up**: Training and OJT are due in production 6 weeks from their start (the start date kept on Team status,
+  otherwise the date of joining), or on the date the lead agreed. People past it show in a red banner.
+- **Attainment**: entries against the target (the daily target for each working day in the dates from the date of joining, in the team range figures too; a half day counts
+  half, other days out count nothing; Purview Shastra's attendance decides half days, leave, week offs and a day worked
+  on a Saturday, Sunday or holiday: marked Present or Overtime there, it gets the day's target and 8 hours of floor
+  time like any working day; Brahmastra's Out today marks fill in the days Shastra has no record of). It counts the days already finished (up to yesterday), so a day still under
+  way does not count against anyone; with only today picked, it is today's. **Today** is each person's own working day
+  now: at 02:50 a night biller's Today is the shift that began the evening before (worked, closed and target), as My day and
+  Live status show it; dates picked (or This week, This month) are calendar days. A night shift (one that crosses midnight)
+  counts to the day it began, its hours and entries, until an hour and a half after it ends (05:00 IST at the earliest),
+  so that day is not finished while the shift is still running. Production people under 90% are
+  **below the mark**; Training and OJT are **in ramp-up** and not judged against it. Claims worked, **team task
+  items** done (Needs attention › Team tasks, below) and **extra production** (work done outside Brahmastra, from a
+  team lead's file in OneDrive: *Dashboard › Stack report*, below) all count toward it: the line under it says how
+  many of each ("250 claims + 40 extra").
+- **Tasks**: the team task items each person marked done in the dates (by the day of the update, the night shift's early
+  hours counting to the day before, as for claims), with how many tasks they worked and completed. The CSV has
+  **Task items**, **Extra production** and **Tasks completed**, and its count for the attainment is claims plus task
+  items plus extra production.
+- **Floor time needed**: 8 hours a working day, 4 for a half day. **On floor** comes from Purview Shastra (finished
+  shifts with breaks taken out; a shift still open counts up to now) and shows **met** or **short** on the finished
+  days. A day Shastra has not answered for (it was down) is not judged: it shows as **not known**, never as 0 hours,
+  and is left out of the floor time needed; so is a finished day whose only figure Shastra sent while the shift was
+  still open (the day's attendance still counts for the target). **Idle** is what Shastra Guard saw while the person was punched in, breaks left out: no movement plus screen
+  locked (the split is in the tooltip and the CSV). **Breaks** is the break time Shastra recorded on the days with
+  floor time, with the average a day and the days over the hour Shastra allows (the KPI and the CSV carry it
+  too). People with no attendance in Shastra for the dates, or no Guard
+  machine linked, are listed under roster checks. Until the feed is set up (below) they show –.
+- **Left over** now, with how many are high priority, and a **note** per person: start, due in production (or plan
+  end) and a comment, seen by every lead who sees that person and kept in the audit trail.
+- **Suggestions** in plain pointers, from the same figures: **Do today** (past the ramp-up date; 3 or more high
+  priority claims left over, or rebalance them when the person is out today, by Shastra's attendance for today or an
+  Out today mark; attainment under 60% on the finished
+  days; on the floor under 75% of the time needed), **This week** (attainment 60 to 89%; due in production within 7
+  days; floor time short; idle 1 hour or more and at least 10% of their floor time; absent, sick or marked out 2 days
+  or more; 1 or 2 high priority left over) and **Keep going** (100% or more with nothing flagged, and a teammate they could help). Each
+  says what we see and what to do. **Copy for my 1:1s** copies them.
+- At the bottom, **performance by status** and **roster checks** (no date of joining, no team lead, names that
+  appear twice; fixed in Purview Shastra). **CSV for supervisors** downloads the table.
+
+Click **allocations** under a person's name for what was allocated to them and what they worked in the dates
+(the list My day & reports used to have), filtered to that person, with its CSV.
+
+#### Dashboard › Inventory status
+
+For team leads and above (a team lead sees their own clients, a manager their span), **Inventory status** shows all
+of them, or one client: **where the inventory stands** (each open claim in one stage, and what was closed this
+month), what is **pending with the desks and team leads**, the **age of the workable AR** against the over-90 target,
+the **pace to clear** (**days to clear**: claims still to work divided by the team's entries a working day over the
+last two weeks; a client nobody worked shows that instead of a made-up number), the **SLA checks** the inventory
+answers today with Drishti's last scorecard (the average with the green, amber and red count, or the client's score),
+and **to meet the SLA this month, do these first**. Then **by client, worst first**: health, team lead, where its
+inventory stands, workable AR, over 90, overdue, waiting, days to clear, the **SLA score** from Drishti with
+**scorecard ›**, and what to do first; click a client for its own stages and do-first list. A client's SLA score is
+its last finished month in Drishti; for a client Drishti has only weeks for, it is the last week's score, and the page
+says so ("week of 2 Nov 2026"). Below, the **claims in detail**
+(by client and location, value tier, age, status, buckets after work, SAAG statuses, payers, time on calls; click a
+bar to narrow the charts), then:
+
+- **Managers side by side** (the VP, admins and managers): clients, people under them, entries and skips by their
+  people, missed tasks, escalations over 24 hours and SLA average (Drishti's, as in the SLA score average above;
+  the scores typed at month-end when none of the manager's clients is scored in Drishti), for the dates. The VP sees every manager, a
+  manager their own line.
+- **Data freshness**: inventory older than a week, last month's SLA not scored after its due day (until it is
+  scored), a failed or late roster sync.
+- **Audit trail** (admins and the VP): who shared a client or took it back, changed the RACI, who gets feedback, a
+  client, a responsibility, settings, a team member's role, projects or access, Team status notes and month-end,
+  with when and what. Also who gave a sign-in code or set a temporary password for someone else, changed an email
+  address or an Emp ID, added or deleted an account, changed the extra sign-in emails, matched a roster project
+  to a client, or counted, edited or removed an extra production file; and on the Stack report, each value typed, typed
+  over or cleared (with the old and the new value, and who typed the old one), each lock and unlock. A code or a password is never written there:
+  only who did it, for whom and when.
+
+#### Dashboard › Stack report
+
+The owner's monthly stack report, worked out by Brahmastra for the whole floor with her rules, exactly as her
+April sheet works them out (they cannot be changed on the page). Each associate gets points on five groups, a total
+of 40, a percentage and a **Stack** from 5 (best) to 0; each team lead gets a stack from their whole team. For team
+leads and above (not SMEs); an associate sees only their own, on My day.
+
+**Associate stack**: every active associate the viewer sees (team leads and above are on the team lead stack),
+grouped by team lead as on Team status, ranked by percentage (a tie: the higher productivity first).
+
+- **Productivity (10)**: Achieved / Expected, the same numbers Team status shows for the month (claims, team task
+  items and extra production done, against the daily target on the days in; a half day counts half; no target before the date of
+  joining). 110.51% and above: 10; 99.51%: 8; 95.51%: 6; 90.51%: 4; 84.51%: 2; less: 0. Someone Team status does not
+  count (a desk role) has Achieved and Expected typed by the team lead. AVR Production and Avr Target are the two
+  divided by the days present.
+- **Quality (10)**: the month's quality %, typed by the team lead. 99% and above: 10; 94.51%: 8; 92.51%: 6;
+  89.51%: 4; 84.51%: 2; less: 0.
+- **Attendance (10)**: from Purview Shastra's attendance on the working days (Monday to Friday, Shastra holidays
+  left out, from the date of joining). Approved leave and sick leave are **AL** (Shastra's maternity leave and
+  sabbatical too; an approved half day is 0.5); leave without pay and absent are **LWP** (a half day without pay is
+  0.5); week off, holiday and comp off are neither. LWP of half a day or more scores 0; otherwise by AL + LWP:
+  6 days and above: 2; 5: 4; 4: 6; 3: 8; under 3: 10. Present days are the working days less AL and LWP, and
+  shrinkage is 1 less present / working.
+- **Others (5)**: **Late login** (the days Shastra marks the person late) and **Breaks over** (the days their breaks
+  added up to more than 60 minutes, the owner's daily limit): none: 1; 1 or 2: 0.5; more: 0 each. **Team player**,
+  typed Yes or No by the team lead with an optional reason (up to 200 characters: a longer one is refused, never cut; it starts as Yes): 1 or 0. **PKT score**, typed by the
+  team lead: 99.51% and above: 2; 94.51%: 1; 89.51%: 0.5; less: 0. An empty PKT counts as 0 and is listed to enter.
+- **Time on system (5)**: the average On floor time a day from Shastra, over the finished days that have some:
+  7 h 59 min and above: 5; 7 h 30 min: 3; less: 0.
+- **Stack**: the total out of 40 as a percentage: 92% and above: 5; 85%: 4; 72%: 3; 70%: 2; 65%: 1; less: 0.
+
+**Team lead stack**: one row per team lead, from the whole team; the percentage is the total out of 50.
+
+- **Productivity** and **Quality (10 each)**: the team's average productivity (99.51%: 10; 94.51%: 8; 89.51%: 6;
+  less: 0) and the average quality of the members who have one (99%: 10; 96.51%: 8; 94.51%: 6; less: 0).
+- **Shrinkage (10)**: the members' average shrinkage: 16% and above: 0; 13.49%: 2; 11.49%: 4; 9.49%: 6; 8%: 8;
+  under 8%: 10.
+- **Attrition (5)**: people of the team who left in the month, by Shastra's exit date or else the day the roster
+  sync switched them off (kept since this report came in): none: 5; 1: 4; 2: 3; more: 0. A leaver stays in Brahmastra
+  (switched off) for the report's 13 months, also one who never signed in, and so do values typed for someone and
+  their extra production. Someone switched off with
+  neither date who still worked in the month cannot be placed, so the manager types the count.
+- **Adherence (5)**: the members' late logins and breaks over added up: more than 12: 0; 9 to 12: 3; 6 to 8: 4;
+  less: 5.
+- **Team handling** and **Client forefront (5 each)**: five Yes / No ticks each, by the manager, 1 a Yes (not ticked
+  counts as No).
+- **Addition point**: the average of the members' Stacks, added as it is. **Stack**: 96% and above: 5; 91%: 4;
+  86%: 3; 81%: 2; 76%: 1; less: 0.
+
+**Rounding.** A percentage is taken at two decimals, cut, never rounded up (99.509% is 99.5%, so it never reaches a line it
+did not reach): the same in the score, on the page and in the Excel. A team's average is judged the same way (three members at
+99% are 99%), and a typed PKT or quality keeps two decimals (98.999 is kept as 98.99).
+
+**Who sees and types what.** A team lead sees their span (as everywhere: the people under them and on their
+projects), draft and locked, and sees their own team lead row once the month is locked. A Payment posting or Submission
+team lead (Rejections is Submission's) sees only their own desk's people, never the AR billers of the same project, as on
+Team status. Only a person's own team lead,
+and the managers above them, the VP and the admin, type that person's values (PKT, Team player and the fallbacks:
+Achieved and Expected, Quality): another AR team lead of the same project sees those rows read
+only, and the server refuses them with a plain message. Managers and above see the teams of their span on both stacks,
+type the ticks (never their own) and the attrition Brahmastra cannot tell of the team leads below them, and lock the
+month. The admin sees everything and alone can unlock. A value Brahmastra works out is never typed over. **Yellow dashed** cells are typed:
+click one to type it; its title says who typed it and when.
+
+**The page**: Month (the list marks a month *locked* when everyone the viewer sees on it is locked, *partly locked* when
+some are), Team lead and Client; a chip with **Draft** and what is left to enter, or **Locked by** whom and
+when; **How it is worked out** (every band above in plain words); **Download Excel**; **Lock**. Below, the people
+listed, the floor average, how many are at each Stack and what is still to enter. Click a person (or a team lead) for
+how it was worked out: each parameter, what Brahmastra found, the band that applied, the score and where it came
+from (Brahmastra, Shastra, or typed by whom and when), with their last months. A month still under way counts its
+finished days (up to yesterday), as Team status does.
+
+**Lock the month** (managers and above, once the month is over: from 05:00 India time on the 1st, when its last working
+day ends, or later when a night shift's day runs on past that, as Team status counts it): it lists what is still empty (PKT scores, ticks)
+and asks first. Then each draft team of the manager's span is saved as it is (a snapshot a team), and from then on
+the month shows those numbers and its typed cells are closed. Each person has one row a month: someone who moves to
+another team lead after their team was locked stays in that snapshot (counted once, with that team), and someone who
+moves into a team already locked is a draft until the next lock of their span saves them on their own. The admin can **unlock** it (written in the audit
+trail, as the lock is); it is then a draft again. On **My day**, an associate's **My stack** shows their last locked
+month (Stack, total, percentage), their earlier locked months as a small trend, and opens how it was worked out.
+
+**Download Excel** (team leads and above, what they see): the owner's layout. **Stack Sheet** has the Team Member
+Stack under her group headers (Month, Productivity 10, Quality 10, Attendance 10, Others 5, TOS 5, Total Score 40,
+Attriation) in her column order, and the **TL STACK** under it; **Associate Stack** and **TL Stack** state the
+bands; **Extra production** (when the month has some) lists who has extra production in Achieved, how much and from
+which files. Values, not formulas: dates are dates, percentages percentages, and a name or typed text starting with
+= + - @ stays text.
+
+#### Dashboard › Stack report › Extra production
+
+Some work a team is given is not done in Brahmastra (an eligibility check, a form, a payer portal job), so no claim
+entry shows it. The team lead keeps it in a **production file in OneDrive**, one row a piece of work, and Brahmastra
+counts it as the person's work done on that day, the same way a claim worked counts.
+
+- **Upload.** On the Stack report, team leads and above (not SMEs, billers or desk people) have **Extra production**
+  for the month on screen. It opens OneDrive (the same picker as the inventory upload): pick an Excel (.xlsx) or CSV
+  file. Files come from OneDrive only, never from the computer; nothing is written back.
+- **Reading.** Every sheet whose header row has a **DOW** column (or Date of Work, Work Date, Date Worked) and a
+  **User Name** column (or Username, User, Worked By, Employee Name, Associate Name), any case and spacing; hidden
+  sheets are left out. An **Emp ID** column (or Employee ID, ECN), when there is one, matches people first. Each row
+  is one piece of work. DOW can be an Excel date, 11/13/2026 or 2026-11-13; text dates are read one way for the whole
+  column, as Third Eye does: day first when more of them can only be day first (31/10/2026) than only month first
+  (10/31/2026), else month first (05/06/2026 is May 6; 31/31/2026 is no date either way and says nothing). A row with
+  no DOW, a DOW that is no date or no user name is left out and counted.
+- **People.** Each name is matched to an active person the uploader sees (their span), and counted only for their
+  own team: the people below them (a team lead's team, a manager's teams; everyone for the VP and the admin). A name of
+  another team lead's team, even on the same project, is left out and named with that team lead: only their own team
+  lead, or a manager above them, counts it. Matching takes the Emp ID first, then the name in any case, extra spaces ignored. A row whose Emp ID is
+  someone else's (another team's person, or someone switched off) is never counted by its name: it is left out as not found.
+  The name is used only for a row with no Emp ID, or one Brahmastra does not know (the line then shows the file's Emp ID
+  beside the person's). Brahmastra never
+  guesses between two people with the same name: those rows are left out, and an Emp ID column tells them apart. A
+  name not found, and someone Team status does not count (a team lead, an SME, a desk person), are named with how many
+  rows each, and not counted. When the same file was loaded before by someone with a wider span, a name it already
+  counts for a person the uploader does not see is said to be so, with the rows counted there: they stay counted there
+  and are never counted twice. Rows the file gained since for such a person are named apart: they are counted once
+  their team lead or a manager loads the file again.
+- **Before anything is saved**, the check shows the rows read and to count, each name of the file on a line (who it
+  counts for, Emp ID, team lead, rows, days, from and to), the dates, the months, what is left out and why, the months
+  already locked, and what the same file counted before. **Count** saves it. Hand edits made in the check are kept
+  until then: Escape, a click outside it, Back or a reload asks first ("Discard your changes?"), as every pop-up does for
+  typed text (and so do the manager's ticks and a Team player Yes or No not saved yet).
+- **Edit.** Each line has **Edit**, in the check before saving and later on a file already counted (in the month's
+  list, **Open** shows the file's people), so a mistake is corrected without loading the file again. Whoever may
+  upload may edit, for the same people: their own team (another team's lines show read only).
+  - **A day's count**: a whole number, 0 or more; 0 means that day is not counted. The file's own number stays
+    beside an edited one ("5 (file: 3)").
+  - **Who it counts for**: another person of the editor's own team whom Team status counts. The name written in the file
+    stays visible ("in the file: Mina Agent"), and one click goes back to the file's own match.
+  - **Pick the person**, for a name left out because nobody was found or because two people share it: once a person
+    is picked, those rows count for them (and can be left out again).
+  - **Not by hand:** rows left out for no DOW, a DOW that is no date or no user name stay out, and so does a name
+    Team status does not count: the fix is in the file. A person or a day the file does not have cannot be added. To
+    add work, add it to the file in OneDrive and load it again (the screen says so).
+  - **Marked and audited.** An edited count and a picked person show in the yellow dashed look of a typed cell, with
+    who changed it and when; the month's list marks the file ("1 count edited by hand", "15 (file: 13)"). The server
+    checks every edit (the editor's span, the person picked, that Team status counts them, that the name and the day
+    are in the file), and each one is in the audit trail with the old and the new value. The edited figures are what
+    count everywhere: Team status, the Stack report, its Excel.
+  - **Locked months** take no edits, and the screen says why; the admin can unlock a month.
+- **Kept.** Each upload keeps the OneDrive file (its id, name and link), who uploaded it and when, and for each name
+  of the file and each day: the file's own number, the number counted and who it counts for. The same OneDrive file
+  uploaded again **replaces** what it counted before, never adds to it. Rows dated after today, or in a month that is
+  locked for the person's team, are not counted, and a locked month keeps what it counted until the admin unlocks it.
+  Uploads, removals and edits are in the audit trail.
+- **The same file loaded again, after edits.** A picked person is remembered for that name in that file and applied
+  again. An edited count is kept, with who edited it and when, while the file's own number for that name and day is
+  the same. When the file's own number changed, the file's new number is used, and the check before saving lists each
+  edit that could not be kept: the file's old number, the edit, and the file's new number (also an edit on a day the
+  file no longer has, and a pick whose person can no longer be counted).
+- **The month's files** are listed at the bottom of the Stack report, each with its link, who uploaded it, its rows in
+  the month, its people and dates, the names still left out, **Open** (its people, with Edit) and **Remove** (it
+  takes the file's counts off for the remover's own team, outside a locked month; another team's counts stay).
+- **Where it counts.** On its DOW, as work done: on Team status (attainment, its line "250 claims + 40
+  extra", the KPI, Performance by status and the CSV's **Extra production** column), and so in the Stack report's
+  Productivity ("incl. 40 extra" under Achieved; a person's *how it was worked out* names the files and says when
+  their counts were edited by hand; *How it is worked out* lists the month's files) and its Excel. The target does not change. The Monday digest counts each
+  client's claim entries, and a file of extra production has no client, so it is not there (as team task items are
+  not).
+- **Size.** Up to 10 MB and 50,000 rows a file; split a bigger one, for example a file a month.
+
+#### SLA
+
+The SLA tab reads as one embedded app, like Sasha's Third Eye: Drishti opens inside it, signed in as you, in
+Brahmastra's theme (Light, Navy or Gold, flat cards and all), with Drishti's own tabs (Overview, Clients,
+Formulas) in Brahmastra's tab row (Drishti's own Feedback, Guide and Q&A tabs are not drawn since 2.129.0: Brahmastra's
+Feedback tab and the Ask me anything bot do those jobs, and the bot has the SLA how-tos; Drishti on its own keeps them) and two tabs of Brahmastra's own beside them, **SLA
+scorecard** and **Monday digest**. Drishti's pages are where the period's reports are uploaded or a value is typed;
+the scorecard reads them a few minutes later. **Save AR Inventory to OneDrive** above the page writes today's AR
+Inventory report to the client's SLA & KPI folder for Drishti to pick, as "AR Inventory report - <Client> - <date>.xlsx"
+(one file a day; a client name too long for OneDrive's 80 characters is cut, never the date). Its Aging Bucket is each claim's age by its
+date of service on the day the file is written, as Client 360 ages it (not the age it had when the inventory was
+uploaded), so Drishti's AR Aging matches Client 360's over 90 days.
+
+**SLA scorecard** is Drishti's scorecard for one client and period in Client 360's style, read by Brahmastra
+(nothing in Drishti changes): the score dial with its band (green 90 and above, amber 80 to 89, red under 80), how
+many KPIs are green, amber and red, the change from the period before, the month-end **SLA scored** step ticked by
+itself from the score; a card per scope (AR, Submission, Payment Posting, EV, SLA tasks) with its share on target;
+**what pulls it down** and **strengths**, each KPI with its value, standard and the comment; the **score by month**;
+**where the figures come from** (the report each KPI is read from, the files uploaded for the period); and **every
+KPI** with its value, standard, **formula** (Drishti's own wording, the same as its Formulas page), status, source
+and comment, with a CSV. Periods: Latest, Monthly or Weekly, with ‹ › between the periods Drishti has. The scoring is
+Drishti's clientScorecard copied line for line (the same thresholds, a client's own overrides, the locked Net
+Collection Rate formula). Brahmastra matches its clients to Drishti's by name; a client not found says so and
+lists Drishti's clients. Needs `DRISHTI_TOKEN_SECRET` (below); Drishti is asked once every ten minutes, and when it
+did not answer, again a minute later (the scorecard says when it failed and from when Brahmastra asks again).
+
+**Upload this period's reports** on the scorecard goes back to Drishti's own page. **Monday digest** is the
+digest email's page (below).
+
+The old `#/portfolio`, `#/teamtoday` and `#/dashboard` links still work: they open Inventory status, Live status
+and Team status.

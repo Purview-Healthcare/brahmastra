@@ -5,11 +5,12 @@
    Made-up people and audits only (a fake Microsoft Graph). */
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const require = createRequire(import.meta.url); const XLSX = require("xlsx");
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
-const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
 const TPL = W.match(/const QA_TPL_B64 = "([A-Za-z0-9+/=]+)"/)[1];
 
 // ---- a fake OneDrive by path: files made with PUT, read back by id; Audit Data values set by the test ----

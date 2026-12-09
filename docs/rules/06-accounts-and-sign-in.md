@@ -1,0 +1,174 @@
+### Accounts and sign-in
+
+- **People come from Purview Shastra** (the roster, above): there is no sign-up,
+  and team leads do not add or remove people. Only the admin can add someone by
+  hand on the Team screen.
+- **Signing in**: people find their name on the sign-in screen. The first time, a
+  one-time code goes to their official email (or their team lead gives them one
+  from the Team list when there is no usable email) and they choose a password;
+  after that they sign in with their name and password. **Email code** (a code to
+  their email each time) and **Email & password** work too.
+- A team lead can give someone on their team a sign-in code when an email is
+  slow, or reset their password, from the Team list (**Sign-in code**, **Reset
+  password**). The code's pop-up says how to use it: someone with an email
+  chooses **Email code**, enters it and presses **Send me a code** (it goes out at
+  once: the team lead's code holds nothing back), then types this code or the
+  emailed one; someone with no email types their name on **Sign in**, picks
+  themselves (with a password already: **Forgot it?**) and enters the code. No
+  code is given for an email that is not a Purview address (no sign-in screen
+  takes one for it): the pop-up says why. Someone with no email in Purview
+  Shastra is shown as having none, never with a made-up address.
+- **Deleting accounts**: only the admin deletes an account, from the Team list
+  (**Delete**); nobody deletes their own account. Claims on that person's desk go
+  back to the pool and their open hand-offs go to the backup, as when someone is
+  switched off; their notes stay in the claim history. The last active team
+  lead cannot be deleted. People who leave are switched off by the roster sync.
+- **Starting a client fresh**: only the admin, from Manage › Clients & locations (**Start fresh** on the client,
+  then the client's name typed to confirm). It clears the client's inventory and the work on it: every claim with
+  its notes and comments, files and history, its hand-offs, holds and escalations, its upload and allocation
+  history, patient-detail uploads, inventory and AR snapshots, and the bell lines about it. Work counted from those
+  claims leaves Team status and the Stack report (a locked month keeps what it locked). The client's setup stays:
+  locations, team, responsible people, targets and TATs, shares, RACI, insurance limits, note templates, team tasks,
+  month-end, the call log, the client report's texts and EV files; files already in OneDrive are not touched. It
+  cannot be undone; the change history and the audit trail say who did it, when, and how much was cleared.
+- Anyone signed in with a code can set or change a password from the menu
+  without typing the old one.
+
+Accounts are limited to email domains with "purview" in them (`*purview*` in
+`ALLOWED_DOMAINS`; exact names and `*.suffix` patterns work too, and the
+Worker's `ALLOWED_DOMAINS` variable can tighten it). Passwords are hashed in
+the browser and hashed again on the server with a per-user salt and the
+`PEPPER` secret. Codes are six digits, hashed on the server, valid for ten
+minutes. Asking for a new code does not cancel one that is still valid: any of
+them works, once, and signing in uses them all up. Codes to one email are paced,
+never stopped: at most one per 45 seconds, and once ten went out in the last
+hour, one per five minutes. Whoever asks gets a code within five minutes, and a
+code someone else asked for in a person's name lands in the person's own
+mailbox and works for them, so nobody can lock a person (or the admin) out by
+asking for codes in their name, nor by typing a wrong code as well. Wrong
+codes are counted for each email per caller (the network address Cloudflare
+gives) and in all, on every screen that takes a code (Email code, Access Admin,
+sign in by name): five wrong codes from one network in an hour stop that network
+trying codes for that email for the hour, but the person's codes keep working
+from anywhere else, so typing wrong codes in someone's name no longer locks them
+out. A code ends only after ten wrong codes in all, from every network: twice one
+network's five, so guessing stays hopeless (with the pace, at most about twenty
+codes go to an email in any hour, and twelve an hour after that, so at most 210
+tries in an hour and 120 an hour after against codes of 900,000 possible, and only
+by someone using dozens of networks who also fills the person's mailbox with
+codes). People on one office network
+share one address: there, five wrong codes stop everyone in that office from
+typing codes for that email for the hour (a password, or another network, still
+works). Each wrong code and each wrong password is counted before it is checked, so codes or
+passwords sent at the same moment are counted one by one: five wrong passwords lock the account
+however fast they come, and no more than a network's five codes are ever weighed. No Cloudflare
+setting is needed. Sessions last at least 24 hours after the last use and extend while in use.
+
+**Security (2.121.0, the owner's batch).**
+
+- **Wrong passwords per network.** In front of each account's lock, wrong passwords are counted per network address
+  (Cloudflare's CF-Connecting-IP): once 50 were wrong from one address in the last hour, passwords from there are not
+  checked (and lock no account) for the rest of the hour: "Too many wrong passwords were typed from this network...".
+  A right password counts nothing. 50 leaves room for an office whose people all come from one address.
+- **The lock clears by itself after an hour.** Five wrong passwords lock an account for an hour ("locked for an hour");
+  then the count starts again. Forgot it? or the admin still opens it at once. A team lead's code or reset is refused
+  only while the lock is on.
+- **Sign-in answers never show whether an email has an account.** A password typed for an email with no account, a
+  switched-off account or an account with no password yet gets exactly the answer a wrong password gets ("That email
+  or password doesn't match. 4 tries left...", then locked for an hour), counted per email and per network. **Email
+  code** for such an email answers as for a real one (no "no account" message): a code is kept for it, paced the same
+  way, but never sent, so a code typed for it says "doesn't match" as for anyone. The email's own rule (no email, not
+  a Purview address) is said only after the right password. Name searches on the sign-in screen (Sign in by name) are
+  limited to 600 an hour per network address (the whole office signs in through one address, a few searches a
+  person): "Too many name searches from this network...".
+- **Send a test email**: the admin only, to their own address or a company address (`ALLOWED_DOMAINS`), at most five a
+  day; the Team screen shows the box to the admin only.
+- **Passwords and sessions.** With `PASSWORD_PBKDF2` on, passwords are kept as PBKDF2 (Web Crypto, SHA-256, 100,000
+  rounds, the person's own salt, the `PEPPER`), "pbkdf2$100000$..."; a password kept the older way (one SHA-256 round,
+  or made before `PEPPER` was set) still signs in and is kept the new way from that sign-in. Turned off again, PBKDF2
+  passwords still sign in. Session tokens are kept as their SHA-256, so the sessions table holds no token that works; a
+  session from before 2.121.0 keeps working and is kept as its hash at its next use.
+- **CORS**: only the app's own address (the origin of `APP_URL`) and a page on this computer (localhost, 127.0.0.1) may
+  call the API from a browser; without `APP_URL`, any page, as before.
+- **The page's scripts from cdnjs** (React, ReactDOM, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
+  and `crossorigin="anonymous"`, so a changed file is not run.
+- **meta.info** gives the signed-out only whether codes are on; the allowed domains, the email provider and the sender
+  mailbox only after sign-in.
+- **Allocate's pool** is read up to 20,000 open claims, highest priority first; when a client has more, Allocate says so:
+  "Showing the first 20,000 open claims (highest priority first): the pool has more."
+- **Production rows OneDrive refused** (an AR entry, a desk's step) are kept and written by the hourly job, oldest first,
+  to the month's file they belong to, each once (kept by the claim and the entry's time, or the hand-off and the step's
+  time; a run takes a row before writing it, so two runs never write it twice). The client card's OneDrive line says
+  how many rows are waiting. Before, such a row was lost.
+
+**Email delivery** (needed for codes in production). Set these on the Worker:
+
+| Variable | Value |
+|---|---|
+| `EMAIL_PROVIDER` | `resend`, `brevo`, `sendgrid`, `graph` or `webhook` |
+| `EMAIL_FROM` | `Brahmastra <no-reply@purview-healthcare.com>` (a sender the provider allows) |
+| `EMAIL_API_KEY` | the provider's API key (secret); for `webhook`, a shared secret |
+| `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_SENDER` | for `graph` only: the app registration with the **Mail.Send** application permission (admin consent) and the mailbox to send from |
+| `EMAIL_WEBHOOK_URL` | for `webhook` only: a URL that accepts `POST {secret, to, subject, text, html}`, for example a Google Apps Script web app like Gurukul's |
+
+Without a provider, password sign-in still works and a team lead can hand out
+codes from the Team screen. In demo mode no email is sent: the code is shown
+on screen. The Team screen shows which provider is active and, for the admin, a **Send a
+test email** button (to their own or a company address, five a day).
+
+#### Sending codes through Microsoft 365 (Graph), step by step
+
+You need a Microsoft 365 admin (Global Administrator, or Application
+Administrator for the registration plus Exchange Administrator for the
+mailbox policy) and a mailbox the codes will come from.
+
+**A. App registration.** Use a separate registration for the mailer so the
+browser-facing Brahmastra registration never holds a secret.
+
+1. Entra admin center (entra.microsoft.com) → Identity → Applications → App
+   registrations → **New registration**. Name `Brahmastra Mailer`, single
+   tenant, no redirect URI → Register.
+2. On Overview, copy the **Application (client) ID** and the **Directory
+   (tenant) ID**.
+3. Certificates & secrets → Client secrets → **New client secret**
+   (description `brahmastra-api`, expiry up to 24 months) → Add → copy the
+   secret **Value** immediately; it is shown once. Put a reminder in the
+   calendar for the expiry.
+4. API permissions → Add a permission → Microsoft Graph → **Application
+   permissions** → Mail → **Mail.Send** → Add permissions. Then **Grant admin
+   consent for (your tenant)** → Yes. The Status column must show a green
+   check. The default delegated `User.Read` can be removed.
+
+**B. Sending mailbox.** Decide `MS_SENDER`, for example
+`no-reply@purview-healthcare.com`. It must be a real Exchange Online mailbox:
+a licensed user, or a shared mailbox (Microsoft 365 admin center → Teams &
+groups → Shared mailboxes → Add; shared mailboxes need no licence).
+
+**C. Limit the app to that mailbox (strongly recommended).** An application
+`Mail.Send` permission can send as any mailbox in the tenant. Restrict it with
+an Exchange application access policy (Exchange Online PowerShell; replace
+the ids):
+
+```powershell
+Connect-ExchangeOnline
+New-DistributionGroup -Name "Brahmastra Mailer" -Type Security -PrimarySmtpAddress brahmastra-mailer@purview-healthcare.com
+Add-DistributionGroupMember -Identity "Brahmastra Mailer" -Member no-reply@purview-healthcare.com
+New-ApplicationAccessPolicy -AppId <client id of Brahmastra Mailer> -PolicyScopeGroupId brahmastra-mailer@purview-healthcare.com -AccessRight RestrictAccess -Description "Brahmastra may send only as no-reply"
+Test-ApplicationAccessPolicy -Identity no-reply@purview-healthcare.com -AppId <client id of Brahmastra Mailer>
+```
+
+The policy can take up to 30 minutes to apply.
+
+**D. Worker variables** (Cloudflare → Workers & Pages → brahmastra-api →
+Settings → Variables and secrets):
+
+| Name | Type | Value |
+|---|---|---|
+| `EMAIL_PROVIDER` | text | `graph` |
+| `EMAIL_FROM` | text | `Brahmastra <no-reply@purview-healthcare.com>` |
+| `MS_TENANT_ID` | text | the Directory (tenant) ID |
+| `MS_CLIENT_ID` | text | the Application (client) ID of *Brahmastra Mailer* |
+| `MS_CLIENT_SECRET` | **secret** | the client secret value |
+| `MS_SENDER` | text | `no-reply@purview-healthcare.com` (the address in `EMAIL_FROM`) |
+
+Save, and deploy if the editor asks.

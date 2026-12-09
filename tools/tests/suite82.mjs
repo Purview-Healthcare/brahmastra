@@ -3,6 +3,7 @@
    history line and the change is audited. Made-up claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -96,7 +97,7 @@ S("Carrier and plan from a newer file");
 
 S("The page and the README");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8"), w = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll(), w = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
   ok("admin only in the worker", /const ADMIN_OPS = \/\^\(roster\\\.\|claims\\\.setFileSaag\$\|claims\\\.setInsurance\$[|)]/.test(w));
   ok("page: history line and audit label", /case "file_saag":/.test(src) && /"claims\.setFileSaag": "Changed the inventory SAAG on claims"/.test(src) && /case "insurance":/.test(src) && /carrier: "Carrier", plan: "Plan"/.test(src));
   ok("README: the rule", /\*\*Inventory SAAG by the admin \(2\.124\.1\)\.\*\*/.test(readme));

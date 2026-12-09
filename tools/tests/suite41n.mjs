@@ -5,6 +5,7 @@
 import fs from "fs";
 import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const require = createRequire(import.meta.url);
 const XLSX = require("xlsx");
 const results = []; let section = "";
@@ -121,7 +122,7 @@ S("N-18: a client Drishti has only weeks for: its score is said to be a week's")
 }
 
 S("N-19: README says what Inventory status shows");
-{ const rd = fs.readFileSync(REPO + "/README.md", "utf8"), a = rd.indexOf("#### Dashboard › Inventory status"), part = rd.slice(a, rd.indexOf("- **Managers side by side**", a));
+{ const rd = readmeAll(), a = rd.indexOf("#### Dashboard › Inventory status"), part = rd.slice(a, rd.indexOf("- **Managers side by side**", a));
   ok("N-19: no 'pulling it down', 'KPIs in the red' or 'SLA score, average' column or tile there: the page has none", a > 0 && !/pulling it down|KPIs in the red|SLA score, average/i.test(part), part.slice(0, 200));
   ok("N-19: it names what the page has: where the inventory stands, pace to clear, SLA checks, do these first, by client worst first", ["where the inventory stands", "pace to clear", "SLA checks", "do these first", "by client, worst"].every((x) => part.includes(x)), part.slice(0, 300));
   ok("N-19 (N-18): and that a client Drishti has only weeks for shows the last week's score, said so", /only weeks for, it is the last week's score, and the page\s+says so/.test(part), part.slice(-400));

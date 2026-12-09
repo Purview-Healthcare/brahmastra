@@ -5,6 +5,7 @@
    Made-up people and claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -37,7 +38,7 @@ const firstIn = async (name) => { const u = U(name); await as(null)("auth.firstP
 const sun = (await A("clients.list")).clients.find((c) => c.name === SUN);
 const TI = await firstIn("Tina Lead"), SAM = await firstIn("Sam Expert"), PI = await firstIn("Pia Poster"), AR = await firstIn("Arun Agent");
 const bells = async (name) => (await rows("SELECT text FROM user_notices WHERE user_id = ? ORDER BY at", U(name).id)).map((x) => x.text);
-const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
 
 S("A team lead adds a client: they are its AR follow-up person to start with; up to two backups, an SME too");
 let hill;

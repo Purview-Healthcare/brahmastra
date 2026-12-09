@@ -3,6 +3,7 @@
    the team lead gives Sent back claims out in bulk for review. Made-up people and claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -157,7 +158,7 @@ S("Back on a desk: the desk sees it again");
 
 S("The page and the README");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   const fv = src.slice(src.indexOf("function FromDesksView"), src.indexOf("function BulkGiveModal"));
   ok("Sent back has filters (department, reason, sent back by, biller, to review / reviewed)", /from-desks-filters/.test(fv) && /f\.dept/.test(fv) && /f\.reason/.test(fv) && /done_by_name === f\.by/.test(fv) && /f\.biller/.test(fv) && /"To review"/.test(fv));
   ok("tick boxes and a Give for review bar that calls attention.bulkGive", /Pick all shown/.test(fv) && /Give for review/.test(fv) && /rpc\("attention\.bulkGive"/.test(fv));

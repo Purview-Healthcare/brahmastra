@@ -1,0 +1,178 @@
+#### Client profile: scope of work, responsibility, change history
+
+Every client has a profile: the **scope of work** Purview does (AR follow-up, Payment posting, Submission,
+Rejections), its **locations**, a daily **target** for each part of the scope, the **production file** (Brahmastra
+keeps it, or the client's own workbook), and the **responsible person** for each part, with an optional backup
+(Submission also names who rechecks a submitted claim, and when: 48 working hours after submitting unless the client
+needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything above 48 is saved as 48).
+
+- **A new client needs all of it.** Manage › Clients & locations › Add client opens the setup; it cannot be
+  created until each part is filled in. Older clients show **Profile incomplete** with what is missing (and
+  when a responsible person has left), the team lead's bell says so, and **Edit profile** completes it.
+- **Add a location from the profile (2.120.1).** Edit profile's Locations part has a name box and **Add location** for
+  anyone who may edit the client (as on the client card): the name is tidied, an empty or existing name is refused in plain
+  words, and the new location is saved at once and shows as a chip without closing the form. Renaming or switching a
+  location off stays on the client card. A new client's locations are listed in the setup and saved with the client.
+- **Who is accountable, and two backups (2.126.0).** A team lead who adds a client is filled in as its AR follow-up person
+  (accountable) to start with, and can pick someone else. Each part of the scope (AR follow-up, Payment posting, Submission,
+  Rejections) can have up to two backups: any active person, an SME too. Backup 2 needs a backup 1. A backup gets the client and
+  its claims as the person does; a hand-off goes to the person, else backup 1, else backup 2 (whoever is active first).
+  Claims that come back to AR (Needs attention › Sent back: a desk sending claims to AR, a posting with a balance left, the
+  admin sending a desk's claims back) ring the bell of the AR follow-up person and their backups too, not only the roster's
+  team leads and the people the client is shared with.
+- **The RACI starts from the profile (2.126.0).** Until a client's RACI row is saved: Accountable is the AR follow-up person
+  and their backups, then the roster's team leads on the client; Responsible is its billers; Consulted is the managers over
+  the project, else the AR follow-up person's own manager; Informed is the VP (fixed).
+- **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
+  to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
+  whole desk, counted on its own), **Every desk together**, and **3+ follow-ups, still open**. That last list is the claims
+  billers followed up on 3 times or more (3 work entries or more by billers) that are not paid (not closed) and not waiting on
+  the client. It is a highlight for the team leads and the backups only: the claims stay in allocation as they are, nothing
+  about them changes, and they do not add to the Needs attention number. It downloads as a CSV.
+- **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
+  work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
+  take it out of the scope on the profile.
+- **Responsible means access.** Whoever is set on a client as AR, posting, submission, follow-up or rejections
+  person, or is on the client's team, gets that client straight away: its profile in **My clients** and its
+  claims. Supervisors set there can change the profile; billers only see it. Posting and submission people get a
+  **Claims** page with every claim of the clients they are responsible for (their work still happens in their
+  desk tab).
+- **They are told.** Whoever is made responsible (or put on the team) gets a line in their bell ("Sweety made you
+  the Submission person for Dr Vontela...") for two weeks and an email; someone taken off is told too.
+- **Change history.** Every change to a client (profile, responsible people with what they were before, teams,
+  locations, shares, RACI, month-end) is kept with who and when; **Change history** on the client card shows it
+  to the supervisors on the client (not billers; billers have no RACI either).
+- SAAG: **Claim Not On File › Policy Active** is added in the app (with the same actions as the other Claim Not
+  On File sub-statuses) until the SAAG workbook carries it; add it to the workbook too.
+
+#### Search, the bell, phones, signing out
+
+- **Search** (top right, or **Ctrl+K** / **Cmd+K** anywhere): type part of a page name, a client (opens its
+  Client 360), a biller (opens their coaching card), or a claim number, account number or patient name. Arrow keys
+  and Enter, Esc to close. Team leads find claims on the clients they lead; billers find only claims on their list
+  or that they worked, and Payment posting and Submission people also the claims on their desk and of the clients
+  they are responsible for.
+- **The bell** lists what needs you now, each line opening the page that deals with it. Team leads: escalations
+  (red after 24 hours), client requests to send, missed tasks, claims on the desks of people out today, last month's
+  month-end steps past due (until they are done; the line opens Client 360 on that month), hand-offs on their desk.
+  Billers: their list for today, escalations their team lead answered and hand-offs sent back to them in the last 3
+  days. Feedback readers: new feedback. It refreshes every 2 minutes
+  and on every page change; the number counts what is new since you last opened it.
+- **Pop-ups**: Esc or a click on the shaded area closes only the top pop-up (Esc in an open dropdown closes just the
+  dropdown). If something was typed in it, it first asks **Discard what you typed?** (Keep editing / Discard), so typed
+  text is never lost by accident; the browser's Back and Forward ask the same (the page stays until Discard), and so
+  does moving to another page inside Brahmastra (the menu, the bell, Ctrl+K, a link on the page); a reload or closing the
+  tab gets the browser's own "Leave site?" question. Tab stays inside the open pop-up. My day's work form, on the page
+  itself, is held the same way: with an entry typed in it, the menu, the bell, Ctrl+K, Back and Forward ask first and a
+  reload gets "Leave site?". With nothing typed, or once the entry is saved, they just move on.
+- **Phones**: every page fits a phone screen; the menu sits under the logo (on a tablet or a narrow window too, whenever
+  it does not fit beside it) and wide tables scroll sideways.
+- **Signing out when idle**: after 24 hours without a key, click, scroll or touch in any Brahmastra tab (working
+  inside the embedded Sasha's Third Eye or SLA page counts: a key, click, mouse move or touch there; the page left
+  open with nothing done does not), a 1-minute warning shows, then the person is signed out to keep patient data
+  safe. Time spent in another program or browser tab (a payer portal,
+  a phone call) does not count as activity in Brahmastra.
+
+#### Monday digest email
+
+Every Monday from about 8:30 AM IST the server sends the digest of each manager's span: Sweety's clients, Sandesh's
+clients and Joseph's clients (the managers on the roster, assistant and senior managers too, and the clients their projects
+map to, as in Dashboard › Portfolio › Managers side by side). **Each person gets one digest email**: a manager their own
+span's; anyone else on the span's clients (team leads, SMEs, posting / submission leads) the span of the nearest manager
+above them in the reporting line, with only their own clients of it; the VP and admins every span. So with an assistant
+manager under a senior manager, the assistant manager's team leads get the assistant manager's span and not the senior
+manager's as well. Nobody else gets two. View-only shares are left out. Active clients that are in no manager's span go in
+one more email, "Clients without a manager", to the VP and admins. Someone whose managers above them hold none of their
+clients gets the first span that does (by the manager's name, then "Clients without a manager").
+
+It opens with a header (**Manager name**, **Designation**, **Period**: the week, and the clients) and an **SLA report
+card**: each client's last finished month in Drishti, worst at the bottom, with the average score and how many are
+green, amber and red; per client the score and band, KPIs and SLAs on target, the change against the month before,
+its **team leads and SMEs**, a dot per scope and what pulls it down (value against standard; five lines for a red
+client, three otherwise), and a button to the SLA scorecards. Clients Drishti has no month for are named below it.
+
+It covers last week (Monday to Sunday): how many clients are at risk, on watch and on track; span totals for AR
+(as it stood at the end of that Sunday, against a week before, whenever the digest is sent or opened), over 90 (against the 15% target), collected and entries; what needs attention, client by
+client (the Client 360 health rules, on the same Sunday's over 90 as the totals; month-end steps past due, missed tasks;
+each escalation open over 24 hours named once) with one piece of good news; a row
+per client (health, AR and its change, over 90, collected, entries, SLA, month-end, escalations over 24 hours,
+requests waiting on the client); who worked how much; and the denials worked. Clients, staff and figures only:
+no patient names, claim or account numbers.
+
+- **SLA › Monday digest** lists every span the person is on (the VP and admins all of them) with its clients and
+  who gets it, when it last went, any that did not arrive and why, **Preview this week's** and **Email me a copy**
+  (a team lead's preview and copy hold only their own clients, the same as their Monday email; their list too shows
+  only their own clients of the span and, of who gets it, the people on those clients and the span's manager).
+  Admins and the VP also get **Send this week's now** (only to people who have not had it this week; noted in the
+  audit trail).
+- **Settings › Email**: anyone can turn their digest off (or on again).
+- How it is sent: the same Microsoft 365 mailbox as the sign-in codes and feedback (`EMAIL_PROVIDER`). A second
+  schedule in `wrangler.toml` (`*/10 3-7 * * MON`, every 10 minutes from 08:30 to 13:20 IST on Mondays; weekdays are
+  written by name because Cloudflare counts 1 as Sunday) sends a few
+  spans per run (`DIGEST_BATCH`, default 3) until every span has gone, and never sends a span to the same person
+  twice in a week. `APP_URL` puts an **Open Client 360** button in the email.
+
+#### Feedback
+
+Every page has a **Feedback** tab on the right edge. Anyone signed in (billers too) picks what it is
+(something is wrong, an idea, this helped me), writes a few words, and adds up to 4 pictures or PDFs:
+**Capture this screen** (the page as it is, the Sasha's Third Eye or SLA page in it included), a snippet
+pasted with Ctrl+V (Win+Shift+S first), or files attached or dropped in. Big pictures are made smaller.
+It is emailed, with the files attached, to **Shreya and Sweety** (the active people with those first names,
+team leads and up first, at the email on their Brahmastra account), and kept in their **Feedback inbox**
+(Manage › Feedback inbox, with a count of new ones), where they open the files and mark each one done.
+If an email does not go out, the feedback is still in the inbox and says so. Only an admin changes who gets
+it, from the inbox.
+
+#### Crossover access (Shared with)
+
+Everyone sees only the clients of their own span: a biller, SME or team lead their
+own projects, a manager every project under them, the VP and admins everything.
+An account added by hand follows its projects too; only one with no projects at
+all (the bootstrap account) still sees everything. Settings has a **What you can
+see** card that spells out exactly why an account sees what it sees. For crossovers,
+a team lead, manager or the VP can share one client with one person, on the client
+card (Clients & locations, "Shared with", also in the person's Team profile under
+"Extra client access"):
+
+- **View only**: the client, its claims, dashboards and reports become visible to
+  them (search finds its claims too), nothing can be changed. The card shows "shared · view only". Its claims open read only, marked **View only**:
+  the claim, its history, its notes and files, with no entry, note, file, assignment or other action, and the server
+  refuses any change, whatever else the person once was on the claim. A view-only share never puts the client's claims on
+  anyone's list (Can edit does), and it does not take Payment posting or Submission people past their desk.
+- **Can edit**: they work it like their own client: upload, allocate, answer
+  Needs attention, keep its RACI. A shared biller can be picked in allocation.
+
+Shares are personal (one person, one client), show who shared and when, and can
+be taken back any time. SMEs cannot share; a view-only share cannot be passed on. When a share is taken back or made
+view only, the client's claims on that person's list go back to the pool, as when someone leaves (each claim's history
+and their bell say so), and their open hand-offs of it (a Payment posting or Submission person's) go to the backup or back
+on the desk, as when someone is switched off, unless the client is still theirs through their own projects. Someone who no longer works a
+client cannot open or work its claims, whatever was left on their list.
+
+A share is about the client, never about its people. Sign-in codes, password
+resets, changes to a person's account, switching them off and 1:1 coaching notes
+stay with the person's own team lead (the people who report up to them and the
+people on their own projects), the managers above them and the admin. Holding a
+share of a client, or putting someone on a client's team, does not make that
+person yours: on the Team list they show as "on another team". A Payment posting or
+Submission team lead's own people are those of their own desk: the AR billers on the same project are never theirs
+(no sign-in code, password reset, edit or switching off, no team task given to them, and none of their entries on the
+Team page's Productivity or on Time on calls). With a view-only
+share the client's people are there to look at only: no Out today, Team status
+note, rebalance or team task for them, and no team task on that client.
+
+#### RACI (the first tab)
+
+Everyone from SME up (never billers) gets the **RACI** page: one row per client
+with who is **R**esponsible (does the work, the billers), **A**ccountable (owns
+the outcome, the team lead), **C**onsulted (asked before decisions, the manager)
+and **I**nformed. Until a row is saved it is filled from the roster. Team leads
+and managers edit the rows of their own clients (SMEs read); Informed holds at
+most two people and the VP is always the first, which cannot be removed.
+
+Each row also counts **missed tasks**, with the claims (patient, who, due,
+late by) one click away: **AR** = claims allocated before today and still not
+worked by the biller; **Posting** and **Submission** (with rechecks and
+rejections) = hand-offs past their 24-hour TAT, still open or finished late
+in the last 30 days.

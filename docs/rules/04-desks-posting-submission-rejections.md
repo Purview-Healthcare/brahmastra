@@ -1,0 +1,175 @@
+#### Payment Posting, Submission and Rejections
+
+A biller's SAAG action sends a claim to the person set on the client (Clients &
+locations): Need to Post / Posting Correction to Payment Posting; resubmissions and
+paper claims to Submission; a **Claim Rejected** entry, or a rejected recheck, to the
+client's **Rejections** person first (top of their list), else Submission. While it is
+there the claim is **In process** for AR (own dashboard card, off the biller's list).
+A team lead can close, exclude or reopen it once the desk finishes it or sends it back
+to AR, not while the desk still has it; and a claim that is closed or excluded is never
+opened again by a later desk step (a recheck marked Need assistance, for example).
+
+**Purview's workflow in the SAAG entry.** These actions set the effective status and the bucket
+themselves (the bucket is locked on the work form, with a "Workflow:" hint):
+
+| Action | Effective | Bucket | What happens |
+|---|---|---|---|
+| Need to Post / Posting Correction | AR Closed-Pending Posting | Closed | AR's part is done: the claim goes to Posting with no follow-up date |
+| Posting marks it Completed | Posting Closed | Closed | The claim closes; only QA is left (a separate workflow, not started yet) |
+| Need to Resubmit, Need to Submit Paper Claim, Correction, Resubmission & Reprocessing | Pending-Submission | Purview | Not closed: it goes to Submission (or Rejections first for a rejected claim) |
+| Submission marks it Completed | Pending-Collectible Insurance | Payer | Back with the biller: follow-up in 15 days, the 48-hour recheck, any rejection |
+
+When the client has no active Posting person, a posting entry still closes the claim for AR (the form says
+to ask the team lead to set one). When it has no active Submission person, the claim stays on the biller's
+list with a 15-day follow-up. A claim taken back to a biller while a desk still had it keeps the biller's
+own SAAG when the desk finishes.
+
+**After Posting closes a claim, anyone can open it to read.** Search (Ctrl+K) finds it for everyone, marked
+"posted · closed". Someone it is not with sees it read only: no entry, no note, no team lead actions, not the
+patient's other claims. Its notes are **locked** for everyone, the biller who wrote them and team leads included, and no
+new note can be added to it either (files still can).
+A team lead cannot reopen, exclude or close it again (from the claim or the Claims list), and a Needs attention review
+can only keep it closed. Only a later inventory file that lists the claim as open again (a payer take-back) reopens it
+("Reopened by upload"), and the entries and files it had before stay locked.
+A claim AR closed itself (not posted) stays with its own people.
+
+**Past TAT, inside the tabs (no separate page).** Each tab shows its own reminders: **Posting & submission** has
+cards for Open, Past TAT, On hold, Done, Within TAT and Waiting on client (a card filters the list; the client
+filter and the dates narrow the cards too), and **Needs attention** has one client filter for all its lists, its tab
+counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Claims past their TAT are at the
+top of each list; one on hold goes after the rest and is no longer counted or shown in red as past the TAT (the Needs attention list's own past-48-hours flag and count included). **Hide claims waiting on the client** takes those out of Open and of the Past
+TAT count. A team lead with edit access to the client clicks **Can't close yet** on a row past its TAT (why, and the
+expected close date, up to 30 days): no reminders for it until that date, then it is back, marked as past the
+expected date; **Clear hold** undoes it. The bell, the red bar on other pages, the Dashboard's pending card and the
+09:00 / 19:00 IST reminder emails open these tabs.
+
+Each hand-off has 24 working hours (a TAT tag and bar; red once past). The department
+has four choices: **Completed** (with proof), **Pending** (still theirs; the comment
+shows on the row and the clock keeps running), **Need assistance from AR** (back on
+the biller's list today with the reason; the third return escalates to their team
+lead) or **Need assistance from client** (stays In process under Waiting on client;
+the 24-hour clock keeps running, and **Client answered** puts it back in the open
+list). Every choice takes a comment, required except on Completed and Client
+answered. Posting complete closes the claim as Payment posted. Submission complete
+sends it back to the biller with a 15-day follow-up and always opens a **recheck after the client's recheck time**
+(48 working hours unless the client needs it sooner; never later than 48) for the follow-up person on the client, or
+whoever submitted (the Completed box and its message give that client's number of hours):
+**Accepted · final check done**, or **Rejected** (to Rejections, then Submission).
+
+**Assigning within the desk.** The lead or backup of a hand-off can give it to a person of the same desk (Payment
+posting; Submission for submissions, rejections and rechecks) who works that client. The list offers only those
+people, and the server refuses anyone else, since the person given a hand-off can open its claim and close it. Two people
+giving the same hand-off at once, or from a list read before someone else took it, are not both told yes: the second is told
+who was just given it.
+
+**Filters.** Every lead and team member on Payment posting and Submission can narrow the list to one **client**
+and to the dates the claims were **sent to the desk** (All time, Today, This week, This month, Custom). The sent
+date is the day the AR biller saved the entry that sent the claim, so the same filter answers "what AR sent on
+Monday" and "what reached us on Monday". The counts at the top follow the filters. The list comes 500 rows a page, in
+the desk's order; when there are more, **Prev** and **Next** under it reach the rest, and the counts on top always count
+every one.
+
+**Desks send claims to AR (2.123.0).** Payment posting and Submission people (and their supervisors) press **Send claims
+to AR** on their page and send claims that need AR's help: one claim, or the desk's own Excel (the same reading as an
+upload; a column such as "Help needed" or "Comment" is the note per row). Each claim needs what is needed from AR (the
+reason) and a note of a few words. A claim not in Brahmastra yet is added as a fresh claim. A new claim, or one nobody has,
+is held for the team lead: In process, "<desk> needs assistance from AR: waiting for the team lead", off the pool, so the
+5 PM run does not hand it out. It shows in **Needs attention › Sent back by Posting / Submission** for the client's AR team
+leads (admins when the client has none) and everyone the client is shared with; each of them gets one bell line with the
+desk, the count and the claim numbers (never patient details). They give it to a biller with **Review**. A claim already
+on a biller's list goes first on that list, and that biller gets the bell line. Skipped, with the row and why: no claim
+number (or patient and date of service), no reason, a note too short, the same claim twice, a claim Posting closed, a claim
+open with a desk, or a claim already waiting for the team lead. TAT for the team lead: 48 working hours.
+
+**Posting a balance left (2.123.0).** When Payment posting completes a posting, Brahmastra works out the balance left at
+once: balance minus paid, adjustment and write-off. Paid in full ($0 left): no reason or action. A balance left: the
+**reason** is a must (Claim already posted, Claim denied, Partial payment received, Payment pending, Claim not processed by
+insurance, Authorization issue, Eligibility issue, Incorrect billing/coding, Medical records required, Claim submitted to
+incorrect payer, Duplicate claim, Contractual adjustment pending, Underpayment, Other) and so is the **next action** (Need
+AR assistance, Need client assistance, both, Other, or No action needed). **No action needed** is only for **Claim already
+posted**, with a tick that confirms it (the earlier check / EFT number is the reference); then the claim closes as posted.
+Other (reason or action) needs a comment. Any other answer does not close the claim: it goes to the client's AR team lead
+like a claim sent back (Needs attention › Sent back), In process, with the balance left, the reason, the action and the
+comment, and the team lead and shared people get a bell line. More than the balance is refused unless ticked **This is a
+credit / overpayment** with a comment; then it goes to the team lead for review. A negative payment or write-off is
+refused (reversals are done in the practice system). If someone changed the balance after the form opened, it is refused
+until opened again. The same claim posted again with the same check / EFT number is refused until **Post it again** is
+ticked. The reason, action and balance after are kept with the posting (the claim's history).
+
+**Send a desk back to AR, and give out for review in bulk (2.123.1).** The admin can send every claim still open with
+Submission (and Rejections), or with Payment posting, back to AR in one step, for one client or all, with a note of a few
+words (a dry run counts them first). Each open hand-off is closed as sent back ("Returned to AR by the admin" and the
+note), and the claim is held for the team lead (In process, "<desk> needs assistance from AR: waiting for the team lead").
+The client's team leads and shared people get one bell line with the count. In **Needs attention › Sent back by Posting /
+Submission** the team lead filters by department, reason, who sent it back and biller, and by To review, Reviewed or All;
+ticks claims (or all shown) and presses **Give for review**: one person and a note of a few words. Each claim goes first on
+that person's list (an active AR person on the claim's client), counts as reviewed, and the person gets one bell line with
+the claim numbers. Skipped, with why: someone not an AR person on the client, a claim Posting closed, a claim still open
+with a desk. The desk rows now show AR's SAAG status and sub-status and the AR comment, or say "No SAAG from AR" / "No
+comment from AR".
+
+**Given to AR, hidden from the desks (2.123.2).** When a team lead gives a claim sent back by a desk to an AR person (Give for review, alone or in bulk), the claim is that AR person's. Payment posting and Submission people, their team leads too, no longer see it: it leaves their Assistance from AR tab, their Claims list, its counts and filter values, search, and they cannot open it. AR team leads and the AR person still see it. If the claim is sent to the desk again, the desk sees it again.
+
+**Files, and Type a claim (2.124.0).** A new Files page shows, for each client, a folder per month with Inventory (every inventory file uploaded that month, with the date and who uploaded it) and Production (one file per team: AR, Posting, Submission, and Rejections). Brahmastra keeps every production row itself (the work done in Brahmastra, and the claims typed by hand), and each file downloads as Excel with the team's columns and a first column, Source: Brahmastra or Manual. Download the whole month gives one Excel with a tab per team. The OneDrive files stay as they are, their columns unchanged. Rows are kept from 2.124.0 on; earlier months are in OneDrive. Who sees what: the admin and team leads (and AR people) see every team's files of the clients they cover; a Payment posting or Submission person sees their own clients and only their own team's file. Type a claim (on the Payment posting and Submission desks): any Posting or Submission person types a claim they got from the client, for a client of theirs. Posting types the payment (paid, adjustment, check / EFT); a balance left needs the reason, from the same list as posting on the desk. The claim goes into this month's production file of their team as Manual, and to OneDrive as their other rows do. Not in the inventory: it is added; Posting with nothing left (paid in full, or "Claim already posted") adds it closed as posted, anything else (a balance left, or a Submission claim) goes to AR's open pool and the AR team leads get a bell line (claim number only). In the inventory: it goes to AR as Send claims to AR does, and the team lead confirms it or gives it to a biller ("Posted by Payment posting: confirm" when Posting left nothing). A claim already closed as posted stays so, with the note on it. A negative amount or a payment over the balance is refused.
+
+**Inventory SAAG by the admin (2.124.1).** Only the admin can set the inventory SAAG (the file's Status, Sub status, Action and Bucket) on claims, for example "Client assistance needed" from a client's allocation email (`claims.setFileSaag`). It changes those four fields only: never the balance, state, assignment or priority. A closed claim (paid or posted) is skipped. A note is needed; each claim gets a line on its history (from and to) and the change is in the audit log. A dry run shows the counts first. The same goes for the carrier and the insurance plan from a newer client file (`claims.setInsurance`, admin only): an empty value leaves the field as it is, nothing else on the claim changes, each changed claim gets a history line and the change is audited.
+
+**Ledgers (2.125.0).** Each client gets one Payment posting ledger and one Submission ledger a month, covering every location. Brahmastra makes them in OneDrive (Brahmastra Clients › client › Production › Payment posting / Submission) from the templates in `tools/ledger/ledger_template.py` (run it after changing a column; it writes the files and the layout into worker.js). The admin or the client's team lead makes the first month on the client's card (Ledgers: Open in OneDrive, Copy path, Sync now); each month after that is made on the 1st, in the same mode.
+- The team types in the Ledger sheet. Dropdowns for Location, Payer, Payment type / Mode, Next step, Reason, Status, codes and Emp ID; dates and amounts are checked. People are named only by Emp ID: Brahmastra writes the name from Shastra. The hidden Lists sheet is refilled from Brahmastra (locations, payers, the desk's Emp IDs).
+- Brahmastra reads each ledger every 2 minutes (the minute schedule, a few ledgers a run) and on Sync now (at most every 20 seconds). Last month's ledger is still read for the first 5 days of a month.
+- The closing checks. Posting "Posted - closed": the claim found once; Check / EFT #, Check / EFT date and Posted date filled and not in the future; Paid 0 or more and not over Allowed; Billed - Paid - Adjustment - Write-off - Patient resp = $0.00; Patient resp = Deductible + Co-insurance + Co-pay (when given); no repeated Check / EFT # on the claim; Billed the same as Brahmastra's. Submission "Submitted - AR follow up": the claim found; Submission date filled, not in the future, not before the DOS; Type and Mode picked; Status Submitted or Accepted; Billed the same; not twice on one day. Every check passes: the claim closes (Payment posted) or is marked submitted with its follow-up (15 days, or the days given). A failed check keeps it open (Kept open) with the problem written in the row.
+- Need AR / client assistance, Denial (code needed), Credit / overpayment, Posted - balance left (reason needed): the claim goes to the client's AR team lead (Needs attention › From desks), as Send claims to AR did. Poster / Submission to check, Rejected (code needed), On hold: the desk's To check list; nothing changes in AR. A paid row whose claim is not in Brahmastra is Recorded only.
+- The supervisor decides kept-open, to-check and on-hold rows: in the sheet (Supervisor decision, comment, Supervisor Emp ID) or on the Ledger board (pick rows, Close with a comment / Send to AR / Send to client). Only the client's Posting / Submission supervisor or a team lead; a comment is always needed.
+- Brahmastra never edits the team's columns. It writes only the purple ones (result, problem, names, the AR / team lead's answer, synced on, Row ID), which are locked. A row is known by its Row ID, so sorting the sheet is safe. Each version of a row is acted on once. One sync of a ledger runs at a time (2.125.1): a Sync now while another sync of that ledger runs is told it is busy, so no row is ever kept twice. The admin can read a Would do ledger again from the sheet (`ledger.reset`, with a note) when nothing on it was acted on. A deleted row undoes nothing; the team leads hear of it. Claims AR sends to a desk are added to that desk's ledger as new rows (From AR: to work).
+- A new ledger is in Would do mode: every row shows what Brahmastra would do and nothing changes in AR until the admin turns it Live (with a note). Live acts on 150 rows a sync; the rest wait for the next. The admin can import a client's past ledgers into their own file (`ledger.import`, Would do mode, no Emp ID needed on past rows).
+- The desk page has a Ledger board: every row with its result, filters (result, next step, location, person, search), rows picked at once, and on the left the row count and the claim count (and each result's rows and claims). Type a claim and Send claims to AR are gone from the page: the ledger does both.
+
+**Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
+same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
+in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
+check / EFT number and date, payment type, posted date, allowed, paid, adjustment and its reason, deductible, co-insurance,
+co-pay, patient responsibility, write-off, balance after posting, allocation date, DOW, EMPID, posted by, status, comment),
+Submission's Production Format Conso columns (its rechecks too), or the Rejections file's. After them come **Desk status**,
+**Sent by (AR)**, **Sent at (IST)**, **TAT (working hours)**, **TAT due (IST)** and **Within TAT** (Rejections already has
+the status, the sender and Within TAT, so only the time sent and the TAT are added). A claim still open has its posting
+columns empty; a finished one has exactly the row saved in OneDrive, with dates written mm/dd/yyyy. A list holding both
+Submission's and Rejections' work has a button for each layout. Each person downloads only the hand-offs the list shows
+them: their own desk's and, for a team lead, their own clients'.
+
+**Each client's TAT.** The person setting up the client sets the Payment posting TAT and the Submission TAT in
+working hours (Saturday and Sunday not counted; 24 to start). Rejections and the recheck after a resubmission use the
+Submission TAT. Only AR has a daily target; Payment posting, Submission and Rejections work to the TAT. The month's
+**Submission TAT %** (SLA scorecard, Monday digest, the TAT report in OneDrive) counts every time a claim is sent to
+Submission, a first submission or a resubmission, and the Rejections tasks; the recheck after submitting is not counted
+(the biller checks the payer has the claim; it still has its own reminders).
+
+**Desk choices.** Completed, In process (comment optional), Pending (with a comment), Need assistance from AR, Need
+assistance from client, and Other (with a reason and a comment). In process, Pending and Other keep the claim open
+on the desk; the TAT keeps running.
+
+**Recheck by the biller.** After Submission or Rejections resubmits a claim, the biller who worked it sees it on My
+day under **Resubmitted · recheck** with the time left on the TAT, and can mark it **Accepted** or **Rejected again**
+once it opens (the client's recheck time after submitting; until then the row says when),
+as can the recheck person, the Submission and Rejections people and the client's AR team leads. Rejected again goes
+straight back to the Rejections person (or Submission) to fix and resubmit, within the client's TAT. With nobody set for
+either, it goes back on the biller's list, unless the claim was already closed or excluded: then it stays so, and the
+rejection is kept on the recheck and in the claim history. Either way the client's team lead(s) get a line in the bell
+(the claim number only) saying nobody active is set for Rejections or Submission on the client's profile; it opens the
+profile. A client with Submission in its scope cannot be saved without an active Submission person (new or edited, on the
+profile or on the client card), so this happens when that person is later switched off or leaves, or when Submission
+was taken out of the scope while a recheck was still open.
+
+**Supervisor review in Needs attention.** Each escalation (and each claim a department sent back) has **Review**:
+four notes (why it came, what was reviewed, the findings, the next action) go on the claim's timeline only (who escalated it and when, who reviewed it, where it went; the claim's notes and work stay as they were), and the claim
+goes to the biller who sent it, another biller (first on their list, with a notice), or back to the department that
+sent it (with the client's TAT). A claim still with a desk stays there: when Submission or Rejections finish it, it
+goes on that biller's list, first (Payment posting closes it instead), and the desk's notices and the recheck go to
+that biller.
+
+**Sent back to AR.** Need assistance from AR goes straight to the biller, first on their list with a notice, and also lands in the client's AR team leads' (and managers') **Needs attention →
+Sent back by Posting / Submission**: when, who sent it, the department, the reason and comment, the biller, and how many
+times the claim has come back. It counts on the Needs attention badge, turns red after 48 working hours, and leaves the
+list once a biller saves an entry on the claim. A claim coming back to AR (sent back, a rejected recheck with nobody set
+for Rejections or Submission, a Needs attention answer that sends it back) whose biller is switched off or no longer works
+the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
+claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).

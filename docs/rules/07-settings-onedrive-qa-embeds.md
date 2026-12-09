@@ -1,0 +1,174 @@
+## Settings and themes
+
+Everyone opens **Settings** from their name (top right): the theme (Light, Navy or Gold, the same as Purview
+Shastra, or Match my computer), the text size, their password, signing out on every other device, their roster
+profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
+The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
+Money, numbers and dates are always written US style ($146,376 · Nov 11, 2026 · Wed, Nov 11 · 9:30 AM), whatever
+language the browser or the computer is set to.
+
+## Each client's folders in OneDrive (Brahmastra Clients)
+
+Every client gets its own folders in the Purviewautomate OneDrive, made by Brahmastra when the client is added (the
+hourly job makes them for every existing client, a few per run; admins can press **Make OneDrive folders** on
+Clients & locations, or **Make folders now** on one client):
+
+```
+Brahmastra Clients / <Client> /
+   Inventory        the client's inventory files; Upload inventory > Open OneDrive opens this folder
+   Production /
+      AR                "AR Production - <Client> - Nov 2026.xlsx": one row per entry a biller saves
+      Payment posting   "Payment posting Production - …": one row per claim the posting desk works
+      Submission        submissions and the 48-hour rechecks, in the team's Production Format Conso layout
+      Rejections        rejected claims worked by the Rejections person
+```
+
+OneDrive names leave out / \ : * ? " < > | # % and a final dot, and keep the first 80 characters. A file name too long
+for that keeps its month and cuts the client's name instead, so each month still has its own file. Two clients whose
+names would be the same in OneDrive would share one folder, so such a name is refused when a client is added or renamed.
+A renamed client keeps its folder and the names of its Production and Escalation Tracker files as they were when the
+folder was made, so a month's rows stay in one workbook; that old name stays taken, so no other client can be given it
+and share the folder.
+
+Dates are written as Excel dates shown as mm/dd/yyyy and amounts as money, so the files read the same whatever OneDrive's language.
+Each desk's rows go to a tab of its own (**Payment posting**, **Submission**, **Rejections**) under that tab's header; a new
+month's file starts from the AR template, so its first tab is renamed and given the desk's header. A file that already held
+rows in another layout earlier in the month gets a new tab, so no tab mixes two layouts.
+
+- **Submission** uses the team's *Production Format Conso* columns, spelling included: Client (the client code), UID, Date
+  (DOS), Patient, Invoice, NAEC Order No, VEC S/W Insurance Name, Insurance, Balance, VEC Patient Balance, Location, Type,
+  VEC Claims Sourse, VEC Submission Type, Old status, Old Comment, old bucket, Old Onhold/Pending, Allocation Date,
+  Allocation (left blank), DOW, EMPID, Worked by, Inventory Status, Comment, Bucket, Claim Type. Most fill themselves:
+  the client's own columns (NAEC, VEC, UID, Type...) come from the client's inventory file row, whatever their case or
+  spacing (blank when the file has no such column); the old status, comment and bucket are the inventory file's; UID
+  is the file's own, otherwise the same key as the AR file (patient, DOS, payer, CPT). The person types **Inventory
+  Status**, **Bucket**, **Claim Type** and **Type** in the Completed form (free text with suggestions for now; Type left
+  empty takes the inventory file's; Claim Type starts from the biller's SAAG action), and the comment is the Comment
+  column. Pending, Need assistance and the rechecks write their own status, bucket and comment.
+- **Payment posting** is one row per claim with what the poster enters in the Completed form from the EOB / ERA:
+  Check / EFT #, Check / EFT date, Payment type, Posted date, Allowed, Paid, Adjustment and its reason (e.g. CO-45),
+  Deductible, Co-insurance, Co-pay and Write-off (all optional but the check number and posted date), next to what
+  Brahmastra knows (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance). Patient
+  responsibility (deductible + co-insurance + co-pay) and the balance after posting (balance - paid - adjustment -
+  write-off) add up by themselves. The amounts must add up: **Allowed = Paid + Deductible + Co-insurance + Co-pay +
+  Adjustment**, to the cent, or the claim cannot be marked completed (the form shows the difference; the server checks the same). With no
+  amount entered (a posting correction with no payment) there is nothing to check. Paid is also the amount posted the
+  reports add up.
+
+A new file starts by itself on the 1st of each month in each folder; nobody links or renames anything. Each folder
+gets a link anyone at Purview can open, and supervisors see every path, this month's file and when the last row was
+written on the client card (billers do not). If OneDrive refuses a write, the client's AR person and team leads
+get a bell notice and an email (once a day), and the card says why; the entry itself is always saved in Brahmastra.
+Older workbook links on clients and locations are no longer used.
+
+Typed text stays text in every Excel file Brahmastra writes (the Production files, the Escalation tracker and its
+SLA copy, the TAT report): a cell that starts with = + - or @ gets a leading apostrophe, which Excel hides, so a
+comment like "-ve balance" is not read as a formula. Numbers, negative amounts too, stay numbers. The CSV downloads
+follow the same rule.
+
+It needs the **Files.ReadWrite.All application permission** on the Microsoft 365 app (already used for the
+sign-in emails). Optional Worker variables: `REPORTS_OWNER` (default `Purviewautomate@purview-healthcare.com`) and
+`REPORTS_AUTO=off` to stop it.
+
+Sasha's Third Eye and Drishti still keep their own folders where they were: **Brahmastra Reports / Team lead /
+Client / QA tracker, Quality insights, SLA & KPI** (moving them needs changes in those two apps).
+
+## The QA tracker and quality everywhere (2.128.0)
+
+Every active client gets one **QA tracker** a month (AR), made by Brahmastra in the Purviewautomate OneDrive under the
+client's first team lead: `Brahmastra Reports / <Team lead> / <Client> / QA tracker / QA - <Client> - AR - Dec 2026.xlsx`,
+the folder Sasha's Third Eye opens its QA box in. The hourly job makes the month's file for every client (a few a run); the
+admin or the client's team lead can press **Make the QA tracker now** on the client's card.
+
+- **The file** (`tools/qa/qa_template.py`, embedded in worker.js between the QA_TPL markers): the columns Third Eye reads.
+  Tabs: Read me, Audit Data, Error Parameters, Validation, and a hidden Lists tab. The auditors fill it by hand: Validation
+  once (billers and auditors, Emp ID, team lead), then one row a claim on Audit Data, Yes / No on each error column (the
+  name ends in (F) fatal, (M) major or (NF) non-fatal). Dropdowns for the people, Yes / No and the statuses; dates and
+  amounts must be dates and numbers.
+- **Locked columns.** The formula columns are locked (sheet protection, no password) and purple: Sr. No, Emp. ID, Team
+  Lead, Auditor Emp ID, Age, Bucket, Week, Fatal / Major / Non - Fatal Error Count, Defects / Error Count, Total
+  Deduction, Final Audit Score %. On Error Parameters the Error Category and Criticality are locked (they match the column
+  names); the weightage and description can change.
+- **The score.** Final Audit Score % is 0 when any fatal error is found, else 100% minus the weightage of each error found
+  (Third Eye's rule). Quality % for a client's month is the average Final Audit Score % of its audits; a person's is the
+  average of their audits on every client, weighted by audits.
+- **The error names are placeholders** until the team's real QA tracker is shared; only `ERRORS` in the generator changes.
+- **Reading.** Brahmastra reads Audit Data every hour (this month, and last month for its first 5 days so late audits
+  count), or at once with **Read now**. A row counts once it has an Associate Name. It keeps the month's figures only
+  (audits, quality, fatal / major / non-fatal, open rebuttals and rework, each biller's audits and quality, each day's
+  audits): no claim number, patient or finding.
+- **Until a row is typed every place says "QA in process".** Where quality shows: the client's card (Quality: the file
+  with Open QA tracker, Copy path, Read now, and the billers' quality), Team status (a Quality column per person and per
+  team lead), the Inventory dashboard's By client table and the Client reports table, stack ranking (a person's Quality
+  comes from the QA trackers unless the team lead typed one: a typed value wins), the SLA scorecard (Drishti's AR Quality
+  KPI, below), the evening AR email (each of the person's clients' quality this month and yesterday's audits) and the
+  Monday digest (a Quality column and line per client). Green at 98% and above, amber from 95%, red under 95%.
+- **Drishti.** A month Drishti has no AR Quality for gets the QA tracker's quality in Brahmastra's copy of the scorecard
+  (Portfolio, SLA scorecard, digest), marked "QA tracker in Brahmastra". A Quality Drishti has (a file or typed) is kept.
+  Drishti's own app does not change: it still scores its Quality from its own audit report or typing.
+
+## Drishti and Sasha's Third Eye inside Brahmastra
+
+Both apps open **as part of Brahmastra**, not as a page inside a box: with `?embed=1` each hides its own
+logo, header and menu, takes the Brahmastra theme (Light, Navy, Gold) and lines up with Brahmastra's edge,
+and **Brahmastra draws their tabs in its own tab row** (Drishti: Overview, Clients, Formulas...; Third Eye:
+Production, Agent Quality...). A click there opens that tab inside the app (a `brahmastra:hello` /
+`embed:tabs` / `brahmastra:go` message handshake). Opened on their own addresses, both apps look and work
+exactly as before. Both have their own tabs, first in the bar: **SLA** (the Drishti scorecard) and
+**Sasha's Third Eye** (the internal reports; Posting and Submission leads get Quality only, for their own
+work; Third Eye's own Team Status tab is not drawn, because Brahmastra's Dashboard has Team status, so the tab opens
+on the first tab of the row, Production). The client report is **Dashboard › Client 360 report** (Client 360 has a button to it). There is no
+My day & reports tab any more: **Claims › Entries** lists every entry the team wrote (with the CSV QA uses; loaded 5,000 at a
+time, and past 5,000 the table draws the first 5,000 and says so, while its counts and downloads hold them all), Team
+status opens a person's allocations, and a team lead who works claims gets **Work › My desk**.
+
+**Brahmastra's data goes in by itself, with a note.** Nobody exports and re-uploads what Brahmastra already has:
+- *Internal reports*: Brahmastra's production (and the roster) loads into the Production Sheet box when the page
+  opens and whenever the work, client or dates change, every entry of the dates however many (it loads in pages of
+  5,000, as Claims › Entries › Download CSV does). The roster that goes with it lists the associates (team leads,
+  managers and the VP only when they have production in it), each with the status Third Eye reads: Production for
+  Shastra's Working or Serving Notice, else Training, OJT or Sabbatical. Payment posting rows carry what the poster entered (check /
+  EFT date, allowed, paid, adjustment and its reason, deductible, co-insurance, co-pay, patient responsibility,
+  write-off) and Submission rows their Type and Claim Type, under the column names Third Eye reads.
+- *SLA*: when a client's upload page is open in the scorecard, today's AR Inventory for the Brahmastra client
+  of the same name is added to it, and the scorecard shows it in its "Check these before they are applied" list,
+  so nothing is calculated until someone presses apply.
+
+Each page says what was filled and from where. To use different figures, choose another file in the same box;
+it takes the place of Brahmastra's.
+
+Where the reports are, for team leads and above:
+
+| Where | Page | What it is |
+|---|---|---|
+| Claims › Entries | Every entry | every entry the team wrote with its claim, for any dates, by client, location and biller; CSV in the Production Conso layout, or Brahmastra's columns |
+| Dashboard › Team status › allocations | Team allocations | what was allocated to a person and what they worked, the dates picked, with its CSV |
+| Sasha's Third Eye tab › Internal reports | Internal reports | Third Eye's Internal Reporting; Brahmastra's production and the roster load into it by themselves |
+| Dashboard › Client 360 report | Client 360 report | Brahmastra's own client report (Third Eye's pages and rules) to present, edit and send as a PDF; see *Dashboard › Client 360 report* above (the month-end step "Client pack built" opens it) |
+| SLA › SLA scorecard | SLA scorecard | Drishti's scorecard in Client 360's style, read only (see *SLA* above) |
+| SLA (Drishti's tabs) | Drishti | Drishti's own pages, signed in, in Brahmastra's theme. **Save AR Inventory to OneDrive** writes the AR Inventory report to the client's SLA & KPI folder for Drishti to pick |
+
+Both apps run from their own addresses (`THIRD_EYE_URL`, `DRISHTI_URL` in the config block of `index.html`) with
+`?embed=1&theme=…`, which hides their own header and takes Brahmastra's theme; their formulas, Google Sheet and
+OneDrive files are unchanged. Every upload comes only from the Purviewautomate OneDrive: nothing is picked from the
+computer or downloaded to be uploaded again. Third Eye has no sign-in. **How it works** on each page explains it.
+
+**Drishti opens signed in** as the Brahmastra user once one Worker secret is set:
+
+| Name | Type | Value |
+|---|---|---|
+| `DRISHTI_TOKEN_SECRET` | **secret** | the value of `TOKEN_SECRET` in Drishti's Apps Script → Project Settings → Script properties |
+| `DRISHTI_API` | text (optional) | Drishti's Apps Script web app URL, only if it changes |
+
+Brahmastra then signs people in to Drishti with Drishti's own 12-hour session token. Someone who has no Drishti
+account yet gets one, created from their Brahmastra profile under the manager they report to (that manager must
+be on Drishti's People tab). Brahmastra's admin opens Drishti as its Admin, and nobody else does. Everyone else
+gets the Drishti account of their own email, and only of an email from Purview Shastra, one the admin set, or one the
+person showed is theirs: an address the person or their team lead typed on Team (where Shastra had none) still gets
+their sign-in codes, but it opens Drishti only once the person has signed in with a code emailed to it (**Email code**
+on the sign-in screen, or the code emailed when they sign in by name; a code a team lead hands over does not count),
+or once the email is added in Shastra. The SLA tab tells them so. A roster sync keeps that while the email stays the
+same; typing another email makes it a typed one again. Never put the secret in the repository.
+
+**E. Test.** Sign in as the admin → Team → **Send a test email**. When it
+arrives, sign out and try **Sign in with a code**.

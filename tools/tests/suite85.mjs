@@ -3,6 +3,7 @@
    not waiting on the client (a highlight: nothing about the claim changes). Made-up claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -14,7 +15,7 @@ const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
 await app.seedDemo(() => {});
 const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
 const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
-const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
 const biller = (await rows("SELECT id, name FROM users WHERE role = 'user' AND active = 1 LIMIT 1"))[0];
 const open = await rows("SELECT id, client_id FROM claims WHERE state IN ('open','assigned','in_progress') LIMIT 6");
 const now = Date.now(); let k = 0;
