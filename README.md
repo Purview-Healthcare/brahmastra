@@ -1404,6 +1404,31 @@ Settings → Variables and secrets):
 
 Save, and deploy if the editor asks.
 
+## Eligibility Verification (the dental EV team)
+
+The EV team's own screens, under **Work › Eligibility Verification**. Someone only on EV sees nothing else: the
+server allows them the EV screens, Settings and Feedback and refuses the AR, Posting and Submission work. Admins
+and anyone on EV reach it from the Work menu. Each person sees the clients their roster projects put them on, and
+a manager also every project of the people below them, the same span as everywhere else in Brahmastra.
+
+One client, one month, five tabs:
+
+- **Dashboard.** Verifications in the month, how many a day, how many people are on target, the QA score and how
+  much of the work was audited; a bar for each day; form types, the top insurances and what QA found.
+- **Production.** The production console: each verifier's verifications, days worked, a day, their target, target
+  met, time taken, audits and QA score, sorted by any column and downloadable as Excel. Click **Rows** to see that
+  person's own verifications.
+- **Quality.** Audited and sample, the average score, who is under 95%, errors found, the auditors, the score of
+  each verifier, and every audit line.
+- **Targets.** One default a client (`clients.targets_json.ev`, 25 a day when it is not set) and a verifier's own
+  target on top of it. A target is only ever changed **with the reason for it** (someone on OJT, say), nobody
+  changes their own, and every change is kept: when, the month, the verifier, from, to, why and who did it.
+- **Files.** The month's production and QA files, from OneDrive or from the computer. The browser reads the sheet
+  and matches the columns by their names (the date, the verifier's name, patient, insurance, form type, status,
+  patient type and the Est. Plan Entry Time for production; the auditor, score, result, error and comments for QA).
+  Sending the same file and sheet again replaces the rows it held, so a corrected file never doubles the month. A
+  row with no date or no verifier's name is left out and counted.
+
 ## Settings and themes
 
 Everyone opens **Settings** from their name (top right): the theme (Light, Navy or Gold, the same as Purview

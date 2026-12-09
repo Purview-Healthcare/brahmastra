@@ -1019,6 +1019,39 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a biller has no Edit profile, so no Add location there", !(await p.locator('.main button:has-text("Edit profile")').count()) && !(await p.locator(".profile-add-loc").count()));
   });
 
+  S("Eligibility Verification: upload a production sheet, the dashboard, and a target that needs a reason");
+  await step("dental-ev", async () => {
+    await as("admin");
+    await open("#/dentalev"); await t(2000);
+    ok("the EV screen opens with its five tabs", /Eligibility Verification/.test(await p.innerText(".main")) && (await p.locator('.main button.chip:has-text("Production")').count()) === 1
+      && (await p.locator('.main button.chip:has-text("Quality")').count()) === 1 && (await p.locator('.main button.chip:has-text("Targets")').count()) === 1);
+    const mon = await p.locator('.main input[type="month"]').first().inputValue();
+    await p.locator('.main button.chip:has-text("Files")').click(); await t(800);
+    const csv = [["Appointment Date", "Verifier's Name", "Full Name", "PINS_NAME", "Form Type", "Status", "Patient Type", "Est. Plan Entry Time (h:mm)"].join(",")];
+    for (let i = 1; i <= 10; i++) csv.push([`${mon}-0${i === 10 ? 9 : i}`, i <= 6 ? "Nila Verifier" : "Rom Verifier", `Madeup Patient ${i}`, "Standin Dental Plan", i % 2 ? "Short Form" : "Recently Verified", "Active", "Existing", "0:12"].join(","));
+    csv.push([`${mon}-05`, "", "Madeup Patient 11", "Standin Dental Plan", "Short Form", "Active", "New", "0:10"].join(","));
+    await p.locator('.main input[type="file"]').first().setInputFiles({ name: "ev-production.csv", mimeType: "text/csv", buffer: Buffer.from(csv.join("\n")) });
+    await t(1200);
+    const draft = await p.innerText(".main");
+    ok("the file is read in the browser: the columns it found and the row with no verifier left out", /Columns found/.test(draft) && /1 rows left out/.test(draft) && /10 rows/.test(draft), draft.slice(0, 400));
+    await p.locator('.main button:has-text("Save to")').first().click(); await t(2500);
+    ok("saved: the file shows in the month with its rows", (await p.locator('.main td:has-text("ev-production.csv")').count()) >= 1 && /10 rows saved/.test(await toastText()), await toastText());
+    await p.locator('.main button.chip:has-text("Dashboard")').click(); await t(1500);
+    const dash = await p.innerText(".main");
+    ok("the dashboard counts the month: 10 verifications, 2 verifiers", /verifications/i.test(dash) && /\b10\b/.test(dash) && /2 verifiers/i.test(dash), dash.slice(0, 400));
+    await p.locator('.main button.chip:has-text("Production")').click(); await t(1500);
+    ok("the production console lists both people, most done first", (await p.locator('.main td b:has-text("Nila Verifier")').count()) === 1 && (await p.locator('.main td b:has-text("Rom Verifier")').count()) === 1);
+    await p.locator('.main button.chip:has-text("Targets")').click(); await t(1500);
+    await p.locator('.main tr:has-text("Nila Verifier") button:has-text("Change")').first().click(); await t(600);
+    const save = p.locator('.main button:has-text("Save")').first();
+    ok("the target cannot be saved before the reason is typed", await save.isDisabled() && /Say why first/.test(await p.innerText(".main")));
+    await p.locator('.main input[placeholder="On OJT until the 20th"]').first().fill("On OJT this month");
+    await p.locator('.main .card:has-text("target") input.input.sm').first().fill("12"); await t(300);
+    await p.locator('.main button:has-text("Save")').first().click(); await t(2500);
+    const after = await p.innerText(".main");
+    ok("saved with the reason, and the change is kept with who did it", /On OJT this month/.test(after) && /\b12\b/.test(after), after.slice(0, 600));
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);
