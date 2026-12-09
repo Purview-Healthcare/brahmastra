@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.147.0";
+const APP_VERSION = "2.148.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1797,8 +1797,16 @@ const HELP_TOPICS = [
   { id: "ledger", t: "The monthly ledger (Posting and Submission)", k: "ledger excel onedrive sync posting submission monthly emp id supervisor kept open would do live type a claim send claims to ar", who: "Payment posting and Submission people, supervisors", f: "d dl",
     s: ["Open your desk page and press Ledger, then Open ledger in OneDrive. The path is also on the client's card (Clients & locations).", "Type each claim in the Ledger sheet. Pick from the dropdowns; pick your own Emp ID (your name comes from Shastra).",
       "Brahmastra reads the ledger every 2 minutes, or press Sync now. The purple columns show what it did and the AR / team lead's answer.",
-      "Posted - closed or Submitted - AR follow up: when every check passes, the claim is closed or marked submitted. A problem keeps it open with the problem written in the row.",
+      "Posted - closed or Submitted - AR follow up: when every check passes, the claim waits for the AR biller to review and close it (posting never closes it) or is marked submitted. A problem keeps it open with the problem written in the row.",
       "Need AR / client assistance, Denial, a balance left: the claim goes to the client's AR team lead.", "Supervisor: on a kept-open row pick the decision, write a comment and your Emp ID, or pick rows on the Ledger board and press Close, Send to AR or Send to client."], to: [["handoffs"]] },
+  { id: "ledgerar", t: "A claim the ledger posted: review and close it (AR)", k: "ledger posted pending ar review close all cpts paid keep open split claim denial pending biller review from ledger", who: "Billers, AR team leads", f: "b",
+    s: ["A claim the Posting ledger posted shows the tag Posted · pending AR review to close on your list and in AR inventory. Posting never closes it.", "Open the claim. The card From the ledger shows each billed CPT and the ledger rows that paid it (a claim can be split).",
+      "Every CPT paid: press Close claim: all CPTs paid.", "Not all paid: press Not all paid: keep open, pick why and a follow-up date.", "A denial shows Denial · pending biller review: work the claim as usual.",
+      "Team leads: Needs attention › From ledger shows the counts and the claims, red after 2 days."] },
+  { id: "ledgergive", t: "Give ledger rows to someone to fix", k: "ledger assign give rows fix emp id done late came back assigned to me filters in ar inventory", who: "Posting and Submission supervisors, the people they give rows to", f: "d dl",
+    s: ["On the Ledger board pick To check, Needs fixing or On hold rows and press Assign.", "Give each to who worked it (the Emp ID in the sheet) or all to one person. Write a note and a fix-by time.",
+      "The person gets a bell and sees the rows with Assigned to me. They fix the sheet and press Done with what they fixed.", "If the sheet still shows the problem after the next read, the row comes back to them. Late rows tell the supervisor.",
+      "Filters: use More filters for dates, codes, decisions and assignment. Each filter is a chip; × removes it, Clear all removes all. CSV downloads the rows shown."] },
   { id: "deskchoices", t: "Need assistance from AR or from the client", k: "need assistance ar client pending in process send back return waiting on client client answered", who: "Payment posting and Submission people", f: "d dl",
     s: ["Need assistance from AR: the claim goes back to the biller, first on their list, with your reason.", "The third return of the same claim goes to their team lead.",
       "Need assistance from client: it stays with you under Waiting on client. The TAT keeps running.", "When the client answers, press Client answered to put it back in the Open list.",
@@ -5162,7 +5170,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
             <tr key={r.id} className="click" onClick={() => setOpen(r.id)}>
               <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>
               <td className="num" title={r.priority_reason + "\nClick to change the priority"} onClick={(e) => { e.stopPropagation(); setPrio({ ids: [r.id], rows: [r] }); }} style={{ cursor: "pointer", whiteSpace: "nowrap" }}>{r.priority}{PRIORITY_LEVELS_UI[r.priority_set] ? <div><span className={"badge " + (r.priority_set === "low" ? "gray" : "purple")} title={r.priority_set_label}>{PRIORITY_LEVELS_UI[r.priority_set].short}</span></div> : <div className="tiny muted">✎ change</div>}</td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td>{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
-              <td><TierBadge tier={r.tier} /></td><td><ClassBadge cls={r.status_class} /></td><td><KindBadge claim={r} /></td><td><StateBadge state={r.state} />{["open", "assigned", "in_progress", "completed"].includes(r.state) && <Turn90Badge c={r} />}{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>esc</span> : null}{r.skips ? <span className="badge amber" style={{ marginLeft: 4 }}>skipped ×{r.skips}</span> : null}<HandoffBadge status={r.handoff_status} /></td><td className="small">{r.assigned_name || "–"}</td><td className="small"><SaagCell r={r} /></td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : "–"}</td>
+              <td><TierBadge tier={r.tier} /></td><td><ClassBadge cls={r.status_class} /></td><td><KindBadge claim={r} /></td><td><StateBadge state={r.state} />{r.ledger_review && <LedgerReviewTag rv={r.ledger_review} compact />}{["open", "assigned", "in_progress", "completed"].includes(r.state) && <Turn90Badge c={r} />}{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>esc</span> : null}{r.skips ? <span className="badge amber" style={{ marginLeft: 4 }}>skipped ×{r.skips}</span> : null}<HandoffBadge status={r.handoff_status} /></td><td className="small">{r.assigned_name || "–"}</td><td className="small"><SaagCell r={r} /></td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : "–"}</td>
             </tr>))}
             {q.data && !rows.length && <tr><td colSpan={15}><Empty>No claims match these filters.</Empty></td></tr>}</tbody></table></div>
         {q.data && <div className="mt8"><Pager page={q.data.page} pageSize={q.data.page_size} total={q.data.total} onPage={(pg) => set("page", pg)} /></div>}
@@ -5539,7 +5547,7 @@ function HoldModal({ row, reasons, maxDays, onClose, onDone }) {
 const ATTN_CATS = [["Needs your decision", [["fu3", "3+ follow-ups, still open"], ["esc", "Flagged by billers"]]],
   ["Sent back to AR", [["desk:posting", "By Payment posting"], ["desk:submission", "By Submission"], ["desk:rejection", "By Rejections"], ["desk:admin", "By the admin (a desk returned)"]]],
   ["Client", [["client", "Client requests to send"]]]];
-const ATTN_SUB = { fu3: "Claims billers followed up on 3 times or more that are still not paid and not sent to the client. Highlighted for the team leads and the AR person's backups only: they stay in allocation as they are.",
+const ATTN_SUB = { ledger: "Claims the Posting and Submission ledgers acted on, waiting for AR: posted claims the biller must check and close, denials for biller review, and claims with the team lead.", fu3: "Claims billers followed up on 3 times or more that are still not paid and not sent to the client. Highlighted for the team leads and the AR person's backups only: they stay in allocation as they are.",
   esc: "Claims your billers flagged for their team lead, on your projects, oldest first. Client escalations are logged in the Escalation tracker.",
   desk: "Claims sent back to AR with Need assistance from AR. They are already first on the biller's list with a notice; review one to give it to another biller or return it to the department. They leave this list once a biller saves an entry on the claim.",
   client: "Claims Posting, Submission or Rejections need the client for. Sending them to the client is the team lead's job; mark each one Sent.",
@@ -5549,7 +5557,7 @@ const ATTN_SUB = { fu3: "Claims billers followed up on 3 times or more that are 
 function AttentionView(props) {
   const p0 = props.params || {};
   // the old tab names still open the right place: esc, desks (every desk), client, tasks, denials
-  const [tab, setTab] = useState(() => (p0.tab === "tasks" || p0.tab === "denials" || p0.tab === "day" ? p0.tab : "claims"));
+  const [tab, setTab] = useState(() => (p0.tab === "tasks" || p0.tab === "denials" || p0.tab === "day" || p0.tab === "ledger" ? p0.tab : "claims"));
   const [cat, setCat] = useState(() => (p0.tab === "desks" ? "desk:" : p0.tab === "client" ? "client" : p0.tab === "fu3" ? "fu3" : String(p0.tab || "").startsWith("desk:") ? p0.tab : "esc"));
   // one client for every list here (the counts too), and the TAT reminders on top: past 48 working hours, due soon, on hold
   const [clientId, setClientId] = useState(p0.client_id || "");
@@ -5575,7 +5583,7 @@ function AttentionView(props) {
     <div className="stack">
       <div className="row between" style={{ alignItems: "flex-end" }}>
         <div><h1>Needs attention</h1><div className="sub">{claims ? "Everything waiting for you as team lead, split by where it came from. Pick a category on the left; the count is claims." : ATTN_SUB[tab]}</div></div>
-        <div className="seg2" style={{ flexWrap: "wrap" }}>{[["claims", "Claims", waiting, c.overdue], ...(sup ? [["tasks", "Team tasks", c.tasks, c.tasks_late || c.tasks_help], ["day", "Day summary", 0]] : []), ["denials", "Repeat denials", 0]].map(([k, l, n, hot]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}{n ? <span className={"badge " + (hot ? "red" : "amber")} style={{ marginLeft: 6 }}>{n}</span> : null}</button>)}</div>
+        <div className="seg2" style={{ flexWrap: "wrap" }}>{[["claims", "Claims", waiting, c.overdue], ...(sup ? [["tasks", "Team tasks", c.tasks, c.tasks_late || c.tasks_help], ["day", "Day summary", 0], ["ledger", "From ledger", 0]] : []), ["denials", "Repeat denials", 0]].map(([k, l, n, hot]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}{n ? <span className={"badge " + (hot ? "red" : "amber")} style={{ marginLeft: 6 }}>{n}</span> : null}</button>)}</div>
       </div>
       <div className="row" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ minWidth: 240 }}><ClientPicker ctx={props.ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
@@ -5601,7 +5609,7 @@ function AttentionView(props) {
           <div><b>{catLabel}</b> <span className="muted small">· {plural(nOf(cat), "claim")}</span><div className="tiny muted">{ATTN_SUB[cat.startsWith("desk:") ? "desk" : cat]}</div></div>
           {cat === "fu3" ? <FollowUps3View {...sub} /> : cat === "esc" ? <EscalationsView {...sub} /> : cat.startsWith("desk:") ? <FromDesksView key={cat} {...sub} only={cat.slice(5)} /> : <ClientRequestsView {...sub} onChanged={reload} />}
         </div>
-      </div> : tab === "day" && sup ? <DaySummaryView me={props.me} clientId={clientId} /> : tab === "tasks" && sup ? <TeamTasksView {...sub} params={props.params} refreshAttention={() => { counts.reload(); props.refreshAttention && props.refreshAttention(); }} /> : <RepeatDenialsView {...sub} />}
+      </div> : tab === "day" && sup ? <DaySummaryView me={props.me} clientId={clientId} /> : tab === "ledger" && sup ? <LedgerReviewsView ctx={props.ctx} me={props.me} clientId={clientId} /> : tab === "tasks" && sup ? <TeamTasksView {...sub} params={props.params} refreshAttention={() => { counts.reload(); props.refreshAttention && props.refreshAttention(); }} /> : <RepeatDenialsView {...sub} />}
       {hold && <HoldModal row={hold} reasons={(tq.data && tq.data.reasons) || []} maxDays={(tq.data && tq.data.max_days) || 30} onClose={() => setHold(null)} onDone={() => { setHold(null); reload(); }} />}
     </div>
   );
@@ -7523,32 +7531,69 @@ function LedgerModeModal({ l, onClose, onDone }) {
     <Field label="Why (a few words)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} autoFocus /></Field>
   </Modal>;
 }
+/* 2.133.0: where a ledger row's claim stands in AR now ("In AR inventory"), its colour and the filter's words */
+const LEDGER_AR_UI = { review: ["Posted · pending AR review", "ara"], biller: ["Denial · pending biller review", "arr"], tl: ["With AR team lead", "arb"], open: ["Open in AR", "arx"],
+  closed: ["Closed in AR", "arg"], would: ["Would do: AR not changed", "arx"], none: ["Not in AR inventory", "arx"] };
+const LEDGER_F0 = { status: "", next: "", loc: "", who: "", q: "", reason: "", patient: "", payer: "", wfrom: "", wto: "", dfrom: "", dto: "", ptype: "", code: "", bal: "", sup: "", ans: "", prob: "",
+  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "" };
+const ledgerD = (r, k) => { const v = r.data && r.data[k]; return v == null ? "" : String(v).trim(); };
+const ledgerNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v === "" || v == null || Number.isNaN(n) ? null : n; };
+const ledgerCode = (r) => ledgerD(r, "Denial code (CARC / RARC)") || ledgerD(r, "Rejection code");
 function LedgerBoard({ ctx, me, kinds }) {
   const lq = useRpc("ledger.list", {}, []);
   const all = ((lq.data && lq.data.ledgers) || []).filter((l) => kinds.includes(l.kind));
   const [lid, setLid] = useState("");
   const lg = all.find((l) => l.id === lid) || all.find((l) => !l.history && l.month === (lq.data && lq.data.month)) || all[0] || null;
   const rq = useRpc("ledger.rows", lg ? { id: lg.id } : {}, [lg && lg.id], !!lg);
-  const [f, setF] = useState({ status: "", next: "", loc: "", who: "", q: "" });
+  const [f, setF0] = useState(LEDGER_F0);
+  const [more, setMore] = useState(false);
   const [sel, setSel] = useState(new Set());
   const [busy, setBusy] = useState(false);
-  const [dec, setDec] = useState(null);
+  const [dec, setDec] = useState(null), [asg, setAsg] = useState(false), [doneRow, setDoneRow] = useState(null), [openId, setOpenId] = useState("");
+  const setF = (x) => { setF0(x); setSel(new Set()); };
   const rows0 = (rq.data && rq.data.rows) || [];
-  const qn = f.q.trim().toLowerCase();
-  const rows = rows0.filter((r) => (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc) && (!f.who || (r.emp_name || r.emp_id) === f.who)
-    && (!qn || [r.claim_no, r.patient, r.payer, r.problem, r.result].some((x) => String(x || "").toLowerCase().includes(qn))));
+  const posting = lg ? lg.kind === "posting" : true;
+  const qn = f.q.trim().toLowerCase(), pn = f.patient.trim().toLowerCase();
+  const inRange = (d, a, b) => (!a || (d && d >= a)) && (!b || (d && d <= b));
+  const rows = rows0.filter((r) => (f.gone === "show" || !r.gone) && (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc)
+    && (!f.who || (r.emp_name || r.emp_id) === f.who) && (!f.reason || ledgerD(r, "Reason") === f.reason) && (!pn || String(r.patient || "").toLowerCase().includes(pn)) && (!f.payer || r.payer === f.payer)
+    && inRange(r.work_day, f.wfrom, f.wto) && inRange(r.dos, f.dfrom, f.dto) && (!f.ptype || ledgerD(r, "Payment type") === f.ptype) && (!f.code || ledgerCode(r) === f.code)
+    && (!f.bal || (f.bal === "yes") === ((ledgerNum(ledgerD(r, "Balance left")) || 0) > 0.005)) && (!f.sup || (f.sup === "__none" ? !ledgerD(r, "Supervisor decision") : ledgerD(r, "Supervisor decision") === f.sup))
+    && (!f.ans || (f.ans === "yes") === !!String(r.answer || "").trim()) && (!f.prob || (f.prob === "yes") === !!String(r.problem || "").trim())
+    && (!f.sstatus || ledgerD(r, "Status") === f.sstatus) && (!f.stype || ledgerD(r, "Submission type") === f.stype) && (!f.mode || ledgerD(r, "Mode") === f.mode)
+    && (!f.ar || (r.ar && r.ar.key) === f.ar) && (!f.asg || (f.asg === "__none" ? !r.as_user : r.as_user === f.asg))
+    && (!f.asgst || (r.as_user && (f.asgst === "done" ? !!r.as_done : f.asgst === "late" ? !r.as_done && r.as_due && r.as_due < Date.now() : !r.as_done)))
+    && (!qn || [r.claim_no, r.patient, r.payer, r.problem, r.result, ledgerD(r, "Check / EFT #"), ledgerD(r, "Comment"), r.answer].some((x) => String(x || "").toLowerCase().includes(qn))));
   const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
+  const optsOf = (fn) => distinct(rows0.map(fn)).map((x) => [x, x]);
   const claimsOf = (xs) => new Set(xs.map((r) => r.claim_id || "row:" + r.rid)).size;
   const byStatus = Object.keys(LEDGER_STATUS_UI).map((k) => { const xs = rows0.filter((r) => r.status === k); return { k, n: xs.length, c: claimsOf(xs) }; }).filter((x) => x.n);
+  const arCount = (k) => rows0.filter((r) => !r.gone && r.ar && r.ar.key === k).length;
+  const mineOpen = rows0.filter((r) => r.as_user === me.id && !r.as_done);
   const sync = async () => { if (!lg) return; setBusy(true); try { const r = await rpc("ledger.sync", { id: lg.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); rq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const pickable = (r) => ["problem", "check", "hold"].includes(r.status) && !r.gone;
   const toggle = (rid) => { const s = new Set(sel); s.has(rid) ? s.delete(rid) : s.add(rid); setSel(s); };
   const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
   const picked = rows0.filter((r) => sel.has(r.rid));
-  const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Next step", "Brahmastra result", "Problem", "By", "Supervisor", "AR / TL answer"],
-    rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, r.next_step, r.result, r.problem, r.emp_name || r.emp_id, r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
+  const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Paid", "Next step", "Reason", posting ? "Payment type" : "Submission status", "Code", "Brahmastra result", "Problem", "In AR inventory", "By", "Assigned to", "Supervisor", "AR / TL answer"],
+    rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, "Paid"), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.result, r.problem,
+      r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
   const sup = rq.data && rq.data.supervisor;
+  // the filters: [key, label, options] (only values this ledger has); the first ones always show, the rest under More filters
+  const sel1 = (k, l, opts, w) => <label key={k} className="ledger-f"><span className="tiny muted">{l}</span><select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={l} style={{ maxWidth: w || 190 }}>
+    <option value="">All</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+  const range = (a, b, l) => <label key={a} className="ledger-f"><span className="tiny muted">{l}</span><span className="row" style={{ gap: 4 }}><input className="input" type="date" value={f[a]} onChange={(e) => setF({ ...f, [a]: e.target.value })} aria-label={l + " from"} style={{ width: 140 }} /><span className="tiny muted">to</span><input className="input" type="date" value={f[b]} onChange={(e) => setF({ ...f, [b]: e.target.value })} aria-label={l + " to"} style={{ width: 140 }} /></span></label>;
+  const yn = (k, l, a, b) => sel1(k, l, [["yes", a], ["no", b]], 130);
+  const team = (rq.data && rq.data.team) || [];
+  const chipLabels = { status: ["Result", (v) => LEDGER_STATUS_UI[v] || v], next: ["Next step"], loc: ["Location"], who: ["Worked by"], q: ["Search"], reason: ["Reason"], patient: ["Patient"], payer: ["Payer"], ptype: ["Payment type"], code: ["Code"],
+    bal: ["Balance left"], sup: ["Supervisor decision", (v) => v === "__none" ? "not decided" : v], ans: ["AR / TL answer", (v) => v === "yes" ? "answered" : "waiting"], prob: ["Has a problem"], sstatus: ["Submission status"], stype: ["Submission type"], mode: ["Mode"],
+    ar: ["In AR", (v) => (LEDGER_AR_UI[v] || [v])[0]], asg: ["Assigned to", (v) => v === "__none" ? "nobody" : v === me.id ? "me" : ((rows0.find((r) => r.as_user === v) || {}).as_name || v)], asgst: ["Assignment"] };
+  const chips = Object.keys(chipLabels).filter((k) => f[k]).map((k) => [k, chipLabels[k][0] + ": " + (chipLabels[k][1] ? chipLabels[k][1](f[k]) : f[k])]);
+  if (f.wfrom || f.wto) chips.push(["w", `Worked ${f.wfrom ? fmtDate(f.wfrom) : "…"} to ${f.wto ? fmtDate(f.wto) : "…"}`]);
+  if (f.dfrom || f.dto) chips.push(["d", `DOS ${f.dfrom ? fmtDate(f.dfrom) : "…"} to ${f.dto ? fmtDate(f.dto) : "…"}`]);
+  if (f.gone === "show") chips.push(["gone", "Removed rows shown"]);
+  const unchip = (k) => setF(k === "w" ? { ...f, wfrom: "", wto: "" } : k === "d" ? { ...f, dfrom: "", dto: "" } : k === "gone" ? { ...f, gone: "hide" } : { ...f, [k]: "" });
   if (lq.loading && !lq.data) return <div className="card"><Spinner /></div>;
   if (!all.length) return <div className="card"><Empty>No ledger yet for your clients. The admin or the client's team lead makes them on the client's card (Clients & locations › Ledgers).</Empty></div>;
   return (
@@ -7559,6 +7604,7 @@ function LedgerBoard({ ctx, me, kinds }) {
             <select className="input" value={lg ? lg.id : ""} onChange={(e) => { setLid(e.target.value); setSel(new Set()); }} aria-label="Ledger">
               {all.map((l) => <option key={l.id} value={l.id}>{l.client_name} · {LEDGER_KIND_UI[l.kind]} · {l.title}</option>)}</select>
             {lg && <span className={"badge " + (lg.mode === "live" ? "green" : "amber")}>{lg.mode === "live" ? "Live" : "Would do: nothing changes in AR yet"}</span>}
+            {mineOpen.length > 0 && <button className={"chip-btn " + (f.asg === me.id ? "on" : "")} onClick={() => setF(f.asg === me.id ? { ...f, asg: "", asgst: "" } : { ...f, asg: me.id, asgst: "open" })}>Assigned to me: <b>{mineOpen.length}</b></button>}
           </div>
           {lg && <div className="row" style={{ gap: 6 }}>
             {safeHref(lg.web_url) && <a className="btn primary" href={safeHref(lg.web_url)} target="_blank" rel="noopener" title={lg.path}>Open ledger in OneDrive ↗</a>}
@@ -7571,41 +7617,100 @@ function LedgerBoard({ ctx, me, kinds }) {
         <div className="card tight ledger-side" style={{ width: 230, flex: "none" }}>
           <div className="kpi"><div className="l">Rows</div><div className="v">{fmtInt(rows.length)}</div><div className="s">{rows.length === rows0.length ? "in the ledger" : "of " + fmtInt(rows0.length) + " (filtered)"}</div></div>
           <div className="kpi mt8"><div className="l">Claims</div><div className="v">{fmtInt(claimsOf(rows))}</div><div className="s">{rows.length === rows0.length ? "different claims" : "of " + fmtInt(claimsOf(rows0))}</div></div>
-          <div className="mt8">{byStatus.map((x) => <button key={x.k} className={"ledger-stat " + (f.status === x.k ? "on" : "")} onClick={() => { setF({ ...f, status: f.status === x.k ? "" : x.k }); setSel(new Set()); }}>
+          <div className="mt8">{byStatus.map((x) => <button key={x.k} className={"ledger-stat " + (f.status === x.k ? "on" : "")} onClick={() => setF({ ...f, status: f.status === x.k ? "" : x.k })}>
             <span className={"badge " + LEDGER_RESULT_TONE[x.k]}>{LEDGER_STATUS_UI[x.k]}</span><span className="small"><b>{fmtInt(x.n)}</b> {x.n === 1 ? "row" : "rows"} · {plural(x.c, "claim")}</span></button>)}</div>
         </div>
         <div className="card tight" style={{ flex: 1, minWidth: 0 }}>
           <ErrorBox error={rq.error} />
           <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <input className="input" type="search" placeholder="Claim #, patient, payer, problem…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ maxWidth: 240 }} aria-label="Search the ledger" />
-            {[["status", "Result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]])],
-              ["next", "Next step", distinct(rows0.map((r) => r.next_step)).map((x) => [x, x])], ["loc", "Location", distinct(rows0.map((r) => r.location)).map((x) => [x, x])],
-              ["who", "Person", distinct(rows0.map((r) => r.emp_name || r.emp_id)).map((x) => [x, x])]].map(([k, l, opts]) =>
-              <select key={k} className="input" value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setSel(new Set()); }} aria-label={l} style={{ maxWidth: 200 }}>
-                <option value="">{l}: all</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>)}
-            {(f.status || f.next || f.loc || f.who || f.q) && <button className="btn sm link" onClick={() => { setF({ status: "", next: "", loc: "", who: "", q: "" }); setSel(new Set()); }}>Clear filters</button>}
+            <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 230 }} aria-label="Search the ledger" /></label>
+            {sel1("status", "Brahmastra result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]]))}
+            {sel1("next", "Next step (action)", optsOf((r) => r.next_step))}
+            {sel1("reason", "Reason", optsOf((r) => ledgerD(r, "Reason")))}
+            <label className="ledger-f"><span className="tiny muted">Patient</span><input className="input" type="search" placeholder="type a name" value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })} style={{ width: 140 }} aria-label="Patient" /></label>
+            {sel1("payer", "Payer", optsOf((r) => r.payer))}
+            {sel1("ar", "In AR inventory", Object.keys(LEDGER_AR_UI).filter((k) => rows0.some((r) => r.ar && r.ar.key === k)).map((k) => [k, LEDGER_AR_UI[k][0]]))}
+            {sel1("loc", "Location", optsOf((r) => r.location))}
+            {sel1("who", "Worked by", optsOf((r) => r.emp_name || r.emp_id))}
+            <button className="btn sm" onClick={() => setMore(!more)} aria-expanded={more}>More filters {more ? "▴" : "▾"}</button>
             <button className="btn sm" disabled={!rows.length} onClick={csv} style={{ marginLeft: "auto" }}>Download CSV</button>
           </div>
+          {more && <div className="row ledger-more" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            {range("wfrom", "wto", "Date worked")}{range("dfrom", "dto", "DOS")}
+            {posting ? <>{sel1("ptype", "Payment type", optsOf((r) => ledgerD(r, "Payment type")))}{sel1("code", "Denial code", optsOf(ledgerCode))}{yn("bal", "Balance left", "Yes", "No")}</>
+              : <>{sel1("sstatus", "Submission status", optsOf((r) => ledgerD(r, "Status")))}{sel1("stype", "Submission type", optsOf((r) => ledgerD(r, "Submission type")))}{sel1("mode", "Mode", optsOf((r) => ledgerD(r, "Mode")))}{sel1("code", "Rejection code", optsOf(ledgerCode))}</>}
+            {sel1("sup", "Supervisor decision", [["__none", "Not decided"], ...optsOf((r) => ledgerD(r, "Supervisor decision"))])}
+            {yn("ans", "AR / TL answer", "Answered", "Waiting")}{yn("prob", "Has a problem", "Yes", "No")}
+            {sel1("asg", "Assigned to", [["__none", "Nobody"], ...distinct(rows0.filter((r) => r.as_user).map((r) => r.as_user + "|" + r.as_name)).map((x) => x.split("|"))])}
+            {sel1("asgst", "Assignment", [["open", "Open"], ["done", "Done"], ["late", "Late"]], 130)}
+            <label className="ledger-f"><span className="tiny muted">Removed rows</span><select className="input" value={f.gone} onChange={(e) => setF({ ...f, gone: e.target.value })} aria-label="Removed rows"><option value="hide">Hide</option><option value="show">Show</option></select></label>
+          </div>}
+          <div className="row mt8" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {[["review", "Posted · pending AR review"], ["biller", "Denial · pending biller review"], ["tl", "With AR team lead"], ["none", "Not in AR"]].map(([k, l]) => arCount(k) > 0 &&
+              <button key={k} className={"chip-btn " + LEDGER_AR_UI[k][1] + (f.ar === k ? " on" : "")} onClick={() => setF({ ...f, ar: f.ar === k ? "" : k })}>{l}: <b>{arCount(k)}</b></button>)}
+            {chips.map(([k, l]) => <span key={k} className="chip">{l}<button className="chip-x" onClick={() => unchip(k)} aria-label={"Remove " + l}>×</button></span>)}
+            {chips.length > 0 && <button className="btn sm link" onClick={() => setF(LEDGER_F0)}>Clear all</button>}
+          </div>
           {sel.size > 0 && <div className="alert info row between mt8"><span><b>{plural(sel.size, "row")}</b> picked ({plural(claimsOf(picked), "claim")})</span>
-            {sup ? <span className="row" style={{ gap: 6 }}>{["Close - with comment", "Send to AR", "Send to client"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close with a comment" : d}</button>)}
+            {sup ? <span className="row" style={{ gap: 6 }}><button className="btn sm primary" onClick={() => setAsg(true)}>Assign to…</button>
+              {["Close - with comment", "Send to AR", "Send to client"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close with a comment" : d}</button>)}
               <button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button></span> : <span className="tiny muted">Only the client's supervisor or team lead decides kept-open rows.</span>}</div>}
           {rq.loading && !rq.data && <Spinner />}
           <div className="table-wrap mt8"><table className="t"><thead><tr>
             <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title="Pick every kept-open, to-check or on-hold row shown" /></th>
-            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Location</th><th>Payer</th><th>Next step</th><th>Brahmastra</th><th>By</th><th>AR / TL answer</th></tr></thead>
-            <tbody>{rows.slice(0, 1000).map((r) => <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
+            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th><th>Brahmastra</th><th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
+            <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
+              return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
-              <td className="small mono">{r.row_no}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
-              <td className="small">{r.location}</td><td className="small">{r.payer}</td><td className="small">{r.next_step}</td>
-              <td style={{ maxWidth: 280 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}</td>
+              <td className="small mono">{r.row_no}</td>
+              <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
+              <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
+              <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small">{ledgerD(r, "Reason")}</td>
+              <td style={{ maxWidth: 240 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}</td>
+              <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
-              <td className="tiny" style={{ maxWidth: 240 }}>{r.answer}</td></tr>)}
-              {rq.data && !rows.length && <tr><td colSpan={11}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+              <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
+                {r.as_back > 0 && !r.as_done && <span className="badge red" title="Marked done, but the sheet still had the problem">came back</span>}
+                <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
+                {!r.as_done && (r.as_user === me.id || sup) && <button className="btn sm mt4" onClick={() => setDoneRow(r)}>Done…</button>}</> : <span className="tiny muted">–</span>}</td>
+              <td className="tiny" style={{ maxWidth: 220 }}>{r.answer}</td></tr>; })}
+              {rq.data && !rows.length && <tr><td colSpan={14}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
           {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
         </div>
       </div>
       {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
+      {asg && <LedgerAssignModal lg={lg} rows={picked} team={team} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
+      {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
+      {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
     </div>);
+}
+/* give flagged rows to someone: each to who worked it (the Emp ID in the sheet) or all to one person, a note, a time */
+function LedgerAssignModal({ lg, rows, team, onClose, onDone }) {
+  const [how, setHow] = useState("emp"), [uid, setUid] = useState(""), [note, setNote] = useState(""), [due, setDue] = useState("today"), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
+  const byEmp = new Map(team.filter((u) => u.emp_id).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
+  const plan = rows.map((r) => ({ r, u: how === "one" ? team.find((u) => u.id === uid) : byEmp.get(String(r.emp_id || "").trim().toUpperCase()) }));
+  const dueAt = () => { const d = new Date(); if (due === "none") return 0; if (due === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime(); } if (due === "2h") return Date.now() + 2 * 3600000; d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d.getTime() : Date.now() + 2 * 3600000; };
+  const go = async () => { setBusy(true); try { const r = await rpc("ledger.assign", { id: lg.id, rids: rows.map((x) => x.rid), user_id: how === "one" ? uid : "", note, due_at: dueAt() }); setRes(r); if (!r.skipped.length) { toast(plural(r.done, "row") + " given."); onDone(); } } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <Modal title={"Assign " + plural(rows.length, "row")} sub="They get a bell line with the row numbers and claim numbers. You and the desk's supervisor are told when each is done or late." onClose={busy ? undefined : (res ? onDone : onClose)} narrow
+    footer={res ? <button className="btn primary" onClick={onDone}>Done</button> : <><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || note.trim().length < 8 || (how === "one" && !uid)} onClick={go}>Assign {plural(rows.length, "row")}</button></>}>
+    {!res ? <div className="stack" style={{ gap: 8 }}>
+      <label className="row" style={{ gap: 8 }}><input type="radio" checked={how === "emp"} onChange={() => setHow("emp")} /> <b>Each row to who worked it</b> <span className="tiny muted">(the Emp ID in the sheet)</span></label>
+      {how === "emp" && <div className="tiny muted" style={{ marginLeft: 24 }}>{plan.map(({ r, u }) => <div key={r.rid}>Row {r.row_no} → {u ? `${u.name} (${u.emp_id})` : <span className="red-ink">{r.emp_id ? `Emp ID ${r.emp_id} not found` : "no Emp ID"}: skipped</span>}</div>)}</div>}
+      <label className="row" style={{ gap: 8 }}><input type="radio" checked={how === "one"} onChange={() => setHow("one")} /> <b>All to one person</b></label>
+      {how === "one" && <select className="input" value={uid} onChange={(e) => setUid(e.target.value)} aria-label="Person" style={{ marginLeft: 24, maxWidth: 320 }}><option value="">Pick someone…</option>{team.map((u) => <option key={u.id} value={u.id}>{u.name}{u.emp_id ? " (" + u.emp_id + ")" : ""}</option>)}</select>}
+      <Field label="Note for them (needed)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} placeholder="What to check or fix" /></Field>
+      <Field label="Fix by"><select className="input" value={due} onChange={(e) => setDue(e.target.value)} style={{ maxWidth: 220 }}><option value="today">Today, 6 PM</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow, 6 PM</option><option value="none">No time</option></select></Field>
+    </div> : <div className="small"><b>{plural(res.done, "row")} given.</b>{res.skipped.length > 0 && <ul>{res.skipped.map((s, k) => <li key={k}>Row {s.row}: {s.why}</li>)}</ul>}</div>}
+  </Modal>;
+}
+function LedgerDoneModal({ lg, r, onClose, onDone }) {
+  const [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { await rpc("ledger.assignDone", { id: lg.id, rid: r.rid, note }); toast("Marked done. Brahmastra reads the row again in a few minutes."); onDone(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <Modal title={"Row " + r.row_no + ": done"} sub="Fix it in the sheet first. If the sheet still has the problem after a few minutes, the row comes back to you." onClose={busy ? undefined : onClose} narrow
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || note.trim().length < 8} onClick={go}>Mark done</button></>}>
+    {r.problem && <div className="alert warn small">{r.problem}</div>}
+    <Field label="What you fixed (needed)"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} autoFocus /></Field>
+  </Modal>;
 }
 function LedgerDecideModal({ lg, decision, rids, n, onClose, onDone }) {
   const [comment, setComment] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
@@ -7749,6 +7854,63 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     </div>
   );
 }
+/* 2.133.0: a claim a ledger acted on. Posting never closes it: the biller checks every billed CPT against the ledger rows (a claim
+   can be paid over several rows) and closes it, or keeps it open with a reason and a follow-up date. */
+const LEDGER_REVIEW_TONE = { posted: "ara", balance: "ara", credit: "ara", denial: "arr", ar: "arb" };
+function LedgerReviewTag({ rv, compact }) {
+  if (!rv) return null;
+  const sub = [rv.code, rv.reason, rv.kind === "posted" && rv.paid != null ? "paid " + fmtMoney(rv.paid, 2) : "", rv.kind === "balance" && rv.left_amt != null ? "balance " + fmtMoney(rv.left_amt, 2) : ""].filter(Boolean).join(" · ");
+  return <span className={"ar-tag " + (LEDGER_REVIEW_TONE[rv.kind] || "arx")} title={`${LEDGER_KIND_UI[rv.ledger_kind] || "Ledger"} ${rv.title || ""}, row ${rv.row_no}`}><b>{rv.kind === "denial" ? "⚠ " : rv.kind === "ar" ? "↗ " : "⏳ "}{rv.label}</b>{!compact && sub && <span>{sub}</span>}</span>;
+}
+function LedgerReviewCard({ data, c, me, ro, onChanged }) {
+  const [busy, setBusy] = useState(false), [keep, setKeep] = useState(false), [reason, setReason] = useState(""), [fu, setFu] = useState(""), [note, setNote] = useState("");
+  if (!data || (!data.review && !data.rows.length)) return null;
+  const rv = data.review, can = !ro && rv && (c.mine || me.role === "supervisor") && ["posted", "balance", "credit"].includes(rv.kind);
+  const close = async () => { setBusy(true); try { await rpc("ledger.reviewClose", { claim_id: c.id, note: "" }); toast("Claim closed: all CPTs paid."); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const keepGo = async () => { setBusy(true); try { await rpc("ledger.reviewKeep", { claim_id: c.id, reason, follow_up: fu, note }); toast("Kept open. Follow up " + fmtDate(fu) + "."); setKeep(false); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const billed = data.lines.reduce((a, l) => a + (Number(l.billed) || 0), 0);
+  return <div className="card tight ledger-review">
+    {rv ? <span className={"ar-tag " + (LEDGER_REVIEW_TONE[rv.kind] || "arx")}><b>{rv.kind === "denial" ? "⚠ " : rv.kind === "ar" ? "↗ " : "⏳ "}{rv.label}{rv.kind === "posted" ? ": check every CPT, then close" : ""}</b>
+      <span>{LEDGER_KIND_UI[rv.ledger_kind] || "Ledger"} {rv.title} · row {rv.row_no}{data.rows.length > 1 ? ` · ${data.rows.length} ledger rows name this claim (paid in parts?)` : ""}{rv.code ? " · " + rv.code : ""}{rv.reason ? " · " + rv.reason : ""} · {fmtWhen(rv.at)}</span></span>
+      : data.last && <div className="tiny muted">Ledger review: {data.last.cleared_how === "closed" ? "closed" : "kept open"} by {data.last.cleared_name} {fmtWhen(data.last.cleared_at)}{data.last.cleared_note ? ": " + data.last.cleared_note : ""}</div>}
+    {data.lines.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>CPT</th><th>Billed</th><th>In the posting ledger</th><th></th></tr></thead><tbody>
+      {data.lines.map((l, k) => <tr key={k}><td className="mono">{l.cpt || "–"}</td><td>{fmtMoney(l.billed, 2)}</td><td className="small">{l.found ? "row " + l.paid_rows.join(", ") : "–"}</td>
+        <td>{l.found ? <span className="badge green">paid</span> : <span className="badge red">no payment found</span>}</td></tr>)}
+      <tr className="tot"><td>Total</td><td>{fmtMoney(billed, 2)}</td><td>{fmtMoney(data.paid_total, 2)} paid</td><td></td></tr></tbody></table></div>}
+    <div className="tiny muted mt8">Ledger rows: {data.rows.map((x) => `row ${x.row_no} (${x.next_step || "–"}${x.paid != null ? ", " + fmtMoney(x.paid, 2) : ""}${x.check ? ", " + x.check : ""}${x.cpt ? ", CPT " + x.cpt : ""})`).join(" · ")}</div>
+    {can && !keep && <div className="row mt8" style={{ gap: 8 }}><button className="btn primary" disabled={busy} onClick={close}>Close claim: all CPTs paid</button><button className="btn" disabled={busy} onClick={() => setKeep(true)}>Not all paid: keep open…</button></div>}
+    {can && keep && <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+      <Field label="Why it stays open"><select className="input" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Pick…</option>{data.keep_reasons.map((x) => <option key={x}>{x}</option>)}</select></Field>
+      <Field label="Follow up on"><input className="input" type="date" value={fu} min={todayISO()} onChange={(e) => setFu(e.target.value)} /></Field>
+      <Field label={reason === "Other" ? "Note (needed)" : "Note"}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} style={{ width: 260 }} /></Field>
+      <button className="btn primary" disabled={busy || !reason || !fu} onClick={keepGo}>Keep open</button><button className="btn link" onClick={() => setKeep(false)}>Cancel</button></div>}
+    {rv && ["denial", "ar"].includes(rv.kind) && <div className="tiny muted mt8">{rv.kind === "denial" ? "Work the denial as usual (Work this claim): the tag clears when you save your work." : "The AR team lead decides this one."}</div>}
+  </div>;
+}
+/* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (posting never closes a claim) */
+const LEDGER_REVIEW_KINDS = [["posted", "Posted · pending AR review"], ["balance", "Balance left · AR review"], ["denial", "Denial · pending biller review"], ["credit", "Credit · AR review"], ["ar", "With team lead"]];
+function LedgerReviewsView({ ctx, me, clientId }) {
+  const [kind, setKind] = useState("any"), [openId, setOpenId] = useState("");
+  const base = clientId ? { client_id: clientId } : {};
+  const counts = useRpc("ledger.reviewCounts", base, [clientId || ""]);
+  const q = useRpc("claims.list", { ...base, ledger_review: kind, page_size: 200, sort: "balance" }, [clientId || "", kind]);
+  const rows = (q.data && q.data.rows) || [], cn = (counts.data && counts.data.counts) || {};
+  const days = (at) => Math.max(0, Math.floor((Date.now() - at) / 86400000));
+  return <div className="stack">
+    <div className="card tight"><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+      <button className={"chip-btn " + (kind === "any" ? "on" : "")} onClick={() => setKind("any")}>All: <b>{fmtInt(cn.any || 0)}</b></button>
+      {LEDGER_REVIEW_KINDS.map(([k, l]) => <button key={k} className={"chip-btn " + (LEDGER_REVIEW_TONE[k] || "") + (kind === k ? " on" : "")} onClick={() => setKind(k)}>{l}: <b>{fmtInt(cn[k] || 0)}</b></button>)}
+      {(cn.late || 0) > 0 && <span className="chip-btn arr">Over 2 working days: <b>{fmtInt(cn.late)}</b></span>}</div>
+      <div className="tiny muted mt8">Posting never closes a claim in AR: the biller checks every CPT and closes it. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
+    <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+      <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Payer</th><th>DOS</th><th>Balance</th><th>From the ledger</th><th>Biller</th><th>Waiting</th></tr></thead><tbody>
+        {rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
+          <td><LedgerReviewTag rv={r.ledger_review} /></td><td className="small">{r.assigned_name || <span className="muted">not given</span>}</td>
+          <td>{r.ledger_review ? <span className={"badge " + (days(r.ledger_review.at) > 2 ? "red" : "")}>{plural(days(r.ledger_review.at), "day")}</span> : ""}</td></tr>)}
+        {q.data && !rows.length && <tr><td colSpan={7}><Empty>Nothing from the ledgers is waiting for AR.</Empty></td></tr>}</tbody></table></div></div>
+    {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => { q.reload(); counts.reload(); }} />}
+  </div>;
+}
 /* ---------- claim detail drawer (supervisor and history views) ---------- */
 function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
   const q = useRpc("claims.get", { id }, [id]);
@@ -7781,6 +7943,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
             {c.locked && <div className="alert info"><b>Posting closed this claim: the payment is posted.</b> {ro ? "Anyone can open it to read; it is not on your desk, so there is nothing to work here." : "Anyone can open it to read."} Its notes can no longer be edited (only QA is left).</div>}
             <ClaimInfo c={c} siblings={q.data.siblings} />
             <HandoffCard handoffs={q.data.handoffs} role={q.data.handoff_role} onChanged={changed} />
+            <LedgerReviewCard data={q.data.ledger} c={c} me={me} ro={ro} onChanged={changed} />
             {sup && !ro && !q.data.handoff_role && (
               <div className="card tight row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <span className="cv-sec" style={{ margin: 0 }}>Team lead actions</span>
@@ -9256,7 +9419,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "stack.extra": "Counted an extra production file",
-  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ev.folderRemove": "Took off a client's EV folder", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
@@ -12336,7 +12499,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
               <td><TierBadge tier={r.tier} /></td><td className="small">{r.file_status}{r.file_sub_status ? <div className="tiny muted">{r.file_sub_status}</div> : null}</td>
               <td className="small"><SaagCell r={r} /></td>
               <td>{r.last_bucket ? <span className={"badge " + (r.last_bucket === "Closed" ? "green" : "teal")}>{r.last_bucket}</span> : ""}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td>
-              <td><StateBadge state={r.state} />{(r.state === "assigned" || r.state === "in_progress") && <Turn90Badge c={r} />}{r.skips ? <span className="badge amber" style={{ marginLeft: 4 }}>skipped</span> : null}{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>esc</span> : null}<HandoffBadge status={r.handoff_status} /></td>
+              <td><StateBadge state={r.state} />{(r.state === "assigned" || r.state === "in_progress") && <Turn90Badge c={r} />}{r.ledger_review && <LedgerReviewTag rv={r.ledger_review} compact />}{r.skips ? <span className="badge amber" style={{ marginLeft: 4 }}>skipped</span> : null}{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>esc</span> : null}<HandoffBadge status={r.handoff_status} /></td>
             </tr>))}
             {list.data && !rows.length && <tr><td colSpan={15}><Empty>Nothing on your desk for this filter.</Empty></td></tr>}</tbody></table></div>
       </div>
@@ -12379,6 +12542,7 @@ function WorkPanel({ bundle, ctx, me, onDone, onPatient }) {
       <ClaimHeader c={c}><button className="btn sm" onClick={() => skip(false)} disabled={busy} title="Put this claim back on your list and return to your day">← Back to my day</button>{onPatient && <button className="btn sm" onClick={onPatient} title="Every claim of this patient on one screen">All claims of this patient</button>}<span className="tiny muted">opened {fmtWhen(c.started_at)}</span></ClaimHeader>
       <ClaimInfo c={c} siblings={bundle.siblings} />
       <HandoffCard handoffs={bundle.handoffs} role={bundle.handoff_role} compact />
+      <LedgerReviewCard data={bundle.ledger} c={c} me={me} onChanged={() => onDone(null)} />
       <Suggestions claim={c} subStatus={sub || c.last_sub_status} />
       <Siblings rows={bundle.siblings} users={ctx.users} selectable selected={sibs} onToggle={(id) => setSibs((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} meId={me.id} />
       <div className="card stack" style={{ paddingBottom: 0 }}>

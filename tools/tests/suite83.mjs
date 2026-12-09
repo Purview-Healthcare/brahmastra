@@ -172,8 +172,9 @@ S("Live: Brahmastra acts");
   const s = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
   ok("the sync acts on the rows that pass (close, to the team lead)", s.ok && s.acted === 2, s);
   const k1 = await claim(c1.id);
-  ok("row 3's claim is closed: Payment posted, balance 0", k1.state === "closed" && k1.handoff_status === "posted" && k1.balance === 0 && k1.state_reason === "Payment posted", k1);
-  ok("row 3: Closed in AR", cell("posting", 3, "Brahmastra result") === "Closed in AR" && /Closed/.test(cell("posting", 3, "AR / TL answer")));
+  // 2.133.0 owner rule: posting never closes an AR claim; it waits for the AR biller to check every CPT and close
+  ok("row 3's claim is NOT closed: posted, waiting for AR to review and close", k1.state !== "closed" && k1.handoff_status === "posted" && k1.state_reason === "Posted: AR to review and close", k1);
+  ok("row 3: Posted: AR to review and close", cell("posting", 3, "Brahmastra result") === "Posted: AR to review and close", cell("posting", 3, "Brahmastra result"));
   const k3 = await claim(c3.id);
   ok("row 5's claim waits for the AR team lead (In process, off the pool)", k3.state === "in_process" && /_back$/.test(k3.handoff_status) && /waiting for the team lead/.test(k3.state_reason), k3);
   const fd = await U.T1.as("attention.fromDesks", {});
@@ -182,11 +183,11 @@ S("Live: Brahmastra acts");
   const k2 = await claim(c2.id);
   ok("row 4 (kept open) did not close its claim", k2.state !== "closed", k2.state);
   const ev = await rows("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id);
-  ok("the claim's history says the ledger closed it", ev.length === 1 && /ledger/.test(ev[0].text), ev);
+  ok("the claim's history says the ledger posted it for AR to close", ev.length === 1 && /AR to review and close/.test(ev[0].text), ev);
   // a change to an acted row: judged again; the claim is not closed twice
   put("posting", 3, { Comment: "Paid in full, ERA attached, made-up" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
-  ok("an edited row whose claim is already closed: Already closed (posted), no second history line", cell("posting", 3, "Brahmastra result") === "Already closed (posted)" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
+  ok("an edited row whose claim already waits for AR: Already with AR to close, no second history line", cell("posting", 3, "Brahmastra result") === "Already with AR to close" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
 }
 
 S("The supervisor decides kept-open rows");
@@ -197,7 +198,7 @@ S("The supervisor decides kept-open rows");
   put("posting", 4, { "Supervisor Emp ID": "S1" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
   const k2 = await claim(c2.id);
-  ok("the client's Posting supervisor closes it with the comment", k2.state === "closed" && cell("posting", 4, "Brahmastra result") === "Closed by the supervisor" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("the client's Posting supervisor posts it with the comment; AR still closes it", k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [k2.state, cell("posting", 4, "Brahmastra result")]);
   const rid9 = cell("posting", 9, "Row ID");
   let r = await T(() => U.P1.as("ledger.decide", { id: LP.id, rids: [rid9], decision: "Send to AR", comment: "Payer is wrong in the inventory, made-up" }));
   ok("in Brahmastra: the poster cannot decide", !r.ok && r.status === 403, r);
@@ -293,7 +294,7 @@ S("The page, the README, the versions");
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
   ok("desk: the Ledger board with filters, rows picked at once, and the row and claim counts on the left", /function LedgerBoard\(/.test(src) && /className="card tight ledger-side"/.test(src) && /<div className="l">Rows<\/div>/.test(src) && /<div className="l">Claims<\/div>/.test(src)
-    && /type="checkbox" checked=\{allOn\}/.test(src) && /"Next step", distinct/.test(src) && /rpc\("ledger\.decide"/.test(src));
+    && /type="checkbox" checked=\{allOn\}/.test(src) && /optsOf\(\(r\) => r\.next_step\)/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
   ok("versions", /const VERSION = "2\.1(?:2[5-9]|3\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.1(?:39|[4-9]\d)\.\d+"/.test(src));
