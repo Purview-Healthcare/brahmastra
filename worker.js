@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.126.0";
+const VERSION = "2.127.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -1180,6 +1180,12 @@ async function escalationPeople(env, clientId) {
   if (!people.length) people = await all(env, "SELECT id, name, email, email_missing FROM users WHERE active = 1 AND role = 'admin'");
   return people;
 }
+/* The claims billers followed up on 3 times or more (entries by billers) that are still open (not paid) and not waiting on the client:
+   one row a claim with the count and the last entry's time (Needs attention › 3+ follow-ups, still open). */
+const ADMIN_RETURN_REASON = "Returned to AR by the admin";
+const FOLLOWUPS3_SQL = `SELECT n.claim_id, COUNT(*) AS n, MAX(n.created_at) AS last_at FROM notes n JOIN users bu ON bu.id = n.user_id AND bu.role = 'user'
+    JOIN claims fc ON fc.id = n.claim_id AND fc.state IN ('open','assigned','in_progress','completed','in_process')
+    WHERE n.kind = 'work' AND NOT EXISTS (SELECT 1 FROM handoffs fh WHERE fh.claim_id = n.claim_id AND fh.status = 'client') GROUP BY n.claim_id HAVING COUNT(*) >= 3`;
 /* Who hears of claims that come back to AR (Needs attention › Sent back): the client's team leads, everyone it is shared with, and
    the AR follow-up person on its profile with their backups (2.126.0: a backup, an SME too, gives them out when the lead is away). */
 async function sentBackPeople(env, clientId) {
@@ -11517,7 +11523,7 @@ const OPS = {
       WHERE h.dept IN (${depts.map(() => "?").join(",")}) AND h.status IN ('pending','assigned','client')${cid ? " AND h.client_id = ?" : ""} ORDER BY h.client_id, h.created_at`, ...depts, ...(cid ? [cid] : []));
     const byClient = new Map(); for (const r of rows) { if (!byClient.has(r.client_id)) byClient.set(r.client_id, []); byClient.get(r.client_id).push(r); }
     if (payload.dry_run) return { dry_run: true, total: rows.length, clients: [...byClient].map(([id, list]) => ({ client_id: id, n: list.length })) };
-    const now = Date.now(), label = DEPT_LABEL[dept], pfx = HO_PREFIX[dept], reason = "Returned to AR by the admin";
+    const now = Date.now(), label = DEPT_LABEL[dept], pfx = HO_PREFIX[dept], reason = ADMIN_RETURN_REASON;
     const due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
     for (const r of rows) {
       // the open hand-off is closed as sent back (Needs attention › Sent back lists it), with the admin as the one who sent it
@@ -12428,8 +12434,12 @@ const OPS = {
     const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN escalated_at IS NOT NULL AND escalated_at < ? AND NOT ${flagHeld} THEN 1 ELSE 0 END) AS overdue FROM claims WHERE escalated = 1 AND state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("claims")}${one1("client_id")}${scopeSql(user, "client_id")}`,
       subWorkingHours(now, ATTN_TAT_HOURS), istISO(now), ...cargs, ...scopeArgs(user));
     const mine = await one(env, "SELECT COUNT(*) AS n FROM claims WHERE assigned_to = ? AND state IN ('assigned','in_progress')", user.id);
-    const fd = await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)
-      AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
+    // Sent back to AR, split by who sent it (2.127.0): each desk, and the admin returning a whole desk (counted on its own)
+    const fdRows = await all(env, `SELECT CASE WHEN h.reason = '${ADMIN_RETURN_REASON}' THEN 'admin' ELSE h.dept END AS k, COUNT(*) AS n FROM handoffs h WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)
+      AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")} GROUP BY k`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
+    const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
+    // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
+    const f3 = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id WHERE 1 = 1${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     // team tasks this person sees: open ones for the tab; past the TAT or someone asking for help count on the badge
     let tk = { open: 0, late: 0, help: 0 };
     if (user.role === "supervisor") {
@@ -12441,8 +12451,19 @@ const OPS = {
     // as the tracker shows them (open over 24 working hours with no reason given yet, or past the expected close date)
     const eo = await all(env, `SELECT created_at, delay_reason, expected_on FROM escalations WHERE status != 'resolved'${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
     const istToday = istISO(now), escRed = eo.filter((e) => (escPast(e.created_at, now) && !e.delay_reason) || (!!e.expected_on && e.expected_on < istToday)).length;
-    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
+    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
       tasks: tk.open, tasks_late: tk.late, tasks_help: tk.help, esc_open: eo.length, esc_late: escRed };
+  },
+  /* Needs attention › 3+ follow-ups, still open (2.127.0): claims billers followed up on 3 times or more (3 entries or more by billers)
+     that are still not paid (not closed) and not sent to the client (no hand-off waiting on the client). Only highlighted for the team
+     leads and the AR person's backups: they stay in allocation as they are, nothing about the claim changes. */
+  "attention.followUps": async ({ env, user, payload }) => {
+    const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
+        f.n AS follow_ups, f.last_at, (SELECT n2.comment FROM notes n2 WHERE n2.claim_id = c.id AND n2.kind = 'work' ORDER BY n2.created_at DESC LIMIT 1) AS last_note
+      FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
+      WHERE 1 = 1${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY f.n DESC, f.last_at ASC LIMIT 1000`, ...(cid ? [cid] : []), ...scopeArgs(user));
+    return { rows: rows.map((r) => ({ ...r, last_note: str(r.last_note, 300) })) };
   },
   /* Supervisor review of anything in Needs attention (a biller's escalation, or a claim a department sent back): four notes
      (why it came, what was reviewed, the findings, the next action) go into the claim history, then it goes to the biller who
