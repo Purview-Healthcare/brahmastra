@@ -70,7 +70,7 @@ S("The page: categories on the left, Every desk together, a read-only 3+ list");
   ok("the 3+ list reads attention.followUps, downloads a CSV, and changes nothing", /function FollowUps3View/.test(src) && /"attention\.followUps"/.test(src) && /downloadText\(toCSV\(/.test(src.slice(src.indexOf("function FollowUps3View"), src.indexOf("function FollowUps3View") + 6000)));
   ok("the layout has CSS for phone width", /\.attn-lay/.test(fs.readFileSync(path.join(REPO, "index.html"), "utf8")));
   ok("README tells the rule", /3\+ follow-ups, still open/.test(readme) && /Every desk together/.test(readme));
-  ok("server 2.127.x and page 2.141.x", /const VERSION = "2\.12[7-9]\.\d+"/.test(W) && /APP_VERSION = "2\.14[1-6]\.\d+"/.test(src));
+  ok("server 2.127.x and page 2.141.x", /const VERSION = "2\.1(?:2[7-9]|3\d)\.\d+"/.test(W) && /APP_VERSION = "2\.1(?:4[1-9]|[5-9]\d)\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

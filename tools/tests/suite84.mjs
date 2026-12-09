@@ -122,7 +122,7 @@ S("README, help and versions");
 {
   ok("README: the accountable person and two backups, the RACI from the profile", /\*\*Who is accountable, and two backups \(2\.126\.0\)\.\*\*/.test(readme) && /\*\*The RACI starts from the profile \(2\.126\.0\)\.\*\*/.test(readme));
   ok("help: two backups, an SME too", /up to two backups \(an SME or anyone\)/.test(src));
-  ok("versions", /const VERSION = "2\.12[6-9]\.\d+"/.test(W) && /const APP_VERSION = "2\.14[0-6]\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.1(?:2[6-9]|3\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.1(?:4\d|[5-9]\d)\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

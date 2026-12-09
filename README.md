@@ -128,3 +128,4 @@ these files together, in this order: nothing was dropped when they were split ou
 - [Locations, inventory uploads, prioritisation, allocation, help bot](docs/rules/08-inventory-allocation-help.md)
 - [The biller's day, the claim profile, SAAG, reports](docs/rules/09-biller-day-claim-reports.md)
 - [Limits and notes, development on this PC](docs/rules/10-limits-and-development.md)
+- [Eligibility Verification (the dental EV team)](docs/rules/11-eligibility-verification.md)

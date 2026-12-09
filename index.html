@@ -233,6 +233,19 @@ tr.tat-missed td{background:var(--red-soft)}tr.tat-missed td:first-child{box-sha
 .claim-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
 .claim-head .no{font-family:var(--mono);font-size:20px;font-weight:600}
 .empty{padding:34px;text-align:center;color:var(--slate)}
+/* Eligibility Verification */
+.dev-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+.ev-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;font-size:12px;background:var(--card);cursor:pointer;color:inherit}
+.ev-pill:hover{background:var(--hover)}
+.ev-pill.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.ev-pill b{font-weight:700}
+.dev-tbar{height:6px;border-radius:4px;background:var(--soft);overflow:hidden;min-width:70px}
+.dev-tbar>i{display:block;height:100%}
+.dev-ins{margin:6px 0 0;padding-left:2px;list-style:none;line-height:1.85}
+.dev-ins>li{display:flex;gap:8px;align-items:baseline}
+.dev-ins .dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px}
+.dev-conso td.dev-c1,.dev-conso th.dev-c1{background:var(--green-soft)}
+.dev-conso td.dev-c2,.dev-conso th.dev-c2{background:var(--amber-soft)}
 .wordmark{display:flex;align-items:center;gap:11px}
 .wordmark img{display:block;flex-shrink:0}
 .wordmark .t1{font-size:10px;letter-spacing:3px;color:var(--faint);font-weight:600;line-height:1}
@@ -735,4 +748,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=d1402e4b42"></script></body></html>
+<script src="app/app.js?v=f7b9239626"></script></body></html>

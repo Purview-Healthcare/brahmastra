@@ -134,7 +134,7 @@ S("The page, help, README, versions");
   ok("the dashboards: a Quality column by client", (src.match(/<QaBadge q=\{qaC\[/g) || []).length === 2);
   ok("help topic", /id: "qatracker"/.test(src));
   ok("README tells the rules", /## The QA tracker and quality everywhere \(2\.128\.0\)/.test(readme) && /QA in process/.test(readme) && /Locked columns/.test(readme));
-  ok("server 2.128.x and page 2.142.x", /const VERSION = "2\.12[89]\.\d+"/.test(W) && /APP_VERSION = "2\.14[2-6]\.\d+"/.test(src));
+  ok("server 2.128.x and page 2.142.x", /const VERSION = "2\.1(?:2[89]|3\d)\.\d+"/.test(W) && /APP_VERSION = "2\.1(?:4[2-9]|[5-9]\d)\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.144.0";
+const APP_VERSION = "2.145.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2050,6 +2050,10 @@ const handoffTab = (me, ho) => me.role === "supervisor" || HANDOFF_DEPTS.test(St
 /* Someone whose work is only posting, or only submission (set on clients, or their department), and who is not an AR
    biller, gets a desk for that work alone: its own tab, landing page and wording. Returns "posting", "submission" or null. */
 const DESK = { posting: { tab: "Payment posting", role: "payment posting" }, submission: { tab: "Submission", role: "submission" }, both: { tab: "Posting & submission", role: "posting & submission" } };
+/* The dental EV team. Someone on EV and on no AR-side department sees the EV screens alone, as the server allows. */
+const uiDepts = (me) => [me && me.department, ...String((me && me.departments_also) || "").split(/[;,]/)].map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+const isEvUi = (me) => uiDepts(me).some((d) => /^(ev|eligibility verification)$/.test(d));
+const evOnlyUi = (me) => !!me && !me.is_admin && isEvUi(me) && !uiDepts(me).some((d) => /^(ar|posting|submission|subcheck|rejection)$/.test(d));
 /* The Shastra department and the "also in" departments. Anyone on AR keeps the AR view. */
 function deptDesk(me) {
   const d = new Set([me.department, ...String(me.departments_also || "").split(/[;,]/)].map((x) => String(x || "").trim().toLowerCase()).filter(Boolean));
@@ -2074,6 +2078,8 @@ function deskOf(me, ho) {
 /* The tabs, with the less-used screens grouped under Work and Manage so the bar stays one row. */
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
+  // Someone only on Eligibility Verification works the dental EV screens and nothing else (the server allows them nothing else)
+  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...inbox];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   const desk = deskOf(me, ho);
@@ -2090,7 +2096,7 @@ const navFor = (me, ho, fb, at, tk) => {
   }
   // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
   // and its count also shows on the Dashboard tab.
-  const work = [["attention", "Needs attention"], ...(handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []), ["inventory", "Inventory & allocation"], ["escalations", "Escalation tracker"], ["files", "Files"], ...(at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
+  const work = [["attention", "Needs attention"], ...(handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []), ["inventory", "Inventory & allocation"], ["escalations", "Escalation tracker"], ["files", "Files"], ...(me.is_admin || isEvUi(me) ? [["dentalev", "Eligibility Verification"]] : []), ...(at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
   // Client 360 is not on the menu: it opens from Dashboard › Client 360 report and from a client's name or link
   const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["saag", "SAAG reference"], ["limits", "TFL / AFL"], ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
   return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["live", "Live status"], ["dashboard", "Dashboard"], ["claims", "Claims"], { g: "Work", items: work }, { g: "Manage", items: manage }];
@@ -3675,7 +3681,8 @@ function ClaimsSection({ ctx, go, clientId, setClientId, locId, setLocId, leadId
 const PROD_SCOPES = [["ar", "AR"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"]];
 const PROD_FOLDER = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" };
 const SERVICES_UI = [["ar", "AR follow-up", "Calling payers and working denials: the team lead accountable"], ["posting", "Payment posting", "Posting payments from EOBs / ERAs"],
-  ["submission", "Submission", "Submitting and resubmitting claims"], ["rejection", "Rejections", "Fixing rejected claims, first priority"]];
+  ["submission", "Submission", "Submitting and resubmitting claims"], ["rejection", "Rejections", "Fixing rejected claims, first priority"],
+  ["ev", "Eligibility Verification", "Checking a patient's insurance before the appointment (the dental EV team)"]];
 const SERVICE_UI_NAME = Object.fromEntries(SERVICES_UI.map(([k, l]) => [k, l]));
 const profileFrom = (c) => {
   const pick = (m, l, b) => (c && c[m] === "person" ? { lead: c[l] || "", backup: (b && c[b]) || "", backup2: (b && c[b + "2"]) || "" } : { lead: "", backup: "", backup2: "" });
@@ -9326,6 +9333,472 @@ function prodSheet(r) {
   ws["!cols"] = r.header.map((h) => ({ wch: Math.min(30, Math.max(10, String(h).length + 2)) }));
   return ws;
 }
+/* ---------- Dental Eligibility Verification (the dental EV team's own screens) ----------
+   The browser reads the sheet (production or QA), matches the columns by their names and sends the rows to the
+   Worker, which keeps one row per verification done. Nothing is read from a patient's name but the name itself,
+   which is only used to match a QA line to the verification it audited. */
+const DEV_PROD_COLS = [
+  ["emp_id", "Employee ID", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
+  ["day", "Date", ["appointment date", "appt date", "app date", "date of appointment", "work date", "worked date", "date worked", "verification date", "verified date", "date verified", "verified on", "ev date", "date"]],
+  ["verifier", "Verifier", ["verifier s name", "verifier name", "verifier", "verified by", "done by", "worked by", "checked by", "agent", "agent name", "associate", "user", "employee", "resource"]],
+  ["patient", "Patient", ["full name", "patient name", "pt name", "patient", "name"]],
+  ["payer", "Insurance", ["pins name", "primary insurance", "primary insurance carrier", "insurance carrier", "insurance name", "insurance", "payer", "payer name", "carrier", "plan name"]],
+  ["form_type", "Form type", ["form type", "form"]],
+  ["status", "Status", ["status", "plan update", "eligibility status", "verification status"]],
+  ["pat_type", "Patient type", ["patient type", "pt type", "new or existing"]],
+  ["mins", "Time taken", ["est plan entry time h mm", "est plan entry time", "est time", "estimated plan entry time", "plan entry time", "time taken", "handling time", "aht", "tat"]],
+  ["location", "Location", ["location", "office", "practice", "clinic", "site", "branch"]],
+  ["urgent", "Urgent", ["urgent", "urgent yes no", "priority", "rush", "stat"]],
+];
+const DEV_QA_COLS = [
+  ["emp_id", "Employee ID", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
+  ["day", "Date", ["audit date", "date of audit", "audited on", "appointment date", "appt date", "work date", "date worked", "date"]],
+  ["verifier", "Verifier", ["verifier s name", "verifier name", "verifier", "auditee", "agent", "agent name", "associate", "done by", "worked by", "verified by", "employee"]],
+  ["auditor", "Auditor", ["auditor", "auditor name", "audited by", "qa name", "qa auditor", "reviewer", "reviewed by"]],
+  ["patient", "Patient", ["full name", "patient name", "pt name", "patient", "name"]],
+  ["score", "Score", ["score", "quality score", "qa score", "accuracy", "accuracy percentage", "percentage", "marks"]],
+  ["result", "Result", ["result", "pass fail", "audit result", "outcome", "status"]],
+  ["error", "Error", ["error", "error type", "error category", "error description", "error parameter", "parameter"]],
+  ["comments", "Comments", ["comments", "comment", "remarks", "feedback", "notes", "note", "description"]],
+];
+const devNormHead = (h) => String(h == null ? "" : h).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function devMatch(headers, cols) {
+  const H = headers.map((h) => ({ h, n: devNormHead(h) })), used = new Set(), map = {};
+  for (const [key, , syns] of cols) {
+    let x = null;
+    for (const sy of syns) { x = H.find((c) => !used.has(c.h) && c.n === sy); if (x) break; }
+    if (!x) for (const sy of syns) { if (sy.length < 4) continue; x = H.find((c) => !used.has(c.h) && (" " + c.n + " ").includes(" " + sy + " ")); if (x) break; }
+    if (x) { used.add(x.h); map[key] = x.h; }
+  }
+  return map;
+}
+/* The time a verification took: Excel keeps h:mm as a part of a day (0.0104 is 15 minutes); a plain number is minutes. */
+function devMins(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return v > 0 && v < 1 ? Math.round(v * 1440) : Math.round(v);
+  const s = String(v).trim();
+  const m = /^(\d+):([0-5]?\d)(?::([0-5]?\d))?$/.exec(s);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const n = Number(s.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? (n > 0 && n < 1 ? Math.round(n * 1440) : Math.round(n)) : 0;
+}
+/* Urgent is its own column where the sheet has one (Yes, Y, 1, Urgent); otherwise the word in the form type or the status. */
+const devUrgent = (v, words) => { const s = String(v == null ? "" : v).trim();
+  return s ? /^(y|yes|1|true|urgent|rush|stat|high)$/i.test(s) : /\burgent\b|\brush\b|\bstat\b/i.test(words || ""); };
+const devScore = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/[^0-9.]/g, "")); if (!Number.isFinite(n)) return null; return n > 0 && n <= 1 ? Math.round(n * 1000) / 10 : Math.round(n * 100) / 100; };
+/* Reads the sheet that looks most like the one asked for ("prod" or "qa") and gives back the rows ready to send.
+   Nothing is thrown away: a row with no date or no employee ID goes up too and the server marks it, so Data issues
+   can show it and it can be put right at source. */
+function devRead(bytes, name, kind) {
+  const cols = kind === "qa" ? DEV_QA_COLS : DEV_PROD_COLS;
+  let best = null;
+  for (const sh of readWorkbook(bytes, name)) {
+    const t = tableFromSheet(sh.rows), map = devMatch(t.headers, cols);
+    const score = Object.keys(map).length + (map.day ? 4 : 0) + (map.emp_id ? 4 : 0) + (map.verifier ? 3 : 0) + (kind === "qa" && map.auditor ? 3 : 0) + Math.min(3, t.rows.length / 100);
+    if (!best || score > best.score) best = { sheet: sh.name, t, map, score };
+  }
+  if (!best || !best.t.rows.length) throw new Error("That file has no rows to read.");
+  const { t, map, sheet } = best, txt = (r, k, n) => (map[k] ? crClean(r[map[k]]) : "").slice(0, n);
+  const found = cols.filter(([k]) => map[k]).map(([k, l]) => [l, String(map[k])]);
+  if (!map.day || (!map.emp_id && !map.verifier)) {
+    return { file: name, sheet, found, n: t.rows.length,
+      missing: [...(map.day ? [] : ["the date"]), ...(map.emp_id || map.verifier ? [] : ["the employee ID (or the verifier's name)"])] };
+  }
+  const dayOf = dateReader(t.rows.map((x) => x[map.day]));
+  const rows = []; let flagged = 0;
+  for (const x of t.rows) {
+    const day = dayOf(x[map.day]) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
+    if (!day || (!emp_id && !verifier)) flagged++;
+    rows.push(kind === "qa"
+      ? { day, emp_id, verifier, auditor: txt(x, "auditor", 120), patient: txt(x, "patient", 200), score: devScore(map.score ? x[map.score] : ""), result: txt(x, "result", 60), error: txt(x, "error", 300), comments: txt(x, "comments", 1000) }
+      : { day, emp_id, verifier, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
+          pat_type: txt(x, "pat_type", 60), location: txt(x, "location", 120), mins: devMins(map.mins ? x[map.mins] : ""),
+          urgent: devUrgent(map.urgent ? x[map.urgent] : "", txt(x, "form_type", 60) + " " + txt(x, "status", 60)) });
+  }
+  const dated = rows.map((r) => r.day).filter(Boolean).sort();
+  return { file: name, sheet, rows, n: rows.length, flagged, from: dated[0] || "", to: dated[dated.length - 1] || "", found };
+}
+const devPct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const devNum = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
+const devHrs = (mins) => (mins == null ? "–" : !mins ? "0h 00m" : Math.floor(mins / 60) + "h " + String(Math.round(mins % 60)).padStart(2, "0") + "m");
+const devThisMonth = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const devTone = (a) => (a == null ? "gray" : a >= 1 ? "green" : a >= 0.9 ? "amber" : "red");
+const devQaTone = (q) => (q == null ? "gray" : q >= 97 ? "green" : q >= 95 ? "amber" : "red");
+/* A row of bars: the label, the number, and the words at the end. */
+const DevBars = ({ rows, max, color }) => {
+  if (!rows.length) return <Empty>Nothing yet.</Empty>;
+  const mx = max || Math.max(...rows.map((r) => r.v)) || 1;
+  return <div>{rows.map((r) => <div key={r.label} className="row" style={{ gap: 8, alignItems: "center", margin: "5px 0" }}>
+    <span className="small" style={{ width: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.label}>{r.label}</span>
+    <div className="dev-tbar" style={{ flex: 1 }}><i style={{ width: Math.min(100, (r.v / mx) * 100) + "%", background: r.color || color || "var(--teal)" }} /></div>
+    <span className="tiny muted" style={{ width: 120, textAlign: "right" }}>{r.txt}</span></div>)}</div>;
+};
+/* The lines Brahmastra writes about the month, the same ones the team used to read in the Excel dashboard. */
+function devInsights(s) {
+  const out = [], v = s.verifiers, tot = s.total;
+  if (!v.length) return [["a", "Nothing is uploaded for this month yet."]];
+  const under = v.filter((x) => x.achieved != null && x.achieved < 0.9).sort((a, b) => a.achieved - b.achieved);
+  const over = v.filter((x) => x.achieved != null && x.achieved >= 1.2);
+  const days = s.days.length, avg = days ? tot / days : 0;
+  out.push([avg >= s.default_target ? "g" : "a", `${fmtInt(tot)} verifications on ${plural(days, "day")} by ${plural(v.length, "verifier")}: ${devNum(avg)} a day for the team, ${devNum(v.reduce((t, x) => t + x.avg, 0) / v.length)} a person.`]);
+  if (s.days.length) { const best = s.days.reduce((a, b) => (b.count > a.count ? b : a)), worst = s.days.reduce((a, b) => (b.count < a.count ? b : a));
+    out.push(["a", `Best day ${best.day} (${fmtInt(best.count)}), quietest ${worst.day} (${fmtInt(worst.count)}).`]); }
+  under.slice(0, 3).forEach((x) => out.push(["r", `${x.verifier} is at ${devPct(x.achieved)} of target (${devNum(x.avg)} a day against ${x.target})${x.qa != null && x.qa < 95 ? ` and QA ${devNum(x.qa)}%: worth a one-on-one.` : "."}`]));
+  over.slice(0, 2).forEach((x) => out.push(["g", `${x.verifier} is at ${devPct(x.achieved)} of target${x.status === "OJT" ? " while on OJT: ready for the full target." : "."}`]));
+  if (s.forms.length) out.push(["a", `${s.forms[0].name} is the biggest form type: ${fmtInt(s.forms[0].count)} (${devPct(s.forms[0].count / (tot || 1))}).`]);
+  const scored = v.filter((x) => x.qa != null);
+  if (scored.length) { const team = scored.reduce((t, x) => t + x.qa * x.audits, 0) / scored.reduce((t, x) => t + x.audits, 0);
+    out.push([team >= 95 ? "g" : "r", `QA score ${devNum(team)}% over ${plural(s.audited, "audit")}; ${plural(scored.filter((x) => x.qa < 95).length, "verifier")} under 95%.`]); }
+  const need = v.reduce((t, x) => t + x.need, 0);
+  if (need) out.push(["a", `${plural(need, "audit")} still needed to reach 5% of the work: ${v.filter((x) => x.need).slice(0, 4).map((x) => x.verifier.split(" ")[0] + " " + x.need).join(", ")}.`]);
+  if (s.issues.total) out.push(["r", `${plural(s.issues.total, "row")} could not be read: ${s.issues.no_date} no date, ${s.issues.no_emp} no employee ID, ${s.issues.not_in_shastra} not in Shastra, ${s.issues.dup} the same work twice. They are kept under Data issues.`]);
+  return out;
+}
+const DevInsights = ({ list, title }) => (
+  <div className="card"><h3 style={{ margin: "0 0 4px" }}>{title || "Insights"} <span className="tiny muted" style={{ fontWeight: 400 }}>written by Brahmastra from this month</span></h3>
+    <ul className="dev-ins">{list.map(([c, txt], i) => <li key={i}><span className="dot" style={{ background: c === "g" ? "var(--green)" : c === "r" ? "var(--red)" : "var(--amber)" }} />{txt}</li>)}</ul></div>
+);
+const DevCount = ({ title, rows, total, color, note }) => (
+  <div className="card"><h3 style={{ margin: "0 0 6px" }}>{title}</h3>
+    {!rows.length ? <Empty>Nothing yet.</Empty> : <table className="t"><tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td><td style={{ width: 70, textAlign: "right" }}>{fmtInt(r.count)}</td>
+      <td style={{ width: 110 }}><div className="dev-tbar"><i style={{ width: (r.count / (rows[0].count || 1)) * 100 + "%", background: color || "var(--teal)" }} /></div></td>
+      <td style={{ width: 54, textAlign: "right" }} className="muted tiny">{total ? Math.round((r.count / total) * 100) + "%" : ""}</td></tr>)}</tbody></table>}
+    {note && <div className="sub mt">{note}</div>}</div>
+);
+/* The dental EV month for one client: production, quality, the rows behind both, what could not be read, and the files.
+   Every card follows the filters at the top, so picking a form type changes the whole page. */
+function EvView({ me }) {
+  const [clientId, setClientId] = useState("");
+  const [month, setMonth] = useState(devThisMonth());
+  const [tab, setTab] = useState("prod");
+  const [f, setF] = useState({ form: "", verifier: "", team: "", location: "" });
+  const meta = useRpc("dentalev.meta", { client_id: clientId || undefined, month }, [clientId, month]);
+  useEffect(() => { if (meta.data && !clientId && meta.data.client_id) setClientId(meta.data.client_id); }, [meta.data]);
+  const sum = useRpc("dentalev.summary", { client_id: clientId, month, ...f }, [clientId, month, f.form, f.verifier, f.team, f.location], !!clientId);
+  const M = meta.data;
+  const reload = () => { meta.reload(); sum.reload(); };
+  if (meta.error) return <ErrorBox error={meta.error} />;
+  if (!M) return <Spinner label="Loading Eligibility Verification…" />;
+  if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
+  const s = sum.data;
+  const set = (k, v) => setF((x) => ({ ...x, [k]: x[k] === v ? "" : v }));
+  const TABS = [["prod", "Production"], ["qa", "Quality"], ["conso", "Daily & conso"], ["issues", "Data issues" + (s && s.issues.total ? " (" + fmtInt(s.issues.total) + ")" : "")], ["files", "Files & targets"]];
+  return (
+    <div className="stack">
+      <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div><h1>Eligibility Verification</h1><div className="sub">The dental EV month: production against target, quality, and the rows behind both. The filters and the form type picked change everything on the page.</div></div>
+        <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{TABS.map(([k, l]) => <button key={k} type="button" className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
+      </div>
+      <div className="card" style={{ padding: "10px 14px" }}><div className="dev-filters">
+        <b className="small">Filters</b>
+        <Combo value={clientId} clearable={false} width={200} sm options={M.clients.map((c) => ({ id: c.id, label: c.name }))} placeholder="Pick a client…" onChange={(v) => { setClientId(v); setF({ form: "", verifier: "", team: "", location: "" }); }} />
+        {s && s.locations.length > 0 && <Combo value={f.location} sm width={170} options={[{ id: "", label: "Every location" }, ...s.locations.map((l) => ({ id: l, label: l }))]} placeholder="Every location" onChange={(v) => setF((x) => ({ ...x, location: v }))} />}
+        {s && s.teams.length > 0 && <Combo value={f.team} sm width={170} options={[{ id: "", label: "Every team" }, ...s.teams.map((l) => ({ id: l, label: l }))]} placeholder="Every team" onChange={(v) => setF((x) => ({ ...x, team: v }))} />}
+        {s && <Combo value={f.verifier} sm width={180} options={[{ id: "", label: "Everyone" }, ...s.verifiers.map((v) => ({ id: v.verifier, label: v.verifier }))]} placeholder="Everyone" onChange={(v) => setF((x) => ({ ...x, verifier: v }))} />}
+        <input type="month" className="input sm" style={{ width: 160 }} value={month} onChange={(e) => setMonth(e.target.value || devThisMonth())} />
+        {s && s.form_names.length > 0 && <span className="muted">·</span>}
+        {s && s.form_names.map((name) => { const n = (s.forms.find((x) => x.name === name) || {}).count || 0;
+          return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
+        {(f.form || f.verifier || f.team || f.location) && <button type="button" className="btn sm link" onClick={() => setF({ form: "", verifier: "", team: "", location: "" })}>Clear the filters</button>}
+      </div></div>
+      {sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
+        : tab === "prod" ? <EvProd s={s} month={month} onForm={(x) => set("form", x)} />
+        : tab === "qa" ? <EvQa s={s} />
+        : tab === "conso" ? <EvRows s={s} clientId={clientId} month={month} f={f} only="ok" />
+        : tab === "issues" ? <EvRows s={s} clientId={clientId} month={month} f={f} only="issues" />
+        : <EvFiles M={M} s={s} clientId={clientId} month={month} canEdit={M.can_edit} me={me} reload={reload} />}
+    </div>
+  );
+}
+function EvProd({ s, month, onForm }) {
+  const { Th, sortRows } = useTableSort("prod", "desc");
+  const v = s.verifiers, days = s.days.length;
+  const audits = v.reduce((t, x) => t + x.audits, 0);
+  const scored = v.filter((x) => x.qa != null);
+  const qa = scored.length ? scored.reduce((t, x) => t + x.qa * x.audits, 0) / scored.reduce((t, x) => t + x.audits, 0) : null;
+  const monthTarget = v.reduce((t, x) => t + x.target * x.days, 0);
+  const dl = () => {
+    const header = ["Employee ID", "Verifier", "Status", "Team", "Time on", "Break", "Idle", "Verifications", "Days", "A day", "Target", "Achieved", "Audited", "QA score"];
+    const body = sortRows(v).map((x) => [x.emp_id, x.verifier, x.status, x.team, devHrs(x.tof), devHrs(x.brk), devHrs(x.idle), x.prod, x.days, x.avg, x.target, x.achieved == null ? "" : x.achieved, x.audits, x.qa == null ? "" : x.qa]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ...body]), "Production");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), "Form types");
+    XLSX.writeFile(wb, safeName("EV production - " + monthLabel(month) + ".xlsx"));
+  };
+  const formSheet = () => [["User", "Employee ID", "Location", ...s.form_names, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
+    ...v.map((x) => [x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...s.form_names.map((n) => x.forms[n] || 0),
+      x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent])];
+  const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), "Form types");
+    XLSX.writeFile(wb, safeName("EV form types - " + monthLabel(month) + ".xlsx")); };
+  return (
+    <div className="stack">
+      <div className="grid g5" style={{ gap: 12 }}>
+        <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
+        <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
+          sub={"target " + fmtInt(s.default_target) + " · " + devPct(monthTarget ? s.total / monthTarget : null) + " of the month's target"} />
+        <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub={plural(audits, "audit") + " this month"} />
+        <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
+        <Kpi tone={s.issues.total ? "bad" : "good"} label="Rows with data issues" value={fmtInt(s.issues.total)}
+          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date"} />
+      </div>
+      <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance</h3>
+          <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
+          <button className="btn sm" disabled={!v.length} onClick={dl}>⬇ Download</button></div>
+        {!v.length ? <Empty>Nothing uploaded for this month yet. Files &amp; targets › Upload.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr>{Th("verifier", "Verifier")}{Th("status", "Status")}{Th("team", "Team")}{Th("tof", "Time on")}{Th("brk", "Break")}{Th("idle", "Idle")}
+          {Th("prod", "Prod.")}{Th("days", "Days")}{Th("avg", "A day")}{Th("target", "Target")}{Th("achieved", "Achieved")}{Th("audits", "Audited")}{Th("qa", "QA score")}</tr></thead>
+          <tbody>{sortRows(v).map((x) => <tr key={x.key}>
+            <td><b>{x.verifier}</b><div className="tiny muted">{x.emp_id || "no ID"}{x.in_shastra ? "" : " · not in Shastra"}</div></td>
+            <td>{x.status ? <span className={"badge " + (/ojt|training/i.test(x.status) ? "amber" : "teal")}>{x.status}</span> : <span className="muted">–</span>}</td>
+            <td>{x.team || "–"}</td><td>{devHrs(x.tof)}</td><td>{devHrs(x.brk)}</td><td>{devHrs(x.idle)}</td>
+            <td>{fmtInt(x.prod)}</td><td>{fmtInt(x.days)}</td><td>{devNum(x.avg)}</td>
+            <td>{fmtInt(x.target)}{x.why ? <span className="tiny muted" title={x.why}> ✎</span> : null}</td>
+            <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
+            <td>{fmtInt(x.audits)}</td><td><span className={"badge " + devQaTone(x.qa)}>{x.qa == null ? "–" : devNum(x.qa) + "%"}</span></td></tr>)}</tbody></table></div>}
+      </div>
+      <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Form types by verifier</h3>
+          <div className="sub">Each person's month the way the team reads it: where the work was, each form type, the days they were present, and the month with Recently verified and without it. Urgent is for information only. Click a form type heading to filter the whole page.</div></div>
+          <button className="btn sm" disabled={!v.length} onClick={dlForms}>⬇ Download</button></div>
+        {!v.length || !s.form_names.length ? <Empty>Nothing yet.</Empty> :
+        <div className="table-wrap mt"><table className="t dev-conso"><thead><tr><th>User</th><th>Location</th>
+          {s.form_names.map((n) => <th key={n} className="sort" style={{ textAlign: "right" }} title="Filter the page to this form type" onClick={() => onForm(n)}>{n}{s.filters.form === n ? " ✓" : ""}</th>)}
+          <th style={{ textAlign: "right" }}>Present days</th>
+          <th style={{ textAlign: "right" }} className="dev-c1">Total incl. RV</th><th style={{ textAlign: "right" }} className="dev-c1">Avg / day incl. RV</th>
+          <th style={{ textAlign: "right" }} className="dev-c2">Total excl. RV</th><th style={{ textAlign: "right" }} className="dev-c2">Avg / day excl. RV</th>
+          <th style={{ textAlign: "right" }} className="muted">Urgent (FYI)</th></tr></thead>
+          <tbody>{v.map((x) => <tr key={x.key}>
+            <td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
+            <td className="tiny">{x.locs.length ? x.locs.map((l) => l.name + " " + fmtInt(l.count)).join(" / ") : <span className="muted">–</span>}</td>
+            {s.form_names.map((n) => <td key={n} style={{ textAlign: "right" }}>{fmtInt(x.forms[n] || 0)}</td>)}
+            <td style={{ textAlign: "right" }}>{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td>
+            <td style={{ textAlign: "right" }} className="dev-c1"><b>{fmtInt(x.total_rv)}</b></td><td style={{ textAlign: "right" }} className="dev-c1"><b>{devNum(x.avg_rv)}</b></td>
+            <td style={{ textAlign: "right" }} className="dev-c2"><b>{fmtInt(x.total_no_rv)}</b></td><td style={{ textAlign: "right" }} className="dev-c2"><b>{devNum(x.avg_no_rv)}</b></td>
+            <td style={{ textAlign: "right" }} className="muted">{fmtInt(x.urgent)}</td></tr>)}
+          <tr><th>Total</th><th />{s.form_names.map((n) => <th key={n} style={{ textAlign: "right" }}>{fmtInt(v.reduce((t2, x) => t2 + (x.forms[n] || 0), 0))}</th>)}
+            <th style={{ textAlign: "right" }}>{devNum(v.reduce((t2, x) => t2 + x.present, 0), 1)}</th>
+            <th style={{ textAlign: "right" }} className="dev-c1">{fmtInt(v.reduce((t2, x) => t2 + x.total_rv, 0))}</th><th />
+            <th style={{ textAlign: "right" }} className="dev-c2">{fmtInt(v.reduce((t2, x) => t2 + x.total_no_rv, 0))}</th><th />
+            <th style={{ textAlign: "right" }}>{fmtInt(v.reduce((t2, x) => t2 + x.urgent, 0))}</th></tr></tbody></table></div>}
+      </div>
+      <DevInsights list={devInsights(s)} />
+      <div className="grid g2">
+        <div className="card"><h3 style={{ margin: "0 0 6px" }}>Average a day against target</h3>
+          <DevBars rows={v.map((x) => ({ label: x.verifier, v: x.avg, txt: devNum(x.avg) + " / " + x.target, color: x.achieved >= 1 ? "var(--green)" : x.achieved >= 0.9 ? "var(--amber)" : "var(--red)" }))}
+            max={Math.max(s.default_target, ...v.map((x) => x.avg), 1)} /></div>
+        <DevCount title="Insurance mix (the top ones)" rows={s.payers} total={s.total} />
+      </div>
+      <div className="grid g2">
+        <div className="card"><h3 style={{ margin: "0 0 6px" }}>Weekly production</h3>
+          {!s.weeks.length ? <Empty>Nothing yet.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>Week starting</th>
+            {v.map((x) => <th key={x.key} style={{ textAlign: "right" }}>{x.verifier.split(" ")[0]}</th>)}<th style={{ textAlign: "right" }}>Total</th></tr></thead>
+            <tbody>{s.weeks.map((w) => <tr key={w.week}><td>{w.week}</td>{v.map((x) => <td key={x.key} style={{ textAlign: "right" }}>{fmtInt(w.by[x.key] || 0)}</td>)}
+              <td style={{ textAlign: "right" }}><b>{fmtInt(w.total)}</b></td></tr>)}</tbody></table></div>}</div>
+        <DevCount title="Appointment status" rows={s.statuses} total={s.total} note={"Form types: " + (s.forms.map((x) => x.name + " " + fmtInt(x.count)).join(" · ") || "none")} />
+      </div>
+    </div>
+  );
+}
+function EvQa({ s }) {
+  const v = s.verifiers, audits = v.reduce((t, x) => t + x.audits, 0);
+  const scored = v.filter((x) => x.qa != null);
+  const qa = scored.length ? scored.reduce((t, x) => t + x.qa * x.audits, 0) / scored.reduce((t, x) => t + x.audits, 0) : null;
+  const withErr = s.errors.reduce((t, e) => t + e.count, 0);
+  const low = v.reduce((t, x) => t + x.low95, 0), full = v.reduce((t, x) => t + x.full100, 0);
+  const ins = [];
+  if (!audits) ins.push(["a", "No QA report is uploaded for this month yet. The sampling plan below still says which rows to audit."]);
+  else {
+    ins.push([qa != null && qa >= 95 ? "g" : "r", `${plural(audits, "audit")} by ${plural(s.auditors.length, "auditor")}. Team score ${devNum(qa)}%; ${plural(withErr, "audit")} found an error.`]);
+    if (s.errors.length) ins.push(["r", `Top error: ${s.errors[0].name} (${s.errors[0].count} of ${withErr}, ${devPct(s.errors[0].count / (withErr || 1))}).${s.errors[1] ? ` Next: ${s.errors[1].name} (${s.errors[1].count}).` : ""}`]);
+    s.errors.forEach((e) => Object.entries(e.by).filter(([, n]) => n >= 2).slice(0, 2).forEach(([k, n]) => {
+      const who = (v.find((x) => x.key === k) || {}).verifier || k; ins.push(["r", `Repeat error: ${who} made "${e.name}" ${n} times. Needs one-on-one feedback.`]); }));
+    if (s.auditors.length > 1) { const sc = s.auditors.filter((a) => a.qa != null).sort((a, b) => a.qa - b.qa);
+      if (sc.length > 1 && sc[sc.length - 1].qa - sc[0].qa >= 3) ins.push(["a", `Auditors score differently: ${sc[0].auditor} averages ${devNum(sc[0].qa)}% and ${sc[sc.length - 1].auditor} ${devNum(sc[sc.length - 1].qa)}%. Worth a calibration round.`]); }
+    const need = v.reduce((t, x) => t + x.need, 0);
+    if (need) ins.push(["a", `${plural(need, "audit")} more to reach 5% of the work.`]);
+  }
+  return (
+    <div className="stack">
+      <div className="grid g5" style={{ gap: 12 }}>
+        <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="Team QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub="the average of the final score" />
+        <Kpi tone="accent" label="Audits" value={fmtInt(audits)} sub={plural(s.auditors.length, "auditor")} />
+        <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
+        <Kpi tone={withErr ? "warn" : "good"} label="Audits with an error" value={fmtInt(withErr)} sub={devPct(audits ? withErr / audits : null) + " error rate"} />
+        <Kpi tone={low ? "bad" : "good"} label="Audits under 95%" value={fmtInt(low)} sub={fmtInt(full) + " scored 100%"} />
+      </div>
+      <DevInsights list={ins} title="QA insights" />
+      <div className="grid g2">
+        <div className="card"><h3 style={{ margin: "0 0 6px" }}>QA by verifier</h3>
+          {!v.length ? <Empty>Nothing yet.</Empty> : <table className="t"><thead><tr><th>Verifier</th><th>Audits</th><th>Sample</th><th>Score</th><th>100%</th><th>Under 95%</th><th>Errors</th></tr></thead>
+            <tbody>{v.map((x) => <tr key={x.key}><td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td><td>{fmtInt(x.audits)}</td><td>{devPct(x.sample)}</td>
+              <td><span className={"badge " + devQaTone(x.qa)}>{x.qa == null ? "–" : devNum(x.qa) + "%"}</span></td><td>{fmtInt(x.full100)}</td><td>{fmtInt(x.low95)}</td><td>{fmtInt(x.errors)}</td></tr>)}</tbody></table>}</div>
+        <div className="card"><h3 style={{ margin: "0 0 6px" }}>QA by auditor</h3>
+          {!s.auditors.length ? <Empty>Nothing yet.</Empty> : <><table className="t"><thead><tr><th>Auditor</th><th>Audits</th><th>Share</th><th>Verifiers</th><th>Average given</th><th>Errors raised</th></tr></thead>
+            <tbody>{s.auditors.map((a) => <tr key={a.auditor}><td><b>{a.auditor}</b></td><td>{fmtInt(a.audits)}</td><td>{devPct(audits ? a.audits / audits : null)}</td>
+              <td>{fmtInt(a.verifiers)}</td><td>{a.qa == null ? "–" : devNum(a.qa) + "%"}</td><td>{fmtInt(a.errors)}</td></tr>)}</tbody></table>
+            <div className="sub mt">Score spread: 100% ({fmtInt(s.buckets.full)}) · 95 to 99.9% ({fmtInt(s.buckets.ok)}) · 90 to 94.9% ({fmtInt(s.buckets.mid)}) · under 90% ({fmtInt(s.buckets.low)})</div></>}</div>
+      </div>
+      <div className="card"><h3 style={{ margin: "0 0 6px" }}>Error by verifier</h3>
+        {!s.errors.length ? <Empty>No error found in this month's audits.</Empty> :
+        <div className="table-wrap"><table className="t"><thead><tr><th>Error</th>{v.map((x) => <th key={x.key} style={{ textAlign: "right" }}>{x.verifier.split(" ")[0]}</th>)}<th style={{ textAlign: "right" }}>Total</th></tr></thead>
+          <tbody>{s.errors.map((e) => <tr key={e.name}><td>{e.name}</td>
+            {v.map((x) => { const n = e.by[x.key] || 0; return <td key={x.key} style={{ textAlign: "right", ...(n >= 4 ? { background: "var(--red-soft)", color: "var(--red-ink)", fontWeight: 700 } : n >= 2 ? { background: "var(--amber-soft)" } : {}) }}>{n || "–"}</td>; })}
+            <td style={{ textAlign: "right" }}><b>{fmtInt(e.count)}</b></td></tr>)}</tbody></table></div>}
+      </div>
+      <div className="card"><h3 style={{ margin: "0 0 6px" }}>Sampling plan · what is still to audit</h3>
+        <div className="sub">5% of each verifier's work, counted on the rows uploaded for this month.</div>
+        {!v.length ? <Empty>Nothing yet.</Empty> : <table className="t mt"><thead><tr><th>Verifier</th><th>Verifications</th><th>Audited</th><th>Needed at 5%</th><th>Still to audit</th></tr></thead>
+          <tbody>{v.map((x) => <tr key={x.key}><td>{x.verifier}</td><td>{fmtInt(x.prod)}</td><td>{fmtInt(x.audits)}</td><td>{fmtInt(Math.ceil(x.prod * 0.05))}</td>
+            <td><span className={"badge " + (x.need ? "amber" : "green")}>{fmtInt(x.need)}</span></td></tr>)}</tbody></table>}
+      </div>
+    </div>
+  );
+}
+/* The rows behind the month: the counted ones (the conso) and, on the other tab, the ones that could not be read. */
+function EvRows({ s, clientId, month, f, only }) {
+  const [kind, setKind] = useState("prod");
+  const q = useRpc(kind === "qa" ? "dentalev.qaRows" : "dentalev.rows", { client_id: clientId, month, only, verifier: f.verifier || undefined, form: kind === "prod" ? (f.form || undefined) : undefined, location: kind === "prod" ? (f.location || undefined) : undefined },
+    [clientId, month, only, kind, f.verifier, f.form, f.location]);
+  const dl = () => {
+    const r = q.data.rows; if (!r.length) return;
+    const head = Object.keys(r[0]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...r.map((x) => head.map((h) => x[h]))]), only === "issues" ? "Data issues" : "Conso");
+    XLSX.writeFile(wb, safeName("EV " + (only === "issues" ? "data issues" : "conso") + " - " + monthLabel(month) + ".xlsx"));
+  };
+  return (
+    <div className="stack">
+      {only === "issues" && <div className="card"><h3 style={{ margin: 0 }}>What could not be read</h3>
+        <div className="sub">Nothing is ever thrown away. These rows are kept exactly as they came, left out of the counts, and listed here so they can be put right at source and the file uploaded again.</div>
+        <div className="row mt" style={{ gap: 14, flexWrap: "wrap" }}>
+          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
+          <span className="small"><b>{fmtInt(s.issues.not_in_shastra)}</b> an employee ID Shastra does not know</span><span className="small"><b>{fmtInt(s.issues.dup)}</b> the same work twice</span></div></div>}
+      <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
+          <div className="row" style={{ gap: 4 }}>{[["prod", "Production rows"], ["qa", "QA rows"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (kind === k ? "on" : "")} onClick={() => setKind(k)}>{l}</button>)}</div>
+          <button className="btn sm" disabled={!q.data || !q.data.rows.length} onClick={dl}>⬇ Download</button></div>
+        {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Spinner label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead>{kind === "qa"
+          ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th><th>Patient</th><th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
+          : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Patient</th><th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
+          <tbody>{q.data.rows.map((r, i) => kind === "qa"
+            ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td><td>{r.patient || "–"}</td>
+                <td>{r.score == null ? "–" : devNum(r.score) + "%"}</td><td>{r.result || "–"}</td><td>{r.error || "–"}</td>
+                <td className="tiny">{only === "issues" ? <span className="badge red">{r.issue}</span> : r.comments || ""}</td></tr>
+            : <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.patient || "–"}</td><td>{r.payer || "–"}</td>
+                <td>{r.form_type || "–"}</td><td>{r.status || "–"}</td><td>{r.pat_type || "–"}</td><td>{r.mins ? devHrs(r.mins) : "–"}</td>
+                <td className="tiny">{only === "issues" ? <span className="badge red">{r.issue}</span> : r.file}</td></tr>)}</tbody></table></div>}
+        {q.data && q.data.rows.length >= 5000 && <div className="tiny muted mt">The first 5,000 rows. Download for the rest.</div>}
+      </div>
+    </div>
+  );
+}
+/* The month's files and the targets: one default a client, a verifier's own target on top of it, and every change kept. */
+function EvFiles({ M, s, clientId, month, canEdit, me, reload }) {
+  const [kind, setKind] = useState("prod");
+  const [od, setOd] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [edit, setEdit] = useState(null);
+  const fileRef = useRef(null);
+  const log = useRpc("dentalev.targetLog", { client_id: clientId }, [clientId]);
+  const read = (bytes, name) => { try { setDraft({ ...devRead(bytes, name, kind), kind }); } catch (e) { toast(e.message, "err"); } };
+  const pick = async ({ bytes, name }) => { setOd(false); read(bytes, name); };
+  const onLocal = async (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
+    read(new Uint8Array(await file.arrayBuffer()), file.name); };
+  const save = async () => {
+    setBusy("save");
+    try {
+      const op = draft.kind === "qa" ? "dentalev.qaUpload" : "dentalev.upload";
+      let kept = 0, flagged = 0;
+      for (let i = 0; i < draft.rows.length; i += 2000) {
+        const r = await rpc(op, { client_id: clientId, month, file: draft.file, sheet: draft.sheet, rows: draft.rows.slice(i, i + 2000), replace: i === 0 });
+        kept += r.kept; flagged += r.flagged;
+      }
+      toast(plural(kept, "row") + " counted" + (flagged ? ", " + fmtInt(flagged) + " kept under Data issues" : "") + ".");
+      setDraft(null); reload();
+    } catch (e) { toast(e.message, "err"); }
+    setBusy("");
+  };
+  const remove = async (fl) => {
+    if (!window.confirm("Take " + fl.file + " (" + fl.sheet + ", " + plural(fl.rows, "row") + ") out of this month?")) return;
+    setBusy(fl.file + fl.sheet);
+    try { await rpc("dentalev.removeFile", { client_id: clientId, file: fl.file, sheet: fl.sheet, kind: fl.kind === "QA" ? "qa" : "prod" }); toast("File removed."); reload(); }
+    catch (e) { toast(e.message, "err"); }
+    setBusy("");
+  };
+  const saveTarget = async () => {
+    setBusy("target");
+    try { await rpc("dentalev.setTarget", { client_id: clientId, month, verifier: edit.verifier, target: edit.back ? null : edit.target, why: edit.why });
+      toast(edit.back ? "Back on the client's default target." : "Target saved."); setEdit(null); reload(); log.reload(); }
+    catch (e) { toast(e.message, "err"); }
+    setBusy("");
+  };
+  const mine = (name) => String(name || "").trim().toLowerCase() === String(me.name || "").trim().toLowerCase();
+  const client = M.clients.find((c) => c.id === clientId) || {};
+  return (
+    <div className="stack">
+      {canEdit && <div className="card">
+        <h3 style={{ margin: 0 }}>Upload</h3>
+        <div className="sub">Pick what the file is, then where it is. Brahmastra reads the sheet in your browser and keeps a row for every line, the ones it could not read too. Sending the same file and sheet again replaces what it held.</div>
+        <div className="row mt" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="row" style={{ gap: 4 }}>{[["prod", "Production"], ["qa", "QA report"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (kind === k ? "on" : "")} onClick={() => { setKind(k); setDraft(null); }}>{l}</button>)}</div>
+          <button className="btn" onClick={() => setOd(true)}>From OneDrive</button>
+          <button className="btn" onClick={() => fileRef.current && fileRef.current.click()}>From this computer</button>
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={onLocal} />
+        </div>
+        {draft && (draft.missing
+          ? <div className="alert err mt"><b>{draft.file}</b> ({draft.sheet}): Brahmastra could not find {draft.missing.join(" and ")}. Add that column and pick the file again.
+              <div className="tiny mt">Columns found: {draft.found.map(([l, h]) => l + (l.toLowerCase() === h.toLowerCase() ? "" : " (" + h + ")")).join(", ") || "none"}.</div>
+              <div className="row mt"><button className="btn sm" onClick={() => setDraft(null)}>OK</button></div></div>
+          : <div className="alert mt"><b>📄 {draft.file}</b> · {draft.sheet} · <span className="badge blue">{draft.kind === "qa" ? "QA report" : "Production"}</span> · {plural(draft.n, "row")}{draft.from ? " · " + draft.from + " to " + draft.to : ""}
+              <div className="tiny mt">Columns found: {draft.found.map(([l, h]) => l + (l.toLowerCase() === h.toLowerCase() ? "" : " (" + h + ")")).join(", ")}{draft.flagged ? ` · ${plural(draft.flagged, "row")} with no date or no employee ID: they go up too and wait under Data issues` : ""}.</div>
+              <div className="row mt" style={{ gap: 8 }}><button className="btn primary" disabled={!!busy} onClick={save}>{busy === "save" ? "Saving…" : "Save to " + (client.name || "this client")}</button>
+                <button className="btn" disabled={!!busy} onClick={() => setDraft(null)}>Cancel</button></div></div>)}
+      </div>}
+      <div className="card">
+        <h3 style={{ margin: 0 }}>{monthLabel(month)}</h3>
+        {!M.files.length ? <Empty>No file for this month yet.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>File</th><th>Sheet</th><th>What</th><th>Rows</th><th>With issues</th><th>Uploaded</th>{canEdit ? <th /> : null}</tr></thead>
+          <tbody>{M.files.map((fl) => <tr key={fl.file + fl.sheet + fl.kind}><td>📄 <b>{fl.file}</b></td><td>{fl.sheet}</td>
+            <td><span className={"badge " + (fl.kind === "QA" ? "teal" : "blue")}>{fl.kind}</span></td><td>{fmtInt(fl.rows)}</td>
+            <td>{fl.flagged ? <span className="badge amber">{fmtInt(fl.flagged)}</span> : "–"}</td><td>{fmtWhen(fl.at)}</td>
+            {canEdit ? <td><button className="btn sm link" disabled={!!busy} onClick={() => remove(fl)}>Remove</button></td> : null}</tr>)}</tbody></table></div>}
+      </div>
+      <div className="card">
+        <h3 style={{ margin: 0 }}>Targets · {monthLabel(month)}</h3>
+        <div className="sub">The client's default is {fmtInt(s.default_target)} a day. A verifier on OJT, or back from leave, can be given their own target: say why, and the change is kept below. Nobody changes their own target.</div>
+        {!s.verifiers.length ? <Empty>Nothing uploaded for this month yet.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>Verifier</th><th>Status</th><th>Target</th><th>Why</th><th>A day</th><th>Achieved</th>{canEdit ? <th /> : null}</tr></thead>
+          <tbody>{s.verifiers.map((x) => <tr key={x.key}><td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td><td>{x.status || "–"}</td>
+            <td>{fmtInt(x.target)}{x.target !== s.default_target ? <span className="badge blue" style={{ marginLeft: 6 }}>own</span> : null}</td>
+            <td className="tiny">{x.why || <span className="muted">the client's default</span>}</td><td>{devNum(x.avg)}</td>
+            <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
+            {canEdit ? <td>{mine(x.verifier) ? <span className="tiny muted">your own</span> :
+              <button className="btn sm" onClick={() => setEdit({ verifier: x.verifier, target: String(x.target), why: "", back: false })}>Change</button>}</td> : null}</tr>)}</tbody></table></div>}
+      </div>
+      {edit && <div className="card">
+        <h3 style={{ margin: 0 }}>{edit.verifier}'s target</h3>
+        <div className="row mt" style={{ gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <Field label="A day"><input className="input sm" style={{ width: 90 }} disabled={edit.back} value={edit.target} onChange={(e) => setEdit({ ...edit, target: e.target.value.replace(/[^0-9]/g, "") })} /></Field>
+          <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={edit.back} onChange={(e) => setEdit({ ...edit, back: e.target.checked })} /> Back on the client's default ({fmtInt(s.default_target)})</label>
+          <Field label="Why" style={{ flex: 1, minWidth: 260 }}><input className="input sm" placeholder="On OJT until the 20th" value={edit.why} onChange={(e) => setEdit({ ...edit, why: e.target.value })} /><TextLimit v={edit.why} max={300} /></Field>
+          <button className="btn primary" disabled={!!busy || !edit.why.trim() || (!edit.back && !edit.target)} onClick={saveTarget}>{busy === "target" ? "Saving…" : "Save"}</button>
+          <button className="btn" disabled={!!busy} onClick={() => setEdit(null)}>Cancel</button>
+        </div>
+        {!edit.why.trim() && <div className="tiny muted mt">Say why first: the reason is kept with the change.</div>}
+      </div>}
+      <div className="card">
+        <h3 style={{ margin: 0 }}>Every target change</h3>
+        {log.error ? <ErrorBox error={log.error} /> : !log.data ? <Spinner label="Loading…" /> : !log.data.rows.length ? <Empty>No target has been changed for this client.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>When</th><th>Month</th><th>Verifier</th><th>From</th><th>To</th><th>Why</th><th>By</th></tr></thead>
+          <tbody>{log.data.rows.map((r, i) => <tr key={i}><td>{fmtWhen(r.at)}</td><td>{r.month}</td><td>{r.verifier}</td><td>{fmtInt(r.from_target)}</td><td>{fmtInt(r.to_target)}</td>
+            <td className="tiny">{r.why}</td><td>{r.by_user || "–"}</td></tr>)}</tbody></table></div>}
+      </div>
+      {od && <OneDrivePicker onClose={() => setOd(false)} onPick={pick} accept={(n) => /\.(xlsx|xls|csv)$/i.test(n || "")} what="Excel (.xlsx) or CSV" />}
+    </div>
+  );
+}
 function FilesView({ ctx, me, handoffs }) {
   const [tree, setTree] = useState(null);
   const [err, setErr] = useState(null);
@@ -11894,6 +12367,7 @@ function App() {
     : view === "mytasks" ? <MyTasksView {...props} />
     : view === "teamtasks" && me.role === "supervisor" ? <TeamTasksPage {...props} />
     : view === "files" ? <FilesView {...props} />
+    : view === "dentalev" ? <EvView {...props} />
     : view === "digest" ? <DigestDashboard {...props} />
     : view === "escalations" && me.role === "supervisor" ? <EscalationTrackerView {...props} />
     : view === "inventory" || view === "allocate" ? <InventoryView {...props} initialTab={view === "allocate" ? "allocate" : undefined} />

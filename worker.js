@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.129.0";
+const VERSION = "2.130.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -180,6 +180,32 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS prod_rows (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, month TEXT NOT NULL, at INTEGER NOT NULL,
      source TEXT NOT NULL DEFAULT 'brahmastra', claim_no TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_prod_rows_month ON prod_rows (client_id, month, scope, at)`,
+  /* Dental Eligibility Verification. One row of ev_rows is one verification done (one appointment), one row of dentalev_qa is
+     one audit. day is the India date the work was done, month its first 7 letters. Patient and payer are kept so an audit
+     can be matched to the work it checked; no claim money is held here. */
+  `CREATE TABLE IF NOT EXISTS dentalev_rows (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, month TEXT NOT NULL, day TEXT NOT NULL,
+     emp_id TEXT NOT NULL DEFAULT '', verifier TEXT NOT NULL DEFAULT '', user_id TEXT, patient TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT '',
+     form_type TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', pat_type TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '',
+     mins REAL NOT NULL DEFAULT 0, urgent INTEGER NOT NULL DEFAULT 0, issue TEXT NOT NULL DEFAULT '', file TEXT NOT NULL DEFAULT '', sheet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+     by_user TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL DEFAULT '{}')`,
+  `CREATE INDEX IF NOT EXISTS idx_dentalev_rows_month ON dentalev_rows (client_id, month, day)`,
+  `CREATE INDEX IF NOT EXISTS idx_dentalev_rows_file ON dentalev_rows (client_id, file, sheet)`,
+  `CREATE TABLE IF NOT EXISTS dentalev_qa (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, month TEXT NOT NULL, day TEXT NOT NULL,
+     emp_id TEXT NOT NULL DEFAULT '', verifier TEXT NOT NULL DEFAULT '', auditor TEXT NOT NULL DEFAULT '', patient TEXT NOT NULL DEFAULT '',
+     issue TEXT NOT NULL DEFAULT '',
+     score REAL, result TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', comments TEXT NOT NULL DEFAULT '',
+     file TEXT NOT NULL DEFAULT '', sheet TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, by_user TEXT NOT NULL DEFAULT '',
+     row_json TEXT NOT NULL DEFAULT '{}')`,
+  `CREATE INDEX IF NOT EXISTS idx_dentalev_qa_month ON dentalev_qa (client_id, month, day)`,
+  /* A verifier's daily target for one month. The client's default is in settings; a different target is only ever saved
+     with the reason for it (someone on OJT, say), and every change is kept in dentalev_target_log. */
+  `CREATE TABLE IF NOT EXISTS dentalev_targets (client_id TEXT NOT NULL, month TEXT NOT NULL, verifier_key TEXT NOT NULL,
+     verifier TEXT NOT NULL DEFAULT '', target INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL DEFAULT '',
+     at INTEGER NOT NULL, PRIMARY KEY (client_id, month, verifier_key))`,
+  `CREATE TABLE IF NOT EXISTS dentalev_target_log (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, month TEXT NOT NULL,
+     verifier TEXT NOT NULL DEFAULT '', from_target INTEGER, to_target INTEGER, why TEXT NOT NULL DEFAULT '',
+     by_user TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_dentalev_target_log ON dentalev_target_log (client_id, at)`,
   // the automatic 5 PM allocation: each client once a working day (done, or failed and tried again by the next run)
   `CREATE TABLE IF NOT EXISTS auto_alloc_runs (day TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'running', tries INTEGER NOT NULL DEFAULT 0,
      given INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, client_id))`,
@@ -333,6 +359,8 @@ const EXTRA_COLUMNS = {
     // workbook a month, and no other client may take it (Y-01)
     ["od_name", "TEXT NOT NULL DEFAULT ''"],
     ["ar_mode", "TEXT NOT NULL DEFAULT ''"], ["ar_lead", "TEXT"], ["ar_backup", "TEXT"],
+    // Eligibility Verification (the dental EV team): who is accountable for the client.
+    ["ev_mode", "TEXT NOT NULL DEFAULT ''"], ["ev_lead", "TEXT"], ["ev_backup", "TEXT"], ["ev_backup2", "TEXT"],
     // a second backup for each part of the scope (2.126.0): any active person, an SME too
     ["ar_backup2", "TEXT"], ["posting_backup2", "TEXT"], ["submission_backup2", "TEXT"], ["rejection_backup2", "TEXT"],
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
@@ -4907,9 +4935,9 @@ function rosterRow(r) {
     reports_to: g("reportsto", "manager", "supervisor"), reports_to_emp: g("reportstoempid", "supervisorempid", "managerempid"), reports_to_email: mailClean(g("reportstoemail", "supervisoremail", "manageremail")), shift: g("shift"), exit_date: rosterDate(g("exitdate")), doj: rosterDate(g("doj", "dateofjoining", "joiningdate")), email: mailClean(g("email", "emailid", "workemail")),
     city: ((v) => (/pune/i.test(v) ? "Pune" : /hyd/i.test(v) ? "Hyderabad" : v))(g("location", "worklocation", "city", "site", "baselocation")) };
 }
-const NOT_IN_BRAHMASTRA = /^(eligibility verification|ev|pcc|credentialing|reporting)$/i;
+const NOT_IN_BRAHMASTRA = /^(pcc|credentialing|reporting)$/i;
 const rowDepts = (row) => [row.department, ...String(row.departments_also || "").split(/[;,]/)].map((d) => String(d || "").trim()).filter(Boolean);
-const rowWorkDepts = (row) => rowDepts(row).filter((d) => /^(ar|posting|submission)$/i.test(d));
+const rowWorkDepts = (row) => rowDepts(row).filter((d) => /^(ar|posting|submission|ev|eligibility verification)$/i.test(d));
 /* Position text as typed in Shastra: case, dots, dashes and extra spaces do not matter, and a "Sr." / "Senior" /
    "Assistant" / "Deputy" / "Associate" in front of a known role counts as that role ("Sr. Team Lead" is a team lead),
    except that an Assistant Vice President is not the Vice President. */
@@ -4940,6 +4968,93 @@ function rosterClassify(row, keepKind) {
   // (no AR, Posting or Submission in any of their departments) gets no access.
   else if (kind !== "all" && !rowWorkDepts(row).length && rowDepts(row).some((d) => NOT_IN_BRAHMASTRA.test(d))) reason = rowDepts(row).filter((d) => NOT_IN_BRAHMASTRA.test(d)).join(", ") + " only (not in Brahmastra)";
   return { kind, projects, reason, designation: ROSTER_DESIGNATION[pos] || row.position, unknownPos: unknownPos && !reason };
+}
+/* ---- Dental Eligibility Verification: shared helpers ---- */
+const round2 = (n) => Math.round(num(n, 0) * 100) / 100;
+// one name, written the same way every time, so "Asha  R" and "asha r" are one person
+const evKey = (v) => String(v == null ? "" : v).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const evMonth = (v) => { const m = String(v || "").trim(); return /^\d{4}-\d{2}$/.test(m) ? m : istISO(Date.now()).slice(0, 7); };
+const evCanEdit = (user) => { if (user.role !== "supervisor" && !user.is_admin) throw denied("A team lead changes this."); };
+/* The client's own daily target for Eligibility Verification, set on the client profile. It is the target every verifier
+   on that client has until a team lead gives someone a different one. */
+async function evDefaultTarget(env, clientId) {
+  const c = await one(env, "SELECT targets_json FROM clients WHERE id = ?", clientId);
+  const t = num(jsonObj(c && c.targets_json).ev, 0);
+  return t > 0 ? t : 25;
+}
+// the clients the caller may see, by the roster projects they are on
+async function evClients(env, user) {
+  const cls = await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name");
+  if (!user.scope) return cls.map((c) => ({ id: c.id, name: c.name }));
+  const mine = new Set(user.scope.map(String));
+  return cls.filter((c) => mine.has(String(c.id))).map((c) => ({ id: c.id, name: c.name }));
+}
+const evScoped = (user, client_id, cls) => {
+  const id = str(client_id, 60);
+  if (!id) throw bad("Which client?");
+  if (!cls.some((c) => String(c.id) === id)) throw outOfScope();
+  return id;
+};
+/* Rows come from the browser, which has already read the sheet. Sending the same file and sheet again replaces the rows
+   it held before, so loading a corrected file does not double the month. NOTHING is thrown away: a row with no date, no
+   employee ID, an ID Shastra does not know or the same work twice is kept and marked under `issue`, so Data issues can
+   show it and it can be corrected at source. Only rows with no issue are counted as production. */
+// the Monday of the week a day falls in, so Weekly production lines up with how the team reads the month
+/* "Recently verified" is work the team did not have to verify again, so the month is read both ways: with it and without it. */
+const EV_RV = /recently\s*verified|^rv$/i;
+const evWeekStart = (iso) => { const d = new Date(iso + "T00:00:00Z"), dow = d.getUTCDay();
+  return new Date(d.getTime() - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10); };
+const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier" };
+async function evPeople(env) {
+  const us = await all(env, "SELECT id, emp_id, name, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
+  const byEmp = new Map(), byName = new Map();
+  for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
+  return { byEmp, byName };
+}
+async function evSaveRows(env, user, payload, kind) {
+  evCanEdit(user);
+  const cls = await evClients(env, user);
+  const client_id = evScoped(user, payload.client_id, cls);
+  const file = str(payload.file, 300).trim(), sheet = str(payload.sheet, 200).trim();
+  if (!file) throw bad("Which file?");
+  const list = Array.isArray(payload.rows) ? payload.rows : [];
+  if (list.length > 5000) throw bad("Send at most 5000 rows at a time.");
+  const table = kind === "qa" ? "dentalev_qa" : "dentalev_rows";
+  if (payload.replace !== false) await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ? AND sheet = ?`, client_id, file, sheet);
+  const { byEmp, byName } = await evPeople(env);
+  const fallbackMonth = evMonth(payload.month);
+  const seen = new Set((await all(env, `SELECT day, emp_id, verifier, patient, form_type FROM dentalev_rows WHERE client_id = ? AND month = ? AND issue = ''`, client_id, fallbackMonth))
+    .map((r) => (r.emp_id || evKey(r.verifier)) + "|" + r.day + "|" + evKey(r.patient) + "|" + evKey(r.form_type)));
+  const now = Date.now(), by = user.name || user.email || "";
+  const stmts = []; const counts = { kept: 0, flagged: 0, no_date: 0, no_emp: 0, not_in_shastra: 0, dup: 0 };
+  for (const r of list) {
+    const day = isoDate(r.day || r.date || "");
+    const emp = str(r.emp_id, 40).trim().toUpperCase();
+    const typed = str(r.verifier, 120).trim();
+    const hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
+    const verifier = (hit && hit.name) || typed;
+    let issue = "";
+    if (!day) { issue = EV_ISSUE.date; counts.no_date++; }
+    else if (!emp && !typed) { issue = EV_ISSUE.emp; counts.no_emp++; }
+    else if (!hit) { issue = EV_ISSUE.shastra; counts.not_in_shastra++; }
+    const month = day ? day.slice(0, 7) : fallbackMonth;
+    if (kind === "qa") {
+      if (issue) counts.flagged++; else counts.kept++;
+      stmts.push(env.DB.prepare(`INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, verifier, auditor, patient, issue, score, result, error, comments, file, sheet, at, by_user, row_json)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, str(r.auditor, 120), str(r.patient, 200), issue,
+        r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, JSON.stringify(r.extra || {})));
+      continue;
+    }
+    const key = (emp || evKey(verifier)) + "|" + day + "|" + evKey(str(r.patient, 200)) + "|" + evKey(str(r.form_type, 60));
+    if (!issue && day && seen.has(key)) { issue = EV_ISSUE.dup; counts.dup++; }
+    else if (!issue && day) seen.add(key);
+    if (issue) counts.flagged++; else counts.kept++;
+    stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
+      str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
+  }
+  if (stmts.length) await batchAll(env, stmts);
+  return { ok: true, rows: list.length, ...counts, left: counts.flagged };
 }
 /* Team leads and SMEs see their own projects; managers also every project of the people below them. */
 async function recomputeScopes(env) {
@@ -5230,10 +5345,10 @@ const CLIENT_REASONS = { posting: ["Need EOB / ERA from the client", "Need payme
 const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^(Need to Resubmit|Need to Submit Paper Claim|Correction, Resubmission & Reprocessing)$/i, "submission"]];
 /* The scope of work on a client profile, and the responsibility columns behind each. Submission follow-up (the 48-hour
    recheck) belongs to Submission. */
-const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"]];
+const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility Verification"]];
 const SERVICE_NAME = Object.fromEntries([...SERVICES, ["subcheck", "Submission follow-up"]]);
 const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting_mode", "posting_lead"], ["posting_mode", "posting_backup"], ["submission_mode", "submission_lead"], ["submission_mode", "submission_backup"],
-  ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"],
+  ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"], ["ev_mode", "ev_lead"], ["ev_mode", "ev_backup"],
   ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"]];
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
@@ -5252,8 +5367,8 @@ function profileGaps(c, locCount, activeIds) {
   return g;
 }
 const RESP_COLS = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"], subcheck: ["submission_check_mode", "submission_check_person", null],
-  rejection: ["rejection_mode", "rejection_lead", "rejection_backup"] };
-const BACKUP2 = { ar: "ar_backup2", posting: "posting_backup2", submission: "submission_backup2", rejection: "rejection_backup2" };
+  rejection: ["rejection_mode", "rejection_lead", "rejection_backup"], ev: ["ev_mode", "ev_lead", "ev_backup"] };
+const BACKUP2 = { ar: "ar_backup2", posting: "posting_backup2", submission: "submission_backup2", rejection: "rejection_backup2", ev: "ev_backup2" };
 /* A short stamp of what the client profile form holds (name, code, follow-up, Active, scope, targets, TATs, the people). The page
    sends back the stamp it opened the form with; a save made from an older copy (someone saved the client since) is refused,
    so it never silently undoes their change. */
@@ -5499,6 +5614,16 @@ const deskGivenAwaySql = (user, idExpr) => {
 };
 const deskGivenAway = (user, c, lastBack, openDesk) => !!deskOf(user) && !!c.assigned_to && c.assigned_to !== user.id && (c.reviewed_at || 0) > (lastBack || 0) && !openDesk;
 const deskSql = (user, col) => { const d = userDesk(user); return d && !user.is_admin ? ` AND ${col} IN (SELECT claim_id FROM handoffs WHERE dept IN (${DESK_DEPTS[d].map((x) => "'" + x + "'").join(",")}))` : ""; };
+/* Dental Eligibility Verification. Someone on EV with no AR, Posting or Submission department sees the EV screens
+   only, whatever the call: no claims, no inventory, no allocation. Their clients are the roster projects they are on
+   (a manager also every project below them), the same scope every other screen uses. */
+const EV_DEPT = /^(ev|eligibility verification)$/i;
+const AR_SIDE_DEPT = /^(ar|posting|submission|subcheck|rejection)$/i;
+const userDepts = (user) => rowDepts({ department: user && user.department, departments_also: user && user.departments_also });
+const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
+const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
+// What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
+const EV_ALLOWED = /^(dentalev\.|auth\.|feedback\.|meta\.info$|settings\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -12920,6 +13045,212 @@ const OPS = {
     return { clients: rows.filter((r) => parseTeam(r.team_json).length).map((r) => ({ id: r.id, name: r.name })) };
   },
 
+  /* ---- Dental Eligibility Verification ----
+     The EV team verifies a patient's insurance before the appointment. Production is one row an appointment, read from
+     the client's sheet; QA is one row an audit. Everything is scoped to the caller's clients, the same roster projects
+     the AR screens use, so nobody sees another client's work. */
+  "dentalev.meta": async ({ env, user, payload }) => {
+    const cls = await evClients(env, user);
+    const client_id = payload.client_id ? evScoped(user, payload.client_id, cls) : (cls[0] ? cls[0].id : "");
+    const month = evMonth(payload.month);
+    const out = { clients: cls, client_id, month, is_ev: isEvUser(user), can_edit: user.role === "supervisor" || !!user.is_admin,
+      default_target: client_id ? await evDefaultTarget(env, client_id) : 25, months: [], files: [], targets: [] };
+    if (!client_id) return out;
+    out.months = (await all(env, "SELECT DISTINCT month FROM dentalev_rows WHERE client_id = ? UNION SELECT DISTINCT month FROM dentalev_qa WHERE client_id = ? ORDER BY month", client_id, client_id)).map((r) => r.month);
+    out.files = await all(env, `SELECT file, sheet, kind, COUNT(*) AS rows, SUM(bad) AS flagged, MAX(at) AS at FROM
+      (SELECT file, sheet, 'Production' AS kind, at, (issue <> '') AS bad FROM dentalev_rows WHERE client_id = ? AND month = ?
+       UNION ALL SELECT file, sheet, 'QA' AS kind, at, (issue <> '') AS bad FROM dentalev_qa WHERE client_id = ? AND month = ?)
+      GROUP BY file, sheet, kind ORDER BY at DESC`, client_id, month, client_id, month);
+    out.targets = await all(env, "SELECT verifier, target, why, by_user, at FROM dentalev_targets WHERE client_id = ? AND month = ? ORDER BY verifier", client_id, month);
+    return out;
+  },
+
+  // The browser reads the sheet and sends the rows. Sending the same file and sheet again replaces what it held before.
+  "dentalev.upload": async ({ env, user, payload }) => evSaveRows(env, user, payload, "prod"),
+  "dentalev.qaUpload": async ({ env, user, payload }) => evSaveRows(env, user, payload, "qa"),
+
+  "dentalev.removeFile": async ({ env, user, payload }) => {
+    evCanEdit(user);
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const file = str(payload.file, 300), sheet = str(payload.sheet, 200);
+    if (!file) throw bad("Which file?");
+    const t = payload.kind === "qa" ? "dentalev_qa" : "dentalev_rows";
+    const r = await run(env, `DELETE FROM ${t} WHERE client_id = ? AND file = ? AND sheet = ?`, client_id, file, sheet);
+    return { ok: true, removed: (r && r.meta && r.meta.changes) || 0 };
+  },
+
+  /* One month for one client, worked out for every screen: each verifier's production against their target, their QA
+     score and how much of their work was audited (the sample). */
+  /* One month for one client, worked out for every part of the screen: each verifier against their target, their time on
+     the floor from Shastra, their quality and their form types, plus the month's form types, insurances, statuses, errors,
+     auditors, weeks and the rows that could not be read. The filters (form type, verifier, team, location) are applied here
+     so every card on the page shows the same thing. */
+  "dentalev.summary": async ({ env, user, payload }) => {
+    const cls = await evClients(env, user);
+    const client_id = evScoped(user, payload.client_id, cls);
+    const month = evMonth(payload.month);
+    const def = await evDefaultTarget(env, client_id);
+    const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
+    const all_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue FROM dentalev_rows WHERE client_id = ? AND month = ?", client_id, month);
+    const qa_all = await all(env, "SELECT day, emp_id, verifier, auditor, patient, score, result, error, issue FROM dentalev_qa WHERE client_id = ? AND month = ?", client_id, month);
+    const tg = await all(env, "SELECT verifier_key, verifier, target, why FROM dentalev_targets WHERE client_id = ? AND month = ?", client_id, month);
+    const tmap = new Map(tg.map((x) => [x.verifier_key, x]));
+    const { byEmp, byName } = await evPeople(env);
+    const whoOf = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
+    const teamOf = (u) => (u && u.reports_to_name) || "";
+    const locations = [...new Set(all_rows.map((r) => r.location).filter(Boolean))].sort();
+    const teams = [...new Set(all_rows.map((r) => teamOf(whoOf(r))).filter(Boolean))].sort();
+    const keep = (r) => (!fForm || r.form_type === fForm) && (!fWho || r.verifier === fWho) && (!fLoc || r.location === fLoc) && (!fTeam || teamOf(whoOf(r)) === fTeam);
+    const good = all_rows.filter((r) => !r.issue);
+    const rows = good.filter(keep);
+    const qa = qa_all.filter((q) => !q.issue && (!fWho || q.verifier === fWho));
+    // each person: what Shastra knows, what they did, and how it was audited
+    const people = new Map();
+    const person = (r) => {
+      const u = whoOf(r), k = (r.emp_id && String(r.emp_id).toUpperCase()) || evKey(r.verifier);
+      if (!k) return null;
+      if (!people.has(k)) { const tgt = tmap.get(evKey(r.verifier));
+        people.set(k, { key: k, emp_id: r.emp_id || (u && u.emp_id) || "", verifier: (u && u.name) || r.verifier, in_shastra: !!u,
+          status: (u && u.roster_status) || "", team: teamOf(u), user_id: u ? u.id : null, days: new Set(), prod: 0, mins: 0,
+          forms: {}, locs: {}, rv: 0, urgent: 0, present: null, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
+      return people.get(k);
+    };
+    const byDay = new Map(), forms = new Map(), payers = new Map(), statuses = new Map(), weeks = new Map(), seen = new Set();
+    for (const r of rows) {
+      const p = person(r); if (!p) continue;
+      p.prod++; p.mins += num(r.mins, 0); if (r.day) p.days.add(r.day);
+      const ft = r.form_type || "(blank)";
+      p.forms[ft] = (p.forms[ft] || 0) + 1;
+      if (EV_RV.test(ft)) p.rv++;
+      if (r.urgent) p.urgent++;
+      if (r.location) p.locs[r.location] = (p.locs[r.location] || 0) + 1;
+      forms.set(ft, (forms.get(ft) || 0) + 1);
+      byDay.set(r.day, (byDay.get(r.day) || 0) + 1);
+      if (r.payer) payers.set(r.payer, (payers.get(r.payer) || 0) + 1);
+      statuses.set(r.status || "(blank)", (statuses.get(r.status || "(blank)") || 0) + 1);
+      if (r.day) { const w = evWeekStart(r.day); const wk = weeks.get(w) || { week: w, by: {}, total: 0 }; wk.by[p.key] = (wk.by[p.key] || 0) + 1; wk.total++; weeks.set(w, wk); }
+      seen.add(p.key + "|" + (r.day || "") + "|" + evKey(r.patient));
+    }
+    // every form type of the month, so a column stays on the screen even when the filter empties it
+    const form_names = [...new Set(good.map((r) => r.form_type || "(blank)"))].sort();
+    const errors = new Map(), auditors = new Map(); const buckets = { full: 0, ok: 0, mid: 0, low: 0 };
+    for (const q of qa_all.filter((x) => !x.issue)) {
+      if (fWho && q.verifier !== fWho) continue;
+      // with a form type, a location or a team picked, only the people whose work is on the screen are counted
+      const qk = (q.emp_id && String(q.emp_id).toUpperCase()) || evKey(q.verifier);
+      if ((fForm || fLoc || fTeam) && !people.has(qk)) continue;
+      const p = person(q); if (!p) continue;
+      p.audits++;
+      if (q.score != null) { p.score_sum += num(q.score, 0); p.scored++;
+        const s = num(q.score, 0); if (s >= 100) { p.full100++; buckets.full++; } else if (s >= 95) buckets.ok++; else { p.low95++; if (s >= 90) buckets.mid++; else buckets.low++; } }
+      if (seen.has(p.key + "|" + (q.day || "") + "|" + evKey(q.patient))) p.matched++;
+      if (q.error) { p.errors++;
+        const e = errors.get(q.error) || { name: q.error, count: 0, by: {} }; e.count++; e.by[p.key] = (e.by[p.key] || 0) + 1; errors.set(q.error, e); }
+      const an = q.auditor || "(not given)";
+      const a = auditors.get(an) || { auditor: an, audits: 0, score_sum: 0, scored: 0, errors: 0, verifiers: new Set() };
+      a.audits++; a.verifiers.add(p.key); if (q.error) a.errors++;
+      if (q.score != null) { a.score_sum += num(q.score, 0); a.scored++; }
+      auditors.set(an, a);
+    }
+    // time on the floor, break and idle from Shastra (the same feed Team status reads)
+    const ids = [...people.values()].map((p) => p.user_id).filter(Boolean);
+    if (ids.length) {
+      const fl = await all(env, `SELECT user_id, SUM(tof_min) AS tof, SUM(break_min) AS brk, SUM(idle_min) AS idle,
+        SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
+        WHERE day LIKE ? AND user_id IN ${IN_LIST} GROUP BY user_id`, month + "-%", listArg(ids));
+      const byId = new Map(fl.map((x) => [x.user_id, x]));
+      for (const p of people.values()) { const f = p.user_id ? byId.get(p.user_id) : null;
+        p.tof = f && f.tof != null ? Math.round(f.tof) : null; p.brk = f && f.brk != null ? Math.round(f.brk) : null; p.idle = f && f.idle != null ? Math.round(f.idle) : null;
+        p.present = f && f.present != null ? round2(f.present) : null; }
+    }
+    const verifiers = [...people.values()].map((p) => {
+      const days = p.days.size, avgDay = days ? p.prod / days : 0;
+      return { key: p.key, emp_id: p.emp_id, verifier: p.verifier, in_shastra: p.in_shastra, status: p.status, team: p.team,
+        prod: p.prod, days, avg: round2(avgDay), mins: Math.round(p.mins), tof: p.tof == null ? null : p.tof, brk: p.brk == null ? null : p.brk, idle: p.idle == null ? null : p.idle,
+        target: p.target, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
+        qa: p.scored ? round2(p.score_sum / p.scored) : null, sample: p.prod ? round2((p.matched || p.audits) / p.prod) : null,
+        need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms,
+        /* The month the way the team reads it: the days they were present (Shastra, half days as 0.5; the days on the sheet
+           when Shastra has nothing), the work with Recently verified and the work without it, and urgent for information. */
+        locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+        present: p.present != null ? p.present : days, present_from: p.present != null ? "shastra" : "sheet",
+        rv: p.rv, urgent: p.urgent, total_rv: p.prod, total_no_rv: p.prod - p.rv,
+        avg_rv: round2(p.prod / ((p.present != null ? p.present : days) || 1)), avg_no_rv: round2((p.prod - p.rv) / ((p.present != null ? p.present : days) || 1)) };
+    }).sort((a, b) => b.prod - a.prod || a.verifier.localeCompare(b.verifier));
+    const issueCount = (c) => all_rows.filter((r) => r.issue === c).length + qa_all.filter((r) => r.issue === c).length;
+    return { client_id, month, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
+      verifiers, form_names, locations, teams,
+      days: [...byDay.entries()].map(([day, count]) => ({ day, count })).sort((a, b) => a.day.localeCompare(b.day)),
+      forms: [...forms.entries()].map(([k, v]) => ({ name: k, count: v })).sort((a, b) => b.count - a.count),
+      payers: [...payers.entries()].map(([k, v]) => ({ name: k, count: v })).sort((a, b) => b.count - a.count).slice(0, 12),
+      statuses: [...statuses.entries()].map(([k, v]) => ({ name: k, count: v })).sort((a, b) => b.count - a.count),
+      errors: [...errors.values()].sort((a, b) => b.count - a.count),
+      auditors: [...auditors.values()].map((a) => ({ auditor: a.auditor, audits: a.audits, verifiers: a.verifiers.size, errors: a.errors,
+        qa: a.scored ? round2(a.score_sum / a.scored) : null })).sort((a, b) => b.audits - a.audits),
+      weeks: [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)), buckets,
+      issues: { no_date: issueCount(EV_ISSUE.date), no_emp: issueCount(EV_ISSUE.emp), not_in_shastra: issueCount(EV_ISSUE.shastra), dup: issueCount(EV_ISSUE.dup),
+        total: all_rows.filter((r) => r.issue).length + qa_all.filter((r) => r.issue).length },
+      total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
+  },
+
+  /* The rows behind the month. `only` is "issues" for the Data issues screen (every row that could not be read), "ok" for
+     the conso (the counted rows), and anything else for both. */
+  "dentalev.rows": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const month = evMonth(payload.month), who = str(payload.verifier, 120), form = str(payload.form, 60), loc = str(payload.location, 120);
+    const args = [client_id, month]; let q = "SELECT day, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND month = ?";
+    if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
+    if (who) { q += " AND verifier = ?"; args.push(who); }
+    if (form) { q += " AND form_type = ?"; args.push(form); }
+    if (loc) { q += " AND location = ?"; args.push(loc); }
+    q += " ORDER BY day, verifier, patient LIMIT 5000";
+    return { rows: await all(env, q, ...args) };
+  },
+
+  "dentalev.qaRows": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const month = evMonth(payload.month), who = str(payload.verifier, 120);
+    const args = [client_id, month]; let q = "SELECT day, emp_id, verifier, auditor, patient, score, result, error, comments, issue, file, sheet FROM dentalev_qa WHERE client_id = ? AND month = ?";
+    if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
+    if (who) { q += " AND verifier = ?"; args.push(who); }
+    q += " ORDER BY day, verifier LIMIT 5000";
+    return { rows: await all(env, q, ...args) };
+  },
+
+  /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts
+     the person back on the client's default (the reason is still needed). */
+  "dentalev.setTarget": async ({ env, user, payload }) => {
+    evCanEdit(user);
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const month = evMonth(payload.month);
+    const verifier = str(payload.verifier, 120).trim(), key = evKey(verifier);
+    if (!key) throw bad("Which verifier?");
+    const why = str(payload.why, 300).trim();
+    if (!why) throw bad("Say why this target is different.");
+    const def = await evDefaultTarget(env, client_id);
+    const had = await one(env, "SELECT target FROM dentalev_targets WHERE client_id = ? AND month = ? AND verifier_key = ?", client_id, month, key);
+    const from = had ? had.target : def;
+    const now = Date.now(), by = user.name || user.email || "";
+    if (payload.target === null || payload.target === "" || payload.target === undefined) {
+      await run(env, "DELETE FROM dentalev_targets WHERE client_id = ? AND month = ? AND verifier_key = ?", client_id, month, key);
+      await run(env, "INSERT INTO dentalev_target_log (id, client_id, month, verifier, from_target, to_target, why, by_user, at) VALUES (?,?,?,?,?,?,?,?,?)",
+        uuid(), client_id, month, verifier, from, def, why + " (back to the default)", by, now);
+      return { ok: true, target: def, default: true };
+    }
+    const target = wholeIn(payload.target, 0, 999, "The target must be a whole number from 0 to 999.");
+    await run(env, `INSERT INTO dentalev_targets (client_id, month, verifier_key, verifier, target, why, by_user, at) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(client_id, month, verifier_key) DO UPDATE SET verifier = excluded.verifier, target = excluded.target, why = excluded.why, by_user = excluded.by_user, at = excluded.at`,
+      client_id, month, key, verifier, target, why, by, now);
+    await run(env, "INSERT INTO dentalev_target_log (id, client_id, month, verifier, from_target, to_target, why, by_user, at) VALUES (?,?,?,?,?,?,?,?,?)",
+      uuid(), client_id, month, verifier, from, target, why, by, now);
+    return { ok: true, target };
+  },
+
+  "dentalev.targetLog": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    return { rows: await all(env, "SELECT month, verifier, from_target, to_target, why, by_user, at FROM dentalev_target_log WHERE client_id = ? ORDER BY at DESC LIMIT 200", client_id) };
+  },
+
   /* ---- demo only (env.DEMO is set by index.html when it runs the Worker in the browser) ---- */
   "demo.seed": async ({ env, user }) => {
     if (!env.DEMO) throw denied("Sample data is only available in demo mode.");
@@ -13065,6 +13396,7 @@ async function handleRequest(request, env, ctx) {
         if (SUPERVISOR_OPS.test(op) && (!user || user.role !== "supervisor") && !(user && DESK_READ_OPS.test(op))) throw denied("Supervisor access is needed for this.");
         if (ADMIN_OPS.test(op) && (!user || !user.is_admin)) throw denied("Admin access is needed for this.");
         if (user && deskOf(user) && DESK_NOT.test(op)) throw denied("That is AR's work. Your desk is " + DESK_NAME[deskOf(user)] + ": you see the claims sent to it.");
+        if (user && evOnly(user) && !EV_ALLOWED.test(op)) throw denied("That is AR's work. You are on Eligibility Verification: you see the EV screens.");
         if (user) {
           user.scope = await scopeOf(env, user);
           // Matching a roster project to a client is how a client comes into scope, so that one call is exempt.

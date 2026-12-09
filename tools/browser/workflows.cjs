@@ -1019,6 +1019,57 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a biller has no Edit profile, so no Add location there", !(await p.locator('.main button:has-text("Edit profile")').count()) && !(await p.locator(".profile-add-loc").count()));
   });
 
+  S("Eligibility Verification: upload a sheet, the two tables, the form filter and a target that needs a reason");
+  await step("dental-ev", async () => {
+    await as("admin");
+    await open("#/dentalev"); await t(2000);
+    ok("the EV screen opens with its tabs", /Eligibility Verification/.test(await p.innerText(".main")) && (await p.locator('.main button.chip:has-text("Production")').count()) >= 1
+      && (await p.locator('.main button.chip:has-text("Quality")').count()) === 1 && (await p.locator('.main button.chip:has-text("Data issues")').count()) === 1);
+    const mon = await p.locator('.main input[type="month"]').first().inputValue();
+    const tab = (name) => p.locator('.main .row').first().locator(`button.chip:has-text("${name}")`).first();
+    await tab("Files & targets").click(); await t(800);
+    const head = ["Employee ID", "Appointment Date", "Verifier's Name", "Full Name", "PINS_NAME", "Form Type", "Status", "Location", "Urgent", "Est. Plan Entry Time (h:mm)"].join(",");
+    const csv = [head];
+    const WHO = [["T1", "Tina Lead"], ["A1", "Arun Agent"]];
+    let n = 0;
+    for (let d = 1; d <= 4; d++) for (const [emp, name] of WHO) for (const form of ["Full Form", "Short Form", "Recently Verified"]) {
+      n++; csv.push([emp, `${mon}-0${d}`, name, `Madeup Patient ${n}`, "Standin Dental Plan", form, "Active", n % 2 ? "Main" : "Riverside", n % 6 === 0 ? "Yes" : "No", "0:12"].join(","));
+    }
+    csv.push(["", `${mon}-05`, "", "Madeup Patient 99", "Standin Dental Plan", "Short Form", "Active", "Main", "No", "0:10"].join(","));
+    await p.locator('.main input[type="file"]').first().setInputFiles({ name: "ev-production.csv", mimeType: "text/csv", buffer: Buffer.from(csv.join("\n")) });
+    await t(1200);
+    const draft = await p.innerText(".main");
+    ok("the file is read in the browser and nothing is thrown away", /Columns found/.test(draft) && /25 rows/.test(draft) && /wait under Data issues/.test(draft), draft.slice(0, 400));
+    await p.locator('.main button:has-text("Save to")').first().click(); await t(3000);
+    ok("saved: 24 counted and the broken row kept", /24 rows counted/.test(await toastText()) && /1 kept under Data issues/.test(await toastText()), await toastText());
+    await tab("Production").click(); await t(2000);
+    const pr = await p.innerText(".main");
+    ok("the first table names the people from Shastra with their employee ID", /Verifier performance/.test(pr) && /Tina Lead/.test(pr) && /T1/.test(pr) && /Arun Agent/.test(pr), pr.slice(0, 300));
+    const t2 = p.locator('.main .card:has-text("Form types by verifier")').first();
+    const t2txt = await t2.innerText();
+    ok("the second table has the Excel columns", /\buser\b/i.test(t2txt) && /location/i.test(t2txt) && /present days/i.test(t2txt)
+      && /total incl\. rv/i.test(t2txt) && /avg \/ day incl\. rv/i.test(t2txt) && /total excl\. rv/i.test(t2txt) && /urgent \(fyi\)/i.test(t2txt), t2txt.slice(0, 400));
+    const row = t2.locator('tr:has-text("Tina Lead")').first();
+    const cells = await row.locator("td").allInnerTexts();
+    ok("one person's line: where the work was, the form types, and the month with and without Recently verified",
+      /Main \d/.test(cells[1]) && /Riverside \d/.test(cells[1]) && cells.includes("12") && cells.includes("8"), cells);
+    await t2.locator('th:has-text("Short Form")').first().click(); await t(2500);
+    const after = await p.innerText(".main");
+    ok("clicking a form type filters the whole page", /short form ✓/i.test(after) && /· short form/i.test(after), after.slice(0, 500));
+    await p.locator('.main button:has-text("Clear the filters")').first().click(); await t(2000);
+    await tab("Data issues").click(); await t(2000);
+    ok("the row that could not be read is kept and shown", /no employee ID/.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    await tab("Files & targets").click(); await t(2000);
+    await p.locator('.main tr:has-text("Arun Agent") button:has-text("Change")').first().click(); await t(600);
+    const save = p.locator('.main button:has-text("Save")').first();
+    ok("the target cannot be saved before the reason is typed", await save.isDisabled() && /Say why first/.test(await p.innerText(".main")));
+    await p.locator('.main input[placeholder="On OJT until the 20th"]').first().fill("On OJT this month");
+    await p.locator('.main .card:has-text("target") input.input.sm').first().fill("6"); await t(300);
+    await p.locator('.main button:has-text("Save")').first().click(); await t(2500);
+    const done = await p.innerText(".main");
+    ok("saved with the reason, and the change is kept with who did it", /On OJT this month/.test(done) && /Every target change/.test(done), done.slice(-600));
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);
