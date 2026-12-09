@@ -960,14 +960,13 @@ function Toaster() {
 }
 
 /* ---------- small shared pieces ---------- */
-function Wordmark({ size = 22, tag = "claim allocation & follow-up" }) {
+function Wordmark({ size = 22 }) {
   return (
     <div className="wordmark">
       <img src={PURVIEW_MARK} alt="Purview Healthcare" style={{ height: Math.round(size * 1.62), width: "auto" }} />
       <div style={{ display: "flex", flexDirection: "column" }}>
         <span className="t1">PURVIEW</span>
         <span className="t2" style={{ fontSize: size }}><span className="b">Brahm</span><span className="g">astra</span></span>
-        {tag && <span className="t3">{tag}</span>}
       </div>
     </div>
   );
@@ -1699,6 +1698,9 @@ function SettingsView({ me, setMe, ctx }) {
   );
 }
 
+// The help button's bot face: static markup, animated by the CSS in index.html (blink, look, wink, smirk, tongue, sleep).
+const BOT_FACE_SVG = "<svg viewBox=\"0 0 120 120\" width=\"34\" height=\"34\" aria-hidden=\"true\" focusable=\"false\"><polygon points=\"60,10 104,35 104,85 60,110 16,85 16,35\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"5\" stroke-linejoin=\"round\"/><g class=\"bfBlush\"><ellipse cx=\"34\" cy=\"70\" rx=\"5\" ry=\"3\" fill=\"#FF7A8A\"/><ellipse cx=\"86\" cy=\"70\" rx=\"5\" ry=\"3\" fill=\"#FF7A8A\"/></g><g class=\"bfBrowsB\"><path class=\"bf-browL\" d=\"M38 36 Q44.5 33 51 36\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" fill=\"none\"/><path class=\"bf-browR\" d=\"M69 36 Q75.5 33 82 36\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" fill=\"none\"/></g><g class=\"bf-eyes\"><g class=\"bf-wink\"><g class=\"bfWinkB\"><g class=\"bfBarsB\"><rect class=\"bf-blink\" x=\"40\" y=\"42\" width=\"9\" height=\"30\" rx=\"4.5\" fill=\"currentColor\"/></g></g></g><g class=\"bfBarsB\"><rect class=\"bf-blink\" x=\"71\" y=\"42\" width=\"9\" height=\"30\" rx=\"4.5\" fill=\"currentColor\"/></g></g><g class=\"bfHappy\"><path d=\"M39 50 Q44.5 42 50 50\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M70 50 Q75.5 42 81 50\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/></g><g class=\"bfSleepy\"><path d=\"M39 49 Q44.5 52 50 49\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M70 49 Q75.5 52 81 49\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/></g><g class=\"bfSmileB\"><path class=\"bf-smile\" d=\"M48 84 Q60 92 72 84\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/></g><path class=\"bfSleepMouth\" d=\"M54 88 Q60 89.5 66 88\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" fill=\"none\"/><path class=\"bfTongue\" d=\"M49 89 L58 89 Q58.5 96 53.5 97 Q49 96 49 89 Z\" fill=\"#FF7A8A\"/><path class=\"bf-smirk\" d=\"M48 86 Q60 88 72 78\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/><text class=\"bfZ1\" x=\"82\" y=\"54\" font-family=\"Poppins,Helvetica,Arial,sans-serif\" font-weight=\"800\" font-size=\"9\" fill=\"currentColor\">Z</text><text class=\"bfZ2\" x=\"88\" y=\"44\" font-family=\"Poppins,Helvetica,Arial,sans-serif\" font-weight=\"800\" font-size=\"14\" fill=\"currentColor\">Z</text><text class=\"bfZ3\" x=\"84\" y=\"30\" font-family=\"Poppins,Helvetica,Arial,sans-serif\" font-weight=\"800\" font-size=\"14\" fill=\"currentColor\">Z</text></svg>";
+
 /* ---------- Help bot (Ask Brahmastra) ----------
    A round button on every signed-in page (bottom left, drag it anywhere; the spot is kept in this browser). It opens a
    panel that finds how to do something in the app: a fixed help index in simple words, searched here in the page (no
@@ -2015,7 +2017,7 @@ function HelpBot({ me, allowed, desk, onGo, onFeedback }) {
       </button>}
       <button type="button" ref={btn} className={"help-bot help-fab" + (open ? " on" : "")} style={{ left: at.x, top: at.y }} aria-label="Help: how do I…" aria-expanded={open} aria-haspopup="dialog"
         title="Ask me anything about workflow (drag to move)" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click} onKeyDown={keys}>
-        <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="4" /><path d="M12 7V4" /><circle cx="12" cy="3.2" r="1" fill="currentColor" /><circle cx="9" cy="12.5" r="1.3" fill="currentColor" /><circle cx="15" cy="12.5" r="1.3" fill="currentColor" /><path d="M9.5 16h5" /><path d="M2 12v3M22 12v3" /></svg>
+        <span className="bf-face" aria-hidden="true" dangerouslySetInnerHTML={{ __html: BOT_FACE_SVG }} />
       </button>
       {open && <div className={"help-bot help-panel" + (phone ? " phone" : "")} style={place} role="dialog" aria-modal="false" aria-labelledby="help-bot-h"
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
@@ -2423,7 +2425,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
     <div>
       {DEMO && <div className="banner">Demo mode: the server runs inside this browser and nothing is shared. Set <span className="mono">API_BASE</span> in index.html to go live.</div>}
       <div className="topbar"><div className={"topbar-in" + (navRow ? " nav-row" : "")} ref={barRef}>
-        <Wordmark size={20} tag={deskOf(me, handoffs) ? DESK[deskOf(me, handoffs)].role + (me.role === "supervisor" ? " lead" : "") : roleLabel(me).toLowerCase()} />
+        <Wordmark size={20} />
         <div className="nav" style={{ flex: 1 }}>{nav.map((e) => Array.isArray(e)
           ? <button key={e[0]} className={navKey === e[0] ? "active" : ""} onClick={() => { setOpenG(null); setView(e[0]); }}>{e[1]}{navBadge(e[0])}</button>
           : <div key={e.g} className="nav-group" onClick={(ev) => ev.stopPropagation()}>
