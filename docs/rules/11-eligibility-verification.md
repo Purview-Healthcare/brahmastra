@@ -59,6 +59,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   rows out; rows that cannot count go under Data issues. A link that is a file, not a folder, is refused.
 - **Saving does not wait for the reading (2.133.1).** Saving a client or a folder answers at once; Brahmastra reads the
   sheets just after (a few minutes for a month of daily sheets). Anything not finished is read by the hourly job.
+- **Change a folder (2.133.1).** On the client card each saved folder has **Change**: paste another link, or move it to
+  another location (or the whole client), or to the other sheet type. The old folder's rows come out, so nothing counts
+  twice; the new place is read again.
 - **A new month.** Last month's links move to the card's history. Last month's folders are still read **until the
   5th** (late entries), then kept as history only. The new month's folder is **found by name** when it sits next to
   last month's and is named the same way ("Appointments Dec 2026" to "Appointments Jan 2027"; "2026-12" and

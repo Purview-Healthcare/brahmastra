@@ -7437,6 +7437,8 @@ function ClientEvFolders({ c, me }) {
       // the person's own Microsoft sign-in opens the link first when it can (no pop-up); otherwise Brahmastra's does
       try { if (await msx.account()) { const it = await msItemFromLink(edit.link.trim()); drive_id = driveIdOf(it); item_id = it.id; } } catch (e) { /* the server tries */ }
       const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: d.month, link: edit.link.trim(), drive_id, item_id });
+      // Change moved it to another location (or sheet type): the old place lets go of it, so its sheets are not counted twice
+      if (edit.from && ((edit.from.location_id || "") !== (edit.location_id || "") || edit.from.kind !== edit.kind)) await rpc("evfolders.remove", { id: edit.from.id });
       toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
       setEdit(null); q.reload();
     } catch (e) { toast(e.message, "err"); }
@@ -7450,6 +7452,7 @@ function ClientEvFolders({ c, me }) {
   const cell = (f) => !f ? <span className="tiny muted">–</span> : <span><span className="mono small">{f.name}</span>{f.found_by === "auto" && <span className="badge gray" title="Found by its name, like last month's">found</span>}
     <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : "not read yet"}</div>
     <div className="row" style={{ gap: 4, marginTop: 2 }}>{safeHref(f.web_url) && <a className="btn sm" href={safeHref(f.web_url)} target="_blank" rel="noopener">Open ↗</a>}<button className="btn sm" onClick={() => copyPath(f.web_url || f.link)}>Copy link</button>
+      {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", from: f })}>Change</button>}
       {d.can_edit && <button className="btn sm link" disabled={!!busy} onClick={() => remove(f)}>Remove</button>}</div></span>;
   return (
     <div className={"od-box mt8 ev-box" + (d.needs_prod ? " ev-need" : "")}>

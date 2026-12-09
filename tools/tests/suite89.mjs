@@ -252,6 +252,13 @@ S("8. The rules are written down");
 }
 
 Date.now = realNow;
+S("Change a saved folder (2.133.1)");
+{
+  ok("each saved folder has Change: another link, or another location / sheet type", /title="Paste another folder link, or move it to another location" onClick=\{\(\) => setEdit\(\{ location_id: f\.location_id \|\| "", kind: f\.kind, link: f\.link \|\| "", from: f \}\)\}>Change<\/button>/.test(src));
+  ok("moved to another place: the old folder is taken off, so no sheet counts twice", /edit\.from && \(\(edit\.from\.location_id \|\| ""\) !== \(edit\.location_id \|\| ""\) \|\| edit\.from\.kind !== edit\.kind\)\) await rpc\("evfolders\.remove", \{ id: edit\.from\.id \}\)/.test(src));
+  ok("a new link for the same place replaces the old one (one folder per place, month and kind)", /SELECT id FROM ev_folders WHERE client_id = \? AND location_id = \? AND month = \? AND kind = \?/.test(W));
+}
+
 const failed = results.filter((r) => !r.pass);
 console.log = _log;
 if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
