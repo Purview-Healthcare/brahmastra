@@ -1494,6 +1494,40 @@ sign-in emails). Optional Worker variables: `REPORTS_OWNER` (default `Purviewaut
 Sasha's Third Eye and Drishti still keep their own folders where they were: **Brahmastra Reports / Team lead /
 Client / QA tracker, Quality insights, SLA & KPI** (moving them needs changes in those two apps).
 
+## The QA tracker and quality everywhere (2.128.0)
+
+Every active client gets one **QA tracker** a month (AR), made by Brahmastra in the Purviewautomate OneDrive under the
+client's first team lead: `Brahmastra Reports / <Team lead> / <Client> / QA tracker / QA - <Client> - AR - Dec 2026.xlsx`,
+the folder Sasha's Third Eye opens its QA box in. The hourly job makes the month's file for every client (a few a run); the
+admin or the client's team lead can press **Make the QA tracker now** on the client's card.
+
+- **The file** (`tools/qa/qa_template.py`, embedded in worker.js between the QA_TPL markers): the columns Third Eye reads.
+  Tabs: Read me, Audit Data, Error Parameters, Validation, and a hidden Lists tab. The auditors fill it by hand: Validation
+  once (billers and auditors, Emp ID, team lead), then one row a claim on Audit Data, Yes / No on each error column (the
+  name ends in (F) fatal, (M) major or (NF) non-fatal). Dropdowns for the people, Yes / No and the statuses; dates and
+  amounts must be dates and numbers.
+- **Locked columns.** The formula columns are locked (sheet protection, no password) and purple: Sr. No, Emp. ID, Team
+  Lead, Auditor Emp ID, Age, Bucket, Week, Fatal / Major / Non - Fatal Error Count, Defects / Error Count, Total
+  Deduction, Final Audit Score %. On Error Parameters the Error Category and Criticality are locked (they match the column
+  names); the weightage and description can change.
+- **The score.** Final Audit Score % is 0 when any fatal error is found, else 100% minus the weightage of each error found
+  (Third Eye's rule). Quality % for a client's month is the average Final Audit Score % of its audits; a person's is the
+  average of their audits on every client, weighted by audits.
+- **The error names are placeholders** until the team's real QA tracker is shared; only `ERRORS` in the generator changes.
+- **Reading.** Brahmastra reads Audit Data every hour (this month, and last month for its first 5 days so late audits
+  count), or at once with **Read now**. A row counts once it has an Associate Name. It keeps the month's figures only
+  (audits, quality, fatal / major / non-fatal, open rebuttals and rework, each biller's audits and quality, each day's
+  audits): no claim number, patient or finding.
+- **Until a row is typed every place says "QA in process".** Where quality shows: the client's card (Quality: the file
+  with Open QA tracker, Copy path, Read now, and the billers' quality), Team status (a Quality column per person and per
+  team lead), the Inventory dashboard's By client table and the Client reports table, stack ranking (a person's Quality
+  comes from the QA trackers unless the team lead typed one: a typed value wins), the SLA scorecard (Drishti's AR Quality
+  KPI, below), the evening AR email (each of the person's clients' quality this month and yesterday's audits) and the
+  Monday digest (a Quality column and line per client). Green at 98% and above, amber from 95%, red under 95%.
+- **Drishti.** A month Drishti has no AR Quality for gets the QA tracker's quality in Brahmastra's copy of the scorecard
+  (Portfolio, SLA scorecard, digest), marked "QA tracker in Brahmastra". A Quality Drishti has (a file or typed) is kept.
+  Drishti's own app does not change: it still scores its Quality from its own audit report or typing.
+
 ## Drishti and Sasha's Third Eye inside Brahmastra
 
 Both apps open **as part of Brahmastra**, not as a page inside a box: with `?embed=1` each hides its own

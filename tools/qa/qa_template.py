@@ -8,7 +8,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.utils import get_column_letter as L
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROWS = 1000
+ROWS = 600  # formatted rows with formulas (a month's audits for one client)
 # (error type, category header, criticality, weightage, description): placeholders, replaced by the real Error Parameters
 ERRORS = [("Actions", "Actions (F)", "Fatal Error", 0.30, "Wrong action taken on the claim"),
           ("Compliance", "Compliance (F)", "Fatal Error", 0.30, "SOP or HIPAA rule broken"),
@@ -86,14 +86,13 @@ lt = wb.create_sheet("Lists")
 for letter, (h, vals) in LISTS.items():
     lt[f"{letter}1"] = h; lt[f"{letter}1"].font = Font(bold=True); lt.column_dimensions[letter].width = 24
     for n, v in enumerate(vals, 2): lt[f"{letter}{n}"] = v
-for n in range(2, 602): lt[f"A{n}"] = f'=IF(Validation!A{n}="","",Validation!A{n})'
 lt.sheet_state = "hidden"; protect(lt)
 last = 2 + ROWS + 4000
 for i, (g, h, w, k, lst) in enumerate(flat, 1):
     rng = f"{L(i)}3:{L(i)}{last}"
     if lst:
-        n = 601 if lst == "A" else 1 + len(LISTS[lst][1])
-        dv = DataValidation(type="list", formula1=f"=Lists!${lst}$2:${lst}${n}", allow_blank=True, showErrorMessage=True, errorTitle="Pick from the list", error="Pick a value from the list.")
+        n = 1 + len(LISTS[lst][1])
+        dv = DataValidation(type="list", formula1="=Validation!$A$2:$A$601" if lst == "A" else f"=Lists!${lst}$2:${lst}${n}", allow_blank=True, showErrorMessage=True, errorTitle="Pick from the list", error="Pick a value from the list.")
     elif k == "date" or h == "Feedback Date":
         dv = DataValidation(type="date", operator="between", formula1="DATE(2000,1,1)", formula2="DATE(2100,12,31)", allow_blank=True, showErrorMessage=True, errorTitle="A date", error="Type a date, like 12/31/2026.")
     elif k == "money":
@@ -138,3 +137,15 @@ for row in rm.iter_rows(min_row=2):
     if row[0].value and str(row[0].value).isupper(): row[0].font = Font(bold=True, color="1F4E78")
 wb.active = 1
 out = os.path.join(HERE, "qa_ar.xlsx"); wb.save(out); print(out, len(flat), "columns")
+
+# embed in worker.js (between the QA_TPL markers): the template (the reader finds the error columns by their (F) / (M) / (NF) ending)
+import base64, json, re
+ROOT = os.path.dirname(os.path.dirname(HERE))
+b64 = base64.b64encode(open(out, "rb").read()).decode()
+js = ("/* QA_TPL_START (made by tools/qa/qa_template.py: do not edit by hand) */\n"
+      f'const QA_TPL_B64 = "{b64}";\n/* QA_TPL_END */')
+w = os.path.join(ROOT, "worker.js"); src = open(w).read()
+if "/* QA_TPL_START" in src: src = re.sub(r"/\* QA_TPL_START.*?/\* QA_TPL_END \*/", lambda m: js, src, flags=re.S)
+else: src = src.replace("/* LEDGER_TPL_END */", "/* LEDGER_TPL_END */\n" + js, 1)
+open(w, "w").write(src)
+print("embedded", len(b64))
