@@ -258,8 +258,9 @@ at most 93 days a call, so longer dates are asked for in parts and joined. Until
 
 ## Day summary (2.132.0)
 
-One email a client each working day (Mon to Fri), sent by **11 PM US Eastern** (the 10 PM hour run; the 11 PM run
-catches any missed). Also on screen: **Needs attention > Day summary**, the EV screen's Day summary tab, and the client card.
+One email a client each working day (Mon to Fri), sent by **11 PM US Eastern**: from 22:00 US Eastern the every-minute
+run sends 3 clients a minute (180 an hour), so the database is never asked too much at once. The hourly run takes at
+most 3 new clients' first count a run. Also on screen: **Needs attention > Day summary**, the EV screen's Day summary tab, and the client card.
 
 - **To:** the client's team lead (AR person or EV person) and the backups. **Cc:** the managers and the VP above them,
   and whoever is Accountable, Consulted and Informed on the client's RACI. Nobody twice.

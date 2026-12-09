@@ -32,6 +32,7 @@ const users = (await A("users.list")).users, U = (n) => users.find((u) => u.name
 await sql("UPDATE users SET access_all = 1, designation = 'Vice President' WHERE id = ?", U("Vic Vee").id);
 await sql("UPDATE users SET reports_to = ? WHERE id = ?", U("Vic Vee").id, U("Mona Manager").id);
 await sql("UPDATE users SET reports_to = ? WHERE id = ?", U("Mona Manager").id, U("Tara Lead").id);
+for (let k = 1; k <= 4; k++) await A("clients.save", { name: "Test Clinic " + k, code: "TDS" + k, locations: ["Main"], profile: { scope: ["ar"], targets: { ar: 30 }, resp: { ar: { lead: U("Tara Lead").id } } } });   // 6 clients: more than 3 a run
 const cl = (await rows("SELECT id, name FROM clients WHERE name = 'Lakeview Dental Group'"))[0];
 const aisha = U("Aisha Verma"), rohan = U("Rohan Mehta");
 await sql("UPDATE clients SET scope_json = '[\"ar\"]', targets_json = '{\"ar\":40}', ar_mode = 'person', ar_lead = ?, ar_backup = ?, team_json = ? WHERE id = ?", U("Tara Lead").id, U("Bo Backup").id, JSON.stringify([aisha.id, rohan.id]), cl.id);
@@ -39,13 +40,20 @@ await sql("INSERT INTO raci (client_id, r_json, a_json, c_json, i_json, updated_
   JSON.stringify([{ id: U("Ana Acct").id, name: "Ana Acct" }, { id: U("Tara Lead").id, name: "Tara Lead" }]), JSON.stringify([{ id: U("Cy Consult").id, name: "Cy Consult" }]), JSON.stringify([{ id: U("Ida Inform").id, name: "Ida Inform" }]), T0, "", "");
 const claims = await rows("SELECT id, claim_no, patient FROM claims WHERE client_id = ? LIMIT 12", cl.id);
 const note = (c, u, status, at) => sql("INSERT INTO notes (id, claim_id, user_id, user_name, kind, status, created_at) VALUES (?,?,?,?,?,?,?)", "n" + Math.random(), c.id, u.id, u.name, "work", status, at);
-const cron = async () => { const waits = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+const tick = async (cr) => { const waits = []; await rig.worker.default.scheduled({ cron: cr }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+// the hourly run (first counts), then the every-minute run enough times to reach every client (3 a minute)
+const cron = async () => { await tick("17 * * * *"); for (let i = 0; i < 8; i++) await tick("* * * * *"); };
 
 S("1. The first count is taken by itself; nothing is sent before 10 PM US Eastern");
 {
-  await cron();
-  ok("every client gets its first count (the start of its first day)", (await rows("SELECT COUNT(*) AS n FROM day_counts"))[0].n === (await rows("SELECT COUNT(*) AS n FROM clients WHERE active = 1"))[0].n);
-  ok("no email at noon", mails.length === 0, mails.length);
+  const nAct = (await rows("SELECT COUNT(*) AS n FROM clients WHERE active = 1"))[0].n, nCnt = async () => (await rows("SELECT COUNT(*) AS n FROM day_counts"))[0].n;
+  await tick("17 * * * *");
+  ok("the hourly run takes at most 3 first counts (kept small for D1)", (await nCnt()) === Math.min(3, nAct), await nCnt());
+  for (let i = 0; i < 10; i++) await tick("17 * * * *");
+  ok("every client gets its first count (the start of its first day)", (await nCnt()) === nAct);
+  for (let i = 0; i < 3; i++) await tick("* * * * *");
+  ok("the minute run sends nothing outside 10 PM to midnight US Eastern", (await rows("SELECT COUNT(*) AS n FROM day_mails"))[0].n === 0);
+  ok("no day summary email at noon", !mails.some((m) => /day summary/.test(m.subject)), mails.map((m) => m.subject));
 }
 
 S("2. Each biller's targets: 98% QA by default, changed only with a reason, never one's own");
@@ -104,7 +112,10 @@ S("4. The email by 11 PM US Eastern, once a working day");
 {
   rig.backend.env.DEMO = false;   // demo mode never sends email
   // Wed 9 Dec, 22:17 US Eastern = Thu 10 Dec 03:17 UTC
-  Date.now = () => Date.UTC(2026, 11, 10, 3, 17); await cron();
+  Date.now = () => Date.UTC(2026, 11, 10, 3, 17);
+  await tick("* * * * *");
+  ok("the minute run sends at most 3 clients a minute (kept small for D1)", (await rows("SELECT COUNT(*) AS n FROM day_mails"))[0].n === Math.min(3, (await rows("SELECT COUNT(*) AS n FROM clients WHERE active = 1"))[0].n));
+  await cron();
   const m = mails.find((x) => /Lakeview Dental Group/.test(x.subject));
   ok("sent at 22:17 US Eastern", !!m, mails.map((x) => x.subject));
   ok("to the team lead and the backup, the others in Cc", m && m.to === "tara.day@purview-healthcare.com,bo.day@purview-healthcare.com" && ["mona.day", "vic.day", "ana.day", "cy.day", "ida.day"].every((k) => m.cc.includes(k + "@purview-healthcare.com")), m && [m.to, m.cc]);

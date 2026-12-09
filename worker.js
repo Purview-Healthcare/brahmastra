@@ -5518,32 +5518,44 @@ async function daySend(env, s, { only } = {}) {
   return { sent: to.length + cc.length };
 }
 /* every hour: a client's first count (so its first summary has a start), and from 22:00 US Eastern on a weekday, the summary */
-async function dayCron(env, { now = Date.now(), max = 25 } = {}) {
-  const cls = await all(env, "SELECT id, scope_json FROM clients WHERE active = 1 ORDER BY name");
-  let started = 0, sent = 0, failed = 0;
-  for (const c of cls) if (!(await one(env, "SELECT 1 AS x FROM day_counts WHERE client_id = ? LIMIT 1", c.id))) {
+/* The day summary's two jobs, each kept small for D1:
+   - the hourly run takes a few clients' first count (the start of their first day) and drops counts older than 60 days;
+   - the every-minute run, from 22:00 US Eastern on a weekday, sends a few clients' emails a minute (3 a minute is 180 an
+     hour), so every client has its email by 11 PM; outside that hour it does nothing and reads nothing. */
+const DAY_FIRST_PER_RUN = 3, DAY_SEND_PER_MIN = 3;
+async function dayCron(env, { now = Date.now() } = {}) {
+  let started = 0;
+  const fresh = await all(env, `SELECT id FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM day_counts) ORDER BY name LIMIT ${DAY_FIRST_PER_RUN}`);
+  for (const c of fresh) {
     try { await run(env, "INSERT OR IGNORE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(await dayAttn(env, c.id, now))); started++; } catch (e) { console.log("Day summary count: " + (e && e.message)); }
-  }
-  const ny = nyParts(now);
-  if (ny.hour < DAY_SEND_HOUR || ["Sat", "Sun"].includes(ny.weekday)) return { started, sent, failed, due: false };
-  const raci = new Map((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.map((r) => [r.client_id, r]));
-  let n = 0;
-  for (const c of cls) {
-    if (n >= max) break;
-    if (await one(env, "SELECT 1 AS x FROM day_mails WHERE client_id = ? AND day = ?", c.id, ny.day)) continue;
-    n++;
-    try {
-      const s = await daySummary(env, c.id, { now, raciRow: raci.get(c.id) || null });
-      await run(env, "INSERT OR REPLACE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(s.attention.end));
-      let r = { sent: 0 };
-      if (env.EMAIL_PROVIDER && !env.DEMO && (await getSetting(env, "day_summary_enabled", true)) !== false) r = await daySend(env, s);
-      await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, r.sent || 0, r.why || "");
-      if (r.sent) sent++;
-    } catch (e) { failed++; console.log("Day summary " + c.id + ": " + (e && e.message)); }
   }
   // counts older than 60 days are not needed
   await run(env, "DELETE FROM day_counts WHERE at < ?", now - 60 * 86400000);
-  return { started, sent, failed, due: true };
+  return { started };
+}
+const dayDue = (now) => { const ny = nyParts(now); return ny.hour >= DAY_SEND_HOUR && !["Sat", "Sun"].includes(ny.weekday) ? ny : null; };
+async function daySendRun(env, { now = Date.now(), max = DAY_SEND_PER_MIN } = {}) {
+  const ny = dayDue(now);
+  if (!ny) return { sent: 0, failed: 0, done: 0, due: false };
+  const cls = await all(env, `SELECT id FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM day_mails WHERE day = ?) ORDER BY name LIMIT ${Math.max(1, max | 0)}`, ny.day);
+  if (!cls.length) return { sent: 0, failed: 0, done: 0, due: true };
+  const raci = new Map((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.map((r) => [r.client_id, r]));
+  const on = env.EMAIL_PROVIDER && !env.DEMO && (await getSetting(env, "day_summary_enabled", true)) !== false;
+  let sent = 0, failed = 0, done = 0;
+  for (const c of cls) {
+    try {
+      const s = await daySummary(env, c.id, { now, raciRow: raci.get(c.id) || null });
+      await run(env, "INSERT OR REPLACE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(s.attention.end));
+      const r = on ? await daySend(env, s) : { sent: 0 };
+      await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, r.sent || 0, r.why || "");
+      done++; if (r.sent) sent++;
+    } catch (e) {
+      failed++; console.log("Day summary " + c.id + ": " + (e && e.message));
+      // a client that fails is not tried again every minute; its error is kept on the client card
+      try { await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, 0, String((e && e.message) || "failed").slice(0, 300)); } catch (e2) {}
+    }
+  }
+  return { sent, failed, done, due: true };
 }
 
 /* Team leads and SMEs see their own projects; managers also every project of the people below them. */
@@ -13939,8 +13951,10 @@ const WORKER = {
   // runs after 17:00 go on with any client it has not reached yet (autoAllocRun skips weekends and Shastra holidays).
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
-    // every minute: the ledgers due a sync (nothing else runs on this schedule)
-    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); } })()); return; }
+    // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
+    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); }
+      // and, from 22:00 US Eastern on a weekday only, a few day summary emails (2.132.0); any other time this reads nothing
+      if (dayDue(Date.now())) { try { const r = await daySendRun(env); if (r.sent || r.failed) console.log(`Day summary: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + (e && e.message)); } } })()); return; }
     if (isAutoAllocCron(event.cron)) {
       ctx.waitUntil((async () => {
         try { await ensureReady(env); await loadHolidays(env); const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day}: ${r.done} clients done, ${r.failed} failed, ${r.left} left, ${r.given} claims`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); }
@@ -13966,8 +13980,8 @@ const WORKER = {
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
-      // the day summary (2.132.0): each client's first count, and from 22:00 US Eastern on a weekday the email (not the Monday digest run)
-      if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started || r.sent || r.failed) console.log(`Day summary: ${r.started} started, ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
+      // the day summary (2.132.0): a few clients' first count (the emails go from the every-minute run), not on the Monday digest run
+      if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started) console.log(`Day summary: ${r.started} first counts`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }
