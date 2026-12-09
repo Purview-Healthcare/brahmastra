@@ -74,12 +74,17 @@ const prod = [];
 for (const [day, who, n] of [["2026-11-02", "Asha Verifier", 3], ["2026-11-03", "Asha Verifier", 2], ["2026-11-02", "Ravi Verifier", 4]])
   for (let i = 0; i < n; i++) prod.push({ day, verifier: who, patient: who.split(" ")[0] + " patient " + i, payer: i % 2 ? "Acme Dental" : "Beta Dental", form_type: "Full Form", status: "Eligible", pat_type: "Recall", mins: 20 });
 const up = await EVA("dentalev.upload", { client_id: alphaId, file: "Nov production.xlsx", sheet: "Alpha", rows: prod });
-ok("the rows load", up.ok && up.kept === 9 && up.left === 0, up);
+ok("the rows load", up.ok && up.kept === 9 && up.flagged === 0, up);
 const upAgain = await EVA("dentalev.upload", { client_id: alphaId, file: "Nov production.xlsx", sheet: "Alpha", rows: prod });
 const afterTwice = await EVA("dentalev.summary", { client_id: alphaId, month });
 ok("loading the same file again does not double the month", upAgain.ok && afterTwice.total === 9, [upAgain, afterTwice.total]);
-const bad = await EVA("dentalev.upload", { client_id: alphaId, file: "Nov production.xlsx", sheet: "Alpha", rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "" }]) });
-ok("a row with no date or no verifier is left out and counted", bad.kept === 9 && bad.left === 2, bad);
+const bad = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Nov production.xlsx", sheet: "Alpha",
+  rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "" }, { day: "2026-11-04", emp_id: "ZZ9", verifier: "Ghost Verifier" }]) });
+ok("a row with no date, no ID or an ID Shastra does not know is kept and marked", bad.kept === 9 && bad.flagged === 3 && bad.no_date === 1 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
+const keptRows = await EVA("dentalev.rows", { client_id: alphaId, month, only: "issues" });
+ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 3 && keptRows.rows.every((r) => r.issue), keptRows.rows);
+const sumIssues = await EVA("dentalev.summary", { client_id: alphaId, month });
+ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 3, [sumIssues.total, sumIssues.issues]);
 const qa = [
   { day: "2026-11-02", verifier: "Asha Verifier", auditor: "Sam Auditor", patient: "Asha patient 0", score: 98, result: "Pass", error: "" },
   { day: "2026-11-03", verifier: "Asha Verifier", auditor: "Sam Auditor", patient: "Asha patient 1", score: 86, result: "Fail", error: "Wrong payer" },
@@ -98,7 +103,6 @@ ok("the QA score is the average of the audits", asha.qa === 92, asha.qa);
 ok("the sample is the audited work over the work done", asha.sample === 0.4 && ravi.sample === 0.25, [asha.sample, ravi.sample]);
 ok("the day list adds up to the month", sum.days.reduce((a, d) => a + d.count, 0) === 9, sum.days);
 ok("the error list names the failure", sum.errors.length === 1 && sum.errors[0].name === "Wrong payer", sum.errors);
-ok("the auditor list carries the score", sum.auditors.length === 1 && sum.auditors[0].audits === 3, sum.auditors);
 
 S("6. A target changes only with a reason");
 const noWhy = await T(() => EVA("dentalev.setTarget", { client_id: alphaId, month, verifier: "Asha Verifier", target: 12, why: "  " }));
@@ -124,6 +128,27 @@ const mine = await T(() => ASHA("dentalev.summary", { client_id: alphaId, month 
 ok("a verifier can read the summary of their own client", mine.ok && mine.r.total === 9, mine.ok && mine.r.total);
 const rowsOut = await ASHA("dentalev.rows", { client_id: alphaId, month, verifier: "Asha Verifier" });
 ok("the rows screen gives that verifier's work", rowsOut.rows.length === 5 && rowsOut.rows.every((r) => r.verifier === "Asha Verifier"), rowsOut.rows.length);
+
+S("5b. The second table: where the work was, the form types, and the month with and without Recently verified");
+const mix = [];
+for (const [day, who, form, loc, urg] of [["2026-11-05", "Asha Verifier", "Full Form", "Brambleton", false], ["2026-11-05", "Asha Verifier", "Short Form", "Brambleton", true],
+  ["2026-11-05", "Asha Verifier", "Recently Verified", "Great Falls", false], ["2026-11-06", "Asha Verifier", "Recently Verified", "Great Falls", false]])
+  mix.push({ day, verifier: who, patient: "Mix patient " + mix.length, form_type: form, location: loc, urgent: urg, status: "Eligible", mins: 10 });
+await EVA("dentalev.upload", { client_id: alphaId, file: "Nov mix.xlsx", sheet: "Mix", rows: mix });
+const s2 = await EVA("dentalev.summary", { client_id: alphaId, month });
+const a2 = s2.verifiers.find((v) => v.verifier === "Asha Verifier");
+ok("each form type is counted a person", a2.forms["Full Form"] === 6 && a2.forms["Short Form"] === 1 && a2.forms["Recently Verified"] === 2, a2.forms);
+ok("where the work was is counted a person", a2.locs.find((l) => l.name === "Brambleton").count === 2 && a2.locs.find((l) => l.name === "Great Falls").count === 2, a2.locs);
+ok("the month with Recently verified and without it", a2.total_rv === 9 && a2.rv === 2 && a2.total_no_rv === 7, [a2.total_rv, a2.rv, a2.total_no_rv]);
+ok("the averages use the days present", a2.present === a2.days && a2.avg_rv === Math.round((9 / a2.days) * 100) / 100 && a2.avg_no_rv === Math.round((7 / a2.days) * 100) / 100, [a2.present, a2.days, a2.avg_rv, a2.avg_no_rv]);
+ok("urgent is counted on its own, for information", a2.urgent === 1, a2.urgent);
+ok("the days present come from the sheet when Shastra has no floor time", a2.present_from === "sheet", a2.present_from);
+ok("every form type of the month is listed for the columns", s2.form_names.includes("Full Form") && s2.form_names.includes("Recently Verified"), s2.form_names);
+const onlyShort = await EVA("dentalev.summary", { client_id: alphaId, month, form: "Short Form" });
+ok("picking a form type filters the whole month", onlyShort.total === 1 && onlyShort.verifiers.length === 1 && onlyShort.verifiers[0].verifier === "Asha Verifier", [onlyShort.total, onlyShort.verifiers.length]);
+const onlyLoc = await EVA("dentalev.summary", { client_id: alphaId, month, location: "Great Falls" });
+ok("picking a location filters the whole month", onlyLoc.total === 2, onlyLoc.total);
+ok("the auditor list carries the score", sum.auditors.length === 1 && sum.auditors[0].audits === 3, sum.auditors);
 
 const pass = results.filter((r) => r.pass).length;
 console.log(`\n==== ${pass} passed, ${results.length - pass} failed of ${results.length}`);
