@@ -64,7 +64,8 @@ feedMode = "down"; r = await T(async () => A("roster.syncShastra")); ok("Shastra
 feedMode = "ok"; r = await T(async () => A("roster.syncShastra"));
 ok("sync works", r.ok && r.r.synced, r);
 const sm = r.ok ? r.r.summary : {};
-ok("EV-only and PCC-only get no access", r.ok && r.r.excluded.some((x) => x.name === "Eve Ev" && /Eligibility/.test(x.reason)) && r.r.excluded.some((x) => x.name === "Pat Pcc" && /PCC/.test(x.reason)), r.ok && r.r.excluded);
+// 2.126.0: Eligibility Verification is worked in Brahmastra now (the dental EV screens), so EV people come in. PCC, Credentialing and Reporting still do not.
+ok("PCC-only gets no access, EV-only does", r.ok && !r.r.excluded.some((x) => x.name === "Eve Ev") && r.r.excluded.some((x) => x.name === "Pat Pcc" && /PCC/.test(x.reason)), r.ok && r.r.excluded);
 ok("EV + AR keeps access", r.ok && r.r.people.some((p) => p.name === "Ava Both" && p.active), r.ok && r.r.people.map((p) => p.name));
 const meta = await A("roster.meta"); ok("roster.meta shows the last sync", meta.shastra && meta.shastra.connected && meta.shastra.last && meta.shastra.last.ok, meta.shastra);
 const users = (await A("users.list")).users; const U = (n) => users.find((u) => u.name === n);
@@ -85,7 +86,7 @@ const TI = as(tina.token), AR = as(arun.token), SN = as(snail.token), MK = as(ma
 const desk = async (X) => (await X("handoffs.count")).desk;
 ok("desks: Snail posting, Mark submission, Paula posting, Quinn both, Tina none", (await desk(SN)) === "posting" && (await desk(MK)) === "submission" && (await desk(PA)) === "posting" && (await desk(QU)) === "both" && (await desk(TI)) == null,
   [await desk(SN), await desk(MK), await desk(PA), await desk(QU), await desk(TI)]);
-r = await T(async () => as(null)("auth.lookup", { q: "Eve" })); ok("EV-only person cannot be found to sign in", r.ok && !r.r.matches.some((m) => m.name === "Eve Ev"), r);
+r = await T(async () => as(null)("auth.lookup", { q: "Eve" })); ok("EV-only person can sign in (the EV screens)", r.ok && r.r.matches.some((m) => m.name === "Eve Ev"), r);
 
 const mo = await firstIn("Mo Manager", "mo@purview-healthcare.com");
 ok("manager signs in", !!mo);

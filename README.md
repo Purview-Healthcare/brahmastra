@@ -147,9 +147,10 @@ it must be fixed in Shastra.
   team leads for their projects and every project of the people below them;
   the Vice President sees every project (an Assistant Vice President too, under that
   title; RACI's fixed Informed place is the Vice President's). CEO, Director, HR, IT, Administration,
-  QA, MIS and Tech Support get no access, and nor does anyone only on Eligibility
-  Verification, PCC, Credentialing or Reporting (not worked in Brahmastra; they are
-  switched off).
+  QA, MIS and Tech Support get no access, and nor does anyone only on PCC,
+  Credentialing or Reporting (not worked in Brahmastra; they are switched off).
+  Eligibility Verification is worked in Brahmastra: someone only on EV comes in and sees
+  the EV screens (below), never the AR, Posting or Submission ones.
 - The top bar stays one row: **RACI** first, then SLA (Drishti and the scorecard, one
   click away all day), Sasha's Third Eye, Live status, Dashboard and Claims sit
   in front, the rest is grouped under **Work** (Needs attention, Posting & submission,
