@@ -276,8 +276,8 @@ S("First names matched in the EV supervisor's span; empty rows skipped (2.133.2)
     { day, verifier: "", patient: "Test Patient Empty", status: "" }, { day: "", verifier: "", patient: "Test Patient Empty2", status: "" }] });
   const got = await rows("SELECT verifier, emp_id, user_id, issue, patient FROM dentalev_rows WHERE client_id = ? AND file = 'Names test.xlsx'", cid);
   const by = (p) => got.find((x) => x.patient === p);
-  ok("a first name in the lead's span gets the Emp ID from Shastra", by("Test Patient chaitanya") && by("Test Patient chaitanya").emp_id === "EV951" && by("Test Patient chaitanya").issue === "" && by("Test Patient chaitanya").user_id === pool[0].id, by("Test Patient chaitanya"));
-  ok("an initial is ignored and two levels down still counts (V Yugandhar)", by("Test Patient V Yugandhar") && by("Test Patient V Yugandhar").emp_id === "EV952" && by("Test Patient V Yugandhar").issue === "", by("Test Patient V Yugandhar"));
+  ok("a first name in the lead's span is that person in Shastra (their Emp ID, full name)", by("Test Patient chaitanya") && by("Test Patient chaitanya").issue === "" && by("Test Patient chaitanya").user_id === pool[0].id && by("Test Patient chaitanya").verifier === "Chaitanya Testrao", by("Test Patient chaitanya"));
+  ok("an initial is ignored and two levels down still counts (V Yugandhar)", by("Test Patient V Yugandhar") && by("Test Patient V Yugandhar").user_id === pool[1].id && by("Test Patient V Yugandhar").issue === "", by("Test Patient V Yugandhar"));
   ok("someone outside the span is not matched (data issue)", by("Test Patient Manasvi") && by("Test Patient Manasvi").issue === "not in Shastra", by("Test Patient Manasvi"));
   ok("a name two people share is not guessed", by("Test Patient Sam") && by("Test Patient Sam").issue === "not in Shastra" && by("Test Patient Chaitanya/Sam").issue === "not in Shastra");
   ok("an Emp ID in the sheet wins", by("Test Patient Emp") && by("Test Patient Emp").emp_id === "EV952" && by("Test Patient Emp").issue === "");

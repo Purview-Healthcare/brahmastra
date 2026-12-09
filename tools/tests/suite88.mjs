@@ -79,8 +79,9 @@ const upAgain = await EVA("dentalev.upload", { client_id: alphaId, file: "Nov pr
 const afterTwice = await EVA("dentalev.summary", { client_id: alphaId, month });
 ok("loading the same file again does not double the month", upAgain.ok && afterTwice.total === 9, [upAgain, afterTwice.total]);
 const bad = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Nov production.xlsx", sheet: "Alpha",
-  rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "" }, { day: "2026-11-04", emp_id: "ZZ9", verifier: "Ghost Verifier" }]) });
+  rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "", status: "Eligible" }, { day: "2026-11-04", emp_id: "ZZ9", verifier: "Ghost Verifier" }, { day: "2026-11-04", verifier: "", status: "" }]) });
 ok("a row with no date, no ID or an ID Shastra does not know is kept and marked", bad.kept === 9 && bad.flagged === 3 && bad.no_date === 1 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
+ok("an empty row (no ID, no verifier, no status: nobody worked it) is skipped, not an issue (2.133.2)", bad.skipped === 1, bad);
 const keptRows = await EVA("dentalev.rows", { client_id: alphaId, month, only: "issues" });
 ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 3 && keptRows.rows.every((r) => r.issue), keptRows.rows);
 const sumIssues = await EVA("dentalev.summary", { client_id: alphaId, month });

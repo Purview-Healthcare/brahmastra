@@ -5122,7 +5122,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     else if (!issue && day) seen.add(key);
     if (issue) counts.flagged++; else counts.kept++;
     stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp || (hit && hit.emp_id ? String(hit.emp_id).trim().toUpperCase() : ""), verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
       str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
   }
   if (stmts.length) await batchAll(env, stmts);
