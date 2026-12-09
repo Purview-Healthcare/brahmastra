@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.125.1";
+const VERSION = "2.126.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -330,6 +330,8 @@ const EXTRA_COLUMNS = {
     // workbook a month, and no other client may take it (Y-01)
     ["od_name", "TEXT NOT NULL DEFAULT ''"],
     ["ar_mode", "TEXT NOT NULL DEFAULT ''"], ["ar_lead", "TEXT"], ["ar_backup", "TEXT"],
+    // a second backup for each part of the scope (2.126.0): any active person, an SME too
+    ["ar_backup2", "TEXT"], ["posting_backup2", "TEXT"], ["submission_backup2", "TEXT"], ["rejection_backup2", "TEXT"],
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
     ["logo", "TEXT NOT NULL DEFAULT ''"],
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
@@ -1177,6 +1179,14 @@ async function escalationPeople(env, clientId) {
   let people = await all(env, `SELECT id, name, email, email_missing FROM users WHERE active = 1 AND name IN ${IN_LIST}`, listArg(names));
   if (!people.length) people = await all(env, "SELECT id, name, email, email_missing FROM users WHERE active = 1 AND role = 'admin'");
   return people;
+}
+/* Who hears of claims that come back to AR (Needs attention › Sent back): the client's team leads, everyone it is shared with, and
+   the AR follow-up person on its profile with their backups (2.126.0: a backup, an SME too, gives them out when the lead is away). */
+async function sentBackPeople(env, clientId) {
+  const leads = await escalationPeople(env, clientId);
+  const shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", clientId);
+  const ar = await all(env, `SELECT u.id FROM clients c JOIN users u ON u.id IN (c.ar_lead, c.ar_backup, c.ar_backup2) WHERE c.id = ? AND c.ar_mode = 'person' AND u.active = 1`, clientId);
+  return [...new Set([...leads, ...shared, ...ar].map((u) => u.id))];
 }
 /* A new escalation, or one marked as our error later: a notice in the bell and an email to the project's supervisors; the person who
    saved it gets a copy of the email (no bell notice: they know). The client, SR, type, department and dates, and who made the error:
@@ -4355,11 +4365,13 @@ async function checkProfile(env, p, { isNew, locations }) {
       if (!NO_TARGET.has(s)) { const t = Math.round(num(p.targets && p.targets[s], 0));
         // a number over the limit is said plainly (it was asked for as if missing)
         if (t < 1 || t > 5000) miss.push(t > 5000 ? `a daily target for ${SERVICE_NAME[s]} from 1 to 5000 (not ${t})` : `a daily target for ${SERVICE_NAME[s]} (1 to 5000)`); else targets[s] = t; }
-      const lead = str(resp[s] && resp[s].lead, 60), backup = str(resp[s] && resp[s].backup, 60);
+      const lead = str(resp[s] && resp[s].lead, 60), backup = str(resp[s] && resp[s].backup, 60), backup2 = str(resp[s] && resp[s].backup2, 60);
       if (!lead) miss.push(`who is responsible for ${SERVICE_NAME[s]}`);
       cols[m] = "person"; cols[l] = lead || null; cols[b] = backup && backup !== lead ? backup : null;
-      ids.push(lead, cols[b]);
-    } else { cols[m] = s === "ar" || s === "rejection" ? "" : "client"; cols[l] = null; cols[b] = null; }
+      // backup 2 only next to a backup 1, never the person or backup 1 again
+      cols[BACKUP2[s]] = cols[b] && backup2 && backup2 !== lead && backup2 !== cols[b] ? backup2 : null;
+      ids.push(lead, cols[b], cols[BACKUP2[s]]);
+    } else { cols[m] = s === "ar" || s === "rejection" ? "" : "client"; cols[l] = null; cols[b] = null; cols[BACKUP2[s]] = null; }
   }
   // The TAT for Payment posting and Submission (Rejections resubmit to the Submission TAT), in working hours.
   for (const k of ["posting", "submission"]) {
@@ -4388,7 +4400,8 @@ async function describeProfile(env, c) {
   const scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json), out = [];
   for (const [s, label] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
-    const who = c[m] === "person" && c[l] ? names.get(c[l]) + (c[b] ? " (backup " + names.get(c[b]) + ")" : "") : c[m] === "client" ? "client does it" : c[m] === "biller" ? "biller does it" : "not set";
+    const b2 = c[BACKUP2[s]];
+    const who = c[m] === "person" && c[l] ? names.get(c[l]) + (c[b] ? " (backup " + names.get(c[b]) + (b2 ? ", backup 2 " + names.get(b2) : "") + ")" : "") : c[m] === "client" ? "client does it" : c[m] === "biller" ? "biller does it" : "not set";
     // The TAT sets every hand-off's due time, so a change to it is kept too (Rejections work to the Submission TAT).
     const tatOf = s === "posting" || s === "submission" ? s : s === "rejection" && !scope.includes("submission") ? "submission" : "";
     const tat = tatOf && scope.includes(s) ? ", TAT " + tatHours(c, tatOf) + " working hours" : "";
@@ -4405,7 +4418,8 @@ const plainName = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase
    weeks, and an email when one is set up. Someone taken off it (its billers, or a responsibility moved to someone else) who no
    longer works it gives its claims on their list back to the pool, as when a share is taken back (R4-C). */
 const RESP_LABEL = { ar_lead: "AR follow-up person (accountable)", ar_backup: "AR follow-up backup", posting_lead: "Payment posting person", posting_backup: "Payment posting backup",
-  submission_lead: "Submission person", submission_backup: "Submission backup", submission_check_person: "Submission follow-up person (the recheck after submitting)", rejection_lead: "Rejections person", rejection_backup: "Rejections backup" };
+  submission_lead: "Submission person", submission_backup: "Submission backup", submission_check_person: "Submission follow-up person (the recheck after submitting)", rejection_lead: "Rejections person", rejection_backup: "Rejections backup",
+  ar_backup2: "AR follow-up backup 2", posting_backup2: "Payment posting backup 2", submission_backup2: "Submission backup 2", rejection_backup2: "Rejections backup 2" };
 async function noticeResponsibility(env, actor, client, before, after) {
   const on = (row, m, l) => (row && row[m] === "person" && row[l]) || null;
   const added = [], removed = [];
@@ -4447,7 +4461,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2 FROM clients`;
 const scopePre = async (env) => ({ cls: await all(env, SCOPE_CLIENTS_SQL), grants: await all(env, "SELECT user_id, client_id, level FROM client_access") });
 async function scopeOf(env, user, pre = null, opt = {}) {
   if (user.is_admin || user.access_all) { user.resp_clients = new Set(); return null; }
@@ -4950,13 +4964,14 @@ const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subch
    null when the department is not done by a person, or nobody set is active. */
 async function deskPeople(env, cl, dept) {
   if (!cl || cl[dept + "_mode"] !== "person") return null;
-  const L = cl[dept + "_lead"] || null, B = cl[dept + "_backup"] || null;
-  const ids = [L, B].filter(Boolean);
+  const L = cl[dept + "_lead"] || null, B1 = cl[dept + "_backup"] || null, B2 = cl[dept + "_backup2"] || null;
+  const ids = [L, B1, B2].filter(Boolean);
   if (!ids.length) return null;
   const act = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN (${ids.map(() => "?").join(",")})`, ...ids)).map((r) => r.id));
-  const lead = act.has(L) ? L : act.has(B) ? B : null;
-  if (!lead) return null;
-  return { lead, backup: B && B !== lead && act.has(B) ? B : null };
+  // the person, else backup 1, else backup 2; the backup is the next one of them who is active
+  const live = [L, B1, B2].filter((x, i, a) => x && act.has(x) && a.indexOf(x) === i);
+  if (!live.length) return null;
+  return { lead: live[0], backup: live[1] || null };
 }
 /* The desk an entry's SAAG action sends a claim to: Need to Post / Posting Correction to Payment posting, a resubmission or a
    paper claim to Submission (a rejected claim to the client's Rejections person first, when one is set), with the client's
@@ -5054,7 +5069,8 @@ const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^(
 const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"]];
 const SERVICE_NAME = Object.fromEntries([...SERVICES, ["subcheck", "Submission follow-up"]]);
 const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting_mode", "posting_lead"], ["posting_mode", "posting_backup"], ["submission_mode", "submission_lead"], ["submission_mode", "submission_backup"],
-  ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"]];
+  ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"],
+  ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"]];
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
@@ -5073,10 +5089,11 @@ function profileGaps(c, locCount, activeIds) {
 }
 const RESP_COLS = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"], subcheck: ["submission_check_mode", "submission_check_person", null],
   rejection: ["rejection_mode", "rejection_lead", "rejection_backup"] };
+const BACKUP2 = { ar: "ar_backup2", posting: "posting_backup2", submission: "submission_backup2", rejection: "rejection_backup2" };
 /* A short stamp of what the client profile form holds (name, code, follow-up, Active, scope, targets, TATs, the people). The page
    sends back the stamp it opened the form with; a save made from an older copy (someone saved the client since) is refused,
    so it never silently undoes their change. */
-const CLIENT_STAMP_COLS = ["name", "code", "follow_up_days", "active", "scope_json", "targets_json", ...Object.values(RESP_COLS).flat().filter(Boolean), "posting_tat_hours", "submission_tat_hours", "subcheck_hours"];
+const CLIENT_STAMP_COLS = ["name", "code", "follow_up_days", "active", "scope_json", "targets_json", ...Object.values(RESP_COLS).flat().filter(Boolean), ...Object.values(BACKUP2), "posting_tat_hours", "submission_tat_hours", "subcheck_hours"];
 const clientStamp = (c) => { let h = 2166136261; for (const ch of JSON.stringify(CLIENT_STAMP_COLS.map((k) => (c[k] == null ? null : c[k])))) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h.toString(36); };
 const handoffDeptOf =(action) => { for (const [re, d] of HANDOFF_ROUTES) if (re.test(String(action || "").trim())) return d; return ""; };
 const REJECT_REASONS = REJECT_CODES;
@@ -6934,17 +6951,21 @@ const OPS = {
     const scope = jsonList(c.scope_json), needed = dept === "subcheck" ? scope.includes("submission") : scope.includes(dept);
     if (needed && !(mode === "person" || (dept === "subcheck" && mode === "biller")))
       throw bad(`${SERVICE_NAME[dept]} is in this client's scope of work, so it needs a responsible person. To stop it, take it out of the scope on the client profile.`);
-    const lead = mode === "person" ? str(payload.lead, 60) || null : null, backup = mode === "person" && bcol ? str(payload.backup, 60) || null : null;
+    const lead = mode === "person" ? str(payload.lead, 60) || null : null;
+    const backup = mode === "person" && bcol ? (str(payload.backup, 60) || null) : null, b2col = BACKUP2[dept] || null;
+    const backup2 = b2col && backup && mode === "person" ? (str(payload.backup2, 60) || null) : null;
     if (mode === "person" && !lead) throw bad("Pick the person responsible.");
-    for (const id of [lead, backup].filter(Boolean)) if (!(await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", id))) throw bad("That person is not active.");
-    if (bcol) await run(env, `UPDATE clients SET ${mcol} = ?, ${lcol} = ?, ${bcol} = ? WHERE id = ?`, mode, lead, backup, c.id);
-    else await run(env, `UPDATE clients SET ${mcol} = ?, ${lcol} = ? WHERE id = ?`, mode, lead, c.id);
+    if (backup && backup === lead) throw bad("The backup is the person responsible already: pick someone else, or no backup.");
+    if (backup2 && (backup2 === lead || backup2 === backup)) throw bad("Backup 2 is already set for this part: pick someone else, or no backup 2.");
+    for (const id of [lead, backup, backup2].filter(Boolean)) if (!(await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", id))) throw bad("That person is not active.");
+    const set = { [mcol]: mode, [lcol]: lead, ...(bcol ? { [bcol]: backup } : {}), ...(b2col ? { [b2col]: backup2 } : {}) };
+    await run(env, `UPDATE clients SET ${Object.keys(set).map((k) => k + " = ?").join(", ")} WHERE id = ?`, ...Object.values(set), c.id);
     // Open hand-offs follow the new lead / backup.
-    if (mode === "person") await followHandoffs(env, c.id, dept, lead, backup);
+    if (mode === "person") { const dp = await deskPeople(env, { ...c, ...set }, dept === "subcheck" ? "submission" : dept); await followHandoffs(env, c.id, dept, lead, dept === "subcheck" ? null : dp ? dp.backup : backup); }
     const before = await describeProfile(env, c);
-    const after = await describeProfile(env, { ...c, [mcol]: mode, [lcol]: lead, ...(bcol ? { [bcol]: backup } : {}) });
+    const after = await describeProfile(env, { ...c, ...set });
     await audit(env, user, "client.responsibility", c.id, diffLines(before, after).join("; ") || SERVICE_NAME[dept] + ": unchanged");
-    await noticeResponsibility(env, user, c, c, { ...c, [mcol]: mode, [lcol]: lead, ...(bcol ? { [bcol]: backup } : {}) });
+    await noticeResponsibility(env, user, c, c, { ...c, ...set });
     return { ok: true };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
@@ -8896,7 +8917,7 @@ const OPS = {
   /* ---- RACI tracker: who is Responsible, Accountable, Consulted and Informed on each client.
      Everyone from SME up can read it; team leads and up edit it; the VP is always informed. ---- */
   "raci.list": async ({ env, user, payload }) => {
-    const clients = (await all(env, "SELECT id, name, team_json, roster_names_json FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id));
+    const clients = (await all(env, "SELECT id, name, team_json, roster_names_json, ar_mode, ar_lead, ar_backup, ar_backup2 FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id));
     // Missed tasks per client: AR = allocated before today and still not worked; posting / submission = past the
     // 24-hour TAT (still open) or finished late in the last 30 days.
     const now = Date.now(), since = now - 30 * 86400000;
@@ -8909,7 +8930,9 @@ const OPS = {
     const poMiss = new Map(hoMiss.filter((r) => r.grp === "posting").map((r) => [r.client_id, r.n]));
     const suMiss = new Map(hoMiss.filter((r) => r.grp === "submission").map((r) => [r.client_id, r.n]));
     const saved = new Map((await all(env, "SELECT * FROM raci")).map((r) => [r.client_id, r]));
-    const users = await all(env, "SELECT id, name, role, roster_kind, designation, department, projects_json, scope_projects_json, access_all FROM users WHERE active = 1");
+    const users = await all(env, "SELECT id, name, role, roster_kind, designation, department, projects_json, scope_projects_json, access_all, reports_to FROM users WHERE active = 1");
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const uniq = (list) => list.filter((x, i, a) => x && a.findIndex((y) => y.id === x.id) === i);
     const vpRow = users.find(isVicePresident) || null;
     const person = (u) => ({ id: u.id, name: u.name });
     const tlRe = /\b(sr\.? )?tl\b|team lead/i;
@@ -8919,9 +8942,14 @@ const OPS = {
       const team = new Set(parseTeam(c.team_json));
       const sv = saved.get(c.id);
       // Until someone saves a row, it is filled from the roster: billers on the client, their team leads, their manager, the VP.
-      const r = sv ? jsonList(sv.r_json) : users.filter((u) => u.role === "user" && (team.has(u.id) || onClient(u))).slice(0, 10).map(person);
-      const a = sv ? jsonList(sv.a_json) : users.filter((u) => u.role !== "user" && u.roster_kind === "lead" && tlRe.test(u.designation || "") && onClient(u)).slice(0, 5).map(person);
-      const cn = sv ? jsonList(sv.c_json) : users.filter((u) => u.roster_kind === "manager" && jsonList(u.scope_projects_json).some((n) => names.has(projKey(n)))).slice(0, 5).map(person);
+      // Accountable: the AR follow-up person on the client's profile (the team lead who made it, by default) and their backups first,
+      // then the roster's team leads on it (2.126.0); Consulted: the managers over the project, else the AR person's own manager.
+      const arPeople = c.ar_mode === "person" ? [c.ar_lead, c.ar_backup, c.ar_backup2].map((id) => byId.get(id)).filter(Boolean) : [];
+      const a = sv ? jsonList(sv.a_json) : uniq([...arPeople, ...users.filter((u) => u.role !== "user" && u.roster_kind === "lead" && tlRe.test(u.designation || "") && onClient(u))]).slice(0, 5).map(person);
+      const r = sv ? jsonList(sv.r_json) : users.filter((u) => u.role === "user" && (team.has(u.id) || onClient(u)) && !a.some((x) => x.id === u.id)).slice(0, 10).map(person);
+      const mgr = users.filter((u) => u.roster_kind === "manager" && jsonList(u.scope_projects_json).some((n) => names.has(projKey(n))));
+      const own = arPeople.length && arPeople[0].reports_to ? byId.get(arPeople[0].reports_to) : null;
+      const cn = sv ? jsonList(sv.c_json) : uniq(mgr.length ? mgr : own && own.role !== "user" ? [own] : []).slice(0, 5).map(person);
       let i = sv ? jsonList(sv.i_json) : [];
       if (vpRow) i = [person(vpRow), ...i.filter((x) => x.id !== vpRow.id)];
       return { client_id: c.id, client: c.name, r, a, c: cn, i: i.slice(0, 2), saved: !!sv,
@@ -11125,8 +11153,7 @@ const OPS = {
               post.reason.slice(0, 80), `${POST_ACTIONS[post.action]}. Balance left $${post.after.toFixed(2)} after posting.${post.comment ? " " + post.comment : ""}`.slice(0, 2000), h.biller_id || c.assigned_to || c.last_worked_by || null));
           stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, text.slice(0, 2000), now));
           const line = `${label}: claim ${c.claim_no || c.account_no || ""} was posted with $${post.after.toFixed(2)} left (${post.reason}, ${POST_ACTIONS[post.action].toLowerCase()}). Give it to a biller in Needs attention › Sent back.`;
-          const leads = await escalationPeople(env, h.client_id), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", h.client_id);
-          for (const id of new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)])) if (id !== user.id)
+          for (const id of await sentBackPeople(env, h.client_id)) if (id !== user.id)
             stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", h.client_id));
         } else
         // Payment posted: the work is done, so the claim closes for AR (posting QA audits it later).
@@ -11503,8 +11530,7 @@ const OPS = {
     }
     for (const [clientId, list] of byClient) {
       const cl = await one(env, "SELECT name FROM clients WHERE id = ?", clientId);
-      const leads = await escalationPeople(env, clientId), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", clientId);
-      const tell = new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)].filter((id) => id !== user.id));
+      const tell = new Set((await sentBackPeople(env, clientId)).filter((id) => id !== user.id));
       const line = `${list.length} ${list.length === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from ${label} (${reason}). Give them out for review in Needs attention › Sent back.`;
       for (const id of tell) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", clientId));
       await audit(env, user, "handoffs.returnAll", clientId, `${list.length} sent back to AR from ${label}: ${note}`.slice(0, 500));
@@ -11958,8 +11984,7 @@ const OPS = {
     // the client's AR team leads and everyone the client is shared with: one bell line each, claim numbers only (never patient details)
     const sent = out.to_lead + out.to_biller;
     const tlNames = (await clientTeamLeads(env, cl.id, null)) || [];
-    const leads = await escalationPeople(env, cl.id), shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", cl.id);
-    const tell = new Set([...leads.map((u) => u.id), ...shared.map((u) => u.id)].filter((id) => id !== user.id));
+    const tell = new Set((await sentBackPeople(env, cl.id)).filter((id) => id !== user.id));
     const line = `${user.name} (${label}) sent ${sent} ${sent === 1 ? "claim" : "claims"} of ${cl.name} that need AR's help` + (out.to_lead ? `: ${out.to_lead} wait for you to give to a biller (Needs attention › Sent back).` : ".")
       + ` Claim ${nos.slice(0, 5).join(", ")}${nos.length > 5 ? ` and ${nos.length - 5} more` : ""}.`;
     for (const id of tell) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cl.id));

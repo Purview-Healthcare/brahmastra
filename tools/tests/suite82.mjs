@@ -100,7 +100,7 @@ S("The page and the README");
   ok("admin only in the worker", /const ADMIN_OPS = \/\^\(roster\\\.\|claims\\\.setFileSaag\$\|claims\\\.setInsurance\$[|)]/.test(w));
   ok("page: history line and audit label", /case "file_saag":/.test(src) && /"claims\.setFileSaag": "Changed the inventory SAAG on claims"/.test(src) && /case "insurance":/.test(src) && /carrier: "Carrier", plan: "Plan"/.test(src));
   ok("README: the rule", /\*\*Inventory SAAG by the admin \(2\.124\.1\)\.\*\*/.test(readme));
-  ok("versions", /const VERSION = "2\.12[45]\.\d+"/.test(w) && /const APP_VERSION = "2\.13[89]\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.12[456]\.\d+"/.test(w) && /const APP_VERSION = "(2\.13[89]|2\.140)\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

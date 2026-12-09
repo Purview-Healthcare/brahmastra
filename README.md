@@ -646,6 +646,16 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   anyone who may edit the client (as on the client card): the name is tidied, an empty or existing name is refused in plain
   words, and the new location is saved at once and shows as a chip without closing the form. Renaming or switching a
   location off stays on the client card. A new client's locations are listed in the setup and saved with the client.
+- **Who is accountable, and two backups (2.126.0).** A team lead who adds a client is filled in as its AR follow-up person
+  (accountable) to start with, and can pick someone else. Each part of the scope (AR follow-up, Payment posting, Submission,
+  Rejections) can have up to two backups: any active person, an SME too. Backup 2 needs a backup 1. A backup gets the client and
+  its claims as the person does; a hand-off goes to the person, else backup 1, else backup 2 (whoever is active first).
+  Claims that come back to AR (Needs attention › Sent back: a desk sending claims to AR, a posting with a balance left, the
+  admin sending a desk's claims back) ring the bell of the AR follow-up person and their backups too, not only the roster's
+  team leads and the people the client is shared with.
+- **The RACI starts from the profile (2.126.0).** Until a client's RACI row is saved: Accountable is the AR follow-up person
+  and their backups, then the roster's team leads on the client; Responsible is its billers; Consulted is the managers over
+  the project, else the AR follow-up person's own manager; Informed is the VP (fixed).
 - **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
   work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
   take it out of the scope on the profile.
