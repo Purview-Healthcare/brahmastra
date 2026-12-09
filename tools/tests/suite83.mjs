@@ -7,6 +7,7 @@
    Made-up people, clients and claims only (Testpatient; a fake Microsoft Graph). */
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const require = createRequire(import.meta.url); const XLSX = require("xlsx");
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -289,13 +290,13 @@ S("One sync of a ledger at a time (2.125.1); the admin reads a Would do ledger a
 
 S("The page, the README, the versions");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
   ok("desk: the Ledger board with filters, rows picked at once, and the row and claim counts on the left", /function LedgerBoard\(/.test(src) && /className="card tight ledger-side"/.test(src) && /<div className="l">Rows<\/div>/.test(src) && /<div className="l">Claims<\/div>/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /"Next step", distinct/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
-  ok("versions", /const VERSION = "2\.12[5-9]\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:13[89]|1[4-9]\d)\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.1(?:2[5-9]|3\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.1(?:39|[4-9]\d)\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

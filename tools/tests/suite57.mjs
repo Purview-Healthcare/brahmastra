@@ -293,6 +293,10 @@ S("Y-06: the Third Eye tab opens on a tab Brahmastra's row draws");
   const x = embedTabsOf(te);
   ok("Y-06: Team Status is not drawn, and Third Eye is moved to the next drawn tab (Production), highlighted", x.go === "prod" && x.tabs.map((t) => t.label + (t.on ? "*" : "")).join(",") === "Production*,Agent Quality", x);
   const y = embedTabsOf(te.map((t) => ({ ...t, on: t.id === "aq" })));
+  const dr = [{ id: "ov", label: "Overview", on: false }, { id: "cl", label: "Clients", on: false }, { id: "fx", label: "Formulas", on: false }, { id: "gd", label: "Guide", on: true }, { id: "qa", label: "Q&A", on: false }, { id: "fb", label: "Feedback", on: false }];
+  const z = embedTabsOf(dr);
+  ok("2.129: Drishti's Feedback, Guide and Q&A tabs are not drawn (Brahmastra's Feedback and bot do those jobs)", z.tabs.map((t) => t.label).join(",") === "Overview,Clients,Formulas", z);
+  ok("2.129: Drishti opened on Guide is moved to a drawn tab, highlighted", z.go === "ov" && z.tabs.find((t) => t.on).id === "ov", z);
   ok("Y-06: on a drawn tab nothing is moved", y.go === null && y.tabs.find((t) => t.on).id === "aq", y);
 }
 

@@ -4,6 +4,7 @@
    Paula Post is on Pia's desk and Sana Sub on Sam's. Checks named "R4-X: ...". Made-up people and data only. */
 import { makeRig } from "./rig.mjs";
 import fs from "fs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 600))); };
@@ -47,7 +48,7 @@ const give = (ids, who, by, clientId) => by("alloc.apply", { client_id: clientId
 const made = (prefix, n) => Array.from({ length: n }, (_, i) => { const no = prefix + "-" + String(7600000 + i + 1); return { match_key: "claim:" + no.toLowerCase(), claim_no: no, patient: "Testpatient, " + prefix + (i + 1),
   payer: i % 2 ? "Aetna" : "Cigna", dos: "2026-09-" + String(1 + (i % 28)).padStart(2, "0"), balance: 100 + i, status_class: "denied", tier: "Medium", priority: 50, file_status: "Denied", cpt: "99213" }; });
 const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
-const readme = fs.readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+const readme = readmeAll();
 
 S("R4-A: a Payment posting or Submission team lead manages only their own desk's people");
 // an AR entry (with call minutes) by Arun on Sunrise, so the productivity and call time lists have something of the AR floor

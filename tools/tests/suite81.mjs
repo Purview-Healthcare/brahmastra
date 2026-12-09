@@ -3,6 +3,7 @@
    claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -150,13 +151,13 @@ S("Files: the tree, a month, a file");
 
 S("The page and the README");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8"), w = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll(), w = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
   ok("page: Files page, Type a claim and the nav", /function FilesView\(/.test(src) && /function LedgerBoard\(/.test(src) && /\["files", "Files"\]/.test(src) && /view === "files" \? <FilesView/.test(src));
   // 2.139.0: the owner replaced Type a claim with the ledger (the desk's Ledger board; desk.typeClaim stays on the server)
   ok("page: the desk has the Ledger board instead of the Type a claim button", !/✍ Type a claim/.test(src) && /\["ledger", "📒 Ledger"\]/.test(src));
   ok("page: audit label for typing", /"desk\.typeClaim": "Typed a claim by hand"/.test(src));
   ok("README: Files and Type a claim", /\*\*Files, and Type a claim \(2\.124\.0\)\.\*\*/.test(readme));
-  ok("versions", /const VERSION = "2\.12[4-9]\.[0-9]+"/.test(w) && /const APP_VERSION = "2\.(?:13[89]|1[4-9]\d)\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.1(?:2[4-9]|3\d)\.[0-9]+"/.test(w) && /const APP_VERSION = "2\.1(?:3[89]|[4-9]\d)\.[0-9]+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

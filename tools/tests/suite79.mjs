@@ -8,6 +8,7 @@
    Made-up people and claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -156,7 +157,7 @@ S("Posting rule: a balance left needs a reason and a next action");
 
 S("The page and the README");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   ok("the page mirrors the rule (postRuleUI) and sends seen_balance", /function postRuleUI\(/.test(src) && /seen_balance: h\.balance/.test(src));
   ok("'No action needed' only with Claim already posted on the page", /none.*Claim already posted/s.test(src.slice(src.indexOf("function PostingBalanceRule"), src.indexOf("function PostingBalanceRule") + 4000)));
   // 2.139.0: the owner replaced Send claims to AR with the ledger (Need AR / client assistance rows go to the AR team lead through desk.toAR)

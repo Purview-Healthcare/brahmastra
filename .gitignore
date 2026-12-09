@@ -19,3 +19,7 @@ app/app-test.js
 tools/tests/.worker*.mjs
 # the feature checklist is documentation (no patient data); every other CSV stays out of the repo
 !docs/brahmastra-feature-checklist.csv
+# blank templates the checks compare with worker.js (no patient data)
+!tools/ledger/ledger_posting.xlsx
+!tools/ledger/ledger_submission.xlsx
+!tools/qa/qa_ar.xlsx

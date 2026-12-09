@@ -1,0 +1,63 @@
+## How it works
+
+### Roles
+
+- **Team lead**: Live status, Dashboard, Inventory, Allocate, Claims, Team, Clients, SAAG,
+  Reports, and a day list of their own.
+- **Biller**: My day (the allocations, one claim at a time, and **My stack** once a month
+  is locked) and My work (their history).
+- **Admin** (`ADMIN_EMAILS` in `wrangler.toml`, signs in with an email code):
+  everything a team lead has, plus the **Roster** screen.
+
+### Roster (Purview Shastra)
+
+The roster comes only from Purview Shastra (below); there is no file upload. People are
+matched by Emp ID (then email, then name) and their department, projects, manager, status
+and date of joining are kept. A name alone is used only for an account with no Emp ID and
+no other email, and only when no one else in Shastra has that name, so a new joiner never
+takes over the account of a namesake or of someone who left. People are changed in Shastra,
+not in Brahmastra: a team lead can correct a team member's details on Team until the next
+roster load, but only the admin can make someone a team lead or change an SME's designation.
+Two Shastra rows with the same Emp ID (or the same email) are both skipped until Shastra is
+fixed: neither takes an account, nobody they point to is switched off meanwhile, and the sync
+result (and, the first time, the audit trail) names them.
+Who someone reports to is Shastra's "reports to" name (an Emp ID or email there is used as it
+is). A name that two people in Shastra have is never guessed: whoever reports to it keeps the
+team lead or manager they had (someone new gets none), the sync's warnings name each of them,
+and the Roster page (and, the first time, the audit trail) says two people share that name, so
+it must be fixed in Shastra.
+
+- Agents become billers; SMEs, Team Leads and Sr Team Leads become team leads
+  for their own projects; Assistant Managers, Managers and Sr Managers become
+  team leads for their projects and every project of the people below them;
+  the Vice President sees every project (an Assistant Vice President too, under that
+  title; RACI's fixed Informed place is the Vice President's). CEO, Director, HR, IT, Administration,
+  QA, MIS and Tech Support get no access, and nor does anyone only on PCC,
+  Credentialing or Reporting (not worked in Brahmastra; they are switched off).
+  Eligibility Verification is worked in Brahmastra: someone only on EV comes in and
+  sees the EV screens (docs/rules/11-eligibility-verification.md), never the AR,
+  Posting or Submission ones.
+- The top bar stays one row: **RACI** first, then SLA (Drishti and the scorecard, one
+  click away all day), Sasha's Third Eye, Live status, Dashboard and Claims sit
+  in front, the rest is grouped under **Work** (Needs attention, Posting & submission,
+  Inventory & allocation, Escalation tracker) and **Manage** (Team, Note templates, Clients &
+  locations, SAAG reference, TFL / AFL, Roster for admins, Audit trail for admins and the VP). Client 360 is not on
+  the menu: it opens from **Dashboard › Client 360 report › Open Client 360**, a client's name or link, or Ctrl+K. The Live
+  status tab counts its two lists, the open escalations (Escalation tracker) plus the claims flagged by billers waiting for
+  an answer, red once one of them is past its time; the attention and hand-off counts show on the group button while it is closed.
+- The view follows the Shastra department and "also in" departments: anyone on AR
+  gets the AR screens; Posting and / or Submission people (team leads too) get
+  only their desk: dashboard, hand-offs, the claims sent to them, no SAAG,
+  inventory or allocation. The server holds them to it whatever the screen: no AR
+  Inventory report, claims pool, Needs attention, My day, Live status (nor its
+  not-logged-in alert, Out today, Rebalance or Reallocate equally), Team status,
+  coaching cards, AR entries or Client 360 report, and no excluding or
+  reprioritising claims; Search, Claims
+  and the claim profile give them the claims sent to their own desk (and every
+  claim of a client they are set responsible for), the Past TAT list, its
+  reminder emails and the bell's Past TAT lines their own desk's tasks only (never AR's Needs attention). Someone Shastra moves off AR gives
+  their AR claims back to the pool, as when someone leaves; someone Shastra moves to another client (another
+  project) gives back the claims of the client they no longer work. So does someone a team lead takes off a client's
+  team, someone whose responsibility for a client goes to another person, and the people of a roster project that is
+  matched to another client (a client left with no roster project loses the project's people from its team too),
+  unless the client is still theirs another way.

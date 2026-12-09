@@ -1,0 +1,204 @@
+### Locations: who works what
+
+**Locations** lists every client and location with the billers mapped to it
+and an "Allocate automatically" switch (the allocation on upload and the
+automatic 5 PM allocation; see Allocation). A location with no billers of its own
+uses the client-level billers. "Allocate open claims now" hands every open
+claim of that place to its billers at once.
+
+### Inventory uploads
+
+Files open straight from OneDrive: **Upload inventory → Open OneDrive** signs
+you in with your Purview Microsoft account (pop-up) and opens the pinned
+Purview Automate inventory folder; pick the file and it is read from OneDrive
+(nothing is written back). A team lead pins that folder once with "Pin the
+Purview Automate folder" at the top of the Inventory screen (paste the
+folder's sharing link); you can also paste a link to any folder or file inside
+the picker, or drop a file from the computer. **Upload history** links each
+batch back to its OneDrive file (only an https link is kept and shown as a link; anything else is kept as no link).
+
+Microsoft sign-in works only when the app is opened from the address
+registered on the Brahmastra app registration in Entra ID
+(`MS_REDIRECT_URI` in `index.html`, currently the GitHub Pages site). If you
+host the app elsewhere, add that address as a single-page application redirect
+URI on the registration and update `MS_REDIRECT_URI`.
+
+One screen: pick the client (and location), choose the file from the Purview
+Automate OneDrive or from the computer, done. When the file's claim number,
+patient, date of service and balance columns are recognised the claims load at
+once; a file where any of them is not recognised stops at a column check, which
+names the ones not found. As soon as the claims load they are handed to the
+billers mapped to that location (evenly, each up to their daily target and 10 more for
+the day, highest priority first, patients and payers kept together inside each share)
+unless you untick "Allocate after loading"; when the file has fewer claims than the team
+can take, a pop-up offers the team lead their own numbers for each person; a team lead
+can move them afterwards on Allocate or Claims.
+
+- **Fresh inventory**: claims never worked. New claims are added; claims already
+  on file are refreshed (balance, status, payer...). Rows whose status reads
+  paid/closed, or whose balance is zero, close the claim; credit balances and
+  unbilled rows are excluded from work. A claim with several lines takes its status from the lines that still owe money:
+  a paid first line does not close a claim whose other line still owes $250.
+- **Previously worked inventory**: claims the team or the client already
+  touched. Map the **Date worked** and **Comments** columns; each claim gets a
+  follow-up date (date worked + the client's follow-up days, or the file's own
+  follow-up column) and comes back into the pool when it is due.
+
+Excel (`.xlsx`, `.xls`) and CSV are accepted. A claim or account number keeps its leading zeros, also in an Excel
+file where a cell format shows them (Excel shows 00012: Brahmastra reads 00012). Dates are read month first (05/06/2026 is 6 May) unless a date in
+the same column, such as 13/06/2026, shows the column is written day first: then the whole column is read day first
+(05/06/2026 is 5 June). A date that is no date either way (31/31/2026) says nothing about the column. A date without its year or day (26-Oct, October 2026) is not read: the cell is left empty
+and the upload says how many dates it could not read (the EV upload leaves such a row out and says so). Columns are matched by name
+(`IG Claim ID#/Charge ID#`, `Claim ID`, `Patient Name`, `Payer`, `DOS`, `CPT`,
+`Provider`, `Balance Amount($)`, `Status`, `Sub Status`, `Action`,
+`Comments/Notes`, `Date Worked`, and the usual variants); when a claim column
+cannot be found the column check lets you point at the right ones. The row of column names is the one Brahmastra recognises
+best among the sheet's first 40 rows, so summary or title lines above the table are passed over; in a workbook of several
+sheets the sheet whose columns it recognises best is opened first. The column check shows **Sheet** and **Column names are
+in** (the row), to pick by hand when the file is laid out differently. A location column is matched as a whole word
+(Allocation type is no location); with both, Carrier Name is taken for the payer before Plan Name, and Aging Bucket for the
+bucket before Aging. A longer header is taken for a key column only
+when it really is one: Claim Submitted Date or Claim Type is no claim number, Account Balance no account number,
+Patient DOB no patient name, Next Visit Date no date of service and Paid Amount or Patient Balance no balance. A claim is recognised across uploads by its claim number, or,
+without one, by patient + date of service + payer + provider. A claim that came without a claim number gets a
+BR-... number from Brahmastra; when a later file carries its real number it is found by patient + date of service
+(and payer, when both files have one), refreshed, and takes the real number. Two different claim numbers are always
+two claims: the same number written differently (spaces, letter case, dashes, leading zeros, "CLM-12345" and "12345") is one
+claim, but numbers whose letters differ (MAP-7300001 and MPB-7300001, two locations' prefixes) are two. A row with neither a
+claim number nor a patient is skipped, never stored as an empty claim. A file with the patient's name in two columns (Last
+Name and First Name) gives the patient as "Last, First", in an inventory file and in the urgent box's file alike. Several service
+lines of one claim are rolled up into one claim with the lines kept
+underneath. A file that has a Location column can be split across the client's
+locations automatically: a name the client does not have yet becomes a new location (the result says so).
+When no location is picked (All locations) and the file's Location column is recognised, this split is chosen for it
+(the box is ticked), also when the client was picked before the file and it loads at once, so the rows go to their own
+locations, not to "(no location)". A location that is picked is used for every row, as before.
+A location is switched off only when the team has stopped working it (on the client card it reads
+**stopped working here**), so an upload never loads claims into it and never switches it on: its rows are
+left out, and the result says how many rows, for which location, and that it is switched off because the
+team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
+Claims already in a switched-off location stay as they are.
+
+**Upload history** lists every batch. **Undo** removes the claims that upload added which nobody has
+opened or worked yet (no entry, never opened, no note, attachment or hand-off), also when the upload had already
+handed them to a biller, who is told in the bell; claims already opened or worked stay, so no work is lost. A claim
+the file closed, excluded or reopened goes back to how it was, also one it reopened that its own automatic
+allocation then gave to a biller, while nobody has opened it (it leaves their list and they are told). A claim that was
+already there before the file gets back what the file overwrote (since 2.121.0): its balance, payer and every other detail the
+file wrote (each upload keeps what it overwrote), unless a later file refreshed it since; its date worked and follow-up go back
+only while nobody worked it since, and its score only while it is in the pool. Its history says so. Undo of the
+load that finished an upload stopped part way (**Load the file again**) also removes the untouched claims the
+stopped one added: the two are one file. An upload is undone once. When an upload whose result is still on the
+Upload inventory screen is undone (in Upload history in another tab, or by another team lead), that screen stops
+showing its numbers and says it was undone, as soon as the page is back in view.
+
+A big file loads in parts of 250 claims. An upload that stops part way (the page was closed or reloaded, or the
+connection dropped, before its last part) keeps the claims that arrived and says so: Upload history marks it
+"stopped part way: upload it again", and the upload screen tells the person who uploaded it. A file split across
+locations loads one location after another and is finished only when its last location is in, so a load that stops
+between two locations says so too. One location written two ways in the file (Downtown and DOWNTOWN, or with extra
+spaces) is one location: loaded and allocated once. An error half way
+shows on the upload screen with how many claims loaded before it stopped, and **Load the file again**. Loading the
+file again refreshes the claims already loaded (none is added twice) and adds the rest. Two loads of the same file at
+the same moment (two team leads, or the same file picked again while it still loads) also add each claim once: the
+second refreshes what the first added.
+
+### Prioritisation (the Revenue Doctor's rules)
+
+Every claim gets a priority score when it is loaded and again when it is
+allocated, so ageing is always current.
+
+| Signal | Points |
+|---|---|
+| Status read from the file: Rejected 100 · Denied 90 · Partially paid 75 · Awaiting secondary 65 · Awaiting payer 50 · Other / unknown 40 · Patient responsibility 20 | up to 100 |
+| Age since date of service: 75–90 days (near the 90-day timely filing limit) 45 · 91–120 (past the window, appeal soon) 35 · 121–360 (aged, appeal-eligible) 30 · 361+ (confirm the appeal filing limit first) 25 · 61–74 20 · 31–60 10 | up to 45 |
+| Value tier: High (above the inventory's average balance) 30 · Medium ($100 up to the average) 15 · Low (under $100) 0 | up to 30 |
+| Balance: 6 × log10(balance) | up to 25 |
+| Previously worked: follow-up due 15, overdue by 15+ days 25 | up to 25 |
+| Escalated +10 · each skip −5 · Low tier halves the total | |
+
+The "why this order" text on every claim spells the reasons out, and the
+biller's day list is sorted by it.
+
+### Allocation
+
+Pick a client (and optionally a location). The pool is every unassigned claim
+plus every worked claim whose follow-up date has arrived. Filter it (fresh or
+worked, tiers, status, payers, minimum balance); the claims go to the client's people, each up to their daily
+target, skipping anyone marked out today (**Change people on the client card** to add or remove someone); choose a
+strategy, preview, assign.
+
+- **Smart batching**: every claim of a patient stays with one person, the rest
+  are grouped by payer, all in priority order.
+- **Payer batching**: fewest payers per person for the most money.
+- **Patient batching**: one touch resolves several claims.
+- **Straight priority, round robin** and **Balance the dollars**.
+
+**AR follow-up after submission.** When Submission submits a claim it comes back to AR 15 days later. On that
+day it joins the pool like any follow-up due (the same points), its priority reason says "AR follow-up after
+submission", and it has its own count and tick box on Allocate, so a team lead can send these out or leave them.
+
+Claims already on a desk are not touched; "Return unworked to pool" or the
+bulk actions on the Claims screen move them.
+
+**Not before the date of joining (2.121.0).** Someone whose date of joining (from Shastra) is still to come is given no claims:
+Allocate lists them as "joins Dec 7, 2026" (not counted in what the team can take), and Allocate, the allocation after an upload,
+the 5 PM allocation, urgent allocation, Assign, sharing out and a Needs attention review all leave them out or say "<name> joins
+on 12/07/2026: claims can be given to them from that day."
+
+**A client switched off (2.121.0).** A client made inactive takes no uploads ("<client> is switched off (inactive), so nothing
+was loaded. ...") and no allocation of any kind: Allocate's preview and Assign, "Allocate open claims now", urgent allocation,
+Assign on the Claims page and the 5 PM allocation all skip it with the same plain message ("... so its claims are not
+allocated. ..."), and sharing out someone's claims leaves its claims where they are. Its claims, desks and reports stay readable.
+
+The plan (each claim's score as of today, the order, the strategy and the even split) is worked out by the server, the same
+code for Allocate's preview, "Allocate open claims now", the allocation after an upload and the 5 PM allocation (until
+2.120.0 the page worked it out itself). For a client with locations each place's claims are taken first and then scored, so a
+claim's tier comes from its own place's average balance. Every claim given is checked by the database as it is given: only while
+it is still in the pool, and only while the biller is under the day's limit, so two team leads (or a team lead and the 5 PM
+allocation) at the same moment never put anyone over it.
+
+#### Automatic 5 PM allocation
+
+Team leads and supervisors often sign in later than the billers, so billers do not wait for a lead: every working day at 17:00
+India time Brahmastra itself tops up each biller's day from the pool. Allocate, Locations and the client card say so in one
+line: "Automatic allocation every working day at 5 PM India time tops up each biller's day from the pool."
+
+- **When.** Monday to Friday at 17:00, 17:10 and 17:20 IST (the cron `30,40,50 11 * * MON-FRI`, UTC, weekdays by name), never on
+  a Purview Shastra holiday. Each client is done once a day and written down (`auto_alloc_runs`); a run stops after about 600
+  statements and the next fire goes on, and the hourly job after 17:00 finishes any client still left, so every place is covered
+  the same day however many clients there are. A client that fails is tried again by the next run; the others go on.
+- **Places.** Every active client whose switch (Locations, Allocate automatically) is on: its own claims (no location) to the
+  client's team, and each active location whose switch is on to the location's own team, or the client's when it has none. A
+  client switched off stops its locations too.
+- **Who.** The people Allocate plans: active AR billers who work the client. Never anyone marked out today (their own working day:
+  a night shift after midnight is still the day it began), a leaver (Resigned, Exited and the like in Shastra, or past their exit
+  date, even before the hourly sync switches them off), a team lead, a desk person or the admin.
+- **How many.** Top up only: each biller gets claims only up to the day's room, their daily target and 10 more (the client's AR
+  target, else their own; the team lead's own "Claims to assign a day" wins), less what they were given today, counted exactly as
+  Allocate and the day's team count it. Nothing is taken off anyone; urgent claims are not touched and not counted. Fewer claims
+  than the team can take: an even split, as Allocate does (no pop-up). The smart strategy, highest priority first.
+- **Pool.** The same as Allocate's: unassigned claims, and worked claims whose follow-up date has come (India's date). A worked
+  claim is never given before its follow-up date, the automatic one (date worked + 15) or a date the biller set.
+- **The bell.** Each biller who got claims: "N new claims were allocated to you by Brahmastra (5 PM allocation) for Sunrise Eye
+  Care." Each team lead of the client, one line a client every working day, for example "5 PM allocation, Sunrise Eye Care: 120
+  claims to 4 billers; 30 short of the day's target." (short: each planned biller's day less what they were given today, where
+  that is more than nothing; the day is the team lead's own "Claims to assign a day" for that person when one is set, else the
+  daily target, since 2.121.0), "every biller has the day's target." when nobody is short, or "no claims given (no open
+  claims); ..." when nothing went out. Counts only, never patient data. The audit trail has "Automatic 5 PM allocation" for each
+  client, by Brahmastra, and Team allocations show it as "Brahmastra (5 PM allocation)".
+- **Twice, or at the same moment.** A second run gives nothing extra (each biller is already at the day's room), and a team lead
+  allocating at the same moment cannot put a biller over the limit: the give checks it claim by claim in the database.
+
+### Help bot (Ask Brahmastra)
+
+Every signed-in page has a round bot button, bottom left (so it does not cover the Feedback tab), with a label beside it:
+**Ask me anything** about workflow, or how to set anything up (2.129.0; on a phone just "Ask me anything"). The label sits on
+the side of the circle with more room, hides while the panel is open, and a click on it opens the panel too. Drag it anywhere with
+the mouse or a finger (or move it with the arrow keys); this browser remembers the spot, and it always stays inside the
+window. A click, a tap, Enter or Space opens **Ask me anything**: a search box and, with nothing typed, the popular topics
+for this person (billers, team leads, Payment posting and Submission people each get their own). Type in plain words
+("assign claims", "add client", "undo upload"): it finds the topic even with a small typo or only the start of a word.
+Each topic says who it is for and gives 2 to 6 short steps, and **Take me there** opens the page when this person can
+open it. With no match it offers **Send feedback** (the Feedback form). Esc or ✕ closes it. The help is a fixed list in
+the page (over 60 topics, no network call); the button is not printed and not in a feedback screenshot. (Check: suite78.)

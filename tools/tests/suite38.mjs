@@ -4,6 +4,7 @@
 import fs from "fs";
 import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 500))); };
@@ -319,7 +320,7 @@ const postingWorld = async ({ backup = true } = {}) => {
 
 {
   S("E-09 and D-12: README says what the app does about accounts (only the admin adds or deletes; no sign-up, no self delete)");
-  const readme = fs.readFileSync(REPO + "/README.md", "utf8").replace(/\s+/g, " ");
+  const readme = readmeAll().replace(/\s+/g, " ");
   const gone = [/a team lead deletes a team member/i, /Anyone can delete their own account/i, /Team leads\*\* create their own account/i, /Billers\*\* are created by a team lead/i, /open \*\*Team\*\* and create the billers/i, /Create a team lead account/i];
   ok("E-09/D-12: README no longer describes Delete my account, team lead sign-up, or team leads adding or deleting people", gone.every((re) => !re.test(readme)), gone.filter((re) => re.test(readme)).map(String));
   ok("E-09/D-12: README says only the admin deletes an account and people come from Purview Shastra", /only the admin deletes an account/.test(readme) && /nobody deletes their own account/.test(readme) && /People come from Purview Shastra/.test(readme) && /Only the admin can add someone by hand/.test(readme));

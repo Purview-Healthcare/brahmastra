@@ -7,6 +7,7 @@ import fs from "fs";
 import vm from "vm";
 import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -613,7 +614,7 @@ S("Old page planner and server: the 5 PM run gives every claim exactly as the ol
   ok("the run's clients were each done once", (await rigN.backend.env.DB.prepare("SELECT COUNT(*) AS n FROM auto_alloc_runs WHERE state = 'done'").all()).results[0].n === 3 && !!p1); }
 
 S("The page: one line on Allocate, on Locations and on the client card; the plan is the server's");
-{ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), wsrc = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+{ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), wsrc = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
   ok("the line reads \"Automatic allocation every working day at 5 PM India time tops up each biller's day from the pool.\"", src.includes(`const AUTO5_LINE = "Automatic allocation every working day at 5 PM India time tops up each biller's day from the pool.";`));
   ok("it shows on Allocate, beside the switch on Locations and on the client card", (src.match(/\{AUTO5_LINE\}/g) || []).length >= 3);
   ok("the page no longer plans for itself: no planAllocation, rescore or evenShares in app.jsx; Allocate asks alloc.plan, the upload and Allocate now ask alloc.auto",

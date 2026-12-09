@@ -6,6 +6,7 @@
    AR tab and the tags. A fake Microsoft Graph keeps the rows the desks save, to compare. Made-up people and claims only. */
 import fs from "fs"; import path from "path"; import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
@@ -363,7 +364,7 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
 
 S("The page");
 {
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), wsrc = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = fs.readFileSync(path.join(REPO, "README.md"), "utf8");
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), wsrc = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
   ok("the desk page's Download CSV asks handoffs.export with the list's own filters (listArgs) and writes it with arrayCSV", /rpcAllPages\("handoffs\.export", \{ \.\.\.listArgs, scope \}/.test(src)
     && (() => { const a = (/useRpc\("handoffs\.list", \{ (.*?), page, page_size: DESK_PAGE \}/.exec(src) || [])[1], b = (/const listArgs = \{ (.*?) \};/.exec(src) || [])[1]; return !!a && a === b; })() && /downloadText\(arrayCSV\(r\.header, r\.rows\)/.test(src));
   ok("one button when the list is one desk's (Download CSV), one a layout when it mixes Submission and Rejections", /csvScopes\.length > 1 \? "Download CSV: " \+ DESK_CSV_NAME\[sc\] : "Download CSV"/.test(src));
@@ -401,7 +402,7 @@ S("Client profile: Add location in the Locations part (an existing client)");
   ok("the form refuses an empty or a duplicate name before asking the server (locKey, as the upload), in plain words",
     /Type the location's name first\./.test(form) && /locs\.find\(\(l\) => locKey\(l\.name\) === locKey\(n\)\)/.test(form) && /That location already exists for this client\./.test(form));
   ok("a new client keeps its own list, saved with the client on Save (a duplicate is said, not dropped)", /locations: isNew \? f\.locations : undefined/.test(form) && /is already in the list\./.test(form));
-  ok("README: Add a location from the profile", /\*\*Add a location from the profile \(2\.120\.1\)\.\*\*/.test(fs.readFileSync(path.join(REPO, "README.md"), "utf8")));
+  ok("README: Add a location from the profile", /\*\*Add a location from the profile \(2\.120\.1\)\.\*\*/.test(readmeAll()));
   ok("no em dash in the form's new words", !/\u2014/.test(form.slice(form.indexOf("const [locs, setLocs]"), form.indexOf("const save = async"))));
 }
 
