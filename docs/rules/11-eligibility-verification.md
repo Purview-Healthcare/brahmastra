@@ -59,6 +59,11 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   rows out; rows that cannot count go under Data issues. A link that is a file, not a folder, is refused.
 - **Saving does not wait for the reading (2.133.1).** Saving a client or a folder answers at once; Brahmastra reads the
   sheets just after (a few minutes for a month of daily sheets). Anything not finished is read by the hourly job.
+- **Names and empty rows (2.133.2, owner).** The team will type the **Emp ID** in the appointment sheets from now on. Until
+  then, a sheet that has only the verifier's name (often a first name, like "chaitanya") gets the Emp ID from Shastra among
+  the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only one match counts: a name
+  two people share, two names in one cell, or someone outside the span stays under Data issues. An Emp ID in the sheet
+  always wins. An empty row (no Emp ID, no verifier, no status: nobody worked it yet) is skipped, not a data issue.
 - **Change a folder (2.133.1).** On the client card each saved folder has **Change**: paste another link, or move it to
   another location (or the whole client), or to the other sheet type. The old folder's rows come out, so nothing counts
   twice; the new place is read again.

@@ -259,6 +259,32 @@ S("Change a saved folder (2.133.1)");
   ok("a new link for the same place replaces the old one (one folder per place, month and kind)", /SELECT id FROM ev_folders WHERE client_id = \? AND location_id = \? AND month = \? AND kind = \?/.test(W));
 }
 
+S("First names matched in the EV supervisor's span; empty rows skipped (2.133.2)");
+{
+  // made-up people: under me (the client's EV lead) by Reports to, two levels; one outside; two with the same first name
+  for (let i = 1; i <= 5; i++) await A("users.save", { first_name: "Span" + i, last_name: "Testperson", email: "span" + i + ".test@purview-healthcare.com", designation: "Agent", role: "user", capacity: 40, active: true });
+  const all5 = (await A("users.list")).users, pool = [1, 2, 3, 4, 5].map((i) => all5.find((u) => u.email === "span" + i + ".test@purview-healthcare.com"));
+  const set = (u, name, emp, boss) => sql("UPDATE users SET name = ?, emp_id = ?, reports_to_name = ? WHERE id = ?", name, emp, boss, u.id);
+  await set(pool[0], "Chaitanya Testrao", "EV951", me.name);
+  await set(pool[1], "Yugandhar Testkumar", "EV952", "Chaitanya Testrao");
+  await set(pool[2], "Manasvi Testshah", "EV953", "Someone Else Entirely");
+  await set(pool[3], "Sam Testone", "EV954", me.name);
+  await set(pool[4], "Sam Testtwo", "EV955", me.name);
+  const day = "2026-12-03", R = (verifier, extra = {}) => ({ day, verifier, patient: "Test Patient " + verifier, form_type: "Full", status: "Eligible", ...extra });
+  const r = await A("dentalev.upload", { client_id: cid, file: "Names test.xlsx", sheet: "Sheet1", rows: [
+    R("chaitanya"), R("V Yugandhar"), R("Manasvi"), R("Sam"), R("Chaitanya/Sam"), R("", { emp_id: "EV952", patient: "Test Patient Emp" }),
+    { day, verifier: "", patient: "Test Patient Empty", status: "" }, { day: "", verifier: "", patient: "Test Patient Empty2", status: "" }] });
+  const got = await rows("SELECT verifier, emp_id, user_id, issue, patient FROM dentalev_rows WHERE client_id = ? AND file = 'Names test.xlsx'", cid);
+  const by = (p) => got.find((x) => x.patient === p);
+  ok("a first name in the lead's span gets the Emp ID from Shastra", by("Test Patient chaitanya") && by("Test Patient chaitanya").emp_id === "EV951" && by("Test Patient chaitanya").issue === "" && by("Test Patient chaitanya").user_id === pool[0].id, by("Test Patient chaitanya"));
+  ok("an initial is ignored and two levels down still counts (V Yugandhar)", by("Test Patient V Yugandhar") && by("Test Patient V Yugandhar").emp_id === "EV952" && by("Test Patient V Yugandhar").issue === "", by("Test Patient V Yugandhar"));
+  ok("someone outside the span is not matched (data issue)", by("Test Patient Manasvi") && by("Test Patient Manasvi").issue === "not in Shastra", by("Test Patient Manasvi"));
+  ok("a name two people share is not guessed", by("Test Patient Sam") && by("Test Patient Sam").issue === "not in Shastra" && by("Test Patient Chaitanya/Sam").issue === "not in Shastra");
+  ok("an Emp ID in the sheet wins", by("Test Patient Emp") && by("Test Patient Emp").emp_id === "EV952" && by("Test Patient Emp").issue === "");
+  ok("empty rows (no Emp ID, no verifier, no status) are skipped, not data issues", !by("Test Patient Empty") && !by("Test Patient Empty2") && got.length === 6, got.length);
+  ok("the upload answer counts them", r.skipped === 2 && r.kept === 3, r);
+}
+
 const failed = results.filter((r) => !r.pass);
 console.log = _log;
 if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }

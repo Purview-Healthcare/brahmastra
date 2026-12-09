@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.133.1";
+const VERSION = "2.133.2";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -5045,6 +5045,30 @@ const EV_RV = /recently\s*verified|^rv$/i;
 const evWeekStart = (iso) => { const d = new Date(iso + "T00:00:00Z"), dow = d.getUTCDay();
   return new Date(d.getTime() - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10); };
 const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier" };
+/* 2.133.2: a sheet that names the verifier by first name only ("chaitanya", "V Yugandhar") is matched to an Emp ID from
+   Shastra among the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only a single
+   match counts; two people with the name, or none, stay a data issue. An Emp ID in the sheet always wins. */
+async function evSpanPeople(env, clientId) {
+  const c = await one(env, "SELECT ev_lead FROM clients WHERE id = ?", clientId);
+  const lead = c && c.ev_lead ? await one(env, "SELECT id, name FROM users WHERE id = ?", c.ev_lead) : null;
+  if (!lead) return [];
+  const us = await all(env, "SELECT id, emp_id, name, reports_to_name FROM users WHERE active = 1 AND emp_id <> ''");
+  const kids = new Map();
+  for (const u of us) { const k = evKey(u.reports_to_name); if (!k) continue; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(u); }
+  const out = [], seen = new Set([lead.id]); let level = [evKey(lead.name)];
+  for (let d = 0; d < 8 && level.length; d++) {
+    const next = [];
+    for (const k of level) for (const u of kids.get(k) || []) if (!seen.has(u.id)) { seen.add(u.id); out.push(u); next.push(evKey(u.name)); }
+    level = next;
+  }
+  return out;
+}
+function evSpanMatch(span, typed) {
+  const want = evKey(typed).split(" ").filter((t) => t.length > 1);
+  if (!want.length) return null;
+  const hits = span.filter((u) => { const have = new Set(evKey(u.name).split(" ")); return want.every((t) => have.has(t)); });
+  return hits.length === 1 ? hits[0] : null;
+}
 async function evPeople(env) {
   const us = await all(env, "SELECT id, emp_id, name, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
   const byEmp = new Map(), byName = new Map();
@@ -5071,11 +5095,15 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     .map((r) => (r.emp_id || evKey(r.verifier)) + "|" + r.day + "|" + evKey(r.patient) + "|" + evKey(r.form_type)));
   const now = Date.now(), by = savedBy || "";
   const stmts = []; const counts = { kept: 0, flagged: 0, no_date: 0, no_emp: 0, not_in_shastra: 0, dup: 0 };
+  let span = null;
   for (const r of list) {
     const day = isoDate(r.day || r.date || "");
     const emp = str(r.emp_id, 40).trim().toUpperCase();
     const typed = str(r.verifier, 120).trim();
-    const hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
+    // an empty row (nobody worked it yet: no Emp ID, no verifier, no status) is skipped, not a data issue (2.133.2)
+    if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim()) { counts.skipped = (counts.skipped || 0) + 1; continue; }
+    let hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
+    if (!hit && !emp && typed) { if (!span) span = await evSpanPeople(env, client_id); hit = evSpanMatch(span, typed); }
     const verifier = (hit && hit.name) || typed;
     let issue = "";
     if (!day) { issue = EV_ISSUE.date; counts.no_date++; }
@@ -5094,7 +5122,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     else if (!issue && day) seen.add(key);
     if (issue) counts.flagged++; else counts.kept++;
     stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp || (hit && hit.emp_id ? String(hit.emp_id).trim().toUpperCase() : ""), verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
       str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
   }
   if (stmts.length) await batchAll(env, stmts);
