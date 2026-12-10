@@ -237,7 +237,9 @@ await part("W6: two people saving the same claim at once", async () => {
   ok("exactly one work entry is stored", n === 1, n);
   ok("the claim was touched once", (await claim(id)).touches === 1, (await claim(id)).touches);
   // a stale second tab saving a plain repeat later
-  const r = await T(() => call(AR, "queue.complete", { ...body }));
+  // the one whose save went through repeats it (the race can go either way)
+  const won = rs[2].ok ? TI : AR;
+  const r = await T(() => call(won, "queue.complete", { ...body }));
   ok("a repeat save of your own claim from a stale tab is refused", !r.ok, r);
   // a lead and a biller saving different entries when the second does rework
   const r2 = await T(() => call(AR, "queue.complete", { ...body, rework: true }));
