@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.133.2";
+const VERSION = "2.133.3";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -3946,7 +3946,16 @@ async function userFromToken(env, token, key) {
   const now = Date.now();
   if (row.s_exp < now || !row.active) { await run(env, "DELETE FROM sessions WHERE token = ?", key); return null; }
   if (row.s_exp - now < SESSION_KEEP_MS) await run(env, "UPDATE sessions SET expires_at = ? WHERE token = ?", now + SESSION_MS, key);
-  return publicUser({ ...row, via: row.s_via || "password" });
+  return actingLead(env, publicUser({ ...row, via: row.s_via || "password" }));
+}
+/* 2.133.3 (owner): a biller set on a client as the AR accountable person or an AR backup has the team lead's view and powers
+   while signed in (Needs attention, inventory and allocation, giving out claims, everything a team lead does), and keeps My day
+   and My work for their own claims. Shastra and the users table still say biller, so allocation still gives them claims. */
+async function actingLead(env, u) {
+  if (!u || u.role !== "user" || u.is_admin || deskOf(u) || evOnly(u)) return u;
+  const rows = await all(env, "SELECT id FROM clients WHERE active = 1 AND ar_mode = 'person' AND (ar_lead = ? OR ar_backup = ? OR ar_backup2 = ?)", u.id, u.id, u.id);
+  if (!rows.length) return u;
+  return { ...u, role: "supervisor", acting_lead: true, lead_clients: rows.map((r) => r.id) };
 }
 /* Allowed email domains. Entries can be exact (purview-healthcare.com), a suffix (*.purview-healthcare.com)
    or a contains-pattern (*purview*). The default lets in any domain with "purview" in it. */

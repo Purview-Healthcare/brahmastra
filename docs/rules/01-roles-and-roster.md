@@ -61,3 +61,9 @@ it must be fixed in Shastra.
   team, someone whose responsibility for a client goes to another person, and the people of a roster project that is
   matched to another client (a client left with no roster project loses the project's people from its team too),
   unless the client is still theirs another way.
+
+**AR backup has the team lead's view (2.133.3, owner).** A biller set on a client as the AR follow-up accountable person, AR
+backup or AR backup 2 (AR set to a person) has the team lead's view and powers while signed in: Needs attention, Inventory &
+allocation, giving out and managing claims, everything a team lead does. They keep My day and My work (first under Work) for
+their own claims, and their label says "Biller · AR backup (team lead view)". Shastra and Brahmastra's people list still say
+biller, so allocation still gives them claims. Taken off the client's AR people, they are a biller again on their next click.
