@@ -19,7 +19,7 @@ const users = (await A("users.list")).users;
 const billers = users.filter((u) => u.active && u.role === "user");
 const [b1, b2] = billers;
 const signIn = async (u) => { try { return as((await login(u.email, "brahmastra-demo")).token); } catch (e) { await sql("UPDATE users SET must_change = 0 WHERE id = ?", u.id); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); return as((await login(u.email, "pw-" + u.email)).token); } };
-const cl = (await A("clients.list")).clients.find((c) => c.active);
+const [cl, cl2] = (await A("clients.list")).clients.filter((c) => c.active);
 
 S("A biller set as AR backup has the team lead's view");
 {
@@ -50,6 +50,31 @@ S("A biller set as AR backup has the team lead's view");
   ok("taken off: a biller again", me.role === "user" && !me.acting_lead, me.role);
   const B2 = await signIn(b2);
   ok("another biller stays a biller", (await B2("auth.me")).user.role === "user");
+}
+
+S("Only the clients they are AR backup on (owner, 10 Dec 2026)");
+{
+  // Bea is AR backup on the first client and only a biller (shared to edit) on the second
+  await sql("UPDATE clients SET ar_mode = 'person', ar_backup = ? WHERE id = ?", b1.id, cl.id);
+  await sql("UPDATE clients SET ar_lead = NULL, ar_backup = NULL, ar_backup2 = NULL WHERE id = ?", cl2.id);
+  await sql("INSERT INTO client_access (id, client_id, user_id, level, granted_by, granted_by_name, at) VALUES (?,?,?,?,?,?,?)", "acc-test-1", cl2.id, b1.id, "edit", null, "Test", Date.now());
+  const B1 = await signIn(b1);
+  const me = (await B1("auth.me")).user;
+  ok("the team lead view names only the backup client", me.acting_lead && JSON.stringify(me.lead_clients) === JSON.stringify([cl.id]), me.lead_clients);
+  const all = await B1("claims.list", { page_size: 500 });
+  ok("Claims (the team lead's inventory) lists only the backup client's claims", all.rows.length > 0 && all.rows.every((r) => r.client_id === cl.id), [...new Set(all.rows.map((r) => r.client_id))]);
+  let r = await tryOp(() => B1("claims.list", { client_id: cl2.id, page_size: 5 }));
+  ok("the other client's inventory is refused", !r.ok, r);
+  r = await tryOp(() => B1("attention.count", { client_id: cl2.id }));
+  ok("the other client's Needs attention is refused", !r.ok, r);
+  r = await tryOp(() => B1("attention.count", { client_id: cl.id }));
+  ok("the backup client's Needs attention opens", r.ok, r);
+  const cls = (await B1("clients.list")).clients.map((c) => c.id);
+  ok("their biller work still sees both clients (My clients)", cls.includes(cl.id) && cls.includes(cl2.id), cls.length);
+  r = await tryOp(() => B1("queue.list", {}));
+  ok("My day still works", r.ok, r);
+  const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+  ok("the server narrows the team lead's calls to the backup clients, anything else runs as a biller", /if \(SUPERVISOR_OPS\.test\(op\) \|\| op === "auth\.me" \|\| \(cid && lead\.has\(cid\)\)\) user\.scope = \(user\.scope \|\| user\.lead_clients\)\.filter/.test(W) && /else \{ user\.role = "user"; user\.acting_lead = false; \}/.test(W));
 }
 
 S("The page");

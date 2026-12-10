@@ -67,3 +67,6 @@ backup or AR backup 2 (AR set to a person) has the team lead's view and powers w
 allocation, giving out and managing claims, everything a team lead does. They keep My day and My work (first under Work) for
 their own claims, and their label says "Biller · AR backup (team lead view)". Shastra and Brahmastra's people list still say
 biller, so allocation still gives them claims. Taken off the client's AR people, they are a biller again on their next click.
+The team lead's view is **only for the clients the team lead made them AR person or backup on** (owner, 10 Dec 2026): Claims,
+Needs attention, allocation and every other team lead page show those clients only. Their other clients stay biller work
+(My day, My work, My clients), as for any biller.

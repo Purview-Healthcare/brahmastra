@@ -14321,6 +14321,13 @@ async function handleRequest(request, env, ctx) {
         if (user && evOnly(user) && !EV_ALLOWED.test(op)) throw denied("That is AR's work. You are on Eligibility Verification: you see the EV screens.");
         if (user) {
           user.scope = await scopeOf(env, user);
+          // an acting lead (a biller who is AR lead / backup, 2.133.3): the team lead's pages and actions see only the clients the
+          // team lead made them AR backup on (owner, 10 Dec 2026); anything else is their biller work, on every client they work
+          if (user.acting_lead) {
+            const lead = new Set(user.lead_clients), cid = payload && payload.client_id ? String(payload.client_id) : "";
+            if (SUPERVISOR_OPS.test(op) || op === "auth.me" || (cid && lead.has(cid))) user.scope = (user.scope || user.lead_clients).filter((id) => lead.has(id));
+            else { user.role = "user"; user.acting_lead = false; }
+          }
           // Matching a roster project to a client is how a client comes into scope, so that one call is exempt.
           if (user.scope && user.role === "supervisor" && payload.client_id && op !== "projects.map" && !user.scope.includes(String(payload.client_id))) throw outOfScope();
           // Changing a client's data needs edit access; a view-only share is not enough.
