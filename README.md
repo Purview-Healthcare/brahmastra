@@ -77,9 +77,8 @@ deploy):
   from each person's next sign-in. Leave it off on the Workers **Free** plan: one PBKDF2 takes about 20 ms of
   processor time and the Free plan allows 10 ms a request. Turn it on once the Paid plan is confirmed.
 - `BOOTSTRAP_PASSWORD` (secret, optional): the first team lead's first
-  password. Without it the first team lead is
-  `supervisor@purview-healthcare.com` / `brahmastra-setup` and must change the
-  password at first sign-in.
+  password. Without it no team lead account is made on an empty database; the
+  admins in `ADMIN_EMAILS` sign in with an emailed code and add people.
 
 `https://brahmastra-api.<your-account>.workers.dev/health` answers
 `{"ok":true,...}` once the Worker is live. The tables are created on the first

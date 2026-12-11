@@ -14,8 +14,8 @@
                                 EMAIL_WEBHOOK_URL    for webhook
    The Worker creates its own tables on the first request, seeds the
    default status/action codes, and creates the first supervisor account
-   (supervisor@purview-healthcare.com / brahmastra-setup, forced to change
-   the password on first sign-in) when no BOOTSTRAP_* secrets are set.
+   only when the BOOTSTRAP_PASSWORD secret is set (QA, needs approval: there is
+   no default password any more; the ADMIN_EMAILS admins sign in with a code).
 
    The same file runs INSIDE the browser in demo mode (index.html loads it
    with a SQLite-in-the-browser stand-in for D1), so the app can be tried
@@ -30,7 +30,6 @@ const VERSION = "2.134.2";
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
 const DEFAULT_BOOTSTRAP_EMAIL = "supervisor@purview-healthcare.com";
-const DEFAULT_BOOTSTRAP_PASSWORD = "brahmastra-setup";
 const WORKABLE = "('open','assigned','in_progress','completed')";
 // "Closed" on Team status, Live status and the team range: the claims a biller's own entry closed, on the day it closed them.
 // closed_at is stamped from the closing save's updated_at, and an entry sets completed_at in that same statement, so a claim
@@ -3001,9 +3000,10 @@ function ensureReady(env) {
     try { await run(env, "CREATE UNIQUE INDEX IF NOT EXISTS idx_escalations_sr ON escalations (client_id, sr)"); } catch (e) { /* duplicates from before: keep going */ }
     await run(env, "UPDATE claims SET escalated_at = COALESCE(completed_at, updated_at), escalated_by = last_worked_by WHERE escalated = 1 AND escalated_at IS NULL");
     const users = await one(env, "SELECT COUNT(*) AS n FROM users");
-    if (!users || !users.n) {
+    // the first team lead only with a password set as a secret: never a default one written in this public file (QA, needs approval)
+    if ((!users || !users.n) && env.BOOTSTRAP_PASSWORD) {
       const email = mailClean(env.BOOTSTRAP_EMAIL || DEFAULT_BOOTSTRAP_EMAIL);
-      const password = env.BOOTSTRAP_PASSWORD || DEFAULT_BOOTSTRAP_PASSWORD;
+      const password = env.BOOTSTRAP_PASSWORD;
       const salt = randomHex(16);
       const hash = await makeHash(env, salt, await sha256Hex(password));
       await run(env, "INSERT INTO users (id, email, name, first_name, last_name, designation, role, pass_salt, pass_hash, must_change, active, capacity, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
