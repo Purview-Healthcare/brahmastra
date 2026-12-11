@@ -27,7 +27,10 @@
 
 const VERSION = "2.134.2";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
-const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
+// QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
+// SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
+const sessIdleMs = (env) => Math.max(5, Number(env && env.SESSION_IDLE_MIN) || 30) * 60000;
+const sessMaxMs = (env) => Math.max(1, Number(env && env.SESSION_MAX_HOURS) || 12) * 3600000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
 const DEFAULT_BOOTSTRAP_EMAIL = "supervisor@purview-healthcare.com";
 const DEFAULT_BOOTSTRAP_PASSWORD = "brahmastra-setup";
@@ -2241,7 +2244,7 @@ async function openSession(env, u, via) {
   const token = randomHex(24);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
-    env.DB.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,?)").bind(await sessionKeyOf(token), u.id, now, now + SESSION_MS, via),
+    env.DB.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,?)").bind(await sessionKeyOf(token), u.id, now, now + sessIdleMs(env), via),
     env.DB.prepare("UPDATE users SET last_login = ? WHERE id = ?").bind(now, u.id),
   ]);
   return { token, user: publicUser({ ...u, last_login: now, via }) };
@@ -4054,13 +4057,14 @@ async function crInventory(env, clientId, loc, day, today) {
    hash from then on. */
 async function userFromToken(env, token, key) {
   if (!token) return null;
-  const Q = "SELECT s.expires_at AS s_exp, s.via AS s_via, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?";
+  const Q = "SELECT s.expires_at AS s_exp, s.created_at AS s_at, s.via AS s_via, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?";
   let row = await one(env, Q, key);
   if (!row && !/^[0-9a-f]{64}$/i.test(token)) { row = await one(env, Q, token); if (row) await run(env, "UPDATE sessions SET token = ? WHERE token = ?", key, token); }
   if (!row) return null;
   const now = Date.now();
-  if (row.s_exp < now || !row.active) { await run(env, "DELETE FROM sessions WHERE token = ?", key); return null; }
-  if (row.s_exp - now < SESSION_KEEP_MS) await run(env, "UPDATE sessions SET expires_at = ? WHERE token = ?", now + SESSION_MS, key);
+  if (row.s_exp < now || !row.active || (row.s_at && now - row.s_at > sessMaxMs(env))) { await run(env, "DELETE FROM sessions WHERE token = ?", key); return null; }
+  // pushed back at most once a minute or so (not a write on every call)
+  if (row.s_exp - now < sessIdleMs(env) - 60000) await run(env, "UPDATE sessions SET expires_at = ? WHERE token = ?", now + sessIdleMs(env), key);
   return actingLead(env, publicUser({ ...row, via: row.s_via || "password" }));
 }
 /* 2.133.3 (owner): a biller set on a client as the AR accountable person or an AR backup has the team lead's view and powers

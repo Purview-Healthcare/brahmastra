@@ -2245,7 +2245,8 @@ function Bell({ notify, allowed, onGo }) {
 }
 /* Signed out after 24 hours without a key, click, scroll or touch in any Brahmastra tab (the embedded Third Eye and SLA pages
    included); a warning shows for the last minute. */
-const IDLE_MIN = Number(window.BRAHMASTRA_IDLE_MIN) || 24 * 60, IDLE_WARN_SEC = Math.min(60, IDLE_MIN * 30), ACTIVE_KEY = "brahmastra2:active";
+// QA, needs approval: signed out after 30 minutes without use (was 24 hours)
+const IDLE_MIN = Number(window.BRAHMASTRA_IDLE_MIN) || 30, IDLE_WARN_SEC = Math.min(60, IDLE_MIN * 30), ACTIVE_KEY = "brahmastra2:active";
 function useIdleSignOut(on, signOut) {
   const [left, setLeft] = useState(null);
   const out = useRef(signOut);
