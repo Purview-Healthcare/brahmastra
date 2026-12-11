@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.134.1";
+const VERSION = "2.134.2";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -1783,16 +1783,17 @@ async function payerTips(env, c, { status, sub_status, action } = {}, now = Date
     repeat: ep && ep.times >= 2 ? { reason: ep.reason || "Other", times: ep.times } : null };
 }
 /* ---- TAT reminders by email: every supervisor, SME and above on the client, Monday to Friday.
-   Posting, Submission and Rejections at 09:00 IST; AR (Needs attention) at 19:00 IST. A send that fails is tried again on the
+   Posting, Submission and Rejections at 08:30 IST; AR (Needs attention) at 18:30 IST (owner, 11 Dec 2026, 2.134.2; before 09:00 and
+   19:00). A send that fails is tried again on the
    hourly runs for the next 3 hours; nobody gets the same reminder twice in a day. */
-const TAT_MAIL = { desks: { hour: 9, title: "Payment posting, Submission and Rejections", view: "handoffs" }, ar: { hour: 19, title: "Needs attention (AR)", view: "attention" } };
+const TAT_MAIL = { desks: { hour: 8.5, at: "08:30", title: "Payment posting, Submission and Rejections", view: "handoffs" }, ar: { hour: 18.5, at: "18:30", title: "Needs attention (AR)", view: "attention" } };
 function tatMailDue(now) {
   const d = new Date(now + IST_MIN * 60000), dow = d.getUTCDay(), h = d.getUTCHours() + d.getUTCMinutes() / 60;
   if (dow === 0 || dow === 6 || HOLIDAYS.has(istISO(now))) return null;   // weekends and Shastra holidays: the clock is stopped
   for (const [k, m] of Object.entries(TAT_MAIL)) if (h >= m.hour && h < m.hour + 3) return k;
   return null;
 }
-/* The team tasks past the TAT (not on hold), for the 19:00 email of the team lead who gave each: client, scope, counts, due time and
+/* The team tasks past the TAT (not on hold), for the 18:30 email of the team lead who gave each: client, scope, counts, due time and
    who has it. Never the task's name or description. */
 async function lateTeamTasks(env, now) {
   const today = istISO(now);
@@ -1805,7 +1806,7 @@ async function lateTeamTasks(env, now) {
   return ts.map((t) => { const ps = people.get(t.id) || []; return { created_by: t.created_by, client_name: t.client_name || "Internal", scope: t.scope, count: t.count_total, done: ps.reduce((a, p) => a + (p.done_n || 0), 0),
     due_at: t.due_at, over_h: Math.max(1, Math.ceil(workingHoursBetween(t.due_at, now))), with: ps.map((p) => p.name || "someone").join(", ") }; });
 }
-/* One person's reminder: their clients' items past TAT of this kind, grouped by client and type, and at 19:00 the team tasks
+/* One person's reminder: their clients' items past TAT of this kind, grouped by client and type, and at 18:30 the team tasks
    they gave that are past the TAT. null when nothing is late. */
 function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = null) {
   const groups = [];
@@ -1886,6 +1887,8 @@ async function sendTatReminders(env, { now = Date.now(), kind = null } = {}) {
    the VP (2.134.1), nobody else. Not for EV (2.134.1). Client, scope, who, counts and due times only: never a task's name or description, never a patient. Nothing
    open, no email. The hourly runs retry a failed send until 13:00; nobody gets it twice in a day (tat_mail_log, kind "tasks"). */
 const TASK_MAIL_HOUR = 10;
+/* The every-minute run starts it on the dot: 10:00 to 10:04 IST (the hourly runs, at :47, only retry). */
+const taskMailStart = (now) => { const d = new Date(now + IST_MIN * 60000); return d.getUTCHours() === TASK_MAIL_HOUR && d.getUTCMinutes() < 5 && taskMailDue(now); };
 function taskMailDue(now) {
   const d = new Date(now + IST_MIN * 60000), dow = d.getUTCDay(), h = d.getUTCHours() + d.getUTCMinutes() / 60;
   if (dow === 0 || dow === 6 || HOLIDAYS.has(istISO(now))) return false;
@@ -9176,7 +9179,7 @@ const OPS = {
     ]);
     return { ok: true };
   },
-  /* The TAT reminder email as this person would get it now (Posting, Submission and Rejections at 09:00; AR at 19:00 IST). */
+  /* The TAT reminder email as this person would get it now (Posting, Submission and Rejections at 08:30; AR at 18:30 IST). */
   "tat.preview": async ({ env, user, payload }) => {
     const kind = payload.kind === "ar" ? "ar" : "desks", now = Date.now();
     const clients = await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours FROM clients WHERE active = 1 ORDER BY name");
@@ -9185,7 +9188,7 @@ const OPS = {
     const qaM = kind === "ar" ? await qaMonth(env, clients.map((c) => c.id), istISO(now).slice(0, 7)) : null;
     const mail = tatMailFor(user, kind, clients, board, now, env.APP_URL, tasks, qaM);
     const log = await all(env, "SELECT day, kind, at, ok, error, items FROM tat_mail_log WHERE user_id = ? ORDER BY at DESC LIMIT 10", user.id);
-    return { kind, hour: TAT_MAIL[kind].hour, mail, log };
+    return { kind, hour: TAT_MAIL[kind].hour, at: TAT_MAIL[kind].at, mail, log };
   },
   /* The daily task reminder as this supervisor would get it now (10:00 IST on a working day), and who it is copied to (2.134.0). */
   "tasks.reminderPreview": async ({ env, user }) => {
@@ -14363,6 +14366,8 @@ const WORKER = {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); }
+      // 10:00 IST on a working day: the daily task reminder (2.134.2), on the dot; the hourly runs retry a failed send
+      if (env.EMAIL_PROVIDER && !env.DEMO && taskMailStart(Date.now())) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + (e && e.message)); } }
       // and, from 22:00 US Eastern on a weekday only, a few day summary emails (2.132.0); any other time this reads nothing
       if (dayDue(Date.now())) { try { const r = await daySendRun(env); if (r.sent || r.failed) console.log(`Day summary: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + (e && e.message)); } } })()); return; }
     if (isAutoAllocCron(event.cron)) {
@@ -14392,7 +14397,7 @@ const WORKER = {
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // the day summary (2.132.0): a few clients' first count (the emails go from the every-minute run), not on the Monday digest run
       if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started) console.log(`Day summary: ${r.started} first counts`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
-      // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 09:00 IST, AR at 19:00 IST (and the hourly runs retry a failed send for 3 hours)
+      // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 08:30 IST, AR at 18:30 IST (and the hourly runs retry a failed send for 3 hours)
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }
       if (env.EMAIL_PROVIDER && !env.DEMO) { try { const r = await sendTatReminders(env); if (r.kind && (r.sent || r.failed)) console.log(`TAT reminders ${r.kind} ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("TAT reminders: " + (e && e.message)); } }

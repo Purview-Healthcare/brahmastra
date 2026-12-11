@@ -28,7 +28,7 @@ TAT, add people, change a share; never below what the person has done, and someo
 admins and the VP see all. The person given a task sees only their own share and updates.
 
 Past the TAT, the task is on the bell of everyone on it and of the team lead until it is updated, closed or put on
-hold, and in the team lead's 19:00 email with the client, the scope, the count done and the due time only (never the
+hold, and in the team lead's 18:30 email with the client, the scope, the count done and the due time only (never the
 task's name or description). Task items done count on **Dashboard › Team status** (the *Tasks* column and the
 attainment).
 

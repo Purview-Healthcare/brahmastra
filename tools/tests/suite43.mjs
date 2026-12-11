@@ -44,7 +44,7 @@ ok("I-06: the digest schedule runs only on Monday (IST), 08:30 to 13:20, every 1
   { n: digestRuns.length, days: [...new Set(digestRuns.map(istDay))], first: digestRuns[0] && istHM(digestRuns[0]) });
 const tatCron = crons.find((c) => c !== DIGEST_CRON && c !== AUTO_ALLOC_CRON && !/^\S+ \* \* \* \*$/.test(c.trim())) || "";
 const tatRuns = tatCron ? runsOf(tatCron) : [];
-ok("I-06: the TAT reminder schedule runs Monday to Friday at 09:00 and 19:00 IST", tatRuns.length === 10 && [...new Set(tatRuns.map(istDay))].join() === "MON,TUE,WED,THU,FRI" && tatRuns.every((t) => ["09:00", "19:00"].includes(istHM(t))),
+ok("I-06: the TAT reminder schedule runs Monday to Friday at 08:30 and 18:30 IST (2.134.2)", tatRuns.length === 10 && [...new Set(tatRuns.map(istDay))].join() === "MON,TUE,WED,THU,FRI" && tatRuns.every((t) => ["08:30", "18:30"].includes(istHM(t))),
   { tatCron, days: [...new Set(tatRuns.map(istDay))], times: [...new Set(tatRuns.map(istHM))] });
 
 const allocRuns = AUTO_ALLOC_CRON ? runsOf(AUTO_ALLOC_CRON) : [];

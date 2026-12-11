@@ -119,6 +119,29 @@ S("The 10:00 IST run sends it once, To the supervisor, CC the manager only");
   ok("a Shastra holiday: no reminder", !mails.some((m) => /Your tasks today/.test(m.subject)));
 }
 
+S("On the dot: the every-minute run starts it at 10:00 IST (2.134.2)");
+{
+  mails.length = 0;
+  await runJob(IST(2026, 12, 15, 9, 59), "* * * * *");
+  ok("09:59 Tuesday: not yet", !mails.some((m) => /Your tasks today/.test(m.subject)));
+  await runJob(IST(2026, 12, 15, 10, 0), "* * * * *");
+  const tm = mails.filter((m) => /Your tasks today/.test(m.subject));
+  ok("10:00 Tuesday: sent to Tina and Paula", tm.length === 2 && tm.some((m) => m.to === "tina@purview-healthcare.com"), tm.map((m) => m.to));
+  await runJob(IST(2026, 12, 15, 10, 1), "* * * * *"); await runJob(IST(2026, 12, 15, 10, 47));
+  ok("10:01 and the 10:47 hourly run: not again", mails.filter((m) => /Your tasks today/.test(m.subject)).length === 2);
+  mails.length = 0;
+  await runJob(IST(2026, 12, 15, 14, 0), "* * * * *");
+  ok("14:00: the every-minute run does nothing", !mails.some((m) => /Your tasks today/.test(m.subject)));
+}
+
+S("The past-TAT reminder times (owner, 2.134.2)");
+{
+  const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), wr = fs.readFileSync(path.join(REPO, "wrangler.toml"), "utf8"), readme = readmeAll();
+  ok("desks at 08:30 IST, AR at 18:30 IST", /desks: \{ hour: 8\.5, at: "08:30"/.test(W) && /ar: \{ hour: 18\.5, at: "18:30"/.test(W));
+  ok("the schedule fires at 03:00 and 13:00 UTC (08:30 and 18:30 IST)", /"0 3,13 \* \* MON-FRI"/.test(wr) && !/"30 3,13/.test(wr));
+  ok("docs: 08:30 and 18:30", /Rejections go out at 08:30 IST; AR \(Needs attention\) at 18:30 IST/.test(readme));
+}
+
 S("Source and docs");
 {
   const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();

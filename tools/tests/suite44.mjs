@@ -280,15 +280,15 @@ ok("I-01: a manager (and the admin) picking that team lead see their 110 billers
   const day = new Date(at + 330 * 60000).toISOString().slice(0, 10); Date.now = () => at;
   let r; try { r = await rigS.tryOp(() => AS("team.status", { from: day.slice(0, 8) + "01", to: day, today: day })); } finally { Date.now = real; }
   ok("I-01: Team status at 04:42 IST with 50 night-shift billers still on their shift answers, every biller listed", r.ok && r.r.rows.length === NB + 3, r.ok ? r.r.rows.length : r.status + " " + r.e); }
-// the scheduled jobs with 120 active clients: the 09:00 TAT emails and the Monday digest (clock set; a stand-in mail webhook)
+// the scheduled jobs with 120 active clients: the 08:30 TAT emails and the Monday digest (clock set; a stand-in mail webhook)
 { const logs = [], l0 = console.log, e0 = console.error; console.log = (...a) => logs.push(a.join(" ")); console.error = (...a) => logs.push(a.join(" "));
   const fire = async (cron, at) => { const real = Date.now; Date.now = () => at; try { const ps = []; await rigS.worker.default.scheduled({ cron, scheduledTime: at }, { ...rigS.backend.env, ...rigS.liveEnv, DEMO: false, DB: rigS.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { Date.now = real; } };
   try {
-    await fire("30 3,13 * * MON-FRI", Date.UTC(2026, 10, 16, 3, 30));   // Monday 16 Nov 2026, 09:00 IST
+    await fire("0 3,13 * * MON-FRI", Date.UTC(2026, 10, 16, 3, 0));   // Monday 16 Nov 2026, 08:30 IST
     await fire("*/10 3-7 * * MON", Date.UTC(2026, 10, 16, 3, 10));      // the same Monday, 08:40 IST
   } finally { console.log = l0; console.error = e0; }
   const d1 = logs.filter((l) => /D1_|SQLITE|too many SQL|too complex|not supported/.test(l));
-  ok("I-05: the 09:00 TAT emails and the Monday digest run with 120 active clients, no database error, the digest is sent", !d1.length && mails.some((m) => !/TAT/i.test(m.subject || "")), { d1, mails: mails.length, logs: logs.slice(0, 6) }); }
+  ok("I-05: the 08:30 TAT emails and the Monday digest run with 120 active clients, no database error, the digest is sent", !d1.length && mails.some((m) => !/TAT/i.test(m.subject || "")), { d1, mails: mails.length, logs: logs.slice(0, 6) }); }
 
 const fails = results.filter((x) => !x.pass);
 console.log("\n==== " + (results.length - fails.length) + " passed, " + fails.length + " failed of " + results.length);

@@ -41,7 +41,9 @@ top of each list; one on hold goes after the rest and is no longer counted or sh
 TAT count. A team lead with edit access to the client clicks **Can't close yet** on a row past its TAT (why, and the
 expected close date, up to 30 days): no reminders for it until that date, then it is back, marked as past the
 expected date; **Clear hold** undoes it. The bell, the red bar on other pages, the Dashboard's pending card and the
-09:00 / 19:00 IST reminder emails open these tabs.
+08:30 / 18:30 IST reminder emails open these tabs. **The past-TAT reminder emails** (Monday to Friday, Shastra holidays left out): **Payment posting, Submission and
+Rejections go out at 08:30 IST; AR (Needs attention) at 18:30 IST** (owner, 11 Dec 2026, 2.134.2; before 09:00 and 19:00).
+A send that fails is tried again on the hourly runs for 3 hours; nobody gets the same one twice in a day.
 
 Each hand-off has 24 working hours (a TAT tag and bar; red once past). The department
 has four choices: **Completed** (with proof), **Pending** (still theirs; the comment

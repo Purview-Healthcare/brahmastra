@@ -1,7 +1,7 @@
 /* Suite 28: TAT reminders. Every TAT counts Monday to Friday only (IST). Needs attention closes within 48 working hours, the
    Escalation tracker asks for a reason after 24 working hours. Inventory status shows what is pending with the desks and team
    leads; the bell has categories with Past TAT first; every supervisor, SME and above on the client gets a reminder email:
-   Payment posting, Submission and Rejections at 09:00 IST, AR (Needs attention) at 19:00 IST, never twice the same day. */
+   Payment posting, Submission and Rejections at 08:30 IST, AR (Needs attention) at 18:30 IST (2.134.2), never twice the same day. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -117,43 +117,47 @@ S("The reminder email");
 const pv = await at(now, () => TI("tat.preview", { kind: "desks" }));
 // the heading states the TAT the tasks were given (B-04), not the client's TAT now: these were made 36 calendar hours before their
 // due time, over a weekend (48, 6 and 8 working hours), so the heading says each claim's own TAT and each row gives its own
-ok("09:00: Payment posting and Submission past TAT, with the claim numbers", pv.hour === 9 && pv.mail && pv.mail.n === 4 && pv.mail.html.includes(pool[1].claim_no) && /Payment posting · each claim's own TAT/.test(pv.mail.html) && /\(5 h over, TAT 6 h\)/.test(pv.mail.text), pv.mail && pv.mail.subject);
+ok("08:30: Payment posting and Submission past TAT, with the claim numbers", pv.hour === 8.5 && pv.at === "08:30" && pv.mail && pv.mail.n === 4 && pv.mail.html.includes(pool[1].claim_no) && /Payment posting · each claim's own TAT/.test(pv.mail.html) && /\(5 h over, TAT 6 h\)/.test(pv.mail.text), pv.mail && pv.mail.subject);
 ok("no patient names in it", ![pool[1], pool[2], pool[6]].some((c) => c.patient && pv.mail.html.includes(c.patient)));
 const pa = await at(now, () => TI("tat.preview", { kind: "ar" }));
-ok("19:00: Needs attention past 48 working hours (flagged, client request)", pa.hour === 19 && pa.mail && pa.mail.n === 2 && /Flagged by billers/.test(pa.mail.html) && /Client requests to send/.test(pa.mail.html), pa.mail && pa.mail.text);
+ok("18:30: Needs attention past 48 working hours (flagged, client request)", pa.hour === 18.5 && pa.at === "18:30" && pa.mail && pa.mail.n === 2 && /Flagged by billers/.test(pa.mail.html) && /Client requests to send/.test(pa.mail.html), pa.mail && pa.mail.text);
 const pb = await T(() => AR("tat.preview", { kind: "desks" }));
 ok("billers cannot open it", !pb.ok && pb.status === 403);
 
-S("Sent at 09:00 and 19:00 IST, Monday to Friday, to supervisors, SMEs and above");
+S("Sent at 08:30 and 18:30 IST, Monday to Friday, to supervisors, SMEs and above");
 mails.length = 0;
-await runJob(IST(2026, 11, 9, 8, 47), "17 * * * *");
-ok("08:47: nothing yet", mails.length === 0);
-await runJob(IST(2026, 11, 9, 9, 0));
+await runJob(IST(2026, 11, 9, 7, 47), "17 * * * *");
+ok("07:47: nothing yet", mails.length === 0);
+await runJob(IST(2026, 11, 9, 8, 29), "17 * * * *");
+ok("08:29: nothing yet", mails.length === 0);
+await runJob(IST(2026, 11, 9, 8, 30));
 const to = mails.map((m) => m.to).sort();
-ok("09:00: Tina, Sima (SME), Joseph (manager) and the admin get Sunrise; Leo gets Lakeview", ["tina@purview-healthcare.com", "sima@purview-healthcare.com", "joseph@purview-healthcare.com", "leo@purview-healthcare.com", "supervisor@purview-healthcare.com"].every((x) => to.includes(x)), to);
+ok("08:30: Tina, Sima (SME), Joseph (manager) and the admin get Sunrise; Leo gets Lakeview", ["tina@purview-healthcare.com", "sima@purview-healthcare.com", "joseph@purview-healthcare.com", "leo@purview-healthcare.com", "supervisor@purview-healthcare.com"].every((x) => to.includes(x)), to);
 ok("not the biller", !to.includes("arun@purview-healthcare.com"));
 const tinaMail = mails.find((m) => m.to === "tina@purview-healthcare.com");
 ok("Tina's has Sunrise only, Leo's Lakeview only", !tinaMail.html.includes(lpool[0].claim_no) && mails.find((m) => m.to === "leo@purview-healthcare.com").html.includes(lpool[0].claim_no));
-ok("the 09:00 email is Posting, Submission and Rejections", /Payment posting, Submission and Rejections/.test(tinaMail.subject), tinaMail.subject);
+ok("the 08:30 email is Posting, Submission and Rejections", /Payment posting, Submission and Rejections/.test(tinaMail.subject), tinaMail.subject);
 const n9 = mails.length;
-await runJob(IST(2026, 11, 9, 9, 47), "17 * * * *");
-ok("the hourly run at 09:47 does not send it again", mails.length === n9, mails.length);
-await runJob(IST(2026, 11, 9, 19, 0));
+await runJob(IST(2026, 11, 9, 8, 47), "17 * * * *");
+ok("the hourly run at 08:47 does not send it again", mails.length === n9, mails.length);
+await runJob(IST(2026, 11, 9, 18, 29), "17 * * * *");
+ok("18:29: no AR reminder yet", !mails.slice(n9).some((m) => /Needs attention \(AR\)/.test(m.subject)));
+await runJob(IST(2026, 11, 9, 18, 30));
 const ar19 = mails.slice(n9).filter((m) => /past TAT/.test(m.subject));
-ok("19:00: the AR reminder", ar19.length >= 4 && ar19.every((m) => /Needs attention \(AR\)/.test(m.subject)), mails.slice(n9).map((m) => m.subject));
+ok("18:30: the AR reminder", ar19.length >= 4 && ar19.every((m) => /Needs attention \(AR\)/.test(m.subject)), mails.slice(n9).map((m) => m.subject));
 ok("only to people with an AR item past TAT (Sunrise)", ar19.every((m) => m.to !== "leo@purview-healthcare.com"));
 const n19 = mails.length;
-await runJob(IST(2026, 11, 14, 9, 0), "17 * * * *");
+await runJob(IST(2026, 11, 14, 8, 30), "17 * * * *");
 ok("Saturday: no reminders", mails.length === n19);
-// email down at 09:00 Tuesday: tried again on the next hourly run
-MAIL_DOWN = true; await runJob(IST(2026, 11, 10, 9, 0)); MAIL_DOWN = false;
+// email down at 08:30 Tuesday: tried again on the next hourly run
+MAIL_DOWN = true; await runJob(IST(2026, 11, 10, 8, 30)); MAIL_DOWN = false;
 const failedRows = await rows("SELECT COUNT(*) AS n FROM tat_mail_log WHERE day = '2026-11-10' AND kind = 'desks' AND ok = 0");
 ok("a failed send is logged as not sent", failedRows[0].n >= 4, failedRows[0]);
 const before = mails.length;
 await runJob(IST(2026, 11, 10, 9, 47), "17 * * * *");
 ok("and sent on the next run in the window", mails.length - before >= 4, mails.length - before);
 await runJob(IST(2026, 11, 10, 12, 47), "17 * * * *");
-ok("after 12:00 no more tries for the 09:00 reminder", mails.length - before >= 4 && (await rows("SELECT COUNT(*) AS n FROM tat_mail_log WHERE day = '2026-11-10' AND kind = 'desks' AND ok = 0"))[0].n === 0);
+ok("after 11:30 no more tries for the 08:30 reminder", mails.length - before >= 4 && (await rows("SELECT COUNT(*) AS n FROM tat_mail_log WHERE day = '2026-11-10' AND kind = 'desks' AND ok = 0"))[0].n === 0);
 // closing the tasks: no reminder the next day
 await sql("UPDATE handoffs SET status = 'complete', done_at = ? WHERE status IN ('pending','assigned','client')", IST(2026, 11, 10, 15));
 await sql("UPDATE claims SET escalated = 0");
