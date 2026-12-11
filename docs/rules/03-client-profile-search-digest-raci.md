@@ -38,7 +38,7 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   **Claims** page with every claim of the clients they are responsible for (their work still happens in their
   desk tab).
 - **They are told.** Whoever is made responsible (or put on the team) gets a line in their bell ("Sweety made you
-  the Submission person for Dr Vontela...") for two weeks and an email; someone taken off is told too.
+  the Submission person for <client>...") for two weeks and an email; someone taken off is told too.
 - **Change history.** Every change to a client (profile, responsible people with what they were before, teams,
   locations, shares, RACI, month-end) is kept with who and when; **Change history** on the client card shows it
   to the supervisors on the client (not billers; billers have no RACI either).

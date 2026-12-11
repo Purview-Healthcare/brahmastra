@@ -78,9 +78,9 @@ ok("the folders are in the client's change history", (await TI("clients.history"
 
 S("A new client gets them when it is added");
 const adminId = (await A("auth.me")).user.id;
-let r = await T(async () => A("clients.save", { name: "Dr Vontela", code: "VON", locations: ["Antioch", "Dublin"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: adminId } } } }));
+let r = await T(async () => A("clients.save", { name: "Dr Testwell", code: "TWL", locations: ["Northfield", "Southfield"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: adminId } } } }));
 ok("client created", r.ok, r);
-ok("its folders are there straight away", !!folder("Dr Vontela").prod);
+ok("its folders are there straight away", !!folder("Dr Testwell").prod);
 r = await T(async () => AR("clients.setupFolders", { client_id: sun.id }));
 ok("billers cannot make folders", !r.ok, r);
 r = await T(async () => A("clients.setupFolders", {}));
