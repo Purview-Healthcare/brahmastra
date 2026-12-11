@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.134.2";
+const VERSION = "2.134.3";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -2881,6 +2881,9 @@ const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n :
 /* A whole number typed in a box, from lo to hi. Anything else (empty, a fraction, out of range) is refused with msg,
    never saved as some other number. */
 const wholeIn = (v, lo, hi, msg) => { const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : ""; if (!/^\d+$/.test(s) || Number(s) < lo || Number(s) > hi) throw bad(msg); return Number(s); };
+/* A key the caller sent is one of this table's own keys (never "constructor", "toString" or "__proto__", which every object
+   has: those made a few ops fail with a server error, QA 2.134.3). */
+const ownKey = (obj, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(obj, k);
 const chunks = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 // A real calendar date only: "2026-02-30" or "2026-13-01" would roll over in Date and give NULL in julianday().
 /* A person's name as its words (lower case, letters and digits; one-letter words such as a middle initial left out), and whether
@@ -8016,7 +8019,7 @@ const OPS = {
   /* Billers mapped to a client (used when a location has no team of its own) or to a location. */
   /* Payment posting / submission responsibility on the client profile. */
   "clients.saveResponsibility": async ({ env, user, payload }) => {
-    const dept = RESP_COLS[payload.dept] ? payload.dept : "";
+    const dept = ownKey(RESP_COLS, payload.dept) ? payload.dept : "";
     if (!dept) throw bad("Pick AR, payment posting, submission, submission follow-up or rejections.");
     const [mcol, lcol, bcol] = RESP_COLS[dept];
     const c = await one(env, "SELECT * FROM clients WHERE id = ?", payload.client_id);
@@ -8094,7 +8097,7 @@ const OPS = {
   "feedback.send": async ({ env, user, payload, ctx: run_ctx }) => {
     const message = str(payload.message, 4000).trim();
     if (!commentOk(message)) throw bad("Write what happened or what you would like, a few words at least.");
-    const kind = FEEDBACK_KINDS[payload.kind] ? payload.kind : "bug";
+    const kind = ownKey(FEEDBACK_KINDS, payload.kind) ? payload.kind : "bug";
     const now = Date.now();
     const today = await one(env, "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND at > ?", user.id, now - 86400000);
     if (today && today.n >= 25) throw bad("That is a lot of feedback for one day. Please send the rest tomorrow.");
@@ -10693,7 +10696,7 @@ const OPS = {
 
   /* ---- claims (supervisor views) ---- */
   "claims.list": async ({ env, user, payload }) => {
-    if (payload.stage && !INV_STAGE_SQL[payload.stage]) throw bad("Unknown stage.");
+    if (payload.stage && !ownKey(INV_STAGE_SQL, payload.stage)) throw bad("Unknown stage.");
     const where = [], params = [];
     const ro = respOnly(user);
     if (ro) { where.push(`c.client_id IN ${IN_LIST}`); params.push(listArg(ro)); }
@@ -10746,13 +10749,13 @@ const OPS = {
     // overdue: as Inventory status counts it, so a claim waiting on the client or at a desk is not in it
     if (payload.overdue) { where.push(`c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on < ? AND ${INV_NO_OPEN_HO}`); params.push(isoDate(payload.today) || isoToday()); }
     // stage: exactly one of Inventory status's stages, so a stage button opens the claims it counts
-    if (payload.stage && INV_STAGE_SQL[payload.stage]) { where.push(INV_STAGE_SQL[payload.stage]); const t = isoDate(payload.today) || isoToday(); params.push(...(payload.stage === "overdue" || payload.stage === "due" ? [t] : payload.stage === "later" ? [t, t] : [])); }
+    if (payload.stage && ownKey(INV_STAGE_SQL, payload.stage)) { where.push(INV_STAGE_SQL[payload.stage]); const t = isoDate(payload.today) || isoToday(); params.push(...(payload.stage === "overdue" || payload.stage === "due" ? [t] : payload.stage === "later" ? [t, t] : [])); }
     if (payload.q) { const q = likeAny(str(payload.q, 80).trim()); where.push(`(c.claim_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.payer LIKE ?${LIKE_ESC})`); params.push(q, q, q, q); }
     // one date of service (the urgent allocation box's search, when the claim number is not known)
     if (payload.dos && isoDate(payload.dos)) { where.push("substr(c.dos, 1, 10) = ?"); params.push(isoDate(payload.dos)); }
     const SORTS = { priority: "c.priority", balance: "c.balance", age_days: "(CASE WHEN c.dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN julianday('now') - julianday(substr(c.dos, 1, 10)) ELSE c.age_days END)", patient: "c.patient", payer: "c.payer", dos: "c.dos", updated_at: "c.updated_at", state: "c.state", assigned: "u.name", follow_up_on: "c.follow_up_on",
       claim_no: "c.claim_no", tier: "c.tier", status_class: "c.status_class", inventory_kind: "c.inventory_kind", provider: "c.provider", cpt: "c.cpt" };
-    const sort = SORTS[payload.sort] || "c.priority";
+    const sort = ownKey(SORTS, payload.sort) ? SORTS[payload.sort] : "c.priority";
     const dir = payload.dir === "asc" ? "ASC" : "DESC";
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 50))));
     // a whole page number in a sane range, so the OFFSET below is always a whole number
@@ -12009,7 +12012,7 @@ const OPS = {
      person may see: handoffFilter, the list's own rule), every page of them, in the layout that desk's rows are saved in OneDrive
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
-    const scope = EXPORT_LAYOUT[payload.scope] ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
+    const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
     const { base, bargs, vw, vwArgs, now } = handoffFilter(user, payload);
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
