@@ -2659,6 +2659,8 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
   "Access-Control-Max-Age": "86400",
 };
+const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" };
 /* Which web page may call the API from a browser (2.121.0; it was any page, "*"): the app's own address (APP_URL's origin), and a
    page on this computer (localhost, 127.0.0.1) for development and the demo. Without APP_URL set, any page, as before. */
 function corsOrigin(env, origin) {
@@ -2673,6 +2675,9 @@ function withCors(res, env, request) {
   h.set("Access-Control-Allow-Origin", corsOrigin(env, request.headers.get("Origin") || ""));
   h.set("Vary", "Origin");
   for (const [k, v] of Object.entries(CORS)) h.set(k, v);
+  // security headers on every answer (QA, needs approval): no type guessing, never shown inside another site's frame, no
+  // referrer sent on, and HTTPS only for a year
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) h.set(k, v);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 function json(data, status = 200) {
