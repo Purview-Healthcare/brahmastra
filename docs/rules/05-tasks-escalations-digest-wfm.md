@@ -32,6 +32,15 @@ hold, and in the team lead's 19:00 email with the client, the scope, the count d
 task's name or description). Task items done count on **Dashboard › Team status** (the *Tasks* column and the
 attainment).
 
+**Daily task reminder** (2.134.0, owner 11 Dec 2026). Every working day at 10:00 IST (Monday to Friday, Shastra holidays left
+out) each supervisor (team lead, SME) gets one email with what is open for them: the team tasks they gave and the ones given
+to them, in **Past TAT**, **Due today**, **Need help from you**, **On hold** and **Other open**; and, for a Payment posting or
+Submission team lead, the **claims AR sent to their desk** on their clients (open, past TAT, due in the next 4 hours, on hold).
+It goes **To the supervisor, CC only their managers** (the roster managers up their Reports-to line in Shastra; not the VP,
+not an admin, no billers, nobody else). Client, scope, who, counts and due times only: never a task's name or description,
+no patient details. Nothing open, no email. Managers and the VP do not get their own. The hourly runs retry a failed send
+until 13:00; nobody gets it twice in a day. `tasks.reminderPreview` shows a supervisor their own email and who is copied.
+
 ### Escalation tracker (Work → Escalation tracker)
 
 Client escalations, one register per client. **SMEs and above** log and update them (billers cannot open it), in the

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.133.4";
+const VERSION = "2.134.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -1879,6 +1879,115 @@ async function sendTatReminders(env, { now = Date.now(), kind = null } = {}) {
     await run(env, "UPDATE tat_mail_log SET at = ?, ok = ?, error = ? WHERE day = ? AND kind = ? AND user_id = ?", Date.now(), err ? 0 : 1, err, day, kind, u.id);
   }
   return { kind, day, people, sent, failed };
+}
+/* ---- The daily task reminder (2.134.0, owner 11 Dec 2026): at 10:00 IST on a working day, one email to each supervisor (team lead,
+   SME) with their open team tasks (the ones they gave and the ones given to them) and, for a Payment posting or Submission team
+   lead, the claims AR sent to their desk. To the supervisor; CC only their managers (Reports to in Shastra, roster managers, not the
+   VP), nobody else. Client, scope, who, counts and due times only: never a task's name or description, never a patient. Nothing
+   open, no email. The hourly runs retry a failed send until 13:00; nobody gets it twice in a day (tat_mail_log, kind "tasks"). */
+const TASK_MAIL_HOUR = 10;
+function taskMailDue(now) {
+  const d = new Date(now + IST_MIN * 60000), dow = d.getUTCDay(), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  if (dow === 0 || dow === 6 || HOLIDAYS.has(istISO(now))) return false;
+  return h >= TASK_MAIL_HOUR && h < TASK_MAIL_HOUR + 3;
+}
+/* Who gets it: active supervisors with an email, not the managers and the VP (they are the CC). */
+const taskMailPerson = (u) => u && u.role === "supervisor" && !u.is_admin && !u.access_all && u.roster_kind !== "manager";
+/* A supervisor's managers: up their Reports-to line, the roster managers (not the VP, not an admin), each with an email. */
+function taskMailManagers(u, byId) {
+  const out = [], seen = new Set([u.id]); let x = byId.get(u.reports_to), hops = 0;
+  while (x && hops++ < 8 && !seen.has(x.id)) {
+    seen.add(x.id);
+    if (x.active && x.roster_kind === "manager" && !isVicePresident(x) && x.role !== "admin" && !x.email_missing && /@/.test(x.email || "")) out.push({ id: x.id, name: x.name, email: x.email });
+    x = byId.get(x.reports_to);
+  }
+  return out;
+}
+/* Everything the reminders read, once a run: open team tasks with their people, and the desk board. */
+async function taskMailData(env, now) {
+  const ts = await allParts(env, "SELECT t.id, t.client_id, t.scope, t.created_by, t.created_by_name, t.due_at, t.hold_until, t.count_total, cl.name AS client_name FROM team_tasks t LEFT JOIN clients cl ON cl.id = t.client_id WHERE t.status = 'open'", [], "t.rowid");
+  const people = new Map();
+  for (const part of chunks(ts.map((t) => t.id), 80)) for (const p of await all(env, `SELECT p.task_id, p.user_id, p.share, p.done_n, p.status, u.name FROM team_task_people p LEFT JOIN users u ON u.id = p.user_id WHERE p.task_id IN (${part.map(() => "?").join(",")})`, ...part)) {
+    if (!people.has(p.task_id)) people.set(p.task_id, []); people.get(p.task_id).push(p);
+  }
+  const clients = await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name");
+  const board = await tatBoard(env, clients.map((c) => c.id), now);
+  return { tasks: ts.map((t) => ({ ...t, people: people.get(t.id) || [] })), clients, board };
+}
+/* One supervisor's reminder, or null when nothing is open. */
+function taskMailFor(u, data, now, appUrl = "", cc = []) {
+  const today = istISO(now), dayEnd = Date.parse(today + "T00:00:00Z") - IST_MIN * 60000 + 86400000;
+  const fmtAt = (ms) => { const d = new Date(ms + IST_MIN * 60000); return (istISO(ms) === today ? "today" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })) + ", " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
+  const kindOf = (t) => (t.hold_until && t.hold_until >= today ? "hold" : t.due_at < now ? "late" : t.due_at < dayEnd ? "today" : "later");
+  const row = (t, mine) => { const me = mine ? t.people.find((p) => p.user_id === u.id) : null;
+    return { client: t.client_name || "Internal", scope: t.scope, who: mine ? "From " + (t.created_by_name || "your manager") : t.people.map((p) => p.name || "someone").join(", ") || "–",
+      done: me ? me.done_n || 0 : t.people.reduce((a, p) => a + (p.done_n || 0), 0), count: me ? me.share || 0 : t.count_total || 0, due_at: t.due_at, hold_until: t.hold_until || "", kind: kindOf(t),
+      help: !mine && t.people.some((p) => p.status === "help"), help_by: !mine ? t.people.filter((p) => p.status === "help").map((p) => p.name || "someone") : [] }; };
+  const gave = data.tasks.filter((t) => t.created_by === u.id).map((t) => row(t, false));
+  const given = data.tasks.filter((t) => t.created_by !== u.id && t.people.some((p) => p.user_id === u.id && p.status !== "completed")).map((t) => row(t, true));
+  const all = [...gave, ...given].sort((a, b) => a.due_at - b.due_at);
+  // the claims AR sent to a Payment posting / Submission team lead's desk, on their clients: open, past TAT, due in the next hours, on hold
+  const dd = deskDepts(u), desks = [];
+  if (dd) for (const c of data.clients) {
+    if (!onClient(u, c.id)) continue;
+    const t = data.board.get(c.id); if (!t) continue;
+    for (const [k, label] of TAT_DEPTS) { if (!dd.includes(k)) continue; const b = t.desks[k]; if (b && b.n) desks.push({ client: c.name, label, n: b.n, late: b.late, soon: b.soon, hold: b.hold }); }
+  }
+  if (!all.length && !desks.length) return null;
+  const late = all.filter((x) => x.kind === "late"), due = all.filter((x) => x.kind === "today"), help = gave.filter((x) => x.help), held = all.filter((x) => x.kind === "hold"), later = all.filter((x) => x.kind === "later");
+  const dLate = desks.reduce((a, x) => a + x.late, 0), dN = desks.reduce((a, x) => a + x.n, 0);
+  const when = new Date(now + IST_MIN * 60000), dt = when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const bits = [late.length ? late.length + " past TAT" : "", due.length ? due.length + " due today" : "", all.length ? all.length + " open" : "", dN ? plural5(dN, "desk claim", "desk claims") + (dLate ? " (" + dLate + " past TAT)" : "") : ""].filter(Boolean);
+  const subject = `Your tasks today: ${bits.join(", ")} · ${dt}`;
+  const th = "text-align:left;font-size:11px;letter-spacing:.05em;color:#627079;padding:6px;border-bottom:1px solid #dfe4ea;text-transform:uppercase";
+  const td = "padding:7px 6px;border-bottom:1px solid #f0f2f5;font-size:13px;vertical-align:top";
+  const head = (t, color) => `<div style="font-weight:700;font-size:13px;margin-top:12px;color:${color || "#0f1b24"}">${t}</div>`;
+  const table = (xs, dueLabel, red) => `<table style="width:100%;border-collapse:collapse;margin:6px 0 10px"><tr><th style="${th}">Client</th><th style="${th}">Scope</th><th style="${th}">Who</th><th style="${th}">Done</th><th style="${th}">${dueLabel}</th></tr>` +
+    xs.map((x) => `<tr><td style="${td}">${htmlEsc(x.client)}</td><td style="${td}">${htmlEsc(x.scope)}</td><td style="${td}">${htmlEsc(x.who)}</td><td style="${td};white-space:nowrap">${x.done} / ${x.count}</td><td style="${td};white-space:nowrap${red ? ";color:#ba2340;font-weight:700" : ""}">${x.kind === "hold" ? "on hold to " + htmlEsc(x.hold_until) : htmlEsc(fmtAt(x.due_at))}</td></tr>`).join("") + "</table>";
+  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention" : "";
+  const first = String(u.name || "").split(/\s+/)[0] || "there";
+  let html = `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:640px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
+<div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">Your tasks today</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(dt)} · ${htmlEsc(bits.join(" · "))}</div></div>
+<div style="padding:16px 22px"><div style="font-size:14px">Good morning ${htmlEsc(first)}. What is open for you and your team:</div>`;
+  if (late.length) html += head(`Past TAT (${late.length})`, "#ba2340") + table(late, "Was due", true);
+  if (due.length) html += head(`Due today (${due.length})`, "#b26a00") + table(due, "Due");
+  if (help.length) html += head(`Need help from you (${help.length})`) + `<table style="width:100%;border-collapse:collapse;margin:6px 0 10px">` + help.map((x) => `<tr><td style="${td}">${htmlEsc(x.client)} · ${htmlEsc(x.scope)} · ${htmlEsc(x.help_by.join(", "))} asked for help</td></tr>`).join("") + "</table>";
+  if (held.length) html += head(`On hold (${held.length})`) + table(held, "Expected");
+  if (later.length) html += head(`Other open (${later.length})`) + table(later, "Due");
+  if (desks.length) html += head(`Claims AR sent to your desk (${dN})`) + `<table style="width:100%;border-collapse:collapse;margin:6px 0 10px"><tr><th style="${th}">Client · desk</th><th style="${th}">Open</th><th style="${th}">Past TAT</th><th style="${th}">Due in ${DUE_SOON_HOURS} h</th><th style="${th}">On hold</th></tr>` +
+    desks.map((x) => `<tr><td style="${td}">${htmlEsc(x.client)} · ${htmlEsc(x.label)}</td><td style="${td}">${x.n}</td><td style="${td}${x.late ? ";color:#ba2340;font-weight:700" : ""}">${x.late}</td><td style="${td}">${x.soon}</td><td style="${td}">${x.hold}</td></tr>`).join("") + "</table>";
+  html += (link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open Brahmastra</a></p>` : "") +
+    `<p style="font-size:12px;color:#627079;margin-top:14px">Client, scope, who, counts and due times only: never a task's name or description, no patient details.${cc.length ? " A copy goes to " + htmlEsc(cc.map((m) => m.name).join(", ")) + "." : ""} Every working day at 10:00 IST when something is open.</p></div></div>`;
+  const tl = (x) => `  ${x.client} · ${x.scope} · ${x.who} · ${x.done} / ${x.count} · ${x.kind === "hold" ? "on hold to " + x.hold_until : (x.kind === "late" ? "was due " : "due ") + fmtAt(x.due_at)}`;
+  const text = `Your tasks today (${dt}): ${bits.join(", ")}.\n` +
+    (late.length ? `\nPast TAT (${late.length})\n` + late.map(tl).join("\n") : "") + (due.length ? `\nDue today (${due.length})\n` + due.map(tl).join("\n") : "") +
+    (help.length ? `\nNeed help from you (${help.length})\n` + help.map((x) => `  ${x.client} · ${x.scope} · ${x.help_by.join(", ")} asked for help`).join("\n") : "") +
+    (held.length ? `\nOn hold (${held.length})\n` + held.map(tl).join("\n") : "") + (later.length ? `\nOther open (${later.length})\n` + later.map(tl).join("\n") : "") +
+    (desks.length ? `\nClaims AR sent to your desk (${dN})\n` + desks.map((x) => `  ${x.client} · ${x.label}: ${x.n} open, ${x.late} past TAT, ${x.soon} due in ${DUE_SOON_HOURS} h, ${x.hold} on hold`).join("\n") : "") +
+    (link ? "\n\nOpen Brahmastra: " + link : "") + "\n";
+  return { subject, html, text, n: all.length + dN, counts: { late: late.length, today: due.length, help: help.length, hold: held.length, later: later.length, gave: gave.length, given: given.length, desk: dN, desk_late: dLate } };
+}
+async function sendTaskReminders(env, { now = Date.now(), force = false } = {}) {
+  if (!force && !taskMailDue(now)) return { due: false, sent: 0, failed: 0 };
+  const day = istISO(now), data = await taskMailData(env, now);
+  const urows = await all(env, "SELECT * FROM users"), byId = new Map(urows.map((r) => [r.id, r]));
+  let sent = 0, failed = 0, people = 0;
+  for (const u of await digestPeople(env)) {
+    if (!taskMailPerson(u)) continue;
+    const cc = taskMailManagers(byId.get(u.id) || u, byId).filter((m) => m.email !== u.email);
+    const mail = taskMailFor(u, data, now, env.APP_URL, cc);
+    if (!mail) continue;
+    people++;
+    const t0 = Date.now();
+    const claim = await run(env, `INSERT INTO tat_mail_log (day, kind, user_id, email, at, ok, error, items) VALUES (?, 'tasks', ?, ?, ?, 2, '', ?)
+      ON CONFLICT (day, kind, user_id) DO UPDATE SET at = excluded.at, ok = 2, error = '', items = excluded.items WHERE tat_mail_log.ok = 0 OR (tat_mail_log.ok = 2 AND tat_mail_log.at < ?)`,
+      day, u.id, u.email, t0, mail.n, t0 - 30 * 60000);
+    if (!changesOf(claim)) continue;
+    let err = "";
+    try { await sendEmail(env, { to: u.email, cc: cc.map((m) => m.email), subject: mail.subject, text: mail.text, html: mail.html }); sent++; } catch (e) { err = str((e && e.message) || e, 300); failed++; }
+    await run(env, "UPDATE tat_mail_log SET at = ?, ok = ?, error = ? WHERE day = ? AND kind = 'tasks' AND user_id = ?", Date.now(), err ? 0 : 1, err, day, u.id);
+  }
+  return { due: true, day, people, sent, failed };
 }
 /* Workforce Management from Purview Shastra: each project's Billable (what the manager set in WFM) and Assigned FTE, worked
    out the way WFM's Explore does (working agents split evenly across their projects, a fresher counting half), plus everyone on
@@ -9075,6 +9184,17 @@ const OPS = {
     const log = await all(env, "SELECT day, kind, at, ok, error, items FROM tat_mail_log WHERE user_id = ? ORDER BY at DESC LIMIT 10", user.id);
     return { kind, hour: TAT_MAIL[kind].hour, mail, log };
   },
+  /* The daily task reminder as this supervisor would get it now (10:00 IST on a working day), and who it is copied to (2.134.0). */
+  "tasks.reminderPreview": async ({ env, user }) => {
+    if (user.role !== "supervisor") throw denied("The daily task reminder is for team leads and above.");
+    const now = Date.now(), data = await taskMailData(env, now);
+    const urows = await all(env, "SELECT * FROM users"), byId = new Map(urows.map((r) => [r.id, r]));
+    const cc = taskMailManagers(byId.get(user.id) || user, byId);
+    const gets = taskMailPerson(user);
+    const mail = gets ? taskMailFor(user, data, now, env.APP_URL, cc) : null;
+    const log = await all(env, "SELECT day, at, ok, error, items FROM tat_mail_log WHERE user_id = ? AND kind = 'tasks' ORDER BY at DESC LIMIT 10", user.id);
+    return { hour: TASK_MAIL_HOUR, gets, mail, cc: cc.map((m) => ({ name: m.name })), log };
+  },
   "notify.list": async ({ env, user, payload }) => {
     const items = [], now = Date.now(), today = isoDate(payload.today) || isoToday(), plural = (n, a, b) => n + " " + (n === 1 ? a : b);
     let pastTat = 0;
@@ -14273,6 +14393,8 @@ const WORKER = {
       try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
       try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }
       if (env.EMAIL_PROVIDER && !env.DEMO) { try { const r = await sendTatReminders(env); if (r.kind && (r.sent || r.failed)) console.log(`TAT reminders ${r.kind} ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("TAT reminders: " + (e && e.message)); } }
+      // the daily task reminder to each supervisor, CC their managers: 10:00 IST on a working day (retried by the hourly runs until 13:00)
+      if (env.EMAIL_PROVIDER && !env.DEMO && !isDigestCron(event.cron)) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + (e && e.message)); } }
       if (env.SHASTRA_FEED_KEY && !isDigestCron(event.cron)) { try { await syncShastra(env, "hourly"); } catch (e) { console.log("Shastra sync: " + (e && e.message)); } }
       // Monday mornings (IST): this week's digest, a few clients per run until every client has had it
       // only the Monday job sends it (the hourly run falls inside the same hours and could send it twice)
