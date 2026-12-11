@@ -1,0 +1,33 @@
+/* Suite 97 (QA, needs approval): the audit trail records sign-ins, wrong passwords, claim views, claim history, file opens and
+   exports. Never a password, a code or a patient detail. Made-up data only. */
+import { makeRig } from "./rig.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 400))); };
+const rig = await makeRig({});
+const { as, tryOp, sha, app } = rig; const DB = rig.backend.env.DB;
+const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+await app.seedDemo(() => {});
+const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
+S("Sign-ins");
+let log = await rows("SELECT * FROM audit_log WHERE action LIKE 'auth.%' ORDER BY at");
+ok("a sign-in is recorded, with how", log.some((x) => x.action === "auth.login" && x.user_name), log.map((x) => x.action));
+const wrongHash = await sha("not-the-password-QA"); await tryOp(() => as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: wrongHash }));
+log = await rows("SELECT * FROM audit_log WHERE action = 'auth.fail'");
+ok("a wrong password is recorded, with the try number", log.length === 1 && /try 1/.test(log[0].detail), log);
+ok("never the password typed", !JSON.stringify(await rows("SELECT * FROM audit_log")).includes("not-the-password-QA"));
+S("Claim views, history, files, exports");
+const cl = (await A("clients.list")).clients.filter((c) => c.active)[0];
+const c = (await A("claims.list", { client_id: cl.id, state: "", page_size: 1 })).rows[0];
+await A("claims.get", { id: c.id }); await A("claims.timeline", { id: c.id });
+log = await rows("SELECT action, client_id, detail FROM audit_log WHERE action IN ('claim.view','claim.history')");
+ok("opening a claim and its history are recorded, with the claim's id only", log.length === 2 && log.every((x) => x.detail === c.id && x.client_id === cl.id), log);
+ok("no patient name or claim number in the trail", !JSON.stringify(await rows("SELECT detail FROM audit_log WHERE action LIKE 'claim.%'")).includes(c.patient) && !JSON.stringify(await rows("SELECT detail FROM audit_log WHERE action LIKE 'claim.%'")).includes(c.claim_no));
+const up = await A("attachments.add", { claim_id: c.id, name: "made-up.txt", type: "text/plain", data: btoa("made up") });
+await A("attachments.get", { id: up.attachment.id });
+ok("opening a file is recorded", (await rows("SELECT * FROM audit_log WHERE action = 'file.open'")).length === 1);
+await A("handoffs.export", { scope: "posting" });
+ok("a desk export is recorded", (await rows("SELECT * FROM audit_log WHERE action = 'export.desk'")).length === 1);
+const failed = results.filter((r) => !r.pass);
+console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
+process.exit(failed.length ? 1 : 0);
