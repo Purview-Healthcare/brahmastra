@@ -234,7 +234,7 @@ S("F-15: Third Eye gets the posting amounts and the Submission fields Brahmastra
 { const cid = await mkClient("c40-f15", "Test Clinic F15");
   const c = await claim(cid, { dos: "2026-10-01", bal: 200, billed: 200, state: "in_process" });
   await ho(cid, c, "posting", "assigned", ist("2026-11-09", "09:00"), null, {}, { id: "h40-f15p" });
-  await A("handoffs.close", { id: "h40-f15p", outcome: "complete", proof: { date: "2026-11-10", ref: "EFT-77", check_date: "2026-11-08", allowed: "150", paid: "100", deductible: "20", coinsurance: "10", adjustment: "20", adj_reason: "Contractual", writeoff: "5" } });
+  await A("handoffs.close", { id: "h40-f15p", outcome: "complete", proof: { date: "2026-11-10", ref: "EFT-77", check_date: "2026-11-08", allowed: "130", paid: "100", deductible: "20", coinsurance: "10", adjustment: "20", adj_reason: "Contractual", writeoff: "5" } });
   const s = await claim(cid, { dos: "2026-10-02", bal: 300, billed: 300, state: "in_process", raw: { Type: "Primary" } });
   await ho(cid, s, "submission", "assigned", ist("2026-11-09", "09:00"), null, {}, { id: "h40-f15s", saag: "Need to Resubmit" });
   await A("handoffs.close", { id: "h40-f15s", outcome: "complete", proof: { date: "2026-11-10", ref: "B-55", mode: "Electronic", type: "Regular", claim_type: "Corrected claim", inv_status: "Submitted", bucket: "Payer" } });
@@ -245,7 +245,7 @@ S("F-15: Third Eye gets the posting amounts and the Submission fields Brahmastra
   const pp = await A("reports.production", { scope: "pp", ...rng }), sub = await A("reports.production", { scope: "sub", ...rng });
   const v = (r, h) => r.rows[0][r.header.indexOf(h)];
   ok("F-15: posting rows carry the check date, allowed, paid, adjustment and its reason, deductible, co-insurance, co-pay, patient responsibility and write-off",
-    v(pp, "Check Date") === "2026-11-08" && v(pp, "Allowed Amount") === 150 && v(pp, "Paid Amount") === 100 && v(pp, "Posted") === 100 && v(pp, "Other Adjustment") === 20 && v(pp, "Adjustment Reason") === "Contractual"
+    v(pp, "Check Date") === "2026-11-08" && v(pp, "Allowed Amount") === 130 && v(pp, "Paid Amount") === 100 && v(pp, "Posted") === 100 && v(pp, "Other Adjustment") === 20 && v(pp, "Adjustment Reason") === "Contractual"
     && v(pp, "Deductible") === 20 && v(pp, "Co-insurance") === 10 && v(pp, "Co-pay") === "" && v(pp, "Patient Responsibility") === 30 && v(pp, "Write-off") === 5, pp.header.map((h, i) => h + "=" + pp.rows[0][i]));
   ok("F-15: under the names Third Eye's Posting Details reads (allowed amount, patient responsibility, other adjustment, check date)", ["Allowed Amount", "Patient Responsibility", "Other Adjustment", "Check Date", "Paid Amount", "Posted"].every((h) => pp.header.includes(h)));
   ok("F-15: no contractual column is sent (shelved by the owner)", !pp.header.some((h) => /contractual/i.test(h)), pp.header);

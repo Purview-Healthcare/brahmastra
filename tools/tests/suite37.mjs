@@ -119,7 +119,7 @@ const give = async (name, n, client = sun) => { const pool = (await A("claims.li
   await A("alloc.apply", { client_id: client.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); used += n; return pool.map((c) => c.id); };
 // a biller's entry from My day (open, then save)
 const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(extra.findings), desk: true, ...extra }); };
-const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
 const submitIt = async (who, id, dept = "submission") => call(who, "handoffs.close", { id: (await openH(id, dept)).id, outcome: "complete", proof: { date: nowIso(), ref: "B-1", mode: "Portal", ...(dept === "rejection" ? { code: "Taxonomy missing" } : {}) }, note: "Sent" });
 
 await part("C-03: a recheck marked Need assistance leaves a claim Posting closed as it is", async () => {
@@ -429,7 +429,7 @@ await part("C-19: the files of a Posting Closed claim cannot be removed", async 
   const file = (await call(AR, "attachments.add", { claim_id: a, name: "eob.pdf", type: "application/pdf", data: PDF })).attachment;
   const other = (await call(AR, "attachments.add", { claim_id: b, name: "eob.pdf", type: "application/pdf", data: PDF })).attachment;
   await save(AR, a, SAAG.post);
-  await call(PI, "handoffs.close", { id: (await openH(a, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "100", paid: "80", adjustment: "20", files: ["eob.pdf"] }, note: "Posted" });
+  await call(PI, "handoffs.close", { id: (await openH(a, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20", files: ["eob.pdf"] }, note: "Posted" });
   setNow(IST(2026, 11, 10, 15, 0));
   const r1 = await T(() => call(AR, "attachments.delete", { id: file.id })), r2 = await T(() => call(TI, "attachments.delete", { id: file.id }));
   ok("C-19: the biller who attached the EOB cannot remove it from a Posting Closed claim (same day)", !r1.ok && /its files can no longer be removed/.test(r1.e), r1);
@@ -469,7 +469,7 @@ await part("C-15 / E-10 / D-06: text written to the OneDrive Excel files is neve
     // Payment posting row: the check reference and the comment
     await call(AR, "attachments.add", { claim_id: b, name: "eob.pdf", type: "application/pdf", data: PDF });
     await save(AR, b, SAAG.post); await sleep(300);
-    await call(PI, "handoffs.close", { id: (await openH(b, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "+EFT 7781", allowed: "100", paid: "80", adjustment: "20", adj_reason: "-CO45" }, note: "@team posted per the ERA" }); await sleep(400);
+    await call(PI, "handoffs.close", { id: (await openH(b, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "+EFT 7781", allowed: "80", paid: "80", adjustment: "20", adj_reason: "-CO45" }, note: "@team posted per the ERA" }); await sleep(400);
     const postRow = (OD.writes.filter((w) => /^Payment posting Production/.test(w.file)).map((w) => w.values[0]).filter((r) => r[0] !== "Client").slice(-1)[0]) || [];
     ok("C-15: Payment posting row: the reference, the adjustment reason and the comment are text; the amounts are numbers", postRow.includes("'+EFT 7781") && postRow.includes("'-CO45") && postRow.includes("'@team posted per the ERA") && postRow.includes(80) && postRow.includes(20), postRow);
     // Rejections row (the desk header layout)
@@ -668,7 +668,7 @@ await part("A-10: the posting form never shows -$0.00", async () => {
   const R = rig.app.React, real = R.createElement;
   const text = (n) => (n == null || n === false ? "" : typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : n.children ? text(n.children) : "");
   const afterOf = (balance, paid, adjustment) => { R.createElement = (type, props, ...children) => ({ type, props, children });
-    try { const t = text(rig.app.PostingAmounts({ h: { balance, billed: balance }, p: { allowed: String(Math.round((+paid + +adjustment) * 100) / 100), paid, adjustment, adj_reason: "", writeoff: "", deductible: "", coinsurance: "", copay: "" }, setP() {} }));
+    try { const t = text(rig.app.PostingAmounts({ h: { balance, billed: balance }, p: { allowed: String(paid), paid, adjustment, adj_reason: "", writeoff: "", deductible: "", coinsurance: "", copay: "" }, setP() {} }));
       return (t.match(/Balance after posting\s*([^\s✓]*)/) || [])[1]; } finally { R.createElement = real; } };
   const zeros = [[250.45, "200.15", "50.30"], [0.3, "0.10", "0.20"], [0.7, "0.40", "0.30"]].map(([b, p, a]) => afterOf(b, p, a));
   ok("A-10: a claim paid off exactly shows Balance after posting $0.00 (not -$0.00)", zeros.every((x) => x === "$0.00"), zeros);
@@ -706,7 +706,7 @@ await part("B-09: 'Desks past the client's TAT' counts what the scorecard counts
   // Lakeview: its desk is Lex here; the tasks B-04 left open are finished first, so the client holds only this section's tasks
   setNow(IST(2026, 11, 30, 10, 0));
   for (const h of await rows("SELECT id FROM handoffs WHERE client_id = ? AND status IN ('pending','assigned','client')", lake.id))
-    await call(LX, "handoffs.close", { id: h.id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-L", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+    await call(LX, "handoffs.close", { id: h.id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-L", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
   setNow(IST(2026, 12, 1, 10, 0));
   const [a, b] = await give("Cyra Agent", 2, lake);
   await call(CY, "attachments.add", { claim_id: a, name: "eob.pdf", type: "application/pdf", data: PDF }); await save(CY, a, SAAG.post);
@@ -728,12 +728,12 @@ await part("B-10: the month's TAT counts tasks not yet due as open", async () =>
   // December on Lakeview, with the tasks the sections before left there finished: one task closed in time, one open and due later
   setNow(IST(2026, 12, 7, 9, 0));
   for (const h of await rows("SELECT id FROM handoffs WHERE client_id = ? AND status IN ('pending','assigned','client')", lake.id))
-    await call(LX, "handoffs.close", { id: h.id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-L", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+    await call(LX, "handoffs.close", { id: h.id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-L", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
   const [a, b] = await give("Cyra Agent", 2, lake);
   for (const id of [a, b]) { await call(CY, "attachments.add", { claim_id: id, name: "eob.pdf", type: "application/pdf", data: PDF }); }
   await save(CY, a, SAAG.post);
   setNow(IST(2026, 12, 7, 15, 0));
-  await call(LX, "handoffs.close", { id: (await openH(a, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-2", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+  await call(LX, "handoffs.close", { id: (await openH(a, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-2", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
   setNow(IST(2026, 12, 9, 10, 0));
   await save(CY, b, SAAG.post);   // due Dec 10, 10:00
   // the rest of the month from Dec 7 (a task an earlier section left fell due on Dec 2)

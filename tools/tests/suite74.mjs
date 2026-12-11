@@ -134,7 +134,7 @@ for (const id of [s0, s1, s2]) await save(AR, id, SAAG.resub);
 for (const id of [r0, r1]) await save(AR, id, SAAG.rej);
 for (const id of [l0, l1, l2]) await save(CY, id, SAAG.post);
 const close = async (who, id, dept, body) => { const h = await openH(id, dept); const r = await T(() => who("handoffs.close", { id: h.id, today: todayIso, ...body })); if (!r.ok) console.log("close", dept, body.outcome, r.e); return r; };
-await close(PI, p0, "posting", { outcome: "complete", note: "Posted per ERA", proof: { date: todayIso, ref: "EFT-5501", check_date: "2026-11-05", pay_type: "EFT", allowed: "150", paid: "100", adjustment: "20", adj_reason: "CO-45", deductible: "20", coinsurance: "10", copay: "", writeoff: "" } });
+await close(PI, p0, "posting", { outcome: "complete", note: "Posted per ERA", proof: { date: todayIso, ref: "EFT-5501", check_date: "2026-11-05", pay_type: "EFT", allowed: "130", paid: "100", adjustment: "20", adj_reason: "CO-45", deductible: "20", coinsurance: "10", copay: "", writeoff: "" } });
 await close(PI, p1, "posting", { outcome: "back", reason: "Missing or wrong information from AR", note: "The EOB attached is for another patient, please attach the right one" });
 await close(PI, p2, "posting", { outcome: "client", reason: "Need the EOB from the client", note: "Asked the client for the EOB copy by email" });
 await close(PI, p3, "posting", { outcome: "pending", note: "Waiting for the ERA batch to load today" });
@@ -191,8 +191,8 @@ S("A finished hand-off's row is the row saved in OneDrive (dates written mm/dd/y
   const n0 = await claimNo(p0), row = pp.rows.find((x) => x[col(pp, "Invoice")] === n0), saved = pt.rows.find((x) => x[POST.indexOf("Invoice")] === n0 && x[POST.indexOf("Status")] === "Posted");
   cmp("the posted claim: every one of the 31 columns as saved (check / EFT, amounts, adjustment, dates, who posted)", saved, row || [], POST.length);
   const R = (h) => row && row[col(pp, h)];
-  ok("what the poster entered: EFT-5501, 11/05/2026, EFT, allowed 150, paid 100, adjustment 20 CO-45, deductible 20, co-insurance 10, patient responsibility 30",
-    R("Check / EFT #") === "EFT-5501" && R("Check / EFT date") === "11/05/2026" && R("Payment type") === "EFT" && R("Allowed") === 150 && R("Paid") === 100 && R("Adjustment") === 20 && R("Adjustment reason") === "CO-45"
+  ok("what the poster entered: EFT-5501, 11/05/2026, EFT, allowed 130, paid 100, adjustment 20 CO-45, deductible 20, co-insurance 10, patient responsibility 30",
+    R("Check / EFT #") === "EFT-5501" && R("Check / EFT date") === "11/05/2026" && R("Payment type") === "EFT" && R("Allowed") === 130 && R("Paid") === 100 && R("Adjustment") === 20 && R("Adjustment reason") === "CO-45"
     && R("Deductible") === 20 && R("Co-insurance") === 10 && R("Co-pay") === "" && R("Patient responsibility") === 30 && R("Posted by") === "Pia Poster" && R("EMPID") === "D1" && R("Status") === "Posted", row);
   ok("then: Completed, sent by Arun Agent, when, the client's TAT, due, within it", R("Desk status") === "Completed: payment posted" && R("Sent by (AR)") === "Arun Agent" && /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(R("Sent at (IST)"))
     && R("TAT (working hours)") === 24 && /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(R("TAT due (IST)")) && R("Within TAT") === "Yes", row && row.slice(POST.length));

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.133.3";
+const VERSION = "2.133.4";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -12096,12 +12096,13 @@ const OPS = {
           deductible: amt(p.deductible, "Deductible"), coinsurance: amt(p.coinsurance, "Co-insurance"), copay: amt(p.copay, "Co-pay"), writeoff: amt(p.writeoff, "Write-off"),
           check_date: isoDate(p.check_date), pay_type: txt(p.pay_type, 40) };
         for (const k of ["allowed", "paid", "adjustment", "deductible", "coinsurance", "copay", "writeoff", "check_date", "pay_type", "adj_reason"]) if (proof[k] == null || proof[k] === "") delete proof[k];
-        // the amounts must add up: Allowed = Paid + Deductible + Co-insurance + Co-pay + Adjustment (to the cent). Checked whenever the
-        // allowed, the paid or a patient amount is entered; only the older "amount posted" alone (an earlier form) is taken as before.
+        // the amounts must add up: Allowed = Paid + Patient responsibility (deductible + co-insurance + co-pay), to the cent. The
+        // adjustment is not part of it (owner, 2.133.4: it is billed minus allowed). Checked whenever the allowed, the paid or a patient
+        // amount is entered; only the older "amount posted" alone (an earlier form) is taken as before.
         if (["allowed", "paid", "deductible", "coinsurance", "copay"].some((k) => p[k] !== "" && p[k] != null)) {
-          if (proof.allowed == null || proof.paid == null) throw bad("Enter the allowed and the paid amounts: paid, deductible, co-insurance, co-pay and adjustment add up to the allowed.");
-          const total = Math.round((proof.paid + (proof.deductible || 0) + (proof.coinsurance || 0) + (proof.copay || 0) + (proof.adjustment || 0)) * 100) / 100;
-          if (Math.abs(proof.allowed - total) > 0.005) throw bad(`The amounts do not add up: allowed ${proof.allowed.toFixed(2)}, but paid + deductible + co-insurance + co-pay + adjustment = ${total.toFixed(2)}. Check the EOB.`);
+          if (proof.allowed == null || proof.paid == null) throw bad("Enter the allowed and the paid amounts: paid + patient responsibility (deductible, co-insurance, co-pay) add up to the allowed.");
+          const total = Math.round((proof.paid + (proof.deductible || 0) + (proof.coinsurance || 0) + (proof.copay || 0)) * 100) / 100;
+          if (Math.abs(proof.allowed - total) > 0.005) throw bad(`The amounts do not add up: allowed ${proof.allowed.toFixed(2)}, but paid + patient responsibility = ${total.toFixed(2)}. Check the EOB.`);
         }
         // The owner's rule (Dec 2026): every claim posted with a balance left has a reason and a next action. The balance after posting
         // is worked out here from the claim's balance now (never the page's copy): balance - paid - adjustment - write-off.

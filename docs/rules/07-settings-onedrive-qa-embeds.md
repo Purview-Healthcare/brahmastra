@@ -50,8 +50,9 @@ rows in another layout earlier in the month gets a new tab, so no tab mixes two 
   Deductible, Co-insurance, Co-pay and Write-off (all optional but the check number and posted date), next to what
   Brahmastra knows (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance). Patient
   responsibility (deductible + co-insurance + co-pay) and the balance after posting (balance - paid - adjustment -
-  write-off) add up by themselves. The amounts must add up: **Allowed = Paid + Deductible + Co-insurance + Co-pay +
-  Adjustment**, to the cent, or the claim cannot be marked completed (the form shows the difference; the server checks the same). With no
+  write-off) add up by themselves. The amounts must add up: **Allowed = Paid + Patient responsibility** (deductible +
+  co-insurance + co-pay), to the cent. The adjustment is not part of it (owner, 11 Dec 2026, 2.133.4; before it was
+  wrongly added in), or the claim cannot be marked completed (the form shows the difference; the server checks the same). With no
   amount entered (a posting correction with no payment) there is nothing to check. Paid is also the amount posted the
   reports add up.
 

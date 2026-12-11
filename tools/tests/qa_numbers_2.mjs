@@ -77,7 +77,7 @@ const give = async (name, n, client = sun) => { const pool = (await A("claims.li
   await A("alloc.apply", { client_id: client.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); used += n; return pool.map((c) => c.id); };
 // a biller's entry from My day (open, then save)
 const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(extra.findings), desk: true, ...extra }); };
-const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
 const submitIt = async (who, id, dept = "submission") => call(who, "handoffs.close", { id: (await openH(id, dept)).id, outcome: "complete", proof: { date: nowIso(), ref: "B-1", mode: "Portal", ...(dept === "rejection" ? { code: "Taxonomy missing" } : {}) }, note: "Sent" });
 let seed = 777; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 const pick = (xs) => xs[Math.floor(rnd() * xs.length)];
@@ -112,7 +112,7 @@ for (let di = 0; di < DAYS.length; di++) {
       const dk = DESK[cl.id][dept];
       const out = roll < 0.6 ? "complete" : roll < 0.7 ? "back" : roll < 0.8 ? "client" : roll < 0.9 ? "pending" : "inprocess";
       const body = { id: h.id, outcome: out, note: "Desk outcome " + out + " on day " + di };
-      if (out === "complete") body.proof = dept === "posting" ? { date: iso(d), ref: "C-" + Math.floor(rnd() * 999), allowed: "100", paid: "80", adjustment: "20" } : { date: iso(d), ref: "B-" + Math.floor(rnd() * 999), mode: "Portal" };
+      if (out === "complete") body.proof = dept === "posting" ? { date: iso(d), ref: "C-" + Math.floor(rnd() * 999), allowed: "80", paid: "80", adjustment: "20" } : { date: iso(d), ref: "B-" + Math.floor(rnd() * 999), mode: "Portal" };
       if (out === "back") body.reason = dept === "posting" ? "No EOB / ERA" : "Missing claim data";
       if (out === "client") body.reason = dept === "posting" ? "Need EOB / ERA from the client" : "Need signature or documents";
       await T(() => call(dk, "handoffs.close", body));

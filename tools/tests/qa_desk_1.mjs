@@ -77,7 +77,7 @@ const give = async (name, n, client = sun) => { const pool = (await A("claims.li
   await A("alloc.apply", { client_id: client.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); used += n; return pool.map((c) => c.id); };
 // a biller's entry from My day (open, then save)
 const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(extra.findings), desk: true, ...extra }); };
-const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "100", paid: "80", adjustment: "20" }, note: "Posted" });
+const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
 const submitIt = async (who, id, dept = "submission") => call(who, "handoffs.close", { id: (await openH(id, dept)).id, outcome: "complete", proof: { date: nowIso(), ref: "B-1", mode: "Portal", ...(dept === "rejection" ? { code: "Taxonomy missing" } : {}) }, note: "Sent" });
 const sendTo = async (name, id, saag) => save(WHO2[name], id, saag);
 const WHO2 = { "Arun Agent": AR, "Bela Agent": BE, "Cyra Agent": CY };
@@ -101,15 +101,17 @@ await part("D1: the six desk options and what each one needs (Payment posting)",
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "not a date", ref: "CHK-9" } });
   ok("Completed with a date that is not a date is refused", !r.ok && r.status === 400, r);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "70", adjustment: "20" } });
-  ok("amounts that do not add up (70 + 20 is not 100) are refused with the sums", !r.ok && /add up/.test(r.e), r);
+  ok("amounts that do not add up (paid 70 is not allowed 100; the adjustment is not part of it) are refused with the sums", !r.ok && /add up/.test(r.e), r);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "abc", paid: "70" } });
   ok("an amount that is not a number is refused", !r.ok && r.status === 400, r);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "70" } });
   ok("allowed 100 with only paid 70 (no adjustment) is refused", !r.ok, r);
+  r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "80", adjustment: "20" } });
+  ok("2.133.4: allowed 100 = paid 80 + adjustment 20 is refused now (allowed is paid + patient responsibility only)", !r.ok && /paid \+ patient responsibility = 80\.00/.test(r.e || ""), r);
   // 2.123.0 posting rule: paid + adjustment + write-off more than the balance is a credit to review, so this claim's balance is
   // what the EOB pays (900.00) and the posting leaves $0
   await sql("UPDATE claims SET balance = 900 WHERE id = ?", ids[0]);
-  r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "$1,000.00", paid: "$800.50", adjustment: "99.50", deductible: "50", coinsurance: "30", copay: "20" } });
+  r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "$900.50", paid: "$800.50", adjustment: "99.50", deductible: "50", coinsurance: "30", copay: "20" } });
   ok("amounts with $ and commas that add up exactly are accepted", r.ok, r);
   ok("the claim is closed, Payment posted, read only", (await claim(ids[0])).state === "closed" && (await claim(ids[0])).handoff_status === "posted" && (await call(AR, "claims.get", { id: ids[0] })).claim.locked, await brief(ids[0]));
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9" } });

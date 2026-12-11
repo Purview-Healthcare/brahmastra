@@ -388,9 +388,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const dt = m.locator('input[type="date"]').first(); if (await dt.count()) await dt.fill(new Date().toISOString().slice(0, 10));
     const texts = m.locator('input:not([type="date"]):not([type="checkbox"])');
     for (let i = 0; i < await texts.count(); i++) { const el = texts.nth(i); if (!(await el.isVisible()) || await el.isDisabled()) continue; const ty = (await el.getAttribute("type")) || "", ph = (await el.getAttribute("placeholder")) || ""; await el.fill(ty === "number" || /amount|\$|0\.00/i.test(ph) ? "120.50" : "CHK-" + (1000 + i)); }
-    // the EOB amounts must add up (allowed = paid + deductible + co-insurance + co-pay + adjustment): 120.50 = 90.50 + 20 + 10
+    // the EOB amounts must add up (allowed = paid + patient responsibility; adjustment not in it, 2.133.4): 110.50 = 90.50 + 20
     const amt = async (label, v) => { const f = m.locator(".field", { hasText: label }).locator('input[type="number"]').first(); if (await f.count()) await f.fill(v); };
-    await amt("Allowed", "120.50"); await amt("Paid", "90.50"); await amt("Deductible", ""); await amt("Co-insurance", "20"); await amt("Co-pay", ""); await amt("Adjustment", "10");
+    await amt("Allowed", "110.50"); await amt("Paid", "90.50"); await amt("Deductible", ""); await amt("Co-insurance", "20"); await amt("Co-pay", ""); await amt("Adjustment", "10");
     // 2.123.0: a balance left needs a reason and the next action before Mark completed is on; this one was already posted
     const rb = m.locator(".post-rule");
     if (await rb.count()) {

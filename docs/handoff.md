@@ -13,6 +13,7 @@ Right now: get the finished "round 3" work onto GitHub as a pull request, then l
 - Update 9 Dec 2026: 2.133.1 / page 2.148.1: saving an EV client or folder no longer reads the sheets in the request (Costa: 32 daily sheets, page stuck on Saving… for 3 minutes). `evReadLater` reads them with ctx.waitUntil; the hourly job finishes the rest. Test: suite89.
 - Update 9 Dec 2026: 2.133.2: EV sheets: first names matched to Emp ID in the EV lead's Reports-to span (`evSpanPeople`, `evSpanMatch`, single match only), empty rows skipped. Change button on EV folders (2.133.1). Test: suite89.
 - Update 10 Dec 2026: 2.133.3 / page 2.148.2: a biller who is AR lead / backup / backup 2 on a client (ar_mode person) is a team lead in the session (`actingLead` in userFromToken: role supervisor, acting_lead, lead_clients); users table unchanged; page adds My day / My work under Work. Rules: docs/rules/01. Test: suite92.
+- Update 11 Dec 2026: 2.133.4 / page 2.148.3: posting amounts check is now Allowed = Paid + Patient responsibility (deductible + co-insurance + co-pay); the adjustment is no longer added (owner). Server handoffs.close and page postingCheck. Rules: docs/rules/07. Test: suite93 (and the made-up amounts in older tests).
 - Older notes below (30 Nov) are history.
 - Live: `main` = commit `adc95e3` (server 2.119.0, page 2.133.0). Nothing from round 3 is live.
 - Round 3 is finished and fully checked, and saved on GitHub: branch `claude/nifty-ramanujan-8pd33h`, with a pull request to main waiting for the owner.
