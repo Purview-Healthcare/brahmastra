@@ -15,6 +15,7 @@ const feed = [
   P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: "Sunrise Eye Care", reports_to: "Joseph Manager", email: "tina@purview-healthcare.com" }),
   P({ emp_id: "T2", name: "Paula PostLead", position: "Team Lead", department: "Posting", project: "Sunrise Eye Care", reports_to: "Joseph Manager", email: "paula@purview-healthcare.com" }),
   P({ emp_id: "T3", name: "Quiet Lead", position: "Team Lead", project: "Lakeview Dental Group", reports_to: "Joseph Manager", email: "quiet@purview-healthcare.com" }),
+  P({ emp_id: "T4", name: "Evi EvLead", position: "Team Lead", department: "Eligibility Verification", project: "Sunrise Eye Care", reports_to: "Joseph Manager", email: "evi@purview-healthcare.com" }),
   P({ emp_id: "A1", name: "Arun Agent", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
   P({ emp_id: "A2", name: "Cara Agent", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "cara@purview-healthcare.com" })];
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
@@ -55,6 +56,7 @@ await task({ by: "Tina Lead", client: sun.id, scope: "Eligibility (EV)", due: IS
 await task({ by: "Tina Lead", client: null, scope: "Other", due: IST(2026, 12, 17, 18), people: [{ name: "Arun Agent", share: 5, status: "help" }] });   // later, needs help
 await task({ by: "Tina Lead", client: sun.id, scope: "Rejections", due: IST(2026, 12, 10, 18), hold: "2026-12-20", people: [{ name: "Arun Agent", share: 4 }] });   // on hold
 await task({ by: "Joseph Manager", client: sun.id, scope: "Submission", due: IST(2026, 12, 14, 18), people: [{ name: "Tina Lead", share: 10, done: 3 }] });   // given to Tina, due today
+await task({ by: "Joseph Manager", client: sun.id, scope: "Other", due: IST(2026, 12, 11, 18), people: [{ name: "Evi EvLead", share: 3 }] });   // given to the EV lead: no email for EV
 const closed = await task({ by: "Tina Lead", client: sun.id, due: IST(2026, 12, 12, 18), people: [{ name: "Arun Agent", share: 2 }] });
 await sql("UPDATE team_tasks SET status = 'closed' WHERE id = ?", closed);
 // a claim AR sent to the posting desk, past its TAT, and one in time
@@ -66,12 +68,13 @@ S("The preview: what Tina gets and who is copied");
 {
   const pv = await at(mon10, () => TI("tasks.reminderPreview"));
   ok("Tina gets it", pv.gets && pv.mail && pv.hour === 10, pv);
-  ok("CC is only her manager Joseph (not the VP Sasha)", pv.cc.length === 1 && pv.cc[0].name === "Joseph Manager", pv.cc);
+  ok("CC is her manager Joseph and the VP Sasha, nobody else (2.134.1)", pv.cc.map((m) => m.name).sort().join() === "Joseph Manager,Sasha Vice", pv.cc);
   const c = pv.mail.counts;
-  ok("counts: 1 past TAT, 2 due today (one given to her), 1 needing help, 1 on hold, 1 later; the closed task left out", c.late === 1 && c.today === 2 && c.help === 1 && c.hold === 1 && c.later === 1 && c.gave === 4 && c.given === 1, c);
+  ok("counts: 1 past TAT, 1 due today (given to her), 1 needing help, 1 on hold, 1 later; the closed task and the EV task left out", c.late === 1 && c.today === 1 && c.help === 1 && c.hold === 1 && c.later === 1 && c.gave === 3 && c.given === 1, c);
+  ok("no Eligibility (EV) task in it (2.134.1)", !/Eligibility \(EV\)/.test(pv.mail.html + pv.mail.text));
   ok("an AR team lead has no desk section", c.desk === 0 && !/Claims AR sent to your desk/.test(pv.mail.html), c);
-  ok("the subject has the counts", /^Your tasks today: 1 past TAT, 2 due today, 5 open/.test(pv.mail.subject), pv.mail.subject);
-  ok("sections: Past TAT, Due today, Need help, On hold, Other open", ["Past TAT (1)", "Due today (2)", "Need help from you (1)", "On hold (1)", "Other open (1)"].every((x) => pv.mail.html.includes(x)), pv.mail.text);
+  ok("the subject has the counts", /^Your tasks today: 1 past TAT, 1 due today, 4 open/.test(pv.mail.subject), pv.mail.subject);
+  ok("sections: Past TAT, Due today, Need help, On hold, Other open", ["Past TAT (1)", "Due today (1)", "Need help from you (1)", "On hold (1)", "Other open (1)"].every((x) => pv.mail.html.includes(x)), pv.mail.text);
   ok("client, scope, who and counts show (40 / 60 done by Arun Agent, Cara Agent)", /Payment posting/.test(pv.mail.html) && /Arun Agent, Cara Agent/.test(pv.mail.html) && /40 \/ 60/.test(pv.mail.html));
   ok("the task given to her shows who gave it and her own share", /From Joseph Manager/.test(pv.mail.html) && /3 \/ 10/.test(pv.mail.html));
   ok("never the task's name or description", !/Secret/.test(pv.mail.html + pv.mail.text + pv.mail.subject));
@@ -86,7 +89,11 @@ S("The posting team lead also gets the claims AR sent to the desk");
   const pv = await at(mon10, () => PA("tasks.reminderPreview"));
   ok("Paula gets it with no task of her own, for the desk claims", pv.mail && pv.mail.counts.desk === 2 && pv.mail.counts.desk_late === 1, pv.mail && pv.mail.counts);
   ok("the desk section: Sunrise · Payment posting, 2 open, 1 past TAT; no claim or patient detail", /Claims AR sent to your desk \(2\)/.test(pv.mail.html) && /Payment posting/.test(pv.mail.html) && !pool.slice(0, 2).some((c) => pv.mail.html.includes(c.patient)), pv.mail.text);
-  ok("her CC is Joseph too", pv.cc.length === 1 && pv.cc[0].name === "Joseph Manager", pv.cc);
+  ok("her CC is Joseph and Sasha too", pv.cc.map((m) => m.name).sort().join() === "Joseph Manager,Sasha Vice", pv.cc);
+  const EV = await firstIn("Evi EvLead", "evi@purview-healthcare.com");
+  await sql("UPDATE sessions SET expires_at = expires_at + ?", 60 * 86400000);
+  const ev = await tryOp(() => at(mon10, () => EV("tasks.reminderPreview")));
+  ok("an EV team lead gets no task reminder (2.134.1)", !ev.ok || (ev.ok && !ev.gets && !ev.mail), ev);
 }
 
 S("The 10:00 IST run sends it once, To the supervisor, CC the manager only");
@@ -97,9 +104,10 @@ S("The 10:00 IST run sends it once, To the supervisor, CC the manager only");
   await runJob(mon10);
   const tm = mails.filter((m) => /Your tasks today/.test(m.subject));
   const tina = tm.find((m) => m.to === "tina@purview-healthcare.com"), paula = tm.find((m) => m.to === "paula@purview-healthcare.com");
-  ok("Tina's email: To Tina, CC Joseph only", tina && tina.cc === "joseph@purview-healthcare.com", tina && { to: tina.to, cc: tina.cc });
-  ok("Paula's email: To Paula, CC Joseph only", paula && paula.cc === "joseph@purview-healthcare.com", paula && { to: paula.to, cc: paula.cc });
-  ok("nobody else: no email to the VP, the manager, billers, or a lead with nothing open", tm.length === 2 && !tm.some((m) => /sasha|arun|cara|quiet|joseph/.test(m.to)), tm.map((m) => m.to + " cc " + m.cc));
+  const ccOf = (m) => String(m.cc || "").split(",").sort().join();
+  ok("Tina's email: To Tina, CC Joseph and the VP only", tina && ccOf(tina) === "joseph@purview-healthcare.com,sasha@purview-healthcare.com", tina && { to: tina.to, cc: tina.cc });
+  ok("Paula's email: To Paula, CC Joseph and the VP only", paula && ccOf(paula) === "joseph@purview-healthcare.com,sasha@purview-healthcare.com", paula && { to: paula.to, cc: paula.cc });
+  ok("nobody else: no email to the VP, the manager, billers, the EV lead, or a lead with nothing open", tm.length === 2 && !tm.some((m) => /sasha|arun|cara|quiet|joseph|evi/.test(m.to)), tm.map((m) => m.to + " cc " + m.cc));
   ok("logged once each", (await rows("SELECT * FROM tat_mail_log WHERE kind = 'tasks' AND day = '2026-12-14' AND ok = 1")).length === 2);
   mails.length = 0;
   await runJob(IST(2026, 12, 14, 11, 5));
@@ -115,7 +123,7 @@ S("Source and docs");
 {
   const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
   ok("the hourly job sends it", /await sendTaskReminders\(env\)/.test(W) && /const TASK_MAIL_HOUR = 10;/.test(W));
-  ok("docs: daily task reminder, CC managers only", /daily task reminder/i.test(readme) && /CC[^\n]*only[^\n]*manager/i.test(readme));
+  ok("docs: daily task reminder, CC managers and the VP only, not for EV", /daily task reminder/i.test(readme) && /CC only their managers and the VP/.test(readme) && /Not for EV/.test(readme));
   ok("versions", /const VERSION = "2\.1(?:3[4-9]|[4-9]\d)\.\d+"/.test(W));
 }
 

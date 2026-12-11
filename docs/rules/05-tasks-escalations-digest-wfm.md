@@ -36,8 +36,9 @@ attainment).
 out) each supervisor (team lead, SME) gets one email with what is open for them: the team tasks they gave and the ones given
 to them, in **Past TAT**, **Due today**, **Need help from you**, **On hold** and **Other open**; and, for a Payment posting or
 Submission team lead, the **claims AR sent to their desk** on their clients (open, past TAT, due in the next 4 hours, on hold).
-It goes **To the supervisor, CC only their managers** (the roster managers up their Reports-to line in Shastra; not the VP,
-not an admin, no billers, nobody else). Client, scope, who, counts and due times only: never a task's name or description,
+It goes **To the supervisor, CC only their managers and the VP** (the roster managers up their Reports-to line in Shastra, and
+the Vice President (2.134.1); not an admin, no billers, nobody else). **Not for EV** (2.134.1): an EV supervisor gets no task
+reminder (they have the EV folders' own morning reminder) and Eligibility (EV) tasks are left out of everyone's. Client, scope, who, counts and due times only: never a task's name or description,
 no patient details. Nothing open, no email. Managers and the VP do not get their own. The hourly runs retry a failed send
 until 13:00; nobody gets it twice in a day. `tasks.reminderPreview` shows a supervisor their own email and who is copied.
 

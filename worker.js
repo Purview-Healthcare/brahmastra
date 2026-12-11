@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.134.0";
+const VERSION = "2.134.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 const SESSION_MS = 25 * 60 * 60 * 1000, SESSION_KEEP_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PEPPER = "brahmastra-change-this-pepper";
@@ -1882,8 +1882,8 @@ async function sendTatReminders(env, { now = Date.now(), kind = null } = {}) {
 }
 /* ---- The daily task reminder (2.134.0, owner 11 Dec 2026): at 10:00 IST on a working day, one email to each supervisor (team lead,
    SME) with their open team tasks (the ones they gave and the ones given to them) and, for a Payment posting or Submission team
-   lead, the claims AR sent to their desk. To the supervisor; CC only their managers (Reports to in Shastra, roster managers, not the
-   VP), nobody else. Client, scope, who, counts and due times only: never a task's name or description, never a patient. Nothing
+   lead, the claims AR sent to their desk. To the supervisor; CC only their managers (Reports to in Shastra, roster managers) and
+   the VP (2.134.1), nobody else. Not for EV (2.134.1). Client, scope, who, counts and due times only: never a task's name or description, never a patient. Nothing
    open, no email. The hourly runs retry a failed send until 13:00; nobody gets it twice in a day (tat_mail_log, kind "tasks"). */
 const TASK_MAIL_HOUR = 10;
 function taskMailDue(now) {
@@ -1891,16 +1891,19 @@ function taskMailDue(now) {
   if (dow === 0 || dow === 6 || HOLIDAYS.has(istISO(now))) return false;
   return h >= TASK_MAIL_HOUR && h < TASK_MAIL_HOUR + 3;
 }
-/* Who gets it: active supervisors with an email, not the managers and the VP (they are the CC). */
-const taskMailPerson = (u) => u && u.role === "supervisor" && !u.is_admin && !u.access_all && u.roster_kind !== "manager";
-/* A supervisor's managers: up their Reports-to line, the roster managers (not the VP, not an admin), each with an email. */
+/* Who gets it: active supervisors with an email, not the managers and the VP (they are the CC), and not EV: an EV supervisor has
+   the EV folders' own morning reminder (owner, 11 Dec 2026, 2.134.1). */
+const taskMailPerson = (u) => u && u.role === "supervisor" && !u.is_admin && !u.access_all && u.roster_kind !== "manager" && !evOnly(u);
+/* EV tasks are not in it either (2.134.1). */
+const taskMailTask = (t) => t.scope !== "Eligibility (EV)";
+/* A supervisor's CC: the roster managers up their Reports-to line, and the VP (owner, 2.134.1); never an admin, a biller or anyone
+   else. Each with an email. */
 function taskMailManagers(u, byId) {
-  const out = [], seen = new Set([u.id]); let x = byId.get(u.reports_to), hops = 0;
-  while (x && hops++ < 8 && !seen.has(x.id)) {
-    seen.add(x.id);
-    if (x.active && x.roster_kind === "manager" && !isVicePresident(x) && x.role !== "admin" && !x.email_missing && /@/.test(x.email || "")) out.push({ id: x.id, name: x.name, email: x.email });
-    x = byId.get(x.reports_to);
-  }
+  const out = [], seen = new Set([u.id]), add = (x) => { if (!seen.has(x.id) && x.active && x.role !== "admin" && !x.email_missing && /@/.test(x.email || "")) { seen.add(x.id); out.push({ id: x.id, name: x.name, email: x.email, vp: isVicePresident(x) }); } };
+  let x = byId.get(u.reports_to), hops = 0;
+  const walked = new Set([u.id]);
+  while (x && hops++ < 8 && !walked.has(x.id)) { walked.add(x.id); if (x.roster_kind === "manager" && !isVicePresident(x)) add(x); x = byId.get(x.reports_to); }
+  for (const v of byId.values()) if (isVicePresident(v)) add(v);
   return out;
 }
 /* Everything the reminders read, once a run: open team tasks with their people, and the desk board. */
@@ -1912,7 +1915,7 @@ async function taskMailData(env, now) {
   }
   const clients = await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name");
   const board = await tatBoard(env, clients.map((c) => c.id), now);
-  return { tasks: ts.map((t) => ({ ...t, people: people.get(t.id) || [] })), clients, board };
+  return { tasks: ts.filter(taskMailTask).map((t) => ({ ...t, people: people.get(t.id) || [] })), clients, board };
 }
 /* One supervisor's reminder, or null when nothing is open. */
 function taskMailFor(u, data, now, appUrl = "", cc = []) {
