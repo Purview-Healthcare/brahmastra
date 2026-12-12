@@ -2244,6 +2244,8 @@ async function openSession(env, u, via) {
     env.DB.prepare("INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,?)").bind(await sessionKeyOf(token), u.id, now, now + SESSION_MS, via),
     env.DB.prepare("UPDATE users SET last_login = ? WHERE id = ?").bind(now, u.id),
   ]);
+  // every sign-in in the audit trail (QA, needs approval): who, and how (password, code...); never the password or the code
+  await audit(env, u, "auth.login", null, str(via || "", 40));
   return { token, user: publicUser({ ...u, last_login: now, via }) };
 }
 const fullName = (first, last, fallback) => [first, last].map((s) => String(s || "").trim()).filter(Boolean).join(" ") || fallback || "";
@@ -2773,6 +2775,8 @@ async function passwordTry(env, u, passHash, caller = "local") {
     u.failed_logins = 0; return true;
   }
   u.failed_logins = n;
+  // a wrong password, and a lock, in the audit trail (QA, needs approval): the account and the try number, nothing typed
+  await audit(env, u, n >= LOCK_AFTER ? "auth.locked" : "auth.fail", null, "wrong password, try " + n);
   if (n >= LOCK_AFTER) { await run(env, "UPDATE users SET locked_at = ? WHERE id = ? AND locked_at IS NULL", Date.now(), u.id); throw new ApiError(423, LOCKED_MSG); }
   return false;
 }
@@ -10889,6 +10893,8 @@ const OPS = {
     if (!c) throw bad("Claim not found.");
     const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c);
     if (!see && !share && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
+    // who opened which claim, in the audit trail (QA, needs approval): the claim's id only, no patient detail
+    await audit(env, user, "claim.view", c.client_id, c.id);
     // a view-only share reads it, whatever else the person was on the claim: nothing to work, add or change
     return claimBundle(env, user, c, { viewOnly: !see || share, viewShare: share });
   },
@@ -10898,6 +10904,7 @@ const OPS = {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
     if (!(await canReadClaim(env, user, c))) throw denied("This claim is not in your queue.");
+    await audit(env, user, "claim.history", c.client_id, c.id);
     const [notes, files, events] = await Promise.all([
       all(env, "SELECT * FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 300", c.id),
       all(env, "SELECT id, user_name, name, type, size, created_at FROM attachments WHERE claim_id = ? ORDER BY created_at DESC LIMIT 200", c.id),
@@ -11634,6 +11641,7 @@ const OPS = {
     const c = await one(env, "SELECT id, client_id, assigned_to, last_worked_by, state, handoff_status FROM claims WHERE id = ?", a.claim_id);
     if (!c || !(await canReadClaim(env, user, c))) throw denied("This claim is not in your queue.");
     const parts = await all(env, "SELECT data FROM attachment_parts WHERE attachment_id = ? ORDER BY seq", a.source_id || a.id);
+    await audit(env, user, "file.open", c.client_id, a.id);
     return { name: a.name, type: a.type, size: a.size, data: parts.map((p) => p.data).join("") };
   },
   /* The person who attached a file can remove it for 24 hours; a team lead can remove it any time. */
@@ -12024,6 +12032,7 @@ const OPS = {
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
+    await audit(env, user, "export.desk", null, scope + " · page " + page);
     const total = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
@@ -13272,6 +13281,7 @@ const OPS = {
     if (!sc) throw denied("This client is not one of yours.");
     const scope = String(payload.scope || "");
     if (!sc.includes(scope)) throw denied("That file is not one you can open.");
+    await audit(env, user, "export.file", cl.id, scope);
     const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
     const lay = fileLayout(scope), MAX = 20000;
     const rs = await all(env, "SELECT source, row_json FROM prod_rows WHERE client_id = ? AND month = ? AND scope = ? ORDER BY at, id LIMIT ?", cl.id, month, scope, MAX + 1);
