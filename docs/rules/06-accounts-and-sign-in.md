@@ -188,4 +188,5 @@ Save, and deploy if the editor asks.
   stay, and the Feedback inbox says the files were removed.
 - **Stronger password storage** is the PASSWORD_PBKDF2 dashboard variable (needs the Workers Paid plan). Turned on by the owner
   in Cloudflare; each password is stored the stronger way at the person's next sign-in.
-
+- **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
+  what was typed.
