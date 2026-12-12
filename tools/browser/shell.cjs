@@ -45,7 +45,8 @@ const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
   await p.mouse.move(400, 400); await p.mouse.move(420, 410); await t(300);
   ok("moving the mouse keeps the person signed in", !(await p.locator(".idle-warn").count()) && (await p.locator(".topbar").count()));
   await p.waitForSelector(".topbar", { state: "detached", timeout: 15000 }).catch(() => {});
-  await p.waitForFunction(() => /without activity/.test(document.body.innerText), null, { timeout: 5000 }).catch(() => {});
+  // a plain wait (the page's content policy blocks code made from text, which waitForFunction uses)
+  for (let i = 0; i < 25 && !/without activity/.test(await p.innerText("body").catch(() => "")); i++) await t(200);
   ok("staying quiet signs them out, and says why", (await p.locator(".topbar").count()) === 0 && /without activity/.test(await p.innerText("body")));
   ok("no script errors", !errs.length, errs);
   await b.close(); srv.close();
