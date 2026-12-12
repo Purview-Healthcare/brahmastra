@@ -124,6 +124,9 @@ let cid;
   const c = (await rows("SELECT * FROM clients WHERE id = ?", cid))[0];
   ok("the three supervisors are kept", c.ev_mode === "person" && c.ev_lead === me.id && c.ev_backup === sups[0].id && c.ev_backup2 === sups[1].id, c);
   ok("the EV target is kept", JSON.parse(c.targets_json).ev === 25, c.targets_json);
+  { const ff = await rows("SELECT ff.name, f.web_url FROM ev_folder_files ff JOIN ev_folders f ON f.id = ff.folder_id WHERE f.client_id = ? AND f.web_url <> ''", cid);
+    const lk = (await A("dentalev.rows", { client_id: cid, month: "2026-12" })).links || {};
+    ok("each sheet read has its own link to open it (2.135.6)", ff.length > 0 && ff.every((x) => lk[x.name] === x.web_url.replace(/\/+$/, "") + "/" + encodeURIComponent(x.name)), [ff.length, Object.keys(lk).length]); }
   const gaps = (await A("clients.list")).clients.find((x) => x.id === cid);
   ok("the profile is complete (no missing location)", gaps && !(gaps.profile_gaps || []).some((g) => /location/.test(g)), gaps && gaps.profile_gaps);
 }

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.135.5";
+const VERSION = "2.135.6";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5231,6 +5231,15 @@ async function evPeople(env) {
   const byEmp = new Map(), byName = new Map();
   for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
   return { byEmp, byName };
+}
+/* Each sheet Brahmastra read from the client's EV folders, with its OneDrive address, by file name, so a row with a data issue
+   can open the exact sheet to fix it (owner, 12 Dec 2026, 2.135.6). */
+async function evFileLinks(env, client_id) {
+  const out = {};
+  for (const r of await all(env, "SELECT f.web_url, ff.name FROM ev_folder_files ff JOIN ev_folders f ON f.id = ff.folder_id WHERE f.client_id = ? AND f.web_url <> '' ORDER BY f.month DESC LIMIT 2000", client_id)) {
+    if (r.name && !out[r.name] && /^https:\/\//.test(r.web_url)) out[r.name] = String(r.web_url).replace(/\/+$/, "") + "/" + encodeURIComponent(r.name);
+  }
+  return out;
 }
 async function evSaveRows(env, user, payload, kind) {
   evCanEdit(user);
@@ -14184,7 +14193,7 @@ const OPS = {
     const month = evMonth(payload.month);
     const def = await evDefaultTarget(env, client_id);
     const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
-    const all_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue FROM dentalev_rows WHERE client_id = ? AND month = ?", client_id, month);
+    const all_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue, file FROM dentalev_rows WHERE client_id = ? AND month = ?", client_id, month);
     const qa_all = await all(env, "SELECT day, emp_id, verifier, auditor, patient, score, result, error, issue FROM dentalev_qa WHERE client_id = ? AND month = ?", client_id, month);
     const tg = await all(env, "SELECT verifier_key, verifier, target, why FROM dentalev_targets WHERE client_id = ? AND month = ?", client_id, month);
     const tmap = new Map(tg.map((x) => [x.verifier_key, x]));
@@ -14286,7 +14295,10 @@ const OPS = {
         // the production rows not counted, by reason and by the name typed in the sheet, for the red note on the dashboard
         // (owner, 12 Dec 2026, 2.135.4): "Manasvi: 13 rows not counted, not in Shastra"
         by_name: [...all_rows.filter((r) => r.issue).reduce((m, r) => { const k = r.issue + "|" + (r.verifier || ""); const x = m.get(k) || { issue: r.issue, verifier: r.verifier || "", rows: 0 }; x.rows++; m.set(k, x); return m; }, new Map()).values()]
-          .sort((a, b) => b.rows - a.rows) },
+          .sort((a, b) => b.rows - a.rows),
+        // the sheets to open and fix, with how many rows each (2.135.6)
+        files: await (async () => { const links = await evFileLinks(env, client_id); return [...all_rows.filter((r) => r.issue && r.file).reduce((m, r) => m.set(r.file, (m.get(r.file) || 0) + 1), new Map()).entries()]
+          .map(([file, rows]) => ({ file, rows, link: links[file] || "" })).sort((a, b) => b.rows - a.rows); })() },
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
   },
 
@@ -14301,7 +14313,7 @@ const OPS = {
     if (form) { q += " AND form_type = ?"; args.push(form); }
     if (loc) { q += " AND location = ?"; args.push(loc); }
     q += " ORDER BY day, verifier, patient LIMIT 5000";
-    return { rows: await all(env, q, ...args) };
+    return { rows: await all(env, q, ...args), links: await evFileLinks(env, client_id) };
   },
 
   "dentalev.qaRows": async ({ env, user, payload }) => {
@@ -14311,7 +14323,7 @@ const OPS = {
     if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     q += " ORDER BY day, verifier LIMIT 5000";
-    return { rows: await all(env, q, ...args) };
+    return { rows: await all(env, q, ...args), links: await evFileLinks(env, client_id) };
   },
 
   /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts

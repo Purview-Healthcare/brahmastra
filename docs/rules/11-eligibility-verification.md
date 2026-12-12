@@ -70,7 +70,8 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   (Chaitanya); a name that matches two people is still not guessed.
   **Rows not counted, in red (2.135.4, owner).** The EV dashboard shows a red note at the top when rows are not counted
   because of a data issue: each name and how many rows, with the reason (for example "Manasvi: 13 rows not counted, not on
-  the EV team in Shastra"). The rows stay loaded and are counted once the sheet or Shastra is fixed.
+  the EV team in Shastra"). The rows stay loaded and are counted once the sheet or Shastra is fixed. The note lists the **sheets to fix** with a link to each,
+  and every row on the Data issues tab has **Open sheet**, which opens the exact appointment sheet in OneDrive (2.135.6).
 - **Change a folder (2.133.1).** On the client card each saved folder has **Change**: paste another link, or move it to
   another location (or the whole client), or to the other sheet type. The old folder's rows come out, so nothing counts
   twice; the new place is read again.

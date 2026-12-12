@@ -22,6 +22,7 @@ Right now: get the finished "round 3" work onto GitHub as a pull request, then l
 - Update 12 Dec 2026: 2.135.2 / page 2.149.2: PwInput eye button on every password box (suite102). 2.135.3: EV rows with no date are skipped (blank); "A/B" verifier cell goes to the last name that is one person on the team (evSaveRowsFor; suites 88, 89).
 - Update 12 Dec 2026: 2.135.4 / page 2.149.3: EV summary issues.by_name and a red note on the EV dashboard (rows not counted by name and reason). Owner deleted Duplicate.xlsx (GreatFalls Dec) via OneDrive recycle bin; Manasvi left as is (shown in red). Test: suite88.
 - Update 12 Dec 2026: 2.135.5 / page 2.149.4: EV rows: truly blank skipped; a patient with no name and no status = issue "not worked (no name, no status)"; no date = issue (owner: highlight, not remove). Suites 88, 89.
+- Update 12 Dec 2026: 2.135.6 / page 2.149.5: evFileLinks (ev_folder_files + folder web_url): links in dentalev.rows / qaRows, issues.files in the summary; red note 'Sheets to fix' and 'Open sheet' on each issue row. Suites 88, 89.
 - Older notes below (30 Nov) are history.
 - Live: `main` = commit `adc95e3` (server 2.119.0, page 2.133.0). Nothing from round 3 is live.
 - Round 3 is finished and fully checked, and saved on GitHub: branch `claude/nifty-ramanujan-8pd33h`, with a pull request to main waiting for the owner.
