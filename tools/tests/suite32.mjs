@@ -213,16 +213,18 @@ S("Purview's workflow: posting closes the claim for AR; submission does not");
   c = await row("SELECT state, last_effective, last_bucket FROM claims WHERE id = ?", wid);
   ok("posted: Posting Closed, the claim closed", c.state === "closed" && c.last_effective === "Posting Closed" && c.last_bucket === "Closed", c);
   ok("...and the biller who worked it can still open it", (await T(() => AR("claims.get", { id: wid }))).ok);
-  // anyone may open a claim Posting closed, to read it; nobody edits its earlier notes
+  // QA (needs approval): a claim Posting closed is read only by people on its client, no longer by anyone on any client
   const CY = await firstIn("Cyra Agent", "cyra@purview-healthcare.com"), LA = await firstIn("Lara Lead", "lara@purview-healthcare.com");
   const cg = await T(() => CY("claims.get", { id: wid }));
-  ok("anyone can open a claim Posting closed, to read it (a biller on another client)", cg.ok && cg.r.claim.view_only === true && cg.r.claim.locked === true && cg.r.siblings.length === 0 && cg.r.notes.every((n) => !n.editable),
-    cg.ok ? [cg.r.claim.view_only, cg.r.claim.locked, cg.r.siblings.length] : cg.e);
-  ok("...a team lead of another client too", (await T(() => LA("claims.get", { id: wid }))).ok);
-  ok("...with its history and its files", (await T(() => CY("claims.timeline", { id: wid }))).ok && cg.ok && cg.r.attachments.length > 0 && (await T(() => CY("attachments.get", { id: cg.r.attachments[0].id }))).ok);
+  ok("a biller on another client cannot open a claim Posting closed", !cg.ok && cg.status === 403, cg);
+  ok("...nor a team lead of another client", !(await T(() => LA("claims.get", { id: wid }))).ok);
+  ok("...nor its history", !(await T(() => CY("claims.timeline", { id: wid }))).ok);
   const wno = (await row("SELECT claim_no FROM claims WHERE id = ?", wid)).claim_no, fnd = await CY("search.global", { q: wno });
-  ok("...and finds it by its claim number", fnd.claims.some((x) => x.id === wid && x.posted), fnd.claims.map((x) => [x.claim_no, x.posted]));
-  ok("...but adds nothing to it: it is not their claim", !(await T(() => CY("notes.add", { claim_id: wid, comment: "a note from someone else" }))).ok);
+  ok("...and search does not find it for them", !fnd.claims.some((x) => x.id === wid), fnd.claims.map((x) => x.claim_no));
+  const tg = await T(() => TI("claims.get", { id: wid }));
+  ok("the client's own team lead still opens it, with its files", tg.ok && tg.r.claim.locked === true && tg.r.attachments.length > 0 && (await T(() => TI("attachments.get", { id: tg.r.attachments[0].id }))).ok, tg.ok ? tg.r.claim.locked : tg.e);
+  ok("...and finds it by its claim number", (await TI("search.global", { q: wno })).claims.some((x) => x.id === wid && x.posted));
+  ok("...but nobody else adds to it", !(await T(() => CY("notes.add", { claim_id: wid, comment: "a note from someone else" }))).ok);
   const mine = await AR("claims.get", { id: wid }), wn = mine.notes.find((n) => n.kind === "work");
   ok("for the biller who worked it the notes are locked too", mine.claim.view_only === false && mine.claim.locked === true && wn && !wn.editable, [mine.claim.view_only, wn && wn.editable]);
   const fix = { saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "" }, note: nt, today };

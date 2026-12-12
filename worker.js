@@ -6176,7 +6176,9 @@ const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "su
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
-async function canViewClaim(env, user, c) { return postedClosed(c) || (await canSeeClaim(env, user, c)); }
+/* A claim Posting closed can be read by anyone on its client (QA, needs approval: before, by anyone signed in, on any client). */
+const postedClosedFor = (user, c) => postedClosed(c) && inScope(user, c.client_id);
+async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (await canSeeClaim(env, user, c)); }
 /* An upload that lists a Posting Closed claim as open again reopens it (a payer take-back: the owner keeps that). The entries and
    files it had were locked when Posting closed it, and stay locked: the time of the claim's latest such reopening, or 0. */
 async function postedLockAt(env, c) {
@@ -9093,16 +9095,16 @@ const OPS = {
     const mine = "c.assigned_to = ? OR c.last_worked_by = ? OR c.id IN (SELECT claim_id FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ?)" + (rc.length ? ` OR c.client_id IN ${IN_LIST}` : "");
     const rows = await all(env, `SELECT c.id, c.client_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, c.last_worked_by, c.handoff_status, c.reviewed_at,
         cl.name AS client_name, u.name AS assigned_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
-      WHERE (c.claim_no LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC}) AND (${sup ? "1 = 1" + scopeSql(user, "c.client_id") : mine} OR ${POSTED_CLOSED_SQL})
+      WHERE (c.claim_no LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC}) AND (${sup ? "1 = 1" + scopeSql(user, "c.client_id") : mine} OR (${POSTED_CLOSED_SQL}${scopeSql(user, "c.client_id")}))
       ORDER BY CASE WHEN c.claim_no = ? OR c.account_no = ? THEN 0 ELSE 1 END, CASE WHEN c.state IN ('open','assigned','in_progress') THEN 0 ELSE 1 END, c.balance DESC LIMIT 40`,
-      like, like, like, ...(sup ? scopeArgs(user) : [user.id, user.id, user.id, user.id, user.id, ...(rc.length ? [listArg(rc)] : [])]), q, q);
+      like, like, like, ...(sup ? scopeArgs(user) : [user.id, user.id, user.id, user.id, user.id, ...(rc.length ? [listArg(rc)] : [])]), ...scopeArgs(user), q, q);
     // A desk person (and a desk team lead) gets only what they may see (D-08); a team lead gets their span; a biller's
     // rows are already only theirs (the query's own rule, which also finds the claims on their desk: E-14).
     const ok = [];
     for (const c of rows) {
       if (ok.length >= 8) break;
-      const may = deskOf(user) ? postedClosed(c) || (await canSeeClaim(env, user, c))
-        : sup ? leadFor(user, c.client_id) || c.assigned_to === user.id || c.last_worked_by === user.id || postedClosed(c) || viewShareOf(user, c) : inScope(user, c.client_id) || postedClosed(c);
+      const may = deskOf(user) ? postedClosedFor(user, c) || (await canSeeClaim(env, user, c))
+        : sup ? leadFor(user, c.client_id) || c.assigned_to === user.id || c.last_worked_by === user.id || postedClosedFor(user, c) || viewShareOf(user, c) : inScope(user, c.client_id) || postedClosedFor(user, c);
       if (may) ok.push(c);
     }
     return { claims: ok.map(({ assigned_to, last_worked_by, handoff_status, reviewed_at, ...c }) => ({ ...c, posted: handoff_status === "posted" && c.state === "closed" })) };
@@ -10881,7 +10883,7 @@ const OPS = {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
     const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c);
-    if (!see && !share && !postedClosed(c)) throw denied("This claim is not in your queue.");
+    if (!see && !share && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
     // a view-only share reads it, whatever else the person was on the claim: nothing to work, add or change
     return claimBundle(env, user, c, { viewOnly: !see || share, viewShare: share });
   },
