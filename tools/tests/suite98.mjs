@@ -1,0 +1,33 @@
+/* Suite 98 (QA, needs approval): a session ends after 30 minutes without use, and 12 hours after sign-in in any case; the page
+   signs out after 30 minutes without use. Made-up data only. */
+import fs from "fs"; import path from "path";
+import { makeRig, REPO } from "./rig.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 300))); };
+const rig = await makeRig({ envExtra: { SESSION_IDLE_MIN: "", SESSION_MAX_HOURS: "" } });
+const { as, tryOp, sha, app } = rig;
+await app.seedDemo(() => {});
+const at = async (ms, fn) => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
+const t0 = Date.now();
+const hash = await sha("brahmastra-demo");
+const signIn = () => at(t0, async () => as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: hash })).token));
+S("30 minutes without use");
+let A = await signIn();
+ok("used at 29 minutes: still signed in", (await at(t0 + 29 * 60000, () => tryOp(() => A("auth.me")))).ok);
+ok("used again 29 minutes later (58 in all): still signed in, use keeps it open", (await at(t0 + 58 * 60000, () => tryOp(() => A("auth.me")))).ok);
+const r = await at(t0 + 58 * 60000 + 31 * 60000, () => tryOp(() => A("auth.me")));
+ok("31 minutes without use: signed out", !r.ok && r.status === 401, r);
+S("12 hours in all");
+A = await signIn();
+let alive = true;
+for (let m = 25; m <= 11 * 60 + 50; m += 25) alive = alive && (await at(t0 + m * 60000, () => tryOp(() => A("auth.me")))).ok;
+ok("used every 25 minutes for almost 12 hours: signed in all along", alive);
+const late = await at(t0 + 12 * 3600000 + 5 * 60000, () => tryOp(() => A("auth.me")));
+ok("12 hours after sign-in: signed out, even in use", !late.ok && late.status === 401, late);
+S("The page");
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+ok("the page signs out after 30 minutes without use", /const IDLE_MIN = Number\(window\.BRAHMASTRA_IDLE_MIN\) \|\| 30,/.test(src));
+const failed = results.filter((x) => !x.pass);
+console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
+process.exit(failed.length ? 1 : 0);

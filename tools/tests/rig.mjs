@@ -26,7 +26,9 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null 
   const realFetch = globalThis.fetch;
   if (fetchMock) globalThis.fetch = (u, i) => fetchMock(String(u), i, realFetch);
   // liveEnv is read on every request, so a test can change it later (for example switch DEMO off after seeding).
-  const liveEnv = { DEMO: true, ADMIN_EMAILS: "supervisor@purview-healthcare.com", BOOTSTRAP_EMAIL: "supervisor@purview-healthcare.com", BOOTSTRAP_PASSWORD: "brahmastra-demo", ALLOWED_DOMAINS: "*purview*", ...envExtra };
+  const liveEnv = { DEMO: true, ADMIN_EMAILS: "supervisor@purview-healthcare.com", BOOTSTRAP_EMAIL: "supervisor@purview-healthcare.com", BOOTSTRAP_PASSWORD: "brahmastra-demo", ALLOWED_DOMAINS: "*purview*",
+    // the tests move the clock by days: sessions as long as before (25 hours without use, no cap); suite98 checks the real defaults
+    SESSION_IDLE_MIN: 25 * 60, SESSION_MAX_HOURS: 24 * 3650, ...envExtra };
   const backend = await lib.createLocalBackend({ worker: worker.default, env: liveEnv, dbKey: "t" + Math.random() });
   // the page's code, as built by tools/build.mjs
   const code = fs.readFileSync(REPO + "/app/app.js", "utf8");
