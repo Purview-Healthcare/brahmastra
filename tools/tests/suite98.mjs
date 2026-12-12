@@ -28,6 +28,7 @@ ok("12 hours after sign-in: signed out, even in use", !late.ok && late.status ==
 S("The page");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
 ok("the page signs out after 30 minutes without use", /const IDLE_MIN = Number\(window\.BRAHMASTRA_IDLE_MIN\) \|\| 30,/.test(src));
+ok("the sign-in is kept for the tab only (sessionStorage), and an old browser-wide one is moved once and removed", /TOKEN = sessionStorage\.getItem\(TOKEN_KEY\)/.test(src) && /localStorage\.removeItem\(TOKEN_KEY\)/.test(src) && !/localStorage\.setItem\(TOKEN_KEY/.test(src));
 const failed = results.filter((x) => !x.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
 process.exit(failed.length ? 1 : 0);

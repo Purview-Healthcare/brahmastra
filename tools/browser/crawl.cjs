@@ -41,11 +41,11 @@ const THEMES = (process.env.THEMES || 'light').split(',');
     return out;
   }, FEED);
   await p.evaluate(() => window.__flush());
-  const adminToken = await p.evaluate(() => localStorage.getItem('brahmastra2:token'));
+  const adminToken = await p.evaluate(() => sessionStorage.getItem('brahmastra2:token'));
   console.log('TOKENS:', Object.entries(tokens).map(([k, v]) => k.split('@')[0] + ':' + (v.length > 20 ? 'ok' : v)).join(' '));
   for (const theme of THEMES) for (const [role, email] of ROLES) {
     const tok = email ? tokens[email] : adminToken;
-    await p.evaluate(([tok, theme]) => { localStorage.setItem('brahmastra2:token', tok); localStorage.setItem('brahmastra:prefs', JSON.stringify({ theme, text: 'normal' })); }, [tok, theme]);
+    await p.evaluate(([tok, theme]) => { sessionStorage.setItem('brahmastra2:token', tok); localStorage.setItem('brahmastra:prefs', JSON.stringify({ theme, text: 'normal' })); }, [tok, theme]);
     await p.goto(url + '#/'); await p.reload(); await t(5000); await clearModals(); errs = [];
     if (!(await p.$('.nav'))) { const why = await p.evaluate(async () => { try { await window.__rpc('auth.me'); return 'auth.me ok'; } catch (e) { return 'auth.me failed: ' + e.message; } }); console.log('  ' + role + ' not signed in: ' + why + ' · token ' + String(tok).slice(0, 12)); }
     const tops = p.locator('.nav > button, .nav > .nav-group > button');

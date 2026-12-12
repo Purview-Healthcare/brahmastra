@@ -24,8 +24,8 @@ to ask the team lead to set one). When it has no active Submission person, the c
 list with a 15-day follow-up. A claim taken back to a biller while a desk still had it keeps the biller's
 own SAAG when the desk finishes.
 
-**After Posting closes a claim, anyone on its client can open it to read** (QA, pending the owner's approval: before, anyone
-signed in on any client could, which is more than HIPAA's minimum necessary). Search (Ctrl+K) finds it for them, marked
+**After Posting closes a claim, everyone working on that client can open it to read**, billers through managers and above
+(owner, 12 Dec 2026, 2.135.0: before, anyone signed in on any client could, which is more than HIPAA's minimum necessary). Search (Ctrl+K) finds it for them, marked
 "posted · closed". Someone it is not with sees it read only: no entry, no note, no team lead actions, not the
 patient's other claims. Its notes are **locked** for everyone, the biller who wrote them and team leads included, and no
 new note can be added to it either (files still can).

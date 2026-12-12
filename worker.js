@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.134.3";
+const VERSION = "2.135.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6189,7 +6189,7 @@ const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "su
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
-/* A claim Posting closed can be read by anyone on its client (QA, needs approval: before, by anyone signed in, on any client). */
+/* A claim Posting closed can be read by anyone on its client (owner, 12 Dec 2026, 2.135.0: before, by anyone signed in, on any client). */
 const postedClosedFor = (user, c) => postedClosed(c) && inScope(user, c.client_id);
 async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (await canSeeClaim(env, user, c)); }
 /* An upload that lists a Posting Closed claim as open again reopens it (a payer take-back: the owner keeps that). The entries and

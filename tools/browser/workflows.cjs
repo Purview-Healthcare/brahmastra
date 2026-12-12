@@ -46,7 +46,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   const tok = await p.evaluate(async (FEED) => {
     const rpc = window.__rpc, sha = window.__sha;
     await rpc("roster.syncShastra");
-    const out = { admin: localStorage.getItem("brahmastra2:token") };
+    const out = { admin: sessionStorage.getItem("brahmastra2:token") };
     for (const f of FEED) { const k = f.email.split("@")[0]; const m = (await rpc("auth.lookup", { q: f.name.split(" ")[0] })).matches.find((x) => x.name === f.name);
       await rpc("auth.firstPassword", { user_id: m.id, passHash: await sha("pw") }).catch(() => {}); out[k] = (await rpc("auth.login", { email: f.email, passHash: await sha("pw") })).token; }
     window.__setToken(out.admin);
@@ -58,7 +58,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     out.sun = sun.id; out.arunId = U("Arun Agent"); out.caraId = U("Cara Agent"); out.tinaId = U("Tina Lead"); out.snailId = U("Snail Post");
     return out;
   }, FEED);
-  const as = async (who) => { await p.evaluate(async (x) => { if (window.__flush) await window.__flush(); localStorage.setItem("brahmastra2:token", x); }, tok[who]); await p.reload(); await t(3500);
+  const as = async (who) => { await p.evaluate(async (x) => { if (window.__flush) await window.__flush(); sessionStorage.setItem("brahmastra2:token", x); }, tok[who]); await p.reload(); await t(3500);
     for (let i = 0; i < 4; i++) { const x = p.locator('.overlay button:has-text("Later"), .overlay button:has-text("Skip for now")').first(); if (await x.count()) { await x.click().catch(() => {}); await t(400); } } };
   const open = async (hash) => { await p.evaluate((h) => { location.hash = h; }, hash); await t(2200); };
   const dl = async (fn) => { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }), fn()]); const f = path.join(OUT, d.suggestedFilename()); await d.saveAs(f); return f; };

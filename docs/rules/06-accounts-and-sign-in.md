@@ -172,3 +172,14 @@ Settings → Variables and secrets):
 | `MS_SENDER` | text | `no-reply@purview-healthcare.com` (the address in `EMAIL_FROM`) |
 
 Save, and deploy if the editor asks.
+
+### Security (owner, 12 Dec 2026, 2.135.0)
+
+- **Sign-out:** a session ends after **30 minutes without use** and **12 hours after sign-in** in any case (dashboard
+  variables SESSION_IDLE_MIN and SESSION_MAX_HOURS can change them); the page signs out after 30 minutes without use.
+- **One tab:** the sign-in is kept for the browser tab only. Closing the tab ends it; a new tab signs in again.
+- **Audit trail:** every sign-in (and how), wrong password and lock, opening a claim and its history, opening a file, and
+  desk and file exports are recorded, with ids only: never a password, a code or a patient detail.
+- **Security headers** on every server answer (no type guessing, no framing, no referrer, HTTPS only).
+- **No default first password:** on an empty database the first team lead is made only with the BOOTSTRAP_PASSWORD secret.
+
