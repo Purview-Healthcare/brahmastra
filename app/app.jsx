@@ -9932,7 +9932,7 @@ function EvProd({ s, month, onForm }) {
       {missN > 0 && <div className="alert ev-miss" style={{ background: "var(--red-soft)", borderColor: "var(--red-line)", color: "var(--red-ink)" }}>
         <b>{plural(missN, "row")} not counted because of data issues.</b> Fix them in the sheet or in Shastra and they are counted at the next read.
         <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{miss.map((x) => <li key={x.issue + x.verifier}><b>{x.verifier || "No name"}</b>: {plural(x.rows, "row")} not counted, {missWhy[x.issue] || x.issue}</li>)}</ul>
-        {(s.issues.files || []).length > 0 && <div style={{ marginTop: 6 }}><b>Sheets to fix:</b> {s.issues.files.map((x, i) => <span key={x.file}>{i ? " · " : ""}{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{x.file}</a> : x.file} ({x.rows})</span>)}</div>}</div>}
+        {(s.issues.files || []).length > 0 && <div style={{ marginTop: 6 }}><b>Sheets to fix:</b> {s.issues.files.slice(0, 6).map((x, i) => <span key={x.file}>{i ? " · " : ""}{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{x.file}</a> : x.file} ({x.rows})</span>)}{s.issues.files.length > 6 ? ` and ${s.issues.files.length - 6} more on the Data issues tab` : ""}</div>}</div>}
       <div className="grid g5" style={{ gap: 12 }}>
         <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
         <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
@@ -10056,6 +10056,18 @@ function EvQa({ s }) {
     </div>
   );
 }
+/* Errors by sheet: each sheet with a data issue, how many of each kind, and a link to open it, so the team can sort them
+   out sheet by sheet (owner, 12 Dec 2026, 2.135.6). */
+const EV_KINDS = [["not in Shastra", "Not on the team in Shastra"], ["not worked (no name, no status)", "Not worked"], ["no date", "No date"], ["no employee ID", "No name or ID"], ["the same work twice", "Twice"]];
+function EvSheetErrors({ files }) {
+  const other = (k) => Object.entries(k || {}).filter(([n]) => !EV_KINDS.some(([x]) => x === n)).reduce((t, [, v]) => t + v, 0);
+  return (
+    <div className="card"><h3 style={{ margin: 0 }}>Errors by sheet</h3>
+      <div className="sub">Each appointment sheet with rows that are not counted, how many of each kind, and a link to open it. Fix them in the sheet, then press Read now.</div>
+      <div className="table-wrap mt"><table className="t"><thead><tr><th>Sheet</th>{EV_KINDS.map(([, l]) => <th key={l} className="r">{l}</th>)}<th className="r">Other</th><th className="r">Total</th><th /></tr></thead>
+        <tbody>{files.map((x) => <tr key={x.file}><td><b>{x.file}</b></td>{EV_KINDS.map(([k]) => <td key={k} className="r" style={(x.kinds || {})[k] ? { color: "var(--red-ink)", fontWeight: 700 } : undefined}>{(x.kinds || {})[k] || "–"}</td>)}
+          <td className="r">{other(x.kinds) || "–"}</td><td className="r"><b>{x.rows}</b></td><td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : <span className="tiny muted">no link</span>}</td></tr>)}</tbody></table></div></div>);
+}
 /* The exact sheet a row came from, to open and fix it (2.135.6). */
 function EvSheetLink({ r, links }) {
   const url = r.file && links && links[r.file];
@@ -10079,6 +10091,7 @@ function EvRows({ s, clientId, month, f, only }) {
         <div className="row mt" style={{ gap: 14, flexWrap: "wrap" }}>
           <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
           <span className="small"><b>{fmtInt(s.issues.not_in_shastra)}</b> an employee ID Shastra does not know</span><span className="small"><b>{fmtInt(s.issues.dup)}</b> the same work twice</span><span className="small"><b>{fmtInt(s.issues.not_worked || 0)}</b> a patient not worked (no name, no status)</span></div></div>}
+      {only === "issues" && (s.issues.files || []).length > 0 && <EvSheetErrors files={s.issues.files} />}
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
           <div className="row" style={{ gap: 4 }}>{[["prod", "Production rows"], ["qa", "QA rows"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (kind === k ? "on" : "")} onClick={() => setKind(k)}>{l}</button>)}</div>

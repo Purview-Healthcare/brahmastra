@@ -14298,7 +14298,9 @@ const OPS = {
           .sort((a, b) => b.rows - a.rows),
         // the sheets to open and fix, with how many rows each (2.135.6)
         files: await (async () => { const links = await evFileLinks(env, client_id); return [...all_rows.filter((r) => r.issue && r.file).reduce((m, r) => m.set(r.file, (m.get(r.file) || 0) + 1), new Map()).entries()]
-          .map(([file, rows]) => ({ file, rows, link: links[file] || "" })).sort((a, b) => b.rows - a.rows); })() },
+          .map(([file, rows]) => ({ file, rows, link: links[file] || "",
+            // how many of each kind of error in this sheet, so the team can sort them out sheet by sheet (owner, 2.135.6)
+            kinds: all_rows.filter((r) => r.issue && r.file === file).reduce((m, r) => { m[r.issue] = (m[r.issue] || 0) + 1; return m; }, {}) })).sort((a, b) => b.rows - a.rows); })() },
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
   },
 
