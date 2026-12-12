@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.135.2";
+const VERSION = "2.135.3";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5259,8 +5259,16 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     const typed = str(r.verifier, 120).trim();
     // an empty row (nobody worked it yet: no Emp ID, no verifier, no status) is skipped, not a data issue (2.133.2)
     if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim()) { counts.skipped = (counts.skipped || 0) + 1; continue; }
+    // a production row with no date is a blank row too: removed, not counted and not flagged (owner, 12 Dec 2026, 2.135.3)
+    if (kind !== "qa" && !day) { counts.skipped = (counts.skipped || 0) + 1; continue; }
     let hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
     if (!hit && !emp && typed) { if (!span) span = await evSpanPeople(env, client_id); hit = evSpanMatch(span, typed); }
+    // two names in the verifier cell ("Darshan/Chaitanya"): the last one that is a person on the team gets the row (owner,
+    // 12 Dec 2026, 2.135.3: keep Chaitanya's name)
+    if (!hit && !emp && /\//.test(typed)) {
+      if (!span) span = await evSpanPeople(env, client_id);
+      for (const part of typed.split("/").map((x) => x.trim()).filter(Boolean).reverse()) { hit = byName.get(evKey(part)) || evSpanMatch(span, part); if (hit) break; }
+    }
     const verifier = (hit && hit.name) || typed;
     let issue = "";
     if (!day) { issue = EV_ISSUE.date; counts.no_date++; }

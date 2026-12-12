@@ -64,6 +64,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only one match counts: a name
   two people share, two names in one cell, or someone outside the span stays under Data issues. An Emp ID in the sheet
   always wins. An empty row (no Emp ID, no verifier, no status: nobody worked it yet) is skipped, not a data issue.
+  **Blank rows and two names (2.135.3, owner).** A row with no date is a blank row too: it is removed, not counted and not
+  flagged. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
+  (Chaitanya); a name that matches two people is still not guessed.
 - **Change a folder (2.133.1).** On the client card each saved folder has **Change**: paste another link, or move it to
   another location (or the whole client), or to the other sheet type. The old folder's rows come out, so nothing counts
   twice; the new place is read again.

@@ -80,12 +80,16 @@ const afterTwice = await EVA("dentalev.summary", { client_id: alphaId, month });
 ok("loading the same file again does not double the month", upAgain.ok && afterTwice.total === 9, [upAgain, afterTwice.total]);
 const bad = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Nov production.xlsx", sheet: "Alpha",
   rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "", status: "Eligible" }, { day: "2026-11-04", emp_id: "ZZ9", verifier: "Ghost Verifier" }, { day: "2026-11-04", verifier: "", status: "" }]) });
-ok("a row with no date, no ID or an ID Shastra does not know is kept and marked", bad.kept === 9 && bad.flagged === 3 && bad.no_date === 1 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
-ok("an empty row (no ID, no verifier, no status: nobody worked it) is skipped, not an issue (2.133.2)", bad.skipped === 1, bad);
+ok("a row with no ID or an ID Shastra does not know is kept and marked", bad.kept === 9 && bad.flagged === 2 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
+ok("an empty row (2.133.2) and a row with no date (owner, 2.135.3: a blank row) are removed, not issues", bad.skipped === 2 && bad.no_date === 0, bad);
 const keptRows = await EVA("dentalev.rows", { client_id: alphaId, month, only: "issues" });
-ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 3 && keptRows.rows.every((r) => r.issue), keptRows.rows);
+ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 2 && keptRows.rows.every((r) => r.issue), keptRows.rows);
 const sumIssues = await EVA("dentalev.summary", { client_id: alphaId, month });
-ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 3, [sumIssues.total, sumIssues.issues]);
+ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 2, [sumIssues.total, sumIssues.issues]);
+const two = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Two names.xlsx", sheet: "Alpha", rows: [{ day: "2026-11-05", verifier: "Nobody Here/Ravi Verifier", patient: "Two-name patient", form_type: "Full Form", status: "Eligible" }] });
+const twoRow = (await EVA("dentalev.rows", { client_id: alphaId, month })).rows.find((r) => r.patient === "Two-name patient");
+ok("two names in one cell (owner, 2.135.3): the last one on the team gets the row", two.kept === 1 && twoRow && twoRow.verifier === "Ravi Verifier", [two, twoRow && twoRow.verifier]);
+await EVA("dentalev.removeFile", { client_id: alphaId, file: "Two names.xlsx", sheet: "Alpha" });
 const qa = [
   { day: "2026-11-02", verifier: "Asha Verifier", auditor: "Sam Auditor", patient: "Asha patient 0", score: 98, result: "Pass", error: "" },
   { day: "2026-11-03", verifier: "Asha Verifier", auditor: "Sam Auditor", patient: "Asha patient 1", score: 86, result: "Fail", error: "Wrong payer" },

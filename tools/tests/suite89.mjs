@@ -279,10 +279,11 @@ S("First names matched in the EV supervisor's span; empty rows skipped (2.133.2)
   ok("a first name in the lead's span is that person in Shastra (their Emp ID, full name)", by("Test Patient chaitanya") && by("Test Patient chaitanya").issue === "" && by("Test Patient chaitanya").user_id === pool[0].id && by("Test Patient chaitanya").verifier === "Chaitanya Testrao", by("Test Patient chaitanya"));
   ok("an initial is ignored and two levels down still counts (V Yugandhar)", by("Test Patient V Yugandhar") && by("Test Patient V Yugandhar").user_id === pool[1].id && by("Test Patient V Yugandhar").issue === "", by("Test Patient V Yugandhar"));
   ok("someone outside the span is not matched (data issue)", by("Test Patient Manasvi") && by("Test Patient Manasvi").issue === "not in Shastra", by("Test Patient Manasvi"));
-  ok("a name two people share is not guessed", by("Test Patient Sam") && by("Test Patient Sam").issue === "not in Shastra" && by("Test Patient Chaitanya/Sam").issue === "not in Shastra");
+  ok("a name two people share is not guessed", by("Test Patient Sam") && by("Test Patient Sam").issue === "not in Shastra");
+  ok("two names in one cell (owner, 2.135.3): the last one that is one person on the team gets it (Sam is two people, so Chaitanya)", by("Test Patient Chaitanya/Sam") && by("Test Patient Chaitanya/Sam").issue === "" && by("Test Patient Chaitanya/Sam").user_id === pool[0].id, by("Test Patient Chaitanya/Sam"));
   ok("an Emp ID in the sheet wins", by("Test Patient Emp") && by("Test Patient Emp").emp_id === "EV952" && by("Test Patient Emp").issue === "");
   ok("empty rows (no Emp ID, no verifier, no status) are skipped, not data issues", !by("Test Patient Empty") && !by("Test Patient Empty2") && got.length === 6, got.length);
-  ok("the upload answer counts them", r.skipped === 2 && r.kept === 3, r);
+  ok("the upload answer counts them", r.skipped === 2 && r.kept === 4, r);
 }
 
 const failed = results.filter((r) => !r.pass);
