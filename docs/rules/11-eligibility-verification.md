@@ -67,6 +67,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   **Blank rows and two names (2.135.3, owner).** A row with no date is a blank row too: it is removed, not counted and not
   flagged. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
   (Chaitanya); a name that matches two people is still not guessed.
+  **Rows not counted, in red (2.135.4, owner).** The EV dashboard shows a red note at the top when rows are not counted
+  because of a data issue: each name and how many rows, with the reason (for example "Manasvi: 13 rows not counted, not on
+  the EV team in Shastra"). The rows stay loaded and are counted once the sheet or Shastra is fixed.
 - **Change a folder (2.133.1).** On the client card each saved folder has **Change**: paste another link, or move it to
   another location (or the whole client), or to the other sheet type. The old folder's rows come out, so nothing counts
   twice; the new place is read again.

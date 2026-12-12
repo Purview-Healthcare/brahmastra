@@ -86,6 +86,10 @@ const keptRows = await EVA("dentalev.rows", { client_id: alphaId, month, only: "
 ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 2 && keptRows.rows.every((r) => r.issue), keptRows.rows);
 const sumIssues = await EVA("dentalev.summary", { client_id: alphaId, month });
 ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 2, [sumIssues.total, sumIssues.issues]);
+const bn = sumIssues.issues.by_name || [];
+ok("the red note's list (owner, 2.135.4): rows not counted, by name and reason", bn.some((x) => x.verifier === "Ghost Verifier" && x.issue === "not in Shastra" && x.rows === 1) && bn.some((x) => x.verifier === "" && x.issue === "no employee ID" && x.rows === 1) && bn.reduce((t, x) => t + x.rows, 0) === 2, bn);
+{ const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
+  ok("the dashboard shows them in red at the top", /not counted because of data issues/.test(src) && /className="alert ev-miss"/.test(src) && /var\(--red-soft\)/.test(src)); }
 const two = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Two names.xlsx", sheet: "Alpha", rows: [{ day: "2026-11-05", verifier: "Nobody Here/Ravi Verifier", patient: "Two-name patient", form_type: "Full Form", status: "Eligible" }] });
 const twoRow = (await EVA("dentalev.rows", { client_id: alphaId, month })).rows.find((r) => r.patient === "Two-name patient");
 ok("two names in one cell (owner, 2.135.3): the last one on the team gets the row", two.kept === 1 && twoRow && twoRow.verifier === "Ravi Verifier", [two, twoRow && twoRow.verifier]);
