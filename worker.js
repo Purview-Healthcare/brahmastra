@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.135.0";
+const VERSION = "2.135.1";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -4680,6 +4680,23 @@ async function feedbackRecipients(env) {
   const first = (u) => String(u.name || "").trim().split(/\s+/)[0].toLowerCase();
   const pick = (n) => { const m = users.filter((u) => first(u) === n); const lead = m.filter((u) => u.role !== "user"); return lead.length ? lead : m; };
   return [...pick("shreya"), ...pick("sweety")];
+}
+/* Feedback screenshots and files are kept 90 days (owner, 12 Dec 2026, 2.135.1): a picture can show a patient. Then they are
+   deleted; the message, who sent it and when stay, and the inbox says the files were removed. Run by the hourly job. */
+const FEEDBACK_FILE_DAYS = 90;
+async function feedbackFilesPurge(env, now = Date.now()) {
+  const cut = now - FEEDBACK_FILE_DAYS * 86400000;
+  const rows = await all(env, "SELECT id, files_json FROM feedback WHERE at < ? AND files_json NOT IN ('', '[]') AND files_json NOT LIKE '%\"removed\":true%' LIMIT 200", cut);
+  let n = 0;
+  for (const r of rows) {
+    const kept = jsonList(r.files_json).map((f) => ({ name: (f && f.name) || "", type: (f && f.type) || "", removed: true }));
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM feedback_files WHERE feedback_id = ?").bind(r.id),
+      env.DB.prepare("UPDATE feedback SET files_json = ? WHERE id = ?").bind(JSON.stringify(kept), r.id),
+    ]);
+    n++;
+  }
+  return { purged: n };
 }
 async function isFeedbackReader(env, user) { return !!user && (user.is_admin || (await feedbackRecipients(env)).some((u) => u.id === user.id)); }
 async function feedbackReader(env, user) { if (!(await isFeedbackReader(env, user))) throw denied("The feedback inbox is for the people the feedback goes to."); }
@@ -14414,6 +14431,8 @@ const WORKER = {
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
+      // feedback screenshots and files older than 90 days are deleted (the message stays)
+      try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
       // the QA trackers: this month's file for every client, and a read of the ones due (hourly, not the Monday digest run)
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }

@@ -182,4 +182,10 @@ Save, and deploy if the editor asks.
   desk and file exports are recorded, with ids only: never a password, a code or a patient detail.
 - **Security headers** on every server answer (no type guessing, no framing, no referrer, HTTPS only).
 - **No default first password:** on an empty database the first team lead is made only with the BOOTSTRAP_PASSWORD secret.
+- **Page content policy** (2.135.1): the page runs scripts only from Brahmastra and the script library site
+  (cdnjs.cloudflare.com), and sends data only to Brahmastra's server and Microsoft. Anything else is blocked by the browser.
+- **Feedback screenshots and files are deleted after 90 days** (2.135.1) by the hourly job; the message, who sent it and when
+  stay, and the Feedback inbox says the files were removed.
+- **Stronger password storage** is the PASSWORD_PBKDF2 dashboard variable (needs the Workers Paid plan). Turned on by the owner
+  in Cloudflare; each password is stored the stronger way at the person's next sign-in.
 

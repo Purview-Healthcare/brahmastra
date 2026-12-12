@@ -108,15 +108,18 @@ await part("P1: a claim Payment posting closed is read only for everyone (rule 7
   ok("...and it still belongs to Arun, closed", un[0].state === "closed" && un[0].assigned_to === U("Arun Agent").id, un);
   const g = await T(() => call(BE, "claims.get", { id }));
   const rd = await T(() => call(LX, "claims.get", { id }));
-  ok("anyone can open it read only (another biller of the client)", g.ok && g.r.claim.locked, g.ok || g);
-  ok("anyone can open it read only (a posting person of another client)", rd.ok && rd.r.claim.locked, rd.ok || rd);
-  ok("the reader sees no sibling claims of the patient", rd.ok && rd.r.siblings.length === 0, rd.ok && rd.r.siblings);
+  ok("someone on the client opens it read only (another biller of the client)", g.ok && g.r.claim.locked, g.ok || g);
+  ok("owner 2.135.0: a posting person of another client cannot open it", !rd.ok && rd.status === 403, rd);
+  ok("the reader on the client sees no sibling claims of the patient", g.ok && g.r.siblings.length === 0, g.ok && g.r.siblings);
   const tl = await T(() => call(LX, "claims.timeline", { id }));
-  ok("the reader can read the history", tl.ok, tl);
+  ok("...nor read its history", !tl.ok && tl.status === 403, tl);
+  ok("the reader on the client can read the history", (await T(() => call(BE, "claims.timeline", { id }))).ok);
   const att = await T(() => call(LX, "attachments.add", { claim_id: id, name: "x.pdf", type: "application/pdf", data: PDF }));
   ok("the reader (another client's person) cannot add a file", !att.ok, att);
   const cno0 = (await claim(id)).claim_no; const sr = await T(() => call(LX, "search.global", { q: cno0 }));
-  ok("Ctrl+K finds it for everyone, marked posted", sr.ok && JSON.stringify(sr.r).includes(cno0), sr.ok && JSON.stringify(sr.r).slice(0, 200));
+  ok("Ctrl+K does not find it for another client's person", sr.ok && !JSON.stringify(sr.r).includes(cno0), sr.ok && JSON.stringify(sr.r).slice(0, 200));
+  const sb = await T(() => call(BE, "search.global", { q: cno0 }));
+  ok("Ctrl+K finds it for someone on the client, marked posted", sb.ok && JSON.stringify(sb.r).includes(cno0), sb.ok && JSON.stringify(sb.r).slice(0, 200));
   // an inventory upload that lists it again reopens it (payer take-back), the old entries stay locked
 });
 await part("P2: the same claim read-only for others but the person it is with can still work a claim AR closed itself", async () => {
