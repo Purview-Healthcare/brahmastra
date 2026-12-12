@@ -64,8 +64,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only one match counts: a name
   two people share, two names in one cell, or someone outside the span stays under Data issues. An Emp ID in the sheet
   always wins. An empty row (no Emp ID, no verifier, no status: nobody worked it yet) is skipped, not a data issue.
-  **Blank rows and two names (2.135.3, owner).** A row with no date is a blank row too: it is removed, not counted and not
-  flagged. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
+  **Blank rows and two names (2.135.3, owner; 2.135.5).** A truly blank row (no patient, no name, no Emp ID, no status, no
+  payer) is skipped. A row with a patient but no name and no status ("not worked"), or with no date, is kept as a data issue:
+  not counted, and highlighted in red on the dashboard with the reason. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
   (Chaitanya); a name that matches two people is still not guessed.
   **Rows not counted, in red (2.135.4, owner).** The EV dashboard shows a red note at the top when rows are not counted
   because of a data issue: each name and how many rows, with the reason (for example "Manasvi: 13 rows not counted, not on

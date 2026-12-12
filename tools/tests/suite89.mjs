@@ -273,7 +273,7 @@ S("First names matched in the EV supervisor's span; empty rows skipped (2.133.2)
   const day = "2026-12-03", R = (verifier, extra = {}) => ({ day, verifier, patient: "Test Patient " + verifier, form_type: "Full", status: "Eligible", ...extra });
   const r = await A("dentalev.upload", { client_id: cid, file: "Names test.xlsx", sheet: "Sheet1", rows: [
     R("chaitanya"), R("V Yugandhar"), R("Manasvi"), R("Sam"), R("Chaitanya/Sam"), R("", { emp_id: "EV952", patient: "Test Patient Emp" }),
-    { day, verifier: "", patient: "Test Patient Empty", status: "" }, { day: "", verifier: "", patient: "Test Patient Empty2", status: "" }] });
+    { day, verifier: "", patient: "Test Patient Empty", status: "" }, { day: "", verifier: "", patient: "Test Patient Empty2", status: "" }, { day, verifier: "", patient: "", status: "" }, { day: "", verifier: "" }] });
   const got = await rows("SELECT verifier, emp_id, user_id, issue, patient FROM dentalev_rows WHERE client_id = ? AND file = 'Names test.xlsx'", cid);
   const by = (p) => got.find((x) => x.patient === p);
   ok("a first name in the lead's span is that person in Shastra (their Emp ID, full name)", by("Test Patient chaitanya") && by("Test Patient chaitanya").issue === "" && by("Test Patient chaitanya").user_id === pool[0].id && by("Test Patient chaitanya").verifier === "Chaitanya Testrao", by("Test Patient chaitanya"));
@@ -282,8 +282,10 @@ S("First names matched in the EV supervisor's span; empty rows skipped (2.133.2)
   ok("a name two people share is not guessed", by("Test Patient Sam") && by("Test Patient Sam").issue === "not in Shastra");
   ok("two names in one cell (owner, 2.135.3): the last one that is one person on the team gets it (Sam is two people, so Chaitanya)", by("Test Patient Chaitanya/Sam") && by("Test Patient Chaitanya/Sam").issue === "" && by("Test Patient Chaitanya/Sam").user_id === pool[0].id, by("Test Patient Chaitanya/Sam"));
   ok("an Emp ID in the sheet wins", by("Test Patient Emp") && by("Test Patient Emp").emp_id === "EV952" && by("Test Patient Emp").issue === "");
-  ok("empty rows (no Emp ID, no verifier, no status) are skipped, not data issues", !by("Test Patient Empty") && !by("Test Patient Empty2") && got.length === 6, got.length);
-  ok("the upload answer counts them", r.skipped === 2 && r.kept === 4, r);
+  ok("a patient with no name and no status is kept and highlighted: not worked (owner, 2.135.5)", by("Test Patient Empty") && by("Test Patient Empty").issue === "not worked (no name, no status)", by("Test Patient Empty"));
+  ok("a patient with no date is kept and highlighted: no date", by("Test Patient Empty2") && by("Test Patient Empty2").issue === "no date", by("Test Patient Empty2"));
+  ok("truly blank rows (no patient, no name, nothing) are skipped, not data issues", got.length === 8, got.length);
+  ok("the upload answer counts them", r.skipped === 2 && r.kept === 4 && r.not_worked === 1, r);
 }
 
 const failed = results.filter((r) => !r.pass);

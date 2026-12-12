@@ -80,14 +80,14 @@ const afterTwice = await EVA("dentalev.summary", { client_id: alphaId, month });
 ok("loading the same file again does not double the month", upAgain.ok && afterTwice.total === 9, [upAgain, afterTwice.total]);
 const bad = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Nov production.xlsx", sheet: "Alpha",
   rows: prod.concat([{ day: "", verifier: "Nobody" }, { day: "2026-11-04", verifier: "", status: "Eligible" }, { day: "2026-11-04", emp_id: "ZZ9", verifier: "Ghost Verifier" }, { day: "2026-11-04", verifier: "", status: "" }]) });
-ok("a row with no ID or an ID Shastra does not know is kept and marked", bad.kept === 9 && bad.flagged === 2 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
-ok("an empty row (2.133.2) and a row with no date (owner, 2.135.3: a blank row) are removed, not issues", bad.skipped === 2 && bad.no_date === 0, bad);
+ok("a row with no date, no ID or an ID Shastra does not know is kept and highlighted (owner, 2.135.5)", bad.kept === 9 && bad.flagged === 3 && bad.no_date === 1 && bad.no_emp === 1 && bad.not_in_shastra === 1, bad);
+ok("a truly blank row (nothing in it) is skipped, not an issue", bad.skipped === 1, bad);
 const keptRows = await EVA("dentalev.rows", { client_id: alphaId, month, only: "issues" });
-ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 2 && keptRows.rows.every((r) => r.issue), keptRows.rows);
+ok("the rows that could not be read are still there, with what is wrong", keptRows.rows.length === 3 && keptRows.rows.every((r) => r.issue), keptRows.rows);
 const sumIssues = await EVA("dentalev.summary", { client_id: alphaId, month });
-ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 2, [sumIssues.total, sumIssues.issues]);
+ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.total === 3, [sumIssues.total, sumIssues.issues]);
 const bn = sumIssues.issues.by_name || [];
-ok("the red note's list (owner, 2.135.4): rows not counted, by name and reason", bn.some((x) => x.verifier === "Ghost Verifier" && x.issue === "not in Shastra" && x.rows === 1) && bn.some((x) => x.verifier === "" && x.issue === "no employee ID" && x.rows === 1) && bn.reduce((t, x) => t + x.rows, 0) === 2, bn);
+ok("the red note's list (owner, 2.135.4): rows not counted, by name and reason", bn.some((x) => x.verifier === "Ghost Verifier" && x.issue === "not in Shastra" && x.rows === 1) && bn.some((x) => x.verifier === "" && x.issue === "no employee ID" && x.rows === 1) && bn.some((x) => x.verifier === "Nobody" && x.issue === "no date") && bn.reduce((t, x) => t + x.rows, 0) === 3, bn);
 { const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
   ok("the dashboard shows them in red at the top", /not counted because of data issues/.test(src) && /className="alert ev-miss"/.test(src) && /var\(--red-soft\)/.test(src)); }
 const two = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Two names.xlsx", sheet: "Alpha", rows: [{ day: "2026-11-05", verifier: "Nobody Here/Ravi Verifier", patient: "Two-name patient", form_type: "Full Form", status: "Eligible" }] });

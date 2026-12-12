@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.135.4";
+const VERSION = "2.135.5";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5201,7 +5201,7 @@ const evScoped = (user, client_id, cls) => {
 const EV_RV = /recently\s*verified|^rv$/i;
 const evWeekStart = (iso) => { const d = new Date(iso + "T00:00:00Z"), dow = d.getUTCDay();
   return new Date(d.getTime() - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10); };
-const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier" };
+const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier", notWorked: "not worked (no name, no status)" };
 /* 2.133.2: a sheet that names the verifier by first name only ("chaitanya", "V Yugandhar") is matched to an Emp ID from
    Shastra among the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only a single
    match counts; two people with the name, or none, stay a data issue. An Emp ID in the sheet always wins. */
@@ -5257,10 +5257,12 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     const day = isoDate(r.day || r.date || "");
     const emp = str(r.emp_id, 40).trim().toUpperCase();
     const typed = str(r.verifier, 120).trim();
-    // an empty row (nobody worked it yet: no Emp ID, no verifier, no status) is skipped, not a data issue (2.133.2)
-    if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim()) { counts.skipped = (counts.skipped || 0) + 1; continue; }
-    // a production row with no date is a blank row too: removed, not counted and not flagged (owner, 12 Dec 2026, 2.135.3)
-    if (kind !== "qa" && !day) { counts.skipped = (counts.skipped || 0) + 1; continue; }
+    // a blank row (no patient, no name, no Emp ID, no status, no payer: nothing in it, like the empty formatted rows at the end
+    // of a sheet) is skipped. A row with a patient but no name and no status, or with no date, is kept as a data issue: not
+    // counted, and highlighted in red on the dashboard with the reason (owner, 12 Dec 2026, 2.135.5).
+    const hasPatient = !!(str(r.patient, 200).trim() || str(r.payer, 200).trim());
+    if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim() && !hasPatient) { counts.skipped = (counts.skipped || 0) + 1; continue; }
+    if (kind !== "qa" && !day && !emp && !typed && !hasPatient) { counts.skipped = (counts.skipped || 0) + 1; continue; }
     let hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
     if (!hit && !emp && typed) { if (!span) span = await evSpanPeople(env, client_id); hit = evSpanMatch(span, typed); }
     // two names in the verifier cell ("Darshan/Chaitanya"): the last one that is a person on the team gets the row (owner,
@@ -5272,6 +5274,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     const verifier = (hit && hit.name) || typed;
     let issue = "";
     if (!day) { issue = EV_ISSUE.date; counts.no_date++; }
+    else if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim()) { issue = EV_ISSUE.notWorked; counts.not_worked = (counts.not_worked || 0) + 1; }
     else if (!emp && !typed) { issue = EV_ISSUE.emp; counts.no_emp++; }
     else if (!hit) { issue = EV_ISSUE.shastra; counts.not_in_shastra++; }
     const month = day ? day.slice(0, 7) : fallbackMonth;
@@ -14278,7 +14281,7 @@ const OPS = {
       auditors: [...auditors.values()].map((a) => ({ auditor: a.auditor, audits: a.audits, verifiers: a.verifiers.size, errors: a.errors,
         qa: a.scored ? round2(a.score_sum / a.scored) : null })).sort((a, b) => b.audits - a.audits),
       weeks: [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)), buckets,
-      issues: { no_date: issueCount(EV_ISSUE.date), no_emp: issueCount(EV_ISSUE.emp), not_in_shastra: issueCount(EV_ISSUE.shastra), dup: issueCount(EV_ISSUE.dup),
+      issues: { no_date: issueCount(EV_ISSUE.date), no_emp: issueCount(EV_ISSUE.emp), not_in_shastra: issueCount(EV_ISSUE.shastra), dup: issueCount(EV_ISSUE.dup), not_worked: issueCount(EV_ISSUE.notWorked),
         total: all_rows.filter((r) => r.issue).length + qa_all.filter((r) => r.issue).length,
         // the production rows not counted, by reason and by the name typed in the sheet, for the red note on the dashboard
         // (owner, 12 Dec 2026, 2.135.4): "Manasvi: 13 rows not counted, not in Shastra"
