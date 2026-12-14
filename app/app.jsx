@@ -4167,7 +4167,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <QaPeopleLine c={c} me={me} ctx={ctx} />}</details>}
           {!ro && me.role === "supervisor" && <details className="fold"><summary><b>Day summary email</b><span className="muted small">to the desk team leads, every working day by 11 PM US Eastern · preview, send me a test</span></summary>
             <ClientDaySummary c={c} me={me} /></details>}
-          {ev && <details className="fold"><summary><b>EV folders</b><span className="muted small">appointment sheets and QA, month by month</span></summary><ClientEvFolders c={c} me={me} /></details>}
+          {ev && <details className="fold" open={evOnlyScope(c.scope_of_work)}><summary><b>EV folders</b><span className="muted small">appointment sheets and QA, month by month</span></summary><ClientEvFolders c={c} me={me} /></details>}
           <details className="fold"><summary><b>Locations</b><span className="muted small">{c.locations.filter((l) => l.active).map((l) => l.name).join(", ") || "none yet"}</span></summary>
           <div className="row mt" style={{ alignItems: "flex-start" }}>
             <div className="pill-list" style={{ flex: 1 }}>

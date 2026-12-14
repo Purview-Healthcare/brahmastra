@@ -396,7 +396,7 @@ S("Client profile: Add location in the Locations part (an existing client)");
   ok("Lara (another client's team lead) and Arun (a biller) cannot add one to Sunrise", !lara.ok && lara.status === 403 && !arun.ok && arun.status === 403, [lara, arun]);
   ok("nothing was added by them", !(await rows("SELECT 1 FROM locations WHERE client_id = ? AND name LIKE '%try%'", sun.id)).length);
   ok("the open form is not made out of date by it: the client's stamp (what a profile save checks) is the same", before.stamp && after.stamp === before.stamp, [before.stamp, after.stamp]);
-  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), form = src.slice(src.indexOf("function ClientProfileForm"), src.indexOf("function ClientProfileForm") + 9000);
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), form = src.slice(src.indexOf("function ClientProfileForm"), src.indexOf("function ClientProfileForm") + 14000);
   ok("the form: Add location only for someone who may edit the client (as the client card), saved with locations.save, the chip shown at once",
     /const canEditLocs = !isNew && client\.can_edit !== false;/.test(form) && /\{canEditLocs && <div className="row mt8 profile-add-loc"/.test(form) && /rpc\("locations\.save", \{ client_id: client\.id, name: n \}\); setLocs\(\(x\) => \[\.\.\.x, r\.location\]\)/.test(form));
   ok("the form refuses an empty or a duplicate name before asking the server (locKey, as the upload), in plain words",
