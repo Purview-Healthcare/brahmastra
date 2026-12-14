@@ -171,6 +171,18 @@ and **I**nformed. Until a row is saved it is filled from the roster. Team leads
 and managers edit the rows of their own clients (SMEs read); Informed holds at
 most two people and the VP is always the first, which cannot be removed.
 
+**One line per desk (owner, 14 Dec 2026, 2.136.0).** Each client shows one line for each desk in its scope (AR follow-up,
+Payment posting, Submission, Rejections, EV):
+- **A · Accountable** is the desk's team lead on the client profile (for AR, the person who made the client, by default),
+  with up to two backups. They get the desk's claims first and give them out.
+- **R · Responsible** are the people who work the claims, **no limit**. It is **filled from Purview Shastra**: the active
+  people of that desk who report to the Accountable team lead (up to three levels down). A team lead edits it on the line's
+  **Edit** (any people); **Back to Shastra** fills it from Shastra again. AR's Responsible are the client's billers (Clients ›
+  Billers). The page says when a list comes from Shastra.
+- **Giving out a desk claim** offers the whole Responsible team, then the team lead and backups, then anyone else of that desk
+  on the client. Whoever is given it can open and complete it.
+- C and I stay one set per client (Edit C and I). Changes to a desk's team are in the audit trail (client.deskTeam).
+
 Each row also counts **missed tasks**, with the claims (patient, who, due,
 late by) one click away: **AR** = claims allocated before today and still not
 worked by the biller; **Posting** and **Submission** (with rechecks and

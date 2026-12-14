@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.135.6";
+const VERSION = "2.136.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -392,6 +392,9 @@ const EXTRA_COLUMNS = {
     ["ev_mode", "TEXT NOT NULL DEFAULT ''"], ["ev_lead", "TEXT"], ["ev_backup", "TEXT"], ["ev_backup2", "TEXT"],
     // a second backup for each part of the scope (2.126.0): any active person, an SME too
     ["ar_backup2", "TEXT"], ["posting_backup2", "TEXT"], ["submission_backup2", "TEXT"], ["rejection_backup2", "TEXT"],
+    // who works each desk (Responsible), no limit (owner, 14 Dec 2026, 2.136.0): {"posting": [user ids], ...}; a desk not in it is
+    // filled from Shastra (the people who report to the desk's team lead)
+    ["resp_team_json", "TEXT NOT NULL DEFAULT '{}'"],
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
     ["logo", "TEXT NOT NULL DEFAULT ''"],
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
@@ -6083,6 +6086,42 @@ const SERVICE_NAME = Object.fromEntries([...SERVICES, ["subcheck", "Submission f
 const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting_mode", "posting_lead"], ["posting_mode", "posting_backup"], ["submission_mode", "submission_lead"], ["submission_mode", "submission_backup"],
   ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"], ["ev_mode", "ev_lead"], ["ev_mode", "ev_backup"],
   ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"], ["ev_mode", "ev_backup2"]];
+/* ---- Who works each desk (Responsible) and who answers for it (Accountable) (owner, 14 Dec 2026, 2.136.0) ----
+   Accountable: the desk's person on the client profile (the team lead; for AR the person who made the client, by default),
+   with backups. Responsible: the people who work the claims, no limit. Until a team lead edits it, Responsible is filled from
+   Purview Shastra: the active people of that desk who report to the Accountable person (up to three levels down). AR's
+   Responsible is the client's AR billers (Clients › Billers). */
+const RACI_DESKS = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility (EV)"]];
+const onDeskDept = (u, dept) => {
+  if (dept === "posting") return ["posting", "both"].includes(userDesk(u));
+  if (dept === "submission" || dept === "rejection") return ["submission", "both"].includes(userDesk(u));
+  if (dept === "ev") return isEvUser(u);
+  return !userDesk(u) && !evOnly(u);
+};
+function deskResponsible(cl, dept, users) {
+  const saved = jsonObj(cl && cl.resp_team_json)[dept];
+  const active = new Map(users.filter((u) => u.active).map((u) => [u.id, u]));
+  if (dept === "ar") return { ids: parseTeam(cl.team_json).filter((id) => active.has(id)), auto: false, ar: true };
+  if (Array.isArray(saved)) return { ids: saved.filter((id) => active.has(id)), auto: false };
+  const lead = cl && cl[dept + "_lead"];
+  if (!lead || (cl[dept + "_mode"] && cl[dept + "_mode"] !== "person")) return { ids: [], auto: true };
+  const out = [], seen = new Set([lead]); let level = [lead];
+  for (let d = 0; d < 3 && level.length; d++) {
+    const next = [...active.values()].filter((u) => u.reports_to && level.includes(u.reports_to) && !seen.has(u.id));
+    next.forEach((u) => { seen.add(u.id); if (onDeskDept(publicUser(u), dept)) out.push(u.id); });
+    level = next.map((u) => u.id);
+  }
+  return { ids: out, auto: true };
+}
+/* Everyone a hand-off of this desk can be given to on this client: the Responsible team (Submission and its rechecks with
+   Rejections' team too), then the desk's team lead and backups. */
+function deskTeamIds(cl, hdept, users) {
+  if (!cl) return [];
+  const depts = hdept === "posting" ? ["posting"] : ["submission", "rejection"], out = [];
+  for (const d of depts) { for (const id of deskResponsible(cl, d, users).ids) if (!out.includes(id)) out.push(id);
+    for (const id of [cl[d + "_lead"], cl[d + "_backup"], cl[d + "_backup2"]]) if (id && !out.includes(id)) out.push(id); }
+  return out;
+}
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
@@ -8099,6 +8138,35 @@ const OPS = {
     await noticeResponsibility(env, user, c, c, { ...c, ...set });
     return { ok: true };
   },
+  /* Who works a desk of a client (Responsible), no limit (owner, 14 Dec 2026, 2.136.0). team: the people (any active person);
+     null puts it back to Purview Shastra (the people who report to the desk's team lead). AR's team is the client's billers
+     (Clients › Billers), not set here. */
+  "clients.saveDeskTeam": async ({ env, user, payload }) => {
+    const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
+    if (!dept) throw bad("Pick payment posting, submission, rejections or EV. AR's team is set in Clients › Billers.");
+    if (user.role !== "supervisor" || isSME(user)) throw denied("A team lead or above sets who works a desk.");
+    const c = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Unknown client.");
+    editableOr(user, c.id);
+    const users = await all(env, "SELECT * FROM users");
+    const before = deskResponsible(c, dept, users);
+    const saved = jsonObj(c.resp_team_json);
+    if (payload.team === null) delete saved[dept];
+    else {
+      if (!Array.isArray(payload.team)) throw bad("Send the people.");
+      const ids = [...new Set(payload.team.map((x) => str(x, 60)).filter(Boolean))];
+      if (ids.length > 500) throw bad("Up to 500 people on one desk.");
+      const act = new Set(users.filter((u) => u.active).map((u) => u.id));
+      const off = ids.filter((id) => !act.has(id));
+      if (off.length) throw bad("Someone picked is not active. Open the list again.");
+      saved[dept] = ids;
+    }
+    await run(env, "UPDATE clients SET resp_team_json = ? WHERE id = ?", JSON.stringify(saved), c.id);
+    const after = deskResponsible({ ...c, resp_team_json: JSON.stringify(saved) }, dept, users);
+    const nm = (ids) => ids.map((id) => (users.find((u) => u.id === id) || {}).name || "someone").join(", ") || "nobody";
+    await audit(env, user, "client.deskTeam", c.id, `${SERVICE_NAME[dept] || dept} · who works it: ${nm(before.ids)} → ${after.auto ? "from Shastra: " : ""}${nm(after.ids)}`);
+    return { ok: true, team: after.ids, auto: after.auto };
+  },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
   "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
     id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "" })) }),
@@ -10060,7 +10128,7 @@ const OPS = {
   /* ---- RACI tracker: who is Responsible, Accountable, Consulted and Informed on each client.
      Everyone from SME up can read it; team leads and up edit it; the VP is always informed. ---- */
   "raci.list": async ({ env, user, payload }) => {
-    const clients = (await all(env, "SELECT id, name, team_json, roster_names_json, ar_mode, ar_lead, ar_backup, ar_backup2 FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id));
+    const clients = (await all(env, "SELECT * FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id));
     // Missed tasks per client: AR = allocated before today and still not worked; posting / submission = past the
     // 24-hour TAT (still open) or finished late in the last 30 days.
     const now = Date.now(), since = now - 30 * 86400000;
@@ -10075,6 +10143,7 @@ const OPS = {
     const saved = new Map((await all(env, "SELECT * FROM raci")).map((r) => [r.client_id, r]));
     const users = await all(env, "SELECT id, name, role, roster_kind, designation, department, projects_json, scope_projects_json, access_all, reports_to FROM users WHERE active = 1");
     const byId = new Map(users.map((u) => [u.id, u]));
+    const allUsers = await all(env, "SELECT * FROM users"), byFull = new Map(allUsers.map((u) => [u.id, u]));
     const uniq = (list) => list.filter((x, i, a) => x && a.findIndex((y) => y.id === x.id) === i);
     const vpRow = users.find(isVicePresident) || null;
     const person = (u) => ({ id: u.id, name: u.name });
@@ -10095,7 +10164,15 @@ const OPS = {
       const cn = sv ? jsonList(sv.c_json) : uniq(mgr.length ? mgr : own && own.role !== "user" ? [own] : []).slice(0, 5).map(person);
       let i = sv ? jsonList(sv.i_json) : [];
       if (vpRow) i = [person(vpRow), ...i.filter((x) => x.id !== vpRow.id)];
-      return { client_id: c.id, client: c.name, r, a, c: cn, i: i.slice(0, 2), saved: !!sv,
+      // one line per desk in the client's scope (2.136.0): Accountable (the desk's person and backups) and Responsible (who works it)
+      const scope = jsonList(c.scope_json);
+      const desks = RACI_DESKS.filter(([k]) => (k === "ar" ? !scope.length || scope.includes("ar") : scope.includes(k)) || c[k + "_lead"]).map(([k, label]) => {
+        const resp = deskResponsible(c, k, allUsers), pp = (id) => { const u = byFull.get(id); return u && u.active ? { id, name: u.name, designation: u.designation || "" } : null; };
+        return { key: k, label, mode: c[k + "_mode"] || "", a: [c[k + "_lead"]].map(pp).filter(Boolean), backups: [c[k + "_backup"], c[k + "_backup2"]].map(pp).filter(Boolean),
+          r: resp.ids.map(pp).filter(Boolean), auto: resp.auto, ar: !!resp.ar,
+          missed: k === "ar" ? arMiss.get(c.id) || 0 : k === "posting" ? poMiss.get(c.id) || 0 : k === "submission" || k === "rejection" ? suMiss.get(c.id) || 0 : null };
+      });
+      return { client_id: c.id, client: c.name, desks, r, a, c: cn, i: i.slice(0, 2), saved: !!sv,
         missed: { ar: arMiss.get(c.id) || 0, posting: poMiss.get(c.id) || 0, submission: suMiss.get(c.id) || 0 },
         updated_at: sv ? sv.updated_at : null, updated_by_name: sv ? sv.updated_by_name : "",
         can_edit: user.role === "supervisor" && !isSME(user) && canEditClient(user, c.id) };
@@ -12058,9 +12135,15 @@ const OPS = {
     // Who each hand-off can be given to, by client and desk ("<client id>|posting" or "|submission"): the rule handoffs.assign checks
     const assignees = {};
     if (out.some((r) => r.can_assign && (r.status === "pending" || r.status === "assigned"))) {
-      const team = await deskTeam(env);
+      const team = await deskTeam(env), users = await all(env, "SELECT * FROM users"), byId = new Map(users.map((u) => [u.id, u])), cls = new Map();
       for (const r of out) { const k = r.client_id + "|" + (r.dept === "posting" ? "posting" : "submission");
-        if (r.can_assign && !assignees[k]) assignees[k] = team.filter((m) => onDeskFor(m, r.dept, r.client_id)).map((m) => ({ id: m.id, name: m.name })); }
+        if (!r.can_assign || assignees[k]) continue;
+        if (!cls.has(r.client_id)) cls.set(r.client_id, await one(env, "SELECT * FROM clients WHERE id = ?", r.client_id));
+        // the desk's Responsible team first (no limit, 2.136.0), then the team lead and backups, then anyone else of the desk on the client
+        const list = [], add = (id) => { const u = byId.get(id); if (u && u.active && !list.some((x) => x.id === id)) list.push({ id, name: u.name }); };
+        deskTeamIds(cls.get(r.client_id), r.dept, users).forEach(add);
+        team.filter((m) => onDeskFor(m, r.dept, r.client_id)).forEach((m) => add(m.id));
+        assignees[k] = list; }
     }
     return { rows: out, total, page, page_size: size, reasons: ASSIST_REASONS, reject_reasons: REJECT_REASONS, reject_codes: REJECT_CODES, tat_hours: tats.size === 1 ? [...tats][0] : HANDOFF_TAT_HOURS, tat_varies: tats.size > 1, due_soon_hours: DUE_SOON_HOURS, stats: st || {}, hold_reasons: TAT_HOLD_REASONS, assignees };
   },
@@ -12207,7 +12290,9 @@ const OPS = {
     if (!to) throw bad("Pick an active team member.");
     // Being given a hand-off opens its claim to that person and lets them close it: only someone of this desk who can work the
     // claim's client (the list the tab offers), the hand-off's own lead or backup, or the person assigning it (to themselves).
-    if (!(to.id === user.id || to.id === h.lead_id || to.id === h.backup_id || (await deskTeam(env)).some((m) => m.id === to.id && onDeskFor(m, h.dept, h.client_id))))
+    const hcl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
+    if (!(to.id === user.id || to.id === h.lead_id || to.id === h.backup_id || deskTeamIds(hcl, h.dept, await all(env, "SELECT * FROM users")).includes(to.id)
+      || (await deskTeam(env)).some((m) => m.id === to.id && onDeskFor(m, h.dept, h.client_id))))
       throw bad(`${to.name} cannot be given this hand-off: pick someone on ${DESK_NAME[h.dept === "posting" ? "posting" : "submission"]} who works this client.`);
     // the person the screen showed it with (was: "" for nobody), when the page sends it: someone else took it since that list was
     // read, so the second person is told, not given it over the first (QA4-05)
