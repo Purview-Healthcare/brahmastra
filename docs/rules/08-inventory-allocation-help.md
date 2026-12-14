@@ -145,6 +145,15 @@ second refreshes what the first added.
   Incorrect Mem ID/DOB/Demo/Eligibility). Entries already saved keep their words; client files with the old words still read.
   (Check: suite110.)
 
+## Sent back to AR: done means done (owner, 14 Dec 2026, 2.145.0)
+
+- A claim a desk (or the admin) sent back that the team lead **gives out with Reassign** (or Urgent) leaves **To review**: it shows
+  as reviewed, "given to" the biller. Reassign now also gives out a claim held In process for the team lead (sent back, no desk
+  holding it): it goes to the biller's list, first. Before, Reassign skipped those claims, so nothing changed.
+- A claim the client's own AR file shows as **worked on a later day** than the day it came back (e.g. NAEC billers work in the
+  file) leaves the Sent back list and its count. Worked the same day it came back still waits (that may be the work from before).
+  (Check: suite112.)
+
 ## SAAG review (owner, 14 Dec 2026, 2.144.0)
 
 The owner went through the 33 SAAG questions one at a time. What changed:

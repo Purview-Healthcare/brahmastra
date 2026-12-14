@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.144.0";
+const VERSION = "2.145.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1796,7 +1796,7 @@ async function tatBoard(env, clientIds, now = Date.now()) {
   }
   // sent back by the desks: waiting until a team lead reviews it (or a biller works it, or it goes to a desk again)
   for (const r of await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.done_at, h.done_by_name, c.claim_no FROM handoffs h JOIN claims c ON c.id = h.claim_id
-      WHERE h.status IN ('assistance','back') AND h.done_at > ? AND h.client_id IN ${IN} AND NOT (c.reviewed_at IS NOT NULL AND c.reviewed_at > h.done_at)
+      WHERE h.status IN ('assistance','back') AND h.done_at > ? AND h.client_id IN ${IN} AND NOT (c.reviewed_at IS NOT NULL AND c.reviewed_at > h.done_at) AND NOT ${GIVEN_SINCE("c", "h")}${FILE_WORKED_SINCE("c", "h")}
         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)
         AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at) LIMIT 5000`, now - 30 * 86400000, idsArg)) {
     const t = per.get(r.client_id); if (t) attnItem(t, "back", "handoff", r.id, r.claim_id, r.done_at, r.claim_no, r.done_by_name, { dept: r.dept });
@@ -1805,6 +1805,13 @@ async function tatBoard(env, clientIds, now = Date.now()) {
 }
 /* A third return to AR flags the claim (escalated_at = the return's time) and leaves the "sent back" task: the flag is not a
    second Needs attention item. */
+/* Sent back to AR (owner, 14 Dec 2026, 2.145.0): a claim the client's own AR file shows as worked after the day it came back
+   (a later "Worked on" date, e.g. NAEC billers work in the file) is no longer waiting; one given out (assigned) after it came
+   back counts as reviewed. */
+const FILE_WORKED_SINCE = (c, h) => ` AND NOT (COALESCE(${c}.last_worked_on, '') > date((${h}.done_at / 1000) + 19800, 'unixepoch'))`;
+// alloc.reassign also gives out a claim a desk sent back that waits for the team lead (In process, no desk holding it)
+const REASSIGNABLE = (p) => `(${p}state IN ${WORKABLE} OR (${p}state = 'in_process' AND ${p}handoff_status LIKE '%\\_back' ESCAPE '\\'))`;
+const GIVEN_SINCE = (c, h) => `(${c}.assigned_at IS NOT NULL AND ${c}.assigned_to IS NOT NULL AND ${c}.assigned_at > ${h}.done_at)`;
 const BOUNCE_FLAG_SQL = (c) => `EXISTS (SELECT 1 FROM handoffs hb WHERE hb.claim_id = ${c}.id AND hb.status IN ('assistance','back') AND hb.done_at = ${c}.escalated_at)`;
 /* ...and it shows once: under Sent back while that return is still waiting there (not worked, nothing newer, under 30 days old),
    then under Flagged until a team lead reviews it. */
@@ -11817,7 +11824,7 @@ const OPS = {
     // A biller on each claim's client (a team lead may also take claims themselves).
     if (u.id !== user.id) {
       const cids = new Set();
-      for (const part of chunks(ids, 80)) (await all(env, `SELECT DISTINCT client_id FROM claims WHERE id IN (${part.map(() => "?").join(",")}) AND state IN ${WORKABLE}${editScopeSql(user, "client_id")}`, ...part, ...editScopeArgs(user))).forEach((r) => cids.add(r.client_id));
+      for (const part of chunks(ids, 80)) (await all(env, `SELECT DISTINCT client_id FROM claims WHERE id IN (${part.map(() => "?").join(",")}) AND ${REASSIGNABLE("")}${editScopeSql(user, "client_id")}`, ...part, ...editScopeArgs(user))).forEach((r) => cids.add(r.client_id));
       for (const cid of cids) if (!(await billerFor(env, u.id, cid))) throw bad(`${u.name} cannot be given these claims: pick an active biller whose projects include the claim's client.`);
     }
     // a switched-off client's claims are not given to anyone (clientOffMsg)
@@ -11829,12 +11836,12 @@ const OPS = {
     // A claim already on this person's list (given to them, or open on their desk) stays exactly as it is: no history line, no
     // notice, not counted, and an open claim stays open, so the entry they are typing still saves.
     const onList = (p) => `(COALESCE(${p}assigned_to, '') = ? AND ${p}state IN ('assigned','in_progress'))`;
-    for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id IN (${part.map(() => "?").join(",")}) AND c.state IN ${WORKABLE} AND NOT ${onList("c.")}${editScopeSql(user, "c.client_id")}`, ...part, u.id, ...editScopeArgs(user))) {
+    for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id IN (${part.map(() => "?").join(",")}) AND ${REASSIGNABLE("c.")} AND NOT ${onList("c.")}${editScopeSql(user, "c.client_id")}`, ...part, u.id, ...editScopeArgs(user))) {
       evs.push(claimEvent(env, r.id, user, "assigned", u.name, { from: r.prev || "", via: "reassign" })); evIds.push(r.id); }
     const moved = new Set();   // the claims the UPDATE changed: the history names only these
     for (const chunk of chunks(ids, 60)) {
-      const r = await all(env, `UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = ?, state = CASE WHEN state IN ('open','completed','in_progress') THEN 'assigned' ELSE state END, skipped_at = NULL, updated_at = ?
-        WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ${WORKABLE} AND NOT ${onList("")}${editScopeSql(user, "client_id")} RETURNING id`, ...urgentMoveArgs(u.id, now), u.id, now, now, ...chunk, u.id, ...editScopeArgs(user));
+      const r = await all(env, `UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = ?, state = CASE WHEN state IN ('open','completed','in_progress','in_process') THEN 'assigned' ELSE state END, state_reason = CASE WHEN state = 'in_process' THEN 'Given for review by the team lead' ELSE state_reason END, first_up = CASE WHEN state = 'in_process' THEN 1 ELSE first_up END, skipped_at = NULL, updated_at = ?
+        WHERE id IN (${chunk.map(() => "?").join(",")}) AND ${REASSIGNABLE("")} AND NOT ${onList("")}${editScopeSql(user, "client_id")} RETURNING id`, ...urgentMoveArgs(u.id, now), u.id, now, now, ...chunk, u.id, ...editScopeArgs(user));
       r.forEach((x) => moved.add(x.id)); changed += r.length;
     }
     const evsMoved = evs.filter((e, i) => moved.has(evIds[i]));
@@ -11878,7 +11885,7 @@ const OPS = {
       { const d = joinsLater(u, isoDate(payload.today) || isoToday()); if (d) throw bad(joinsMsg(u, d)); }
       people.push(u);
     }
-    const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id IN ${IN_LIST} AND c.client_id = ? AND c.state IN ${WORKABLE}
+    const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id IN ${IN_LIST} AND c.client_id = ? AND ${REASSIGNABLE("c.")}
       ORDER BY c.priority DESC, c.balance DESC, c.id`, listArg(ids), cid);
     if (!rows.length) throw bad("None of these claims can be given now: they are closed, excluded or with a desk.");
     // with counts: the box's order, and each biller's count in turn (a claim that could not be given leaves the last ones short)
@@ -11896,7 +11903,7 @@ const OPS = {
       stmts.push(env.DB.prepare(`UPDATE claims SET assigned_at = CASE WHEN assigned_to = ? AND state IN ('assigned','in_progress') THEN assigned_at ELSE ? END,
           started_at = CASE WHEN assigned_to = ? AND state = 'in_progress' THEN started_at ELSE NULL END,
           state = CASE WHEN assigned_to = ? AND state = 'in_progress' THEN 'in_progress' ELSE 'assigned' END,
-          assigned_to = ?, skipped_at = NULL, urgent_at = CASE WHEN ${URGENT()} AND urgent_to = ? THEN urgent_at ELSE ? END, urgent_to = ?, urgent_by_name = ?, updated_at = ? WHERE id = ? AND client_id = ? AND state IN ${WORKABLE}`)
+          assigned_to = ?, skipped_at = NULL, urgent_at = CASE WHEN ${URGENT()} AND urgent_to = ? THEN urgent_at ELSE ? END, urgent_to = ?, urgent_by_name = ?, updated_at = ? WHERE id = ? AND client_id = ? AND ${REASSIGNABLE("")}`)
         .bind(u.id, now, u.id, u.id, u.id, u.id, now, u.id, user.name || "", now, r.id, cid));
       stmts.push(claimEvent(env, r.id, user, "assigned", u.name + " (urgent)", { from: r.prev || "", via: "urgent" }));
     });
@@ -13438,16 +13445,16 @@ const OPS = {
   },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
-        c.client_id, c.assigned_to, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
+        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
-      WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)
+      WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
         AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${scopeSql(user, "h.client_id")}
       ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...scopeArgs(user));
-    const now = Date.now();
-    return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !(r.reviewed_at && r.reviewed_at > r.done_at),
-      sent_by_id: r.assigned_to || r.biller_id || r.created_by || null, sent_by_name: r.biller_name || "", reviewed: !!r.reviewed_at && r.reviewed_at > r.done_at })), people: await reviewPeople(env, user) };
+    const now = Date.now(), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
+    return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !rev(r),
+      sent_by_id: r.assigned_to || r.biller_id || r.created_by || null, sent_by_name: r.biller_name || "", reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
   },
   /* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
      need AR's help, mostly fresh claims the client sent the desk directly (not in the AR inventory), from their own Excel or one by
@@ -14554,7 +14561,7 @@ const OPS = {
       subWorkingHours(now, ATTN_TAT_HOURS), istISO(now), ...cargs, ...scopeArgs(user));
     const mine = await one(env, "SELECT COUNT(*) AS n FROM claims WHERE assigned_to = ? AND state IN ('assigned','in_progress')", user.id);
     // Sent back to AR, split by who sent it (2.127.0): each desk, and the admin returning a whole desk (counted on its own)
-    const fdRows = await all(env, `SELECT CASE WHEN h.reason = '${ADMIN_RETURN_REASON}' THEN 'admin' ELSE h.dept END AS k, COUNT(*) AS n FROM handoffs h WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)
+    const fdRows = await all(env, `SELECT CASE WHEN h.reason = '${ADMIN_RETURN_REASON}' THEN 'admin' ELSE h.dept END AS k, COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
       AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")} GROUP BY k`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
     const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
