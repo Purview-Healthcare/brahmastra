@@ -803,6 +803,8 @@ async function qaClientsOf(env, user) {
   const out = (c) => ({ id: c.id, name: c.name, target: c.qa_target == null ? QA_PASS : c.qa_target });
   if (user.is_admin || user.access_all) return cls.map(out);
   // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
+  // a Payment posting / Submission team lead audits nothing in AR (and so reads no AR claim through the Audit tab, 2.142.0)
+  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id)).map(out);
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
