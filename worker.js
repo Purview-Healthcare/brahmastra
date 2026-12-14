@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.143.0";
+const VERSION = "2.144.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -2840,7 +2840,7 @@ function validateWork(payload) {
 }
 /* Entries that say an EOB is in hand, ask for posting, or file an appeal / reconsideration must carry the document:
    a file attached to the claim since its last work entry. Keep in step with ATTACH_RULE in index.html. */
-const ATTACH_SUBS = /^(EOB Available|Claim Applied Towards Offset\(EOB Available\)|POTF available)$/i;
+const ATTACH_SUBS = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\)|POTF available)$/i;
 const ATTACH_ACTIONS = /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
 function attachNeeded(saag) {
   if (ATTACH_SUBS.test(saag.sub_status)) return saag.sub_status;
@@ -6633,7 +6633,7 @@ function staffName(name, aliases) {
 /* Needs attention › From the file: TL takes care. The SAAG line the page set on upload says write-off approval, bill-patient
    approval or portal access; the claim is still open and no biller has saved an entry on it in Brahmastra. */
 const FILE_TL_KIND = `CASE WHEN c.file_action = 'Need Adjustment/Write Off Approval' THEN 'writeoff' WHEN c.file_action = 'Approval to Bill Patient' THEN 'billpt'
-  WHEN c.file_action IN ('Web Portal Request', 'Required portal Login') OR c.file_sub_status IN ('Required portal Login', 'Web Access Needed') THEN 'portal' END`;
+  WHEN c.file_action IN ('Need Portal Access', 'Web Portal Request', 'Required portal Login') OR c.file_sub_status IN ('Required portal Login', 'Web Access Needed') THEN 'portal' END`;
 const FILE_TL_WHERE = `c.state IN ('open','assigned','in_progress','completed','in_process') AND COALESCE(c.last_action_code, '') = '' AND (${FILE_TL_KIND}) IS NOT NULL`;
 /* Fill alt_key / fp_key on claims loaded before these columns existed. */
 async function backfillKeys(env) {

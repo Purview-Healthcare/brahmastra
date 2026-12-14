@@ -54,7 +54,8 @@ S("Write-off, bill patient, portal: a proper SAAG line, for the team lead");
 const SG = app.SAAG, valid = (c) => SG.rows.some(([si, ui, ai]) => SG.statuses[si] === c.file_status && SG.subStatuses[ui] === c.file_sub_status && SG.actions[ai] === c.file_action);
 ok("write-off approval: a SAAG line that is in the matrix", by(b, "NX-9003").file_action === "Need Adjustment/Write Off Approval" && valid(by(b, "NX-9003")), line(by(b, "NX-9003")));
 ok("bill-patient approval: Claim Paid › Patient Balance › Approval to Bill Patient", line(by(b, "NX-9004")) === "Claim Paid › Patient Balance › Approval to Bill Patient", line(by(b, "NX-9004")));
-ok("portal access: Unable to Get Status › Required portal Login › Web Portal Request", line(by(b, "NX-9005")) === "Unable to Get Status › Required portal Login › Web Portal Request", line(by(b, "NX-9005")));
+// owner's SAAG review (14 Dec 2026, 2.144.0): Unable to Get Status takes only Need Client / Supervisor Assistance or Need Portal Access
+ok("portal access: Unable to Get Status › Required portal Login › Need Portal Access", line(by(b, "NX-9005")) === "Unable to Get Status › Required portal Login › Need Portal Access", line(by(b, "NX-9005")));
 
 S("The admin's own lines");
 b = build([{ field: "action", from: "wait for the LAB", to: "Need Assistance" }, { field: "status", from: "glasses on order", to: "Claim In Process" }]);

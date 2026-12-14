@@ -116,7 +116,7 @@ second refreshes what the first added.
   from the file's own words, as before.
 - **Write-off approval, bill-patient approval and portal access** get a proper SAAG line (one in the matrix) and go to the
   team lead: **Needs attention › From the file: TL takes care** (with a CSV). A claim leaves the list once a biller saves an
-  entry on it, or it closes. Portal access is Unable to Get Status › Required portal Login › Web Portal Request.
+  entry on it, or it closes. Portal access is Unable to Get Status › Required portal Login › Need Portal Access (2.144.0).
 - **Staff names** typed many ways in client files are one person: capitals and spaces are matched without a line ("KRISHNA"
   is Krishna); other spellings by the admin's lines on the same screen ("Krishna T" is Krishna).
 - **Chargebacks** in the posting ledger (Paid below 0, or the payment type or comment says chargeback, take-back or
@@ -144,6 +144,25 @@ second refreshes what the first added.
   CountyCare) and **twins merged** (Max Benefit Reached into Max Benefit Reached/Unit Issue; Incorrect Mem ID/DOB/Demo into
   Incorrect Mem ID/DOB/Demo/Eligibility). Entries already saved keep their words; client files with the old words still read.
   (Check: suite110.)
+
+## SAAG review (owner, 14 Dec 2026, 2.144.0)
+
+The owner went through the 33 SAAG questions one at a time. What changed:
+- **Unable to Get Status** keeps its 7 sub-statuses, and every one takes only 3 actions: **Need Client Assistance** and
+  **Need Portal Access** (Pending-Client Assistance) and **Need Supervisor Assistance** (Pending-Purview internal review).
+  A file's old action there reads as the new one (Need Assistance → Need Client Assistance; Web Portal Request → Need
+  Portal Access, the team lead's portal list).
+- **Only their own actions:** Information Requested From Patient → Need to contact Patient; Primary EOB Required → EOB not
+  Available/Requested EOB or Need to Resubmit; Bill to Vision Plan → Need to Resubmit; Prior Auth Missing → Need
+  Authorization/Referral or Requested Retro Auth.
+- **Renamed:** Need Primary EOB → Primary EOB Required; Need to add Insurance in PMS → Insurance Missing in PMS; Need to Bill
+  Vision → Bill to Vision Plan; Requested PA - Fax/Email → Prior Auth Missing; W-9 Form Requested and Denied for W9 Form →
+  one **W9 Form Required** (Denied, Rejected, all actions). Old words in client files still read; saved entries keep theirs.
+- **Kept as they are:** the Claim In Process sub-statuses, Manufacturing Invoice Requested, Pending for Additional Info,
+  Pending IOF, Under review, Required portal Login, CLAIM INQUIRY SENT, and the actions CIP, Appeal Sent, Billed Patient,
+  Claim Voided, Recon/Appeal In Process, Balance > $2500.00 and every client or project code.
+- An EOB is asked for again on Claim Applied Towards Offset (EOB Available) (its 2.143.0 spelling had stopped the check).
+  (Check: suite111.)
 
 ## DOW filter (owner, 14 Dec 2026, 2.141.0)
 
