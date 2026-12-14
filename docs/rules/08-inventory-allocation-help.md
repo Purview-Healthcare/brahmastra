@@ -126,6 +126,20 @@ second refreshes what the first added.
   flagged.
 - EV is off for North Ave Eye Care (client profile scope). (Check: suite105.)
 
+## DOW filter (owner, 14 Dec 2026, 2.141.0)
+
+One DOW (date of work) control on every claim list, every scope: Any DOW, Today, Yesterday, This week, Last week, This month,
+Custom dates (from, to) and Not worked yet. A chip shows it is on; ✕ clears it. Where it is and what DOW means there:
+- **Claims** (the inventory list, AR): the last date the claim was worked; the server filters, so the count, the $ total, the
+  table and Download CSV follow it. Not worked yet: claims never worked.
+- **Posting & submission desk**: the day the desk worked the claim (posted, submitted, rechecked); not worked yet: still open.
+- **Needs attention** (every category): the last date the claim was worked.
+- **Audit** (dashboard): a range of days worked (Yesterday by default); the counts, billers and claims follow it.
+- **Eligibility Verification** rows: the verification day, inside the month picked.
+- **Escalation tracker**: the DOW of the error.
+- **Ledgers**: the Date worked filter uses the same control.
+- **Claims › Entries, My work** and every other date range: Yesterday and Last week were added. (Check: suite108.)
+
 ### Prioritisation (the Revenue Doctor's rules)
 
 Every claim gets a priority score when it is loaded and again when it is

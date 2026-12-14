@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.140.0";
+const VERSION = "2.141.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8449,15 +8449,17 @@ const OPS = {
     let cls = await qaClientsOf(env, user);
     const cid = str(payload.client_id, 60); if (cid) cls = cls.filter((c) => c.id === cid);
     const ids = cls.map((c) => c.id), today = isoToday();
-    const day = isoDate(payload.day) || istISO(qaDayStart(today) - 86400000 + 3600000), month = day.slice(0, 7), [m0, m1] = qaMonthRange(month), d0 = qaDayStart(day);
-    if (!ids.length) return { clients: [], day, month, kpis: {}, billers: [], claims: [] };
+    // DOW (2.141.0): a day or a range of days worked (day_from / day_to); the month is the first day's
+    const day = isoDate(payload.day_from) || isoDate(payload.day) || istISO(qaDayStart(today) - 86400000 + 3600000), dayTo = [isoDate(payload.day_to) || day, day].sort()[1];
+    const month = day.slice(0, 7), [m0, m1] = qaMonthRange(month), d0 = qaDayStart(day), d1 = qaDayStart(dayTo) + 86400000;
+    if (!ids.length) return { clients: [], day, day_to: dayTo, month, kpis: {}, billers: [], claims: [] };
     await qaEnsurePicks(env, ids, today);
     const bid = str(payload.biller_id, 60);
-    const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d0 + 86400000, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
+    const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const monthN = await all(env, `SELECT n.user_id AS biller_id, MAX(n.user_name) AS name, COUNT(*) AS n FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST} GROUP BY n.user_id`, m0, m1, listArg(ids));
-    const auds = await all(env, `SELECT * FROM qa_audits WHERE client_id IN ${IN_LIST} AND worked_at >= ? AND worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d0 + 86400000));
+    const auds = await all(env, `SELECT * FROM qa_audits WHERE client_id IN ${IN_LIST} AND worked_at >= ? AND worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
     const sub = auds.filter((a) => a.state === "submitted" && a.worked_at >= m0 && a.worked_at < m1);
-    const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day = ? AND client_id IN ${IN_LIST}`, day, listArg(ids))).map((p) => [p.note_id, p.picked]));
+    const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, day, dayTo, listArg(ids))).map((p) => [p.note_id, p.picked]));
     const byNote = new Map(auds.map((a) => [a.note_id, a]));
     const dayN = new Map(); for (const e of ents) dayN.set(e.biller_id, (dayN.get(e.biller_id) || 0) + 1);
     const people = [...new Set([...monthN.map((r) => r.biller_id), ...ents.map((e) => e.biller_id)])].filter((x) => !bid || x === bid);
@@ -8473,7 +8475,7 @@ const OPS = {
     const fAll = qaFig(sub);
     const dayAud = ents.filter((e) => byNote.has(e.note_id) && byNote.get(e.note_id).state === "submitted").length;
     const rb = await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND client_id IN ${IN_LIST}`, listArg(ids));
-    return { clients: cls, day, month, pass: cls.length === 1 ? cls[0].target : QA_PASS,
+    return { clients: cls, day, day_to: dayTo, month, pass: cls.length === 1 ? cls[0].target : QA_PASS,
       kpis: { worked: ents.length, billers: new Set(ents.map((e) => e.biller_id)).size, audited: dayAud, audited_pct: ents.length ? Math.round(dayAud / ents.length * 1000) / 10 : null, left: (left && left.n) || 0,
         score: fAll.score, audits_month: fAll.audits, rebuttals: (rb && rb.n) || 0 },
       billers,
@@ -11403,6 +11405,9 @@ const OPS = {
     else if (payload.assigned_to) { where.push("c.assigned_to = ?"); params.push(str(payload.assigned_to, 60)); }
     if (payload.worked_before === true) where.push("c.worked_before = 1");
     if (payload.worked_before === false) where.push("c.worked_before = 0");
+    // DOW (2.141.0): the last date the claim was worked, or never worked
+    if (payload.dow_never === true) where.push("COALESCE(c.last_worked_on, '') = ''");
+    else { const a = isoDate(payload.dow_from), b = isoDate(payload.dow_to); if (a) { where.push("c.last_worked_on >= ?"); params.push(a); } if (b) { where.push("c.last_worked_on <= ? AND c.last_worked_on <> ''"); params.push(b); } }
     if (payload.escalated) where.push("c.escalated = 1");
     // 2.133.0: claims a ledger acted on, waiting for the AR biller's review (any, or one kind: posted, balance, denial, credit, ar)
     if (payload.ledger_review) { const k = str(payload.ledger_review, 20); if (k !== "any" && !LEDGER_REVIEW_UI[k]) throw bad("Unknown ledger review.");
@@ -13271,7 +13276,7 @@ const OPS = {
     return { ok: true };
   },
   "attention.list": async ({ env, user }) => {
-    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
         cl.posting_mode, cl.submission_mode, cl.rejection_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
@@ -13290,7 +13295,7 @@ const OPS = {
      lead's job; marking one Sent records how and when, and the department chases the client 3 working days later. */
   "attention.clientRequests": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.reason, h.note, h.paused_at AS asked_at, h.client_req_by_name AS asked_by, h.client_sent_at, h.client_sent_by_name, h.client_sent_how, h.client_sent_note,
-        h.chase_at, h.due_at, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
+        h.chase_at, h.due_at, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE h.status = 'client'${scopeSql(user, "h.client_id")} ORDER BY h.client_sent_at IS NOT NULL, h.paused_at`, ...scopeArgs(user));
     const now = Date.now();
@@ -13394,7 +13399,7 @@ const OPS = {
     return { ...out, to: b.name };
   },
   "attention.fromDesks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
@@ -14537,14 +14542,14 @@ const OPS = {
   /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access. */
   "attention.fileTL": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
         ${FILE_TL_KIND} AS kind, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
       WHERE ${FILE_TL_WHERE}${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY c.balance DESC LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
     return { rows };
   },
   "attention.followUps": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
         f.n AS follow_ups, f.last_at, (SELECT n2.comment FROM notes n2 WHERE n2.claim_id = c.id AND n2.kind = 'work' ORDER BY n2.created_at DESC LIMIT 1) AS last_note
       FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE 1 = 1${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY f.n DESC, f.last_at ASC LIMIT 1000`, ...(cid ? [cid] : []), ...scopeArgs(user));

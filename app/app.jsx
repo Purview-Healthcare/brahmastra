@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.153.0";
+const APP_VERSION = "2.154.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -331,20 +331,50 @@ function toCSV(rows, cols) {
 }
 
 /* ---------- date range: one picker for the whole app (Today, This week from Monday, This month, Custom) ---------- */
-const RANGE_PRESETS = [["today", "Today"], ["week", "This week"], ["month", "This month"], ["custom", "Custom"]];
+const RANGE_PRESETS = [["today", "Today"], ["yday", "Yesterday"], ["week", "This week"], ["lastweek", "Last week"], ["month", "This month"], ["custom", "Custom"]];
 const weekStartISO = (iso) => addDaysISO(iso, -((new Date(iso + "T12:00:00").getDay() + 6) % 7));
 const newRange = (key = "today") => ({ key, from: addDaysISO(todayISO(), -6), to: todayISO() });
 function rangeSpan(r) {
   const t = todayISO();
   if (!r || r.key === "all") return null;
   if (r.key === "today") return [t, t];
+  if (r.key === "yday") return [addDaysISO(t, -1), addDaysISO(t, -1)];
+  if (r.key === "lastweek") return [addDaysISO(weekStartISO(t), -7), addDaysISO(weekStartISO(t), -1)];
   if (r.key === "week") return [weekStartISO(t), t];
   if (r.key === "month") return [t.slice(0, 8) + "01", t];
   const a = r.from || t, b = r.to || t; return a <= b ? [a, b] : [b, a];
 }
+/* DOW (date of work) filter (owner, 14 Dec 2026, 2.141.0): one control on every claim list. k: "" any, today, yday, week,
+   lastweek, month, custom (a to b), never (not worked yet). dowSpan gives [from, to], "never", or null for any. */
+const DOW_OPTS = [["", "Any DOW"], ["today", "Today"], ["yday", "Yesterday"], ["week", "This week"], ["lastweek", "Last week"], ["month", "This month"], ["custom", "Custom dates…"], ["never", "Not worked yet"]];
+function dowSpan(k, a, b) {
+  if (!k) return null;
+  if (k === "never") return "never";
+  if (k === "custom") { if (!a && !b) return null; const x = a || b, y = b || a; return x <= y ? [x, y] : [y, x]; }
+  return rangeSpan({ key: k });
+}
+const dowText = (k, a, b) => { const sp = dowSpan(k, a, b); if (!sp) return ""; if (sp === "never") return "not worked yet"; const l = (DOW_OPTS.find(([x]) => x === k) || [k, k])[1];
+  return (k === "custom" ? "" : l.toLowerCase() + " ") + "(" + (sp[0] === sp[1] ? fmtDate(sp[0]) : fmtDate(sp[0]) + " to " + fmtDate(sp[1])) + ")"; };
+/* does a date worked (an ISO day, or ms) fall in the DOW picked: "" or null means never worked */
+function dowMatch(v, k, a, b) {
+  const sp = dowSpan(k, a, b); if (!sp) return true;
+  const d = v == null || v === "" ? "" : typeof v === "number" ? istISOOf(v) : String(v).slice(0, 10);
+  if (sp === "never") return !d;
+  return !!d && d >= sp[0] && d <= sp[1];
+}
+/* server args for a DOW: dow_from / dow_to, or dow_never */
+const dowArgs = (k, a, b) => { const sp = dowSpan(k, a, b); return !sp ? {} : sp === "never" ? { dow_never: true } : { dow_from: sp[0], dow_to: sp[1] }; };
+function DowFilter({ k, a, b, onChange, never = true, label }) {
+  return <span className="row dow-f" style={{ gap: 4, alignItems: "center" }}>{label && <span className="tiny muted">{label}</span>}
+    <select className={"input sm" + (k ? " dow-on" : "")} value={k || ""} aria-label="DOW (date of work)" onChange={(e) => onChange({ k: e.target.value, a: a || addDaysISO(todayISO(), -6), b: b || todayISO() })}>
+      {DOW_OPTS.filter(([x]) => never || x !== "never").map(([x, l]) => <option key={x} value={x}>{x ? "DOW: " + l : l}</option>)}</select>
+    {k === "custom" && <><input className="input sm" type="date" value={a || ""} max={todayISO()} onChange={(e) => onChange({ k, a: e.target.value, b })} aria-label="DOW from" /><span className="tiny muted">to</span>
+      <input className="input sm" type="date" value={b || ""} max={todayISO()} onChange={(e) => onChange({ k, a, b: e.target.value })} aria-label="DOW to" /></>}
+    {k ? <span className="chip on small" title="Clear the DOW">DOW: {dowText(k, a, b)} <button type="button" className="chip-x" onClick={() => onChange({ k: "", a, b })} aria-label="Clear the DOW">✕</button></span> : null}</span>;
+}
 function rangeText(r) {
   if (!r || r.key === "all") return "all time";
-  if (r.key !== "custom") return { today: "today", week: "this week", month: "this month" }[r.key];
+  if (r.key !== "custom") return { today: "today", yday: "yesterday", week: "this week", lastweek: "last week", month: "this month" }[r.key];
   const [a, b] = rangeSpan(r); return a === b ? fmtDate(a) : fmtDate(a) + " to " + fmtDate(b);
 }
 function DateRange({ value, onChange, allowAll, label = "Date range" }) {
@@ -5197,7 +5227,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
   const [tab, setTab] = useState(initialTab === "entries" || p.tab === "entries" ? "entries" : "claims");
   const [f, setF] = useState({ client_id: p.clientId || "", location_id: p.locationId || "", state: p.state != null ? p.state : "", tier: p.tier || "", bucket: p.bucket || "", status_class: p.status_class || "", inventory_kind: p.inventory_kind || "", assigned_to: p.assigned_to || "", q: p.payer || "", provider: "", cpt: "", min_balance: "", max_balance: "", saag_status: p.saag_status || "", saag_bucket: p.saag_bucket || "", follow_up_due: !!p.follow_up_due, overdue: !!p.overdue, escalated: !!p.escalated, min_age: p.min_age || "", turning90: p.turning90 || "", stage: INV_STAGES.some(([k]) => k === p.stage) ? p.stage : "", sort: p.sort || "priority", dir: p.dir || "desc", page: 1, page_size: 50 });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === "page" ? v : 1 }));
-  const payload = useMemo(() => { const o = {}; for (const k in f) if (f[k] !== "" && f[k] !== false) o[k] = f[k]; return o; }, [f]);
+  const payload = useMemo(() => { const o = {}; for (const k in f) if (f[k] !== "" && f[k] !== false && !/^dow/.test(k)) o[k] = f[k]; return { ...o, ...dowArgs(f.dow, f.dow_a, f.dow_b) }; }, [f]);
   const q = useRpc("claims.list", payload, [JSON.stringify(payload)]);
   const [sel, setSel] = useState(new Set());
   // A new client or filter starts a new selection: bulk actions never reach claims that are no longer on screen.
@@ -5262,6 +5292,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           <Combo sm width={180} value={f.saag_status} onChange={(v) => set("saag_status", v)} placeholder="Any SAAG status" options={[{ id: "", label: "Any SAAG status" }, ...SAAG.statuses.map((x) => ({ id: x, label: x }))]} />
           <Combo sm width={140} value={f.saag_bucket} onChange={(v) => set("saag_bucket", v)} placeholder="Any bucket" options={[{ id: "", label: "Any bucket" }, ...BUCKETS4.map((b) => ({ id: b, label: b }))]} />
           <Combo sm width={260} value={f.handoff_status || ""} onChange={(v) => setF((x) => ({ ...x, handoff_status: v, state: v ? "" : x.state, page: 1 }))} placeholder="Any posting / submission" options={HANDOFF_FILTER} />
+          <DowFilter k={f.dow} a={f.dow_a} b={f.dow_b} onChange={(d) => setF((x) => ({ ...x, dow: d.k, dow_a: d.a, dow_b: d.b, page: 1 }))} />
           <label className="check small"><input type="checkbox" checked={f.follow_up_due} onChange={(e) => set("follow_up_due", e.target.checked)} /> Follow-up due</label>
           <label className="check small" style={{ color: "var(--red-ink)" }}><input type="checkbox" checked={f.overdue} onChange={(e) => set("overdue", e.target.checked)} /> Overdue, no new entry</label>
           {f.min_age ? <label className="check small"><input type="checkbox" checked onChange={() => set("min_age", "")} /> Over {f.min_age - 1} days old</label> : null}
@@ -5688,6 +5719,7 @@ function AttentionView(props) {
   const [cat, setCat] = useState(() => (p0.tab === "desks" ? "desk:" : p0.tab === "client" ? "client" : p0.tab === "fu3" ? "fu3" : String(p0.tab || "").startsWith("desk:") ? p0.tab : "esc"));
   // one client for every list here (the counts too), and the TAT reminders on top: past 48 working hours, due soon, on hold
   const [clientId, setClientId] = useState(p0.client_id || "");
+  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the last date the claim was worked
   const counts = useRpc("attention.count", { client_id: clientId || undefined }, [clientId]);
   const c = counts.data || {}, bd = c.by_desk || {};
   const [pick, setPick] = useState((p0.tab !== "tasks" && ["late", "held"].includes(p0.pick) && p0.pick) || "");
@@ -5701,7 +5733,7 @@ function AttentionView(props) {
   const reload = () => { setVer((v) => v + 1); counts.reload(); props.refreshAttention && props.refreshAttention(); };
   const PART = { flagged: "flagged", back: "sent back", requests: "client request" };
   const byPart = (xs) => ["flagged", "back", "requests"].map((p) => [p, xs.filter((x) => x.part === p).length]).filter(([, k]) => k).map(([p, k]) => k + " " + PART[p] + (k > 1 && p === "requests" ? "s" : "")).join(" · ");
-  const sub = { ...props, clientId, pick, tat, onHold: (x) => setHold(x), onTat: reload };
+  const sub = { ...props, clientId, pick, tat, dow, onHold: (x) => setHold(x), onTat: reload };
   const nOf = (k) => (k === "fu3" ? c.followups3 : k === "file" ? c.file_tl : k === "esc" ? c.escalations : k === "client" ? c.client_to_send : k.startsWith("desk:") ? (k === "desk:" ? c.from_desks : bd[k.slice(5)]) : 0) || 0;
   const waiting = (c.escalations || 0) + (c.from_desks || 0) + (c.client_to_send || 0);
   const catLabel = cat === "desk:" ? "Sent back to AR (every desk)" : (ATTN_CATS.flatMap(([, xs]) => xs).find(([k]) => k === cat) || [cat, ""])[1];
@@ -5714,6 +5746,7 @@ function AttentionView(props) {
       </div>
       <div className="row" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ minWidth: 240 }}><ClientPicker ctx={props.ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
+        {claims && <div style={{ marginBottom: 8 }}><DowFilter k={dow.k} a={dow.a} b={dow.b} onChange={setDow} /></div>}
         {pick && claims && cat !== "fu3" && <><span className="badge ink" style={{ marginBottom: 8 }}>{pick === "late" ? "Past 48 working hours only" : "On hold only"}</span><button className="btn sm link" style={{ marginBottom: 6 }} onClick={() => setPick("")}>Show all</button></>}
       </div>
       {sup && claims && tq.data && <>
@@ -5856,14 +5889,14 @@ function ClientDaySummary({ c, me }) {
     </div>);
 }
 /* 3+ follow-ups, still open: read only, highlighted for the team lead and the backups (the claims stay in allocation). */
-function FollowUps3View({ ctx, me, clientId }) {
+function FollowUps3View({ ctx, me, clientId, dow }) {
   const q = useRpc("attention.followUps", { client_id: clientId || undefined }, [clientId]);
   const [open, setOpen] = useState(null);
   const [f, setF] = useState({ biller: "", min: "3", q: "" });
   const all = (q.data && q.data.rows) || [];
   const billers = [...new Set(all.map((r) => r.biller_name || ""))].sort();
   const needle = f.q.trim().toLowerCase();
-  const rows = all.filter((r) => (!f.biller || (r.biller_name || "") === (f.biller === "-" ? "" : f.biller)) && r.follow_ups >= Number(f.min)
+  const rows = all.filter((r) => (!f.biller || (r.biller_name || "") === (f.biller === "-" ? "" : f.biller)) && r.follow_ups >= Number(f.min) && (!dow || dowMatch(r.last_worked_on, dow.k, dow.a, dow.b))
     && (!needle || [r.claim_no, r.account_no, r.patient, r.payer].some((x) => String(x || "").toLowerCase().includes(needle))));
   const csv = () => downloadText(toCSV(rows.map((r) => ({ ...r, last: fmtWhen(r.last_at), who: r.biller_name || "the pool" })), [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" },
     { key: "client_name", label: "Client" }, { key: "payer", label: "Payer" }, { key: "dos", label: "DOS" }, { key: "balance", label: "Balance" }, { key: "follow_ups", label: "Follow-ups" }, { key: "last", label: "Last entry" },
@@ -5898,12 +5931,12 @@ function FollowUps3View({ ctx, me, clientId }) {
 /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access, read
    from the client's file on upload, each with its SAAG line. */
 const FILE_TL_UI = { writeoff: "Write-off approval", billpt: "Bill-patient approval", portal: "Portal access" };
-function FileTLView({ ctx, me, clientId }) {
+function FileTLView({ ctx, me, clientId, dow }) {
   const q = useRpc("attention.fileTL", { client_id: clientId || undefined }, [clientId]);
   const [open, setOpen] = useState(null);
   const [kind, setKind] = useState("");
   const all = (q.data && q.data.rows) || [];
-  const rows = all.filter((r) => !kind || r.kind === kind);
+  const rows = all.filter((r) => (!kind || r.kind === kind) && (!dow || dowMatch(r.last_worked_on, dow.k, dow.a, dow.b)));
   const csv = () => downloadText(toCSV(rows.map((r) => ({ ...r, what: FILE_TL_UI[r.kind] || r.kind })), [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" },
     { key: "client_name", label: "Client" }, { key: "payer", label: "Payer" }, { key: "dos", label: "DOS" }, { key: "balance", label: "Balance" }, { key: "what", label: "TL takes care of" },
     { key: "file_status", label: "SAAG status" }, { key: "file_sub_status", label: "SAAG sub-status" }, { key: "file_action", label: "SAAG action" }]), "from-the-file-tl.csv");
@@ -5930,9 +5963,9 @@ function FileTLView({ ctx, me, clientId }) {
     </div>
   );
 }
-const attnRows = (rows, kind, { clientId, pick, tat }) => {
+const attnRows = (rows, kind, { clientId, pick, tat, dow }) => {
   const st = (r) => ((tat && tat.of(kind, r.id)) || {}).state;
-  return rows.filter((r) => (!clientId || r.client_id === clientId) && (!pick || st(r) === pick)).map((r, i) => [{ ...r, held: st(r) === "held" }, i])
+  return rows.filter((r) => (!clientId || r.client_id === clientId) && (!pick || st(r) === pick) && (!dow || dowMatch(r.last_worked_on, dow.k, dow.a, dow.b))).map((r, i) => [{ ...r, held: st(r) === "held" }, i])
     .sort((a, b) => (a[0].held - b[0].held) || a[1] - b[1]).map(([r]) => r);
 };
 /* What an empty list says when a card on top is picked. */
@@ -6396,7 +6429,8 @@ function EscalationTrackerView({ ctx, me, params }) {
   const [form, setForm] = useState(null);
   const [why, setWhy] = useState(null);
   const [busy, setBusy] = useState(false);
-  const d = q.data || {}, st = d.stats || {}, rows = d.rows || [];
+  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW of the error (2.141.0)
+  const d = q.data || {}, st = d.stats || {}, rows = (d.rows || []).filter((e) => !dow.k || dowMatch(e.error_dow, dow.k, dow.a, dow.b));
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const save = async () => {
     setBusy(true);
@@ -6469,6 +6503,7 @@ function EscalationTrackerView({ ctx, me, params }) {
         <Field label="Type"><div className="seg2">{[["", "All"], ["external", "External"], ["internal", "Internal"]].map(([k, l]) => <button key={k || "all"} type="button" className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{l}</button>)}</div></Field>
         <Field label="Status"><div className="seg2">{[["open", "Open"], ["reason", "Reason needed"], ["resolved", "Closed"], ["all", "All"]].map(([k, l]) => <button key={k} type="button" className={status === k ? "on" : ""} onClick={() => setStatus(k)}>{l}</button>)}</div></Field>
         <DateRange value={dr} onChange={setDr} allowAll label="Received date" />
+        <DowFilter k={dow.k} a={dow.a} b={dow.b} onChange={setDow} never={false} label="DOW of the error" />
         <button className="btn sm" style={{ marginLeft: "auto" }} onClick={csv} disabled={!rows.length}>⬇ CSV</button>
       </div>
       <div className="card tight">
@@ -6652,7 +6687,7 @@ function DigestDashboard({ params, go }) {
    whether the biller has picked it up. A row leaves once AR saves a work entry on the claim. */
 const ADMIN_RETURN_UI = "Returned to AR by the admin";
 const deskCatOf = (r) => (r.reason === ADMIN_RETURN_UI ? "admin" : r.dept === "subcheck" ? "submission" : r.dept);
-function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, onHold, onTat, only = "" }) {
+function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, onHold, onTat, only = "" }) {
   const q = useRpc("attention.fromDesks", {}, []);
   const [open, setOpen] = useState(null);
   const [review, setReview] = useState(null);
@@ -6660,7 +6695,7 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, onHold,
   const [f, setF] = useState({ dept: "", reason: "", by: "", biller: "", show: "todo" });
   const [sel, setSel] = useState(() => new Set());
   const [give, setGive] = useState(null);
-  const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat }).filter((r) => !only || deskCatOf(r) === only);
+  const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }).filter((r) => !only || deskCatOf(r) === only);
   const opts = (k) => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort();
   const rows = all.filter((r) => (!f.dept || r.dept === f.dept) && (!f.reason || r.reason === f.reason) && (!f.by || r.done_by_name === f.by) && (!f.biller || (r.biller_name || "") === f.biller)
     && (f.show === "all" || (f.show === "todo" ? !r.reviewed : r.reviewed)));
@@ -6722,13 +6757,13 @@ function BulkGiveModal({ n, people, give, setGive, onClose, onSend }) {
     </Modal>);
 }
 const SENT_HOW_UI = ["Email", "Client portal", "Call", "Fax", "Other"];
-function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, onHold, onTat }) {
+function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, onHold, onTat }) {
   const q = useRpc("attention.clientRequests", {}, []);
   const [show, setShow] = useState("to_send");
   const [sent, setSent] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
-  const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat }), lateN = all.filter((r) => r.late && !r.held).length;
+  const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }), lateN = all.filter((r) => r.late && !r.held).length;
   const rows = all.filter((r) => (show === "to_send" ? !r.client_sent_at : r.client_sent_at));
   const save = async () => {
     setBusy(true);
@@ -6824,13 +6859,13 @@ function ReviewModal({ row, people, onClose, onDone }) {
     </Modal>
   );
 }
-function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, onHold, onTat }) {
+function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, onHold, onTat }) {
   const q = useRpc("attention.list", {}, []);
   const [open, setOpen] = useState(null);
   const [answer, setAnswer] = useState(null);
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
-  const rows = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat }), late = rows.filter((r) => r.overdue && !r.held).length;
+  const rows = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat, dow }), late = rows.filter((r) => r.overdue && !r.held).length;
   const send = async () => {
     setBusy(true);
     try { const r = await rpc("attention.answer", { id: answer.row.id, comment: answer.text, send_back: answer.back }); toast(r.pool ? "Answered. " + (answer.row.assigned_name || "The biller") + " no longer works this client, so it went to the pool, first in the next allocation." : r.sent_back ? "Answered and back on " + (answer.row.assigned_name || "the biller") + "'s list today." : "Answered."); setAnswer(null); q.reload(); refreshAttention && refreshAttention(); }
@@ -7810,7 +7845,7 @@ function LedgerBoard({ ctx, me, kinds }) {
             <button className="btn sm" disabled={!rows.length} onClick={csv} style={{ marginLeft: "auto" }}>Download CSV</button>
           </div>
           {more && <div className="row ledger-more" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-            {range("wfrom", "wto", "Date worked")}{range("dfrom", "dto", "DOS")}
+            <label key="wk" className="ledger-f"><span className="tiny muted">Date worked (DOW)</span><DowFilter k={f.wk || (f.wfrom || f.wto ? "custom" : "")} a={f.wfrom} b={f.wto} never={false} onChange={(d) => { const sp = d.k === "custom" ? [d.a || "", d.b || ""] : dowSpan(d.k, d.a, d.b); setF({ ...f, wk: d.k, wfrom: sp ? sp[0] : "", wto: sp ? sp[1] : "" }); }} /></label>{range("dfrom", "dto", "DOS")}
             {posting ? <>{sel1("ptype", "Payment type", optsOf((r) => ledgerD(r, "Payment type")))}{sel1("code", "Denial code", optsOf(ledgerCode))}{yn("bal", "Balance left", "Yes", "No")}</>
               : <>{sel1("sstatus", "Submission status", optsOf((r) => ledgerD(r, "Status")))}{sel1("stype", "Submission type", optsOf((r) => ledgerD(r, "Submission type")))}{sel1("mode", "Mode", optsOf((r) => ledgerD(r, "Mode")))}{sel1("code", "Rejection code", optsOf(ledgerCode))}</>}
             {sel1("sup", "Supervisor decision", [["__none", "Not decided"], ...optsOf((r) => ledgerD(r, "Supervisor decision"))])}
@@ -7909,6 +7944,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   // which client, and when the claim was sent to the desk (the same day the AR biller worked it)
   const [clientId, setClientId] = useState((params && params.client_id) || "");
   const [dr, setDr] = useState(() => ({ ...newRange("all"), key: "all" }));
+  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the day the desk worked it (posted, submitted, rechecked)
   const span = rangeSpan(dr);
   // the list comes 500 rows a page (the server's order); a new filter starts again on page 1
   const fkey = [dept, view, pick, clientId, span && span[0], span && span[1], hideClient].join("|");
@@ -7930,7 +7966,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [board, setBoard] = useState(params && params.board === "ledger" ? "ledger" : "desk");
   const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
-  const rows = pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0;
+  const rows = (pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0).filter((h) => dowMatch(h.done_at, dow.k, dow.a, dow.b));
   const st = (q.data && q.data.stats) || {};
   const sort = useTableSort("due_at", "asc");
   const shown = sort.sortRows(rows, { due_at: handoffDueKey });
@@ -7981,6 +8017,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       <div className="row desk-filters" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <div style={{ minWidth: 240 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
         <DateRange value={dr} onChange={setDr} allowAll label="Sent to the desk" />
+        <DowFilter k={dow.k} a={dow.a} b={dow.b} onChange={setDow} />
         {view !== "client" && <label className="check small" style={{ paddingBottom: 8 }} title="Claims waiting on the client come back on Open when it is time to chase the client"><input type="checkbox" checked={hideClient} onChange={(e) => setHideClient(e.target.checked)} /> Hide claims waiting on the client</label>}
         {(clientId || span || hideClient) && <button className="btn sm link" onClick={() => { setClientId(""); setDr({ ...newRange("all"), key: "all" }); setHideClient(false); }}>Clear filters</button>}
         <span className="tiny muted" style={{ marginLeft: "auto", maxWidth: 300 }}>The date a claim was sent here is the day the AR biller saved the entry that sent it. The counts above follow these filters.</span>
@@ -9853,22 +9890,23 @@ function QualityAuditView(props) {
 function AuditClientDay({ meta, f, setF, day }) {
   return <>
     <Field label="Client"><select className="input sm" value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value })}><option value="">All my clients ({meta.clients.length})</option>{meta.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-    {day && <Field label="Day worked"><input type="date" className="input sm" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></Field>}
+    {day && <Field label="DOW (day worked)"><DowFilter k={f.dk} a={f.da} b={f.db} never={false} onChange={(d) => setF({ ...f, dk: d.k, da: d.a, db: d.b })} /></Field>}
   </>;
 }
 function AuditDash({ meta, me, onAudit }) {
-  const [f, setF] = useState({ client_id: "", day: "", biller: "", state: "" });
-  const q = useRpc("qaa.dashboard", { client_id: f.client_id || undefined, day: f.day || undefined }, [f.client_id, f.day]);
+  const [f, setF] = useState({ client_id: "", dk: "yday", da: "", db: "", biller: "", state: "" });
+  const sp = dowSpan(f.dk, f.da, f.db);
+  const q = useRpc("qaa.dashboard", { client_id: f.client_id || undefined, day_from: sp ? sp[0] : undefined, day_to: sp ? sp[1] : undefined }, [f.client_id, f.dk, f.da, f.db]);
   const d = q.data, k = (d && d.kpis) || {};
   const [stage, setStage] = useState(null);
   const rows = ((d && d.claims) || []).filter((r) => (!f.biller || r.biller_id === f.biller) && (!f.state || (f.state === "picked" ? r.picked && !(r.audit && r.audit.state === "submitted") : f.state === "audited" ? r.audit && r.audit.state === "submitted" : !(r.audit && r.audit.state === "submitted"))));
   return (
     <div className="stack">
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}><AuditClientDay meta={meta} f={f} setF={setF} day />{d && <span className="small muted">Day: {fmtDate(d.day)}</span>}</div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}><AuditClientDay meta={meta} f={f} setF={setF} day />{d && <span className="small muted">DOW: {d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)}</span>}</div>
       <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
       {d && <>
         <div className="grid g5">
-          <Kpi label={"Claims worked · " + fmtDate(d.day)} value={fmtInt(k.worked || 0)} sub={plural(k.billers || 0, "biller")} />
+          <Kpi label={"Claims worked · " + (d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to))} value={fmtInt(k.worked || 0)} sub={plural(k.billers || 0, "biller")} />
           <Kpi label="Audited" value={fmtInt(k.audited || 0)} sub={k.audited_pct == null ? "–" : k.audited_pct + "% of worked"} />
           <Kpi label="Left to audit (sampling)" value={fmtInt(k.left || 0)} tone={k.left ? "warn" : ""} sub="last 7 days, to reach targets" />
           <Kpi label="QA score, month" value={qaPctUi(k.score)} tone={k.score == null ? "" : k.score >= 0.98 ? "good" : "bad"} sub={plural(k.audits_month || 0, "audit") + " · pass 98%"} />
@@ -9885,7 +9923,7 @@ function AuditDash({ meta, me, onAudit }) {
               {me.role === "supervisor" && <td><button className="btn sm" onClick={() => setStage(b)}>Stage</button></td>}</tr>)}
               {!d.billers.length && <tr><td colSpan={9}><Empty>No biller worked a claim of your clients this month.</Empty></td></tr>}</tbody></table></div>
           <div className="tiny muted mt8">Stage: fresher from the date of joining in Purview Shastra (under 6 months); PIP, OJT and Observation set by the team lead; Outlier by itself after 2 weeks in a row under 95%. Sampling target: Third Eye's rules.</div></div>
-        <div className="card tight"><div className="row between"><b>Every claim worked · {fmtDate(d.day)}</b>
+        <div className="card tight"><div className="row between"><b>Every claim worked · {d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)}</b>
           <span className="row" style={{ gap: 6 }}>
             <select className="input sm" value={f.biller} onChange={(e) => setF({ ...f, biller: e.target.value })}><option value="">Every biller</option>{d.billers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <select className="input sm" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}><option value="">All</option><option value="picked">Picked, to audit</option><option value="audited">Audited</option><option value="not">Not audited</option></select></span></div>
@@ -10674,8 +10712,10 @@ function EvRows({ s, clientId, month, f, only }) {
   const [kind, setKind] = useState("prod");
   const q = useRpc(kind === "qa" ? "dentalev.qaRows" : "dentalev.rows", { client_id: clientId, month, only, verifier: f.verifier || undefined, form: kind === "prod" ? (f.form || undefined) : undefined, location: kind === "prod" ? (f.location || undefined) : undefined },
     [clientId, month, only, kind, f.verifier, f.form, f.location]);
+  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the verification day (2.141.0)
+  const evRows = q.data ? q.data.rows.filter((r) => !dow.k || dowMatch(r.day, dow.k, dow.a, dow.b)) : [];
   const dl = () => {
-    const r = q.data.rows; if (!r.length) return;
+    const r = evRows; if (!r.length) return;
     const head = Object.keys(r[0]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...r.map((x) => head.map((h) => x[h]))]), only === "issues" ? "Data issues" : "Conso");
     XLSX.writeFile(wb, safeName("EV " + (only === "issues" ? "data issues" : "conso") + " - " + monthLabel(month) + ".xlsx"));
@@ -10691,12 +10731,13 @@ function EvRows({ s, clientId, month, f, only }) {
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
           <div className="row" style={{ gap: 4 }}>{[["prod", "Production rows"], ["qa", "QA rows"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (kind === k ? "on" : "")} onClick={() => setKind(k)}>{l}</button>)}</div>
-          <button className="btn sm" disabled={!q.data || !q.data.rows.length} onClick={dl}>⬇ Download</button></div>
+          <span className="row" style={{ gap: 6 }}><DowFilter k={dow.k} a={dow.a} b={dow.b} onChange={setDow} never={false} />
+          <button className="btn sm" disabled={!evRows.length} onClick={dl}>⬇ Download</button></span></div>
         {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Spinner label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
         <div className="table-wrap mt"><table className="t"><thead>{kind === "qa"
           ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th><th>Patient</th><th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
           : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Patient</th><th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
-          <tbody>{q.data.rows.map((r, i) => kind === "qa"
+          <tbody>{evRows.map((r, i) => kind === "qa"
             ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td><td>{r.patient || "–"}</td>
                 <td>{r.score == null ? "–" : devNum(r.score) + "%"}</td><td>{r.result || "–"}</td><td>{r.error || "–"}</td>
                 <td className="tiny">{only === "issues" ? <><span className="badge red">{r.issue}</span><EvSheetLink r={r} links={q.data.links} /></> : r.comments || ""}</td></tr>
