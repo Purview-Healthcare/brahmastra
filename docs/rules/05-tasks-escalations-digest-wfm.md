@@ -287,3 +287,16 @@ most 3 new clients' first count a run. Also on screen: **Needs attention > Day s
   on the client card, always with a reason (production 1 to 999, QA 50 to 100). Nobody changes their own. Every change
   is kept (from, to, who, why) and shows in the change history. EV production targets stay on the EV screen.
 - Emails carry counts and names of staff only, never patient names. Demo mode never sends.
+
+### Who gets the emails (owner, 14 Dec 2026, 2.137.0)
+
+Every email Brahmastra sends about a client goes **To the Accountable person** of each desk it is about (the desk's team
+lead on the client profile, shown as A on the RACI tab) and **CC their backups and the client's Consulted and Informed**
+(the RACI tab: C is the manager, I the VP and one more). Nobody else: SMEs and other team leads on the client no longer get
+them. With no team lead set, it goes to the CC people.
+- **Posting, Submission and Rejections past TAT (08:30 IST)** and **AR past TAT (18:30 IST):** one email per client, To the
+  team lead of each desk that has late items.
+- **End of day summary** and **Monday digest:** one email per client, To the team lead of each desk in its scope.
+- **Daily task reminder (10:00 IST):** To the supervisor (their own tasks), CC the Consulted and Informed of the clients in
+  their tasks (the VP when no client is in it).
+

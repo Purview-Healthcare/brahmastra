@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.136.0";
+const VERSION = "2.137.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1830,7 +1830,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
   if (!groups.length && !tks.length) return null;
   const n = groups.reduce((t, g) => t + g.xs.length, 0) + tks.length;
   const when = new Date(now + IST_MIN * 60000), dt = when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) + ", " + String(when.getUTCHours()).padStart(2, "0") + ":" + String(when.getUTCMinutes()).padStart(2, "0") + " IST";
-  const subject = `${n} ${n === 1 ? "task" : "tasks"} past TAT on your clients · ${TAT_MAIL[kind].title} · ${dt}`;
+  const subject = `${n} ${n === 1 ? "task" : "tasks"} past TAT ${clients.length === 1 ? "· " + clients[0].name : "on your clients"} · ${TAT_MAIL[kind].title} · ${dt}`;
   const fmtAt = (ms) => { const d = new Date(ms + IST_MIN * 60000); return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + ", " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
   const passed = (x) => (x.hold_past ? " · expected " + x.hold_past.until + " (" + x.hold_past.reason.toLowerCase() + "): the date has passed" : "");
   const who = (x) => (kind === "desks" ? (x.recheck ? "Recheck · " : "") + (x.by ? "Sent by " + x.by + " · " : "") + fmtAt(x.at) : (x.part === "flagged" ? "Flagged by " : x.part === "back" ? "Sent back by " : "Asked by ") + (x.by || "the team") + " · " + fmtAt(x.at)) + passed(x);
@@ -1845,7 +1845,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
     qaRows.map((x) => `<tr><td style="${td}">${htmlEsc(x.c.name)}</td><td style="${td}">${qaCellHtml(x.q, (t, look) => `<span style="background:${look[2]};color:${look[1]};font-weight:bold;padding:2px 7px;white-space:nowrap">${t}</span>`)}</td><td style="${td}">${x.y ? qaY(x.y) : "–"}</td></tr>`).join("") + `</table>` : "";
   const html = `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:640px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${n} ${n === 1 ? "task is" : "tasks are"} past ${n === 1 ? "its" : "their"} TAT</div>
-<div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(TAT_MAIL[kind].title)} · every supervisor, SME and above on these clients gets this until they are closed.</div></div>
+<div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(TAT_MAIL[kind].title)}${clients.length === 1 ? " · " + htmlEsc(clients[0].name) : ""} · every working day until they are closed.</div></div>
 <div style="padding:16px 22px">` + groups.map((g) => `<div style="font-weight:700;font-size:13px;margin-top:10px">${htmlEsc(g.c.name)} · ${htmlEsc(g.label)} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}</div>
 <table style="width:100%;border-collapse:collapse;margin:6px 0 10px"><tr><th style="${th}">Claim #</th><th style="${th}">${kind === "desks" ? "Sent" : "What"}</th><th style="${th}">Waiting</th>${kind === "desks" ? `<th style="${th}">With</th>` : ""}</tr>` +
     g.xs.map((x) => `<tr><td style="${td};white-space:nowrap">${htmlEsc(x.claim_no || "–")}</td><td style="${td}">${htmlEsc(who(x))}</td><td style="${td};color:#ba2340;white-space:nowrap"><b>${x.waited_h} h</b> (${x.over_h} h over${g.tat == null ? ", TAT " + x.tat + " h" : ""})</td>${kind === "desks" ? `<td style="${td}">${htmlEsc(x.with || "–")}</td>` : ""}</tr>`).join("") + "</table>").join("") +
@@ -1854,7 +1854,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
       tks.map((x) => `<tr><td style="${td}">${htmlEsc(x.client_name)} · ${htmlEsc(x.scope)}</td><td style="${td};white-space:nowrap">${x.done} of ${x.count}</td><td style="${td};color:#ba2340;white-space:nowrap"><b>${htmlEsc(fmtAt(x.due_at))}</b> (${x.over_h} h over)</td><td style="${td}">${htmlEsc(x.with)}</td></tr>`).join("") + `</table>` : "") +
     qaHtml +
     (link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open Brahmastra</a></p>` : "") +
-    `<p style="font-size:12px;color:#627079;margin-top:14px">Working hours: Monday to Friday, Shastra holidays left out. Claim numbers only: no patient details and no note text. You get this because you are a supervisor, SME or above on these clients.</p></div></div>`;
+    `<p style="font-size:12px;color:#627079;margin-top:14px">Working hours: Monday to Friday, Shastra holidays left out. Claim numbers only: no patient details and no note text. To the team lead accountable for the desk; copied to their backups and the client's consulted and informed (the RACI tab).</p></div></div>`;
   const text = `${n} ${n === 1 ? "task is" : "tasks are"} past TAT (${TAT_MAIL[kind].title}).\n\n` + groups.map((g) => `${g.c.name} · ${g.label} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}\n` + g.xs.map((x) => `  ${x.claim_no || "–"} · ${who(x)} · waiting ${x.waited_h} h (${x.over_h} h over${g.tat == null ? ", TAT " + x.tat + " h" : ""})${x.with ? " · with " + x.with : ""}`).join("\n")).join("\n\n")
     + (tks.length ? (groups.length ? "\n\n" : "") + "Team tasks you gave · past the TAT\n" + tks.map((x) => `  ${x.client_name} · ${x.scope} · ${x.done} of ${x.count} done · due ${fmtAt(x.due_at)} (${x.over_h} h over) · with ${x.with}`).join("\n") : "")
     + (qaRows.length ? "\n\nQuality this month (QA tracker)\n" + qaRows.map((x) => `  ${x.c.name}: ${qaShown(x.q)}${x.q.fatal ? " (" + x.q.fatal + " fatal)" : ""}${x.y ? ", yesterday " + qaY(x.y) : ""}`).join("\n") : "")
@@ -1867,22 +1867,29 @@ async function sendTatReminders(env, { now = Date.now(), kind = null } = {}) {
   const day = istISO(now);
   const clients = await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours FROM clients WHERE active = 1 ORDER BY name");
   const board = await tatBoard(env, clients.map((c) => c.id), now);
-  const lateTasks = kind === "ar" ? await lateTeamTasks(env, now) : [];
   const qaM = kind === "ar" ? await qaMonth(env, clients.map((c) => c.id), istISO(now).slice(0, 7)) : null;
+  // one email per client (owner, 14 Dec 2026, 2.137.0): To the team lead (accountable) of each desk with late items, CC their
+  // backups and the client's Consulted and Informed (raciMailPeople). Logged by client ("client:<id>") so it goes once a day.
   let sent = 0, failed = 0, people = 0;
-  for (const u of await digestPeople(env)) {
-    const mail = tatMailFor(u, kind, clients, board, now, env.APP_URL, lateTasks.filter((t) => t.created_by === u.id), qaM);
+  const rctx = await raciMailCtx(env), full = new Map((await all(env, "SELECT * FROM clients WHERE active = 1")).map((c) => [c.id, c]));
+  const SYS = { id: "", is_admin: true, name: "Brahmastra" };
+  for (const c of clients) {
+    const mail = tatMailFor(SYS, kind, [c], board, now, env.APP_URL, [], qaM);
     if (!mail) continue;
+    const late = (board.get(c.id) || { late: [] }).late.filter((x) => x.group === kind);
+    const depts = kind === "ar" ? ["ar"] : [...new Set(late.map((x) => x.dept))];
+    const rc = raciMailPeople(rctx, full.get(c.id) || c, depts);
+    if (!rc.to.length) continue;
     people++;
     // claim the send first (ok = 2), so two runs at once never both send it; a claim left by a run that died is taken over after 30 minutes
-    const t0 = Date.now();
+    const t0 = Date.now(), key = "client:" + c.id;
     const claim = await run(env, `INSERT INTO tat_mail_log (day, kind, user_id, email, at, ok, error, items) VALUES (?,?,?,?,?,2,'',?)
       ON CONFLICT (day, kind, user_id) DO UPDATE SET at = excluded.at, ok = 2, error = '', items = excluded.items WHERE tat_mail_log.ok = 0 OR (tat_mail_log.ok = 2 AND tat_mail_log.at < ?)`,
-      day, kind, u.id, u.email, t0, mail.n, t0 - 30 * 60000);
+      day, kind, key, rc.to.map((p) => p.email).join(", ").slice(0, 300), t0, mail.n, t0 - 30 * 60000);
     if (!changesOf(claim)) continue;
     let err = "";
-    try { await sendEmail(env, { to: u.email, subject: mail.subject, text: mail.text, html: mail.html }); sent++; } catch (e) { err = str((e && e.message) || e, 300); failed++; }
-    await run(env, "UPDATE tat_mail_log SET at = ?, ok = ?, error = ? WHERE day = ? AND kind = ? AND user_id = ?", Date.now(), err ? 0 : 1, err, day, kind, u.id);
+    try { await sendEmail(env, { to: rc.to.map((p) => p.email), cc: rc.cc.map((p) => p.email), subject: mail.subject, text: mail.text, html: mail.html }); sent++; } catch (e) { err = str((e && e.message) || e, 300); failed++; }
+    await run(env, "UPDATE tat_mail_log SET at = ?, ok = ?, error = ? WHERE day = ? AND kind = ? AND user_id = ?", Date.now(), err ? 0 : 1, err, day, kind, key);
   }
   return { kind, day, people, sent, failed };
 }
@@ -1904,16 +1911,6 @@ function taskMailDue(now) {
 const taskMailPerson = (u) => u && u.role === "supervisor" && !u.is_admin && !u.access_all && u.roster_kind !== "manager" && !evOnly(u);
 /* EV tasks are not in it either (2.134.1). */
 const taskMailTask = (t) => t.scope !== "Eligibility (EV)";
-/* A supervisor's CC: the roster managers up their Reports-to line, and the VP (owner, 2.134.1); never an admin, a biller or anyone
-   else. Each with an email. */
-function taskMailManagers(u, byId) {
-  const out = [], seen = new Set([u.id]), add = (x) => { if (!seen.has(x.id) && x.active && x.role !== "admin" && !x.email_missing && /@/.test(x.email || "")) { seen.add(x.id); out.push({ id: x.id, name: x.name, email: x.email, vp: isVicePresident(x) }); } };
-  let x = byId.get(u.reports_to), hops = 0;
-  const walked = new Set([u.id]);
-  while (x && hops++ < 8 && !walked.has(x.id)) { walked.add(x.id); if (x.roster_kind === "manager" && !isVicePresident(x)) add(x); x = byId.get(x.reports_to); }
-  for (const v of byId.values()) if (isVicePresident(v)) add(v);
-  return out;
-}
 /* Everything the reminders read, once a run: open team tasks with their people, and the desk board. */
 async function taskMailData(env, now) {
   const ts = await allParts(env, "SELECT t.id, t.client_id, t.scope, t.created_by, t.created_by_name, t.due_at, t.hold_until, t.count_total, cl.name AS client_name FROM team_tasks t LEFT JOIN clients cl ON cl.id = t.client_id WHERE t.status = 'open'", [], "t.rowid");
@@ -1978,14 +1975,25 @@ function taskMailFor(u, data, now, appUrl = "", cc = []) {
     (link ? "\n\nOpen Brahmastra: " + link : "") + "\n";
   return { subject, html, text, n: all.length + dN, counts: { late: late.length, today: due.length, help: help.length, hold: held.length, later: later.length, gave: gave.length, given: given.length, desk: dN, desk_late: dLate } };
 }
+/* The task reminder's CC (owner, 14 Dec 2026, 2.137.0): the Consulted and Informed of the clients in the supervisor's tasks (and
+   desk claims), from the RACI tab; with no client in it, the VP. */
+function taskMailCc(u, data, rctx, full) {
+  const ids = new Set();
+  for (const t of data.tasks) if (t.client_id && (t.created_by === u.id || t.people.some((p) => p.user_id === u.id))) ids.add(t.client_id);
+  if (deskDepts(u)) for (const c of data.clients) { const b = data.board.get(c.id); if (onClient(u, c.id) && b && Object.values(b.desks || {}).some((x) => x && x.n)) ids.add(c.id); }
+  const out = [], seen = new Set([u.id]);
+  for (const id of ids) { const c = full.get(id); if (!c) continue; for (const p of raciMailPeople(rctx, c, []).to) if (!seen.has(p.id) && p.email !== u.email) { seen.add(p.id); out.push(p); } }
+  if (!out.length && rctx.vp && rctx.vp.id !== u.id && rctx.vp.email) out.push({ id: rctx.vp.id, name: rctx.vp.name, email: rctx.vp.email });
+  return out;
+}
 async function sendTaskReminders(env, { now = Date.now(), force = false } = {}) {
   if (!force && !taskMailDue(now)) return { due: false, sent: 0, failed: 0 };
   const day = istISO(now), data = await taskMailData(env, now);
-  const urows = await all(env, "SELECT * FROM users"), byId = new Map(urows.map((r) => [r.id, r]));
+  const rctx = await raciMailCtx(env), full = new Map((await all(env, "SELECT * FROM clients WHERE active = 1")).map((c) => [c.id, c]));
   let sent = 0, failed = 0, people = 0;
   for (const u of await digestPeople(env)) {
     if (!taskMailPerson(u)) continue;
-    const cc = taskMailManagers(byId.get(u.id) || u, byId).filter((m) => m.email !== u.email);
+    const cc = taskMailCc(u, data, rctx, full);
     const mail = taskMailFor(u, data, now, env.APP_URL, cc);
     if (!mail) continue;
     people++;
@@ -4513,29 +4521,36 @@ async function sendDigests(env, { now = Date.now(), limit = 3, spanKey = null, b
   const spans = (await digestSpans(env, people)).filter((s) => (spanKey ? s.key === spanKey : !(runs.has(s.key) && !runs.get(s.key))))
     .sort((a, b) => (runs.has(a.key) ? 1 : 0) - (runs.has(b.key) ? 1 : 0));
   let sent = 0, failed = 0, n = 0;
+  const rctx = await raciMailCtx(env), full = new Map((await all(env, "SELECT * FROM clients WHERE active = 1")).map((c) => [c.id, c]));
   for (const s of spans.slice(0, limit)) {
     n++;
-    const to = s.recipients.filter((u) => (u.prefs || {}).digest !== "off");
-    const already = new Set((await all(env, "SELECT user_id FROM digest_log WHERE week = ? AND client_id = ? AND ok = 1", wk.week, s.key)).map((r) => r.user_id));
-    // one email per set of clients: the manager's whole span, or a team lead's own clients only, each cut from the span's
-    // figures, read once for all its clients
-    let sd = null;
-    const mails = new Map(), mailFor = async (u) => { const su = spanFor(u, s), k = su.clients.map((c) => c.id).join(",");
-      if (!mails.has(k)) { if (su.clients.length && !sd) sd = await spanData(env, s, wk, people); mails.set(k, su.clients.length ? spanMailOf(su, wk, sd, env.APP_URL) : null); }
-      return mails.get(k); };
-    let ok = 0, bad = 0;
-    for (const u of to.filter((x) => !already.has(x.id))) {
-      const mail = await mailFor(u); if (!mail) continue;
-      // claim this person's send first (ok = 2, sending), so two runs at once never both send it; a claim left by a run
+    // one email per client (owner, 14 Dec 2026, 2.137.0): To the Accountable person of each desk in its scope, CC their backups
+    // and the client's Consulted and Informed; logged by client ("client:<id>") so a rerun sends only the ones that failed
+    // logged under "clients" (not the span): a client in two managers' spans gets its one email once a week
+    const already = new Set((await all(env, "SELECT user_id FROM digest_log WHERE week = ? AND client_id = 'clients' AND ok = 1", wk.week)).map((r) => r.user_id));
+    let sd = null, ok = 0, bad = 0;
+    for (const c0 of s.clients) {
+      const key = "client:" + c0.id; if (already.has(key)) continue;
+      const c = full.get(c0.id); if (!c) continue;
+      const sc = jsonList(c.scope_json), depts = RACI_DESKS.map(([x]) => x).filter((x) => (x === "ar" ? !sc.length || sc.includes("ar") : sc.includes(x)));
+      // someone who turned the digest off (Settings) is left out
+      const offd = (p) => jsonObj((rctx.byId.get(p.id) || {}).prefs_json).digest === "off";
+      const rc0 = raciMailPeople(rctx, c, depts), rc = { to: rc0.to.filter((p) => !offd(p)), cc: rc0.cc.filter((p) => !offd(p)) };
+      if (!rc.to.length && rc.cc.length) { rc.to = rc.cc; rc.cc = []; }
+      if (!rc.to.length) continue;
+      if (!sd) sd = await spanData(env, s, wk, people);
+      const mail = spanMailOf({ ...s, clients: [c0], title: c0.name }, wk, sd, env.APP_URL);
+      if (!mail) continue;
+      // claim this client's send first (ok = 2, sending), so two runs at once never both send it; a claim left by a run
       // that died is taken over after 30 minutes
       const t0 = Date.now();
       const claim = await run(env, `INSERT INTO digest_log (week, client_id, user_id, name, email, at, ok, error) VALUES (?,?,?,?,?,?,2,'')
         ON CONFLICT (week, client_id, user_id) DO UPDATE SET at = excluded.at, ok = 2, error = '' WHERE digest_log.ok = 0 OR (digest_log.ok = 2 AND digest_log.at < ?)`,
-        wk.week, s.key, u.id, u.name || "", u.email, t0, t0 - 30 * 60000);
+        wk.week, "clients", key, c0.name || "", rc.to.map((p) => p.email).join(", ").slice(0, 300), t0, t0 - 30 * 60000);
       if (!changesOf(claim)) continue;
       let err = "";
-      try { await sendEmail(env, { to: u.email, subject: mail.subject, text: mail.text, html: mail.html }); ok++; } catch (e) { err = String((e && e.message) || e).slice(0, 300); bad++; }
-      await run(env, "UPDATE digest_log SET at = ?, ok = ?, error = ? WHERE week = ? AND client_id = ? AND user_id = ?", Date.now(), err ? 0 : 1, err, wk.week, s.key, u.id);
+      try { await sendEmail(env, { to: rc.to.map((p) => p.email), cc: rc.cc.map((p) => p.email), subject: mail.subject, text: mail.text, html: mail.html }); ok++; } catch (e) { err = String((e && e.message) || e).slice(0, 300); bad++; }
+      await run(env, "UPDATE digest_log SET at = ?, ok = ?, error = ? WHERE week = ? AND client_id = 'clients' AND user_id = ?", Date.now(), err ? 0 : 1, err, wk.week, key);
     }
     await run(env, `INSERT INTO digest_runs (week, client_id, at, sent, failed, by_name) VALUES (?,?,?,?,?,?)
       ON CONFLICT (week, client_id) DO UPDATE SET at = excluded.at, sent = digest_runs.sent + excluded.sent, failed = excluded.failed, by_name = excluded.by_name`, wk.week, s.key, Date.now(), ok, bad, by);
@@ -5620,18 +5635,12 @@ async function dayTargetsOf(env, clientId) {
 /* Who gets the email: To the client's team lead and backups (AR and EV people on its profile); Cc the managers and VP above
    them and the client's RACI Accountable, Consulted and Informed. Nobody twice; leavers and people without an email left out. */
 async function dayPeople(env, c, raciRow) {
-  const users = await all(env, "SELECT id, name, email, email_missing, reports_to, designation, access_all, role, active FROM users");
-  const byId = new Map(users.map((u) => [u.id, u])), sc = jsonList(c.scope_json);
-  const to = [], cc = [], seen = new Set();
-  const add = (list, id, why) => { const u = byId.get(id); if (!u || !u.active || seen.has(id)) return; seen.add(id); list.push({ id, name: u.name, why, email: u.email_missing ? "" : u.email || "" }); };
-  for (const [k, lab] of [["ar", "AR"], ["ev", "EV"]]) if (sc.includes(k) && c[k + "_mode"] === "person") {
-    add(to, c[k + "_lead"], k === "ev" ? "EV supervisor (accountable)" : "team lead (AR responsible)"); add(to, c[k + "_backup"], lab + " backup 1"); add(to, c[k + "_backup2"], lab + " backup 2");
-  }
-  for (const t of [...to]) { let u = byId.get(t.id), hops = 0;
-    while (u && u.reports_to && hops++ < 8) { u = byId.get(u.reports_to); if (u) add(cc, u.id, isVicePresident(u) ? "VP" : "manager"); } }
-  if (raciRow) for (const [k, why] of [["a", "Accountable"], ["c", "Consulted"], ["i", "Informed"]]) for (const p of raciRow[k] || []) add(cc, p.id, why);
-  for (const u of users) if (isVicePresident(u)) add(cc, u.id, "VP");
-  return { to, cc };
+  // To the Accountable person of each desk in the client's scope, CC their backups and the client's Consulted and Informed
+  // (owner, 14 Dec 2026, 2.137.0). raciRow is no longer needed: the RACI tab is read by raciMailPeople.
+  const sc = jsonList(c.scope_json), depts = RACI_DESKS.map(([k]) => k).filter((k) => (k === "ar" ? !sc.length || sc.includes("ar") : sc.includes(k)));
+  const rc = raciMailPeople(await raciMailCtx(env), c, depts);
+  const strip = (p) => ({ id: p.id, name: p.name, why: p.why, email: p.email });
+  return { to: rc.to.map(strip), cc: rc.cc.map(strip) };
 }
 /* the whole summary of one client: from the last summary (start of day) to now */
 async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
@@ -6121,6 +6130,32 @@ function deskTeamIds(cl, hdept, users) {
   for (const d of depts) { for (const id of deskResponsible(cl, d, users).ids) if (!out.includes(id)) out.push(id);
     for (const id of [cl[d + "_lead"], cl[d + "_backup"], cl[d + "_backup2"]]) if (id && !out.includes(id)) out.push(id); }
   return out;
+}
+/* Who gets a client's emails (owner, 14 Dec 2026, 2.137.0): To the Accountable person of each desk the email is about (the
+   desk's team lead on the profile); CC their backups and the client's Consulted and Informed (the RACI tab: C is the manager,
+   I the VP and one more). Nobody else. depts: the desks the email is about. With no team lead set, the email goes To the CC.
+   Each person: { id, name, email, why }. */
+async function raciMailCtx(env) {
+  const users = await all(env, "SELECT * FROM users WHERE active = 1");
+  const saved = new Map((await all(env, "SELECT * FROM raci")).map((r) => [r.client_id, r]));
+  return { users, byId: new Map(users.map((u) => [u.id, u])), saved, vp: users.find(isVicePresident) || null };
+}
+function raciMailPeople(ctx, c, depts) {
+  const { byId, users, saved, vp } = ctx, to = [], cc = [], seen = new Set();
+  const add = (list, id, why) => { const u = id && byId.get(id); if (!u || seen.has(id) || !u.email || u.email_missing || !/@/.test(u.email)) return; seen.add(id); list.push({ id, name: u.name, email: u.email, why }); };
+  for (const d0 of depts) { const d = d0 === "subcheck" ? "submission" : d0; if (c[d + "_mode"] === "person") add(to, c[d + "_lead"], (SERVICE_NAME[d] || d) + " team lead (accountable)"); }
+  for (const d0 of depts) { const d = d0 === "subcheck" ? "submission" : d0; if (c[d + "_mode"] === "person") { add(cc, c[d + "_backup"], (SERVICE_NAME[d] || d) + " backup"); add(cc, c[d + "_backup2"], (SERVICE_NAME[d] || d) + " backup 2"); } }
+  const sv = saved.get(c.id);
+  // Consulted: as saved on the RACI tab, else the managers over the client's project, else the AR team lead's own manager
+  let cons = sv ? jsonList(sv.c_json).map((p) => p && p.id) : null;
+  if (!cons) { const names = new Set(jsonList(c.roster_names_json).map(projKey));
+    cons = users.filter((u) => u.roster_kind === "manager" && jsonList(u.scope_projects_json).some((n) => names.has(projKey(n)))).map((u) => u.id);
+    if (!cons.length) { const l = byId.get(c.ar_lead), m = l && l.reports_to && byId.get(l.reports_to); if (m && m.role !== "user") cons = [m.id]; } }
+  cons.slice(0, 5).forEach((id) => add(cc, id, "consulted"));
+  // Informed: the VP always, and who is saved on the RACI tab
+  if (vp) add(cc, vp.id, "informed (VP)");
+  (sv ? jsonList(sv.i_json).map((p) => p && p.id) : []).forEach((id) => add(cc, id, "informed"));
+  return to.length ? { to, cc } : { to: cc, cc: [] };
 }
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
@@ -9317,8 +9352,8 @@ const OPS = {
   "tasks.reminderPreview": async ({ env, user }) => {
     if (user.role !== "supervisor") throw denied("The daily task reminder is for team leads and above.");
     const now = Date.now(), data = await taskMailData(env, now);
-    const urows = await all(env, "SELECT * FROM users"), byId = new Map(urows.map((r) => [r.id, r]));
-    const cc = taskMailManagers(byId.get(user.id) || user, byId);
+    const rctx = await raciMailCtx(env), full = new Map((await all(env, "SELECT * FROM clients WHERE active = 1")).map((c) => [c.id, c]));
+    const cc = taskMailCc(user, data, rctx, full);
     const gets = taskMailPerson(user);
     const mail = gets ? taskMailFor(user, data, now, env.APP_URL, cc) : null;
     const log = await all(env, "SELECT day, at, ok, error, items FROM tat_mail_log WHERE user_id = ? AND kind = 'tasks' ORDER BY at DESC LIMIT 10", user.id);

@@ -85,13 +85,14 @@ S("X-03 / X-04: the Monday digest's Needs your attention");
   await at(nextMon + 1.5 * H, () => TI.call("claims.setState", { ids: old.map((r) => r.id), state: "closed", reason: "Paid (made-up)" }));
   mails.length = 0;
   await runJob("*/10 3-7 * * MON", nextMon + 8.5 * H, MAIL);   // Monday 08:30 IST
-  const m = mails.find((x) => x.to === "tina" + D && /clients · week/.test(x.subject)), text = (m && m.text) || "";
+  // 2.137.0: one digest email per client (To its accountable team lead, CC consulted and informed)
+  const m = mails.find((x) => /^Sunrise Eye Care · week/.test(x.subject)), text = (m && m.text) || "";
   const head = (text.match(/over 90 ([\d.]+)% \(target/) || [])[1], line = (text.match(/- Sunrise Eye Care:[^\n]*over 90 ([\d.]+)%/) || [])[1], att = (text.match(/Sunrise Eye Care: Over-90 AR is ([\d.]+)%/) || [])[1];
-  ok("X-03: the team lead's digest went out", !!m, mails.map((x) => x.to + " " + x.subject));
+  ok("X-03: Sunrise's digest went out", !!m, mails.map((x) => x.to + " " + x.subject));
   const snaps = await rows("SELECT client_id, ar_owed, over90_owed FROM client_snapshots WHERE client_id IN (?, ?) AND day = ?", sun.id, lake.id, IST(nextMon - DAY)), snap = snaps.find((x) => x.client_id === sun.id);
   ok("X-03: one over-90 figure for Sunrise: its line and Needs your attention say the same", line && att === line, { line, att });
-  ok("X-03: and it is Sunday's reading, not the AR after Monday's closures (the totals too)", snap && Number(line) === Math.round(snap.over90_owed / snap.ar_owed * 1000) / 10
-    && snaps.length === 2 && Number(head) === Math.round(snaps.reduce((t, x) => t + x.over90_owed, 0) / snaps.reduce((t, x) => t + x.ar_owed, 0) * 1000) / 10, { head, line, snaps });
+  ok("X-03: and it is Sunday's reading, not the AR after Monday's closures (the email is Sunrise's only: its total is the same)", snap && Number(line) === Math.round(snap.over90_owed / snap.ar_owed * 1000) / 10
+    && snaps.length === 2 && Number(head) === Number(line), { head, line, snaps });
   const escLines = text.split("\n").filter((l) => /^- Sunrise Eye Care: .*escalation.*open over 24/.test(l));
   ok("X-04: the escalation open over 24 hours is listed once under Needs your attention", escLines.length === 1, escLines);
   const shown = text.split("Needs your attention:")[1].split("\n\n")[0].split("\n").filter((l) => /^- /.test(l));
@@ -160,12 +161,13 @@ S("Z-01: the Monday digest reads a span's figures for all its clients at once");
   await sql("UPDATE clients SET active = 0 WHERE name IN (" + Array.from({ length: NC - 4 }, (_, k) => `'${clinic(k + 5)}'`).join(",") + ")");
   const c0 = await cron(), sent0 = mails.length;
   await sql("UPDATE clients SET active = 1 WHERE name LIKE 'Test Clinic %'");
-  ok(`Z-01: the Monday run makes the same D1 queries with 6 or ${NC + 2} clients, far under D1's 1,000`, sent1 > 0 && sent1 === sent0 && c0.n === c1.n && c1.n < 400, { six: c0.n, more: c1.n, mails: [sent0, sent1] });
-  const lm = mails.find((x) => x.to === "lara" + D), lines = lm ? lm.text.split("Client by client:")[1].split("\n\n")[0].split("\n").filter((l) => /^- /.test(l)) : [];
-  ok("Z-01: a team lead on one clinic gets the manager's span with that clinic only", lines.length === 1 && lines[0].startsWith("- " + clinic(1) + ":"), lines);
+  // 2.137.0: one email per client, so a few more D1 calls a client (the send and its log), still far under D1's 1,000
+  ok(`Z-01: the Monday run stays far under D1's 1,000 queries with ${NC + 2} clients (one email per client)`, sent1 > sent0 && sent0 > 0 && c1.n < 400 && c1.n - c0.n <= (sent1 - sent0) * 6, { six: c0.n, more: c1.n, mails: [sent0, sent1] });
+  const lm = mails.find((x) => x.subject.startsWith(clinic(1) + " · week")), lines = lm ? lm.text.split("Client by client:")[1].split("\n\n")[0].split("\n").filter((l) => /^- /.test(l)) : [];
+  ok("Z-01: a clinic's email holds that clinic only", lines.length === 1 && lines[0].startsWith("- " + clinic(1) + ":"), lines);
 }
 
-S("Z-SPAN: one Monday digest email a person (nested managers)");
+S("Z-SPAN: the Monday digest with nested managers (2.137.0: one email per client)");
 {
   // Mona Manager (senior) over Asha Assistant (assistant manager) over Lara Lead; Tina Lead and Sami Sme under Mona
   const wkNow = (await A("digest.spans", {})).week.week;
@@ -173,19 +175,19 @@ S("Z-SPAN: one Monday digest email a person (nested managers)");
   await runJob("*/10 3-7 * * MON", mon + 8.5 * H, MAIL);
   const spans = (await A("digest.spans", {})).spans, mona = spans.find((x) => x.title === "Mona Manager's clients"), asha = spans.find((x) => x.title === "Asha Assistant's clients");
   ok("Z-SPAN: both managers have a span (the assistant manager's inside the senior manager's)", mona && asha && asha.clients.every((c) => mona.clients.some((m) => m.id === c.id)), spans.map((x) => x.title));
-  const got = new Map(); for (const m of mails.filter((x) => /clients · week/.test(x.subject))) { if (!got.has(m.to)) got.set(m.to, []); got.get(m.to).push(m.subject.split(" · ")[0]); }
-  const one = (who, span) => JSON.stringify(got.get(who + D)) === JSON.stringify([span]);
-  ok("Z-SPAN: a manager gets their own span's email only (the senior manager one, the assistant manager one)", one("mona", "Mona Manager's clients") && one("asha", "Asha Assistant's clients"), Object.fromEntries(got));
-  ok("Z-SPAN: a team lead under the assistant manager gets the assistant manager's span only", one("lara", "Asha Assistant's clients"), got.get("lara" + D));
-  ok("Z-SPAN: a team lead and an SME under the senior manager get the senior manager's span only", one("tina", "Mona Manager's clients") && one("sami", "Mona Manager's clients"), [got.get("tina" + D), got.get("sami" + D)]);
-  ok("Z-SPAN: the VP and the admin get every span", ["vera" + D, "supervisor" + D].every((t) => JSON.stringify((got.get(t) || []).sort()) === JSON.stringify(spans.map((x) => x.title).sort())), [got.get("vera" + D), got.get("supervisor" + D)]);
-  ok("Z-SPAN: nobody else gets two digest emails", [...got].every(([t, xs]) => xs.length === 1 || ["vera" + D, "supervisor" + D].includes(t)), Object.fromEntries(got));
+  // 2.137.0: one digest email per client, To its accountable team lead, CC its consulted (managers) and informed (VP)
+  const cm = mails.filter((x) => / · week/.test(x.subject)), titles = cm.map((m) => m.subject.split(" · ")[0]), onM = (m, who) => (String(m.to) + "," + String(m.cc || "")).includes(who + D);
+  ok("Z-SPAN: one digest email per client (2.137.0), never one per person", titles.length > 0 && new Set(titles).size === titles.length && titles.every((t) => !/clients$/.test(t)), titles);
+  ok("Z-SPAN: the VP is informed on every one", cm.every((m) => onM(m, "vera")), cm.map((m) => [m.subject, m.to, m.cc]));
+  const c1m = cm.find((m) => m.subject.startsWith(clinic(1) + " · week"));
+  ok("Z-SPAN: the assistant manager's clinic: both managers over it are consulted", c1m && onM(c1m, "asha") && onM(c1m, "mona"), c1m && [c1m.to, c1m.cc]);
+  ok("Z-SPAN: billers and SMEs are not on them", !cm.some((m) => onM(m, "sami")), cm.map((m) => [m.to, m.cc]));
   ok("Z-SPAN: who gets each span says the same (the senior manager's span is not sent to the assistant manager's people)", !mona.recipients.some((r) => ["Asha Assistant", "Lara Lead"].includes(r.name)) && ["Asha Assistant", "Lara Lead", "Vera Vice"].every((n) => asha.recipients.some((r) => r.name === n)), { mona: mona.recipients.map((r) => r.name), asha: asha.recipients.map((r) => r.name) });
   const lara = await signIn("Lara Lead"), seen = (await lara.call("digest.spans", {})).spans.map((x) => x.title).sort();
   const page = await T(() => lara.call("digest.dashboard", { span: mona.key }));
   ok("Z-SPAN: the team lead still sees both spans on SLA › Monday digest and can open the senior manager's (their clients only)", JSON.stringify(seen) === JSON.stringify(["Asha Assistant's clients", "Mona Manager's clients"]) && page.ok && page.r.span.key === mona.key && page.r.clients.every((c) => c.name === clinic(1)), { seen, page: page.ok ? page.r.clients.map((c) => c.name) : page.e });
   mails.length = 0; await runJob("*/10 3-7 * * MON", mon + 8.8 * H, MAIL);
-  ok("Z-SPAN: the next run of the morning sends nothing more", !mails.some((x) => /clients · week/.test(x.subject)), mails.map((x) => x.to + " " + x.subject));
+  ok("Z-SPAN: the next run of the morning sends nothing more", !mails.some((x) => / · week/.test(x.subject)), mails.map((x) => x.to + " " + x.subject));
 }
 
 S("Z-01 (the same pattern): one read for many people or clients");

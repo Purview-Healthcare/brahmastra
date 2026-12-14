@@ -56,6 +56,8 @@ const mails = [];
 const fetchMock = async (url, init) => { if (url.includes("mail-hook.test")) { mails.push(JSON.parse(init.body)); return new Response("ok"); } return new Response("{}", { status: 404 }); };
 const rig = await makeRig({ envExtra: { EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40) }, fetchMock });
 await rig.app.seedDemo(() => {});
+// 2.137.0: the digest goes To each client's accountable team lead (none is set in the demo): the demo team lead is set on AR
+await rig.backend.env.DB.prepare("UPDATE clients SET ar_mode = 'person', ar_lead = (SELECT id FROM users WHERE email = 'supervisor@purview-healthcare.com')").run();
 const fire = async (cron, at) => { const real = Date.now; Date.now = () => at; try { const ps = []; await rig.worker.default.scheduled({ cron, scheduledTime: at }, rig.backend.env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { Date.now = real; } };
 const digestMails = () => mails.filter((m) => !/TAT/i.test(m.subject || "")).length;
 for (const t of digestRuns) await fire(DIGEST_CRON, t);

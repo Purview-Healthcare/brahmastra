@@ -97,9 +97,10 @@ S("3. The day so far: production vs target, QA, statuses, hand-offs");
   ok("claims worked by status", s.ar.statuses.find((x) => x.status === "Paid").n === 2 && s.ar.statuses.find((x) => x.status === "Denied").n === 4 && s.ar.statuses.find((x) => x.status === "In Process").n === 4, s.ar.statuses);
   ok("hand-offs: sent and pending with posting (one over TAT) and submission", s.ar.posting.sent === 1 && s.ar.posting.pending === 1 && s.ar.posting.late === 1 && s.ar.submission.pending === 1 && s.ar.submission.late === 0, [s.ar.posting, s.ar.submission]);
   ok("Needs attention: start (the first count) and now", s.attention.cats.length === 6 && s.attention.cats.every((x) => x.start != null && x.end != null), s.attention.cats);
-  ok("To: the team lead and the backup", s.people.to.map((p) => p.name).join() === "Tara Lead,Bo Backup", s.people.to);
+  // owner, 14 Dec 2026 (2.137.0): To the desk team lead (Accountable); Cc the backups, Consulted and Informed
+  ok("To: the desk team lead (accountable)", s.people.to.map((p) => p.name).join() === "Tara Lead", s.people.to);
   const cc = s.people.cc.map((p) => p.name + "|" + p.why);
-  ok("Cc: the manager and VP above, the RACI Accountable, Consulted and Informed", ["Mona Manager|manager", "Vic Vee|VP", "Ana Acct|Accountable", "Cy Consult|Consulted", "Ida Inform|Informed"].every((x) => cc.includes(x)), cc);
+  ok("Cc: the backup, the Consulted and the Informed (the VP is Informed)", ["Bo Backup|AR follow-up backup", "Cy Consult|consulted", "Vic Vee|informed (VP)", "Ida Inform|informed"].every((x) => cc.includes(x)) && cc.length === 4, cc);
   ok("nobody twice (the team lead is also on the RACI)", !s.people.cc.some((p) => p.name === "Tara Lead") && new Set(cc).size === cc.length);
   ok("no email addresses go to the page", !JSON.stringify(s.people).includes("@"));
   ok("the subject: client, day, production % and QA", s.subject === "Lakeview Dental Group · AR day summary · Wed 9 Dec 2026 · Production 14% · QA in process", s.subject);
@@ -118,7 +119,7 @@ S("4. The email by 11 PM US Eastern, once a working day");
   await cron();
   const m = mails.find((x) => /Lakeview Dental Group/.test(x.subject));
   ok("sent at 22:17 US Eastern", !!m, mails.map((x) => x.subject));
-  ok("to the team lead and the backup, the others in Cc", m && m.to === "tara.day@purview-healthcare.com,bo.day@purview-healthcare.com" && ["mona.day", "vic.day", "ana.day", "cy.day", "ida.day"].every((k) => m.cc.includes(k + "@purview-healthcare.com")), m && [m.to, m.cc]);
+  ok("to the team lead, the backup and the others in Cc", m && m.to === "tara.day@purview-healthcare.com" && ["bo.day", "vic.day", "cy.day", "ida.day"].every((k) => m.cc.includes(k + "@purview-healthcare.com")), m && [m.to, m.cc]);
   ok("the subject carries the day and the %", m && /^Lakeview Dental Group · AR day summary · Wed 9 Dec 2026 · Production \d+% · QA in process$/.test(m.subject), m && m.subject);
   const lv = () => mails.filter((x) => /^Lakeview Dental Group/.test(x.subject)).length;
   Date.now = () => Date.UTC(2026, 11, 10, 4, 17); await cron();
@@ -128,7 +129,7 @@ S("4. The email by 11 PM US Eastern, once a working day");
   // Sat 12 Dec 22:17 US Eastern
   Date.now = () => Date.UTC(2026, 11, 13, 3, 17); await cron();
   ok("no email on a Saturday", mails.length === n1);
-  ok("the day sent is kept", (await rows("SELECT * FROM day_mails WHERE client_id = ? AND day = '2026-12-09'", cl.id))[0].sent === 7);
+  ok("the day sent is kept", (await rows("SELECT * FROM day_mails WHERE client_id = ? AND day = '2026-12-09'", cl.id))[0].sent === 5);
 }
 
 S("5. Eligibility Verification: each verifier with and without Recently verified");
@@ -153,7 +154,7 @@ let ev;
   ok("appointments, verified, left", s.ev.appointments === 12 && s.ev.verified === 11 && s.ev.left === 1, s.ev);
   ok("no AR part for an EV-only client", !s.ar);
   ok("EV subject: production without RV", s.subject === `${s.client.name} · EV day summary · Tue 15 Dec 2026 · Production 90% excl. RV · QA 99%`, s.subject);
-  ok("the EV supervisors get it", s.people.to.map((p) => p.name).join() === "Tara Lead,Bo Backup");
+  ok("the EV team lead gets it, the backup in Cc", s.people.to.map((p) => p.name).join() === "Tara Lead" && s.people.cc.some((p) => p.name === "Bo Backup"), s.people);
 }
 
 S("6. The page and the rules");
