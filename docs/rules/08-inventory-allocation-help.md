@@ -267,6 +267,11 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 
 ### Help bot (Ask Brahmastra)
 
+**The button (owner, 14 Dec 2026, 2.158.0):** a 64px square bot head with an antenna (no hexagon); the face fills the
+head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
+head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
+2 times when the page opens (not with "reduce motion"). (Check: suite78.)
+
 Every signed-in page has a round bot button, bottom left (so it does not cover the Feedback tab), with a label beside it:
 **Ask me anything** about workflow, or how to set anything up (2.129.0; on a phone just "Ask me anything"). The label sits on
 the side of the circle with more room, hides while the panel is open, and a click on it opens the panel too. Drag it anywhere with

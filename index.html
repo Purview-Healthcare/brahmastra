@@ -743,8 +743,16 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 /* the urgent allocation box: column names stay in view while its lists scroll */
 .urg-t thead th{position:sticky;top:0;z-index:1;background:var(--card)}
 /* Help bot (Ask Brahmastra): the round button (drag it anywhere) and its panel */
-.help-fab{position:fixed;z-index:45;width:52px;height:52px;border-radius:50%;border:0;padding:0;display:flex;align-items:center;justify-content:center;background:var(--pri-bg);color:var(--pri-ink);box-shadow:0 8px 22px rgba(10,18,32,.28);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-.help-fab{box-shadow:0 0 0 4px rgba(20,184,166,.25),0 8px 22px rgba(10,18,32,.3)}.help-fab:hover{filter:brightness(1.05)}.help-fab:active{cursor:grabbing}.help-fab:focus-visible{outline:3px solid var(--ring);outline-offset:3px}.help-fab.on{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--teal)}
+/* 2.158.0 (owner): the help bot is a square head with an antenna, colored by the theme, the face fills it; 2 bounces when the page opens */
+:root{--bot-head:#17B39A;--bot-ink:#0F1B24;--bot-ring:#0F1B24}
+:root[data-theme="navy"]{--bot-head:#FFFFFF;--bot-ink:#071E33;--bot-ring:#2FD9B3}
+:root[data-theme="gold"]{--bot-head:#D4AF37;--bot-ink:#0A0A0B;--bot-ring:#F5F0E4}
+.help-fab{position:fixed;z-index:45;width:64px;height:64px;border-radius:18px;border:0;padding:0;display:flex;align-items:center;justify-content:center;background:var(--bot-head);color:var(--bot-ink);box-shadow:0 8px 22px rgba(10,18,32,.28);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;animation:botBounce 1.6s ease-out .4s 1}
+.help-fab::before{content:"";position:absolute;top:-13px;left:50%;width:4px;height:11px;margin-left:-2px;border-radius:2px;background:var(--bot-ring)}
+.help-fab::after{content:"";position:absolute;top:-21px;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--bot-ring);animation:botGlow 3s ease-in-out infinite}
+@keyframes botBounce{0%{transform:translateY(0)}15%{transform:translateY(-14px)}30%{transform:translateY(0)}45%{transform:translateY(-8px)}60%,100%{transform:translateY(0)}}
+@keyframes botGlow{0%,100%{box-shadow:0 0 0 0 var(--bot-ring)}50%{box-shadow:0 0 8px 2px var(--bot-ring)}}
+.help-fab{box-shadow:0 0 0 3px var(--bot-ring),0 10px 22px rgba(10,18,32,.32)}.help-fab:hover{filter:brightness(1.05)}.help-fab:active{cursor:grabbing}.help-fab:focus-visible{outline:3px solid var(--ring);outline-offset:3px}.help-fab.on{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--teal)}
 .help-panel{position:fixed;z-index:46;display:flex;flex-direction:column;gap:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:14px 14px 10px;min-height:0;overflow:hidden}
 .help-panel.phone{left:0;right:0;bottom:0;width:auto;max-height:75vh;border-radius:14px 14px 0 0}
 .help-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.help-head h2{margin:0;font-size:17px}
@@ -798,8 +806,8 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @keyframes bfZ2{0.0%{opacity:0;transform:translateY(0px)}80.833%{opacity:0;transform:translateY(0px)}81.667%{opacity:1;transform:translateY(0px)}88.333%{opacity:0;transform:translateY(-14px)}100.0%{opacity:0;transform:translateY(-14px)}}
 @keyframes bfZ3{0.0%{opacity:0;transform:translateY(0px)}82.083%{opacity:0;transform:translateY(0px)}82.917%{opacity:1;transform:translateY(0px)}89.583%{opacity:0;transform:translateY(-16px)}100.0%{opacity:0;transform:translateY(-16px)}}
 @keyframes bfBarsB{0.0%{opacity:1}60.0%{opacity:1}60.833%{opacity:0}70.0%{opacity:0}70.417%{opacity:1}78.75%{opacity:1}79.167%{opacity:0}90.0%{opacity:0}90.833%{opacity:1}100.0%{opacity:1}}
-@media (prefers-reduced-motion: reduce){.bf-eyes,.bf-blink,.bf-wink,.bfWinkB,.bf-browL,.bf-browR,.bf-smile,.bfBlush,.bfHappy,.bfSleepy,.bfBarsB,.bfTongue,.bfZ1,.bfZ2,.bfZ3,.bfSmileB{animation:none}}
+@media (prefers-reduced-motion: reduce){.help-fab,.help-fab::after,.bf-eyes,.bf-blink,.bf-wink,.bfWinkB,.bf-browL,.bf-browR,.bf-smile,.bfBlush,.bfHappy,.bfSleepy,.bfBarsB,.bfTongue,.bfZ1,.bfZ2,.bfZ3,.bfSmileB{animation:none}}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=b0f4626790"></script></body></html>
+<script src="app/app.js?v=e06da56550"></script></body></html>
