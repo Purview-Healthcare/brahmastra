@@ -45,6 +45,27 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
 - SAAG: **Claim Not On File › Policy Active** is added in the app (with the same actions as the other Claim Not
   On File sub-statuses) until the SAAG workbook carries it; add it to the workbook too.
 
+## The client card and Edit profile (owner, 14 Dec 2026, 2.140.0)
+
+- **The card is short.** Top: the name, scope, locations, and the buttons **Edit profile**, Open Client 360 and **⋯** (Change
+  history, Start fresh for the admin, Delete). Then 5 status tiles (green fine, amber in progress, red to fix): Profile (what
+  is left to fill; a click opens Edit profile), Quality this month, Ledgers this month, Day summary email (To whom), OneDrive.
+- **Who works it:** one line a desk: Accountable team lead, backups, Responsible (from Shastra unless set), and Quality
+  (Audit): the QA people, whether its team leads and SMEs audit too, the quality target. One line for the RACI Consulted and
+  Informed and the shares.
+- **The rest is folded** (a click opens it): People and desks (change who works it, AR billers, sharing), Files (OneDrive,
+  production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
+  itself when a link points to it.
+- **Edit profile has every setting**, steps on the left with ✓ done or ! to fill (a click goes to the step): 1 Details,
+  2 Scope of work, 3 Locations, 4 Target and TAT, 5 OneDrive folders, 6 Accountable team leads (Save profile saves 1 to 6),
+  then, each saving on its own: 7 **Quality & Audit** (QA people; also audit: the client's team leads, its SMEs, both on by
+  default; the quality target, 98% by default, 50% to 100%; each biller's audit stage; the QA tracker), 8 Who works each
+  desk & RACI (Responsible team, Consulted and Informed), 9 AR billers & sharing, 10 Emails, 11 EV folders, 12 Ledgers & QA
+  tracker. A new client keeps the 6 steps.
+- With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
+  client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
+  (Check: suite107.)
+
 #### Search, the bell, phones, signing out
 
 - **Search** (top right, or **Ctrl+K** / **Cmd+K** anywhere): type part of a page name, a client (opens its

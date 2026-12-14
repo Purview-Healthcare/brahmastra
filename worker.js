@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.139.0";
+const VERSION = "2.140.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -409,6 +409,8 @@ const EXTRA_COLUMNS = {
     ["resp_team_json", "TEXT NOT NULL DEFAULT '{}'"],
     // the client's QA people (2.139.0): they audit its billers' work in the Audit tab, with its team leads and SMEs
     ["qa_people_json", "TEXT NOT NULL DEFAULT '[]'"],
+    // the client's Quality & Audit settings (2.140.0): do its team leads and SMEs audit too (on by default), and its quality target
+    ["qa_leads", "INTEGER NOT NULL DEFAULT 1"], ["qa_smes", "INTEGER NOT NULL DEFAULT 1"], ["qa_target", "REAL NOT NULL DEFAULT 0.98"],
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
     ["logo", "TEXT NOT NULL DEFAULT ''"],
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
@@ -797,10 +799,12 @@ const qaDayStart = (day) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +da
 const qaMonthRange = (month) => [qaDayStart(month + "-01"), qaDayStart((month.slice(5) === "12" ? (+month.slice(0, 4) + 1) + "-01" : month.slice(0, 5) + String(+month.slice(5) + 1).padStart(2, "0")) + "-01")];
 /* the clients this person audits: its QA people, and its team leads and SMEs (their scope); the admin and every-project people all */
 async function qaClientsOf(env, user) {
-  const cls = await all(env, "SELECT id, name, qa_people_json FROM clients WHERE active = 1 ORDER BY name");
-  if (user.is_admin || user.access_all) return cls.map((c) => ({ id: c.id, name: c.name }));
-  const lead = user.role === "supervisor" || isSME(user);
-  return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || (lead && inScope(user, c.id))).map((c) => ({ id: c.id, name: c.name }));
+  const cls = await all(env, "SELECT id, name, qa_people_json, qa_leads, qa_smes, qa_target FROM clients WHERE active = 1 ORDER BY name");
+  const out = (c) => ({ id: c.id, name: c.name, target: c.qa_target == null ? QA_PASS : c.qa_target });
+  if (user.is_admin || user.access_all) return cls.map(out);
+  // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
+  const sme = isSME(user), lead = user.role === "supervisor" && !sme;
+  return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
 async function qaAuditorOn(env, user, clientId) { if (!(await qaClientsOf(env, user)).some((c) => c.id === clientId)) throw denied("You do not audit this client: ask the team lead to add you as its QA person."); }
 const qaFresher = (doj, today) => { const d = isoDate(doj); if (!d) return false; return (Date.parse(today + "T00:00:00Z") - Date.parse(d + "T00:00:00Z")) / 86400000 < QA_FRESHER_MONTHS * 30.4; };
@@ -8368,7 +8372,7 @@ const OPS = {
     return { services: SERVICES, clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
-      profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).map((id) => ({ id, name: nm.get(id) || "" })), responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
+      profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).map((id) => ({ id, name: nm.get(id) || "" })), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
       can_edit: user.role === "supervisor" && canEditClient(user, c.id),
       access: access.filter((a) => a.client_id === c.id).map((a) => ({ user_id: a.user_id, name: a.name, designation: a.designation || "", department: a.department || "", active: !!a.active, level: a.level, granted_by_name: a.granted_by_name, at: a.at })) })) };
   },
@@ -8469,7 +8473,7 @@ const OPS = {
     const fAll = qaFig(sub);
     const dayAud = ents.filter((e) => byNote.has(e.note_id) && byNote.get(e.note_id).state === "submitted").length;
     const rb = await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND client_id IN ${IN_LIST}`, listArg(ids));
-    return { clients: cls, day, month,
+    return { clients: cls, day, month, pass: cls.length === 1 ? cls[0].target : QA_PASS,
       kpis: { worked: ents.length, billers: new Set(ents.map((e) => e.biller_id)).size, audited: dayAud, audited_pct: ents.length ? Math.round(dayAud / ents.length * 1000) / 10 : null, left: (left && left.n) || 0,
         score: fAll.score, audits_month: fAll.audits, rebuttals: (rb && rb.n) || 0 },
       billers,
@@ -8669,8 +8673,17 @@ const OPS = {
   /* the client's QA people (2.139.0): they audit its billers' work in the Audit tab; a team lead or above sets them */
   "clients.saveQa": async ({ env, user, payload }) => {
     if (user.role !== "supervisor" || isSME(user)) throw denied("A team lead or above sets the QA people.");
-    const c = await one(env, "SELECT id, name, qa_people_json FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Unknown client.");
+    const c = await one(env, "SELECT id, name, qa_people_json, qa_leads, qa_smes, qa_target FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Unknown client.");
     editableOr(user, c.id);
+    // the Quality & Audit settings (2.140.0): sent only when the form changes them
+    if (payload.leads !== undefined || payload.smes !== undefined || payload.target !== undefined) {
+      const t = payload.target === undefined ? c.qa_target : Number(payload.target);
+      if (!(t >= 0.5 && t <= 1)) throw bad("The quality target is from 50% to 100%.");
+      const leads = payload.leads === undefined ? c.qa_leads : payload.leads ? 1 : 0, smes = payload.smes === undefined ? c.qa_smes : payload.smes ? 1 : 0;
+      await run(env, "UPDATE clients SET qa_leads = ?, qa_smes = ?, qa_target = ? WHERE id = ?", leads, smes, Math.round(t * 1000) / 1000, c.id);
+      await audit(env, user, "client.qa", c.id, `Quality & Audit: team leads audit ${leads ? "yes" : "no"}, SMEs audit ${smes ? "yes" : "no"}, quality target ${Math.round(t * 1000) / 10}%`);
+      if (payload.people === undefined) return { ok: true };
+    }
     const ids = [...new Set((Array.isArray(payload.people) ? payload.people : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 100);
     const act = new Set((ids.length ? await all(env, `SELECT id FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(ids)) : []).map((u) => u.id));
     if (ids.some((id) => !act.has(id))) throw bad("Someone picked is not active. Open the list again.");
