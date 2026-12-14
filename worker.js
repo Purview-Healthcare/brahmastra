@@ -1589,6 +1589,37 @@ const FOLLOWUPS3_SQL = `SELECT n.claim_id, COUNT(*) AS n, MAX(n.created_at) AS l
     WHERE n.kind = 'work' AND NOT EXISTS (SELECT 1 FROM handoffs fh WHERE fh.claim_id = n.claim_id AND fh.status = 'client') GROUP BY n.claim_id HAVING COUNT(*) >= 3`;
 /* Who hears of claims that come back to AR (Needs attention › Sent back): the client's team leads, everyone it is shared with, and
    the AR follow-up person on its profile with their backups (2.126.0: a backup, an SME too, gives them out when the lead is away). */
+/* Claims at Submission by mistake go back to AR (2.143.0 by the team lead; 2.145.0 by themselves every hour, the owner: "if claims
+   showing need to follow up are with Submission, send them back to AR"). Each lands in Needs attention › Sent back by Submission. */
+const MISROUTED_REASON = "Sent to Submission by mistake (not Need to Resubmit)";
+const MISROUTED_SQL = "h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')";
+async function misroutedBack(env, user, rows, note) {
+  const now = Date.now(), reason = MISROUTED_REASON, due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
+  for (const r of rows) {
+    stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ?, due_at = CASE WHEN due_at IS NULL OR due_at < ? THEN ? ELSE due_at END WHERE id = ? AND status IN ('pending','assigned')`).bind(now, user.id, user.name, reason, note, now, due, r.id));
+    stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submission_back', state = CASE WHEN state = 'closed' THEN state ELSE ? END, state_reason = CASE WHEN state = 'closed' THEN state_reason ELSE ? END, follow_up_on = '', updated_at = ? WHERE id = ?`)
+      .bind(IN_PROCESS, "Back to AR: sent to Submission by mistake", now, r.claim_id));
+    stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), r.claim_id, user.id, user.name, `Submission: ${reason}. ${note}`, now));
+    stmts.push(claimEvent(env, r.claim_id, user, "handoff_back", "Submission", { dept: "submission", reason, note }));
+  }
+  if (stmts.length) await batchAll(env, stmts, 40);
+  return rows.length;
+}
+async function misroutedAutoReturn(env) {
+  const rows = await all(env, `SELECT h.* FROM handoffs h WHERE ${MISROUTED_SQL} ORDER BY h.created_at LIMIT 500`);
+  if (!rows.length) return { returned: 0 };
+  const who = { id: AUTO_ALLOC_BY, name: "Brahmastra" };
+  const n = await misroutedBack(env, who, rows, "Back to AR by itself: Submission only sends Need to Resubmit; the AR entry was a follow-up or another action.");
+  const byClient = new Map(); for (const r of rows) byClient.set(r.client_id, (byClient.get(r.client_id) || 0) + 1);
+  const now = Date.now(), notes = [];
+  for (const [cid, k] of byClient) {
+    const cl = await one(env, "SELECT name FROM clients WHERE id = ?", cid);
+    const line = `${k} ${k === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from Submission (not Need to Resubmit). Review them in Needs attention › Sent back.`;
+    for (const id of new Set(await sentBackPeople(env, cid))) notes.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cid));
+  }
+  if (notes.length) await batchAll(env, notes, 40);
+  return { returned: n };
+}
 async function sentBackPeople(env, clientId) {
   const leads = await escalationPeople(env, clientId);
   const shared = await all(env, "SELECT u.id FROM client_access g JOIN users u ON u.id = g.user_id WHERE g.client_id = ? AND u.active = 1", clientId);
@@ -13343,6 +13374,7 @@ const OPS = {
      give them out in bulk for review. dry_run counts. One bell line per client team lead / shared person, claim counts only. */
   /* Claims at Submission by mistake (owner, 14 Dec 2026, 2.143.0): open at the Submission desk while the AR entry that sent them
      was not Need to Resubmit (a follow-up, Correction / Resubmission as an action, a paper claim). The team lead returns them. */
+  /* the owner (14 Dec 2026, 2.145.0): these go back to AR by themselves too, every hour (misroutedAutoReturn) */
   "handoffs.misrouted": async ({ env, user, payload }) => {
     if (user.role !== "supervisor") throw denied("The team lead sees this list.");
     const cid = str(payload.client_id, 60);
@@ -13358,18 +13390,9 @@ const OPS = {
     const note = str(payload.note, 2000).trim();
     if (!ids.length) throw bad("Pick the claims to return.");
     if (!commentOk(note)) throw bad("Write why they go back to AR, a few words at least.");
-    const now = Date.now(), reason = "Sent to Submission by mistake (not Need to Resubmit)", due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
-    let n = 0;
-    for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT h.* FROM handoffs h WHERE h.id IN (${part.map(() => "?").join(",")}) AND h.dept = 'submission' AND h.status IN ('pending','assigned')`, ...part)) {
-      if (!inScope(user, r.client_id)) continue;
-      n++;
-      stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ?, due_at = CASE WHEN due_at IS NULL OR due_at < ? THEN ? ELSE due_at END WHERE id = ?`).bind(now, user.id, user.name, reason, note, now, due, r.id));
-      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submission_back', state = CASE WHEN state = 'closed' THEN state ELSE ? END, state_reason = CASE WHEN state = 'closed' THEN state_reason ELSE ? END, follow_up_on = '', updated_at = ? WHERE id = ?`)
-        .bind(IN_PROCESS, "Back to AR: sent to Submission by mistake", now, r.claim_id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), r.claim_id, user.id, user.name, `Submission: ${reason}. ${note}`, now));
-      stmts.push(claimEvent(env, r.claim_id, user, "handoff_back", "Submission", { dept: "submission", reason, note }));
-    }
-    if (stmts.length) await batchAll(env, stmts, 40);
+    const rows = [];
+    for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT h.* FROM handoffs h WHERE h.id IN (${part.map(() => "?").join(",")}) AND h.dept = 'submission' AND h.status IN ('pending','assigned')`, ...part)) if (inScope(user, r.client_id)) rows.push(r);
+    const n = await misroutedBack(env, user, rows, note);
     if (n) await audit(env, user, "handoffs.returnMisrouted", null, `${n} claims back to AR from Submission: ${note}`.slice(0, 500));
     return { returned: n };
   },
@@ -15174,6 +15197,8 @@ const WORKER = {
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
+      // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
+      if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
       // feedback screenshots and files older than 90 days are deleted (the message stays)
       try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }

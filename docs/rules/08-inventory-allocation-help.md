@@ -152,6 +152,9 @@ second refreshes what the first added.
   holding it): it goes to the biller's list, first. Before, Reassign skipped those claims, so nothing changed.
 - A claim the client's own AR file shows as **worked on a later day** than the day it came back (e.g. NAEC billers work in the
   file) leaves the Sent back list and its count. Worked the same day it came back still waits (that may be the work from before).
+- Claims at Submission by mistake (the AR entry was a follow-up or anything but Need to Resubmit) **go back to AR by themselves**
+  every hour: Sent back by Submission, reason "Sent to Submission by mistake", by Brahmastra; the client's team leads get one bell
+  line with the count. The team lead can still return them sooner (Needs attention › At Submission by mistake).
   (Check: suite112.)
 
 ## SAAG review (owner, 14 Dec 2026, 2.144.0)

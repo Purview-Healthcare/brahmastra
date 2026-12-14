@@ -37,6 +37,7 @@ for (const [cl, dept, lead] of [[sun, "posting", "Pia Poster"], [sun, "submissio
 const AR = await firstIn("Arun Agent"), CY = await firstIn("Cyra Agent"), TI = await firstIn("Tina Lead"), LA = await firstIn("Lara Lead");
 const PI = await firstIn("Pia Poster"), QU = await firstIn("Quin Submit");
 const claim = (id) => row1("SELECT * FROM claims WHERE id = ?", id);
+const openH = async (id, dept) => (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client') ORDER BY created_at DESC, rowid DESC", id, dept))[0];
 const todayIso = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const PDF = Buffer.from("%PDF-1.4 made-up eob\n%%EOF").toString("base64");
 const SAAG_POST = { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" };
@@ -83,10 +84,27 @@ let ids = [];
   ok("a claim open with Submission is not touched by Reassign", after.state === before.state && after.handoff_status === before.handoff_status, [before.state, after.state, after.handoff_status]);
 }
 
+S("Claims at Submission by mistake go back to AR by themselves (every hour)");
+{
+  const SAAG_SUB = { status: "Claim Not On File", sub_status: "Never Filed", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" };
+  const two = await give("Arun Agent", 2, sun);
+  for (const id of two) { await AR("queue.open", { id }); await AR("queue.complete", { id, saag: SAAG_SUB, note: { source: "Portal", findings: "Payer has no claim on file, made-up note" }, desk: true }); }
+  const hs = await Promise.all(two.map((id) => openH(id, "submission")));
+  await sql("UPDATE handoffs SET saag_action = 'Need to allow some time' WHERE id = ?", hs[0].id);   // a follow-up that reached Submission (the old way)
+  const ps = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, rig.backend.env, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps);
+  const h0 = await row1("SELECT * FROM handoffs WHERE id = ?", hs[0].id), h1 = await row1("SELECT * FROM handoffs WHERE id = ?", hs[1].id), c0 = await claim(two[0]);
+  ok("the follow-up one is back with AR (Sent back by Submission), reason on it", h0.status === "back" && /by mistake/.test(h0.reason) && h0.done_by_name === "Brahmastra" && c0.handoff_status === "submission_back", [h0.status, h0.reason, c0.handoff_status]);
+  ok("the Need to Resubmit one stays at Submission", ["pending", "assigned"].includes(h1.status), h1.status);
+  const fd = (await TI("attention.fromDesks")).rows;
+  ok("the team lead sees it in Needs attention › Sent back", fd.some((x) => x.claim_id === two[0] && x.dept === "submission"));
+  ok("the team lead gets a bell line with the count (no patient)", (await rows("SELECT text FROM user_notices WHERE user_id = ?", U("Tina Lead").id)).some((x) => /1 claim of Sunrise Eye Care came back to AR from Submission \(not Need to Resubmit\)/.test(x.text)));
+  ok("the timeline says so", !!(await row1("SELECT 1 AS x FROM claim_events WHERE claim_id = ? AND kind = 'handoff_back'", two[0])));
+}
+
 S("Rules");
 {
   const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
-  ok("the rules say it", /gives out with Reassign/.test(rules) && /worked on a later day/.test(rules));
+  ok("the rules say it", /gives out with Reassign/.test(rules) && /worked on a later day/.test(rules) && /go back to AR by themselves/.test(rules));
 }
 
 const fails = results.filter((r) => !r.pass);
