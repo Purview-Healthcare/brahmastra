@@ -1011,7 +1011,8 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const wf = p.locator(".group:has-text(\"SAAG entry\")").first();
     await pick(wf.locator(".field").nth(0), "Claim In Process");
     // owner, 14 Dec 2026 (2.143.0): Need to allow some time is an action now; Claim In Process has real sub-statuses
-    await pick(wf.locator(".field").nth(1), "Under review");
+    // a short list (4 sub-statuses) has no search box: click the item, no typing
+    await wf.locator(".field").nth(1).locator(".combo-ctl").first().click(); await t(250); await p.locator('.combo-item:has-text("Under review")').first().click(); await t(250);
     await pick(wf.locator(".field").nth(2), "Need to allow some time");
     const note = p.locator(".group:has-text(\"Note · saved\")").first();
     await pick(note.locator(".field:has-text(\"Source\")").first(), "Portal");
