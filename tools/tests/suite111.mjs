@@ -72,8 +72,11 @@ const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("the team lead portal list knows Need Portal Access", /file_action IN \('Need Portal Access'/.test(W));
 ok("an EOB is asked for on Claim Applied Towards Offset (EOB Available), the 2.143.0 spelling too", (() => { const m = W.match(/const ATTACH_SUBS = (\/.*\/i);/); const re = m && eval(m[1]); return re && re.test("Claim Applied Towards Offset (EOB Available)") && re.test("Claim Applied Towards Offset(EOB Available)"); })());
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+ok("2.159.0: Latest work shows each SAAG part with its label (Status, Sub-status, Action, Bucket, Effective, Follow-up)", /function SaagTable/.test(src) && /\["Status", s\.status/.test(src) && /\["Sub-status"/.test(src) && /\["Bucket", s\.bucket/.test(src) && /\["Follow-up"/.test(src) && /<SaagTable s=\{\{ status: c\.last_status_code/.test(src));
+ok("2.159.0: the timeline, the notes and the Audit window use the same labels", (src.match(/<SaagLines s=/g) || []).length >= 3 && /L\("Status", s\.status\), L\("Sub-status", s\.sub_status\)/.test(src));
 ok("version 2.144.0 or later", /const VERSION = "2\.(14[4-9]|1[5-9]\d)\.\d+"/.test(W));
-ok("the rules say it", /SAAG review/.test(rules) && /Need Portal Access/.test(rules) && /W9 Form Required/.test(rules));
+ok("the rules say it", /SAAG review/.test(rules) && /SAAG with clear labels/.test(rules) && /Need Portal Access/.test(rules) && /W9 Form Required/.test(rules));
 
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);

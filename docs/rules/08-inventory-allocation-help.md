@@ -157,6 +157,12 @@ second refreshes what the first added.
   line with the count. The team lead can still return them sooner (Needs attention › At Submission by mistake).
   (Check: suite112.)
 
+## SAAG with clear labels (owner, 14 Dec 2026, page 2.159.0)
+
+Latest work shows the last entry as a small table: **Status, Sub-status, Action, Bucket** (in colour: Purview purple, Client amber,
+Payer blue, Closed green), **Effective, Follow-up**, then the note. On the claim timeline, the notes list and the Audit window each
+entry has 3 short labelled lines: Status · Sub-status, Action · Bucket, Effective · Follow-up. (Check: suite111.)
+
 ## SAAG review (owner, 14 Dec 2026, 2.144.0)
 
 The owner went through the 33 SAAG questions one at a time. What changed:
@@ -279,7 +285,7 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 
 ### Help bot (Ask Brahmastra)
 
-**The button (owner, 14 Dec 2026, 2.158.0):** a 64px square bot head with an antenna (no hexagon); the face fills the
+**The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
 head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
 head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
 2 times when the page opens (not with "reduce motion"). (Check: suite78.)
