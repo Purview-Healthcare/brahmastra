@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.146.0";
+const VERSION = "2.147.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -352,7 +352,8 @@ const EXTRA_COLUMNS = {
     ["effective", "TEXT NOT NULL DEFAULT ''"], ["note_action", "TEXT NOT NULL DEFAULT ''"], ["fields_json", "TEXT NOT NULL DEFAULT '{}'"], ["edited_at", "INTEGER"], ["edited_by", "TEXT"],
     // Minutes on the phone for this entry (from the call start / end times), for the dashboard's call time.
     ["call_min", "INTEGER"]],
-  claims: [["last_sub_status", "TEXT NOT NULL DEFAULT ''"], ["last_bucket", "TEXT NOT NULL DEFAULT ''"], ["last_effective", "TEXT NOT NULL DEFAULT ''"], ["last_note_action", "TEXT NOT NULL DEFAULT ''"],
+  // assign on upload (2.147.0): the file's Assign To (raw), the person it names, and why it waits in the pool when it does
+  claims: [["named_raw", "TEXT NOT NULL DEFAULT ''"], ["named_to", "TEXT"], ["named_why", "TEXT NOT NULL DEFAULT ''"], ["last_sub_status", "TEXT NOT NULL DEFAULT ''"], ["last_bucket", "TEXT NOT NULL DEFAULT ''"], ["last_effective", "TEXT NOT NULL DEFAULT ''"], ["last_note_action", "TEXT NOT NULL DEFAULT ''"],
     ["alt_key", "TEXT NOT NULL DEFAULT ''"], ["fp_key", "TEXT NOT NULL DEFAULT ''"],
     // Escalations: when the biller flagged it, and when / by whom a team lead answered.
     ["escalated_at", "INTEGER"], ["escalated_by", "TEXT"], ["escalation_answered_at", "INTEGER"], ["escalation_answered_by", "TEXT"],
@@ -1619,6 +1620,115 @@ async function misroutedAutoReturn(env) {
   }
   if (notes.length) await batchAll(env, notes, 40);
   return { returned: n };
+}
+
+/* ---- Assign on upload (owner, 14 Dec 2026, 2.147.0) ----
+   An inventory column Assign To (Emp ID or name) gives each claim to that biller, with the usual checks: on the client's team,
+   not Out today, joined, and room under today's limit (target + 10, less given today). A claim the named biller cannot take now
+   waits for them (not in the pool for anyone else); the 5 PM run gives it to them when they have room. Claims near TFL (less
+   than NAMED_TFL_DAYS) that wait, or sit unworked with a biller who is not in on the next working day or has more left than
+   that day's limit, go to the team lead: Needs attention, a pop-up and an evening bell line, each with a suggested biller. */
+const NAMED_TFL_DAYS = 10;
+const empKey = (v) => String(v == null ? "" : v).trim().toLowerCase().replace(/\s+/g, " ");
+async function namedResolver(env) {
+  const byEmp = new Map(), byName = new Map();
+  for (const u of await all(env, "SELECT id, name, emp_id FROM users WHERE active = 1")) {
+    if (u.emp_id) byEmp.set(empKey(u.emp_id), u);
+    const k = empKey(u.name); byName.set(k, byName.has(k) ? null : u);
+  }
+  return (raw) => { const k = empKey(raw); return k ? byEmp.get(k) || byName.get(k) || null : null; };
+}
+/* Give a client's named claims that wait (this batch's only, when batch is set) to their biller, as far as each can take today. */
+async function namedGive(env, who, client, today, batch = null) {
+  const rows = await all(env, `SELECT id, claim_no, named_raw, named_to FROM claims WHERE client_id = ? AND named_raw <> '' AND state = 'open' AND assigned_to IS NULL${batch ? " AND batch_id = ?" : ""}
+      ORDER BY priority DESC, balance DESC LIMIT 5000`, client.id, ...(batch ? [batch] : []));
+  if (batch) await run(env, "UPDATE claims SET named_raw = '' WHERE batch_id = ? AND named_raw <> '' AND state <> 'open'", batch);
+  if (!rows.length) return [];
+  const c = await one(env, "SELECT * FROM clients WHERE id = ?", client.id);
+  const team = new Map((await dayTeam(env, c, null, today)).map((m) => [m.id, m]));
+  const groups = new Map(); for (const r of rows) { const k = r.named_to || "?" + empKey(r.named_raw); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const now = Date.now(), out = [], stmts = [], tell = [];
+  for (const [k, list] of groups) {
+    const raw = list[0].named_raw, m = list[0].named_to ? team.get(list[0].named_to) : null;
+    const nameRow = list[0].named_to ? await one(env, "SELECT name FROM users WHERE id = ?", list[0].named_to) : null;
+    const why = !list[0].named_to ? "unknown Emp ID or name" : !m ? "not on this client's team" : m.joins ? "joins " + m.joins : m.out ? "Out today" : "";
+    const take = why ? 0 : Math.min(list.length, m.room);
+    const giveIds = list.slice(0, take).map((r) => r.id), wait = list.slice(take);
+    for (const part of chunks(giveIds, 80)) {
+      stmts.push(env.DB.prepare(`UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = '', first_up = 0, skipped_at = NULL, named_raw = '', named_why = '', updated_at = ?
+          WHERE id IN ${IN_LIST} AND state = 'open' AND assigned_to IS NULL`).bind(m.id, now, now, listArg(part)));
+      stmts.push(claimEvents(env, part, who, "assigned", m.name, { via: "named in the inventory" }));
+    }
+    const wwhy = why || "over today's limit (target + 10)";
+    for (const part of chunks(wait.map((r) => r.id), 80)) stmts.push(env.DB.prepare(`UPDATE claims SET named_why = ? WHERE id IN ${IN_LIST}`).bind(wwhy, listArg(part)));
+    if (m) m.room -= take;
+    if (take) tell.push([m.id, take]);
+    out.push({ raw, user_id: list[0].named_to || null, name: (m && m.name) || (nameRow && nameRow.name) || "", named: list.length, given: take, waiting: wait.length, why: wait.length ? wwhy : "" });
+  }
+  if (stmts.length) await batchAll(env, stmts, 40);
+  if (tell.length) await noticeAlloc(env, tell, (n) => `${n} claim${n === 1 ? "" : "s"} of ${client.name} named for you in the inventory ${n === 1 ? "is" : "are"} on your list.`);
+  return out;
+}
+const isoDaysApart = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+const tflLeft = (dos, tflDays, today) => (dos && tflDays ? isoDaysApart(today, addDays(dos, tflDays)) : null);
+/* The claims near TFL whose named biller cannot work them in time (see above), with a suggested biller each. */
+async function tflNamedRows(env, user, clientId = "") {
+  const now = Date.now(), today = istISO(now), next = workingDayOnOrAfter(addDays(today, 1));
+  const cands = await all(env, `SELECT c.id, c.client_id, c.claim_no, c.payer, c.dos, c.balance, c.state, c.assigned_to, c.named_to, c.named_why, c.named_raw, cl.name AS client_name, u.name AS named_name
+      FROM claims c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.named_to
+      WHERE c.named_to IS NOT NULL AND c.dos <> '' AND cl.active = 1 AND ((c.state = 'open' AND c.named_raw <> '') OR (c.state = 'assigned' AND c.assigned_to = c.named_to))${clientId ? " AND c.client_id = ?" : ""}${editScopeSql(user, "c.client_id")}
+      LIMIT 20000`, ...(clientId ? [clientId] : []), ...editScopeArgs(user));
+  if (!cands.length) return { rows: [], today, next };
+  const lims = new Map(); for (const cid of new Set(cands.map((r) => r.client_id))) lims.set(cid, new Map((await all(env, "SELECT payer_key, tfl_days FROM payer_limits WHERE client_id = ?", cid)).map((l) => [l.payer_key, l.tfl_days])));
+  const near = cands.map((r) => ({ ...r, tfl_in: tflLeft(r.dos, lims.get(r.client_id).get(payerKey(r.payer)), today) })).filter((r) => r.tfl_in != null && r.tfl_in < NAMED_TFL_DAYS);
+  if (!near.length) return { rows: [], today, next };
+  // the named billers' next working day: out (Brahmastra's mark or Shastra's leave, week off, holiday) and how many they still have
+  const ids = [...new Set(near.map((r) => r.named_to))];
+  const offNext = new Set((await all(env, `SELECT user_id FROM attendance WHERE day = ? AND status = 'out' AND user_id IN ${IN_LIST}`, next, listArg(ids))).map((r) => r.user_id));
+  for (const f of await all(env, `SELECT user_id, status FROM floor_days WHERE day = ? AND user_id IN ${IN_LIST}`, next, listArg(ids))) { const d = shastraDay(f.status); if (d && d.share === 0) offNext.add(f.user_id); }
+  const left = new Map((await all(env, `SELECT assigned_to, COUNT(*) AS n FROM claims WHERE state = 'assigned' AND assigned_to IN ${IN_LIST} GROUP BY assigned_to`, listArg(ids))).map((r) => [r.assigned_to, r.n]));
+  const teams = new Map(), rows = [];
+  for (const r of near) {
+    if (!teams.has(r.client_id)) { const c = await one(env, "SELECT * FROM clients WHERE id = ?", r.client_id); teams.set(r.client_id, await dayTeam(env, c, null, today)); }
+    const team = teams.get(r.client_id), me = team.find((m) => m.id === r.named_to);
+    let why = "";
+    if (r.state === "open") why = r.named_why || "waits in the pool";
+    else if (offNext.has(r.named_to)) why = "not in on " + next + " (leave, week off or holiday)";
+    else if (me && me.out) why = "Out today";
+    else if (me && (left.get(r.named_to) || 0) > me.cap) why = `too many claims left (${left.get(r.named_to)}, a day's limit is ${me.cap})`;
+    if (!why) continue;
+    rows.push({ id: r.id, client_id: r.client_id, client_name: r.client_name, claim_no: r.claim_no, payer: r.payer, dos: r.dos, balance: r.balance, tfl_in: r.tfl_in, named_to: r.named_to, named_name: r.named_name || r.named_raw, why, state: r.state });
+  }
+  // a suggestion each: someone on the client's team in today, in on the next working day, with room, the fewest claims near TFL first
+  const nearBy = new Map(); for (const r of near) if (r.state === "assigned") nearBy.set(r.assigned_to, (nearBy.get(r.assigned_to) || 0) + 1);
+  rows.sort((a, b) => a.tfl_in - b.tfl_in);
+  const people = {};
+  for (const [cid, team] of teams) {
+    const ok = team.filter((m) => !m.out && !offNext.has(m.id));
+    people[cid] = ok.map((m) => ({ id: m.id, name: m.name, room: m.room, near: nearBy.get(m.id) || 0 }));
+  }
+  for (const r of rows) {
+    const pick = (people[r.client_id] || []).filter((m) => m.id !== r.named_to && m.room > 0).sort((a, b) => a.near - b.near || b.room - a.room)[0];
+    if (pick) { r.suggest = { id: pick.id, name: pick.name, room: pick.room, near: pick.near }; pick.room--; pick.near++; } else r.suggest = null;
+  }
+  return { rows, today, next, people };
+}
+/* The evening bell (from 18:00 IST on a working day, once a day): the team lead and the client's AR backups hear of each client's
+   claims near TFL that need a new biller (counts only). */
+async function tflNamedEvening(env) {
+  const now = Date.now(), today = istISO(now), hh = Number(new Date(now + 330 * 60000).toISOString().slice(11, 13));
+  if (hh < 18 || !isWorkDay(today) || (await getSetting(env, "tfl_named_day", "")) === today) return { sent: 0 };
+  await setSetting(env, "tfl_named_day", today);
+  const r = await tflNamedRows(env, { role: "admin", is_admin: true });
+  const by = new Map(); for (const x of r.rows) { if (!by.has(x.client_id)) by.set(x.client_id, []); by.get(x.client_id).push(x); }
+  const stmts = [];
+  for (const [cid, list] of by) {
+    const kinds = {}; for (const x of list) { const k = /^not in on/.test(x.why) ? "not in tomorrow" : /^too many/.test(x.why) ? "too many left" : "waiting in the pool"; kinds[k] = (kinds[k] || 0) + 1; }
+    const line = `${list.length} claim${list.length === 1 ? "" : "s"} of ${list[0].client_name} near TFL (under ${NAMED_TFL_DAYS} days) need a new biller: ${Object.entries(kinds).map(([k, n]) => n + " " + k).join(", ")}. Needs attention › Named biller can't take it.`;
+    for (const id of new Set(await sentBackPeople(env, cid))) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cid));
+  }
+  if (stmts.length) await batchAll(env, stmts, 40);
+  return { sent: stmts.length };
 }
 async function sentBackPeople(env, clientId) {
   const leads = await escalationPeople(env, clientId);
@@ -3942,7 +4052,8 @@ function alPlan({ claims, users, strategy }) {
 }
 /* The pool (claims.eligible's rule): unassigned claims ('open'), and worked claims whose follow-up date has come (India's date):
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
-const POOL_SQL = (p = "") => `(${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?))`;
+// a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
+const POOL_SQL = (p = "") => `((${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
 async function eligibleClaims(env, clientId, locationId, today) {
@@ -4120,6 +4231,8 @@ function autoAllocLine(name, given, billers, short, reason, planned) {
 }
 /* One client's 5 PM allocation, every place of it. r: the run's shared reads (scope, every active person, out today, leads). */
 async function autoAllocClient(env, c, locs, r) {
+  // the claims the inventory named for a biller that still wait go to them first, as far as each can take today (2.147.0)
+  try { await namedGive(env, AUTO_ALLOC_WHO, c, r.today); } catch (e) { console.log("Assign To at 5 PM: " + (e && e.message)); }
   const places = [null, ...locs.filter((l) => l.client_id === c.id && l.active && (l.auto_allocate == null || l.auto_allocate))];
   const per = new Map(), planned = new Map(), reasons = [];
   let given = 0;
@@ -9646,7 +9759,12 @@ const OPS = {
     const src = (await visibleUsers(env, user, "edit")).find((u) => u.id === id && u.role === "user");
     if (!src) throw denied("That person is not in your team.");
     const plan = await shareEqually(env, user, src, { dry: true, live: await shastraLive(env), today });
-    return { user_id: id, n: plan.n, high: plan.high, plan: plan.to, skipped: plan.skipped, left: plan.left, clients: plan.clients.map((c) => c.name) };
+    // 2.147.0 (owner): their untouched claims near TFL, said first in the pop-up (they may not be coming)
+    let tfl = 0;
+    { const mine = await all(env, `SELECT client_id, payer, dos FROM claims WHERE assigned_to = ? AND state = 'assigned' AND dos <> ''${editScopeSql(user, "client_id")} LIMIT 5000`, id, ...editScopeArgs(user));
+      const lims = new Map(); for (const cid of new Set(mine.map((r) => r.client_id))) lims.set(cid, new Map((await all(env, "SELECT payer_key, tfl_days FROM payer_limits WHERE client_id = ?", cid)).map((l) => [l.payer_key, l.tfl_days])));
+      for (const r of mine) { const d = tflLeft(r.dos, lims.get(r.client_id).get(payerKey(r.payer)), today); if (d != null && d < NAMED_TFL_DAYS) tfl++; } }
+    return { user_id: id, n: plan.n, high: plan.high, tfl_soon: tfl, tfl_days: NAMED_TFL_DAYS, plan: plan.to, skipped: plan.skipped, left: plan.left, clients: plan.clients.map((c) => c.name) };
   },
   /* Not logged in: hand the person's untouched claims out equally to the people in today on the same clients, and
      (unless asked not to) mark them out today. Each person who gets claims is told. */
@@ -11133,6 +11251,10 @@ const OPS = {
     // it is not in the pool, and comes back into it on that date.
     const today = isoDate(payload.today) || isoToday();
     const WAITS = "Worked before: back in the pool on its follow-up date";
+    // Assign To (Emp ID or name, 2.147.0): who the file names for the claim; the last part gives them out (namedGive)
+    const namedOf = rows.some((c) => str(c.assign_to, 80).trim()) ? await namedResolver(env) : null;
+    const nameStmt = (id, c) => { const raw = namedOf ? str(c.assign_to, 80).trim() : ""; if (!raw) return null; const u = namedOf(raw);
+      return env.DB.prepare("UPDATE claims SET named_raw = ?, named_to = ?, named_why = '' WHERE id = ?").bind(raw, u ? u.id : null, id); };
     for (const c of rows) {
       const key = str(c.match_key, 300);
       // Two rows of one file whose claim numbers differ only in format ("D-55555" and "d55555") are one claim: the first row counts
@@ -11183,6 +11305,7 @@ const OPS = {
           vals.file_action, vals.file_comments, vals.file_bucket, kind, kind === "worked" ? 1 : 0, lastWorked, followUp, vals.priority, vals.priority_reason,
           state, reason, vals.raw_json, now, now, c._alt, c._fp));
         if (vals.carrier || vals.plan) stmts.push(insStmt(nid));
+        { const ns = nameStmt(nid, c); if (ns) stmts.push(ns); }
         continue;
       }
       // existing claim: refresh the file facts, then decide what happens to its state
@@ -11204,6 +11327,7 @@ const OPS = {
       // it, or a biller who saves it, between this part's read and its write keeps their change, and the history names no change.
       const refreshed = { kind, batch: bid, file_status: [vals.file_status, vals.file_sub_status].filter(Boolean).join(" · "), balance: vals.balance };
       if (vals.carrier || vals.plan) stmts.push(insStmt(ex.id));
+      { const ns = nameStmt(ex.id, c); if (ns) stmts.push(ns); }
       stmts.push(newState === ex.state ? claimEvent(env, ex.id, user, "refreshed", str(file_name, 200), refreshed)
         : env.DB.prepare("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) SELECT ?, id, ?, ?, ?, 'refreshed', ?, CASE WHEN state = ? THEN ? ELSE ? END FROM claims WHERE id = ?")
           .bind(uuid(), Date.now(), user.id, user.name || "", str(file_name, 200), ex.state, JSON.stringify({ ...refreshed, changes: { state: [ex.state, newState] }, ...(postedClosed(ex) ? { posted_closed: true } : {}) }), JSON.stringify(refreshed), ex.id));
@@ -11261,7 +11385,10 @@ const OPS = {
     const loaded = final ? await one(env, "SELECT inserted + updated + reopened + closed + excluded AS n FROM batches WHERE id = ?", bid) : null;
     if (final && loaded && loaded.n > 0) { try { await monthendAuto(env, client.id, istISO(Date.now()).slice(0, 7), "inventory", user.name); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) {} }
     if (again) for (const k in counts) counts[k] += again[k] || 0;
-    return { batch_id: bid, ...counts };
+    // the last part: the claims the file names go to their biller (as far as each can take today); the rest wait for them
+    let named = null;
+    if (final && !payload.again) { try { named = await namedGive(env, user, client, today, bid); } catch (e) { console.log("Assign To: " + (e && e.message)); } }
+    return { batch_id: bid, ...counts, ...(named && named.length ? { named } : {}) };
   },
   "inventory.batches": async ({ env, user, payload }) => {
     const range = payload.from_ms != null || payload.to_ms != null ? [num(payload.from_ms, 0), num(payload.to_ms, Date.now())] : [];
@@ -13466,6 +13593,38 @@ const OPS = {
     }
     return { ...out, to: b.name };
   },
+  /* Named biller can't take it (2.147.0): claims near TFL named for a biller who cannot work them in time, with a suggestion each */
+  "attention.tflNamed": async ({ env, user, payload }) => {
+    if (user.role !== "supervisor" || deskOf(user)) return { rows: [], people: {} };
+    const r = await tflNamedRows(env, user, str(payload.client_id, 60));
+    return { rows: r.rows, people: r.people || {}, next: r.next, days: NAMED_TFL_DAYS };
+  },
+  /* Give them: each claim to the picked biller (the suggestion or another), first on their list; each biller is told once */
+  "attention.tflGive": async ({ env, user, payload }) => {
+    if (user.role !== "supervisor" || deskOf(user)) throw denied("The team lead gives these.");
+    const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 300).map((x) => ({ id: str(x && x.id, 60), user_id: str(x && x.user_id, 60) })).filter((x) => x.id && x.user_id);
+    if (!items.length) throw bad("Pick the claims and who gets them.");
+    const today = isoDate(payload.today) || istISO(Date.now()), now = Date.now(), stmts = [], per = new Map(), skipped = [];
+    const pre = await billerPre(env, items.map((x) => x.user_id));
+    for (const it of items) {
+      const c = await one(env, "SELECT id, client_id, claim_no, state, assigned_to FROM claims WHERE id = ?", it.id);
+      if (!c || !["open", "assigned"].includes(c.state)) { skipped.push({ id: it.id, why: "no longer waiting" }); continue; }
+      if (!canEditClient(user, c.client_id)) { skipped.push({ id: it.id, claim_no: c.claim_no, why: "you cannot edit this client" }); continue; }
+      const b = await billerFor(env, it.user_id, c.client_id, pre);
+      if (!b) { skipped.push({ id: it.id, claim_no: c.claim_no, why: "not an active AR biller on this client" }); continue; }
+      { const d = joinsLater(b, today); if (d) { skipped.push({ id: it.id, claim_no: c.claim_no, why: joinsMsg(b, d) }); continue; } }
+      stmts.push(env.DB.prepare(`UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = 'Given by the team lead: TFL soon', first_up = 1, skipped_at = NULL,
+          named_to = ?, named_raw = '', named_why = '', updated_at = ? WHERE id = ? AND state IN ('open','assigned')`).bind(b.id, now, b.id, now, c.id));
+      stmts.push(claimEvent(env, c.id, user, "assigned", b.name, { from: "", via: "TFL soon: the named biller could not take it" }));
+      if (!per.has(b.id)) per.set(b.id, { name: b.name, nos: [] }); per.get(b.id).nos.push(c.claim_no || "a claim");
+    }
+    for (const [id, x] of per) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now,
+      `${user.name} gave you ${x.nos.length} claim${x.nos.length === 1 ? "" : "s"} near TFL, first on your list: ${x.nos.slice(0, 5).join(", ")}${x.nos.length > 5 ? ` and ${x.nos.length - 5} more` : ""}.`.slice(0, 300), "queue", null));
+    if (stmts.length) await batchAll(env, stmts, 40);
+    const given = [...per.values()].reduce((t, x) => t + x.nos.length, 0);
+    if (given) await audit(env, user, "attention.tflGive", null, `${given} claims near TFL given: ` + [...per.values()].map((x) => x.name + " " + x.nos.length).join(", "));
+    return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
+  },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
@@ -14588,6 +14747,7 @@ const OPS = {
     const fdRows = await all(env, `SELECT CASE WHEN h.reason = '${ADMIN_RETURN_REASON}' THEN 'admin' ELSE h.dept END AS k, COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
       AND NOT (c.reviewed_at IS NOT NULL AND c.reviewed_at > h.done_at) AND NOT ${GIVEN_SINCE("c", "h")}
       AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")} GROUP BY k`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
+    let tfln = 0; if (!deskOf(user)) { try { tfln = user.role === "supervisor" ? (await tflNamedRows(env, user, cid)).rows.length : 0; } catch (e) { tfln = 0; } }
     const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
     const ft = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${FILE_TL_WHERE}${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user));
@@ -14605,7 +14765,7 @@ const OPS = {
     // as the tracker shows them (open over 24 working hours with no reason given yet, or past the expected close date)
     const eo = await all(env, `SELECT created_at, delay_reason, expected_on FROM escalations WHERE status != 'resolved'${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
     const istToday = istISO(now), escRed = eo.filter((e) => (escPast(e.created_at, now) && !e.delay_reason) || (!!e.expected_on && e.expected_on < istToday)).length;
-    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, file_tl: (ft && ft.n) || 0, misrouted: (mr && mr.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
+    return { tfl_named: tfln, n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help + tfln, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, file_tl: (ft && ft.n) || 0, misrouted: (mr && mr.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
       tasks: tk.open, tasks_late: tk.late, tasks_help: tk.help, esc_open: eo.length, esc_late: escRed };
   },
   /* Needs attention › 3+ follow-ups, still open (2.127.0): claims billers followed up on 3 times or more (3 entries or more by billers)
@@ -15199,6 +15359,8 @@ const WORKER = {
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
+      // claims near TFL whose named biller cannot work them in time: the evening bell to the team lead (2.147.0)
+      if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
       // feedback screenshots and files older than 90 days are deleted (the message stays)

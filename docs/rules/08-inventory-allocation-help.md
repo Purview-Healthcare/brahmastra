@@ -145,6 +145,25 @@ second refreshes what the first added.
   Incorrect Mem ID/DOB/Demo/Eligibility). Entries already saved keep their words; client files with the old words still read.
   (Check: suite110.)
 
+## Assign on upload (owner, 14 Dec 2026, 2.147.0 / page 2.161.0)
+
+- An inventory column **Assign To Emp ID** (also Assign To, Assigned To, Assignee, Allocate To) is found by itself; a plain Emp ID
+  or ECN column is picked by hand only (it is often who worked the claim). Each cell is an Emp ID or a name.
+- Each claim goes to that biller with the usual checks: on the client's team, not Out today, joined, and room under today's limit
+  (target + 10, less given today). The upload screen lists each name: given, or waiting and why (Out today, over today's limit,
+  not on this client's team, unknown Emp ID or name). An empty cell: the usual flow (pool, Allocate, 5 PM).
+- **A claim that waits for its biller is not in the pool for anyone else.** The 5 PM run gives it to them first when they have
+  room. The biller gets one bell line with the count.
+- **Needs attention › Named biller can't take it** (team leads): claims with TFL (date of service + payer TFL days) under 10 days
+  that wait, or sit unworked with their biller who is not in on the next working day (Brahmastra's Out mark, or Shastra's leave,
+  week off or holiday) or has more left than a day's limit. Each has a suggested biller (in today and on the next working day,
+  room under today's limit, the fewest claims near TFL) and Give; Give all as suggested. The claim goes first on that list.
+- **A pop-up on the team lead's screen** (like the not-logged-in alert) with the same list: Give all as suggested, Open the list,
+  Remind me in 1 hour; it comes back each hour until every claim is given. From 18:00 IST on a working day the team lead and the
+  client's AR backups get one bell line (counts only).
+- **The not-logged-in pop-up** (an hour after the shift began) says they may not be coming today, and how many of their claims are
+  near TFL, to reallocate first. (Check: suite113.)
+
 ## Sent back to AR: done means done (owner, 14 Dec 2026, 2.145.0)
 
 - A claim a desk (or the admin) sent back that the team lead **gives out with Reassign** (or Urgent) leaves **To review**: it shows
