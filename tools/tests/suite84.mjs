@@ -115,7 +115,8 @@ S("Claims that come back to AR ring the AR person's and the backups' bell");
   const sam = (await bells("Sam Expert")).slice(before);
   ok("a desk sends a claim to AR: the SME backup 1 is told, claim number only", r.added === 1 && sam.some((t) => /sent 1 claim of Sunrise Eye Care that need AR's help/.test(t) && /NEW-84001/.test(t) && !/Made Up One/.test(t)), [r, sam]);
   ok("...and backup 2 too", (await bells("Mona Manager")).some((t) => /NEW-84001/.test(t)));
-  ok("one helper decides who hears of Sent back claims, used by all three ways in", (W.match(/await sentBackPeople\(env, /g) || []).length === 3 && /JOIN users u ON u\.id IN \(c\.ar_lead, c\.ar_backup, c\.ar_backup2\)/.test(W));
+  // 2.145.0: a 4th way in (claims at Submission by mistake go back by themselves), the same helper
+  ok("one helper decides who hears of Sent back claims, used by every way in", (W.match(/await sentBackPeople\(env, /g) || []).length >= 4 && /JOIN users u ON u\.id IN \(c\.ar_lead, c\.ar_backup, c\.ar_backup2\)/.test(W));
 }
 
 S("README, help and versions");
