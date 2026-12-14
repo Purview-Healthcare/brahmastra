@@ -470,6 +470,7 @@ kbd{font:600 11px/1 inherit;font-family:inherit;padding:3px 6px;border:1px solid
 /* the client card and Edit profile (2.140.0) */
 .client-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.client-tile{border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:8px;padding:7px 10px;background:var(--card2)}
 .client-tile .l{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--slate)}.client-tile .v{font-weight:700;margin-top:2px}.client-tile.ok{border-left-color:var(--green-ink)}.client-tile.warn{border-left-color:var(--amber)}.client-tile.bad{border-left-color:var(--red-ink)}
+@media (max-width:600px){.drange .seg2{flex-wrap:wrap;height:auto}.dow-f{flex-wrap:wrap}}
 .dow-on{border-color:var(--accent);font-weight:600}.dow-f .chip{white-space:nowrap}
 .audit-tabs{margin:2px 0 6px}.audit-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padding:0 12px}details.fold>summary{cursor:pointer;padding:8px 0;display:flex;gap:10px;justify-content:space-between;list-style:none}details.fold>summary::-webkit-details-marker{display:none}details.fold>summary b:before{content:"▸ ";color:var(--slate)}details.fold[open]>summary b:before{content:"▾ "}details.fold[open]{padding-bottom:10px}
