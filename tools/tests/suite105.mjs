@@ -107,7 +107,7 @@ ok("Needs attention has From the file: TL takes care", /\["file", "From the file
 ok("Manage › SAAG reference has File labels", /function FileLabelsCard\(/.test(src) && /<FileLabelsCard me=\{me\} \/>/.test(src));
 ok("the ledger shows Chargeback with the SAAG", /Chargeback<\/span>/.test(src) && /Biller's SAAG/.test(src));
 ok("the upload screen says how many were read as SAAG", /read as SAAG \(Manage › SAAG reference › File labels\)/.test(src));
-ok("version 2.138.0", /const VERSION = "2\.138\.0"/.test(W));
+ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d)\.\d+"/.test(W));
 ok("the rules say it", /File labels to SAAG/.test(rules) && /From the file: TL takes care/.test(rules) && /Chargeback/.test(rules));
 
 const fails = results.filter((r) => !r.pass);

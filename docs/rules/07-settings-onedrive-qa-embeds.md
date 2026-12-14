@@ -108,6 +108,44 @@ admin or the client's team lead can press **Make the QA tracker now** on the cli
   (Portfolio, SLA scorecard, digest), marked "QA tracker in Brahmastra". A Quality Drishti has (a file or typed) is kept.
   Drishti's own app does not change: it still scores its Quality from its own audit report or typing.
 
+## The Audit tab (owner, 14 Dec 2026, 2.139.0)
+
+AR quality inside Brahmastra, with Sasha's Third Eye's rules. **One menu tab, Audit**, with sub tabs; each person sees only
+what they need.
+
+- **Who audits:** the client's **QA people** (client card › Quality › QA people, from Purview Shastra; a team lead or above
+  sets them; they get the client), and the client's team leads and SMEs. They see every claim the client's billers worked.
+  Nobody audits their own work. The admin sees every client.
+- **Sub tabs:** Dashboard (claims worked, audited, left to audit, QA score, rebuttals; each biller's stage, sampling against
+  target, QA score, F / M / NF, top error; every claim worked on a day with its audit state), To audit (what sampling picked
+  in the last 7 days), Rebuttals, Rework, Reports (agent quality and sampling, errors found most, auditor performance, a CSV in
+  the QA sheet's columns), Error list. A biller gets **My quality** only (an auditor who also bills gets it too).
+- **Sampling (Third Eye's SAMPLING_RULES):** PIP / QIP 100%, OJT fresher 80-100%, OJT experienced 60-80%, Production fresher
+  40-50%, Observation 30-40%, Outlier 20-30%, Production experienced 5-10%. Fresher: joined under 6 months (DOJ from Shastra).
+  PIP, OJT and Observation are set by the team lead (with a reason); Outlier by itself after 2 weeks in a row under 95%.
+  Each morning the past days' entries are picked: each biller's lower end of the target, the same picks every time.
+  Sampling % = audits ÷ claims worked, by the day the work was done. Any claim can be audited, picked or not.
+- **The audit:** Data Audit or Call Audit (a call audit needs the VOIP#), a category, each error **Yes / No** (Yes needs a
+  note on that error), the **QA note** (needed when there is an error) and a **suggestion**, Rework needed. "No error on this
+  claim" sets all to No. FYI for no error with a point to share. A draft can be saved; a submitted audit changes only by a
+  rebuttal.
+- **The errors:** the owner's AR QA sheet (Error Parameters): 20 errors, 11 fatal, 8 major, 1 non-fatal, weights adding to
+  100%. The admin edits the list (Audit › Error list); audits already done keep their score.
+- **Score:** 0% if any fatal error, else 100% minus the weights of the errors found (the sheet's formula). QA Status: Error,
+  No Error or FYI. Pass 98% (green 98% and above, amber from 95%, red under 95%).
+- **The biller sees it at once:** a notice, Audit › My quality (their score this month and last 7 days, F / M / NF, top error,
+  rework to do, each audit with its errors, deductions, QA note and suggestion), and the claim timeline: "QA audit · No Error ·
+  Score 100%", or each error with its deduction, the score, the QA note and suggestion.
+- **Rebuttal:** within 48 working hours, the biller picks the errors and says why; the team lead re-audits (with a note); QA
+  gives the verdict. **Agree takes the rebutted errors off and the score is worked out again**; Disagree keeps them. A biller
+  can Accept instead.
+- **Rework:** the claim goes back to the biller, first on their list (an open claim nobody else holds). Done once the biller
+  saves an entry on the claim after the audit.
+- **Quality everywhere** (client card, Team status, stack ranking, SLA, emails, digest) counts these audits, by the month they
+  were submitted. Each audit is also **written into the client's monthly QA tracker** (Audit Data: its typed columns, the error
+  columns by name; formula columns untouched), so Sasha's Third Eye reads it as before; a changed audit is written again in its
+  row. Trackers made before 2.139.0 keep their old error columns: those are skipped when writing. (Check: suite106.)
+
 ## Drishti and Sasha's Third Eye inside Brahmastra
 
 Both apps open **as part of Brahmastra**, not as a page inside a box: with `?embed=1` each hides its own

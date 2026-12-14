@@ -1,6 +1,6 @@
 """Builds the blank AR QA tracker Brahmastra will make per client (Brahmastra Reports / <Team lead> / <Client> / QA tracker).
-Columns are the ones Sasha's Third Eye reads (Audit Data, Error Parameters, Validation). Error names are placeholders until
-the real QA tracker arrives: change ERRORS only. Formula columns are locked. Run: python3 tools/qa/qa_template.py
+Columns are the ones Sasha's Third Eye reads (Audit Data, Error Parameters, Validation). Errors are the owner's AR QA sheet
+(2.139.0): change ERRORS only. Formula columns are locked. Run: python3 tools/qa/qa_template.py
 No patient data: the template is empty."""
 import openpyxl, os
 from openpyxl.styles import Font, PatternFill, Alignment, Protection
@@ -10,14 +10,30 @@ from openpyxl.utils import get_column_letter as L
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROWS = 600  # formatted rows with formulas (a month's audits for one client)
 # (error type, category header, criticality, weightage, description): placeholders, replaced by the real Error Parameters
-ERRORS = [("Actions", "Actions (F)", "Fatal Error", 0.30, "Wrong action taken on the claim"),
-          ("Compliance", "Compliance (F)", "Fatal Error", 0.30, "SOP or HIPAA rule broken"),
-          ("Integrity_Issue", "Integrity_Issue (F)", "Fatal Error", 0.30, "Work recorded but not done"),
-          ("Analysis", "Analysis (M)", "Major Error", 0.15, "Denial or payer response read wrong"),
-          ("Call_Analysis", "Call_Analysis (M)", "Major Error", 0.15, "Call to the payer missed facts"),
-          ("Process_Specific", "Process_Specific (M)", "Major Error", 0.10, "Client rule not followed"),
-          ("Notes_Documentation", "Notes_Documentation (NF)", "Non - Fatal Error", 0.05, "Note incomplete or unclear"),
-          ("SAAG", "SAAG (NF)", "Non - Fatal Error", 0.05, "Spelling, grammar or format")]
+# (error type, category header, criticality, weightage, description): the owner's AR QA sheet (Error Parameters), 2.139.0.
+# Keep in step with QA_ERRORS_DEFAULT in worker.js (the Audit tab writes its audits into these columns).
+_E = [("Actions", "Adjustments_Incorrect", "F", 0.08, "Incorrectly Moved For Adjustment/Write Off"),
+      ("Actions", "Appeal Handling Error", "F", 0.08, "Appeal not prepared, not sent, sent to the wrong destination or by the wrong mode, or sent with incorrect / incomplete content or attachments."),
+      ("Actions", "Insurance_Billing", "F", 0.08, "Claim billed, rebilled or corrected to the wrong payer, out of COB sequence, by the wrong mode, with wrong / missing claim data, or did not billed the claim."),
+      ("Actions", "Patient_Billing", "F", 0.08, "Balance moved to or from patient responsibility incorrectly, at the wrong amount, or not moved when due."),
+      ("Actions", "Adjustments_Missed", "F", 0.04, "Missed to take adjustment"),
+      ("Actions", "Internal_Tasking", "M", 0.03, "Internal task or exception not raised, raised unnecessarily, or raised with incomplete/incorrect detail to supervisor / internal team."),
+      ("Actions", "External_Tasking", "F", 0.03, "External task or exception not raised, raised unnecessarily, or raised with incomplete/incorrect detail to client."),
+      ("Actions", "Follow_Up_process", "F", 0.04, "Claim not worked towards resolution/ Unnecessary multiple touch"),
+      ("Analysis", "Insurance_Analysis", "F", 0.08, "Eligibility, benefits, insurance ID / card, payer ID or mailing address not verified or verified incorrectly."),
+      ("Analysis", "Claim_Analysis", "M", 0.04, "Account, DOS, EOB, previous notes, rejection history, portal or claim-level detail not reviewed before acting."),
+      ("Call_Analysis", "Call Necessity Error", "M", 0.04, "Call placed when it was not required, not placed when it was required, or placed when the payer website would have answered it."),
+      ("Call_Analysis", "Call Optimization Error", "M", 0.04, "Call executed inefficiently - wrong number dialled, not ready with required info, time wasted on hold, alternate number not tried."),
+      ("Call_Analysis", "Call Probing", "M", 0.03, "Required questions not asked on the call, or asked incorrectly, leaving the claim status or denial reason incomplete."),
+      ("Compliance", "PHI", "F", 0.05, "Another patient's information, medical records, or EOB shared."),
+      ("Integrity_Issue", "Data_Integrity", "F", 0.08, "Production claimed for work not performed, changed the notes, or notes posted without actually working the claim."),
+      ("Notes_Documentation", "Appeal_Documentation", "M", 0.03, "Incorrect or inappropriate language used in the appeal packet."),
+      ("Notes_Documentation", "Notes_Documentation", "M", 0.03, "Notes not posted, incomplete, duplicated, unclear or inappropriate; source of information, batch date, contact number or reference detail wrong or missing."),
+      ("Notes_Documentation", "PMS/EHR_Documentation", "M", 0.02, "Patient or insurance details not updated in EHR, or updated incorrectly."),
+      ("Process_Specific", "Client_Update", "F", 0.08, "Client directive not followed"),
+      ("SAAG", "SAAG", "NF", 0.02, "Incorrect Status/ Max Action code taken")]
+_CRIT = {"F": "Fatal Error", "M": "Major Error", "NF": "Non - Fatal Error"}
+ERRORS = [(t, f"{n} ({c})", _CRIT[c], w, d) for t, n, c, w, d in _E]
 G = {"claim": ("1F4E78", "Claim and biller"), "audit": ("1F4E78", "Audit"), "err": ("9C2F2F", "Errors (Yes / No, one column per error)"),
      "score": ("6B3FA0", "Score (locked: formulas)"), "fb": ("1F4E78", "Feedback, rebuttal and rework")}
 # (header, width, kind, list) kind: text|date|money|lock ; list: Lists column letter
@@ -26,15 +42,15 @@ COLS = [("claim", [("Sr. No", 7, "lock", ""), ("Associate Name", 20, "text", "A"
                    ("DOS", 11, "date", ""), ("Payer", 16, "text", ""), ("CPT", 9, "text", ""), ("Billed Amount($)", 12, "money", ""),
                    ("Balance Amount($)", 12, "money", ""), ("Age", 7, "lock", ""), ("Bucket", 15, "lock", "")]),
         ("audit", [("Date Worked", 11, "date", ""), ("Audit Date", 11, "date", ""), ("Week", 14, "lock", ""), ("Auditor Name", 18, "text", "A"),
-                   ("Auditor Emp ID", 10, "lock", ""), ("Audit Category", 14, "text", "B"), ("QA Status", 12, "text", "C")]),
+                   ("Auditor Emp ID", 10, "lock", ""), ("Audit Category", 14, "text", "B"), ("VOIP#", 12, "text", ""), ("QA Status", 12, "text", "C")]),
         ("err", [(e[1], 13, "text", "D") for e in ERRORS]),
         ("score", [("Fatal Error Count", 9, "lock", ""), ("Major Error Count", 9, "lock", ""), ("Non - Fatal Error Count", 10, "lock", ""),
                    ("Defects / Error Count", 9, "lock", ""), ("Total Deduction", 10, "lock", ""), ("Final Audit Score %", 10, "lock", "")]),
         ("fb", [("Findings", 36, "text", ""), ("Feedback Status", 14, "text", "E"), ("Feedback Date", 11, "date", ""), ("Rebuttal Status", 13, "text", "F"),
                 ("Rebuttal Comment", 30, "text", ""), ("Re-Audit By - Ops", 18, "text", "A"), ("Re-Audit Verdict - QA", 13, "text", "G"),
                 ("Rework Needed - QA", 11, "text", "D"), ("Rework Complete - QA", 11, "text", "D")])]
-LISTS = {"A": ("Names (from Validation)", []), "B": ("Audit Category", ["Random", "Targeted", "New hire", "Re-audit", "Client escalation"]),
-         "C": ("QA Status", ["Pass", "Fail"]), "D": ("Yes / No", ["Yes", "No"]), "E": ("Feedback Status", ["Shared", "Pending", "Not Required"]),
+LISTS = {"A": ("Names (from Validation)", []), "B": ("Audit Category", ["Data Audit", "Call Audit"]),
+         "C": ("QA Status", ["Error", "No Error", "FYI"]), "D": ("Yes / No", ["Yes", "No"]), "E": ("Feedback Status", ["Yes", "No", "Not Required"]),
          "F": ("Rebuttal Status", ["Yes", "No", "Not Required"]), "G": ("Re-Audit Verdict", ["Agree", "Disagree"])}
 WHITE = Font(bold=True, color="FFFFFF"); LOCKFILL = PatternFill("solid", fgColor="ECE4F6")
 
