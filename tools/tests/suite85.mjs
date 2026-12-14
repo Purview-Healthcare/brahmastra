@@ -67,6 +67,9 @@ S("Sent back is split by who sent it: each desk, and the admin returning a whole
 S("The page: categories on the left, Every desk together, a read-only 3+ list");
 {
   ok("the category panel is there", /className="[^"]*attn-cats"/.test(src) && /Every desk together/.test(src));
+  // 2.160.0 (owner): a left tab shows a number only when something waits (no "0")
+  ok("a left tab shows a number only when something waits", /\{n > 0 && <span className=\{"badge " \+ \(late \? "red" : "amber"\)\}>/.test(src) && /\{c\.from_desks > 0 && <span className="badge gray">/.test(src));
+  ok("2.160.0: Brahmastra's Dates go to Third Eye (brahmastra:period), so its audits follow them", /type: "brahmastra:period", from: f\.from, to: f\.to/.test(src));
   ok("Team tasks stays a top tab (the browser check clicks it)", /Team tasks/.test(src));
   ok("FromDesksView takes an only filter and hides the Department filter then", /function FromDesksView\([^)]*only/.test(src));
   ok("the 3+ list reads attention.followUps, downloads a CSV, and changes nothing", /function FollowUps3View/.test(src) && /"attention\.followUps"/.test(src) && /downloadText\(toCSV\(/.test(src.slice(src.indexOf("function FollowUps3View"), src.indexOf("function FollowUps3View") + 6000)));

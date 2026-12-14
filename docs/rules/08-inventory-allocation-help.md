@@ -157,6 +157,7 @@ second refreshes what the first added.
   line with the count. The team lead can still return them sooner (Needs attention › At Submission by mistake).
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
+- **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
   (Check: suite112.)
 
 ## SAAG with clear labels (owner, 14 Dec 2026, page 2.159.0)
