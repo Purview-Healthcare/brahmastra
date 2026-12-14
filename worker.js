@@ -902,7 +902,8 @@ async function qaWrite(env, tok, max = 40) {
         sh = { H, start, hi, next: start + next }; sheets.set(qt.id, sh);
       }
       const row = a.tracker_row || sh.next++;
-      await graphCall(tok, "PATCH", base + `/range(address='A${row}:${colLetter(sh.H.length)}${row}')`, { values: [qaTrackerRow(sh.H, a, !!a.done_at)] });
+      // through writeRange: typed text that starts with = + - @ is written as text, never as a formula (null cells stay as they are)
+      await writeRange(tok, base + `/range(address='A${row}:${colLetter(sh.H.length)}${row}')`, [qaTrackerRow(sh.H, a, !!a.done_at)]);
       await run(env, "UPDATE qa_audits SET written_at = ?, tracker_row = ? WHERE id = ?", Date.now(), row, a.id);
       wrote++;
     } catch (e) { console.log("QA write: " + (e && e.message)); }
