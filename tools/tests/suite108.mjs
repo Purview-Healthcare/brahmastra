@@ -36,7 +36,7 @@ ok("EV rows: the verification day", /dowMatch\(r\.day, dow\.k, dow\.a, dow\.b\)/
 ok("Escalation tracker: DOW of the error", /dowMatch\(e\.error_dow, dow\.k, dow\.a, dow\.b\)/.test(src));
 ok("Ledgers: Date worked uses the same control", /Date worked \(DOW\)<\/span><DowFilter/.test(src));
 ok("Entries and My work: Yesterday and Last week added to the date range", /\["yday", "Yesterday"\], \["week", "This week"\], \["lastweek", "Last week"\]/.test(src));
-ok("version 2.141.0", /const VERSION = "2\.141\.0"/.test(W));
+ok("version 2.141.0 or later", /const VERSION = "2\.(14[1-9]|1[5-9]\d)\.\d+"/.test(W));
 ok("the rules say it", /## DOW filter/.test(rules));
 
 const fails = results.filter((r) => !r.pass);

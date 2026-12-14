@@ -145,6 +145,12 @@ what they need.
   were submitted. Each audit is also **written into the client's monthly QA tracker** (Audit Data: its typed columns, the error
   columns by name; formula columns untouched), so Sasha's Third Eye reads it as before; a changed audit is written again in its
   row. Trackers made before 2.139.0 keep their old error columns: those are skipped when writing. (Check: suite106.)
+- **The audit window has tabs** (2.141.0 page, 2.142.0): Audit, Claim details, Timeline and Patient's claims. Claim details
+  shows the facts of the claim screen (payer, plan, DOS, CPT, billed, balance, age, bucket, tier, state, biller, follow-up,
+  location, provider, the file's SAAG, the last entry, posting or submission); Timeline is the claim's full history (files
+  and EOBs too); Patient's claims lists this patient's other claims on the client (a click shows its details). The score
+  stays on the right and the marks are kept while moving between tabs. An auditor of the client (QA people included) reads
+  the claim, its timeline, its files and the patient's claims **read only**: they never work it or add a note. (Check: suite109.)
 
 ## Drishti and Sasha's Third Eye inside Brahmastra
 

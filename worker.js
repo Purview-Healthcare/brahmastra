@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.141.0";
+const VERSION = "2.142.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6480,6 +6480,9 @@ async function handoffRole(env, user, claimId) {
   if (rows.some((h) => h.assigned_to === user.id)) return "member";
   return "";
 }
+/* an auditor of the client (its QA people, team leads, SMEs: the Audit tab) may read its claims to audit them, read only (2.142.0):
+   the claim, its timeline and the patient's other claims; never work them */
+async function qaReads(env, user, clientId) { return !!clientId && (await qaClientsOf(env, user)).some((x) => x.id === clientId); }
 async function canSeeClaim(env, user, c) {
   const dd = deskDepts(user);
   if (dd) {
@@ -6527,7 +6530,7 @@ async function postedLockAt(env, c) {
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
    Not for Payment posting and Submission people: a share does not take them past their desk. */
 const viewShareOf = (user, c) => !!c && !deskOf(user) && viewOnlyOf(user, c.client_id);
-async function canReadClaim(env, user, c) { return viewShareOf(user, c) || (await canViewClaim(env, user, c)); }
+async function canReadClaim(env, user, c) { return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id)); }
 
 /* --------------------------------------------------------- the ops */
 /* ---- how a claim is recognised across uploads ----
@@ -11557,7 +11560,7 @@ const OPS = {
     if (user.role === "supervisor" && !inScope(user, c.client_id)) throw outOfScope();
     // Everyone else, and desk people (team leads too), only from a claim they may open themselves (as claims.get).
     const dk = deskOf(user) && !(user.resp_clients && user.resp_clients.has(c.client_id));
-    if ((user.role !== "supervisor" || deskOf(user)) && !(await canSeeClaim(env, user, c))) throw denied("This claim is not in your queue.");
+    if ((user.role !== "supervisor" || deskOf(user)) && !(await canSeeClaim(env, user, c)) && !(await qaReads(env, user, c.client_id))) throw denied("This claim is not in your queue.");
     const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.dos, c.cpt, c.payer, c.provider, c.balance, c.age_days, c.tier, c.state, c.assigned_to, u.name AS assigned_name, c.priority, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_bucket, c.last_note, c.last_worked_on, c.file_status, c.file_sub_status, l.name AS location_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN locations l ON l.id = c.location_id
@@ -11576,12 +11579,12 @@ const OPS = {
   "claims.get": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
-    const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c);
-    if (!see && !share && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
+    const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c), qa = !see && !share && (await qaReads(env, user, c.client_id));
+    if (!see && !share && !qa && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
     // who opened which claim, in the audit trail (QA, needs approval): the claim's id only, no patient detail
     await audit(env, user, "claim.view", c.client_id, c.id);
     // a view-only share reads it, whatever else the person was on the claim: nothing to work, add or change
-    return claimBundle(env, user, c, { viewOnly: !see || share, viewShare: share });
+    return claimBundle(env, user, c, { viewOnly: !see || share || qa, viewShare: share });
   },
   /* Everything that happened to one claim, newest first: loads and refreshes, assignments, openings, work entries
      (SAAG, the note fields and what changed), notes, escalations and answers, skips, files and state changes. */
