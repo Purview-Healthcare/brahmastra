@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.147.0";
+const VERSION = "2.148.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -381,7 +381,7 @@ const EXTRA_COLUMNS = {
     ["location_id", "TEXT"], ["location_name", "TEXT NOT NULL DEFAULT ''"], ["channels", "TEXT NOT NULL DEFAULT ''"], ["review_on", "TEXT NOT NULL DEFAULT ''"], ["rework", "TEXT NOT NULL DEFAULT ''"]],
   locations: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"]],
   // the money owed (positive balances, credits left out) and its over-90 part, for the over-90 share on the trend; empty on readings kept before
-  client_snapshots: [["ar_owed", "REAL"], ["over90_owed", "REAL"]],
+  client_snapshots: [["ar_owed", "REAL"], ["over90_owed", "REAL"], ["unassigned", "INTEGER"], ["unassigned_balance", "REAL"]],
   clients: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"],
     ["roster_names_json", "TEXT NOT NULL DEFAULT '[]'"], ["caps_json", "TEXT NOT NULL DEFAULT '{}'"], ["team_hand_json", "TEXT NOT NULL DEFAULT '[]'"], ["team_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // Who does payment posting / submission for this client: a person (with a backup), the client itself, or the biller.
@@ -4932,14 +4932,15 @@ function digestDue(now) {
    and its over-90 part are kept too: the trend's over-90 share is of the money owed, as on the Dashboard and Client 360. */
 async function snapshotClients(env) {
   const now = Date.now(), day = istISO(now), today = day;
-  await run(env, `INSERT INTO client_snapshots (client_id, day, ar_balance, ar_claims, over90_balance, over90_claims, over120_balance, ar_owed, over90_owed, at)
+  await run(env, `INSERT INTO client_snapshots (client_id, day, ar_balance, ar_claims, over90_balance, over90_claims, over120_balance, ar_owed, over90_owed, unassigned, unassigned_balance, at)
     SELECT client_id, ?, COALESCE(SUM(balance), 0), COUNT(*), COALESCE(SUM(CASE WHEN age > 90 THEN balance ELSE 0 END), 0), SUM(CASE WHEN age > 90 THEN 1 ELSE 0 END),
       COALESCE(SUM(CASE WHEN age > 120 THEN balance ELSE 0 END), 0), COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0),
-      COALESCE(SUM(CASE WHEN age > 90 AND balance > 0 THEN balance ELSE 0 END), 0), ?
-    FROM (SELECT client_id, balance, CASE WHEN dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN COALESCE(julianday(?) - julianday(substr(dos, 1, 10)), age_days) ELSE age_days END AS age
+      COALESCE(SUM(CASE WHEN age > 90 AND balance > 0 THEN balance ELSE 0 END), 0), SUM(CASE WHEN state = 'open' THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN state = 'open' THEN balance ELSE 0 END), 0), ?
+    FROM (SELECT client_id, balance, state, CASE WHEN dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN COALESCE(julianday(?) - julianday(substr(dos, 1, 10)), age_days) ELSE age_days END AS age
           FROM claims WHERE state IN ${WORKABLE}) GROUP BY client_id
     ON CONFLICT (client_id, day) DO UPDATE SET ar_balance = excluded.ar_balance, ar_claims = excluded.ar_claims, over90_balance = excluded.over90_balance,
-      over90_claims = excluded.over90_claims, over120_balance = excluded.over120_balance, ar_owed = excluded.ar_owed, over90_owed = excluded.over90_owed, at = excluded.at`, day, now, today);
+      over90_claims = excluded.over90_claims, over120_balance = excluded.over120_balance, ar_owed = excluded.ar_owed, over90_owed = excluded.over90_owed,
+      unassigned = excluded.unassigned, unassigned_balance = excluded.unassigned_balance, at = excluded.at`, day, now, today);
   // A client whose last claims closed still gets today's row (nothing open; a client with no claims yet gets none), so an older snapshot is not read as today's.
   await run(env, `INSERT INTO client_snapshots (client_id, day, ar_balance, ar_claims, over90_balance, over90_claims, over120_balance, ar_owed, over90_owed, at)
     SELECT id, ?, 0, 0, 0, 0, 0, 0, 0, ? FROM clients WHERE active = 1 AND id IN (SELECT client_id FROM claims) AND id NOT IN (SELECT client_id FROM claims WHERE state IN ${WORKABLE})
@@ -7043,7 +7044,7 @@ async function stackLive(env, month, today, skip) {
   const R = STACK_RULES;
   out.rows = people.map((u) => {
     const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null, gone = leftOn(u), upto = gone && gone < through ? gone : through;
-    let working = 0, al = 0, lwp = 0, tosSum = 0, tosN = 0, seen = 0;
+    let working = 0, al = 0, lwp = 0, tosSum = 0, tosN = 0, seen = 0, bkSum = 0, idSum = 0, biN = 0;
     const alDays = [], lwpDays = [], lateDays = [], brkDays = [];
     for (let d = from; d <= upto; d = addDays(d, 1)) {
       const wd = isWorkDay(d), x = fd && fd.get(d);
@@ -7054,7 +7055,9 @@ async function stackLive(env, month, today, skip) {
       if (wd && k.al) { al += k.al; alDays.push([d, k.al]); }
       if (wd && k.lwp) { lwp += k.lwp; lwpDays.push([d, k.lwp]); }
       if (k.late) lateDays.push(d);
-      if ((x.break_min || 0) > STACK_BREAK_LIMIT_MIN) brkDays.push([d, x.break_min]);
+      // breaks + idle (owner, 14 Dec 2026, 2.148.0): Shastra's idle time counts toward the break limit; [day, total, break, idle]
+      { const bk = x.break_min || 0, idl = x.idle_min || 0; if (x.break_min != null || x.idle_min != null) { bkSum += bk; idSum += idl; biN++; }
+        if (bk + idl > STACK_BREAK_LIMIT_MIN) brkDays.push([d, bk + idl, bk, idl]); }
       // time on system: the finished days with time on floor (a shift still open is not over yet)
       if (x.tof_min > 0 && !x.open) { tosSum += x.tof_min; tosN++; }
     }
@@ -7073,6 +7076,7 @@ async function stackLive(env, month, today, skip) {
       avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
       late: lateDays.length, late_days: lateDays, brk: brkDays.length, brk_days: brkDays, adherence: lateDays.length + brkDays.length,
+      brk_avg: biN ? (bkSum + idSum) / biN : null, brk_break_avg: biN ? bkSum / biN : null, brk_idle_avg: biN ? idSum / biN : null, brk_limit: STACK_BREAK_LIMIT_MIN,
       tp, tp_typed: tT, pkt, pkt_typed: pT, tos, tos_days: tosN, shastra: fl.state !== "ok" ? fl.state : seen ? "ok" : "none", s,
       why: { prod: stackApplied(R.prod, pct), qual: stackApplied(R.qual, quality), att: stackAttApplied(al, lwp), late: stackApplied(R.count, lateDays.length),
         brk: stackApplied(R.count, brkDays.length), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), tos: stackApplied(R.tos, tos), stack: stackApplied(R.stack, s.pct) },
@@ -10338,6 +10342,129 @@ const OPS = {
   /* Inventory status: where every workable claim stands today (one stage each), the age of the AR against the over-90 target,
      the pace to clear, the SLA checks the inventory can answer today, and what to do first to meet the SLA, worked out from the
      claims themselves. The same for one client when client_id is given. Built on portfolio.overview's per-client rows. */
+
+
+  /* Compare people (owner, 14 Dec 2026, 2.148.0): each person, one period against another (this week against last week, a month
+     against the last, or two periods), every measure: AR (claims worked, attainment, closed, QA score and errors from the
+     in-app audits, sent back by the desks, late logins, breaks + idle, time on system, leave) or a desk (hand-offs done,
+     within TAT, sent back to AR). With a read and a next step for each person (the insight). A biller sees only themselves;
+     a team lead their team; managers their span. */
+  "people.compare": async ({ env, user, payload }) => {
+    const today = istISO(Date.now()), scope = ["ar", "posting", "submission"].includes(payload.scope) ? payload.scope : "ar";
+    const P = (k) => isoDate(payload[k]);
+    const aF = P("a_from"), aT = P("a_to"), bF = P("b_from"), bT = P("b_to");
+    if (!aF || !aT || !bF || !bT || aF > aT || bF > bT) throw bad("Pick the two periods.");
+    const mine = user.role === "user";
+    const ms = (iso, end) => Date.parse(iso + "T00:00:00Z") - IST_MIN * 60000 + (end ? 86400000 : 0);
+    const per = async (from, to) => {
+      const out = new Map();
+      if (scope === "ar") {
+        const ts = await OPS["team.status"]({ env, user, payload: { from, to, today, lead_id: mine ? undefined : payload.lead_id || undefined, client_id: payload.client_id || undefined } });
+        for (const r of ts.rows || []) if (!mine || r.id === user.id) out.set(r.id, { id: r.id, name: r.name, lead_id: r.lead_id, lead_name: r.lead_name, worked: r.worked, attain: r.attain, closed: r.closed,
+          target: r.target, days_out: (r.days_out || 0) + (r.days_unplanned || 0) });
+        const ids = [...out.keys()];
+        if (ids.length) {
+          for (const q of await all(env, `SELECT biller_id, COUNT(*) AS n, AVG(score) AS score, SUM(fatal + major + nonfatal) AS errors FROM qa_audits WHERE state <> 'draft' AND worked_at >= ? AND worked_at < ? AND biller_id IN ${IN_LIST} GROUP BY biller_id`, ms(from), ms(to, true), listArg(ids))) {
+            const x = out.get(q.biller_id); if (x) { x.audits = q.n; x.qa = q.score == null ? null : Math.round(q.score * 10000) / 100; x.errors = q.errors || 0; } }
+          for (const q of await all(env, `SELECT errors_json, biller_id FROM qa_audits WHERE state <> 'draft' AND worked_at >= ? AND worked_at < ? AND biller_id IN ${IN_LIST}`, ms(from), ms(to, true), listArg(ids))) {
+            const x = out.get(q.biller_id); if (!x) continue; x.err_kinds = x.err_kinds || {};
+            for (const e of jsonList(q.errors_json)) { const k = str((e && (e.label || e.name || e.code)) || e, 120); if (k) x.err_kinds[k] = (x.err_kinds[k] || 0) + 1; } }
+          for (const q of await all(env, `SELECT COALESCE(biller_id, created_by) AS uid, COUNT(*) AS n FROM handoffs WHERE status IN ('back','assistance') AND done_at >= ? AND done_at < ? AND COALESCE(biller_id, created_by) IN ${IN_LIST} GROUP BY uid`, ms(from), ms(to, true), listArg(ids))) {
+            const x = out.get(q.uid); if (x) x.sent_back = q.n; }
+          for (const f of await all(env, `SELECT user_id, day, status, break_min, idle_min, tof_min, open FROM floor_days WHERE day BETWEEN ? AND ? AND user_id IN ${IN_LIST}`, from, to, listArg(ids))) {
+            const x = out.get(f.user_id); if (!x) continue; const k = stackDay(f.status);
+            x.late = (x.late || 0) + (k.late ? 1 : 0); x.leave = (x.leave || 0) + (k.al || 0) + (k.lwp || 0);
+            if (f.break_min != null || f.idle_min != null) { x.bi_n = (x.bi_n || 0) + 1; x.bi_sum = (x.bi_sum || 0) + (f.break_min || 0) + (f.idle_min || 0); x.b_sum = (x.b_sum || 0) + (f.break_min || 0); x.i_sum = (x.i_sum || 0) + (f.idle_min || 0); }
+            if (f.tof_min > 0 && !f.open) { x.tos_n = (x.tos_n || 0) + 1; x.tos_sum = (x.tos_sum || 0) + f.tof_min; } }
+          for (const x of out.values()) { x.brk = x.bi_n ? Math.round(x.bi_sum / x.bi_n) : null; x.brk_b = x.bi_n ? Math.round(x.b_sum / x.bi_n) : null; x.brk_i = x.bi_n ? Math.round(x.i_sum / x.bi_n) : null; x.tos = x.tos_n ? Math.round(x.tos_sum / x.tos_n) : null;
+            x.late = x.late || 0; x.leave = x.leave || 0; x.sent_back = x.sent_back || 0;
+            const top = Object.entries(x.err_kinds || {}).sort((p1, p2) => p2[1] - p1[1])[0]; x.top_error = top ? top[0] + " ×" + top[1] : ""; delete x.err_kinds; }
+        }
+      } else {
+        const team = (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && (userDesk(u) === scope || userDesk(u) === "both") && (!mine || u.id === user.id) && (!payload.lead_id || u.reports_to === payload.lead_id));
+        const ids = team.map((u) => u.id), byId = new Map(team.map((u) => [u.id, u]));
+        const lead = new Map((await all(env, "SELECT id, name FROM users")).map((u) => [u.id, u.name]));
+        for (const u of team) out.set(u.id, { id: u.id, name: u.name, lead_id: u.reports_to || "", lead_name: lead.get(u.reports_to) || "", done: 0, in_tat: 0, sent_back: 0 });
+        const depts = scope === "posting" ? ["posting"] : ["submission", "subcheck", "rejection"];
+        if (ids.length) for (const q of await all(env, `SELECT done_by, status, COUNT(*) AS n, SUM(CASE WHEN done_at <= due_at THEN 1 ELSE 0 END) AS ok FROM handoffs WHERE dept IN (${depts.map(() => "?").join(",")})
+            AND done_at >= ? AND done_at < ? AND done_by IN ${IN_LIST} GROUP BY done_by, status`, ...depts, ms(from), ms(to, true), listArg(ids))) {
+          const x = out.get(q.done_by); if (!x) continue;
+          if (q.status === "complete") { x.done += q.n; x.in_tat += q.ok || 0; } else if (q.status === "back" || q.status === "assistance") x.sent_back += q.n; }
+        for (const x of out.values()) x.tat = x.done ? Math.round((x.in_tat / x.done) * 1000) / 10 : null;
+        void byId;
+      }
+      return out;
+    };
+    const [A, B] = [await per(aF, aT), await per(bF, bT)];
+    const ids = [...new Set([...A.keys(), ...B.keys()])];
+    const pct = (a, b) => (a == null || b == null || !b ? null : (a - b) / b);
+    // the read and the next step (the insight), from the changes that matter
+    const readOf = (a, b) => {
+      if (!a || !b) return { tone: "", read: !b ? "New in this period" : "Not in this period", next: "" };
+      if (scope !== "ar") {
+        const dd = pct(a.done, b.done), dt = a.tat != null && b.tat != null ? a.tat - b.tat : 0;
+        if ((dd != null && dd < -0.15) && dt < -3) return { tone: "bad", read: "Fewer done and slower", next: "Check what is blocking them and the TAT list today" };
+        if (dt < -5) return { tone: "bad", read: "Within TAT down " + Math.abs(dt).toFixed(1) + " points", next: "Look at the hand-offs past TAT with them" };
+        if ((dd != null && dd > 0.1) && dt >= 0) return { tone: "good", read: "More done, as fast or faster", next: "Thank them" };
+        if (a.sent_back > b.sent_back + 2) return { tone: "warn", read: "More sent back to AR", next: "Check the reasons with them" };
+        return { tone: "", read: "Steady", next: "" };
+      }
+      const dw = pct(a.worked, b.worked), dq = a.qa != null && b.qa != null ? a.qa - b.qa : null, db = a.brk != null && b.brk != null ? a.brk - b.brk : 0;
+      if (dw != null && dw < -0.1 && dq != null && dq < -1) return { tone: "bad", read: "Both down", next: "Sit with them today: the claims and the top error" + (a.top_error ? " (" + a.top_error + ")" : "") };
+      if (dw != null && dw > 0.05 && dq != null && dq < -1) return { tone: "warn", read: "More work, quality slipping", next: "Go through the top error" + (a.top_error ? " (" + a.top_error + ")" : "") + " with them" };
+      if (dw != null && dw < -0.15) return { tone: "warn", read: "Fewer claims worked", next: db > 10 ? "Breaks + idle up " + db + " min a day: talk about it" : "Check what is slowing them down" };
+      if (db > 10 && (a.brk || 0) > 60) return { tone: "warn", read: "Breaks + idle up " + db + " min a day", next: "Talk about the breaks and idle time" };
+      if (a.late > b.late + 1) return { tone: "warn", read: "More late logins (" + a.late + ")", next: "Talk about the shift start" };
+      if (dw != null && dw > 0.05 && (dq == null || dq >= 0)) return { tone: "good", read: "Better on both", next: "Thank them" };
+      return { tone: "", read: "Steady", next: "" };
+    };
+    const rows = ids.map((id) => { const a = A.get(id) || null, b = B.get(id) || null, base = a || b; return { id, name: base.name, lead_id: base.lead_id, lead_name: base.lead_name, a, b, ...readOf(a, b) }; })
+      .sort((x, y) => (x.tone === "bad" ? 0 : x.tone === "warn" ? 1 : 2) - (y.tone === "bad" ? 0 : y.tone === "warn" ? 1 : 2) || x.name.localeCompare(y.name));
+    return { scope, a: [aF, aT], b: [bF, bT], rows, mine };
+  },
+  /* Inventory status › Compare (owner, 14 Dec 2026, 2.148.0): the inventory at two days, from Brahmastra's own daily snapshots
+     (client_snapshots and inv_snapshots; kept daily for 45 days, then every Sunday and month end), the claims added and closed in
+     each period, and a trend: the last 8 week ends or 6 month ends. week: today against 7 days ago; month: today against the last
+     month end; dates: a and b. A snapshot up to 3 days before a day stands for it. */
+  "inventory.compare": async ({ env, user, payload }) => {
+    const today = isoDate(payload.today) || istISO(Date.now()), mode = ["week", "month", "dates"].includes(payload.mode) ? payload.mode : "week";
+    const monthEnd = (iso) => addDays(iso.slice(0, 7) + "-01", -1);
+    let a = today, b = mode === "month" ? monthEnd(today) : addDays(today, -7);
+    if (mode === "dates") { a = isoDate(payload.a) || today; b = isoDate(payload.b) || addDays(a, -7); if (b > a) [a, b] = [b, a]; }
+    if (a > today) a = today;
+    const cid = str(payload.client_id, 60);
+    const clients = (await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name")).filter((c) => inScope(user, c.id) && (!cid || c.id === cid));
+    if (!clients.length) return { mode, a, b, rows: [], trend: [], ages: [] };
+    const ids = clients.map((c) => c.id), name = new Map(clients.map((c) => [c.id, c.name]));
+    const snap = async (day) => new Map((await all(env, `SELECT s.* FROM client_snapshots s WHERE s.client_id IN ${IN_LIST}
+        AND s.day = (SELECT MAX(day) FROM client_snapshots WHERE client_id = s.client_id AND day <= ? AND day >= ?)`, listArg(ids), day, addDays(day, -3))).map((r) => [r.client_id, r]));
+    const ages = async (day) => { const g = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 }, n = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 }; let any = false;
+      for (const r of await all(env, `SELECT s.cells_json FROM inv_snapshots s WHERE s.client_id IN ${IN_LIST} AND s.day = (SELECT MAX(day) FROM inv_snapshots WHERE client_id = s.client_id AND day <= ? AND day >= ?)`, listArg(ids), day, addDays(day, -3))) {
+        any = true; for (const x of jsonList(r.cells_json)) { const k = x.bk === "0-30" || x.bk === "future" ? "0-30" : x.bk === "31-60" ? "31-60" : x.bk === "61-90" ? "61-90" : x.bk ? "90+" : ""; if (k) { g[k] += Number(x.amt) || 0; n[k] += Number(x.n) || 0; } } }
+      return any ? Object.keys(g).map((k) => ({ k, amt: Math.round(g[k] * 100) / 100, n: n[k] })) : null; };
+    const [sa, sb] = [await snap(a), await snap(b)];
+    // claims added and closed in each period (a: the days after b up to a; b: the same length before b)
+    const len = Math.max(1, isoDaysApart(b, a)), b0 = addDays(b, -len), ms = (iso, end) => Date.parse(iso + "T00:00:00Z") - IST_MIN * 60000 + (end ? 86400000 : 0);
+    const flow = async (from, to) => new Map((await all(env, `SELECT c.client_id, SUM(CASE WHEN c.created_at >= ? AND c.created_at < ? THEN 1 ELSE 0 END) AS added_n,
+        COALESCE(SUM(CASE WHEN c.created_at >= ? AND c.created_at < ? THEN c.balance ELSE 0 END), 0) AS added_amt,
+        SUM(CASE WHEN c.state = 'closed' AND ${CLOSED_ON} >= ? AND ${CLOSED_ON} < ? THEN 1 ELSE 0 END) AS closed_n,
+        COALESCE(SUM(CASE WHEN c.state = 'closed' AND ${CLOSED_ON} >= ? AND ${CLOSED_ON} < ? THEN c.balance ELSE 0 END), 0) AS closed_amt
+      FROM claims c WHERE c.client_id IN ${IN_LIST} GROUP BY c.client_id`, ms(from, true), ms(to, true), ms(from, true), ms(to, true), ms(from, true), ms(to, true), ms(from, true), ms(to, true), listArg(ids))).map((r) => [r.client_id, r]));
+    const [fa, fb] = [await flow(b, a), await flow(b0, b)];
+    const one1 = (s, f) => (s ? { ar: s.ar_balance, claims: s.ar_claims, over90: s.over90_balance, over90_n: s.over90_claims, unassigned: s.unassigned, unassigned_amt: s.unassigned_balance, day: s.day } : null);
+    const rows = clients.map((c) => ({ client_id: c.id, name: c.name, a: one1(sa.get(c.id)), b: one1(sb.get(c.id)),
+      fa: { added: (fa.get(c.id) || {}).added_n || 0, added_amt: (fa.get(c.id) || {}).added_amt || 0, closed: (fa.get(c.id) || {}).closed_n || 0, closed_amt: (fa.get(c.id) || {}).closed_amt || 0 },
+      fb: { added: (fb.get(c.id) || {}).added_n || 0, closed: (fb.get(c.id) || {}).closed_n || 0, closed_amt: (fb.get(c.id) || {}).closed_amt || 0 } }));
+    // the trend: the last 8 Sundays (week) or 6 month ends (month and dates), then today
+    const ends = []; if (mode === "week") { let d = today; while (new Date(d + "T12:00:00Z").getUTCDay() !== 0) d = addDays(d, -1); for (let i = 7; i >= 1; i--) ends.push(addDays(d, -7 * (i - 1))); }
+    else { let m = today; for (let i = 0; i < 6; i++) { m = monthEnd(m); ends.unshift(m); } }
+    if (ends[ends.length - 1] !== today) ends.push(today);
+    const trend = [];
+    for (const day of ends) { const s = await snap(day); if (!s.size) { trend.push({ day, none: true }); continue; }
+      let ar = 0, o90 = 0, un = 0, unk = false; for (const x of s.values()) { ar += x.ar_balance || 0; o90 += x.over90_balance || 0; if (x.unassigned_balance == null) unk = true; else un += x.unassigned_balance; }
+      trend.push({ day, ar: Math.round(ar), over90: Math.round(o90), unassigned: unk ? null : Math.round(un) }); }
+    return { mode, a, b, b0, rows, trend, ages_a: await ages(a), ages_b: await ages(b) };
+  },
   "inventory.status": async ({ env, user, payload }) => {
     const now = Date.now(), today = isoDate(payload.today) || isoToday();
     const pf = await OPS["portfolio.overview"]({ env, user, payload: { client_id: payload.client_id, lead_id: payload.lead_id, today } });

@@ -214,11 +214,12 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Live status shows the floor", (await p.locator(".dash-team").count()) === 1 && /On the floor now/i.test(await p.locator(".dash-team").innerText()));
     ok("no error on Live status", !(await p.locator(".alert.err").count()));
     ok("a team lead has no team lead filter", !/team lead/i.test(await p.locator(".dash-filters").innerText()));
-    // Dashboard: Team status, Inventory status, Client 360 report, Stack report
-    await open("#/dashboard"); await t(2500);
-    ok("Dashboard opens on Team status", /Team status by team lead/i.test(await p.innerText(".main")));
-    ok("Team status has the suggestions", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")));
-    ok("the Dashboard has four tabs: Team status, Inventory status, Client 360 report, Stack report", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Team status|Inventory status|Client 360 report|Stack report", await p.locator(".dash-subtabs button").allInnerTexts());
+    // owner, 14 Dec 2026 (2.148.0): one team page. Team status's suggestions and roster checks are on Live status; the Dashboard
+    // opens on the Stack report (Team status stays only for those who cannot open the Stack report)
+    ok("Live status has Team status's suggestions and roster checks", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")) && /Roster checks/i.test(await p.innerText(".main")));
+    await open("#/dashboard"); await t(3500);
+    ok("Dashboard opens on the Stack report", /Associate stack/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")));
+    ok("the Dashboard has three tabs: Stack report, Inventory status, Client 360 report", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Stack report|Inventory status|Client 360 report", await p.locator(".dash-subtabs button").allInnerTexts());
     await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3500);
     { const tx = await p.innerText(".main");
       ok("Inventory status: where the inventory stands, age, pace, SLA checks, do these first, by client, claims in detail", /Where the inventory stands/i.test(tx) && /Age of the workable AR/i.test(tx) && /Pace to clear/i.test(tx) && /SLA checks/i.test(tx) && /do these first/i.test(tx) && /Claims in detail/i.test(tx)
@@ -247,10 +248,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Claims is a tab of its own", (await p.locator('.nav > button:has-text("Claims")').count()) === 1);
     await open("#/portfolio"); await t(2000);
     ok("an old Portfolio link opens Dashboard › Inventory status", /on/.test(await p.locator('.dash-subtabs button:has-text("Inventory status")').getAttribute("class")));
-    await open("#/dashboard"); await t(2500);
-    await p.locator('.main button:has-text("allocations")').first().click(); await t(2500);
-    ok("Team status: a person's allocations (allocated and worked, the dates picked) open from their row", (await p.locator('.modal:has-text("Allocations ·")').count()) === 1 && /On desks/i.test(await p.innerText(".modal")));
-    await p.keyboard.press("Escape"); await t(600);
+    // 2.148.0: Team status (with its per-person allocations list) is no longer a team lead's tab: the owner's one team page
     await as("tina");
   });
 
@@ -603,13 +601,11 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await row.locator('button:has-text("Open")').click(); await t(1500);
     ok("the task shows Arun's update with his comment", /Arun Agent: 3 of 5 done, in progress/.test(await p.innerText(".overlay")) && /Called 3 so far/.test(await p.innerText(".overlay")));
     await p.locator('.overlay button:has-text("Close")').first().click(); await t(800);
-    await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Team status")').click(); await t(3500);
-    const head = await p.locator(".main table.ts thead").innerText();
-    const arun = await p.locator('.main table.ts tr:has-text("Arun Agent")').first().innerText();
+    // 2.148.0: Team status is no longer a team lead's tab; the figures behind it (and behind the Stack report's productivity) still count the task items
     const todayIst = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
     const ra = ((await rpc("team.status", { from: todayIst, to: todayIst, today: todayIst })).rows || []).find((x) => x.name === "Arun Agent");
-    ok("Team status has a Tasks column and Arun's 3 task items count with his claims", /\btasks\b/i.test(head) && /\b3\s*items/.test(arun) && ra && ra.task_items_today === 3 && ra.count_today === ra.worked_today + 3,
-      [head, arun.replace(/\s+/g, " ").slice(0, 300), ra && { items: ra.task_items_today, count: ra.count_today, claims: ra.worked_today }]);
+    ok("Arun's 3 task items count with his claims (the Stack report's productivity reads these figures)", ra && ra.task_items_today === 3 && ra.count_today === ra.worked_today + 3,
+      [ra && { items: ra.task_items_today, count: ra.count_today, claims: ra.worked_today }]);
   });
 
 

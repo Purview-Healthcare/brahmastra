@@ -454,3 +454,25 @@ digest email's page (below).
 
 The old `#/portfolio`, `#/teamtoday` and `#/dashboard` links still work: they open Inventory status, Live status
 and Team status.
+
+## One team page, and compare (owner, 14 Dec 2026, 2.148.0 / page 2.162.0)
+
+- **One team page.** The Dashboard opens on the **Stack report**; Team status is no longer a team lead's tab (it stays only for
+  people who cannot open the Stack report). Team status's **suggestions** and **roster checks** are on **Live status** (this week).
+  The Stack report keeps its client and team lead filters.
+- **Breaks + idle.** Purview Shastra's break time and idle time (no movement or screen locked while punched in) count together
+  toward the 60-minute limit: a day over is a day whose break + idle is over 60 minutes (it was breaks only). The Stack report shows
+  a day on average as break + idle, the days over (/1 as before), each day in the person's card (e.g. 47m + 35m = 82m), and a box
+  with the days over and the people. **PKT %** is typed by the team lead (yellow cell), as before.
+- **Inventory status › Compare:** Off, Week vs last week, Month vs last month, or two dates, from Brahmastra's own daily
+  snapshots (no file to upload): workable AR, open claims, over 90 days, unassigned (counted from 2.148.0 on), the claims added
+  and closed in the period, a trend (the last 8 week ends, or 6 month ends), the age of the AR now against before, and each
+  client's change; an Excel of it. Snapshots are kept daily for 45 days, then every Sunday and month end.
+- **Compare people:** on the Stack report (every scope: AR, Payment posting, Submission) and on a biller's My day (their own week).
+  Each person, this period (this week, this month or custom) against the one before (last week, last month or dates), every
+  measure: AR (claims worked, attainment, closed, QA score and errors from the in-app audits, the top error, sent back by the desks,
+  late logins, breaks + idle, time on system, leave) or a desk (done, within TAT, sent back to AR). Each person has a **read and a
+  next step** (the insight: "Both down: sit with them today", "More work, quality slipping", "Better on both: thank them"),
+  worst first; click a person for every measure in both periods; an Excel. A biller sees only themselves, a team lead their team,
+  managers their span. (Check: suite114.)
+

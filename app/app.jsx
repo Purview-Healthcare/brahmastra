@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.161.0";
+const APP_VERSION = "2.162.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2798,17 +2798,21 @@ function LiveStatusView({ ctx, me, go, params }) {
         <Kpi label="With Posting / Submission" value={fmtInt(st("in_process").n)} sub={fmtMoney(st("in_process").amt) + " in process"} onClick={() => openClaims({ state: "in_process" })} />
         <Kpi label="Follow-ups due (today and overdue)" value={<span className={d.follow_ups_due && d.follow_ups_due.n ? "amber-ink" : ""}>{fmtInt(d.follow_ups_due ? d.follow_ups_due.n : 0)}</span>} sub={fmtInt(d.overdue ? d.overdue.n : 0) + " overdue"} onClick={() => openClaims({ follow_up_due: true })} />
       </div>}
+      {canStack(me) && <TeamStatusTab ctx={ctx} me={me} go={go} extras />}
     </div>
   );
 }
 /* ---------- Dashboard: Team status, Inventory status, the Client 360 report and the Stack report ---------- */
-const DASH_TABS = [["team", "Team status"], ["inventory", "Inventory status"], ["report", "Client 360 report"], ["stack", "Stack report"]];
+// 2.148.0 (owner): one team page. The Stack report comes first; Team status stays only for those who cannot open the Stack report
+// (its suggestions and roster checks moved to Live status)
+const DASH_TABS = [["stack", "Stack report"], ["team", "Team status"], ["inventory", "Inventory status"], ["report", "Client 360 report"]];
 // an old Dashboard › Client reports or Portfolio link opens Inventory status
-const dashTab = (x) => { const t = x && x.tab; return t === "inventory" || t === "clients" || t === "client" || t === "portfolio" ? "inventory" : t === "report" ? "report" : t === "stack" ? "stack" : "team"; };
+const dashTab = (x) => { const t = x && x.tab; return t === "inventory" || t === "clients" || t === "client" || t === "portfolio" ? "inventory" : t === "report" ? "report" : t === "stack" || t === "team" ? "stack" : "stack"; };
 function DashboardHub(props) {
   const { params, me } = props;
   // the Stack report is for team leads and above (not SMEs): anyone else asking for it gets Team status
   const tabOf = (x) => { const t = dashTab(x); return t === "stack" && !canStack(me) ? "team" : t; };
+  const tabsFor = DASH_TABS.filter(([k]) => (k === "stack" ? canStack(me) : k === "team" ? !canStack(me) : true));
   const [tab, setTab] = useState(() => tabOf(params));
   useEffect(() => { if (params && params.tab) setTab(tabOf(params)); }, [params && params.tab]);
   useEffect(() => { navKeep({ tab }); }, [tab]);
@@ -2820,7 +2824,7 @@ function DashboardHub(props) {
   return (
     <div className="stack">
       <div className="row between top"><div><h1>Dashboard</h1><div className="sub">{SUB[tab]}</div></div><span className="small muted">{stamp}</span></div>
-      <div className="seg2 dash-subtabs" role="tablist" style={{ alignSelf: "flex-start" }}>{DASH_TABS.filter(([k]) => k !== "stack" || canStack(me)).map(([k, l]) =>
+      <div className="seg2 dash-subtabs" role="tablist" style={{ alignSelf: "flex-start" }}>{tabsFor.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === "team" ? <TeamStatusTab {...props} /> : tab === "inventory" ? <InventoryStatusTab {...props} /> : tab === "stack" ? <StackReportTab {...props} /> : <DashClientReport {...props} />}
     </div>
@@ -2862,7 +2866,7 @@ const stkTyped = (t) => (t ? t.by + ", " + stkDay(istISOOf(t.at)) : "");
 const stkExtraFiles = (r) => (r.extra_files || []).map((f) => f.name + " (" + plural(f.n, "row") + (f.edited ? ", edited by hand" + (f.edit_by ? " by " + f.edit_by : "") + (f.edit_at ? ", " + stkDay(istISOOf(f.edit_at)) : "") + ": the file has " + fmtInt(f.file_n) : "") + ")").join(", ");
 // what is still empty, in words: the associate stack's typed cells, or the team lead stack's ticks and attrition counts
 const stkEnterParts = (te, tl) => (tl ? [te.ticks && plural(te.ticks, "tick") + " to confirm", te.attrition && plural(te.attrition, "attrition count") + " to type"]
-  : [te.pkt && plural(te.pkt, "PKT score"), te.quality && plural(te.quality, "quality score"), te.prod && plural(te.prod, "person's work numbers", "people's work numbers")]).filter(Boolean);
+  : [te.pkt && te.pkt + " PKT %", te.quality && plural(te.quality, "quality score"), te.prod && plural(te.prod, "person's work numbers", "people's work numbers")]).filter(Boolean);
 const stkEnter = (te, tl) => { const p = stkEnterParts(te, tl); return !p.length ? "nothing left to enter" : tl ? p.join(", ") : p.join(", ") + " to enter"; };
 // the total a Stack starts at: totals go in halves (associates) or as they come (team leads, whose addition point is an average)
 const stkNeed = (line, of, halves) => (halves ? Math.ceil(line * of * 2 - 1e-9) / 2 : Math.round(line * of * 100) / 100);
@@ -3173,6 +3177,8 @@ function StackReportTab({ me, params }) {
     setXBusy(false);
   };
   return (
+    <>
+    <PeopleCompare me={me} />
     <div className="card stack stk-card">
       <div className="stk-bar">
         <div className="stk-l">
@@ -3201,14 +3207,15 @@ function StackReportTab({ me, params }) {
           <Kpi label={isTl ? "Team leads" : "People listed"} value={fmtInt(shown.length)} sub={isTl ? "with their team's numbers" : plural(new Set(rows.map((r) => r.lead_id || "none")).size, "team")} tone="accent" />
           <Kpi label={isTl ? "Average" : "Floor average"} value={stkPct(avg)} sub={isTl ? "of the team leads' percentages" : "of everyone's percentage"} />
           {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{shown.filter((r) => r.s.stack === k).length}</span>} />)}
+          {!isTl && (() => { const ov = shown.filter((r) => r.brk > 0); return <Kpi label="Breaks + idle over 60 min" value={<span className={ov.length ? "red-ink" : ""}>{plural(shown.reduce((a, r) => a + (r.brk || 0), 0), "day")}</span>} sub={plural(ov.length, "person", "people")} />; })()}
           <Kpi label="To enter" value={<span className={toEnter ? "amber-ink" : ""}>{toEnter}</span>} sub={toEnter ? stkEnterParts(te, isTl).join(", ").replace(/ to (confirm|type)/g, "") + (isTl ? "" : " missing") : allLocked ? "the month is locked" : "nothing missing"} />
         </div>
         {!isTl ? <>
-          <div className="small muted">Yellow cells are typed by the team lead (PKT score, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</div>
+          <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</div>
           {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
             <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
-            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r">Breaks over</th><th className="r">/1</th>
-            <th>Team player</th><th className="r">PKT</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
+            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
+            <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
               return <React.Fragment key={g.key || "none"}>
                 <tr className="lead-grp"><td colSpan={20}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></td></tr>
@@ -3239,6 +3246,7 @@ function StackReportTab({ me, params }) {
       {ask === "lock" && <StackLockModal d={d} onClose={() => setAsk("")} onDone={() => { setAsk(""); again(); }} />}
       {ask === "unlock" && <StackUnlockModal d={d} onClose={() => setAsk("")} onDone={() => { setAsk(""); again(); }} />}
     </div>
+    </>
   );
 }
 function StackAssocRow({ r, onOpen, onEdit }) {
@@ -3256,6 +3264,7 @@ function StackAssocRow({ r, onOpen, onEdit }) {
       <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
       <td className="num"><StkSc v={s.att} max={10} /></td>
       <td className="num">{r.late}</td><td className="num"><StkSc v={s.late} max={1} /></td>
+      <td className="num nw">{r.brk_avg == null ? "–" : <><b className={r.brk_avg > (r.brk_limit || 60) ? "red-ink" : ""}>{Math.round(r.brk_avg)}m</b><br /><span className="tiny muted">{Math.round(r.brk_break_avg)}m + {Math.round(r.brk_idle_avg)}m idle</span></>}</td>
       <td className="num">{r.brk}</td><td className="num"><StkSc v={s.brk} max={1} /></td>
       <td><StkTyped can={can} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint="Yes unless the team lead changes it" onEdit={() => onEdit("tp")} /></td>
       <td className="num"><StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} /></td>
@@ -3309,9 +3318,9 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
         {L("Quality", <StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "qa" ? <span className="src b">QA tracker</span> : typedSrc(r.quality_typed))}
         {L("Attendance", <>{r.al ? <>{stkN(r.al, 1)} {r.al === 1 ? "day" : "days"} of approved or sick leave ({stkDays(r.al_days)})</> : "No approved or sick leave"}{" · "}{r.lwp ? <span className="red-ink">{stkN(r.lwp, 1)} {r.lwp === 1 ? "day" : "days"} of leave without pay or absent ({stkDays(r.lwp_days)})</span> : "no leave without pay or absence"}<div className="tiny muted">{stkN(r.present, 1)} of {plural(r.working, "working day")} present · shrinkage {stkPct(r.shrink)}</div></>, r.why.att, s.att, 10, shastra)}
         {L("Late login", r.late ? <>Late on <b>{r.late}</b> {r.late === 1 ? "day" : "days"} ({stkDays(r.late_days)})</> : "No late login", r.why.late, s.late, 1, shastra)}
-        {L("Breaks over", r.brk ? <>Breaks over the limit on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + x[1] + " min").join(", ")})</> : "No day over the break limit", r.why.brk, s.brk, 1, shastra)}
+        {L("Breaks + idle", r.brk ? <>Breaks + idle over {r.brk_limit || 60} min on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + (x[2] != null ? x[2] + "m + " + x[3] + "m idle = " : "") + x[1] + "m").join(", ")}){r.brk_avg != null ? <> · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = <b>{Math.round(r.brk_avg)}m</b></> : null}</> : r.brk_avg != null ? <>No day over {r.brk_limit || 60} min · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = {Math.round(r.brk_avg)}m</> : "No day over the limit", r.why.brk, s.brk, 1, shastra)}
         {L("Team player", <StkTyped can={can} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">Starts as Yes</span>)}
-        {L("PKT score", <StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} />, r.why.pkt, s.pkt, 2, typedSrc(r.pkt_typed))}
+        {L("PKT %", <StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} />, r.why.pkt, s.pkt, 2, typedSrc(r.pkt_typed))}
         {L("Time on system", r.tos != null ? <>Average <b>{stkHM(r.tos)} min</b> a day over {plural(r.tos_days, "day")}</> : "No time on floor in Shastra", r.why.tos, s.tos, 5, shastra)}
       </tbody></table></div>
       <div className="row between top mt">
@@ -3354,7 +3363,7 @@ function StackEditModal({ month, label, r, field, onClose, onSaved }) {
   const [v1, setV1] = useState(() => (field === "pkt" ? pctOf(r.pkt) : field === "quality" ? pctOf(r.quality) : field === "prod" ? (r.achieved == null ? "" : String(r.achieved)) : r.tp ? "yes" : "no"));
   const [v2, setV2] = useState(() => (field === "prod" ? (r.expected == null ? "" : String(r.expected)) : field === "tp" ? (r.tp_typed && r.tp_typed.note) || "" : ""));
   const [busy, setBusy] = useState(false);
-  const TITLE = { pkt: "PKT score", quality: "Quality", tp: "Team player", prod: "Achieved and Expected" };
+  const TITLE = { pkt: "PKT %", quality: "Quality", tp: "Team player", prod: "Achieved and Expected" };
   const typed = field === "pkt" ? r.pkt_typed : field === "quality" ? r.quality_typed : field === "tp" ? r.tp_typed : r.achieved_typed || r.expected_typed;
   const save = async (clear) => {
     setBusy(true);
@@ -3566,7 +3575,7 @@ const idleCell = (r) => {
   return <span title={"No movement " + fmtHM(r.idle_min - (r.locked_min || 0)) + " · screen locked " + fmtHM(r.locked_min || 0) + " (Shastra Guard, while punched in, breaks left out)"}>{fmtHM(r.idle_min)}{r.on_floor_min ? <div className={"tiny " + (pct >= 10 && r.idle_min >= 60 ? "amber-ink" : "muted")}>{pct}% of floor</div> : null}</span>; };
 /* Dashboard > Team status: Sasha's Third Eye's Team Status, from Brahmastra's own data and the Purview Shastra roster.
    Time on floor and idle time come from Purview Shastra once its feed sends them. */
-function TeamStatusTab({ ctx, me, go }) {
+function TeamStatusTab({ ctx, me, go, extras }) {
   const [clientId, setClientId] = useState(""), [locId, setLocId] = useState(""), [leadId, setLeadId] = useState("");
   const [range, setRange] = useState(() => newRange("week"));
   const span = rangeSpan(range);
@@ -3611,6 +3620,15 @@ function TeamStatusTab({ ctx, me, go }) {
     {people.length ? <ul className="sg-list">{people.map((x) => <li key={x.user_id} className="sg"><span className={"sgdot " + tone} /><div>
       <div><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => go("claims", { assigned_to: x.user_id, state: "" })}>{x.who}</button>{x.lead ? <span className="tiny muted"> · {x.lead}</span> : null}</div>
       {x.items.map((it, i) => <div key={i} className={i ? "mt8" : ""}><div className="small muted">{it.seen}</div><div className="sgdo">→ {it.do}</div></div>)}</div></li>)}</ul> : <div className="small muted" style={{ padding: "4px 10px" }}>Nothing here.</div>}</div>; };
+  // 2.148.0 (owner): on Live status, only Team status's suggestions and roster checks (this week); the table lives on the Stack report
+  if (extras) return (!d ? (q.error ? <ErrorBox error={q.error} /> : <Spinner label="Loading suggestions…" />) : <div className="stack">
+    <div className="card">
+      <div className="row between"><div className="cv-sec" style={{ margin: 0 }}>Suggestions · {word}</div><button className="btn sm" onClick={copy}>⬇ Copy for my 1:1s</button></div>
+      <div className="sg-grid mt8"><Sugg tone="red" title="Do today" list={sg.today} /><Sugg tone="amber" title="This week" list={sg.week} /><Sugg tone="green" title="Keep going" list={sg.good} /></div>
+      <div className="tiny muted mt8">Built from the team's figures this week, urgent first. Each pointer says what we see and what to do.</div></div>
+    <div className="card"><div className="cv-sec">Roster checks</div>
+      <div className="stack" style={{ gap: 8 }}>{(d.checks || []).map((c, i) => <div key={i} className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}><span className={"badge " + (c.n ? "amber" : "green")}>{c.n}</span><span className="small">{c.text}</span></div>)}
+        <div className="tiny muted">Fix these in Purview Shastra; Brahmastra picks them up on the next roster sync.</div></div></div></div>);
   return (
     <div className="stack">
       {escOf && <Modal title={"Escalations · " + escOf.name} sub={"Named as who made the error (our error), received " + word + "."} wide onClose={() => setEscOf(null)}>
@@ -9627,6 +9645,150 @@ function PendingCard({ p, clientId, go }) {
     </div>
   );
 }
+
+
+/* Compare people (owner, 14 Dec 2026, 2.148.0): each person, this period against the one before, every measure, with a read and a
+   next step (the insight). On the Stack report (every scope) and on My day (a biller's own week). */
+const CMP_PERIODS = [["week", "This week"], ["month", "This month"], ["custom", "Custom"]];
+const CMP_WITH = [["off", "Off"], ["lastweek", "Last week"], ["lastmonth", "Last month"], ["dates", "Pick dates"]];
+function cmpSpans(period, withK, cus) {
+  const t = todayISO(), dow = (new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7;
+  let a = period === "month" ? [t.slice(0, 7) + "-01", t] : period === "custom" ? [cus.af || t, cus.at || t] : [addDaysISO(t, -dow), t];
+  const len = Math.max(0, Math.round((Date.parse(a[1]) - Date.parse(a[0])) / 86400000));
+  let b;
+  if (withK === "lastmonth") { const m0 = addDaysISO(a[0].slice(0, 7) + "-01", -1).slice(0, 7) + "-01"; const end = addDaysISO(m0, len); const mEnd = addDaysISO(addDaysISO(m0, 32).slice(0, 7) + "-01", -1); b = [m0, end > mEnd ? mEnd : end]; }
+  else if (withK === "dates") b = [cus.bf || addDaysISO(a[0], -7), cus.bt || addDaysISO(a[1], -7)];
+  else b = [addDaysISO(a[0], -7), addDaysISO(a[1], -7)];
+  return { a, b };
+}
+const cmpCell = (a, b, f, o = {}) => { const x = a && a[f], y = b && b[f];
+  const show = (v) => (v == null ? "–" : o.fmt ? o.fmt(v) : fmtInt(v));
+  return <span className="nw"><span className="muted">{show(y)} →</span> <b>{show(x)}</b> {x != null && y != null ? <CmpChange a={x} b={y} lowerBetter={o.lower} pts={o.pts} /> : null}</span>; };
+const mins = (v) => (v == null ? "–" : Math.floor(v / 60) + "h " + String(Math.round(v % 60)).padStart(2, "0"));
+function PeopleCompare({ me, own, scopeFixed }) {
+  const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
+  const [cus, setCus] = useState({}), [open, setOpen] = useState(null);
+  const sp = cmpSpans(period, withK, cus), on = withK !== "off";
+  const q = useRpc("people.compare", { scope, a_from: sp.a[0], a_to: sp.a[1], b_from: sp.b[0], b_to: sp.b[1] }, [scope, sp.a[0], sp.a[1], sp.b[0], sp.b[1]], on);
+  const d = q.data, rows = (d && d.rows) || [];
+  const ar = scope === "ar";
+  const span = (x) => fmtDate(x[0]) + " – " + fmtDate(x[1]);
+  const excel = () => { const head = ar ? ["Person", "Team lead", "Claims before", "Claims now", "Attainment before", "Attainment now", "QA before", "QA now", "Errors before", "Errors now", "Breaks + idle before", "Breaks + idle now", "Late before", "Late now", "Read", "Next step"]
+      : ["Person", "Team lead", "Done before", "Done now", "Within TAT before", "Within TAT now", "Sent back before", "Sent back now", "Read", "Next step"];
+    const g = (r, k, f) => (r[k] && r[k][f] != null ? r[k][f] : "");
+    const line = (r) => ar ? [r.name, r.lead_name, g(r, "b", "worked"), g(r, "a", "worked"), g(r, "b", "attain"), g(r, "a", "attain"), g(r, "b", "qa"), g(r, "a", "qa"), g(r, "b", "errors"), g(r, "a", "errors"), g(r, "b", "brk"), g(r, "a", "brk"), g(r, "b", "late"), g(r, "a", "late"), r.read, r.next]
+      : [r.name, r.lead_name, g(r, "b", "done"), g(r, "a", "done"), g(r, "b", "tat"), g(r, "a", "tat"), g(r, "b", "sent_back"), g(r, "a", "sent_back"), r.read, r.next];
+    downloadText(toCSV(rows, head.map((label, i) => ({ label, get: (r) => line(r)[i] }))), "Compare " + sp.b[0] + " to " + sp.a[1] + ".csv"); };
+  const tone = (t) => (t === "bad" ? "red-ink" : t === "warn" ? "amber-ink" : t === "good" ? "green-ink" : "muted");
+  const cur = open && rows.find((r) => r.id === open);
+  return (
+    <div className={"card stack cmp-people" + (own ? " own" : "")}>
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
+        {own ? <div className="cv-sec" style={{ margin: 0 }}>My week against last week</div> : <div className="cv-sec" style={{ margin: 0 }}>Compare people</div>}
+        <Field label="Period"><div className="seg2">{CMP_PERIODS.map(([k, l]) => <button key={k} type="button" className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>)}</div></Field>
+        <Field label="Compare with"><div className="seg2">{CMP_WITH.filter(([k]) => !own || k !== "off").map(([k, l]) => <button key={k} type="button" className={withK === k ? "on" : ""} onClick={() => setWithK(k)}>{l}</button>)}</div></Field>
+        {!own && !scopeFixed && <Field label="Scope"><div className="seg2">{[["ar", "AR"], ["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={scope === k ? "on" : ""} onClick={() => setScope(k)}>{l}</button>)}</div></Field>}
+        {period === "custom" && <><Field label="From"><input className="input" type="date" value={cus.af || ""} onChange={(e) => setCus({ ...cus, af: e.target.value })} /></Field><Field label="To"><input className="input" type="date" value={cus.at || ""} onChange={(e) => setCus({ ...cus, at: e.target.value })} /></Field></>}
+        {withK === "dates" && <><Field label="Against: from"><input className="input" type="date" value={cus.bf || ""} onChange={(e) => setCus({ ...cus, bf: e.target.value })} /></Field><Field label="to"><input className="input" type="date" value={cus.bt || ""} onChange={(e) => setCus({ ...cus, bt: e.target.value })} /></Field></>}
+        {on && d && !own && <button className="btn sm" style={{ marginLeft: "auto", marginBottom: 6 }} onClick={excel}>⬇ Excel</button>}
+      </div>
+      {!on ? <div className="tiny muted">Each person this period against the one before, every measure, with a read and a next step. Pick Last week or Last month.</div>
+        : q.error ? <ErrorBox error={q.error} /> : !d ? <Spinner label="Comparing…" /> : <>
+        <div className="small muted"><b>{span(d.a)}</b> against <b>{span(d.b)}</b> · each cell: before → <b>now</b> and the change · green is the better direction</div>
+        {!rows.length ? <Empty>Nobody here for these dates.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>Person</th>
+          {ar ? <><th className="num">Claims worked</th><th className="num">Attainment</th><th className="num">QA score</th><th className="num">Errors</th><th className="num">Breaks + idle a day</th><th className="num">Time on system</th><th className="num">Late logins</th></>
+            : <><th className="num">Done</th><th className="num">Within TAT</th><th className="num">Sent back to AR</th></>}
+          <th>Read · next step</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpen(r.id)}><td className="b">{r.name}{!own && r.lead_name ? <div className="tiny muted">{r.lead_name}</div> : null}</td>
+            {ar ? <><td className="num">{cmpCell(r.a, r.b, "worked")}</td><td className="num">{cmpCell(r.a, r.b, "attain", { fmt: (v) => v + "%", pts: true })}</td>
+              <td className="num">{cmpCell(r.a, r.b, "qa", { fmt: (v) => v.toFixed(1) + "%", pts: true })}</td><td className="num">{cmpCell(r.a, r.b, "errors", { lower: true })}</td>
+              <td className="num">{cmpCell(r.a, r.b, "brk", { fmt: (v) => v + "m", lower: true })}</td><td className="num">{cmpCell(r.a, r.b, "tos", { fmt: mins })}</td><td className="num">{cmpCell(r.a, r.b, "late", { lower: true })}</td></>
+              : <><td className="num">{cmpCell(r.a, r.b, "done")}</td><td className="num">{cmpCell(r.a, r.b, "tat", { fmt: (v) => v + "%", pts: true })}</td><td className="num">{cmpCell(r.a, r.b, "sent_back", { lower: true })}</td></>}
+            <td><b className={tone(r.tone)}>{r.read}</b>{r.next ? <div className="tiny">→ {r.next}</div> : null}</td></tr>)}</tbody></table></div>}
+        {cur && <Modal title={cur.name + " · every measure, both periods"} sub={span(d.b) + " against " + span(d.a)} onClose={() => setOpen(null)}>
+          <table className="t"><thead><tr><th>Measure</th><th className="num">Before</th><th className="num">Now</th><th className="num">Change</th></tr></thead><tbody>
+            {(ar ? [["Claims worked", "worked"], ["Attainment %", "attain", true], ["Closed / paid", "closed"], ["QA score %", "qa", true], ["Audits", "audits"], ["Errors", "errors", false, true], ["Sent back by desks", "sent_back", false, true],
+              ["Late logins", "late", false, true], ["Breaks + idle a day (min)", "brk", false, true], ["  of which break", "brk_b", false, true], ["  of which idle", "brk_i", false, true], ["Time on system a day (min)", "tos"], ["Days of leave", "leave", false, true]]
+              : [["Done", "done"], ["Within TAT %", "tat", true], ["Sent back to AR", "sent_back", false, true]]).map(([l, k, pts, lower]) =>
+              <tr key={k}><td>{l}</td><td className="num">{cur.b && cur.b[k] != null ? cur.b[k] : "–"}</td><td className="num b">{cur.a && cur.a[k] != null ? cur.a[k] : "–"}</td><td className="num">{cur.a && cur.b ? <CmpChange a={cur.a[k]} b={cur.b[k]} pts={pts} lowerBetter={lower} /> : null}</td></tr>)}
+            {ar && <tr><td>Top error</td><td className="num small">{(cur.b && cur.b.top_error) || "–"}</td><td className="num small">{(cur.a && cur.a.top_error) || "–"}</td><td></td></tr>}
+          </tbody></table>
+          <div className="alert mt8"><b className={tone(cur.tone)}>{cur.read}</b>{cur.next ? " · Next: " + cur.next : ""}</div></Modal>}
+      </>}
+    </div>
+  );
+}
+/* Inventory status › Compare (owner, 14 Dec 2026, 2.148.0): the inventory this week against last week, this month against last
+   month, or two dates, from Brahmastra's own daily snapshots (no file to upload); the claims added and closed; a trend; the age of
+   the AR in both; each client's change. Green is the better direction for that measure. */
+const INV_CMP = [["off", "Off"], ["week", "Week vs last week"], ["month", "Month vs last month"], ["dates", "Pick two dates"]];
+function CmpChange({ a, b, lowerBetter, money, pts }) {
+  if (a == null || b == null) return <span className="tiny muted">–</span>;
+  const d = a - b; if (Math.abs(d) < (pts ? 0.05 : 0.5)) return <span className="tiny muted">=</span>;
+  const good = lowerBetter ? d < 0 : d > 0;
+  return <span className={good ? "green-ink b" : "red-ink b"}>{d > 0 ? "▲" : "▼"} {money ? fmtK(Math.abs(d)) : pts ? Math.abs(d).toFixed(1) + " pts" : fmtInt(Math.abs(d))}</span>;
+}
+function InventoryCompare({ clientId }) {
+  const [mode, setMode] = useState(() => { try { return localStorage.getItem("brahmastra:inv-cmp") || "off"; } catch (e) { return "off"; } });
+  const [da, setDa] = useState(todayISO()), [db, setDb] = useState(addDaysISO(todayISO(), -7));
+  useEffect(() => { try { localStorage.setItem("brahmastra:inv-cmp", mode); } catch (e) {} }, [mode]);
+  const on = mode !== "off";
+  const q = useRpc("inventory.compare", { client_id: clientId || undefined, mode, a: mode === "dates" ? da : undefined, b: mode === "dates" ? db : undefined, today: todayISO() }, [clientId, mode, da, db], on);
+  const d = q.data;
+  const sum = (xs, f) => xs.reduce((t, x) => t + (f(x) || 0), 0);
+  const tot = (side) => { const rs = (d ? d.rows : []).map((r) => r[side]).filter(Boolean); return rs.length ? { ar: sum(rs, (x) => x.ar), claims: sum(rs, (x) => x.claims), over90: sum(rs, (x) => x.over90),
+    unassigned: rs.some((x) => x.unassigned == null) ? null : sum(rs, (x) => x.unassigned) } : null; };
+  const A = d && tot("a"), B = d && tot("b"), pct = (x) => (x && x.ar > 0 ? (x.over90 / x.ar) * 100 : null);
+  const fa = d ? { added: sum(d.rows, (r) => r.fa.added), added_amt: sum(d.rows, (r) => r.fa.added_amt), closed: sum(d.rows, (r) => r.fa.closed), closed_amt: sum(d.rows, (r) => r.fa.closed_amt) } : null;
+  const fb = d ? { closed: sum(d.rows, (r) => r.fb.closed) } : null;
+  const word = mode === "month" ? "this month" : mode === "week" ? "this week" : "in the period";
+  const excel = () => { if (!d) return; const head = ["Client", "AR now", "AR before", "Claims now", "Claims before", "Over 90 % now", "Over 90 % before", "Unassigned now", "Unassigned before", "Added", "Closed"];
+    const rows = d.rows.map((r) => [r.name, r.a && r.a.ar, r.b && r.b.ar, r.a && r.a.claims, r.b && r.b.claims, r.a && r.a.ar ? Math.round(r.a.over90 / r.a.ar * 1000) / 10 : "", r.b && r.b.ar ? Math.round(r.b.over90 / r.b.ar * 1000) / 10 : "", r.a ? r.a.unassigned : "", r.b ? r.b.unassigned : "", r.fa.added, r.fa.closed]);
+    downloadText(toCSV(rows, head.map((label, i) => ({ label, get: (x) => (x[i] == null ? "" : x[i]) }))), "Inventory compare " + d.b + " to " + d.a + ".csv"); };
+  const tmax = d ? Math.max(1, ...d.trend.map((x) => x.ar || 0)) : 1;
+  const amax = d ? Math.max(1, ...[...(d.ages_a || []), ...(d.ages_b || [])].map((x) => x.amt)) : 1;
+  return (
+    <div className="card inv-cmp">
+      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
+        <Field label="Compare"><div className="seg2">{INV_CMP.map(([k, l]) => <button key={k} type="button" className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div></Field>
+        {mode === "dates" && <><Field label="This (date)"><input className="input" type="date" value={da} max={todayISO()} onChange={(e) => setDa(e.target.value)} /></Field>
+          <Field label="Against (date)"><input className="input" type="date" value={db} max={todayISO()} onChange={(e) => setDb(e.target.value)} /></Field></>}
+        {on && d && <span className="small muted" style={{ marginBottom: 8 }}><b>{fmtDate(d.a)}</b> against <b>{fmtDate(d.b)}</b></span>}
+        {on && d && <button className="btn sm" style={{ marginLeft: "auto", marginBottom: 6 }} onClick={excel}>⬇ Excel of the compare</button>}
+      </div>
+      {!on ? <div className="tiny muted mt8">Compare the inventory with last week, last month or a date, from Brahmastra's own daily snapshots (no file to upload).</div>
+        : q.error ? <ErrorBox error={q.error} /> : !d ? <Spinner label="Reading the snapshots…" /> : <>
+        {!A || !B ? <div className="alert info mt8">No snapshot {!A ? "for " + fmtDate(d.a) : "for " + fmtDate(d.b)} yet: Brahmastra keeps one a day from its first day, then every Sunday and month end after 45 days.</div> : null}
+        <div className="grid dash-k6 mt8">
+          <Kpi label="Workable AR" value={A ? fmtK(A.ar) : "–"} sub={B ? <>was {fmtK(B.ar)} · <CmpChange a={A && A.ar} b={B.ar} lowerBetter money /></> : ""} />
+          <Kpi label="Open claims" value={A ? fmtInt(A.claims) : "–"} sub={B ? <>was {fmtInt(B.claims)} · <CmpChange a={A && A.claims} b={B.claims} lowerBetter /></> : ""} />
+          <Kpi label="Over 90 days" value={pct(A) == null ? "–" : pct(A).toFixed(1) + "%"} sub={pct(B) != null ? <>was {pct(B).toFixed(1)}% · <CmpChange a={pct(A)} b={pct(B)} lowerBetter pts /></> : ""} />
+          <Kpi label="Unassigned" value={A && A.unassigned != null ? fmtInt(A.unassigned) : "–"} sub={B && B.unassigned != null ? <>was {fmtInt(B.unassigned)} · <CmpChange a={A && A.unassigned} b={B.unassigned} lowerBetter /></> : "counted from 2.148.0 on"} />
+          <Kpi label="New in the inventory" value={fmtInt(fa.added)} sub={"claims added " + word + " · " + fmtK(fa.added_amt)} />
+          <Kpi label="Closed / paid" value={fmtInt(fa.closed)} sub={<>{word} · {fmtK(fa.closed_amt)} · <CmpChange a={fa.closed} b={fb.closed} /> vs before</>} />
+        </div>
+        <div className="grid g2 mt8">
+          <div><div className="cv-sec">Trend · {mode === "week" ? "the last 8 weeks" : "the last 6 month ends"}</div>
+            <div className="inv-trend">{d.trend.map((x) => <div key={x.day} className="inv-tcol" title={x.none ? "No snapshot" : fmtDate(x.day) + ": " + fmtK(x.ar) + ", over 90 " + fmtK(x.over90) + (x.unassigned != null ? ", unassigned " + fmtK(x.unassigned) : "")}>
+              <div className="inv-tbar" style={{ height: x.none ? 2 : Math.max(4, Math.round((x.ar / tmax) * 140)) }}>{!x.none && <><i style={{ background: "var(--sc-r)", height: (x.ar ? (x.over90 / x.ar) * 100 : 0) + "%" }} /></>}</div>
+              <span className="tiny muted">{fmtDate(x.day).replace(/, \d{4}$/, "")}</span></div>)}</div>
+            <div className="tiny muted">Bar: workable AR; red: over 90 days.</div></div>
+          <div><div className="cv-sec">Age of the AR · now against before</div>
+            {!(d.ages_a && d.ages_b) ? <div className="small muted">No age split for one of the two days yet.</div> : d.ages_a.map((x, i) => { const y = d.ages_b[i];
+              return <div key={x.k} className="inv-agecmp"><span>{x.k}</span><div><i className="was" style={{ width: Math.round((y.amt / amax) * 100) + "%" }} /><i style={{ width: Math.round((x.amt / amax) * 100) + "%" }} /></div>
+                <span className="num"><CmpChange a={x.amt} b={y.amt} lowerBetter={x.k !== "0-30"} money /></span></div>; })}
+            <div className="tiny muted">Light: before · dark: now.</div></div>
+        </div>
+        <div className="cv-sec mt8">By client</div>
+        <div className="table-wrap"><table className="t"><thead><tr><th>Client</th><th className="num">Workable AR</th><th className="num">Change</th><th className="num">Open claims</th><th className="num">Change</th><th className="num">Over 90 %</th><th className="num">Change</th><th className="num">Added</th><th className="num">Closed</th></tr></thead>
+          <tbody>{d.rows.map((r) => <tr key={r.client_id}><td className="b">{r.name}</td><td className="num">{r.a ? fmtK(r.a.ar) : "–"}</td><td className="num"><CmpChange a={r.a && r.a.ar} b={r.b && r.b.ar} lowerBetter money /></td>
+            <td className="num">{r.a ? fmtInt(r.a.claims) : "–"}</td><td className="num"><CmpChange a={r.a && r.a.claims} b={r.b && r.b.claims} lowerBetter /></td>
+            <td className="num">{pct(r.a) == null ? "–" : pct(r.a).toFixed(1) + "%"}</td><td className="num"><CmpChange a={pct(r.a)} b={pct(r.b)} lowerBetter pts /></td>
+            <td className="num">{fmtInt(r.fa.added)}</td><td className="num">{fmtInt(r.fa.closed)}</td></tr>)}</tbody></table></div>
+      </>}
+    </div>
+  );
+}
 function InventoryStatusTab(props) {
   const { ctx, go } = props;
   const qaC = useQaClients();
@@ -9661,6 +9823,7 @@ function InventoryStatusTab(props) {
             <b>{fmtInt(d.stages[k].n)}</b><span>{l}</span><small>{fmtK(d.stages[k].bal)}{stageSub(k) ? " · " + stageSub(k) : ""}</small></button>)}</div>
         </>}
       </div>
+      <InventoryCompare clientId={clientId} />
       {d && d.pending && <PendingCard p={d.pending} clientId={clientId} go={go} />}
       {d && <>
         <div className="inv-k3">
@@ -13307,6 +13470,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
         <button className="btn primary lg" onClick={next} disabled={busy || (s && !s.ready.n && !s.in_progress_id)} title={bundle ? "Put this claim back on the list without saving and open the next one" : ""}>{busy ? "Loading…" : s && s.in_progress_id && !bundle ? "Continue my open claim" : bundle ? "Next claim →" : "Work the next claim"}</button>
       </div>
       <ErrorBox error={summary.error} />
+      {me.role === "user" && <PeopleCompare me={me} own scopeFixed="ar" />}
       {s && (
         <div className="grid g4">
           <Kpi label="Ready to work" value={fmtInt(s.ready.n)} sub={<>{s.urgent ? <><span className="red-ink"><b>{fmtInt(s.urgent)} urgent</b> at the top</span> · </> : null}{fmtMoney(s.ready.amt) + (s.waiting ? ` · ${fmtInt(s.waiting)} parked until follow-up` : "")}</>} tone="accent" />
