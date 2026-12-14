@@ -90,7 +90,7 @@ S("Every saved entry goes to this month's Production file");
 const pool = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 10 })).rows;
 await TI("alloc.apply", { client_id: sun.id, assignments: pool.map((c) => ({ id: c.id, user_id: U("Arun Agent").id })) });
 await sql("UPDATE clients SET workbook_link = 'https://old.example/production-oct.xlsx' WHERE id = ?", sun.id);
-const work = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
+const work = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
 await AR("queue.complete", { id: pool[0].id, ...work });
 await AR("queue.complete", { id: pool[1].id, ...work });
 await sleep(400);

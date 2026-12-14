@@ -38,7 +38,7 @@ for (const f of FEED) { await as(null)("auth.firstPassword", { user_id: U(f.name
 const TI = R["Tina Lead"], LEO = R["Leo Lead"], AR = R["Arun Agent"], DEV = R["Dev Agent"];
 const clients = (await A("clients.list")).clients; const sun = clients.find((c) => c.name === SUN), lake = clients.find((c) => c.name === LAKE);
 const FOLLOW = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "EOB not Available/Requested EOB", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal, check again later" } };
-const SUBMIT = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal, resubmitting" } };
+const SUBMIT = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal, resubmitting" } };
 await A("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode: "person", lead: U("Paula Post") });
 await A("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Sam Sub") });
 const poolOf = async (n, clientId) => (await q("SELECT id FROM claims WHERE client_id = ? AND state = 'open' AND assigned_to IS NULL ORDER BY id LIMIT ?", clientId, n)).map((x) => x.id);

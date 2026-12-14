@@ -31,7 +31,7 @@ const BE = await firstIn("Bela Agent", "bela@purview-healthcare.com");
 const arun = U("Arun Agent"), cara = U("Cara Agent");
 const team = (await A("clients.list")).clients.find((c) => c.id === sun.id).team || [];
 if (!team.includes(arun.id) || !team.includes(cara.id)) await A("clients.saveTeam", { id: sun.id, team: [...new Set([...team, arun.id, cara.id])] });
-const done = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
+const done = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
 const pool = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 12 })).rows;
 await TI("alloc.reassign", { ids: pool.slice(0, 8).map((c) => c.id), user_id: arun.id });
 await TI("alloc.reassign", { ids: pool.slice(8, 12).map((c) => c.id), user_id: cara.id });

@@ -278,7 +278,7 @@ async function makeWorld({ feed = FEED(), envExtra = {} } = {}) {
   ok("N-02: the Submission person is still the one set", (await w.row("SELECT submission_mode, submission_lead FROM clients WHERE id = ?", sun.id)).submission_lead === id["Sahil Submitter"]);
 
   // a resubmission: Arun's entry sends the claim to Submission, Sahil submits it, the recheck opens (moved to now)
-  const SUBMIT = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" },
+  const SUBMIT = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" },
     note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   const pool = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 20 })).rows;

@@ -125,7 +125,7 @@ r = await VP("sla.scorecard", { client_id: sunrise.id, ...TODAY }); ok("back up:
 
 S("Claims CSVs in the Production Conso layout; Entries by biller; the team lead's own desk");
 const claims = (await TI("claims.list", { client_id: sunrise.id, state: "", page_size: 50 })).rows;
-const saag = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" };
+const saag = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" };
 await TI("alloc.reassign", { ids: [claims[0].id, claims[1].id], user_id: U("Arun Agent").id });
 await AR("queue.complete", { id: claims[0].id, saag, note: { source: "Portal", findings: "In process per the payer portal", action: "follow up later" } });
 r = await TI("reports.claimsProduction", { client_id: sunrise.id, state: "" });

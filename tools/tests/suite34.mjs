@@ -91,7 +91,7 @@ const mon = () => { const d = new Date(Date.now() + 330 * 60000); return ["Jan",
 const fileIn = (scopeFolder, prefix) => { const root = child("root", "Brahmastra Clients"), f = root && child(root.id, sun.name), prod = f && child(f.id, "Production"), sc = prod && child(prod.id, scopeFolder);
   return sc && child(sc.id, `${prefix} Production - ${sun.name} - ${mon()}.xlsx`); };
 const tab = (file, name) => file && OD.books.get(file.id).sheets.find((x) => x.name === name);
-const sub = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
+const sub = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
 const post = { saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up" } };
 await AR("queue.complete", { id: pool[0].id, ...sub });
 await AR("attachments.add", { claim_id: pool[1].id, name: "eob.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 made-up eob").toString("base64") });
@@ -157,7 +157,7 @@ const tabs = OD.books.get(sf.id).sheets, nt = tab(sf, "Submission");
 ok("a new Submission tab is added; the old tab is left as it was", tabs.length === 2 && tabs[0].name === "Sheet1" && tabs[0].rows.length === 2 && nt && SUB.every((h, i) => nt.rows[0][i] === h), tabs.map((x) => [x.name, x.rows.length]));
 const brow = nt ? nt.rows[1] : [], B_ = (h) => brow[SUB.indexOf(h)];
 ok("Need assistance from AR: the status, Purview bucket, the reason and comment, the claim type from the biller's SAAG action", B_("Inventory Status") === "Need assistance from AR" && B_("Bucket") === "Purview"
-  && B_("Comment") === "Corrected claim needs the modifier: Please add modifier 25 and send again" && B_("Claim Type") === "Corrected claim", brow);
+  && B_("Comment") === "Corrected claim needs the modifier: Please add modifier 25 and send again" && B_("Claim Type") === "Resubmission", brow);
 ok("no UID in this client's inventory row: the same key as the AR file (patient, DOS, payer, CPT)", typeof B_("UID") === "string" && B_("UID").startsWith(pool[2].patient || "") && B_("UID").length > 3, B_("UID"));
 
 S("The recheck rows go to the Submission file; Rejections to its own tab");

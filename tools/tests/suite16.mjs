@@ -45,7 +45,7 @@ const firstIn = async (name, email) => { await as(null)("auth.firstPassword", { 
 const VP = await firstIn("Sasha Vice", "sasha@purview-healthcare.com"), TI = await firstIn("Tina Lead", "tina@purview-healthcare.com"), LE = await firstIn("Leo Lead", "leo@purview-healthcare.com"),
   AR = await firstIn("Arun Agent", "arun@purview-healthcare.com");
 const cl = (await A("clients.list")).clients; const sunrise = cl.find((c) => /Sunrise/.test(c.name)), lake = cl.find((c) => /Lakeview/.test(c.name));
-const saag = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" };
+const saag = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" };
 const note = { source: "Web", findings: "In process per the payer portal", action: "follow up later" };
 // A fixed week: Monday Nov 2 to Wednesday Nov 4, 2026
 const mon = "2026-11-02", tue = "2026-11-03", wed = "2026-11-04";

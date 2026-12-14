@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.142.0";
+const VERSION = "2.143.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -803,6 +803,8 @@ async function qaClientsOf(env, user) {
   const out = (c) => ({ id: c.id, name: c.name, target: c.qa_target == null ? QA_PASS : c.qa_target });
   if (user.is_admin || user.access_all) return cls.map(out);
   // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
+  // a Payment posting / Submission team lead audits nothing in AR (and so reads no AR claim through the Audit tab, 2.142.0)
+  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id)).map(out);
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
@@ -2768,8 +2770,8 @@ const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pen
    pending with Submission, then comes back to AR for its follow-up (15 days or a month), the 48-hour recheck and rejections.
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
-  : /^(Need to Resubmit|Need to Submit Paper Claim|Correction, Resubmission & Reprocessing)$/i.test(action || "") ? "Pending-Submission" : "";
-const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview" };
+  : /^Need to Resubmit$/i.test(action || "") ? "Pending-Submission" : /^Need to Submit Paper Claim$/i.test(action || "") ? "Pending-Client Assistance" : "";
+const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const mmdd = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : (iso || ""));
 const FINDINGS_MAX = 4000;
@@ -6301,7 +6303,8 @@ const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "sub
 const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing or wrong information from AR", "Duplicate request", "Other"];
 const CLIENT_REASONS = { posting: ["Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Other"],
   submission: ["Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification", "Other"] };
-const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^(Need to Resubmit|Need to Submit Paper Claim|Correction, Resubmission & Reprocessing)$/i, "submission"]];
+// owner, 14 Dec 2026 (2.143.0): only Need to Resubmit goes to Submission; a paper claim is the client's (bucket Client, no desk)
+const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^Need to Resubmit$/i, "submission"]];
 /* The scope of work on a client profile, and the responsibility columns behind each. Submission follow-up (the 48-hour
    recheck) belongs to Submission. */
 const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility Verification"]];
@@ -13331,6 +13334,38 @@ const OPS = {
      closed as sent back ("Returned to AR by the admin" and the note), the claim is held for the team lead (In process, "<desk> needs
      assistance from AR: waiting for the team lead") and lands in Needs attention › Sent back, where the team leads filter them and
      give them out in bulk for review. dry_run counts. One bell line per client team lead / shared person, claim counts only. */
+  /* Claims at Submission by mistake (owner, 14 Dec 2026, 2.143.0): open at the Submission desk while the AR entry that sent them
+     was not Need to Resubmit (a follow-up, Correction / Resubmission as an action, a paper claim). The team lead returns them. */
+  "handoffs.misrouted": async ({ env, user, payload }) => {
+    if (user.role !== "supervisor") throw denied("The team lead sees this list.");
+    const cid = str(payload.client_id, 60);
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.saag_action, h.created_at, h.created_by_name, c.claim_no, c.payer, c.balance, c.last_status_code, c.last_sub_status, c.last_action_code,
+        cl.name AS client_name FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id
+      WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')${cid ? " AND h.client_id = ?" : ""}${scopeSql(user, "h.client_id")}
+      ORDER BY h.created_at LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
+    return { rows };
+  },
+  "handoffs.returnMisrouted": async ({ env, user, payload }) => {
+    if (user.role !== "supervisor") throw denied("The team lead returns them.");
+    const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 2000);
+    const note = str(payload.note, 2000).trim();
+    if (!ids.length) throw bad("Pick the claims to return.");
+    if (!commentOk(note)) throw bad("Write why they go back to AR, a few words at least.");
+    const now = Date.now(), reason = "Sent to Submission by mistake (not Need to Resubmit)", due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
+    let n = 0;
+    for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT h.* FROM handoffs h WHERE h.id IN (${part.map(() => "?").join(",")}) AND h.dept = 'submission' AND h.status IN ('pending','assigned')`, ...part)) {
+      if (!inScope(user, r.client_id)) continue;
+      n++;
+      stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ?, due_at = CASE WHEN due_at IS NULL OR due_at < ? THEN ? ELSE due_at END WHERE id = ?`).bind(now, user.id, user.name, reason, note, now, due, r.id));
+      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submission_back', state = CASE WHEN state = 'closed' THEN state ELSE ? END, state_reason = CASE WHEN state = 'closed' THEN state_reason ELSE ? END, follow_up_on = '', updated_at = ? WHERE id = ?`)
+        .bind(IN_PROCESS, "Back to AR: sent to Submission by mistake", now, r.claim_id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), r.claim_id, user.id, user.name, `Submission: ${reason}. ${note}`, now));
+      stmts.push(claimEvent(env, r.claim_id, user, "handoff_back", "Submission", { dept: "submission", reason, note }));
+    }
+    if (stmts.length) await batchAll(env, stmts, 40);
+    if (n) await audit(env, user, "handoffs.returnMisrouted", null, `${n} claims back to AR from Submission: ${note}`.slice(0, 500));
+    return { returned: n };
+  },
   "handoffs.returnAll": async ({ env, user, payload }) => {
     if (!user.is_admin) throw denied("Only the admin sends a whole desk back to AR.");
     const dept = payload.dept === "posting" ? "posting" : "submission";
@@ -14524,6 +14559,8 @@ const OPS = {
     const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
     const ft = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${FILE_TL_WHERE}${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user));
+    // at Submission by mistake (2.143.0): sent by an entry that was not Need to Resubmit
+    const mr = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     const f3 = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id WHERE 1 = 1${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     // team tasks this person sees: open ones for the tab; past the TAT or someone asking for help count on the badge
     let tk = { open: 0, late: 0, help: 0 };
@@ -14536,7 +14573,7 @@ const OPS = {
     // as the tracker shows them (open over 24 working hours with no reason given yet, or past the expected close date)
     const eo = await all(env, `SELECT created_at, delay_reason, expected_on FROM escalations WHERE status != 'resolved'${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
     const istToday = istISO(now), escRed = eo.filter((e) => (escPast(e.created_at, now) && !e.delay_reason) || (!!e.expected_on && e.expected_on < istToday)).length;
-    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, file_tl: (ft && ft.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
+    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, file_tl: (ft && ft.n) || 0, misrouted: (mr && mr.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
       tasks: tk.open, tasks_late: tk.late, tasks_help: tk.help, esc_open: eo.length, esc_late: escRed };
   },
   /* Needs attention › 3+ follow-ups, still open (2.127.0): claims billers followed up on 3 times or more (3 entries or more by billers)

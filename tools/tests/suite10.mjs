@@ -35,7 +35,7 @@ const SA = await firstIn("Sasha Vice", "sasha@purview-healthcare.com"), JO = awa
 const cl = (await A("clients.list")).clients; const sun = cl.find((c) => /Sunrise/.test(c.name)), lake = cl.find((c) => /Lakeview/.test(c.name));
 const LE = await firstIn("Leo Lead", "leo@purview-healthcare.com"), SW = await firstIn("Sweety Manager", "sweety@purview-healthcare.com"), KI = await firstIn("Kiran Lead", "kiran@purview-healthcare.com");
 const orchid = cl.find((c) => /Orchid/.test(c.name)), willow = cl.find((c) => /Willow/.test(c.name));
-const done = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
+const done = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
 const pool = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 10 })).rows;
 await TI("alloc.reassign", { ids: pool.map((c) => c.id), user_id: U("Arun Agent").id });
 for (const c of pool.slice(0, 6)) await AR("queue.complete", { id: c.id, ...done });

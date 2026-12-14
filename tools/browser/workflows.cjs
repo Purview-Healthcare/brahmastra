@@ -1010,8 +1010,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await p.locator("button.btn.primary.lg").first().click(); await t(3000);
     const wf = p.locator(".group:has-text(\"SAAG entry\")").first();
     await pick(wf.locator(".field").nth(0), "Claim In Process");
-    await pick(wf.locator(".field").nth(1), "Need to allow some time");
-    await pick(wf.locator(".field").nth(2), "Correction, Resubmission & Reprocessing");
+    // owner, 14 Dec 2026 (2.143.0): Need to allow some time is an action now; Claim In Process has real sub-statuses
+    await pick(wf.locator(".field").nth(1), "Under review");
+    await pick(wf.locator(".field").nth(2), "Need to allow some time");
     const note = p.locator(".group:has-text(\"Note · saved\")").first();
     await pick(note.locator(".field:has-text(\"Source\")").first(), "Portal");
     await p.locator(".main textarea").first().fill("Payer portal shows the claim in process, checking again later.");

@@ -126,6 +126,25 @@ second refreshes what the first added.
   flagged.
 - EV is off for North Ave Eye Care (client profile scope). (Check: suite105.)
 
+## SAAG fix (owner, 14 Dec 2026, 2.143.0)
+
+- **Need to allow some time is an action**, not a sub-status. Claim In Process has the sub-statuses Recently Billed, Recently
+  processed, Under review and Pending for Additional Info, each with the action Need to allow some time (Pending-Collectible
+  Insurance, Payer). It stays with the AR biller with a follow-up date.
+- **Correction, Resubmission & Reprocessing is a sub-status** (why a claim goes back) of Claim Denied, Claim Rejected,
+  Partially Paid and Claim Paid, with the actions Need to Resubmit, Need to Submit Paper Claim, Need Assistance and Need to
+  update Payer Information. It is no longer an action.
+- **Only the action decides where a claim goes:** Need to Resubmit → the Submission desk (Pending-Submission, Purview);
+  Need to Post / Posting Correction → Payment posting (as before); **Need to Submit Paper Claim is the client's** (Purview does
+  not send paper claims): bucket Client, Pending-Client Assistance, no desk, the bucket locked. Every other action stays with AR.
+- **Claims at Submission by mistake** (sent by an entry that was not Need to Resubmit): Needs attention › At Submission by
+  mistake, for team leads, with Return to AR (picked or all) and a reason; they come back as sent back by Submission, with the
+  reason on the claim.
+- **Spellings fixed** (Inconsistent, Recently Billed, Medicaid, Not Available, Contract, Issued more than, Paid more than,
+  CountyCare) and **twins merged** (Max Benefit Reached into Max Benefit Reached/Unit Issue; Incorrect Mem ID/DOB/Demo into
+  Incorrect Mem ID/DOB/Demo/Eligibility). Entries already saved keep their words; client files with the old words still read.
+  (Check: suite110.)
+
 ## DOW filter (owner, 14 Dec 2026, 2.141.0)
 
 One DOW (date of work) control on every claim list, every scope: Any DOW, Today, Yesterday, This week, Last week, This month,

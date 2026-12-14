@@ -101,7 +101,7 @@ S("K-08: an upload part keeps the state another person set between its read and 
   const release = holdNext(REFRESH);
   const up = L2("inventory.upload", { client_id: sun.id, location_id: cur.location_id, kind: "fresh", file_name: "rk-refresh.xlsx", rows_read: 1, claims: fileOf([cur]), final: true, summary: {} });
   await tick();
-  const sv = await T(() => B1("queue.complete", { id: cur.id, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" },
+  const sv = await T(() => B1("queue.complete", { id: cur.id, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" },
     note: { source: "Portal", findings: "Claim is in process per the payer portal, check again later", action: "follow up" } }));
   release(); await up; unhold();
   const after = (await q("SELECT state, follow_up_on FROM claims WHERE id = ?", cur.id))[0];
@@ -435,8 +435,11 @@ S("K-03: the SAAG reference shows where the four desk actions really land");
   const post = L("Need to Post/Posting Correction", "Pending-Collectible Insurance"), paper = L("Need to Submit Paper Claim", "Pending-Client Assistance");
   const corr = L("Correction, Resubmission & Reprocessing", "Pending-Collectible Insurance"), resub = L("Need to Resubmit", "Pending-Purview internal review");
   const plain = L("EOB not Available/Requested EOB", "Pending-Collectible Insurance");
-  ok("K-03: Need to Post/Posting Correction lands in AR Closed-Pending Posting (Closed); the three submission actions in Pending-Submission (Purview), as the work form saves them",
-    post.effective === "AR Closed-Pending Posting" && post.bucket === "Closed" && post.routed && [paper, corr, resub].every((x) => x.effective === "Pending-Submission" && x.bucket === "Purview" && x.routed), { post, paper, corr, resub });
+  // owner, 14 Dec 2026 (2.143.0): only Need to Resubmit goes to Submission; a paper claim is the client's (Client); Correction,
+  // Resubmission & Reprocessing is a sub-status now, not an action, so it routes nowhere
+  ok("K-03: Need to Post/Posting Correction lands in AR Closed-Pending Posting (Closed); Need to Resubmit in Pending-Submission (Purview); Need to Submit Paper Claim in Pending-Client Assistance (Client)",
+    post.effective === "AR Closed-Pending Posting" && post.bucket === "Closed" && post.routed && resub.effective === "Pending-Submission" && resub.bucket === "Purview" && resub.routed
+    && paper.effective === "Pending-Client Assistance" && paper.bucket === "Client" && paper.routed && !corr.routed, { post, paper, corr, resub });
   ok("K-03: every other action still shows the workbook's effective matrix and bucket", plain.effective === "Pending-Collectible Insurance" && plain.bucket === "Payer" && !plain.routed, plain);
 }
 

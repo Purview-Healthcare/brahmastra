@@ -107,7 +107,7 @@ S("Y-07: the AR Inventory file for Drishti ages each claim to the day it is writ
 // ---------------------------------------------------------------------------------------------------------------------------
 S("Y-01: a renamed client keeps one folder and one workbook a month; its old name is not given to another client");
 rig.liveEnv.DEMO = false;   // from here on OneDrive copies are on
-const WORK = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" },
+const WORK = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" },
   note: { source: "Portal", findings: "Claim is in process per the payer portal", action: "follow up" } };
 const arBooks = () => files().filter((x) => /^Brahmastra Clients\/[^/]+\/Production\/AR\/AR Production - /.test(x.path));
 const rowsHave = (it, no) => it.rows.some((r) => (r || []).includes(no));

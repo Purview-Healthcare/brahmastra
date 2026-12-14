@@ -207,7 +207,7 @@ S("A-02: credit balances");
     const ids = (await claimsOf(sc)).map((c) => c.id);
     await A("alloc.reassign", { ids, user_id: adminId });
     for (const id of ids) {
-      await A("queue.complete", { id, today: TODAY, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Member ID corrected, to be resubmitted", action: "follow up" } });
+      await A("queue.complete", { id, today: TODAY, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Member ID corrected, to be resubmitted", action: "follow up" } });
       const h = await q1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission'", id);
       const r = await T(() => A("handoffs.close", { id: h && h.id, outcome: "complete", today: TODAY, note: "Resubmitted", proof: { date: TODAY, ref: "B-1", mode: "Portal", inv_status: "Resubmitted", bucket: "Payer", claim_type: "Resubmission", type: "" } }));
       if (!r.ok) return r;
@@ -467,7 +467,7 @@ S("N-06: an amount written with the word Credit is a credit");
     const ids = (await claimsOf(sc)).map((c) => c.id);
     await A("alloc.reassign", { ids, user_id: adminId });
     for (const id of ids) {
-      await A("queue.complete", { id, today: TODAY, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Member ID corrected, to be resubmitted", action: "follow up" } });
+      await A("queue.complete", { id, today: TODAY, saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Member ID corrected, to be resubmitted", action: "follow up" } });
       const h = await q1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission'", id);
       const r = await T(() => A("handoffs.close", { id: h && h.id, outcome: "complete", today: TODAY, note: "Resubmitted", proof: { date: TODAY, ref: "B-2", mode: "Portal", inv_status: "Resubmitted", bucket: "Payer", claim_type: "Resubmission", type: "" } }));
       if (!r.ok) return r;

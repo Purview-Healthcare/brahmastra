@@ -62,7 +62,7 @@ await sql("UPDATE claims SET state = 'excluded', assigned_to = NULL, assigned_at
 
 S("1. Follow-up: due 15 days after the date worked, for every status (the owner's rule)");
 {
-  const inProcess = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
+  const inProcess = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
   const review = { saag: { status: "Claim Paid", sub_status: "Already Posted", action: "Added in Auth invalid Carelon Spreadsheet", bucket: "Purview", effective: "Pending-Purview internal review" }, note: { source: "Portal", findings: "Already posted, sent for internal review", action: "review" } };
   const [c1, c2, c3] = await make(3, "Arun Agent");
   const due = weekdayOnOrAfter(addDays(istToday, 15));
@@ -108,7 +108,7 @@ S("2. Urgent allocation: to one biller, at the top of the list, with a bell noti
   ok("Work the next claim opens an urgent one first", nx.claim && pool.some((x) => x.id === nx.claim.id), nx.claim && nx.claim.claim_no);
   const hist = await q1("SELECT text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'assigned' ORDER BY at DESC LIMIT 1", pool[0].id);
   ok("the claim's history says it was given as urgent", hist && /\(urgent\)/.test(hist.text) && /"via":"urgent"/.test(hist.data_json), hist);
-  const inProcess = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Correction, Resubmission & Reprocessing", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
+  const inProcess = { saag: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the portal", action: "follow up later" } };
   await ARUN("queue.complete", { id: nx.claim.id, ...inProcess, today: istToday });
   const list2 = (await ARUN("queue.list", { day_from_ms: 0 })).rows;
   ok("worked, it is no longer urgent; the other 2 still are", list2.filter((x) => x.urgent).length === 2 && !list2.find((x) => x.id === nx.claim.id).urgent, list2.map((x) => [x.claim_no, x.urgent, x.state]));

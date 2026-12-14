@@ -43,7 +43,8 @@ const line = (c) => c && [c.file_status, c.file_sub_status, c.file_action].join(
 S("Their words read as SAAG on upload (our own mapping)");
 let b = build([]);
 ok("TFL: Allocation type is the status, their Status is the sub-status, Need to Refile is Need to Resubmit", line(by(b, "NX-9001")) === "Claim Denied › TFL Exceeded/No POTFL › Need to Resubmit", line(by(b, "NX-9001")));
-ok("Need To Allow More Time (with a space after) is CIP", by(b, "NX-9002").file_action === "CIP" && by(b, "NX-9002").file_status === "Claim In Process", line(by(b, "NX-9002")));
+// owner, 14 Dec 2026 (2.143.0): Need to allow some time is an action now
+ok("Need To Allow More Time (with a space after) is the action Need to allow some time", by(b, "NX-9002").file_action === "Need to allow some time" && by(b, "NX-9002").file_status === "Claim In Process", line(by(b, "NX-9002")));
 ok("Client Assistence (their spelling) is Need Assistance; Denial Summary gives the sub-status", line(by(b, "NX-9007")) === "Claim Denied › COB Issue › Need Assistance", line(by(b, "NX-9007")));
 ok("a word with no SAAG match is kept as typed", by(b, "NX-9006").file_status === "Glasses on order" && by(b, "NX-9006").file_action === "Wait for the lab", line(by(b, "NX-9006")));
 ok("the screen says how many were read as SAAG and how many go to the team lead", b.summary.saag_mapped === 6 && b.summary.saag_tl === 3, [b.summary.saag_mapped, b.summary.saag_tl]);
@@ -97,7 +98,7 @@ await lr("r22", "NX-9002", await cid("NX-9002"), { Paid: 10, "Payment type": "Ot
 await lr("r333", "NX-9007", await cid("NX-9007"), { Paid: 80, "Payment type": "Check" });
 const lrows = (await A("ledger.rows", { id: "lg105" })).rows, L = (no) => lrows.find((r) => r.claim_no === no);
 ok("Paid below 0 is a chargeback, with the SAAG the biller saved", L("NX-9001").chargeback && L("NX-9001").chargeback.from === "biller" && L("NX-9001").chargeback.saag === "Claim Paid › Recoupment › Need Assistance", L("NX-9001").chargeback);
-ok("chargeback in the comment: the SAAG in the file before any biller entry", L("NX-9002").chargeback && L("NX-9002").chargeback.from === "file" && /CIP/.test(L("NX-9002").chargeback.saag), L("NX-9002").chargeback);
+ok("chargeback in the comment: the SAAG in the file before any biller entry", L("NX-9002").chargeback && L("NX-9002").chargeback.from === "file" && /Need to allow some time/.test(L("NX-9002").chargeback.saag), L("NX-9002").chargeback);
 ok("a plain payment is no chargeback", L("NX-9007").chargeback === null, L("NX-9007").chargeback);
 
 S("The page, the rules and the version");
