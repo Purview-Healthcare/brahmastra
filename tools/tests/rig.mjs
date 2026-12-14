@@ -11,7 +11,7 @@ export function startClockAt(at, appCtx) {
   Date.__realNow = real; Date.now = () => real() + off;
   if (appCtx) { appCtx.__clockNow = () => Date.now(); vm.runInContext("Date.now = () => __clockNow();", appCtx); }
 }
-export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null } = {}) {
+export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null, withSaag = false } = {}) {
   if (clockAt != null && !Date.__realNow) startClockAt(clockAt);
   const initSqlJs = require("sql.js");
   globalThis.window = globalThis.window || {}; const _w = console.warn; console.warn = (...a) => { if (!/demo db not saved/.test(String(a[0]))) _w(...a); };
@@ -45,6 +45,8 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null 
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
   if (clockAt != null) { ctx.__clockNow = () => Date.now(); vm.runInContext("Date.now = () => __clockNow();", ctx); }
+  // the page's SAAG matrix (index.html loads lib/saag.js before app.js), for suites that test SAAG on the page
+  if (withSaag) vm.runInContext(fs.readFileSync(REPO + "/lib/saag.js", "utf8"), ctx, { filename: "saag.js" });
   vm.runInContext(code, ctx, { filename: "app.js" });
   ctx.getLocalBackend = async () => backend;
   const app = ctx;

@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.150.0";
+const APP_VERSION = "2.151.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -47,6 +47,66 @@ const SAAG_INDEX = (() => {
 const saagSubs = (status) => [...(SAAG_INDEX.subsByStatus.get(status) || [])].sort((a, b) => a.localeCompare(b));
 const saagActions = (status, sub) => (SAAG_INDEX.actsByKey.get(status + "\u0001" + sub) || []).slice().sort((a, b) => a.action.localeCompare(b.action));
 const BUCKETS4 = ["Payer", "Client", "Closed", "Purview"];
+/* File labels to SAAG (2.138.0, NAEC): on upload the client's own Status / Sub status / Action words are read as SAAG, from
+   the owner's list below plus the admin's own lines (Manage › SAAG reference › File labels). A client's own lookup or mapping
+   sheet is never used. "Allocation type" (when the file has it) is read as the SAAG status and "Denial Summary" as the
+   sub-status. A word with no SAAG match is kept as typed. Write-off approval, bill-patient approval and portal access get a
+   proper SAAG line and go to the team lead (Needs attention › From the file: TL takes care). */
+const SAAG_SUB_SYN = {
+  "denied for tfl": "TFL Exceeded/No POTFL", "denied for provider invoice": "Manufacturing Invoice Requested", "denied for manufacturing invoice": "Manufacturing Invoice Requested",
+  "sent to adjustment": "Adjustment Approval", "adjustment done": "Adjustment Approval", "need adjustment/write off approval": "Adjustment Approval",
+  "denied for non-covered charges": "Non Covered Service as per Patient's Plan",
+  "claim denied for incorrect billing npi and provider invoice": "Taxonomy/NPI/Tax ID/CLIA/NDC invalid/Mediciad id /ETIN missing",
+  "denied for invalid npi": "Taxonomy/NPI/Tax ID/CLIA/NDC invalid/Mediciad id /ETIN missing", "denied for missing/invalid referring provider identifier": "Provider Details Missing",
+  "ready to submit (glasses)": "Never Filed", "no calim on file": "Never Filed", "claim status not available": "NO STATUS AVAILABLE/LEFT VOICEMAIL",
+  "patient not eligible": "Incorrect Mem ID/DOB/Demo/Eligibility", "denied for patient demographic": "Incorrect Mem ID/DOB/Demo",
+  "sent to bill patient": "Patient Balance", "approval to bill patient": "Patient Balance", "denied for primary eob": "Need Primary EOB",
+  "maximum benefits exhausted": "Max Benefit Reached", "claim process applied towards - copay/deductiable": "Applied to Ded/Copay/Coins", "need portal access": "Required portal Login",
+  "denied for provider enrollment / specialty issue": "Provider not Credential/OON", "claim denied for out-of-network provider": "Provider not Credential/OON",
+  "claim denied as inclusive bundle": "Code Inclusive/ Bundle", "invalid/inappropriate modifier": "Invalid Modifier", "invalid/inappropriate dx code": "Invalid DX Code",
+  "missing dx code": "Invalid DX Code", "claim denied for cob": "COB Issue", "denied for medical records": "Medical Records", "need to contact patient": "Information Requested From Patient" };
+const SAAG_ACT_SYN = {
+  "need to refile": "Need to Resubmit", "need to refile (glasses)": "Need to Resubmit", "ready to submit": "Need to Resubmit", "ready to submit (glasses)": "Need to Resubmit",
+  "rebill the claim": "Need to Resubmit", "claim not on file": "Need to Resubmit", "sent to bill secondary": "Need to Resubmit", "sent to posting": "Need to Post/Posting Correction",
+  "need to allow more time": "CIP", "need to allow some time": "CIP", "claim in process": "CIP", "claim submitted via trizetto": "CIP",
+  "client assistence": "Need Assistance", "client assitance": "Need Assistance", "client assistance": "Need Assistance", "pending for manufacturing invoice": "Need Assistance",
+  "sent to adjustment": "Adjustment / Write-off", "adjustment done": "Adjustment / Write-off", "sent appeal/recon": "Appeal Sent", "sent appeal/recon - mail": "Paper Appeal",
+  "sent to bill patient": "Billed Patient", "pending for eob": "EOB not Available/Requested EOB", "sent corrected claim": "Correction, Resubmission & Reprocessing",
+  "need portal access": "Required portal Login", "sent back to reprocess": "REPROCESS", "sent to coding": "Sent to Coding Review", "need active insurance info": "Need to contact Patient",
+  "ready to submit (paper claim)": "Need to Submit Paper Claim" };
+const SAAG_STATUS_SYN = { "claim partially paid": "Partially Paid" };
+const saagKey = (s) => String(s == null ? "" : s).replace(/ /g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+const SAAG_TL = { writeoff: ["Need Adjustment/Write Off Approval", [["Claim Denied", "TFL Exceeded/No POTFL"], ["Claim Paid", "Remaining is contractual Adjustment"]]],
+  billpt: ["Approval to Bill Patient", [["Claim Paid", "Patient Balance"], ["Claim Paid", "Applied to Ded/Copay/Coins"], ["Claim Denied", "Non Covered Service as per Patient's Plan"], ["Claim Denied", "Policy Inactive on DOS"]]] };
+const SAAG_PORTAL = ["Unable to Get Status", "Required portal Login", "Web Portal Request"];
+const saagValid = (st, sub, act) => (SAAG_INDEX.actsByKey.get(st + "\u0001" + sub) || []).some((x) => x.action === act);
+/* The lookup for one upload: the owner's list, then the admin's own lines on top (custom: [{field: status|sub_status|action, from, to}]). */
+function saagLookup(custom) {
+  const lc = (xs) => new Map(xs.map((x) => [saagKey(x), x]));
+  const m = { status: new Map([...lc(SAAG.statuses), ...Object.entries(SAAG_STATUS_SYN)]), sub_status: new Map([...lc(SAAG.subStatuses), ...Object.entries(SAAG_SUB_SYN)]), action: new Map([...lc(SAAG.actions), ...Object.entries(SAAG_ACT_SYN)]) };
+  (Array.isArray(custom) ? custom : []).forEach((x) => { if (x && m[x.field] && x.from && x.to) m[x.field].set(saagKey(x.from), String(x.to)); });
+  return m;
+}
+const saagRaw = (raw, re) => { const k = Object.keys(raw || {}).find((h) => re.test(String(h).trim())); return k ? raw[k] : ""; };
+/* One claim's file words read as SAAG: { status, sub_status, action, tl: ""|writeoff|billpt|portal, mapped } */
+function saagOfFile(t, look) {
+  if (!SAAG.statuses.length) return { status: t.status, sub_status: t.sub_status, action: t.action, tl: "", mapped: false };
+  const get = (f, v) => (saagKey(v) ? look[f].get(saagKey(v)) || "" : "");
+  const alloc = saagRaw(t.raw, /^allocation\s*type$/i), denial = saagRaw(t.raw, /^denial\s*summary$/i);
+  let st = get("status", alloc) || get("status", t.status);
+  let sub = get("sub_status", t.sub_status) || (get("status", t.status) ? "" : get("sub_status", t.status)) || get("sub_status", denial);
+  let act = get("action", t.action);
+  if (!st && sub) { const ok = SAAG.statuses.filter((s) => SAAG_INDEX.subsByStatus.has(s) && SAAG_INDEX.subsByStatus.get(s).has(sub)); if (ok.length === 1) st = ok[0]; }
+  let tl = "";
+  if (act === SAAG_PORTAL[2] || act === "Required portal Login" || sub === "Required portal Login" || sub === "Web Access Needed") { tl = "portal"; [st, sub, act] = SAAG_PORTAL; }
+  else if (act === "Adjustment / Write-off" && /client/i.test(saagRaw(t.raw, /^move\s*to$/i))) { tl = "writeoff"; act = SAAG_TL.writeoff[0]; }
+  else if (act === SAAG_TL.writeoff[0]) tl = "writeoff";
+  else if (act === SAAG_TL.billpt[0]) tl = "billpt";
+  if (st && sub && act && !saagValid(st, sub, act)) { const ok = SAAG.statuses.filter((s) => saagValid(s, sub, act)); if (ok.length) st = ok.includes(st) ? st : ok[0]; }
+  if (tl && tl !== "portal" && !(st && sub && saagValid(st, sub, act))) { const hit = SAAG_TL[tl][1].find(([s, u]) => saagValid(s, u, act)); if (hit) [st, sub] = hit; }
+  const mapped = !!(st || sub || act);
+  return { status: st || t.status, sub_status: sub || t.sub_status, action: act || t.action, tl, mapped };
+}
 const EFFECTIVE_BUCKET = { "Pending-Collectible Insurance": "Payer", "Pending-Client Assistance": "Client", "Pending-Collectible Patient": "Client", "Pending-Purview internal review": "Purview", "Processing-Closed": "Closed", "Payment-Cash In Bank": "Closed",
   "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Posting Closed": "Closed" };
 /* The owner's rule: a claim's follow-up is due 15 days after the date it was worked (DOW + 15), for every client and status,
@@ -666,7 +726,9 @@ function compactRaw(r) {
   for (const k in r) { if (n++ >= 60) break; const v = r[k]; if (v === "" || v == null) continue; out[k] = String(v).slice(0, 200); }
   return out;
 }
-function buildClaims({ rows, mapping, kind, today }) {
+function buildClaims({ rows, mapping, kind, today, saagMap }) {
+  const look = saagLookup(saagMap);
+  let saagMapped = 0, saagTl = 0;
   const get = (r, f) => (mapping[f] ? r[mapping[f]] : "");
   const txt = (v) => (v == null ? "" : String(v).trim());
   const first = (lines, f) => (lines.find((l) => l[f]) || {})[f] || "";
@@ -712,6 +774,9 @@ function buildClaims({ rows, mapping, kind, today }) {
     const owing = hasBalance ? lines.filter((l) => (l.balance || 0) > 0) : [], src = owing.length && owing.length < lines.length ? owing : lines;
     const texts = { sub_status: first(src, "sub_status"), status: first(src, "status"), action: first(src, "action"), file_bucket: first(src, "file_bucket") };
     const status_class = classifyStatus(texts);
+    const sg = saagOfFile({ ...texts, raw: f.raw }, look);
+    if (sg.mapped) saagMapped++;
+    if (sg.tl) saagTl++;
     const age = dosMin ? Math.max(0, daysBetween(dosMin, today)) : null;
     let exclude = "";
     if (status_class === "paid") exclude = "closed";
@@ -721,7 +786,7 @@ function buildClaims({ rows, mapping, kind, today }) {
     claims.push({
       match_key: key, claim_no: f.claim_no, account_no: first(lines, "account_no"), patient: f.patient, payer: f.payer, carrier: first(lines, "carrier"), plan: first(lines, "plan"), dos: dosMin, cpt: cpts.join(", "), provider: first(lines, "provider"),
       billed: bil, balance: bal, lines: lines.length, lines_json: lines.map((l) => ({ cpt: l.cpt, dos: l.dos, balance: l.balance, billed: l.billed })),
-      age_days: age, bucket: bucketOf(age), status_class, file_status: texts.status, file_sub_status: texts.sub_status, file_action: texts.action, file_comments: comments, file_bucket: texts.file_bucket,
+      age_days: age, bucket: bucketOf(age), status_class, file_status: sg.status, file_sub_status: sg.sub_status, file_action: sg.action, file_comments: comments, file_bucket: texts.file_bucket,
       location: f.location, worked_before: kind === "worked" ? 1 : 0,
       last_worked_on: kind === "worked" ? (lines.map((l) => l.date_worked).filter(Boolean).sort().pop() || "") : "",
       follow_up_on: kind === "worked" ? (lines.map((l) => l.follow_up).filter(Boolean).sort().pop() || "") : "",
@@ -733,6 +798,7 @@ function buildClaims({ rows, mapping, kind, today }) {
   claims.forEach((c) => { c.tier = tierOf(c.balance, cut); const s = scoreClaim(c, today); c.priority = s.priority; c.priority_reason = s.reason; });
   claims.sort((a, b) => b.priority - a.priority || b.balance - a.balance);
   const summary = summarizeClaims(claims, { footer, blank, rowsRead: rows.length, cut, hasBalance, datesUnread });
+  summary.saag_mapped = saagMapped; summary.saag_tl = saagTl;
   return { claims, summary };
 }
 function summarizeClaims(claims, extra = {}) {
@@ -4776,7 +4842,9 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   const loc = client ? client.locations.find((l) => l.id === locId) : null;
   const teamIds = loc && loc.team && loc.team.length ? loc.team : (client ? client.team || [] : []);
   const teamNames = ctx.users.filter((u) => u.active && teamIds.includes(u.id)).map((u) => u.name);
-  const built = useMemo(() => (table ? buildClaims({ rows: table.rows, mapping, kind, today }) : null), [table, mapping, kind]);
+  const fm = useRpc("saag.fileMap", {}, []);
+  const saagMap = useMemo(() => (fm.data && fm.data.saag_map) || [], [fm.data]);
+  const built = useMemo(() => (table ? buildClaims({ rows: table.rows, mapping, kind, today, saagMap }) : null), [table, mapping, kind, saagMap]);
   const [autoGo, setAutoGo] = useState(false);
   useEffect(() => { if (autoGo && built && file) { setAutoGo(false); load(); } }, [autoGo, built, file]);
   const backToStart = () => { setStep(0); setFile(null); setTable(null); setMapping({}); setStopped(null); };
@@ -4959,6 +5027,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               {result.some(isUndone) && <div className="alert warn"><b>Undone.</b> {result.length > 1 ? "Part of this upload (" + result.filter(isUndone).map((r) => r.location).join(", ") + ")" : "This upload"} was undone in Upload history: the claims it added that nobody had opened or worked are gone, so its numbers are no longer shown here.</div>}
               {result.some((r) => !isUndone(r)) && <div className="alert info"><b>Done.</b> {result.filter((r) => !isUndone(r)).map((r) => `${r.location}${r.note ? " (" + r.note + ")" : ""}: ${fmtInt(r.inserted)} new, ${fmtInt(r.updated)} refreshed, ${fmtInt(r.reopened)} reopened, ${fmtInt(r.closed)} closed, ${fmtInt(r.excluded)} excluded`).join(" · ")}</div>}
               {leftOut.map((x) => <div key={x.location} className="alert warn"><b>{x.location}: {plural(x.rows, "row")} left out.</b> {x.location} is switched off because the team stopped working it, so nothing was loaded into it. If the work starts again, switch it on in Clients &amp; locations, then upload the file again. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => go("clients", { client_id: clientId })}>Open Clients &amp; locations</button></div>)}
+              {built && built.summary.saag_mapped > 0 && <div className="alert">{plural(built.summary.saag_mapped, "claim")}: the file's status and action words read as SAAG (Manage › SAAG reference › File labels).{built.summary.saag_tl ? ` ${plural(built.summary.saag_tl, "claim")} for the team lead (write-off, bill patient, portal access): Needs attention › From the file.` : ""}</div>}
               {built && built.summary.datesUnread > 0 && <div className="alert warn">{plural(built.summary.datesUnread, "date")} in the file could not be read (no year or no day, as in 26-Oct, or not a date) and {built.summary.datesUnread === 1 ? "was" : "were"} left empty. Check the date columns in the file.</div>}
               {result.map((r, i) => isUndone(r) ? null : r.assigned ? <div key={i} className="alert info"><b>{r.location}: {plural(r.assigned.applied, "claim")} allocated</b>{r.assigned.applied ? " · " + r.assigned.perUser.filter((u) => u.count).map((u) => `${u.name} ${fmtInt(u.count)} (${fmtMoney(u.amt)})`).join(", ") : " · " + (r.assigned.reason || "nothing to allocate")}. Change it on Allocate or Claims if needed.
                 {r.assigned.short && <div className="small" style={{ marginTop: 4 }}>{r.assigned.own ? "Today's inventory is less than the team can take: you set each person's number." : `Today's inventory is less than the team can take (${fmtInt(r.assigned.short.room)} today, each one's daily target and 10 more), so it was split evenly.`} <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setShortAt({ i, edit: true })}>Set the numbers myself</button></div>}</div> : r.assignError ? <div key={i} className="alert warn">{r.location}: loaded, but automatic allocation failed: {r.assignError}</div> : <div key={i} className="small muted">{r.location}: not allocated automatically (no billers mapped, or allocation switched off). Use Allocate when ready.</div>)}
@@ -5560,12 +5629,13 @@ function HoldModal({ row, reasons, maxDays, onClose, onDone }) {
 }
 /* Needs attention by category (2.127.0): the team lead's claims split by where they came from, each with its count, on the left;
    Team tasks and Repeat denials keep their own tabs. 3+ follow-ups is a highlight only: the claims stay in allocation as they are. */
-const ATTN_CATS = [["Needs your decision", [["fu3", "3+ follow-ups, still open"], ["esc", "Flagged by billers"]]],
+const ATTN_CATS = [["Needs your decision", [["fu3", "3+ follow-ups, still open"], ["esc", "Flagged by billers"], ["file", "From the file: TL takes care"]]],
   ["Sent back to AR", [["desk:posting", "By Payment posting"], ["desk:submission", "By Submission"], ["desk:rejection", "By Rejections"], ["desk:admin", "By the admin (a desk returned)"]]],
   ["Client", [["client", "Client requests to send"]]]];
 const ATTN_SUB = { ledger: "Claims the Posting and Submission ledgers acted on, waiting for AR: posted claims the biller must check and close, denials for biller review, and claims with the team lead.", fu3: "Claims billers followed up on 3 times or more that are still not paid and not sent to the client. Highlighted for the team leads and the AR person's backups only: they stay in allocation as they are.",
   esc: "Claims your billers flagged for their team lead, on your projects, oldest first. Client escalations are logged in the Escalation tracker.",
   desk: "Claims sent back to AR with Need assistance from AR. They are already first on the biller's list with a notice; review one to give it to another biller or return it to the department. They leave this list once a biller saves an entry on the claim.",
+  file: "Claims the client's file says need write-off approval, bill-patient approval or payer portal access, with the SAAG line set on upload. The team lead takes care of them; a claim leaves this list once a biller saves an entry on it or it closes.",
   client: "Claims Posting, Submission or Rejections need the client for. Sending them to the client is the team lead's job; mark each one Sent.",
   tasks: "Tasks you give to people on your team: the client, the scope, the count, the TAT in working hours and files. Each person gets their share on My day and in My tasks with a notice, and you get a notice when they update it. Items done count on Team status.",
   day: "Each client's day: Needs attention at the start of the day and now, each biller's production and QA against target, claims worked by status, hand-offs, and EV by verifier. Emailed by 11 PM US Eastern on working days.",
@@ -5591,7 +5661,7 @@ function AttentionView(props) {
   const PART = { flagged: "flagged", back: "sent back", requests: "client request" };
   const byPart = (xs) => ["flagged", "back", "requests"].map((p) => [p, xs.filter((x) => x.part === p).length]).filter(([, k]) => k).map(([p, k]) => k + " " + PART[p] + (k > 1 && p === "requests" ? "s" : "")).join(" · ");
   const sub = { ...props, clientId, pick, tat, onHold: (x) => setHold(x), onTat: reload };
-  const nOf = (k) => (k === "fu3" ? c.followups3 : k === "esc" ? c.escalations : k === "client" ? c.client_to_send : k.startsWith("desk:") ? (k === "desk:" ? c.from_desks : bd[k.slice(5)]) : 0) || 0;
+  const nOf = (k) => (k === "fu3" ? c.followups3 : k === "file" ? c.file_tl : k === "esc" ? c.escalations : k === "client" ? c.client_to_send : k.startsWith("desk:") ? (k === "desk:" ? c.from_desks : bd[k.slice(5)]) : 0) || 0;
   const waiting = (c.escalations || 0) + (c.from_desks || 0) + (c.client_to_send || 0);
   const catLabel = cat === "desk:" ? "Sent back to AR (every desk)" : (ATTN_CATS.flatMap(([, xs]) => xs).find(([k]) => k === cat) || [cat, ""])[1];
   const claims = tab === "claims";
@@ -5623,7 +5693,7 @@ function AttentionView(props) {
         </div>
         <div className="stack" style={{ minWidth: 0 }}>
           <div><b>{catLabel}</b> <span className="muted small">· {plural(nOf(cat), "claim")}</span><div className="tiny muted">{ATTN_SUB[cat.startsWith("desk:") ? "desk" : cat]}</div></div>
-          {cat === "fu3" ? <FollowUps3View {...sub} /> : cat === "esc" ? <EscalationsView {...sub} /> : cat.startsWith("desk:") ? <FromDesksView key={cat} {...sub} only={cat.slice(5)} /> : <ClientRequestsView {...sub} onChanged={reload} />}
+          {cat === "fu3" ? <FollowUps3View {...sub} /> : cat === "file" ? <FileTLView {...sub} /> : cat === "esc" ? <EscalationsView {...sub} /> : cat.startsWith("desk:") ? <FromDesksView key={cat} {...sub} only={cat.slice(5)} /> : <ClientRequestsView {...sub} onChanged={reload} />}
         </div>
       </div> : tab === "day" && sup ? <DaySummaryView me={props.me} clientId={clientId} /> : tab === "ledger" && sup ? <LedgerReviewsView ctx={props.ctx} me={props.me} clientId={clientId} /> : tab === "tasks" && sup ? <TeamTasksView {...sub} params={props.params} refreshAttention={() => { counts.reload(); props.refreshAttention && props.refreshAttention(); }} /> : <RepeatDenialsView {...sub} />}
       {hold && <HoldModal row={hold} reasons={(tq.data && tq.data.reasons) || []} maxDays={(tq.data && tq.data.max_days) || 30} onClose={() => setHold(null)} onDone={() => { setHold(null); reload(); }} />}
@@ -5779,6 +5849,41 @@ function FollowUps3View({ ctx, me, clientId }) {
             <td className="r"><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button></td>
           </tr>))}
           {q.data && !rows.length && <tr><td colSpan={9}><Empty>No claim has 3 or more follow-ups and is still open.</Empty></td></tr>}</tbody></table></div>
+      {rows.length > 500 && <div className="tiny muted mt8">Showing 500 of {rows.length}: the CSV has all of them.</div>}
+      {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
+    </div>
+  );
+}
+/* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access, read
+   from the client's file on upload, each with its SAAG line. */
+const FILE_TL_UI = { writeoff: "Write-off approval", billpt: "Bill-patient approval", portal: "Portal access" };
+function FileTLView({ ctx, me, clientId }) {
+  const q = useRpc("attention.fileTL", { client_id: clientId || undefined }, [clientId]);
+  const [open, setOpen] = useState(null);
+  const [kind, setKind] = useState("");
+  const all = (q.data && q.data.rows) || [];
+  const rows = all.filter((r) => !kind || r.kind === kind);
+  const csv = () => downloadText(toCSV(rows.map((r) => ({ ...r, what: FILE_TL_UI[r.kind] || r.kind })), [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" },
+    { key: "client_name", label: "Client" }, { key: "payer", label: "Payer" }, { key: "dos", label: "DOS" }, { key: "balance", label: "Balance" }, { key: "what", label: "TL takes care of" },
+    { key: "file_status", label: "SAAG status" }, { key: "file_sub_status", label: "SAAG sub-status" }, { key: "file_action", label: "SAAG action" }]), "from-the-file-tl.csv");
+  return (
+    <div className="card tight">
+      <ErrorBox error={q.error} />
+      {q.loading && !q.data && <Spinner />}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
+        <div className="seg2">{[["", "All"], ...Object.entries(FILE_TL_UI)].map(([k, l]) => <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{l} <span className="muted">{k ? all.filter((r) => r.kind === k).length : all.length}</span></button>)}</div>
+        <button className="btn sm" style={{ marginLeft: "auto" }} disabled={!rows.length} onClick={csv}>Download CSV</button>
+      </div>
+      <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Client</th><th>Payer</th><th className="r">Balance</th><th>TL takes care of</th><th>SAAG</th><th></th></tr></thead>
+        <tbody>{rows.slice(0, 500).map((r) => (
+          <tr key={r.id}>
+            <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
+            <td className="small">{r.client_name}</td><td className="small">{r.payer}</td><td className="r">{fmtMoney(r.balance)}</td>
+            <td><span className="badge amber">{FILE_TL_UI[r.kind] || r.kind}</span></td>
+            <td className="small">{[r.file_status, r.file_sub_status, r.file_action].filter(Boolean).join(" › ")}</td>
+            <td className="r"><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button></td>
+          </tr>))}
+          {q.data && !rows.length && <tr><td colSpan={8}><Empty>Nothing from the file waits on the team lead.</Empty></td></tr>}</tbody></table></div>
       {rows.length > 500 && <div className="tiny muted mt8">Showing 500 of {rows.length}: the CSV has all of them.</div>}
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
     </div>
@@ -7686,7 +7791,7 @@ function LedgerBoard({ ctx, me, kinds }) {
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small">{ledgerD(r, "Reason")}</td>
-              <td style={{ maxWidth: 240 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}</td>
+              <td style={{ maxWidth: 240 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
               <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
@@ -9466,7 +9571,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
   );
 }
 const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
-  "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "client.delete": "Deleted a client", "client.save": "Edited a client",
+  "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
@@ -9656,7 +9761,48 @@ function ClientView({ ctx, me, go, params }) {
 /* Where a SAAG action lands, as the work form and the server apply it: the four desk actions follow Purview's workflow
    (ROUTED_EFFECTIVE), every other action the workbook's effective matrix. */
 function saagLanding(a) { const routed = ROUTED_EFFECTIVE(a.action), eff = routed || a.effective || ""; return { effective: eff, bucket: EFFECTIVE_BUCKET[eff] || "", routed: !!routed }; }
-function SaagView() {
+/* Manage › SAAG reference › File labels (2.138.0): the admin's own lines on top of the owner's list (a client's word to a SAAG
+   status, sub-status or action), and staff names typed many ways in client files ("Krishna T" is Krishna). Everyone sees them;
+   only the admin changes them. */
+const FILE_FIELD_UI = { status: "Status", sub_status: "Sub-status", action: "Action" };
+function FileLabelsCard({ me }) {
+  const q = useRpc("saag.fileMap", {}, []);
+  const [map, setMap] = useState(null), [names, setNames] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const d = q.data || {};
+  const m = map || d.saag_map || [], n = names || d.staff_aliases || [];
+  const admin = !!(me && me.is_admin);
+  const opts = (f) => (f === "status" ? SAAG.statuses : f === "sub_status" ? SAAG.subStatuses : SAAG.actions).slice().sort((a, b) => a.localeCompare(b));
+  const save = async () => { setBusy(true); setErr(null);
+    try { const r = await rpc("saag.saveFileMap", { saag_map: m.filter((x) => x.from && x.to), staff_aliases: n.filter((x) => x.from && x.to) }); setMap(null); setNames(null); q.reload(); toast("Saved: " + plural(r.saag_map, "line") + ", " + plural(r.staff_aliases, "name")); }
+    catch (e) { setErr(e); } setBusy(false); };
+  const edit = (list, set, i, k, v) => set(list.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  return (
+    <div className="card tight">
+      <div className="b">File labels</div>
+      <div className="tiny muted mb">On upload, a client's own Status / Sub status / Action words are read as SAAG: the owner's list in the code, then these lines on top. "Allocation type" is read as the status and "Denial Summary" as the sub-status. A client's own mapping sheet is not used.</div>
+      <ErrorBox error={q.error || err} />
+      <div className="grid g2">
+        <div><div className="b small mb">Client word to SAAG</div>
+          <div className="table-wrap"><table className="t"><thead><tr><th>Word in the file</th><th>Field</th><th>SAAG value</th>{admin && <th></th>}</tr></thead><tbody>
+            {m.map((x, i) => <tr key={i}><td>{admin ? <input className="input sm" value={x.from} onChange={(e) => edit(m, setMap, i, "from", e.target.value)} /> : x.from}</td>
+              <td>{admin ? <select className="input sm" value={x.field} onChange={(e) => edit(m, setMap, i, "field", e.target.value)}>{Object.entries(FILE_FIELD_UI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : FILE_FIELD_UI[x.field]}</td>
+              <td>{admin ? <select className="input sm" value={x.to} onChange={(e) => edit(m, setMap, i, "to", e.target.value)}><option value="">Pick…</option>{opts(x.field).map((o) => <option key={o} value={o}>{o}</option>)}</select> : x.to}</td>
+              {admin && <td><button className="btn sm link" onClick={() => setMap(m.filter((_, j) => j !== i))}>Remove</button></td>}</tr>)}
+            {!m.length && <tr><td colSpan={4} className="muted small">No lines of your own yet: the owner's list is used.</td></tr>}</tbody></table></div>
+          {admin && <button className="btn sm mt8" onClick={() => setMap([...m, { from: "", field: "action", to: "" }])}>Add a line</button>}</div>
+        <div><div className="b small mb">Staff names in client files</div>
+          <div className="table-wrap"><table className="t"><thead><tr><th>As typed</th><th>Is</th>{admin && <th></th>}</tr></thead><tbody>
+            {n.map((x, i) => <tr key={i}><td>{admin ? <input className="input sm" value={x.from} onChange={(e) => edit(n, setNames, i, "from", e.target.value)} /> : x.from}</td>
+              <td>{admin ? <input className="input sm" value={x.to} onChange={(e) => edit(n, setNames, i, "to", e.target.value)} /> : x.to}</td>
+              {admin && <td><button className="btn sm link" onClick={() => setNames(n.filter((_, j) => j !== i))}>Remove</button></td>}</tr>)}
+            {!n.length && <tr><td colSpan={3} className="muted small">None yet. Capitals and spaces are matched already ("KRISHNA" is "Krishna").</td></tr>}</tbody></table></div>
+          {admin && <button className="btn sm mt8" onClick={() => setNames([...n, { from: "", to: "" }])}>Add a name</button>}</div>
+      </div>
+      {admin && (map || names) && <div className="row mt8" style={{ justifyContent: "flex-end", gap: 8 }}><button className="btn" onClick={() => { setMap(null); setNames(null); }}>Cancel</button><button className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>}
+    </div>
+  );
+}
+function SaagView({ me }) {
   const [status, setStatus] = useState(SAAG.statuses[0] || "");
   const [sub, setSub] = useState("");
   const [q, setQ] = useState("");
@@ -9674,6 +9820,7 @@ function SaagView() {
         <div className="card tight"><div className="b small mb">{sub ? `Actions for ${status} › ${sub}` : "Pick a sub-status to see its actions"}</div>
           {sub && <div className="table-wrap"><table className="t"><thead><tr><th>Action</th><th>Effective matrix</th><th>Bucket</th></tr></thead><tbody>{acts.map((a) => { const l = saagLanding(a); return <tr key={a.action}><td>{a.action}</td><td className="small">{l.effective || "–"}{l.routed ? <span className="badge gray" style={{ marginLeft: 6 }} title={"Purview's workflow for the desks; the workbook says " + (a.effective || "nothing")}>workflow</span> : null}</td><td><span className={"badge " + (l.bucket === "Closed" ? "green" : "teal")}>{l.bucket || "–"}</span></td></tr>; })}</tbody></table></div>}</div>
       </div>
+      <FileLabelsCard me={me} />
       <div className="card tight small muted">Bucket mapping: Pending-Collectible Insurance → Payer · Pending-Client Assistance and Pending-Collectible Patient → Client · Pending-Purview internal review → Purview · Processing-Closed and Payment-Cash In Bank → Closed. Purview's workflow for the desks: Need to Post/Posting Correction → AR Closed-Pending Posting (Closed; Posting Closed once posted) · Need to Resubmit, Need to Submit Paper Claim and Correction, Resubmission &amp; Reprocessing → Pending-Submission (Purview; with the payer for AR's follow-up once submitted). A biller can change the bucket on other entries. When the workbook changes, regenerate <span className="mono">lib/saag.js</span> (see README) and the whole team gets the new matrix on the next refresh.</div>
     </div>
   );

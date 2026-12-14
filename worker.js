@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.137.0";
+const VERSION = "2.138.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6370,12 +6370,51 @@ const generatedClaimNo = (fp) => "BR-" + fnv1a(fp).toUpperCase();
 const isGeneratedNo = (r) => !!r && !!r.fp_key && r.claim_no === generatedClaimNo(r.fp_key);
 const samePayer = (a, b) => { const x = normText(a), y = normText(b); return !x || !y || x === y; };
 /* What one worked-file row said about a claim, kept with that upload. "Worked by" is read from the file's own column when it has one. */
-function fileSnapshot(kind, vals, c, lastWorked, followUp) {
+function fileSnapshot(kind, vals, c, lastWorked, followUp, aliases) {
   const raw = c.raw && typeof c.raw === "object" ? c.raw : {};
-  const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(h)); return k ? str(raw[k], 120) : ""; };
+  // a header may carry spaces around it ("Worked by ")
+  const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(String(h).trim())); return k ? str(raw[k], 120) : ""; };
   return { kind, status: vals.file_status, sub_status: vals.file_sub_status, action: vals.file_action, comments: str(vals.file_comments, 2000), balance: vals.balance,
-    worked_on: lastWorked, follow_up: followUp, worked_by: pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i), move_to: pick(/^move\s*to$/i) };
+    worked_on: lastWorked, follow_up: followUp, worked_by: staffName(pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i), aliases), move_to: pick(/^move\s*to$/i) };
 }
+/* File labels (2.138.0, NAEC): the admin's own lines (a client's word to SAAG, read by the page on upload) and staff names typed
+   many ways in client files ("Krishna T" is Krishna; "KRISHNA" and "krishna " are Krishna without a line). */
+const fileKey = (s) => String(s == null ? "" : s).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+const FILE_FIELDS = ["status", "sub_status", "action"];
+function cleanFileMap(v) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    const from = str(x && x.from, 160).replace(/\s+/g, " ").trim(), to = str(x && x.to, 200).trim(), field = FILE_FIELDS.includes(x && x.field) ? x.field : "";
+    if (!from || !to || !field || seen.has(field + "|" + fileKey(from))) continue;
+    seen.add(field + "|" + fileKey(from)); out.push({ field, from, to });
+    if (out.length >= 500) break;
+  }
+  return out;
+}
+function cleanAliases(v) {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    const from = str(x && x.from, 120).replace(/\s+/g, " ").trim(), to = str(x && x.to, 120).replace(/\s+/g, " ").trim();
+    if (!from || !to || seen.has(fileKey(from))) continue;
+    seen.add(fileKey(from)); out.push({ from, to });
+    if (out.length >= 500) break;
+  }
+  return out;
+}
+async function staffAliases(env) { const m = new Map(); for (const x of cleanAliases(await getSetting(env, "staff_aliases", []))) m.set(fileKey(x.from), x.to); return m; }
+function staffName(name, aliases) {
+  const t = String(name || "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  const a = aliases && aliases.get(fileKey(t));
+  if (a) return a;
+  // ALL CAPS, all small, or odd capitals ("kRISHNA"): one capital at the start of each word
+  return t === t.toUpperCase() || t === t.toLowerCase() || /^[a-z][A-Z]/.test(t) ? t.toLowerCase().replace(/(^|[\s.'-])([a-z])/g, (m0, p, ch) => p + ch.toUpperCase()) : t;
+}
+/* Needs attention › From the file: TL takes care. The SAAG line the page set on upload says write-off approval, bill-patient
+   approval or portal access; the claim is still open and no biller has saved an entry on it in Brahmastra. */
+const FILE_TL_KIND = `CASE WHEN c.file_action = 'Need Adjustment/Write Off Approval' THEN 'writeoff' WHEN c.file_action = 'Approval to Bill Patient' THEN 'billpt'
+  WHEN c.file_action IN ('Web Portal Request', 'Required portal Login') OR c.file_sub_status IN ('Required portal Login', 'Web Access Needed') THEN 'portal' END`;
+const FILE_TL_WHERE = `c.state IN ('open','assigned','in_progress','completed','in_process') AND COALESCE(c.last_action_code, '') = '' AND (${FILE_TL_KIND}) IS NOT NULL`;
 /* Fill alt_key / fp_key on claims loaded before these columns existed. */
 async function backfillKeys(env) {
   for (let round = 0; round < 50; round++) {
@@ -6456,7 +6495,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|ledger\.(import|setMode|reset)$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset)$)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -9224,6 +9263,15 @@ const OPS = {
     return { template: { id: t.id, title: t.title, text: t.text, client_name: t.client_name || "", by_name: t.by_name, at: t.at, removed_at: t.removed_at || null, removed_by_name: t.removed_by_name || "" }, added, log };
   },
   /* What the team picked most for this payer at this client (last 90 days), so a biller can start from it. */
+  /* File labels (2.138.0): everyone signed in reads them (the page uses them on upload); only the admin saves them. */
+  "saag.fileMap": async ({ env }) => ({ saag_map: cleanFileMap(await getSetting(env, "saag_map", [])), staff_aliases: cleanAliases(await getSetting(env, "staff_aliases", [])) }),
+  "saag.saveFileMap": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied("Only the admin changes the file labels.");
+    const m = cleanFileMap(payload.saag_map), a = cleanAliases(payload.staff_aliases);
+    await setSetting(env, "saag_map", m); await setSetting(env, "staff_aliases", a);
+    await audit(env, user, "saag.fileMap", null, `File labels: ${m.length} SAAG line${m.length === 1 ? "" : "s"}, ${a.length} staff name${a.length === 1 ? "" : "s"}`);
+    return { saag_map: m.length, staff_aliases: a.length };
+  },
   "saag.suggest": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60), payer = str(payload.payer, 160).trim();
     if (!cid || !inScope(user, cid)) return { rows: [] };
@@ -10517,6 +10565,7 @@ const OPS = {
     const client = await one(env, "SELECT id, name, active, follow_up_days FROM clients WHERE id = ?", client_id);
     if (!client) throw bad("Unknown client.");
     if (!client.active) throw bad(clientOffMsg(client.name, "nothing was loaded"));
+    const aliases = await staffAliases(env);
     if (location_id) {
       const l = await one(env, "SELECT id, name, active FROM locations WHERE id = ? AND client_id = ?", location_id, client.id);
       if (!l) throw bad("Unknown location.");
@@ -10591,7 +10640,7 @@ const OPS = {
       // September and the October worked file keeps both entries in its history even though the claim shows the latest file.
       // the file's carrier and insurance plan, kept in full beside the payer (an empty cell never wipes what is there)
       const insStmt = (id) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN ? <> '' THEN ? ELSE carrier END, plan = CASE WHEN ? <> '' THEN ? ELSE plan END WHERE id = ?").bind(vals.carrier, vals.carrier, vals.plan, vals.plan, id);
-      const fileWork = (id) => (kind === "worked" || vals.file_comments ? claimEvent(env, id, user, "file_work", str(file_name, 200), fileSnapshot(kind, vals, c, lastWorked, followUp)) : null);
+      const fileWork = (id) => (kind === "worked" || vals.file_comments ? claimEvent(env, id, user, "file_work", str(file_name, 200), fileSnapshot(kind, vals, c, lastWorked, followUp, aliases)) : null);
       if (!ex) {
         const waits = !exclude && !!followUp && followUp > today;
         const state = waits ? "completed" : !exclude ? "open" : closedInFile ? "closed" : "excluded";
@@ -13129,7 +13178,7 @@ const OPS = {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
     const rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.answer,
-        r.gone, r.updated_at, r.work_day, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
+        r.gone, r.updated_at, r.work_day, c.last_status_code AS c_st, c.last_sub_status AS c_sub, c.last_action_code AS c_act, c.file_status AS c_fst, c.file_sub_status AS c_fsub, c.file_action AS c_fact, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
         cu.name AS claim_biller, lr.kind AS rv_kind, lr.at AS rv_at, lr.cleared_at AS rv_cleared, lr.cleared_how AS rv_how, lr.cleared_name AS rv_by, lr.code AS rv_code, lr.reason AS rv_reason,
         la.user_id AS as_user, la.user_name AS as_name, la.note AS as_note, la.due_at AS as_due, la.by_name AS as_by, la.at AS as_at, la.done_at AS as_done, la.done_note AS as_done_note, la.back_n AS as_back
       FROM ledger_rows r LEFT JOIN claims c ON c.id = r.claim_id LEFT JOIN users cu ON cu.id = c.assigned_to LEFT JOIN ledger_reviews lr ON lr.claim_id = r.claim_id
@@ -13139,7 +13188,13 @@ const OPS = {
     return { ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, title: lg.title, mode: lg.mode, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
-        return { ...r, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg) }; }),
+        const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
+        // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
+        // SAAG the AR biller saved on the claim (or, before any entry, the SAAG in the client's file)
+        const cb = lg.kind === "posting" && (xlNum(d.Paid) < 0 || /charge\s*-?\s*back|take\s*-?\s*back|recoup/i.test(xlStr(d["Payment type"]) + " " + xlStr(d.Comment)));
+        const bil = [c_st, c_sub, c_act].filter(Boolean).join(" › "), fil = [c_fst, c_fsub, c_fact].filter(Boolean).join(" › ");
+        return { ...rr, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+          chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
       team: ledgerSupervisorOk(user, lg.client_id, lg.kind) ? await ledgerTeam(env, lg) : [] };
   },
@@ -13982,6 +14037,7 @@ const OPS = {
       AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")} GROUP BY k`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
     const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
+    const ft = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${FILE_TL_WHERE}${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user));
     const f3 = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id WHERE 1 = 1${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     // team tasks this person sees: open ones for the tab; past the TAT or someone asking for help count on the badge
     let tk = { open: 0, late: 0, help: 0 };
@@ -13994,12 +14050,20 @@ const OPS = {
     // as the tracker shows them (open over 24 working hours with no reason given yet, or past the expected close date)
     const eo = await all(env, `SELECT created_at, delay_reason, expected_on FROM escalations WHERE status != 'resolved'${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
     const istToday = istISO(now), escRed = eo.filter((e) => (escPast(e.created_at, now) && !e.delay_reason) || (!!e.expected_on && e.expected_on < istToday)).length;
-    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
+    return { n: ((r && r.n) || 0) + ((cr && cr.n) || 0) + ((fd && fd.n) || 0) + tk.late + tk.help, escalations: (r && r.n) || 0, client_to_send: (cr && cr.n) || 0, from_desks: (fd && fd.n) || 0, by_desk: byDesk, followups3: (f3 && f3.n) || 0, file_tl: (ft && ft.n) || 0, overdue: (r && r.overdue) || 0, my_desk: (mine && mine.n) || 0,
       tasks: tk.open, tasks_late: tk.late, tasks_help: tk.help, esc_open: eo.length, esc_late: escRed };
   },
   /* Needs attention › 3+ follow-ups, still open (2.127.0): claims billers followed up on 3 times or more (3 entries or more by billers)
      that are still not paid (not closed) and not sent to the client (no hand-off waiting on the client). Only highlighted for the team
      leads and the AR person's backups: they stay in allocation as they are, nothing about the claim changes. */
+  /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access. */
+  "attention.fileTL": async ({ env, user, payload }) => {
+    const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
+        ${FILE_TL_KIND} AS kind, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
+      WHERE ${FILE_TL_WHERE}${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY c.balance DESC LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
+    return { rows };
+  },
   "attention.followUps": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
     const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,

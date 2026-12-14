@@ -103,6 +103,29 @@ file again refreshes the claims already loaded (none is added twice) and adds th
 the same moment (two team leads, or the same file picked again while it still loads) also add each claim once: the
 second refreshes what the first added.
 
+#### File labels to SAAG (owner, 14 Dec 2026, 2.138.0, North Ave Eye Care)
+
+- On upload, a client's own **Status / Sub status / Action** words are read as **SAAG**, with Brahmastra's own mapping. A
+  client's own lookup or mapping sheet ("Mapping data") is **never** used.
+- **Allocation type** (when the file has it) is read as the SAAG status and **Denial Summary** as the sub-status. Spaces,
+  capitals and the client's spellings do not matter ("Client Assistence" is Need Assistance, "Need to Refile" is Need to
+  Resubmit, "Denied For TFL" is TFL Exceeded/No POTFL).
+- The list is in the page (owner's list) plus the admin's own lines: **Manage › SAAG reference › File labels**. Everyone
+  sees them; only the admin changes them (audit "saag.fileMap"). A word with no match is kept as typed.
+- The client's own words stay on the claim's file row (raw) for the record. Whether a claim is closed as paid is decided
+  from the file's own words, as before.
+- **Write-off approval, bill-patient approval and portal access** get a proper SAAG line (one in the matrix) and go to the
+  team lead: **Needs attention › From the file: TL takes care** (with a CSV). A claim leaves the list once a biller saves an
+  entry on it, or it closes. Portal access is Unable to Get Status › Required portal Login › Web Portal Request.
+- **Staff names** typed many ways in client files are one person: capitals and spaces are matched without a line ("KRISHNA"
+  is Krishna); other spellings by the admin's lines on the same screen ("Krishna T" is Krishna).
+- **Chargebacks** in the posting ledger (Paid below 0, or the payment type or comment says chargeback, take-back or
+  recoup) show a **Chargeback** tag with the SAAG the AR biller saved on the claim (before any entry, the SAAG in the
+  client's file). The ledger checks do not change.
+- Submission: the ledger's own date checks stand (DOS missing or not a date, Submission date before DOS). Old DOS are not
+  flagged.
+- EV is off for North Ave Eye Care (client profile scope). (Check: suite105.)
+
 ### Prioritisation (the Revenue Doctor's rules)
 
 Every claim gets a priority score when it is loaded and again when it is
