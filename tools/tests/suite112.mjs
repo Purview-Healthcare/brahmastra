@@ -73,7 +73,8 @@ let ids = [];
   ok("worked in the file on a later day: gone from Sent back", !fd.some((x) => x.claim_id === ids[1]), fd.map((x) => x.claim_no));
   ok("worked in the file the same day it came back: still there (it may be the work from before)", fd.some((x) => x.claim_id === ids[2]));
   const n1 = (await TI("attention.count", {})).from_desks;
-  ok("the Needs attention count drops by the one worked in the file", n1 === n0 - 1, [n0, n1]);
+  // 2.146.0 (owner): the number counts only the ones still to review: given out and worked-in-the-file both leave it
+  ok("the Needs attention count drops by the one given out and the one worked in the file", n1 === n0 - 2, [n0, n1]);
   // a claim with a desk still holding it is not given by Reassign
   const SAAG_SUB2 = SAAG_SUB;
   const more = await give("Arun Agent", 1, sun);

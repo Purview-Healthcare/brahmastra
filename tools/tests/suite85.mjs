@@ -47,7 +47,9 @@ S("3+ follow-ups, still open: 3 entries or more by billers, not paid, not waitin
 
 S("Sent back is split by who sent it: each desk, and the admin returning a whole desk");
 {
-  const mk = (id, cl, dept, reason) => sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, due_at, done_at, reason) VALUES (?,?,?,?, 'back', ?, ?, ?, ?)", id, cl.id, cl.client_id, dept, now - 1000, now, now - 500, reason);
+  // 2.146.0: a claim given out after it came back no longer counts, so the made-up claims were given out before the return
+  const mk = async (id, cl, dept, reason) => { await sql("UPDATE claims SET assigned_at = CASE WHEN assigned_at IS NULL THEN NULL ELSE ? END, reviewed_at = NULL WHERE id = ?", now - 2000, cl.id);
+    return sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, due_at, done_at, reason) VALUES (?,?,?,?, 'back', ?, ?, ?, ?)", id, cl.id, cl.client_id, dept, now - 1000, now, now - 500, reason); };
   const base = (await A("attention.count", {})).by_desk;
   await mk("t85b1", open[4], "posting", "Amount mismatch");
   await mk("t85b2", open[5], "subcheck", "Missing claim data");

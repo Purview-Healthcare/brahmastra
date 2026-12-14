@@ -155,6 +155,8 @@ second refreshes what the first added.
 - Claims at Submission by mistake (the AR entry was a follow-up or anything but Need to Resubmit) **go back to AR by themselves**
   every hour: Sent back by Submission, reason "Sent to Submission by mistake", by Brahmastra; the client's team leads get one bell
   line with the count. The team lead can still return them sooner (Needs attention › At Submission by mistake).
+- **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
+  (Reviewed tab) until a biller saves an entry, but no longer counts.
   (Check: suite112.)
 
 ## SAAG with clear labels (owner, 14 Dec 2026, page 2.159.0)

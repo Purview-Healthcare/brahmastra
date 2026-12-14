@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.145.0";
+const VERSION = "2.146.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -14583,8 +14583,10 @@ const OPS = {
     const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN escalated_at IS NOT NULL AND escalated_at < ? AND NOT ${flagHeld} THEN 1 ELSE 0 END) AS overdue FROM claims WHERE escalated = 1 AND state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("claims")}${one1("client_id")}${scopeSql(user, "client_id")}`,
       subWorkingHours(now, ATTN_TAT_HOURS), istISO(now), ...cargs, ...scopeArgs(user));
     const mine = await one(env, "SELECT COUNT(*) AS n FROM claims WHERE assigned_to = ? AND state IN ('assigned','in_progress')", user.id);
-    // Sent back to AR, split by who sent it (2.127.0): each desk, and the admin returning a whole desk (counted on its own)
+    // Sent back to AR, split by who sent it (2.127.0): each desk, and the admin returning a whole desk (counted on its own).
+    // 2.146.0 (owner): only the ones still to review count; reviewed or given out ones stay in the list (Reviewed tab) but not in the number
     const fdRows = await all(env, `SELECT CASE WHEN h.reason = '${ADMIN_RETURN_REASON}' THEN 'admin' ELSE h.dept END AS k, COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
+      AND NOT (c.reviewed_at IS NOT NULL AND c.reviewed_at > h.done_at) AND NOT ${GIVEN_SINCE("c", "h")}
       AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${one1("h.client_id")}${scopeSql(user, "h.client_id")} GROUP BY k`, now - 30 * 86400000, ...cargs, ...scopeArgs(user));
     const fd = { n: fdRows.reduce((a, x) => a + x.n, 0) }, byDesk = Object.fromEntries(["posting", "submission", "rejection", "admin"].map((k) => [k, fdRows.filter((x) => x.k === k || (k === "submission" && x.k === "subcheck")).reduce((a, x) => a + x.n, 0)]));
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
