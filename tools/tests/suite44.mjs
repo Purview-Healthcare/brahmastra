@@ -165,7 +165,7 @@ S("I-08: the month's production reads only what a row needs and comes in pages")
   const viaPage = await rig.app.rpcAllPages("reports.production", { scope: "ar", from_ms: 0, to_ms: Date.now() + 86400000 }, 5000);
   ok("I-08: the page's own code (rpcAllPages, pages of 5,000) gets the same entries", JSON.stringify(strip(viaPage.rows)) === JSON.stringify(strip(whole.rows)));
   const jsx = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
-  ok("I-08: Third Eye's page and the Production Conso download both load it in pages of 5,000", (jsx.match(/rpcAllPages\("reports\.production", \{[^\n]*\}, 5000\)/g) || []).length === 2 && !/[^l]rpc\("reports\.production"/.test(jsx)); }
+  ok("I-08: Third Eye's page (this period and the period before, 2.149.0) and the Production Conso download all load it in pages of 5,000", (jsx.match(/rpcAllPages\("reports\.production", \{[^\n]*\}, 5000\)/g) || []).length === 3 && !/[^l]rpc\("reports\.production"/.test(jsx)); }
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // I-01 and I-05 at scale, in a second rig (its own database): a made-up Shastra roster of a VP, 3 managers, 12 team leads and 150
