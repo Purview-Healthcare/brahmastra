@@ -9,7 +9,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 150   # the full suite takes about 1.5 hours; 30 stopped every run (15 Dec 2026)
     defaults:
       run:
         working-directory: tools
