@@ -482,6 +482,7 @@ and Team status.
 Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye showed twice: under People and under Quality).
 
 - The bar for AR team leads and up: **Work ▾ · Claims · Audit · Live · Reports · Manage ▾**. RACI stays under Manage.
+- **Live › Floor now** shows each person's **TOF, idle and break** today (their own working day so far) from Purview Shastra's floor feed, beside the Shastra column: idle only where Shastra Guard is on, a break over 60 minutes or idle of 30 minutes or more in amber, "–" when Shastra has nothing for them today (owner, 15 Dec 2026, server 2.152.0).
 - **Live** is a tab of its own (was Reports › Today, before that Live status). Two sub tabs: **Floor now** (who is in, what moves now; suggestions and roster checks stay on it; the escalations badge sits on the Live tab) and **Inventory** (was Dashboard › Inventory status).
 - **Reports** is one tab with four sub tabs. Each report is in one place only (no duplicates):
   - **People - Stack Rank**: the Stack report (Team status for those who cannot open it).
