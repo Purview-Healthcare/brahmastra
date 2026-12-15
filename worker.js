@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.154.0";
+const VERSION = "2.155.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3065,7 +3065,7 @@ function composeNote(fields, saag, followUp) {
     `DOS: ${fields.dos || "-"}`, `CLM#: ${fields.clm || "-"}`, `DENIAL: ${fields.denial || "-"}`,
     `SOURCE: ${fields.source || "-"}${fields.ref ? ", REF: " + fields.ref : (fields.source === "Call" ? ", REF: none" : "")}`,
     `PRE CALL CHECK: ${[...(fields.precheck || []), fields.precheck_text].filter(Boolean).join("; ") || "-"}`,
-    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields),
+    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []),
     ...(saag ? [`SAAG: ${saag.status} > ${saag.sub_status} > ${saag.action}`, `BUCKET: ${saag.bucket}`, `EFFECTIVE: ${saag.effective || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -3086,17 +3086,86 @@ function validateWork(payload) {
   for (const k of ["tfl", "afl"]) if (String(f[k] == null ? "" : f[k]).trim() && !limitDays(f[k])) throw bad(`${k.toUpperCase()} must be a number of days (1 to 3650).`);
   return saag;
 }
+/* Claim Paid: With EOB (the EOB attached, as before) or Without EOB (the payer gives no EOB, the client agreed to post from the
+   line details: the biller types the remittance line by line). Owner, 15 Dec 2026. Keep in step with REMIT_* / remitCheck in app.jsx.
+   Per line: Billed = Paid + Patient responsibility (co-pay + deductible + co-insurance) + Adjustment + what the payer still owes,
+   and Paid + Patient responsibility is never more than the Allowed. */
+const REMIT_PAID = "Claim Paid";
+const REMIT_EOB_SUBS = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\))$/i;
+const REMIT_APPEAL_ACTIONS = /^(Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
+const REMIT_PAY_TYPES = ["Check", "EFT"];
+const REMIT_MONEY = ["billed", "allowed", "copay", "ded", "coins", "paid", "adj"];
+const remitNum = (v) => { const s = String(v == null ? "" : v).replace(/[$,\s]/g, ""); return s !== "" && isFinite(Number(s)) ? Math.round(Number(s) * 100) / 100 : null; };
+const cents = (x) => Math.round(x * 100) / 100;
+const money2 = (x) => "$" + Number(x || 0).toFixed(2);
+function remitTotals(r) {
+  const tot = { billed: 0, allowed: 0, paid: 0, adj: 0, pr: 0, payer: 0, bal: 0 };
+  for (const l of r.lines || []) {
+    const pr = cents((l.copay || 0) + (l.ded || 0) + (l.coins || 0)), bal = cents((l.billed || 0) - (l.paid || 0) - (l.adj || 0));
+    tot.billed += l.billed || 0; tot.allowed += l.allowed || 0; tot.paid += l.paid || 0; tot.adj += l.adj || 0; tot.pr += pr; tot.payer += Math.max(0, cents(bal - pr)); tot.bal += bal;
+  }
+  for (const k of Object.keys(tot)) tot[k] = cents(tot[k]);
+  return tot;
+}
+/* The remittance as the server keeps it (in the note's fields), or an error the biller sees. null when the status is not Claim Paid. */
+function cleanRemit(raw, saag) {
+  if (saag.status !== REMIT_PAID) return null;
+  const r = raw && typeof raw === "object" ? raw : {};
+  if (r.mode !== "eob" && r.mode !== "no_eob") throw bad("Claim Paid: pick With EOB or Without EOB.");
+  if (r.mode === "no_eob" && REMIT_EOB_SUBS.test(saag.sub_status)) throw bad(`"${saag.sub_status}" says the EOB is there: pick With EOB and attach it.`);
+  if (r.mode === "eob") return { mode: "eob" };
+  const raws = Array.isArray(r.lines) ? r.lines : [];
+  if (!raws.length) throw bad("Without EOB: add at least one service line.");
+  if (raws.length > 60) throw bad("Without EOB: at most 60 service lines.");
+  const lines = raws.map((l, i) => {
+    l = l || {};
+    const tag = raws.length > 1 ? `Line ${i + 1}: ` : "";
+    const o = { dos: isoDate(l.dos) || "", cpt: str(l.cpt, 20).trim().toUpperCase(), units: str(l.units, 8).trim() };
+    for (const k of REMIT_MONEY) o[k] = remitNum(l[k]);
+    if (!o.dos || !o.cpt) throw bad(tag + "enter the date of service and the CPT.");
+    if (o.billed == null || o.allowed == null || o.paid == null || o.adj == null) throw bad(tag + "billed, allowed, paid and adjustment are needed (0 is fine).");
+    if (o.units && !/^\d{1,4}(\.\d{1,2})?$/.test(o.units)) throw bad(tag + "units must be a number.");
+    if (REMIT_MONEY.some((k) => o[k] != null && (o[k] < 0 || o[k] > 10000000))) throw bad(tag + "amounts must be 0 or more.");
+    const pr = cents((o.copay || 0) + (o.ded || 0) + (o.coins || 0));
+    if (o.allowed > o.billed + 0.005) throw bad(tag + "the allowed is more than the billed.");
+    if (o.paid + pr > o.allowed + 0.005) throw bad(tag + "paid + patient responsibility is more than the allowed.");
+    if (o.paid + pr + o.adj > o.billed + 0.005) throw bad(tag + "paid + patient responsibility + adjustment is more than the billed.");
+    return o;
+  });
+  const out = { mode: "no_eob", lines, pay_type: REMIT_PAY_TYPES.includes(r.pay_type) ? r.pay_type : "", pay_no: str(r.pay_no, 60).replace(/\s*\|\s*/g, " / ").trim(), check_kind: r.check_kind === "single" || r.check_kind === "bulk" ? r.check_kind : "", bulk_amt: null };
+  const tot = remitTotals(out);
+  if (!out.pay_type) throw bad("Without EOB: pick Check or EFT.");
+  if (tot.paid > 0 && !out.pay_no) throw bad(`Without EOB: enter the ${out.pay_type} number.`);
+  if (tot.paid > 0 && !out.check_kind) throw bad("Without EOB: say if it was a single or a bulk payment.");
+  if (out.check_kind === "bulk") {
+    out.bulk_amt = remitNum(r.bulk_amt);
+    if (out.bulk_amt == null || out.bulk_amt <= 0) throw bad("Without EOB: enter the bulk payment amount.");
+    if (out.bulk_amt + 0.005 < tot.paid) throw bad("Without EOB: the bulk amount is less than the paid total.");
+  }
+  return out;
+}
+/* The remittance in one line of the note (the same words as remitText in app.jsx). */
+function remitText(r) {
+  if (!r || !r.mode) return "";
+  if (r.mode === "eob") return "REMIT: With EOB (attached)";
+  const t = remitTotals(r);
+  const pay = r.pay_type ? `${r.pay_type} ${r.pay_no || "-"}${r.check_kind === "bulk" ? ` (bulk ${money2(r.bulk_amt)})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
+  return `REMIT: Without EOB, ${(r.lines || []).length} line(s), ${pay}, billed ${money2(t.billed)}, allowed ${money2(t.allowed)}, paid ${money2(t.paid)}, adj ${money2(t.adj)}, PR ${money2(t.pr)}, payer owes ${money2(t.payer)}`;
+}
 /* Entries that say an EOB is in hand, ask for posting, or file an appeal / reconsideration must carry the document:
    a file attached to the claim since its last work entry. Keep in step with ATTACH_RULE in index.html. */
 const ATTACH_SUBS = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\)|POTF available)$/i;
 const ATTACH_ACTIONS = /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
-function attachNeeded(saag) {
+function attachNeeded(saag, remit) {
+  // Claim Paid: With EOB needs the EOB; Without EOB the typed remittance stands in for it (only an appeal still needs its letter)
+  if (saag.status === REMIT_PAID && remit && remit.mode === "eob") return "Claim Paid with EOB";
+  if (saag.status === REMIT_PAID && remit && remit.mode === "no_eob") return REMIT_APPEAL_ACTIONS.test(saag.action || "") ? saag.action : "";
   if (ATTACH_SUBS.test(saag.sub_status)) return saag.sub_status;
   if (ATTACH_ACTIONS.test(saag.action)) return saag.action;
   return "";
 }
-async function requireAttachment(env, claimId, saag, since) {
-  const why = attachNeeded(saag);
+async function requireAttachment(env, claimId, saag, since, remit) {
+  const why = attachNeeded(saag, remit);
   if (!why) return;
   const a = await one(env, "SELECT id FROM attachments WHERE claim_id = ? AND created_at > ? LIMIT 1", claimId, since || 0);
   if (!a) throw bad(`"${why}" needs the document attached (EOB, appeal or reconsideration letter). Attach it under RCA / findings, then save.`);
@@ -12647,8 +12716,9 @@ const OPS = {
     if (!payload.rework && c.state === "completed" && c.last_worked_by === user.id) throw bad("You already saved this claim. Open it again to add another entry.");
     const saag = validateWork(payload);
     const fields = cleanNoteFields(payload.note, c);
+    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     const lastWork = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work'", c.id);
-    await requireAttachment(env, c.id, saag, lastWork && lastWork.at);
+    await requireAttachment(env, c.id, saag, lastWork && lastWork.at, remit);
     // the date worked is the person's own working day (the owner's rule): an entry saved after midnight during a night shift is
     // worked on the day the shift began, and its follow-up counts from that day (workDayOf); until 2.121.0 the calendar date
     const today = workDayOf(user.shift, Date.now(), isoDate(payload.today) || isoToday()).day;
@@ -12665,6 +12735,8 @@ const OPS = {
     const now = Date.now();
     const targets = [c];
     const sibIds = (Array.isArray(payload.sibling_ids) ? payload.sibling_ids : []).map((x) => str(x, 60)).filter((x) => x && x !== c.id).slice(0, 50);
+    // a Without EOB remittance is typed for this one claim (its own lines and amounts): never copied onto the patient's other claims
+    if (sibIds.length && remit && remit.mode === "no_eob") throw bad("Without EOB is typed for one claim: save each of the patient's claims with its own remittance.");
     if (sibIds.length) {
       const sibs = await all(env, `SELECT * FROM claims WHERE id IN (${sibIds.map(() => "?").join(",")}) AND client_id = ? AND assigned_to = ? AND state IN ('assigned','in_progress','completed') AND ${samePatientSql()}`, ...sibIds, c.client_id, user.id, ...samePatientArgs(c));
       targets.push(...sibs);
@@ -12675,7 +12747,7 @@ const OPS = {
     // an entry that needs its document (EOB, appeal or reconsideration letter), applied to the patient's other claims: each of them
     // gets the file attached to the first one, so Payment posting (or whoever works it next) finds the EOB on every claim; the data is
     // not copied (source_id). Before, only the first claim had it (QA3-Q2).
-    if (targets.length > 1 && attachNeeded(saag)) {
+    if (targets.length > 1 && attachNeeded(saag, remit)) {
       const files = await all(env, "SELECT id, user_id, user_name, name, type, size, parts, source_id FROM attachments WHERE claim_id = ? AND created_at > ?", c.id, (lastWork && lastWork.at) || 0);
       for (const t of targets) if (t.id !== c.id) for (const a of files)
         stmts.push(env.DB.prepare("INSERT INTO attachments (id, claim_id, user_id, user_name, name, type, size, parts, created_at, source_id) VALUES (?,?,?,?,?,?,?,?,?,?)")
@@ -12767,9 +12839,11 @@ const OPS = {
     if (n.created_at <= (await postedLockAt(env, c))) throw bad("Posting closed this claim (the payment was posted) before an upload reopened it: the entries from before can no longer be edited.");
     const saag = validateWork(payload);
     const fields = cleanNoteFields(payload.note, c);
-    if (!attachNeeded({ sub_status: n.sub_status, action: n.action })) {
+    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    let oldRemit = null; try { oldRemit = JSON.parse(n.fields_json || "{}").remit || null; } catch (e) { oldRemit = null; }
+    if (!attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
       const prev = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work' AND created_at < ?", c.id, n.created_at);
-      await requireAttachment(env, c.id, saag, prev && prev.at);
+      await requireAttachment(env, c.id, saag, prev && prev.at, remit);
     }
     const today = isoDate(payload.today) || isoToday();
     const closed = isClosedWork(saag);

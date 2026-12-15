@@ -101,3 +101,23 @@ any other filter, selected and assigned, or downloaded.
   - Need to Post / Posting Correction: "This claim goes to the Payment posting desk when you save"; attach the EOB (a must) and write what to post, or it comes back to AR.
   - Need to Submit Paper Claim: "No desk: the client sends paper claims", bucket Client; it stays with the biller.
   - Any other action: no note (the claim stays with AR).
+
+## Claim Paid: With EOB or Without EOB (owner, 15 Dec 2026, 2.155.0 / page 2.169.0)
+- Every Claim Paid entry (any sub-status, any action, every client) says **With EOB** or **Without EOB**. Not saved without it.
+- **With EOB**: the EOB must be attached (a file added since the last entry), whatever the sub-status and action. Everything else is as before.
+- **Without EOB**: for payers that give no EOB by call, portal or fax, when the client agreed to post from the line details. Not offered
+  when the sub-status says the EOB is there (EOB Available, Claim Applied Towards Offset (EOB Available)). No file needed (an appeal action
+  still needs its letter). The biller types the remittance:
+  - one row per service line (Add service line): date of service, CPT, units (optional), billed, allowed, co-pay, deductible,
+    co-insurance (these three optional), paid, adjustment. The first line takes the DOS, the single CPT and the billed amount from the inventory.
+  - Check or EFT, its number (needed when anything was paid), Single or Bulk; Bulk needs the bulk amount (at least the paid total).
+- The sums (standard EOB math). Patient responsibility = co-pay + deductible + co-insurance. Per line: paid + patient responsibility is never
+  more than the allowed, the allowed never more than the billed, and paid + patient responsibility + adjustment never more than the billed.
+  Outstanding from the payer = allowed - paid - patient responsibility (an underpayment). Balance after = billed - paid - adjustment =
+  patient responsibility + outstanding from the payer. An adjustment that is not billed - allowed only gets a warning (a payer cut such as CO-253).
+- The note gets one line: `REMIT: With EOB (attached)` or `REMIT: Without EOB, N line(s), EFT 123 (bulk $5000.00), billed ..., allowed ...,
+  paid ..., adj ..., PR ..., payer owes ...`. The lines are kept in the note's fields and shown on the claim timeline and to Posting.
+- A Without EOB remittance is for one claim: it is not applied to the patient's other claims.
+- Same rule on the page (remitCheck) and the server (cleanRemit). Test: suite151. The older checks get the answer a biller would give
+  from the rig (With EOB where the EOB was already needed, else one made-up Without EOB line); suite115's form text check moved to the new note.
+
