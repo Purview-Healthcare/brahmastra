@@ -72,9 +72,7 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null,
   };
   const as = (token) => async (op, payload) => { await fitBalance(op, payload); app.setToken(token); return app.rpc(op, withPostDefault(op, payload)); };
   const tryOp = async (fn) => { try { return { ok: true, r: await fn() }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
-  // shareClock: the page reads the test process's clock, so a check that moves the clock by hand moves the page's with it
-  const shareClock = () => { ctx.__clockNow = () => Date.now(); vm.runInContext("Date.now = () => __clockNow();", ctx); };
-  return { app, backend, worker, as, tryOp, liveEnv, shareClock, sha: (p) => app.sha256Hex(p) };
+  return { app, backend, worker, as, tryOp, liveEnv, sha: (p) => app.sha256Hex(p) };
 }
 /* Made-up hand-offs put straight into the database (with no AR entry) stand for claims AR sent the usual way: since 2.149.0 a
    Submission hand-off with no AR notes, and a Payment posting one with no AR notes or no EOB, go back to AR every hour (owner,

@@ -86,9 +86,9 @@ S("1. The page: adding an EV-only client no longer sends you back to Manage");
   ok("the creator is the accountable EV supervisor on a new client", /p\.resp\.ev = \{ \.\.\.p\.resp\.ev, lead: me\.id \}/.test(src));
   ok("a daily EV target, 25 to start", /p\.targets = \{ \.\.\.p\.targets, ev: 25 \}/.test(src) && /label="Daily EV target"/.test(src));
   ok("no follow-up for EV only", /None: EV has no follow-up/.test(src));
-  ok("location optional for every client (2.152.0)", !/m\.push\("a location"\)/.test(src) && /Optional\. Only one place\? Leave it empty/.test(src));
-  ok("Supervisor (accountable), Supervisor 2 and 3 optional (2.152.0)", /Supervisor \(accountable\)…/.test(src) && /Supervisor 2 \(optional\)…/.test(src) && /Supervisor 3 \(optional\)…/.test(src));
-  ok("a new EV client does not need the folder (optional, 2.152.0)", !/m\.push\("this month's appointment sheets folder/.test(src) && /optional: add them now or later on the client card/.test(src));
+  ok("location optional for every client (2.153.0)", !/m\.push\("a location"\)/.test(src) && /Optional\. Only one place\? Leave it empty/.test(src));
+  ok("Supervisor (accountable), Supervisor 2 and 3 optional (2.153.0)", /Supervisor \(accountable\)…/.test(src) && /Supervisor 2 \(optional\)…/.test(src) && /Supervisor 3 \(optional\)…/.test(src));
+  ok("a new EV client does not need the folder (optional, 2.153.0)", !/m\.push\("this month's appointment sheets folder/.test(src) && /optional: add them now or later on the client card/.test(src));
   ok("folders for the whole client and, optionally, each location", /Whole client: appointment sheets folder \(production\)/.test(src) && /A location keeps its own sheets\?/.test(src));
   ok("the save sends ev_folders and says any that did not open", /ev_folders: isNew && f\.scope\.includes\("ev"\)/.test(src) && /r\.ev_warnings/.test(src));
   ok("the client card has the EV folders box", /function ClientEvFolders\(/.test(src) && /const ev = \(c\.scope_of_work \|\| \[\]\)\.includes\("ev"\)/.test(src) && /\{ev && <details className="fold" open=\{evOnlyScope\(c\.scope_of_work\)\}>[^\n]*<ClientEvFolders c=\{c\} me=\{me\} \/>/.test(src));
@@ -103,12 +103,12 @@ let cid;
 {
   const base = { name: "Smile Dental", code: "SMD", profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: me.id, backup: "", backup2: "" } } } };
   const e1 = await tryOp(() => A("clients.save", { ...base, profile: { ...base.profile, targets: {} } }));
-  ok("one supervisor is enough (2.152.0): only the target is asked for here", !e1.ok && !/second supervisor/.test(e1.e) && /daily target/.test(e1.e), e1 && e1.e);
+  ok("one supervisor is enough (2.153.0): only the target is asked for here", !e1.ok && !/second supervisor/.test(e1.e) && /daily target/.test(e1.e), e1 && e1.e);
   ok("no location is not asked for", e1 && !/location/.test(e1.e), e1 && e1.e);
   const e2 = await tryOp(() => A("clients.save", { ...base, profile: { ...base.profile, targets: {}, resp: { ev: { lead: me.id, backup: sups[0].id } } } }));
   ok("the daily EV target is needed", !e2.ok && /daily target for Eligibility Verification/.test(e2.e), e2 && e2.e);
   const eAr = await tryOp(() => A("clients.save", { name: "Plain AR Co", profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: me.id } } } }));
-  ok("an AR client with no location is made (the client is the one place, 2.152.0)", eAr.ok && !!(eAr.r && eAr.r.client && eAr.r.client.id), eAr && eAr.e);
+  ok("an AR client with no location is made (the client is the one place, 2.153.0)", eAr.ok && !!(eAr.r && eAr.r.client && eAr.r.client.id), eAr && eAr.e);
   const r = await A("clients.save", { ...base, profile: { ...base.profile, resp: { ev: { lead: me.id, backup: sups[0].id, backup2: sups[1].id } } },
     ev_folders: [{ location: "", kind: "prod", link: linkOf("pdec") }, { location: "", kind: "qa", link: linkOf("qdec") }, { location: "", kind: "qa", link: "" }] });
   cid = r.client.id;

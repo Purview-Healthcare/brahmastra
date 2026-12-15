@@ -218,17 +218,23 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // opens on the Stack report (Team status stays only for those who cannot open the Stack report)
     ok("Live status has Team status's suggestions and roster checks", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")) && /Roster checks/i.test(await p.innerText(".main")));
     await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
-    ok("Reports › People opens on the Stack report (with Compare people above it)", (await p.locator(".stk-card").count()) === 1 && /Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    // owner, 15 Dec 2026 (2.149.0): one Reports menu, six pages; People holds the Scorecard (Stack report) and Sasha's Third Eye
-    ok("Reports: six pages one click apart (Today, People, Inventory, Quality, Clients, Insights)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "Today|People|Inventory|Quality|Clients|Insights", await p.locator(".rep-nav button").allInnerTexts());
-    ok("People: Scorecard and Sasha's Third Eye", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Scorecard|Sasha's Third Eye", await p.locator(".dash-subtabs button").allInnerTexts());
-    ok("the bar: Work, Claims, Audit, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Reports ▾\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
-    await p.locator('.rep-nav button:has-text("Inventory")').click(); await t(3500);
+    // owner, 15 Dec 2026 (page 2.166.0): Live its own tab; Reports one tab, four sub tabs, nothing twice; every compare in Compare
+    ok("Reports › People - Stack Rank opens on the Stack report (its compare is in Compare now)", (await p.locator(".stk-card").count()) === 1 && !/Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Compare)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Compare", await p.locator(".rep-nav button").allInnerTexts());
+    ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
+    ok("the bar: Work, Claims, Audit, Live, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
+    await p.locator('.rep-nav button:has-text("Compare")').click(); await t(4000);
+    { const tx = await p.innerText(".main");
+      ok("Reports › Compare: people, inventory and Insights, the Reports tab lit", /Compare people/i.test(tx) && (await p.locator(".main .inv-cmp").count()) === 1 && /Insights · this week against last week/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 300)); }
+    ok("no error on Compare", !(await p.locator(".alert.err").count()));
+    await p.locator('.nav > button:has-text("Live")').click(); await t(2500);
+    await p.locator('.live-subtabs button:has-text("Inventory")').click(); await t(3500);
     { const tx = await p.innerText(".main");
       ok("Inventory status: where the inventory stands, age, pace, SLA checks, do these first, by client, claims in detail", /Where the inventory stands/i.test(tx) && /Age of the workable AR/i.test(tx) && /Pace to clear/i.test(tx) && /SLA checks/i.test(tx) && /do these first/i.test(tx) && /Claims in detail/i.test(tx)
         && (await p.locator(".inv-legend button").count()) === 7 && (await p.locator(".inv-it").count()) >= 1 && (await p.locator(".inv-ck tbody tr").count()) === 8, tx.slice(0, 300)); }
     ok("no error on Inventory status", !(await p.locator(".alert.err").count()));
     ok("no Monday digest card on Inventory status", !/Monday digest email/.test(await p.innerText(".main")));
+    ok("Live › Inventory has no compare (it is in Reports › Compare), the Live tab lit", !(await p.locator(".main .inv-cmp").count()) && /active/.test(await p.locator('.nav > button:has-text("Live")').getAttribute("class")));
     // Pending with the desks and team leads: each Open button opens its page (the click once reached the address and the app stopped:
     // "Converting circular structure to JSON")
     for (const [label, hash] of [["Open Payment posting", "handoffs"], ["Open Submission", "handoffs"], ["Open Rejections", "handoffs"], ["Open Needs attention", "attention"]]) {
@@ -239,18 +245,18 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     }
     await open("#/sla"); await t(3500);
     ok("the SLA tab is one embedded app: Drishti's tabs with SLA scorecard and Monday digest beside them", (await p.locator(".ws-tabs button").allInnerTexts()).map((x) => x.trim()).slice(-2).join("|") === "SLA scorecard|Monday digest" && (await p.locator(".rh-iframe").count()) === 1, await p.locator(".ws-tabs button").allInnerTexts());
-    ok("Reports › Clients: Client 360 report and SLA, SLA open from an SLA link", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Client 360 report|SLA" && /on/.test(await p.locator('.dash-subtabs button:has-text("SLA")').getAttribute("class")));
+    ok("Reports › SLA: SLA and Client 360 report, SLA open from an SLA link", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "SLA|Client 360 report" && /on/.test(await p.locator('.dash-subtabs button:has-text("SLA")').getAttribute("class")));
     await as("sasha"); await open("#/live"); await t(2500);
     const later = p.locator('button:has-text("Later")'); if (await later.count()) { await later.first().click(); await t(500); }
     ok("the VP gets the team lead filter", /team lead/i.test(await p.locator(".dash-filters").innerText()));
     ok("the VP sees billers grouped by team lead", (await p.locator(".dash-team .lead-grp").count()) > 0);
-    ok("SLA is inside Reports (Clients); no Portfolio & SLA, no My day & reports tab", !(await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) && (await p.locator(".nav .nav-group > button").filter({ hasText: /^Reports/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
+    ok("SLA is inside Reports; no Portfolio & SLA, no My day & reports tab", !(await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) && (await p.locator(".nav > button").filter({ hasText: /^Reports$/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
     const nm = (await p.locator(".dash-team .biller-link").first().innerText()).replace(/[\s›]+$/, "");
     await p.locator(".dash-team .biller-link").first().click(); await t(2500);
     ok("a biller's name opens their claims", /#\/claims/.test(p.url()) && (await p.innerText(".main")).includes(nm), { url: p.url(), nm });
     ok("Claims is a tab of its own", (await p.locator('.nav > button:has-text("Claims")').count()) === 1);
     await open("#/portfolio"); await t(2000);
-    ok("an old Portfolio link opens Reports › Inventory", /^Inventory$/.test((await p.locator(".main h1").first().innerText()).trim()) && /on/.test(await p.locator('.rep-nav button:has-text("Inventory")').getAttribute("class")));
+    ok("an old Portfolio link opens Live › Inventory", /^Live$/.test((await p.locator(".main h1").first().innerText()).trim()) && /on/.test(await p.locator('.live-subtabs button:has-text("Inventory")').getAttribute("class")));
     // 2.148.0: Team status (with its per-person allocations list) is no longer a team lead's tab: the owner's one team page
     await as("tina");
   });
@@ -518,7 +524,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a daily EV target, 25 to start", (await m.locator('.field:has-text("Daily EV target") input').inputValue()) === "25");
     const row = (l) => m.locator('.row:has(> b:text-is("Eligibility Verification"))');
     await pick(row(), "Tina Lead");
-    ok("one supervisor is enough: Create client is on, no folder needed (2.152.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
+    ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
     await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);
     ok("Create client is on", !(await m.locator('button:has-text("Create client")').isDisabled()), (await m.innerText()).slice(-300));
@@ -645,7 +651,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
       await window.__flush();
     }, [work[0], { arunId: tok.arunId, caraId: tok.caraId }, nA, nC]);
     const row = (n) => p.locator(`.main table.stk-t tr:has-text("${n}")`).first();
-    const openStack = async () => { await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Scorecard")').click(); await t(4000); };   // 2.163.0: Reports › People › Scorecard
+    const openStack = async () => { await open("#/dashboard"); await t(4000); };   // 2.166.0: Reports › People - Stack Rank
     // the team lead: her own team, the month before, a draft
     await as("tina"); await openStack();
     let tx = await p.innerText(".main");

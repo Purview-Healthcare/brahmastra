@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.152.0";
+const VERSION = "2.153.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5190,7 +5190,7 @@ async function checkProfile(env, p, { isNew, locations }) {
   const scope = SERVICES.map(([k]) => k).filter((k) => Array.isArray(p.scope) && p.scope.includes(k));
   const resp = p.resp || {}, miss = [], cols = {}, targets = {}, ids = [];
   if (!scope.length) miss.push("the scope of work");
-  // Only name, scope, targets (or TAT) and who is responsible are needed (2.152.0): no location means the client is the one place.
+  // Only name, scope, targets (or TAT) and who is responsible are needed (2.153.0): no location means the client is the one place.
   for (const [s] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
     if (scope.includes(s)) {
@@ -9318,6 +9318,11 @@ const OPS = {
     const att = new Map((await all(env, `SELECT user_id, day, status, reason, by_name FROM attendance WHERE day IN (?, ?) AND user_id IN ${IN_LIST}`, addDays(today, -1), today, ida)).map((r) => [r.user_id + "|" + r.day, r]));
     const live = await shastraLive(env);
     const floorDays = [...new Set([...wdays.values()].map((w) => w.day))];
+    // TOF, idle and break of each person's working day so far, from Purview Shastra (owner, 15 Dec 2026: on Live)
+    let fl = { state: "off", byUser: new Map() };
+    if (floorDays.length) { const fd = [...floorDays].sort(); try { fl = await shastraFloor(env, fd[0], fd[fd.length - 1], today, off); } catch (e) { fl = { state: "error", error: str(e && e.message, 200), byUser: new Map() }; } }
+    const floorOf = (uid, day) => { const x = fl.state === "ok" && fl.byUser.get(uid) ? fl.byUser.get(uid).get(day) : null;
+      return x ? { tof: x.tof_min == null ? null : x.tof_min, idle: x.guard ? x.idle_min : null, brk: x.break_min == null ? null : x.break_min, open: !!x.open } : null; };
     const weekdayToday = floorDays.some(isWorkDay);
     // a Shastra holiday on a weekday: nobody is expected in, and the page says which holiday (the weekend says weekend)
     let holiday = null;
@@ -9366,13 +9371,13 @@ const OPS = {
         // the same rule for the claim last worked: its number and client only when the client is one of the viewer's
         last_claim: lastWork.has(u.id) ? (({ claim_id, claim_no, client_id, client_name, at }) => ({ at, ...(inScope(user, client_id) ? { id: claim_id, claim_no: claim_no || "", client: client_name || "" } : { id: null, claim_no: "", client: "", elsewhere: true }) }))(lastWork.get(u.id)) : null,
         status, out: a && a.status === "out" ? { reason: a.reason, by: a.by_name } : shOff ? { reason: sh.label, by: "Purview Shastra", shastra: true } : null, off_day: offDay, work_day: workDay, in_shift: inShift,
-        untouched: dn.untouched || 0, shastra: sh };
+        untouched: dn.untouched || 0, shastra: sh, floor: floorOf(u.id, wday.day) };
     });
     const rank = { idle: 0, not_started: 1, working: 2, done: 3, out: 4 };
     rows.sort((x, y) => rank[x.status] - rank[y.status] || (y.behind ? 1 : 0) - (x.behind ? 1 : 0) || x.name.localeCompare(y.name));
     const present = rows.filter((r) => r.status !== "out");
     const add = (k) => rows.reduce((t, r) => t + r[k], 0);
-    return { rows, ...lists, weekend: !weekdayToday, holiday, leads: f.leads, can_pick_lead: f.canPickLead, shastra_state: live.state, shastra_error: live.error || "", shastra_at: live.at, totals: { people: rows.length, out: rows.length - present.length, on_desk: add("on_desk"), worked: add("worked"), closed: add("closed"),
+    return { rows, ...lists, weekend: !weekdayToday, holiday, leads: f.leads, can_pick_lead: f.canPickLead, shastra_state: live.state, shastra_error: live.error || "", shastra_at: live.at, floor_state: fl.state, totals: { people: rows.length, out: rows.length - present.length, on_desk: add("on_desk"), worked: add("worked"), closed: add("closed"),
       capacity: weekdayToday ? present.filter((r) => r.work_day).reduce((t, r) => t + r.capacity, 0) : 0, in_weekend: weekdayToday ? null : present.filter((r) => !r.off_day).length, carried: add("carried"), left_high: add("left_high"), idle: rows.filter((r) => r.status === "idle").length,
       behind: rows.filter((r) => r.behind).length, working: rows.filter((r) => r.status === "working").length, out_on_desk: rows.filter((r) => r.status === "out").reduce((t, r) => t + r.on_desk, 0) } };
   },
