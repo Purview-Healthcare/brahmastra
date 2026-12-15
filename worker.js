@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.150.0";
+const VERSION = "2.151.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1672,6 +1672,12 @@ async function noNotesAutoReturn(env) {
   return { returned: rows.length };
 }
 
+/* Mixed inventory (owner, 15 Dec 2026): each claim of a mixed upload is fresh or worked on its own. The page sorts them
+   (worked_before); a claim with a date worked or a follow-up date is worked whatever the page sent. */
+function rowKind(kind, c) {
+  if (kind !== "mixed") return kind;
+  return Number(c && c.worked_before) === 1 || isoDate(c && c.last_worked_on) || isoDate(c && c.follow_up_on) ? "worked" : "fresh";
+}
 /* ---- Assign on upload (owner, 14 Dec 2026, 2.147.0) ----
    An inventory column Assign To (Emp ID or name) gives each claim to that biller, with the usual checks: on the client's team,
    not Out today, joined, and room under today's limit (target + 10, less given today). A claim the named biller cannot take now
@@ -1689,10 +1695,17 @@ async function namedResolver(env) {
   return (raw) => { const k = empKey(raw); return k ? byEmp.get(k) || byName.get(k) || null : null; };
 }
 /* Give a client's named claims that wait (this batch's only, when batch is set) to their biller, as far as each can take today. */
+/* A worked claim named in the file that waits for its follow-up date (owner, 15 Dec 2026) keeps its name: it stays out of
+   everyone's list until that date, then goes to the named biller like any named claim (NAMED_READY). */
+const NAMED_READY = `(state = 'open' OR (state = 'completed' AND follow_up_on <> '' AND follow_up_on <= ?))`;
+const NAMED_HOLD = "waits for its follow-up date";
 async function namedGive(env, who, client, today, batch = null) {
-  const rows = await all(env, `SELECT id, claim_no, named_raw, named_to FROM claims WHERE client_id = ? AND named_raw <> '' AND state = 'open' AND assigned_to IS NULL${batch ? " AND batch_id = ?" : ""}
-      ORDER BY priority DESC, balance DESC LIMIT 5000`, client.id, ...(batch ? [batch] : []));
-  if (batch) await run(env, "UPDATE claims SET named_raw = '' WHERE batch_id = ? AND named_raw <> '' AND state <> 'open'", batch);
+  const rows = await all(env, `SELECT id, claim_no, named_raw, named_to FROM claims WHERE client_id = ? AND named_raw <> '' AND ${NAMED_READY} AND assigned_to IS NULL${batch ? " AND batch_id = ?" : ""}
+      ORDER BY priority DESC, balance DESC LIMIT 5000`, client.id, today, ...(batch ? [batch] : []));
+  if (batch) {
+    await run(env, `UPDATE claims SET named_why = ? WHERE batch_id = ? AND named_raw <> '' AND state = 'completed' AND follow_up_on > ? AND assigned_to IS NULL`, NAMED_HOLD, batch, today);
+    await run(env, `UPDATE claims SET named_raw = '' WHERE batch_id = ? AND named_raw <> '' AND state <> 'open' AND NOT (state = 'completed' AND follow_up_on <> '' AND assigned_to IS NULL)`, batch);
+  }
   if (!rows.length) return [];
   const c = await one(env, "SELECT * FROM clients WHERE id = ?", client.id);
   const team = new Map((await dayTeam(env, c, null, today)).map((m) => [m.id, m]));
@@ -1706,7 +1719,7 @@ async function namedGive(env, who, client, today, batch = null) {
     const giveIds = list.slice(0, take).map((r) => r.id), wait = list.slice(take);
     for (const part of chunks(giveIds, 80)) {
       stmts.push(env.DB.prepare(`UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = '', first_up = 0, skipped_at = NULL, named_raw = '', named_why = '', updated_at = ?
-          WHERE id IN ${IN_LIST} AND state = 'open' AND assigned_to IS NULL`).bind(m.id, now, now, listArg(part)));
+          WHERE id IN ${IN_LIST} AND ${NAMED_READY} AND assigned_to IS NULL`).bind(m.id, now, now, listArg(part), today));
       stmts.push(claimEvents(env, part, who, "assigned", m.name, { via: "named in the inventory" }));
     }
     const wwhy = why || "over today's limit (target + 10)";
@@ -1726,8 +1739,8 @@ async function tflNamedRows(env, user, clientId = "") {
   const now = Date.now(), today = istISO(now), next = workingDayOnOrAfter(addDays(today, 1));
   const cands = await all(env, `SELECT c.id, c.client_id, c.claim_no, c.payer, c.dos, c.balance, c.state, c.assigned_to, c.named_to, c.named_why, c.named_raw, cl.name AS client_name, u.name AS named_name
       FROM claims c JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.named_to
-      WHERE c.named_to IS NOT NULL AND c.dos <> '' AND cl.active = 1 AND ((c.state = 'open' AND c.named_raw <> '') OR (c.state = 'assigned' AND c.assigned_to = c.named_to))${clientId ? " AND c.client_id = ?" : ""}${editScopeSql(user, "c.client_id")}
-      LIMIT 20000`, ...(clientId ? [clientId] : []), ...editScopeArgs(user));
+      WHERE c.named_to IS NOT NULL AND c.dos <> '' AND cl.active = 1 AND (((c.state = 'open' OR (c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?)) AND c.named_raw <> '' AND c.assigned_to IS NULL) OR (c.state = 'assigned' AND c.assigned_to = c.named_to))${clientId ? " AND c.client_id = ?" : ""}${editScopeSql(user, "c.client_id")}
+      LIMIT 20000`, today, ...(clientId ? [clientId] : []), ...editScopeArgs(user));
   if (!cands.length) return { rows: [], today, next };
   const lims = new Map(); for (const cid of new Set(cands.map((r) => r.client_id))) lims.set(cid, new Map((await all(env, "SELECT payer_key, tfl_days FROM payer_limits WHERE client_id = ?", cid)).map((l) => [l.payer_key, l.tfl_days])));
   const near = cands.map((r) => ({ ...r, tfl_in: tflLeft(r.dos, lims.get(r.client_id).get(payerKey(r.payer)), today) })).filter((r) => r.tfl_in != null && r.tfl_in < NAMED_TFL_DAYS);
@@ -1742,7 +1755,7 @@ async function tflNamedRows(env, user, clientId = "") {
     if (!teams.has(r.client_id)) { const c = await one(env, "SELECT * FROM clients WHERE id = ?", r.client_id); teams.set(r.client_id, await dayTeam(env, c, null, today)); }
     const team = teams.get(r.client_id), me = team.find((m) => m.id === r.named_to);
     let why = "";
-    if (r.state === "open") why = r.named_why || "waits in the pool";
+    if (r.state !== "assigned") why = (r.named_why !== NAMED_HOLD && r.named_why) || "waits in the pool";
     else if (offNext.has(r.named_to)) why = "not in on " + next + " (leave, week off or holiday)";
     else if (me && me.out) why = "Out today";
     else if (me && (left.get(r.named_to) || 0) > me.cap) why = `too many claims left (${left.get(r.named_to)}, a day's limit is ${me.cap})`;
@@ -11545,7 +11558,7 @@ const OPS = {
   "inventory.upload": async ({ env, user, payload }) => {
     const { client_id, location_id, kind, file_name, batch_id, final, rows_read, summary } = payload;
     const claims = Array.isArray(payload.claims) ? payload.claims : [];
-    if (kind !== "fresh" && kind !== "worked") throw bad("kind must be fresh or worked.");
+    if (kind !== "fresh" && kind !== "worked" && kind !== "mixed") throw bad("kind must be fresh, worked or mixed.");
     const client = await one(env, "SELECT id, name, active, follow_up_days FROM clients WHERE id = ?", client_id);
     if (!client) throw bad("Unknown client.");
     if (!client.active) throw bad(clientOffMsg(client.name, "nothing was loaded"));
@@ -11612,6 +11625,7 @@ const OPS = {
       const keepNo = !!ex && c._gen && !!ex.claim_no && !isGeneratedNo(ex), gotNo = !!ex && !!c._num && isGeneratedNo(ex) ? 1 : 0;
       const exclude = str(c.exclude_reason, 80);
       const closedInFile = exclude === "closed";
+      const rk = rowKind(kind, c);
       const vals = {
         location_id: location_id || (ex ? undefined : null),
         claim_no: str(c.claim_no, 80), account_no: str(c.account_no, 80), patient: str(c.patient, 160), payer: str(c.payer, 160), carrier: str(c.carrier, 200).trim(), plan: str(c.plan, 200).trim(),
@@ -11622,17 +11636,17 @@ const OPS = {
         file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
         priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: str(JSON.stringify(c.raw || {}), 20000),
       };
-      const lastWorked = kind === "worked" ? isoDate(c.last_worked_on) : "";
-      const followUp = kind === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
+      const lastWorked = rk === "worked" ? isoDate(c.last_worked_on) : "";
+      const followUp = rk === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
       // Each upload's own copy of what the file said (status, action, comment, who worked it and when), so a claim in both the
       // September and the October worked file keeps both entries in its history even though the claim shows the latest file.
       // the file's carrier and insurance plan, kept in full beside the payer (an empty cell never wipes what is there)
       const insStmt = (id) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN ? <> '' THEN ? ELSE carrier END, plan = CASE WHEN ? <> '' THEN ? ELSE plan END WHERE id = ?").bind(vals.carrier, vals.carrier, vals.plan, vals.plan, id);
-      const fileWork = (id) => (kind === "worked" || vals.file_comments ? claimEvent(env, id, user, "file_work", str(file_name, 200), fileSnapshot(kind, vals, c, lastWorked, followUp, aliases)) : null);
+      const fileWork = (id) => (rk === "worked" || vals.file_comments ? claimEvent(env, id, user, "file_work", str(file_name, 200), fileSnapshot(rk, vals, c, lastWorked, followUp, aliases)) : null);
       if (!ex) {
         const waits = !exclude && !!followUp && followUp > today;
         const state = waits ? "completed" : !exclude ? "open" : closedInFile ? "closed" : "excluded";
-        const reason = waits ? WAITS : !exclude ? "" : closedInFile ? "Closed in " + kind + " file" + (vals.file_status ? ": " + vals.file_status : "") : exclude;
+        const reason = waits ? WAITS : !exclude ? "" : closedInFile ? "Closed in " + rk + " file" + (vals.file_status ? ": " + vals.file_status : "") : exclude;
         const counted = state === "open" || state === "completed" ? "inserted" : state === "closed" ? "closed" : "excluded";
         counts[counted]++;
         const nid = uuid();
@@ -11644,7 +11658,7 @@ const OPS = {
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (client_id, match_key) DO NOTHING RETURNING id`).bind(
           nid, client.id, location_id || null, bid, bid, key, vals.claim_no, vals.account_no, vals.patient, vals.payer, vals.dos, vals.cpt, vals.provider,
           vals.billed, vals.balance, vals.lines, vals.lines_json, vals.age_days, vals.bucket, vals.tier, vals.status_class, vals.file_status, vals.file_sub_status,
-          vals.file_action, vals.file_comments, vals.file_bucket, kind, kind === "worked" ? 1 : 0, lastWorked, followUp, vals.priority, vals.priority_reason,
+          vals.file_action, vals.file_comments, vals.file_bucket, rk, rk === "worked" ? 1 : 0, lastWorked, followUp, vals.priority, vals.priority_reason,
           state, reason, vals.raw_json, now, now, c._alt, c._fp));
         if (vals.carrier || vals.plan) stmts.push(insStmt(nid));
         { const ns = nameStmt(nid, c); if (ns) stmts.push(ns); }
@@ -11654,10 +11668,10 @@ const OPS = {
       prevIds.push(ex.id);
       let newState = ex.state, reason = null, clearAssign = 0;
       if (exclude) {
-        if (closedInFile && ex.state !== "in_progress") { newState = "closed"; reason = "Closed in " + kind + " file" + (vals.file_status ? ": " + vals.file_status : ""); counts.closed++; }
+        if (closedInFile && ex.state !== "in_progress") { newState = "closed"; reason = "Closed in " + rk + " file" + (vals.file_status ? ": " + vals.file_status : ""); counts.closed++; }
         else if (ex.state === "open" || ex.state === "assigned") { newState = "excluded"; reason = exclude; counts.excluded++; }
         else counts.updated++;
-      } else if (ex.state === "closed" || ex.state === "excluded") { newState = "open"; reason = "Reopened by " + kind + " upload"; clearAssign = 1; counts.reopened++; }
+      } else if (ex.state === "closed" || ex.state === "excluded") { newState = "open"; reason = "Reopened by " + rk + " upload"; clearAssign = 1; counts.reopened++; }
       else counts.updated++;
       // an unassigned claim the worked file gives a later follow-up leaves the pool until that date (the date as the UPDATE below keeps it)
       if (newState === "open" && followUp) {
@@ -11667,7 +11681,7 @@ const OPS = {
       { const fw = fileWork(ex.id); if (fw) stmts.push(fw); }
       // The state (and the biller on it) changes only while the claim still has the state this part read: a team lead who allocates
       // it, or a biller who saves it, between this part's read and its write keeps their change, and the history names no change.
-      const refreshed = { kind, batch: bid, file_status: [vals.file_status, vals.file_sub_status].filter(Boolean).join(" · "), balance: vals.balance };
+      const refreshed = { kind: rk, batch: bid, file_status: [vals.file_status, vals.file_sub_status].filter(Boolean).join(" · "), balance: vals.balance };
       if (vals.carrier || vals.plan) stmts.push(insStmt(ex.id));
       { const ns = nameStmt(ex.id, c); if (ns) stmts.push(ns); }
       stmts.push(newState === ex.state ? claimEvent(env, ex.id, user, "refreshed", str(file_name, 200), refreshed)
@@ -11691,7 +11705,7 @@ const OPS = {
           location_id || null, bid, keepNo ? "" : vals.claim_no, keepNo ? "" : vals.claim_no, vals.account_no, vals.account_no, vals.patient, vals.patient, vals.payer, vals.payer,
           vals.dos, vals.dos, vals.cpt, vals.cpt, vals.provider, vals.provider, vals.billed, vals.balance, vals.lines, vals.lines_json, vals.age_days, vals.bucket, vals.tier, vals.status_class,
           vals.file_status, vals.file_sub_status, vals.file_action, vals.file_comments, vals.file_comments, vals.file_bucket,
-          kind, kind, lastWorked, lastWorked, lastWorked, followUp, lastWorked, lastWorked, followUp, ...prioArgs(vals.priority), vals.priority, vals.priority_reason, vals.priority_reason, ex.state, newState, ex.state, reason,
+          rk, rk, lastWorked, lastWorked, lastWorked, followUp, lastWorked, lastWorked, followUp, ...prioArgs(vals.priority), vals.priority, vals.priority_reason, vals.priority_reason, ex.state, newState, ex.state, reason,
           clearAssign, ex.state, clearAssign, ex.state, clearAssign, ex.state, vals.raw_json, now, gotNo, keepNo ? "" : c._alt, c._fp, ex.id));
     }
     // Two loads of the same new claims at the same moment (two team leads, or the same file picked again while it still loads): a
