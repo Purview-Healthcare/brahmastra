@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.153.0";
+const VERSION = "2.154.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1792,6 +1792,43 @@ async function tflNamedEvening(env) {
   }
   if (stmts.length) await batchAll(env, stmts, 40);
   return { sent: stmts.length };
+}
+/* TFL / AFL before the follow-up date (owner's rule, Dec 2026): once a day, a worked claim whose TFL (DOS + payer TFL days, while the
+   payer has not accepted it) or AFL (denial date + payer AFL days, once denied or underpaid) ends within DEADLINE_PULL_DAYS days, and
+   whose follow-up date is later, gets today as its follow-up date, so it comes back into the pool now. It overrides a date the biller
+   set too. A deadline already past is left alone (nothing to gain), and so is a claim with an open hand-off. */
+const DEADLINE_PULL_DAYS = 15;
+function claimDeadline(c, lim) {
+  const cls = c.status_class || "unknown", ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+  if (lim && lim.afl_days && AFL_CLASSES.includes(cls) && ok(c.denial_date)) return { what: "AFL", on: addDays(c.denial_date, lim.afl_days) };
+  if (lim && lim.tfl_days && TFL_CLASSES.includes(cls) && ok(c.dos)) return { what: "TFL", on: addDays(c.dos, lim.tfl_days) };
+  return null;
+}
+async function deadlineFollowUps(env, opts = {}) {
+  const today = opts.today || istISO(Date.now());
+  if (!opts.force && (await getSetting(env, "deadline_pull_day", "")) === today) return { moved: 0 };
+  await setSetting(env, "deadline_pull_day", today);
+  const until = addDays(today, DEADLINE_PULL_DAYS);
+  const lims = await all(env, "SELECT client_id, payer_key, tfl_days, afl_days FROM payer_limits WHERE tfl_days IS NOT NULL OR afl_days IS NOT NULL");
+  const byClient = new Map(); for (const l of lims) { if (!byClient.has(l.client_id)) byClient.set(l.client_id, new Map()); byClient.get(l.client_id).set(l.payer_key, l); }
+  let moved = 0;
+  for (const [clientId, map] of byClient) {
+    const rows = await all(env, `SELECT c.id, c.payer, c.dos, c.status_class, c.denial_date, c.follow_up_on FROM claims c
+      WHERE c.client_id = ? AND c.state = 'completed' AND c.follow_up_on > ? AND ${INV_NO_OPEN_HO}`, clientId, today);
+    const pick = [];
+    for (const c of rows) {
+      const dl = claimDeadline(c, map.get(payerKey(c.payer)));
+      if (dl && dl.on >= today && dl.on <= until && c.follow_up_on > today) pick.push({ id: c.id, dl, was: c.follow_up_on });
+    }
+    const stmts = [];
+    for (const x of pick) {
+      stmts.push(env.DB.prepare("UPDATE claims SET follow_up_on = ?, updated_at = ? WHERE id = ? AND state = 'completed' AND follow_up_on = ?").bind(today, Date.now(), x.id, x.was));
+      stmts.push(claimEvent(env, x.id, null, "follow_up_moved", `Follow-up moved from ${mdy(x.was)} to today: ${x.dl.what} ends ${mdy(x.dl.on)}`, { from: x.was, to: today, what: x.dl.what, deadline: x.dl.on }));
+    }
+    if (stmts.length) await batchAll(env, stmts, 40);
+    moved += pick.length;
+  }
+  return { moved };
 }
 async function sentBackPeople(env, clientId) {
   const leads = await escalationPeople(env, clientId);
@@ -15813,6 +15850,8 @@ const WORKER = {
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
       // claims near TFL whose named biller cannot work them in time: the evening bell to the team lead (2.147.0)
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }
+      // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
+      if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + (e && e.message)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
       // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)
