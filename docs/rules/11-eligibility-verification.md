@@ -85,3 +85,31 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
 - An EV-only client is left out of AR places: no AR QA tracker, no posting or submission ledgers on its card.
 - Who may set the folders: admins and the client's supervisors (not view-only shares). Every change is in the
   change history ("Set a client's EV folder", "Took off a client's EV folder").
+
+## Appointment sheets made ahead (server 2.150.0, page 2.164.0)
+
+Owner, 15 Dec 2026: nobody makes the daily appointment sheets by hand. Brahmastra makes them **at least 2 weeks**
+before the month starts. The format does not change: each sheet is a copy of the client's own blank sheet.
+
+- **A plan per client or location** (client card › EV folders › **Sheets made ahead**): the folder the sheets go under
+  (like Dental Client › Costa), a **blank sheet** (the client's own sheet with the header row only), a folder pattern
+  (like `{YYYY}/GreatFalls/{NN}. {Month}`), a file name pattern (like `Great Fall Appointment_ {MM-DD-YYYY}.xlsx`), the
+  working days and the closed days. In names: `{YYYY}` year, `{NN}` month number, `{Month}` January, `{Mon}` Jan,
+  `{DD}` day, `{MM-DD-YYYY}` 01-04-2027.
+- **Working days**: Costa Monday to Friday, Alpha Monday to Saturday. A closed day (like 01-01, 12-25) gets no sheet.
+- **When**: on the plan's make day (the **15th** by default, 1 to 15 allowed, so always at least 2 weeks early) the hourly
+  job makes next month's folder and one sheet per working day. **Make (month) now** on the plan does it at once (the month
+  after, when next month is made already).
+- **One sheet for the whole year** (Dr. Vontela: both locations in one sheet): a yearly plan makes next year's sheet in
+  December, on its make day.
+- A file that is already there is **never written over**; a folder that is there is used, not made again.
+- The blank sheet must hold **no patients**: a sheet with any row under the headers is refused when the plan is saved.
+- The new month's folder becomes that month's **EV appointment sheets folder** (whole client or the plan's location;
+  shown as "made"), so the EV dashboard reads it from the 1st with no link to paste. A link someone set already is kept.
+  A yearly plan does not change the EV folders.
+- **Bell**: the admins and the client's EV supervisors get "Appointment sheets ready for (month): (client · location),
+  N sheets made". If OneDrive fails, one warning with the reason; Brahmastra tries again every hour until it works.
+- A plan can be switched off or removed; the sheets already made stay in OneDrive. Who may change plans: admins and the
+  client's supervisors. Every change is in the change history ("Saved an appointment sheet plan", "Took off an
+  appointment sheet plan", "Made appointment sheets now").
+

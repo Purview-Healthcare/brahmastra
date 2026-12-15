@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.149.0";
+const VERSION = "2.150.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -239,6 +239,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ev_folder_files (folder_id TEXT NOT NULL, item_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', stamp TEXT NOT NULL DEFAULT '',
      read_at INTEGER, rows_n INTEGER NOT NULL DEFAULT 0, issues_n INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY (folder_id, item_id))`,
   `CREATE TABLE IF NOT EXISTS ev_reminders (client_id TEXT NOT NULL, month TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (client_id, month, day))`,
+  `CREATE TABLE IF NOT EXISTS apt_plans (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', cadence TEXT NOT NULL DEFAULT 'month',
+    root_drive_id TEXT NOT NULL, root_item_id TEXT NOT NULL, root_name TEXT NOT NULL DEFAULT '', root_url TEXT NOT NULL DEFAULT '', folder_pattern TEXT NOT NULL DEFAULT '', file_pattern TEXT NOT NULL,
+    tpl_drive_id TEXT NOT NULL, tpl_item_id TEXT NOT NULL, tpl_name TEXT NOT NULL DEFAULT '', tpl_url TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '1111100', closed_json TEXT NOT NULL DEFAULT '[]',
+    make_day INTEGER NOT NULL DEFAULT 15, link_ev INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS apt_plan_runs (plan_id TEXT NOT NULL, period TEXT NOT NULL, made_n INTEGER NOT NULL DEFAULT 0, have_n INTEGER NOT NULL DEFAULT 0, want_n INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', folder_id TEXT NOT NULL DEFAULT '', folder_url TEXT NOT NULL DEFAULT '', told INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (plan_id, period))`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
      to_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS floor_days (user_id TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL DEFAULT '', tof_min INTEGER, idle_min INTEGER, locked_min INTEGER,
@@ -6010,6 +6016,163 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
     await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); }
   await audit(env, user, "ev.folder", c.id, `${EV_KIND_NAME[kind]} folder for ${month}${location_id ? " (a location's own)" : ""} set to ${it.name}`);
   return { id, ...it };
+}
+
+/* ------------------------------------------------------------ appointment sheets made by Brahmastra (2.150.0)
+   Owner, 15 Dec 2026: the team's daily appointment sheets are made ahead, so nobody makes them by hand. A plan per client or
+   location: a blank sheet (headers only, the client's own format), a OneDrive folder to put them under, a folder pattern
+   (like {YYYY}/GreatFalls/{NN}. {Month}), a file name pattern (like Great Fall Appointment_ {MM-DD-YYYY}.xlsx), the working
+   days (Costa Monday to Friday, Alpha Monday to Saturday) and the closed days. On the make day (the 15th by default, at least two
+   weeks before the 1st) the hourly job makes next month's folder and one sheet per working day; a yearly plan (Dr. Vontela: one
+   sheet for the whole year) makes next year's sheet in December. A file that is already there is never written over. The new
+   month's folder becomes the EV appointment sheets folder for that month, so the EV dashboard reads it from the 1st. */
+const APT_DAYS_DEFAULT = "1111100", APT_CALLS_CRON = 150, APT_CALLS_NOW = 120;
+const APT_MONTH_SHORT = EV_MONTHS.map((m) => m.slice(0, 3));
+const aptPad = (n) => String(n).padStart(2, "0");
+/* the tokens of a name: {YYYY} {YY} {NN} or {MM} (month, two digits) {M} {Month} {Mon} {DD} {D} {MM-DD-YYYY} */
+function aptFill(pattern, y, m, d) {
+  const T = { "MM-DD-YYYY": `${aptPad(m)}-${aptPad(d)}-${y}`, YYYY: String(y), YY: String(y).slice(2), NN: aptPad(m), MM: aptPad(m), M: String(m), Month: EV_MONTHS[m - 1], Mon: APT_MONTH_SHORT[m - 1], DD: aptPad(d), D: String(d) };
+  return String(pattern).replace(/\{(MM-DD-YYYY|YYYY|YY|NN|MM|M|Month|Mon|DD|D)\}/g, (_, k) => T[k]);
+}
+const APT_BAD_NAME = /["*:<>?\\|#%]/;
+function aptCheckPatterns(cadence, folderPattern, filePattern) {
+  const segs = String(folderPattern || "").split("/").map((s) => s.trim()).filter((s) => s !== "");
+  if (segs.length > 6) throw bad("The folder pattern is too deep (6 folders at most).");
+  for (const s of segs) { if (s === "." || s === ".." || APT_BAD_NAME.test(s)) throw bad(`A folder name cannot be "${s}" (no " * : < > ? \\ | # %).`); }
+  const f = String(filePattern || "").trim();
+  if (!f) throw bad("Type the file name pattern, like Alpha Appointment {MM-DD-YYYY}.xlsx");
+  if (f.includes("/") || APT_BAD_NAME.test(f)) throw bad("The file name cannot have / \" * : < > ? \\ | # %.");
+  if (!/\.(xlsx|xlsm|csv)$/i.test(f)) throw bad("The file name must end with .xlsx, .xlsm or .csv.");
+  if (cadence === "month" && !/\{(MM-DD-YYYY|DD|D)\}/.test(f)) throw bad("A daily sheet name needs the day in it: {MM-DD-YYYY} or {DD}.");
+  if (!/\{(MM-DD-YYYY|YYYY|YY)\}/.test(f)) throw bad("The file name needs the year in it: {YYYY} or {MM-DD-YYYY}.");
+  if (cadence === "year" && /\{(MM-DD-YYYY|DD|D)\}/.test(f)) throw bad("A yearly sheet is one file for the year: no day in its name.");
+  return { folder: segs.join("/"), file: f };
+}
+/* the days a plan makes for a period ("2027-02" for a month plan, "2027" for a year plan) */
+function aptDates(plan, period) {
+  if (plan.cadence === "year") return [[Number(period), 1, 1]];
+  const [y, m] = period.split("-").map(Number), days = String(plan.days || APT_DAYS_DEFAULT), closed = new Set(jsonList(plan.closed_json));
+  const out = [], n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let d = 1; d <= n; d++) {
+    const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Monday 0
+    if (days[wd] === "1" && !closed.has(`${aptPad(m)}-${aptPad(d)}`)) out.push([y, m, d]);
+  }
+  return out;
+}
+const aptNextPeriod = (plan, now) => { const t = istISO(now); const y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+  return plan.cadence === "year" ? String(y + 1) : m === 12 ? `${y + 1}-01` : `${y}-${aptPad(m + 1)}`; };
+/* due: a month plan from its make day, a year plan from its make day in December */
+const aptDue = (plan, now) => { const t = istISO(now), m = Number(t.slice(5, 7)), dom = Number(t.slice(8, 10)), day = Number(plan.make_day) || 15;
+  return plan.cadence === "year" ? m === 12 && dom >= day : dom >= day; };
+const aptPeriodLabel = (period) => (period.length === 4 ? period : EV_MONTHS[Number(period.slice(5, 7)) - 1] + " " + period.slice(0, 4));
+const aptAfter = (plan, period) => { if (plan.cadence === "year") return String(Number(period) + 1); const [y, m] = period.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${aptPad(m + 1)}`; };
+/* Make now: next period, or the one after when next is made already */
+const aptNowPeriod = async (env, plan, now) => { const next = aptNextPeriod(plan, now); return (await one(env, "SELECT 1 AS x FROM apt_plan_runs WHERE plan_id = ? AND period = ? AND done = 1", plan.id, next)) ? aptAfter(plan, next) : next; };
+/* a Graph call that may answer with no body (copy answers 202) */
+async function aptGraph(tok, method, path, body, budget) {
+  if (budget) { if (budget.n <= 0) throw Object.assign(new Error("later"), { later: true }); budget.n--; }
+  const r = await fetchT("https://graph.microsoft.com/v1.0" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
+  if (!r.ok) { let t = ""; try { t = (await r.text()).slice(0, 200); } catch {} throw Object.assign(new ApiError(502, `OneDrive said ${r.status}${t ? ": " + t : ""}`), { status: r.status }); }
+  const txt = await r.text(); return txt ? JSON.parse(txt) : null;
+}
+async function aptChildren(tok, drive, id, budget) {
+  return (((await aptGraph(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/children?$top=999&$select=id,name,folder,file,webUrl`, null, budget)) || {}).value || []);
+}
+/* makes (or finishes) one plan's period: the folders, then each missing sheet as a copy of the blank sheet */
+async function aptRun(env, plan, period, tok, budget) {
+  const now = Date.now();
+  await run(env, "INSERT OR IGNORE INTO apt_plan_runs (plan_id, period, at) VALUES (?,?,?)", plan.id, period, now);
+  const dates = aptDates(plan, period), want = dates.map(([y, m, d]) => aptFill(plan.file_pattern, y, m, d));
+  const [py, pm] = plan.cadence === "year" ? [Number(period), 1] : period.split("-").map(Number);
+  try {
+    let parent = plan.root_item_id, url = plan.root_url || "";
+    for (const seg of String(plan.folder_pattern || "").split("/").filter(Boolean)) {
+      const name = aptFill(seg, py, pm, 1).trim();
+      let hit = (await aptChildren(tok, plan.root_drive_id, parent, budget)).find((k) => k.folder && String(k.name).trim().toLowerCase() === name.toLowerCase());
+      if (!hit) {
+        try { hit = await aptGraph(tok, "POST", `/drives/${encodeURIComponent(plan.root_drive_id)}/items/${encodeURIComponent(parent)}/children`, { name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }, budget); }
+        catch (e) { if (e.status !== 409) throw e; hit = (await aptChildren(tok, plan.root_drive_id, parent, budget)).find((k) => k.folder && String(k.name).trim().toLowerCase() === name.toLowerCase()); if (!hit) throw e; }
+      }
+      parent = hit.id; url = hit.webUrl || url;
+    }
+    const have = new Set((await aptChildren(tok, plan.root_drive_id, parent, budget)).map((k) => String(k.name).trim().toLowerCase()));
+    let made = 0, haveN = 0;
+    for (const name of want) {
+      if (have.has(name.toLowerCase())) { haveN++; continue; }
+      try { await aptGraph(tok, "POST", `/drives/${encodeURIComponent(plan.tpl_drive_id)}/items/${encodeURIComponent(plan.tpl_item_id)}/copy?@microsoft.graph.conflictBehavior=fail`, { parentReference: { driveId: plan.root_drive_id, id: parent }, name }, budget); made++; }
+      catch (e) { if (e.later) throw e; if (e.status === 409) { haveN++; continue; } throw e; }
+    }
+    await run(env, "UPDATE apt_plan_runs SET made_n = made_n + ?, have_n = ?, want_n = ?, done = 1, error = '', folder_id = ?, folder_url = ?, at = ? WHERE plan_id = ? AND period = ?",
+      made, haveN, want.length, parent, url, Date.now(), plan.id, period);
+    // the month's folder is the EV appointment sheets folder for that month (unless one is set already)
+    if (plan.cadence === "month" && plan.link_ev && !(await one(env, "SELECT 1 AS x FROM ev_folders WHERE client_id = ? AND location_id = ? AND month = ? AND kind = 'prod'", plan.client_id, plan.location_id || "", period)))
+      await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,'prod',?,?,?,?,?,'plan','Brahmastra',?)`,
+        uuid(), plan.client_id, plan.location_id || "", period, url, plan.root_drive_id, parent, aptFill(String(plan.folder_pattern || "").split("/").filter(Boolean).pop() || plan.root_name || "", py, pm, 1), url, Date.now());
+    return { done: true, made, have: haveN, want: want.length, url };
+  } catch (e) {
+    if (e.later) return { done: false, later: true };
+    await run(env, "UPDATE apt_plan_runs SET error = ?, at = ? WHERE plan_id = ? AND period = ?", str((e && e.message) || e, 300), Date.now(), plan.id, period);
+    return { done: false, error: str((e && e.message) || e, 300) };
+  }
+}
+const aptPlanName = async (env, plan) => {
+  const c = await one(env, "SELECT name FROM clients WHERE id = ?", plan.client_id), l = plan.location_id ? await one(env, "SELECT name FROM locations WHERE id = ?", plan.location_id) : null;
+  return ((c && c.name) || "Client") + (l ? " · " + l.name : "") + (plan.label ? " (" + plan.label + ")" : "");
+};
+/* the bell: the admins and the client's EV supervisors */
+async function aptTell(env, plan, text) {
+  const ids = new Set((await all(env, "SELECT id FROM users WHERE active = 1 AND role = 'admin'")).map((u) => u.id));
+  for (const u of await evSupervisors(env, plan.client_id)) ids.add(u.id);
+  for (const id of ids) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), id, Date.now(), str(text, 300), "clients", plan.client_id);
+}
+/* every hour: each plan that is due makes next period's sheets; a run cut short (calls used up) goes on next hour */
+async function aptCron(env, { now = Date.now() } = {}) {
+  const plans = await all(env, "SELECT * FROM apt_plans WHERE active = 1 ORDER BY client_id, location_id");
+  if (!plans.length) return { made: 0, done: 0 };
+  let tok = null; const budget = { n: APT_CALLS_CRON }; let made = 0, done = 0;
+  for (const p of plans) {
+    if (budget.n <= 0) break;
+    const periods = [];
+    for (const r of await all(env, "SELECT period FROM apt_plan_runs WHERE plan_id = ? AND done = 0", p.id)) periods.push(r.period);
+    if (aptDue(p, now)) { const next = aptNextPeriod(p, now); if (!periods.includes(next) && !(await one(env, "SELECT 1 AS x FROM apt_plan_runs WHERE plan_id = ? AND period = ? AND done = 1", p.id, next))) periods.push(next); }
+    for (const period of periods) {
+      const last = await one(env, "SELECT error, at, told FROM apt_plan_runs WHERE plan_id = ? AND period = ?", p.id, period);
+      if (last && last.error && now - (last.at || 0) < 55 * 60000) continue; // a failed try waits an hour
+      tok = tok || await graphAppToken(env);
+      const r = await aptRun(env, p, period, tok, budget);
+      const name = await aptPlanName(env, p);
+      if (r.done) { done++; made += r.made;
+        if (!((last && last.told) & 1)) { await aptTell(env, p, `📁 Appointment sheets ready for ${aptPeriodLabel(period)}: ${name}, ${plural5(r.made, "sheet", "sheets")} made${r.have ? ", " + r.have + " already there" : ""}.`);
+          await run(env, "UPDATE apt_plan_runs SET told = told | 1 WHERE plan_id = ? AND period = ?", p.id, period); } }
+      else if (r.error && !((last && last.told) & 2)) {
+        await aptTell(env, p, `⚠️ ${name}: could not make the ${aptPeriodLabel(period)} appointment sheets (${r.error.slice(0, 140)}). Trying again in 1 hour.`);
+        await run(env, "UPDATE apt_plan_runs SET told = told | 2 WHERE plan_id = ? AND period = ?", p.id, period);
+      }
+    }
+  }
+  return { made, done };
+}
+/* a pasted OneDrive link to its item (a folder for where the sheets go, a file for the blank sheet) */
+async function aptResolve(tok, link, want) {
+  link = str(link, 1500).trim();
+  if (!/^https:\/\//i.test(link)) throw bad(want === "folder" ? "Paste the OneDrive link of the folder the sheets go under." : "Paste the OneDrive link of the blank sheet.");
+  let it;
+  try { it = await graphCall(tok, "GET", "/shares/" + evShareId(link) + "/driveItem?$select=id,name,folder,file,webUrl,parentReference"); } catch (e) { it = null; }
+  if (!it || !it.id) throw bad("That OneDrive link did not open.");
+  if (want === "folder" && !it.folder) throw bad("The place for the sheets must be a folder link, not a file.");
+  if (want === "file" && !it.file) throw bad("The blank sheet must be a file link (an Excel file), not a folder.");
+  return { drive_id: (it.parentReference && it.parentReference.driveId) || "", item_id: it.id, name: it.name || "", web_url: it.webUrl || link };
+}
+/* the blank sheet must hold no patients: every visible sheet has its header row only */
+async function aptBlankCheck(tok, drive, id, name) {
+  if (/\.csv$/i.test(name)) return;
+  const base = `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/workbook/worksheets`;
+  const list = ((await graphCall(tok, "GET", base + "?$select=id,name,visibility")) || {}).value || [];
+  for (const w of list.slice(0, 12)) {
+    const u = await graphCall(tok, "GET", base + "/" + encodeURIComponent(w.id) + "/usedRange(valuesOnly=true)?$select=values");
+    const rows = ((u && u.values) || []).filter((r) => (r || []).some((v) => v !== "" && v != null));
+    if (rows.length > 1) throw bad(`The blank sheet is not blank: "${w.name}" has ${rows.length - 1} rows under the headers. Use a copy with the header row only, so no patient is copied.`);
+  }
 }
 
 /* ------------------------------------------------------------ the day summary (2.132.0)
@@ -13875,6 +14038,79 @@ const OPS = {
     }
     return { ok: true, folders: out };
   },
+  /* ---- appointment sheets made ahead (2.150.0): a client's plans; admins and the client's supervisors change them ---- */
+  "aptplans.list": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, scope_json, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Unknown client.");
+    if (user.scope && !inScope(user, c.id)) throw outOfScope();
+    const now = Date.now(), lname = new Map((await all(env, "SELECT id, name FROM locations WHERE client_id = ?", c.id)).map((l) => [l.id, l.name]));
+    const plans = [];
+    for (const p of await all(env, "SELECT * FROM apt_plans WHERE client_id = ? ORDER BY location_id, label", c.id)) {
+      const runs = await all(env, "SELECT period, made_n, have_n, want_n, done, error, folder_url, at FROM apt_plan_runs WHERE plan_id = ? ORDER BY period DESC LIMIT 6", p.id);
+      const next = aptNextPeriod(p, now), t = istISO(now), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+      const nextRun = p.cadence === "year" ? `${y}-12-${aptPad(p.make_day)}` : `${y}-${aptPad(m)}-${aptPad(p.make_day)}`;
+      plans.push({ id: p.id, location_id: p.location_id, location_name: p.location_id ? lname.get(p.location_id) || "(location switched off)" : "", label: p.label, cadence: p.cadence,
+        root_name: p.root_name, root_url: p.root_url, folder_pattern: p.folder_pattern, file_pattern: p.file_pattern, tpl_name: p.tpl_name, tpl_url: p.tpl_url,
+        days: p.days, closed: jsonList(p.closed_json), make_day: p.make_day, link_ev: !!p.link_ev, active: !!p.active, by_name: p.by_name, at: p.at,
+        next_period: next, next_label: aptPeriodLabel(next), next_run: nextRun, next_count: aptDates(p, next).length, now_label: aptPeriodLabel(await aptNowPeriod(env, p, now)),
+        example: aptFill([p.root_name, p.folder_pattern, p.file_pattern].filter(Boolean).join(" / "), ...(aptDates(p, next)[0] || [Number(next.slice(0, 4)), 1, 1])), runs });
+    }
+    return { client_id: c.id, plans, locations: [...lname].map(([id, name]) => ({ id, name })),
+      can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
+  },
+  "aptplans.save": async ({ env, user, payload }) => {
+    const c = await evFolderClient(env, user, payload.client_id);
+    const ex = payload.id ? await one(env, "SELECT * FROM apt_plans WHERE id = ? AND client_id = ?", str(payload.id, 60), c.id) : null;
+    if (payload.id && !ex) throw bad("That plan is not on this client.");
+    const cadence = payload.cadence === "year" ? "year" : "month";
+    const location_id = str(payload.location_id, 60);
+    if (location_id && !(await one(env, "SELECT 1 AS x FROM locations WHERE id = ? AND client_id = ?", location_id, c.id))) throw bad("That location is not on this client.");
+    const pat = aptCheckPatterns(cadence, payload.folder_pattern, payload.file_pattern);
+    const days = String(payload.days || APT_DAYS_DEFAULT);
+    if (!/^[01]{7}$/.test(days) || !days.includes("1")) throw bad("Pick the working days.");
+    const closed = [...new Set((Array.isArray(payload.closed) ? payload.closed : []).map((x) => String(x).trim()).filter((x) => /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x)))].sort().slice(0, 40);
+    const make_day = Math.round(Number(payload.make_day) || 15);
+    if (make_day < 1 || make_day > 15) throw bad("Make day: 1 to 15 of the month (the sheets are ready at least 2 weeks before the 1st).");
+    const tok = await graphAppToken(env);
+    const root = payload.root_link ? await aptResolve(tok, payload.root_link, "folder") : ex ? { drive_id: ex.root_drive_id, item_id: ex.root_item_id, name: ex.root_name, web_url: ex.root_url } : await aptResolve(tok, "", "folder");
+    const tpl = payload.tpl_link ? await aptResolve(tok, payload.tpl_link, "file") : ex ? { drive_id: ex.tpl_drive_id, item_id: ex.tpl_item_id, name: ex.tpl_name, web_url: ex.tpl_url } : await aptResolve(tok, "", "file");
+    if (payload.tpl_link) {
+      const ext = (n) => (String(n).match(/\.[a-z]+$/i) || [""])[0].toLowerCase();
+      if (ext(tpl.name) !== ext(pat.file)) throw bad(`The blank sheet is ${ext(tpl.name) || "not an Excel file"}; the file name pattern ends with ${ext(pat.file)}.`);
+      await aptBlankCheck(tok, tpl.drive_id, tpl.item_id, tpl.name);
+    }
+    const id = ex ? ex.id : uuid(), vals = [location_id, str(payload.label, 60).trim(), cadence, root.drive_id, root.item_id, root.name, root.web_url, pat.folder, pat.file, tpl.drive_id, tpl.item_id, tpl.name, tpl.web_url,
+      days, JSON.stringify(closed), make_day, payload.link_ev === false ? 0 : 1, payload.active === false ? 0 : 1, user.name || "", Date.now()];
+    if (ex) await run(env, `UPDATE apt_plans SET location_id = ?, label = ?, cadence = ?, root_drive_id = ?, root_item_id = ?, root_name = ?, root_url = ?, folder_pattern = ?, file_pattern = ?, tpl_drive_id = ?, tpl_item_id = ?, tpl_name = ?, tpl_url = ?,
+      days = ?, closed_json = ?, make_day = ?, link_ev = ?, active = ?, by_name = ?, at = ? WHERE id = ?`, ...vals, id);
+    else await run(env, `INSERT INTO apt_plans (location_id, label, cadence, root_drive_id, root_item_id, root_name, root_url, folder_pattern, file_pattern, tpl_drive_id, tpl_item_id, tpl_name, tpl_url,
+      days, closed_json, make_day, link_ev, active, by_name, at, id, client_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ...vals, id, c.id);
+    const p = await one(env, "SELECT * FROM apt_plans WHERE id = ?", id);
+    await audit(env, user, "apt.plan", c.id, `Appointment sheet plan ${ex ? "changed" : "added"}: ${await aptPlanName(env, p)}, ${cadence === "year" ? "one sheet a year" : "daily sheets"} under ${root.name}${pat.folder ? "/" + pat.folder : ""}, ${pat.file}${p.active ? "" : " (off)"}`);
+    return { ok: true, id };
+  },
+  "aptplans.remove": async ({ env, user, payload }) => {
+    const p = await one(env, "SELECT * FROM apt_plans WHERE id = ?", str(payload.id, 60));
+    if (!p) throw bad("That plan is not there.");
+    const c = await evFolderClient(env, user, p.client_id);
+    const name = await aptPlanName(env, p);
+    await run(env, "DELETE FROM apt_plan_runs WHERE plan_id = ?", p.id);
+    await run(env, "DELETE FROM apt_plans WHERE id = ?", p.id);
+    await audit(env, user, "apt.planRemove", c.id, `Appointment sheet plan taken off: ${name} (the sheets already made stay in OneDrive)`);
+    return { ok: true };
+  },
+  /* Make next month now (or next year for a yearly plan): the same as the hourly job, without waiting for the make day */
+  "aptplans.run": async ({ env, user, payload }) => {
+    const p = await one(env, "SELECT * FROM apt_plans WHERE id = ?", str(payload.id, 60));
+    if (!p) throw bad("That plan is not there.");
+    const c = await evFolderClient(env, user, p.client_id);
+    const now = Date.now();
+    const period = payload.period === "this" ? (p.cadence === "year" ? istISO(now).slice(0, 4) : istISO(now).slice(0, 7)) : await aptNowPeriod(env, p, now);
+    const r = await aptRun(env, p, period, await graphAppToken(env), { n: APT_CALLS_NOW });
+    if (r.error) throw new ApiError(502, "OneDrive did not make them: " + r.error);
+    await audit(env, user, "apt.make", c.id, `Appointment sheets for ${aptPeriodLabel(period)} (${await aptPlanName(env, p)}): ${r.done ? r.made + " made, " + r.have + " already there" : "part made, the rest within the hour"}`);
+    return { ok: true, period, label: aptPeriodLabel(period), ...r };
+  },
   /* the day summary (2.132.0): one client's day so far (Needs attention › Day summary and the client card) */
   "daysum.get": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
@@ -15574,6 +15810,8 @@ const WORKER = {
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
+      // appointment sheets made ahead (2.150.0): next month's daily sheets from the plan's make day, next year's yearly sheet in December
+      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await aptCron(env); if (r.made || r.done) console.log(`Appointment sheets: ${r.made} made, ${r.done} plans done`); } catch (e) { console.log("Appointment sheets: " + (e && e.message)); } }
       // the day summary (2.132.0): a few clients' first count (the emails go from the every-minute run), not on the Monday digest run
       if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started) console.log(`Day summary: ${r.started} first counts`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 08:30 IST, AR at 18:30 IST (and the hourly runs retry a failed send for 3 hours)

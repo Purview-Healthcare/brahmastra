@@ -526,6 +526,13 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('button:has-text("Create client")').click(); await t(2500);
     ok("the EV-only client is created, with no location", (await rpc("clients.list")).clients.some((c) => c.name === "Smile Dental EV") && /Smile Dental EV/.test(await p.innerText(".main")));
     ok("its card has the EV folders box", /Eligibility Verification · folders for/.test(await p.innerText(".main")));
+    // 2.164.0: Sheets made ahead (a plan makes next month's appointment sheets)
+    ok("its EV folders box has Sheets made ahead", /Sheets made ahead/.test(await p.innerText(".main")));
+    await p.locator('.apt-box button:has-text("+ Add plan")').first().click(); await t(400);
+    const ed = p.locator(".apt-edit").first();
+    ok("+ Add plan opens the plan form: daily or yearly, working days, blank sheet", await ed.isVisible() && /A sheet for each working day/.test(await ed.innerText()) && /headers only, no patients/i.test(await ed.innerText()) && (await ed.locator(".apt-day").count()) === 7);
+    ok("Save plan waits for both links", await ed.locator('button:has-text("Save plan")').isDisabled());
+    await ed.locator('button:has-text("Cancel")').click(); await t(200);
   });
 
   S("Live status: Shastra, the not-logged-in alert, equal reallocation");
