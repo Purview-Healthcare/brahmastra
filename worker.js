@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.156.0";
+const VERSION = "2.157.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1112,6 +1112,9 @@ function handoffFilter(user, payload) {
   let vis = "1 = 1"; const vargs = [];
   if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
     const or = ["h.lead_id = ?", "h.backup_id = ?", "h.assigned_to = ?"]; vargs.push(user.id, user.id, user.id);
+    // the desks this person is set on (deskSetFor, read by the caller into user.desk_set): that desk's whole queue for the client
+    // (one list, however many clients: one variable a pair hit D1's limit for someone on 118 clinics)
+    if (user.desk_set && user.desk_set.size) { or.push("(h.client_id || '|' || h.dept) IN (SELECT value FROM json_each(?))"); vargs.push(JSON.stringify([...user.desk_set])); }
     if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); vargs.push(listArg(user.scope)); }
     vis = "(" + or.join(" OR ") + ")";
   }
@@ -4569,6 +4572,24 @@ async function actingLead(env, u) {
   if (!rows.length) return u;
   return { ...u, role: "supervisor", acting_lead: true, lead_clients: rows.map((r) => r.id) };
 }
+/* 2.157.0 (owner, 15 Dec 2026: "whatever access the lead has, the backup has"): a call made on one claim, entry, file, hand-off or
+   escalation (claims.get, queue.open, notes.update, handoffs.close...) sends its id, not the client. For an acting lead the
+   client is found from that id, so on a claim of a client they back up they have the team lead's powers there too (open,
+   work and edit any biller's claim and entry, as the team lead does), and on other clients' claims they stay a biller. */
+const ACTING_ID_OPS = {
+  claims: /^(claims\.(get|timeline|tips|byPatient)|queue\.(open|complete|skip)|notes\.add|attachments\.add|attention\.(answer|review|reviewPeople)|ledger\.(reviewClose|reviewKeep))$/,
+  notes: /^notes\.update$/, attachments: /^attachments\.(get|delete)$/, handoffs: /^(handoffs\.(assign|close)|attention\.clientSent)$/, escalations: /^escalations\.reason$/,
+};
+async function actingClientOf(env, op, payload) {
+  const id = payload && (typeof payload.claim_id === "string" ? payload.claim_id : typeof payload.id === "string" ? payload.id : "");
+  if (!id) return "";
+  const t = Object.keys(ACTING_ID_OPS).find((k) => ACTING_ID_OPS[k].test(op));
+  if (!t) return "";
+  const q = t === "notes" || t === "attachments" ? `SELECT c.client_id FROM ${t} x JOIN claims c ON c.id = x.claim_id WHERE x.id = ?`
+    : `SELECT client_id FROM ${t} WHERE id = ?`;
+  const r = await one(env, q, str(id, 80));
+  return r && r.client_id ? String(r.client_id) : "";
+}
 /* Allowed email domains. Entries can be exact (purview-healthcare.com), a suffix (*.purview-healthcare.com)
    or a contains-pattern (*purview*). The default lets in any domain with "purview" in it. */
 function allowedDomains(env) {
@@ -6667,6 +6688,20 @@ function postingBalanceRule(c, proof, p) {
 const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections" };
 /* Who gets a new hand-off for a department of a client: the lead set on the profile, or the backup when the lead is not active.
    null when the department is not done by a person, or nobody set is active. */
+/* Everyone set on a client for a desk: its person, backup 1 and backup 2 (the recheck has its one person). */
+const deskSetOn = (cl, dept) => !cl ? [] : dept === "subcheck" ? [cl.submission_check_person].filter(Boolean)
+  : cl[dept + "_mode"] === "person" ? [cl[dept + "_lead"], cl[dept + "_backup"], cl[dept + "_backup2"]].filter(Boolean) : [];
+/* "client|dept" for every desk this person is set on (person, backup 1 or backup 2): on those hand-offs they have the
+   department lead's powers (assign, close, the claim), whoever of them the hand-off itself names (owner, 15 Dec 2026). */
+async function deskSetFor(env, user) {
+  const out = new Set();
+  if (!user) return out;
+  const u = user.id, rows = await all(env, `SELECT id, posting_mode, posting_lead, posting_backup, posting_backup2, submission_mode, submission_lead, submission_backup,
+      submission_backup2, rejection_mode, rejection_lead, rejection_backup, rejection_backup2, submission_check_person FROM clients
+    WHERE ? IN (posting_lead, posting_backup, posting_backup2, submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2, submission_check_person)`, u);
+  for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck"]) if (deskSetOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
+  return out;
+}
 async function deskPeople(env, cl, dept) {
   if (!cl || cl[dept + "_mode"] !== "person") return null;
   const L = cl[dept + "_lead"] || null, B1 = cl[dept + "_backup"] || null, B2 = cl[dept + "_backup2"] || null;
@@ -6941,8 +6976,9 @@ async function reviewPeople(env, user) {
 const isRecheckBiller = (user, h, c) => !!user && (h.biller_id === user.id || (!!c && (c.assigned_to === user.id || c.last_worked_by === user.id)));
 /* Who may see and act on a claim through a hand-off: the department lead, the backup, and the person it is assigned to. */
 async function handoffRole(env, user, claimId) {
-  const rows = await all(env, "SELECT lead_id, backup_id, assigned_to FROM handoffs WHERE claim_id = ?", claimId);
+  const rows = await all(env, "SELECT lead_id, backup_id, assigned_to, client_id, dept FROM handoffs WHERE claim_id = ?", claimId);
   if (rows.some((h) => h.lead_id === user.id || h.backup_id === user.id)) return "lead";
+  if (rows.length) { const set = await deskSetFor(env, user); if (rows.some((h) => set.has(h.client_id + "|" + h.dept))) return "lead"; }
   if (rows.some((h) => h.assigned_to === user.id)) return "member";
   return "";
 }
@@ -8845,7 +8881,8 @@ const OPS = {
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).map((id) => ({ id, name: nm.get(id) || "" })), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
-      can_edit: user.role === "supervisor" && canEditClient(user, c.id),
+      // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
+      can_edit: (user.role === "supervisor" || (user.lead_clients || []).includes(c.id)) && canEditClient(user, c.id),
       access: access.filter((a) => a.client_id === c.id).map((a) => ({ user_id: a.user_id, name: a.name, designation: a.designation || "", department: a.department || "", active: !!a.active, level: a.level, granted_by_name: a.granted_by_name, at: a.at })) })) };
   },
   /* Make the client's OneDrive folders now (one client, or every client for an admin). */
@@ -13287,6 +13324,7 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
+    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet;
     const { base, bargs, vw, vwArgs, dept, cid, now, month, hideClient, today, onDesk, heldSql } = handoffFilter(user, payload);
     // A page of the list (page, page_size up to 500, total), as claims.list: a busy desk reaches every row, page by page
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
@@ -13307,13 +13345,14 @@ const OPS = {
     // access to the client holds it or clears the hold, here in the tab
     const hm = new Map();
     for (const part of chunks(rows.map((r) => r.id), 80)) for (const x of await all(env, `SELECT id, ref_id, reason, note, until, by_name FROM tat_holds WHERE kind = 'handoff' AND cleared_at IS NULL AND ref_id IN (${part.map(() => "?").join(",")}) ORDER BY at`, ...part)) hm.set(x.ref_id, x);
+    const deskLead = (h) => h.lead_id === user.id || h.backup_id === user.id || deskSet.has(h.client_id + "|" + h.dept);
     const out = rows.map((h) => { const open = ["pending", "assigned", "client"].includes(h.status), ho = open ? hm.get(h.id) : null, held = !!ho && ho.until >= today; return { ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: open && now > h.due_at && !held,
       ...(open ? whLeft(h) : {}),
       hold: ho ? { id: ho.id, reason: ho.reason, note: ho.note || "", until: ho.until, by: ho.by_name || "", active: held } : null,
       can_hold: user.role === "supervisor" && canEditClient(user, h.client_id),
       due_soon: open && !held && now <= h.due_at && h.due_at <= soonCut && !(h.dept === "subcheck" && h.available_at && now < h.available_at),
       chase: h.status === "client" && !!h.chase_at && now >= h.chase_at,
-      can_assign: user.is_admin || h.lead_id === user.id || h.backup_id === user.id, can_close: user.is_admin || h.lead_id === user.id || h.backup_id === user.id || h.assigned_to === user.id,
+      can_assign: user.is_admin || deskLead(h), can_close: user.is_admin || deskLead(h) || h.assigned_to === user.id,
       tat_hours: tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), recheck_hours: subcheckHours({ subcheck_hours: h.cl_subcheck_hours }),
       cl_posting_tat: undefined, cl_submission_tat: undefined, cl_subcheck_hours: undefined }; });
     // The TAT shown on top: the clients' own (one number when they all agree), else each row carries its own.
@@ -13348,6 +13387,7 @@ const OPS = {
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
+    user.desk_set = await deskSetFor(env, user);
     const { base, bargs, vw, vwArgs, now } = handoffFilter(user, payload);
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
@@ -13465,12 +13505,21 @@ const OPS = {
     const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
       FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?)
         AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, user.id, user.id, user.id, nowc);
+    // a desk's backup 2 (or anyone set on it the hand-off does not name) counts the desk's hand-offs of that client too, as its
+    // lead does (2.157.0): a second question only for them, so everyone else's stays on their own indexes (QA9-08)
+    const dset = await deskSetFor(env, user);
+    if (dset.size) {
+      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
+        FROM handoffs WHERE +status IN ('pending','assigned','client') AND (client_id || '|' || dept) IN (SELECT value FROM json_each(?)) AND NOT (lead_id IS ? OR backup_id IS ? OR assigned_to IS ?)
+          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...dset]), user.id, user.id, user.id, nowc);
+      if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
+    }
     const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ? LIMIT 1", user.id, user.id, user.id);
     // Which hand-offs this person handles: set on a client (Clients & locations), their department, or given to them
-    const set = await one(env, `SELECT SUM(CASE WHEN posting_lead = ? OR posting_backup = ? THEN 1 ELSE 0 END) AS posting,
-        SUM(CASE WHEN submission_lead = ? OR submission_backup = ? THEN 1 ELSE 0 END) AS submission, SUM(CASE WHEN submission_check_person = ? THEN 1 ELSE 0 END) AS subcheck,
-        SUM(CASE WHEN rejection_lead = ? OR rejection_backup = ? THEN 1 ELSE 0 END) AS rejection FROM clients WHERE active = 1`,
-      user.id, user.id, user.id, user.id, user.id, user.id, user.id);
+    const set = await one(env, `SELECT SUM(CASE WHEN ? IN (posting_lead, posting_backup, posting_backup2) THEN 1 ELSE 0 END) AS posting,
+        SUM(CASE WHEN ? IN (submission_lead, submission_backup, submission_backup2) THEN 1 ELSE 0 END) AS submission, SUM(CASE WHEN submission_check_person = ? THEN 1 ELSE 0 END) AS subcheck,
+        SUM(CASE WHEN ? IN (rejection_lead, rejection_backup, rejection_backup2) THEN 1 ELSE 0 END) AS rejection FROM clients WHERE active = 1`,
+      user.id, user.id, user.id, user.id);
     const got = await all(env, "SELECT DISTINCT dept FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ?", user.id, user.id, user.id);
     const depts = new Set(got.map((x) => x.dept));
     for (const k of ["posting", "submission", "subcheck", "rejection"]) if (set && set[k]) depts.add(k);
@@ -13481,13 +13530,15 @@ const OPS = {
     const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", payload.id);
     if (!h) throw bad("That hand-off was not found.");
     if (!["pending", "assigned"].includes(h.status)) throw bad("This hand-off is already closed.");
-    if (!(user.is_admin || h.lead_id === user.id || h.backup_id === user.id)) throw denied("Only the department lead or backup assigns these.");
+    // the hand-off keeps two people (the first two active of the person, backup 1, backup 2); every one of the desk's people set
+    // on the client assigns, backup 2 as much as the person (owner, 15 Dec 2026: a backup has the lead's access)
+    const hcl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
+    if (!(user.is_admin || h.lead_id === user.id || h.backup_id === user.id || deskSetOn(hcl, h.dept).includes(user.id))) throw denied("Only the department lead or backup assigns these.");
     writableOr(user, h.client_id);
     const to = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", payload.user_id);
     if (!to) throw bad("Pick an active team member.");
     // Being given a hand-off opens its claim to that person and lets them close it: only someone of this desk who can work the
     // claim's client (the list the tab offers), the hand-off's own lead or backup, or the person assigning it (to themselves).
-    const hcl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
     if (!(to.id === user.id || to.id === h.lead_id || to.id === h.backup_id || deskTeamIds(hcl, h.dept, await all(env, "SELECT * FROM users")).includes(to.id)
       || (await deskTeam(env)).some((m) => m.id === to.id && onDeskFor(m, h.dept, h.client_id))))
       throw bad(`${to.name} cannot be given this hand-off: pick someone on ${DESK_NAME[h.dept === "posting" ? "posting" : "submission"]} who works this client.`);
@@ -13511,13 +13562,13 @@ const OPS = {
     if (!h) throw bad("That hand-off was not found.");
     if (!["pending", "assigned", "client"].includes(h.status)) throw bad("This hand-off is already closed.");
     const c = await one(env, "SELECT * FROM claims WHERE id = ?", h.claim_id);
-    const mine = user.is_admin || h.lead_id === user.id || h.backup_id === user.id || h.assigned_to === user.id;
+    const mine = user.is_admin || h.lead_id === user.id || h.backup_id === user.id || h.assigned_to === user.id || (await deskSetFor(env, user)).has(h.client_id + "|" + h.dept);
     // After a resubmission the recheck (accepted or rejected again?) can also be marked by the biller who worked the claim,
     // the Submission and Rejections people of the client, and the client's AR team leads.
     if (!mine) {
       const recheck = h.dept === "subcheck" && ["complete", "rejected"].includes(payload.outcome);
-      const cl0 = recheck ? await one(env, "SELECT submission_lead, submission_backup, rejection_lead, rejection_backup FROM clients WHERE id = ?", h.client_id) : null;
-      const ok = recheck && (isRecheckBiller(user, h, c) || (cl0 && [cl0.submission_lead, cl0.submission_backup, cl0.rejection_lead, cl0.rejection_backup].includes(user.id)) || leadFor(user, h.client_id));
+      const cl0 = recheck ? await one(env, "SELECT submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2 FROM clients WHERE id = ?", h.client_id) : null;
+      const ok = recheck && (isRecheckBiller(user, h, c) || (cl0 && [cl0.submission_lead, cl0.submission_backup, cl0.submission_backup2, cl0.rejection_lead, cl0.rejection_backup, cl0.rejection_backup2].includes(user.id)) || leadFor(user, h.client_id));
       if (!ok) throw denied("This hand-off is not yours.");
     }
     writableOr(user, h.client_id);
@@ -15996,7 +16047,7 @@ async function handleRequest(request, env, ctx) {
           // an acting lead (a biller who is AR lead / backup, 2.133.3): the team lead's pages and actions see only the clients the
           // team lead made them AR backup on (owner, 10 Dec 2026); anything else is their biller work, on every client they work
           if (user.acting_lead) {
-            const lead = new Set(user.lead_clients), cid = payload && payload.client_id ? String(payload.client_id) : "";
+            const lead = new Set(user.lead_clients), cid = payload && payload.client_id ? String(payload.client_id) : await actingClientOf(env, op, payload);
             if (SUPERVISOR_OPS.test(op) || op === "auth.me" || (cid && lead.has(cid))) user.scope = (user.scope || user.lead_clients).filter((id) => lead.has(id));
             else { user.role = "user"; user.acting_lead = false; }
           }

@@ -70,3 +70,10 @@ biller, so allocation still gives them claims. Taken off the client's AR people,
 The team lead's view is **only for the clients the team lead made them AR person or backup on** (owner, 10 Dec 2026): Claims,
 Needs attention, allocation and every other team lead page show those clients only. Their other clients stay biller work
 (My day, My work, My clients), as for any biller.
+
+**A backup has the same access as the lead (2.157.0, owner, 15 Dec 2026).** Whatever their designation, a backup of any
+department has the same access as that department's lead on the client. AR: the team lead's view and powers above also hold
+on a claim opened by itself (open it, work it though it is another biller's, its history, edit entries, Needs attention answers,
+files, the ledger review), not only on pages that name the client; on another client's claim they stay a biller. Payment
+posting, Submission and Rejections: the person, backup 1 and backup 2 all see the desk's whole queue for the client, its count,
+and may assign, close and open its claims, whichever of them the hand-off itself names.
