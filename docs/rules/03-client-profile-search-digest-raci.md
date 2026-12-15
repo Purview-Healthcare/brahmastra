@@ -209,3 +209,18 @@ late by) one click away: **AR** = claims allocated before today and still not
 worked by the biller; **Posting** and **Submission** (with rechecks and
 rejections) = hand-offs past their 24-hour TAT, still open or finished late
 in the last 30 days.
+
+## The new client setup sheet (owner, 15 Dec 2026, page 2.168.0)
+
+- **Add client › Download setup sheet**: one Excel sheet with every setting a new client needs, step by step (Details,
+  Scope of work, Locations, Target and TAT, Appointment sheets for EV, Who is responsible, AR billers), with an Answer
+  column and choices or an example on each row. Send it to the client or the team lead.
+- **People by EMP ID only**, never names (team leads, backups, EV supervisors, the recheck person, AR billers).
+- **Fill from setup sheet**: the form is filled from the answers. Brahmastra says how many answers it filled, anything
+  it could not read (an EMP ID with no active person, a number that is not a number, working days it cannot read), and
+  what is **still needed** before **Create client**. Nothing is saved until Create client; every step can still be changed.
+- Working days can be written as Mon-Fri, Mon-Sat, Monday to Saturday, or Mon, Wed, Fri.
+- The AR billers on the sheet are put on the client's team right after it is made.
+- Quality & Audit, who works each desk and the day summary emails are set on the client card once it is made.
+- Only the client name, the scope of work, the target (or TAT) and who is responsible of each scope are needed
+  (2.153.0); everything else on the sheet is optional.

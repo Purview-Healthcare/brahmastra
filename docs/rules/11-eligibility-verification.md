@@ -115,3 +115,26 @@ before the month starts. The format does not change: each sheet is a copy of the
   client's supervisors. Every change is in the change history ("Saved an appointment sheet plan", "Took off an
   appointment sheet plan", "Made appointment sheets now").
 
+## Brahmastra makes the sheets (server 2.154.0, page 2.168.0)
+
+Owner, 15 Dec 2026: a client with no sheets of its own does not wait for a folder link. **Brahmastra makes the sheets** in
+its own default format.
+
+- **New client, step 5**: **Brahmastra makes the sheets** is the default; **We already have sheets** is for a client that
+  keeps its own format (Costa, Alpha): paste the folder link, as before. Pick the **working days** (Monday to Friday to
+  start) and, for a client with locations, **one sheet for all** or **a sheet per location**.
+- **The default blank sheet** (made by `tools/apt/apt_template.py`): Appointment Date, Time, Location, Patient Name,
+  Birth Date, Primary Insurance, Secondary Insurance, Form Type, Status, Patient Type, **Verifier's EMP ID**, DOW, Urgent,
+  Notes, Auditor EMP ID, Audit Comments, Audit Date. Lists on Form Type, Status, Patient Type and Urgent; header frozen,
+  filters on, 1000 rows. Verifiers type their **EMP ID**, never their name, so Brahmastra counts their work.
+- **Where**: Brahmastra Clients › (client) › Eligibility Verification: the blank sheet ("Blank appointment sheet -
+  (client).xlsx"), then `{YYYY}` › `{NN}. {Month}` › "(client) Appointment `{MM-DD-YYYY}`.xlsx" (a location: its own
+  folder first, and its name in the file name).
+- **When**: on save, the **rest of this month** (from today; never a sheet for a day before the plan) and **next month**.
+  Then every month on the **15th**, like any plan. What OneDrive could not finish at once is made within the hour.
+  This month's and next month's EV folders are set by themselves.
+- **Client card**: an EV client with no plan gets the same with **Brahmastra makes the sheets** (EV folders › Sheets made
+  ahead). A place that has a plan keeps it: nothing is made twice. Change history: "Brahmastra makes the appointment
+  sheets".
+- Microsoft 365 not set up on the server: the client is still made, and the page says the sheets were not made.
+

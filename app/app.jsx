@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.167.0";
+const APP_VERSION = "2.168.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -4019,6 +4019,81 @@ const evOnlyScope = (scope) => !!scope && scope.length > 0 && scope.every((k) =>
 // Payment posting and Submission have a TAT (Rejections resubmit to the Submission TAT); only AR has a daily target.
 const tatScopes = (scope) => ["posting", "submission"].filter((k) => scope.includes(k) || (k === "submission" && scope.includes("rejection")));
 const Step = ({ n, title, sub, children }) => <div className="group" id={"pstep-" + n}><div className="gt row" style={{ gap: 8 }}><span className="stepn">{n}</span>{title}</div>{sub && <div className="tiny muted" style={{ margin: "-4px 0 8px" }}>{sub}</div>}{children}</div>;
+/* The new client setup sheet (2.154.0): Add client › Download setup sheet; the client or team lead fills the Answer column; Fill from
+   setup sheet puts the answers in the form (people by EMP ID only) and says what it filled, what it could not read, and what is
+   still needed before Create client. Rows: [key, step, field, choices / example]. The Key column (E) is how it is read back. */
+const SETUP_SCOPES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility Verification"]];
+const SETUP_ROWS = [
+  ["name", "1. Details", "Client name (needed)", "Dr. Smile Dental"], ["code", "1. Details", "Short code", "SMD"], ["active", "1. Details", "Active", "Yes / No"],
+  ...SETUP_SCOPES.map(([k, l]) => ["scope_" + k, "2. Scope of work (needed)", l, "Yes / No"]),
+  ["locations", "3. Locations", "Location names, a comma between (empty: one place)", "Great Falls, Brambleton"],
+  ["target_ar", "4. Target and TAT (needed for each scope)", "AR daily target (claims a day per biller)", "40"], ["target_ev", "4. Target and TAT (needed for each scope)", "EV daily target", "25"],
+  ["tat_posting", "4. Target and TAT (needed for each scope)", "Payment posting TAT (working hours)", "24"], ["tat_submission", "4. Target and TAT (needed for each scope)", "Submission TAT (working hours)", "24"],
+  ["follow_up", "4. Target and TAT (needed for each scope)", "AR follow-up days", "30"],
+  ["ev_make", "5. Appointment sheets (EV)", "Brahmastra makes the sheets?", "Yes / No (Yes: one sheet a day, default format)"], ["ev_days", "5. Appointment sheets (EV)", "Working days", "Mon-Fri, or Mon-Sat, or Mon, Wed, Fri"],
+  ["ev_per_loc", "5. Appointment sheets (EV)", "A sheet per location?", "Yes / No"], ["ev_link", "5. Appointment sheets (EV)", "If No: this month's appointment sheets folder link", "https://…"],
+  ...SETUP_SCOPES.flatMap(([k, l]) => [["lead_" + k, "6. Who is responsible (RACI, needed for each scope)", l + ": " + (k === "ev" ? "supervisor" : "accountable team lead") + " EMP ID", "PH1234"],
+    ["backup_" + k, "6. Who is responsible (RACI, needed for each scope)", l + ": " + (k === "ev" ? "supervisors 2 and 3" : "backups (up to 2)") + " EMP IDs", "PH2001, PH2002"]]),
+  ["subcheck", "6. Who is responsible (RACI, needed for each scope)", "Submission: who rechecks after submitting", "Biller, or an EMP ID"],
+  ["billers", "9. AR billers", "Biller EMP IDs, a comma between", "PH3001, PH3002"]];
+const SETUP_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+function setupDays(v) {
+  const t = String(v || "").toLowerCase().replace(/to|–|—/g, "-").replace(/\s+/g, "");
+  if (!t) return null;
+  const out = Array(7).fill("0"), at = (x) => SETUP_DAYS.findIndex((d) => x.startsWith(d));
+  for (const part of t.split(/[,;/&]+|and/).filter(Boolean)) {
+    const [a, b] = part.split("-"), i = at(a), j = b ? at(b) : i;
+    if (i < 0 || j < 0) return null;
+    for (let k = i; ; k = (k + 1) % 7) { out[k] = "1"; if (k === j) break; }
+  }
+  return out.join("");
+}
+function setupSheetBook() {
+  const rows = [["Step", "Field", "Answer", "Choices / example", "Key"], ...SETUP_ROWS.map(([k, st, fl, ex]) => [st, fl, "", ex, k]),
+    [], ["", "People by EMP ID only, never names. Quality & Audit, who works each desk and the day summary emails: on the client card once it is made.", "", "", ""]];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [{ wch: 34 }, { wch: 56 }, { wch: 34 }, { wch: 44 }, { hidden: true, wch: 4 }];
+  ws["!autofilter"] = { ref: "A1:D" + (SETUP_ROWS.length + 1) };
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Client setup"); return wb;
+}
+/* reads a filled setup sheet (rows as arrays): the form fields it fills, and what it could not read */
+function readSetupSheet(rows, users) {
+  const byField = new Map(SETUP_ROWS.map((r) => [r[2].toLowerCase(), r[0]])), keys = new Set(SETUP_ROWS.map((r) => r[0])), a = {};
+  for (const r of rows || []) { if (!r) continue; const k = keys.has(String(r[4] || "").trim()) ? String(r[4]).trim() : byField.get(String(r[1] || "").trim().toLowerCase());
+    const v = r[2] == null ? "" : String(r[2]).trim(); if (k && v) a[k] = v; }
+  const yes = (v) => /^(y|yes|true|1|✓)$/i.test(String(v || "").trim()), no = (v) => /^(n|no|false|0)$/i.test(String(v || "").trim());
+  const people = (users || []).filter((u) => u.active !== false), issues = [];
+  const who = (v, what) => { const t = String(v).trim().toLowerCase(); if (!t) return "";
+    const u = people.find((x) => String(x.emp_id || "").trim().toLowerCase() === t) || people.find((x) => String(x.name || "").trim().toLowerCase() === t);
+    if (!u) { issues.push(what + ": no active person with EMP ID " + String(v).trim()); return ""; } return u.id; };
+  const list = (v) => String(v || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+  const patch = {}, num = (k, what) => { if (a[k] == null) return undefined; const n = Number(String(a[k]).replace(/[^\d.]/g, "")); if (!(n > 0)) { issues.push(what + ": not a number (" + a[k] + ")"); return undefined; } return Math.round(n); };
+  if (a.name) patch.name = a.name;
+  if (a.code) patch.code = a.code.slice(0, 12);
+  if (a.active) patch.active = !no(a.active);
+  const scope = SETUP_SCOPES.map(([k]) => k).filter((k) => yes(a["scope_" + k]));
+  if (scope.length) patch.scope = scope;
+  if (a.locations) patch.locations = [...new Set(list(a.locations))].slice(0, 50);
+  const targets = {}, tat = {};
+  for (const [k, what] of [["ar", "AR daily target"], ["ev", "EV daily target"]]) { const n = num("target_" + k, what); if (n) targets[k] = n; }
+  for (const [k, what] of [["posting", "Payment posting TAT"], ["submission", "Submission TAT"]]) { const n = num("tat_" + k, what); if (n) tat[k] = n; }
+  if (Object.keys(targets).length) patch.targets = targets;
+  if (Object.keys(tat).length) patch.tat = tat;
+  const fu = num("follow_up", "AR follow-up days"); if (fu) patch.follow_up_days = fu;
+  if (a.ev_make) patch.evMode = no(a.ev_make) ? "link" : "make";
+  if (a.ev_days) { const d = setupDays(a.ev_days); if (d && d.includes("1")) patch.evDays = d; else issues.push("Working days: could not read " + a.ev_days); }
+  if (a.ev_per_loc) patch.evPerLoc = yes(a.ev_per_loc);
+  if (a.ev_link) { patch.evLink = a.ev_link; if (!a.ev_make) patch.evMode = "link"; }
+  const resp = {};
+  for (const [k, l] of SETUP_SCOPES) {
+    const lead = a["lead_" + k] ? who(a["lead_" + k], l) : "", backs = list(a["backup_" + k]).slice(0, 2).map((x) => who(x, l + " backup")).filter(Boolean);
+    if (lead || backs.length) resp[k] = { lead, backup: backs[0] || "", backup2: backs[1] || "" };
+  }
+  if (a.subcheck) resp.subcheck = /^biller/i.test(a.subcheck) ? { mode: "biller", lead: "" } : { mode: "person", lead: who(a.subcheck, "Submission recheck") };
+  if (Object.keys(resp).length) patch.resp = resp;
+  if (a.billers) patch.billers = list(a.billers).map((x) => who(x, "AR biller")).filter(Boolean);
+  return { patch, issues, filled: Object.keys(a).length };
+}
 function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, extra }) {
   const isNew = !client;
   // a team lead who adds a client is its AR follow-up person (accountable) to start with: they can pick someone else (2.126.0)
@@ -4027,9 +4102,28 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
     return { name: client ? client.name : initialName || "", code: client ? client.code || "" : "", follow_up_days: client ? client.follow_up_days : 30, active: client ? client.active : true,
       workbook_link: client ? client.workbook_link || "" : "", prodMode: client && client.workbook_link ? "link" : "auto", locations: [], locDraft: "", isNew,
       // EV folders for this month (2.131.0): "" = the whole client, else a location by its name
-      evf: [{ location: "", kind: "prod", link: "" }, { location: "", kind: "qa", link: "" }], ...p }; });
+      evf: [{ location: "", kind: "prod", link: "" }, { location: "", kind: "qa", link: "" }],
+      // 2.154.0: Brahmastra makes the appointment sheets (default), or the team pastes its own folder links
+      evMode: "make", evDays: "1111100", evPerLoc: false, ...p }; });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  // 2.154.0: the new client setup sheet
+  const [setup, setSetup] = useState(null);
+  const downloadSetup = () => { try { XLSX.writeFile(setupSheetBook(), "Brahmastra new client setup sheet.xlsx"); } catch (e) { toast(e.message, "err"); } };
+  const fillSetup = async (file) => {
+    if (!file) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+      const { patch, issues, filled } = readSetupSheet(rows, ctx.users || []);
+      if (!filled) { setSetup({ issues: ["Nothing in the Answer column. Use the setup sheet from Download setup sheet."], filled: 0 }); return; }
+      setF((x) => { const n = { ...x, ...patch, targets: { ...x.targets, ...(patch.targets || {}) }, tat: { ...x.tat, ...(patch.tat || {}) }, resp: { ...x.resp } };
+        for (const [k, v] of Object.entries(patch.resp || {})) n.resp[k] = { ...(x.resp[k] || {}), ...v };
+        if (patch.evLink) n.evf = [...x.evf.filter((y) => !(y.location === "" && y.kind === "prod")), { location: "", kind: "prod", link: patch.evLink }];
+        delete n.evLink; return n; });
+      setSetup({ issues, filled, file: file.name });
+    } catch (e) { setSetup({ issues: ["The file did not open: " + e.message], filled: 0 }); }
+  };
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const setResp = (k, patch) => setF((x) => ({ ...x, resp: { ...x.resp, [k]: { ...x.resp[k], ...patch } } }));
   const toggle = (k) => setF((x) => ({ ...x, scope: x.scope.includes(k) ? x.scope.filter((y) => y !== k) : SERVICES_UI.map(([s]) => s).filter((s) => s === k || x.scope.includes(s)) }));
@@ -4063,9 +4157,13 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       // seen: the client as this form opened it; if someone saved it since, the server refuses instead of undoing their change
       const r = await rpc("clients.save", { id: client ? client.id : undefined, name: f.name.trim(), code: f.code, follow_up_days: f.follow_up_days, active: f.active, seen: client ? client.stamp : undefined,
         locations: isNew ? f.locations : undefined, profile: { scope: f.scope, targets: f.targets, tat: f.tat, resp: f.resp },
-        ev_folders: isNew && f.scope.includes("ev") ? f.evf.filter((x) => String(x.link || "").trim() && (!x.location || f.locations.includes(x.location))).map((x) => ({ ...x, link: x.link.trim() })) : undefined });
+        ev_make: isNew && f.scope.includes("ev") && f.evMode === "make" ? { days: f.evDays, per_location: !!(f.evPerLoc && f.locations.length) } : undefined,
+        ev_folders: isNew && f.scope.includes("ev") && f.evMode !== "make" ? f.evf.filter((x) => String(x.link || "").trim() && (!x.location || f.locations.includes(x.location))).map((x) => ({ ...x, link: x.link.trim() })) : undefined });
       toast(isNew ? f.name.trim() + " created. Everyone set as responsible sees it now." : "Client profile saved.");
-      if (r && r.ev_warnings && r.ev_warnings.length) toast("EV folders not set: " + r.ev_warnings.join("; ") + ". Add them on the client card.", "err");
+      if (r && r.ev_make) toast("Appointment sheets: " + plural(r.ev_make.sheets, "sheet") + " made" + (r.ev_make.later ? ", the rest within the hour" : "") + ". This month's folder is set by itself.");
+      if (r && r.ev_warnings && r.ev_warnings.length) toast("EV not set: " + r.ev_warnings.join("; ") + ". Add it on the client card.", "err");
+      // the setup sheet's AR billers (2.154.0)
+      if (isNew && r && r.client && (f.billers || []).length) { try { await rpc("clients.saveTeam", { client_id: r.client.id, team: f.billers }); } catch (e) { toast("AR billers not set: " + e.message + ". Add them on the client card.", "err"); } }
       onSaved(r && r.client);
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -4077,6 +4175,14 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       {!isNew && <ProfileNav f={f} missing={missing} c={client} me={me} />}
       <div className="stack" style={{ minWidth: 0, flex: 1 }}>
         {err && <div className="alert err">{err}</div>}
+        {isNew && <div className="setup-res setup-box">
+          <div className="row wrap-any" style={{ gap: 6, alignItems: "center" }}><b className="small">New client setup sheet</b><span className="tiny muted">send it to the client or team lead; when it comes back, fill the form from it (people by EMP ID)</span></div>
+          <div className="row mt8" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={downloadSetup}>Download setup sheet</button>
+            <label className="btn sm">Fill from setup sheet<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { fillSetup(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label></div>
+          {setup && <div className="tiny mt8">{setup.filled ? <span className="green-ink">Filled {plural(setup.filled, "answer")}{setup.file ? " from " + setup.file : ""}. Check each step, then Create client.</span> : null}
+            {setup.issues.map((x, i) => <div key={i} className="amber-ink">{x}</div>)}
+            {setup.filled > 0 && missing.length > 0 && <div className="amber-ink">Still needed: {missing.join(", ")}.</div>}</div>}
+        </div>}
         <Step n="1" title="Client">
           <div className="grid g3">
             <Field label="Client name"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. Dr. Montella Eye Care" /></Field>
@@ -4110,7 +4216,23 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
         <Step n="5" title="OneDrive folders" sub="Made by Brahmastra, nothing to link.">
           <div className="small">In the Purviewautomate OneDrive, <b>Brahmastra Clients › {f.name.trim() || "client"}</b> with <b>Inventory</b> (drop the client's inventory files here; Upload inventory opens it) and <b>Production</b> with a folder per scope (AR, Payment posting, Submission, Rejections), each with a new file every month (e.g. <span className="mono">AR Production - {f.name.trim() || "client"} - Nov 2026.xlsx</span>), one row per entry or desk action. Everyone at Purview can open them with the link on the client card.</div>
           {client && client.od && client.od.link ? <a className="btn sm mt8" href={client.od.link} target="_blank" rel="noopener">Open the folder</a> : null}
-          {f.scope.includes("ev") && (isNew ? <div className="ev-setup mt8">
+          {f.scope.includes("ev") && isNew && <div className="ev-make mt8">
+            <div className="small"><b>Eligibility Verification: appointment sheets</b></div>
+            <label className={"apt-opt mt8" + (f.evMode === "make" ? " on" : "")}><input type="radio" name="evmode" checked={f.evMode === "make"} onChange={() => setF((x) => ({ ...x, evMode: "make" }))} />
+              <span><b>Brahmastra makes the sheets</b> <span className="pill">default</span> <span className="tiny muted">one sheet a day in the default format; verifiers type their EMP ID</span></span></label>
+            {f.evMode === "make" && <div className="apt-make-box">
+              <div className="row wrap-any" style={{ gap: 4, alignItems: "center" }}><span className="small">Working days:</span>{APT_WEEK.map((w, i) => <button key={w} type="button" className={"chip apt-day" + (f.evDays[i] === "1" ? " on" : "")} aria-pressed={f.evDays[i] === "1"}
+                onClick={() => setF((x) => { const d = x.evDays.slice(0, i) + (x.evDays[i] === "1" ? "0" : "1") + x.evDays.slice(i + 1); return { ...x, evDays: d.includes("1") ? d : x.evDays }; })}>{w}</button>)}</div>
+              {f.locations.length > 0 && <div className="row wrap-any mt8" style={{ gap: 4, alignItems: "center" }}><span className="small">Locations:</span>
+                <button type="button" className={"chip" + (!f.evPerLoc ? " on" : "")} aria-pressed={!f.evPerLoc} onClick={() => setF((x) => ({ ...x, evPerLoc: false }))}>One sheet for all</button>
+                <button type="button" className={"chip" + (f.evPerLoc ? " on" : "")} aria-pressed={!!f.evPerLoc} onClick={() => setF((x) => ({ ...x, evPerLoc: true }))}>A sheet per location</button></div>}
+              <div className="tiny mono mt8 wrap-any">Brahmastra Clients › {f.name.trim() || "Client"} › Eligibility Verification › {f.evPerLoc && f.locations.length ? f.locations[0] + " › " : ""}{"{YYYY}"} › {"{NN. Month}"} › {f.name.trim() || "Client"}{f.evPerLoc && f.locations.length ? " " + f.locations[0] : ""} Appointment {"{MM-DD-YYYY}"}.xlsx</div>
+              <div className="tiny muted mt8">On save: the rest of this month and next month. Then every month on the 15th (2 weeks ahead). This month's EV folder is set by itself. Columns: {APT_DEFAULT_COLS.join(", ")}.</div>
+            </div>}
+            <label className={"apt-opt mt8" + (f.evMode === "link" ? " on" : "")}><input type="radio" name="evmode" checked={f.evMode === "link"} onChange={() => setF((x) => ({ ...x, evMode: "link" }))} />
+              <span><b>We already have sheets</b> <span className="tiny muted">paste this month's folder link (the client's own format, like Costa or Alpha)</span></span></label>
+          </div>}
+          {f.scope.includes("ev") && (isNew ? f.evMode === "link" && <div className="ev-setup mt8">
             <div className="small"><b>Eligibility Verification: this month's folders</b> <span className="tiny muted">(optional: add them now or later on the client card; one appointment sheet a day; each row carries the employee ID; Brahmastra reads every sheet every hour)</span></div>
             <div className="grid g2 mt8">
               <Field label="Whole client: appointment sheets folder (production)"><input className="input" value={evfOf("", "prod") || ""} onChange={(e) => setEvf("", "prod", e.target.value)} placeholder="Paste the OneDrive folder link (https://…)" /></Field>
@@ -7968,12 +8090,22 @@ function ClientEvFolders({ c, me }) {
    (headers only), the folder they go under, the folder and file name patterns, the working days and closed days. Next month's
    sheets are made on the make day (the 15th by default, at least 2 weeks early); a yearly plan (one sheet a year) in December. */
 const APT_WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+// the default appointment sheet Brahmastra makes (2.154.0); the same as APT_TPL_HEADERS in worker.js
+const APT_DEFAULT_COLS = ["Appointment Date", "Time", "Location", "Patient Name", "Birth Date", "Primary Insurance", "Secondary Insurance", "Form Type", "Status", "Patient Type", "Verifier's EMP ID", "DOW", "Urgent", "Notes", "Auditor EMP ID", "Audit Comments", "Audit Date"];
 const APT_BLANK = { cadence: "month", location_id: "", label: "", root_link: "", tpl_link: "", folder_pattern: "{YYYY}/{NN}. {Month}", file_pattern: "", days: "1111100", closed: "01-01, 12-25", make_day: 15, link_ev: true, active: true };
 function ClientAptPlans({ c }) {
   const q = useRpc("aptplans.list", { client_id: c.id }, [c.id]);
-  const [edit, setEdit] = useState(null), [busy, setBusy] = useState("");
+  const [edit, setEdit] = useState(null), [busy, setBusy] = useState(""), [mk, setMk] = useState(null);
   const d = q.data;
   if (q.error) return <div className="tiny red-ink mt8">Sheets made ahead: {q.error}</div>;
+  // 2.154.0: Brahmastra makes the sheets in its default format (no blank sheet or folder link needed)
+  const makeDefault = async () => {
+    setBusy("default");
+    try { const r = await rpc("aptplans.makeDefault", { client_id: c.id, days: mk.days, per_location: mk.per });
+      toast(r.plans ? "Brahmastra makes the sheets: " + plural(r.sheets, "sheet") + " made" + (r.later ? ", the rest within the hour" : "") + "." : "Every place already has a plan: nothing new."); setMk(null); q.reload();
+    } catch (e) { toast(e.message, "err"); }
+    setBusy("");
+  };
   if (!d) return null;
   const save = async () => {
     setBusy("save");
@@ -7993,7 +8125,16 @@ function ClientAptPlans({ c }) {
   return (
     <div className="apt-box mt8">
       <div className="small row between"><span><b>Sheets made ahead</b> <span className="tiny muted">Brahmastra makes next month's appointment sheets, at least 2 weeks early</span></span>
-        {d.can_edit && !edit && <button className="btn sm" onClick={() => open(null)}>+ Add plan</button>}</div>
+        {d.can_edit && !edit && !mk && <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => setMk({ days: "1111100", per: false })} title="No blank sheet or folder link needed: Brahmastra's own format">Brahmastra makes the sheets</button><button className="btn sm" onClick={() => open(null)}>+ Add plan</button></div>}</div>
+      {mk && <div className="apt-edit mt8 apt-default">
+        <div className="small"><b>Brahmastra makes the sheets</b> <span className="tiny muted">one sheet a working day in the default format (verifiers type their EMP ID), in Brahmastra Clients › {c.name} › Eligibility Verification. The rest of this month and next month now, then every month on the 15th.</span></div>
+        <div className="row wrap-any mt8" style={{ gap: 4, alignItems: "center" }}><span className="small">Working days:</span>{APT_WEEK.map((w, i) => <button key={w} type="button" className={"chip apt-day" + (mk.days[i] === "1" ? " on" : "")} aria-pressed={mk.days[i] === "1"}
+          onClick={() => { const x = mk.days.slice(0, i) + (mk.days[i] === "1" ? "0" : "1") + mk.days.slice(i + 1); if (x.includes("1")) setMk({ ...mk, days: x }); }}>{w}</button>)}</div>
+        {d.locations.length > 0 && <div className="row wrap-any mt8" style={{ gap: 4, alignItems: "center" }}><span className="small">Locations:</span>
+          <button type="button" className={"chip" + (!mk.per ? " on" : "")} aria-pressed={!mk.per} onClick={() => setMk({ ...mk, per: false })}>One sheet for all</button>
+          <button type="button" className={"chip" + (mk.per ? " on" : "")} aria-pressed={!!mk.per} onClick={() => setMk({ ...mk, per: true })}>A sheet per location</button></div>}
+        <div className="row mt8" style={{ gap: 6 }}><button className="btn sm primary" disabled={!!busy} onClick={makeDefault}>{busy === "default" ? "Making…" : "Make the sheets"}</button><button className="btn sm" onClick={() => setMk(null)}>Cancel</button></div>
+      </div>}
       {d.plans.length > 0 ? <div className="table-wrap mt8"><table className="t apt-plans"><thead><tr><th>On</th><th>Where</th><th>Sheets</th><th>Days</th><th>Next</th><th>Last</th><th></th></tr></thead>
         <tbody>{d.plans.map((p) => <tr key={p.id}>
           <td><span className={"badge " + (p.active ? "green" : "gray")}>{p.active ? "On" : "Off"}</span></td>
@@ -10243,7 +10384,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "stack.extra": "Counted an extra production file",
-  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
