@@ -155,6 +155,22 @@ second refreshes what the first added.
   Incorrect Mem ID/DOB/Demo/Eligibility). Entries already saved keep their words; client files with the old words still read.
   (Check: suite110.)
 
+## Resubmission actions (owner, 15 Dec 2026, 2.155.0 / page 2.169.0)
+
+Four new actions. The owner chose to drop no old action (Need to Resubmit, REPROCESS and Need to Submit Paper Claim stay).
+
+| Action | Effective | Bucket | Where the claim goes |
+|---|---|---|---|
+| Need to submit | Pending-Submission | Purview | The Submission desk, like Need to Resubmit (only these two go there) |
+| Client to refile | Pending-Client Assistance | Client | No desk: the client refiles; it stays with AR (like Need to Submit Paper Claim) |
+| Sent to reprocess | Pending-Collectible Insurance | Payer | Stays with AR, 15-day follow-up |
+| Resubmission Completed by AR | Pending-Collectible Insurance | Payer | Stays with AR, 15-day follow-up |
+
+- They are offered wherever Need to Resubmit is (Correction, Resubmission & Reprocessing and the other resubmit sub-statuses).
+  Primary EOB Required and Bill to Vision Plan take only Need to submit of the four (they keep their own actions, 2.144.0 review).
+- At Submission by mistake counts neither Need to submit nor Need to Resubmit.
+- Add them to the SAAG workbook too, so the next `build-saag.ps1` run keeps them. (Check: suite120.)
+
 ## Assign on upload (owner, 14 Dec 2026, 2.147.0 / page 2.161.0)
 
 - An inventory column **Assign To Emp ID** (also Assign To, Assigned To, Assignee, Allocate To) is found by itself; a plain Emp ID

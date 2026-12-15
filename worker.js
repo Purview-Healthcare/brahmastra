@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.154.0";
+const VERSION = "2.155.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1017,7 +1017,7 @@ const moneyCell = (v) => {
   return isFinite(n) ? Math.round((credit ? -Math.abs(n) : n) * 100) / 100 : String(v);
 };
 // the claim type the AR biller's SAAG action already says (editable in the form)
-const claimTypeOf = (action) => (/^Need to Resubmit$/i.test(action || "") ? "Resubmission" : /^Need to Submit Paper Claim$/i.test(action || "") ? "Paper claim"
+const claimTypeOf = (action) => (/^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Resubmission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Paper claim"
   : /^Correction, Resubmission & Reprocessing$/i.test(action || "") ? "Corrected claim" : "");
 // dates are Excel date numbers shown as mm/dd/yyyy (the cell format is set with the row), so no locale can read 11/10 as 10 Nov
 const dateCell = (v) => { const iso = isoDate(String(v || "").slice(0, 10)); return iso ? excelSerial(iso) : String(v || ""); };
@@ -1603,8 +1603,8 @@ const FOLLOWUPS3_SQL = `SELECT n.claim_id, COUNT(*) AS n, MAX(n.created_at) AS l
    the AR follow-up person on its profile with their backups (2.126.0: a backup, an SME too, gives them out when the lead is away). */
 /* Claims at Submission by mistake go back to AR (2.143.0 by the team lead; 2.145.0 by themselves every hour, the owner: "if claims
    showing need to follow up are with Submission, send them back to AR"). Each lands in Needs attention › Sent back by Submission. */
-const MISROUTED_REASON = "Sent to Submission by mistake (not Need to Resubmit)";
-const MISROUTED_SQL = "h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')";
+const MISROUTED_REASON = "Sent to Submission by mistake (not Need to submit / Need to Resubmit)";
+const MISROUTED_SQL = "h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')";
 async function misroutedBack(env, user, rows, note) {
   const now = Date.now(), reason = MISROUTED_REASON, due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
   for (const r of rows) {
@@ -1621,12 +1621,12 @@ async function misroutedAutoReturn(env) {
   const rows = await all(env, `SELECT h.* FROM handoffs h WHERE ${MISROUTED_SQL} ORDER BY h.created_at LIMIT 500`);
   if (!rows.length) return { returned: 0 };
   const who = { id: AUTO_ALLOC_BY, name: "Brahmastra" };
-  const n = await misroutedBack(env, who, rows, "Back to AR by itself: Submission only sends Need to Resubmit; the AR entry was a follow-up or another action.");
+  const n = await misroutedBack(env, who, rows, "Back to AR by itself: Submission only takes Need to submit or Need to Resubmit; the AR entry was a follow-up or another action.");
   const byClient = new Map(); for (const r of rows) byClient.set(r.client_id, (byClient.get(r.client_id) || 0) + 1);
   const now = Date.now(), notes = [];
   for (const [cid, k] of byClient) {
     const cl = await one(env, "SELECT name FROM clients WHERE id = ?", cid);
-    const line = `${k} ${k === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from Submission (not Need to Resubmit). Review them in Needs attention › Sent back.`;
+    const line = `${k} ${k === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from Submission (not Need to submit / Need to Resubmit). Review them in Needs attention › Sent back.`;
     for (const id of new Set(await sentBackPeople(env, cid))) notes.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cid));
   }
   if (notes.length) await batchAll(env, notes, 40);
@@ -2150,7 +2150,7 @@ async function whatWorkedOf(env, clientIds, payer = null) {
    went back to the payer (an entry that resubmits, reprocesses or appeals it, or an entry that is not a denial, such as in
    process), and not at all once a payment is entered after it. Two follow-up entries on one open denial are one denial.
    rows: one claim's work entries in time order. Gives { reasonKey: { reason, times, last_at } } for reasons still unpaid. */
-const RESENT_ACTION = /resubmi|reprocess|appeal|paper claim|reconsider|recon\//i;
+const RESENT_ACTION = /resubmi|reprocess|appeal|paper claim|refile|need to submit|reconsider|recon\//i;
 function denialEpisodes(rows) {
   const by = new Map(); let sent = true;
   for (const r of rows) {
@@ -3018,7 +3018,7 @@ const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pen
    pending with Submission, then comes back to AR for its follow-up (15 days or a month), the 48-hour recheck and rejections.
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
-  : /^Need to Resubmit$/i.test(action || "") ? "Pending-Submission" : /^Need to Submit Paper Claim$/i.test(action || "") ? "Pending-Client Assistance" : "";
+  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const mmdd = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : (iso || ""));
@@ -6710,7 +6710,7 @@ const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing
 const CLIENT_REASONS = { posting: ["Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Other"],
   submission: ["Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification", "Other"] };
 // owner, 14 Dec 2026 (2.143.0): only Need to Resubmit goes to Submission; a paper claim is the client's (bucket Client, no desk)
-const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^Need to Resubmit$/i, "submission"]];
+const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^(Need to submit|Need to Resubmit)$/i, "submission"]];
 /* The scope of work on a client profile, and the responsibility columns behind each. Submission follow-up (the 48-hour
    recheck) belongs to Submission. */
 const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility Verification"]];
@@ -13901,7 +13901,7 @@ const OPS = {
     const cid = str(payload.client_id, 60);
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.saag_action, h.created_at, h.created_by_name, c.claim_no, c.payer, c.balance, c.last_status_code, c.last_sub_status, c.last_action_code,
         cl.name AS client_name FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id
-      WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')${cid ? " AND h.client_id = ?" : ""}${scopeSql(user, "h.client_id")}
+      WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')${cid ? " AND h.client_id = ?" : ""}${scopeSql(user, "h.client_id")}
       ORDER BY h.created_at LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
     return { rows };
   },
@@ -15241,7 +15241,7 @@ const OPS = {
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
     const ft = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${FILE_TL_WHERE}${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user));
     // at Submission by mistake (2.143.0): sent by an entry that was not Need to Resubmit
-    const mr = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to Resubmit', '')${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
+    const mr = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     const f3 = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id WHERE 1 = 1${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     // team tasks this person sees: open ones for the tab; past the TAT or someone asking for help count on the badge
     let tk = { open: 0, late: 0, help: 0 };
