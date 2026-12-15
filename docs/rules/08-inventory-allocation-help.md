@@ -307,6 +307,10 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 
 ### Help bot (Ask Brahmastra)
 
+**Its name is Sarthi (owner, 15 Dec 2026, page 2.163.0):** Sarthi is the guide for the whole app. The label reads **Ask Sarthi**,
+your charioteer through Brahmastra (on a phone just "Ask Sarthi"); the panel is titled **Sarthi** with the same tagline under it. Wherever
+the text below says "Ask me anything", it now says Ask Sarthi. (Check: suite78.)
+
 **The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
 head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
 head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
