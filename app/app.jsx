@@ -7929,14 +7929,15 @@ function ClientQa({ c, qq, me }) {
 }
 function ClientLedgers({ c, lq, me }) {
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState(null);
+  const [mode, setMode] = useState(null), [imp, setImp] = useState(false);
   const list = ((lq.data && lq.data.ledgers) || []).filter((l) => l.client_id === c.id);
   const canMake = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
   const make = async () => { setBusy(true); try { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const sync = async (l) => { setBusy(true); try { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return (
     <div className="od-box mt8">
-      <div className="small row between"><b>Ledgers</b>{canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}</div>
+      <div className="small row between"><b>Ledgers</b><span className="row" style={{ gap: 6 }}>{me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setImp(true)} title="Bring a past Posting or Submission ledger (Excel) into its own ledger, in Would do mode">Import past ledger</button>}
+        {canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}</span></div>
       {!list.length ? <div className="tiny muted mt8">No ledgers yet.{canMake ? " Make this month's: one Posting and one Submission ledger in OneDrive, covering every location." : ""}</div>
         : <table className="od-files"><tbody>{list.map((l) => <tr key={l.id}>
           <td className="b">{LEDGER_KIND_UI[l.kind]}<div className="tiny muted">{l.title}</div>
@@ -7948,7 +7949,64 @@ function ClientLedgers({ c, lq, me }) {
             <button className="btn sm" disabled={busy} onClick={() => sync(l)}>Sync now</button>
             {me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setMode(l)}>{l.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}</td></tr>)}</tbody></table>}
       {mode && <LedgerModeModal l={mode} onClose={() => setMode(null)} onDone={() => { setMode(null); lq.reload(); }} />}
+      {imp && <LedgerImportModal c={c} onClose={() => setImp(false)} onDone={() => { setImp(false); lq.reload(); }} />}
     </div>);
+}
+/* 2.163.0 (owner, 15 Dec 2026): the admin imports a past ledger from Excel (the NAEC year). The file's first row is the ledger's own
+   column names (the team's columns); Posting or Submission is read from them. Rows go in chunks into one history ledger, Would do mode. */
+const LEDGER_IMPORT_CHUNK = 3000;
+const ledgerImportKey = (title) => "hist-" + String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 34);
+function ledgerImportRead(sheets) {
+  const sh = sheets.find((x) => /^ledger$/i.test(String(x.name).trim())) || sheets[0];
+  if (!sh) return { error: "The file is empty." };
+  const hi = sh.rows.findIndex((r) => r.some((v) => String(v).trim() === "Claim # / Invoice"));
+  if (hi < 0) return { error: "No \"Claim # / Invoice\" column. Use the ledger's own column names in the first row." };
+  const head = sh.rows[hi].map((v) => String(v).trim());
+  const kind = head.includes("Check / EFT #") ? "posting" : head.includes("Submission date") ? "submission" : "";
+  if (!kind) return { error: "Can't tell Posting from Submission: a Posting ledger has \"Check / EFT #\", a Submission ledger \"Submission date\"." };
+  const isDate = (h) => /date|^DOS$|Date worked/i.test(h);
+  const iso = (v) => (typeof v === "number" && v > 20000 && v < 80000 ? new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10) : v);
+  const rows = [];
+  for (const r of sh.rows.slice(hi + 1)) {
+    const o = {};
+    head.forEach((h, i) => { const v = r[i]; if (h && v !== "" && v != null) o[h] = isDate(h) ? iso(v) : v; });
+    if (Object.keys(o).length) rows.push(o);
+  }
+  const next = {}; let d0 = "", d1 = "";
+  for (const r of rows) { const n = String(r["Next step"] || "(none)"); next[n] = (next[n] || 0) + 1; const d = String(r["Date worked"] || ""); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { if (!d0 || d < d0) d0 = d; if (d > d1) d1 = d; } }
+  return { kind, rows, next, d0, d1, sheet: sh.name };
+}
+function LedgerImportModal({ c, onClose, onDone }) {
+  const [title, setTitle] = useState("Jan-Dec " + todayISO().slice(0, 4)), [file, setFile] = useState(null), [busy, setBusy] = useState(false), [step, setStep] = useState("");
+  const pick = async (f) => {
+    if (!f) return; setFile({ name: f.name, reading: true });
+    try { setFile({ name: f.name, ...ledgerImportRead(readWorkbook(await f.arrayBuffer(), f.name)) }); } catch (e) { setFile({ name: f.name, error: "Can't read this file: " + e.message }); }
+  };
+  const ok = file && !file.error && !file.reading && file.rows && file.rows.length > 0 && title.trim().length >= 3;
+  const go = async () => {
+    setBusy(true); const key = ledgerImportKey(title.trim()); let written = 0, path = "";
+    try {
+      for (let i = 0; i < file.rows.length; i += LEDGER_IMPORT_CHUNK) {
+        setStep("Writing " + fmtInt(Math.min(i + LEDGER_IMPORT_CHUNK, file.rows.length)) + " of " + fmtInt(file.rows.length) + " rows…");
+        const r = await rpc("ledger.import", { client_id: c.id, kind: file.kind, title: title.trim(), key, rows: file.rows.slice(i, i + LEDGER_IMPORT_CHUNK), append: i > 0 });
+        if (i === 0 && !r.made) throw new Error("A " + LEDGER_KIND_UI[file.kind] + " called " + title.trim() + " is already there. Give this one another title.");
+        written += r.written || 0; path = r.path || path;
+      }
+      toast(LEDGER_KIND_UI[file.kind] + " " + title.trim() + ": " + plural(written, "row") + " imported (Would do)."); onDone();
+    } catch (e) { toast((written ? plural(written, "row") + " written, then: " : "") + e.message, "err"); setStep(""); }
+    setBusy(false);
+  };
+  return <Modal title={"Import past ledger · " + c.name} onClose={busy ? undefined : onClose} narrow
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{ok ? "Import " + plural(file.rows.length, "row") : "Import"}</button></>}>
+    <div className="small">Brings a past Posting or Submission ledger into its own ledger in OneDrive, in <b>Would do</b> mode: every row shows what Brahmastra would do and nothing changes in AR. The first row of the sheet must be the ledger's column names.</div>
+    <Field label="Title"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} disabled={busy} /></Field>
+    <Field label="Excel file (.xlsx or .csv)"><input type="file" accept=".xlsx,.xls,.csv" disabled={busy} onChange={(e) => pick(e.target.files[0])} /></Field>
+    {file && (file.reading ? <div className="tiny muted">Reading {file.name}…</div>
+      : file.error ? <div className="alert err small">{file.error}</div>
+      : <div className="od-box small"><b>{LEDGER_KIND_UI[file.kind]}</b> · {plural(file.rows.length, "row")} · sheet {file.sheet}{file.d0 ? " · worked " + file.d0 + " to " + file.d1 : ""}
+          <div className="tiny muted mt8">{Object.entries(file.next).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + fmtInt(n)).join(" · ")}</div></div>)}
+    {step && <div className="tiny muted mt8">{step}</div>}
+  </Modal>;
 }
 function LedgerModeModal({ l, onClose, onDone }) {
   const [note, setNote] = useState(""), [busy, setBusy] = useState(false), live = l.mode !== "live";
@@ -8094,7 +8152,7 @@ function LedgerBoard({ ctx, me, kinds }) {
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small">{ledgerD(r, "Reason")}</td>
-              <td style={{ maxWidth: 240 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
+              <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
               <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
