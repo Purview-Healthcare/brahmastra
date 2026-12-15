@@ -217,8 +217,8 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // owner, 14 Dec 2026 (2.148.0): one team page. Team status's suggestions and roster checks are on Live status; the Dashboard
     // opens on the Stack report (Team status stays only for those who cannot open the Stack report)
     ok("Live status has Team status's suggestions and roster checks", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")) && /Roster checks/i.test(await p.innerText(".main")));
-    await open("#/dashboard"); await t(3500);
-    ok("Dashboard opens on the Stack report", /Associate stack/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")));
+    await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
+    ok("Dashboard opens on the Stack report (with Compare people above it)", (await p.locator(".stk-card").count()) === 1 && /Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
     ok("the Dashboard has three tabs: Stack report, Inventory status, Client 360 report", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Stack report|Inventory status|Client 360 report", await p.locator(".dash-subtabs button").allInnerTexts());
     await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3500);
     { const tx = await p.innerText(".main");
@@ -641,21 +641,21 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("tina"); await openStack();
     let tx = await p.innerText(".main");
     ok("a team lead opens the Stack report on the month before: her team, grouped under her, a draft", new RegExp(label).test(await p.locator(".stk-bar").innerText()) && /Tina Lead's team/.test(tx) && /Arun Agent/.test(tx) && /Cara Agent/.test(tx) && /Draft/.test(await p.locator(".stk-state").innerText()), tx.slice(0, 300));
-    ok("the KPI row: people listed, floor average, a tile for each Stack 5 to 0, to enter", (await p.locator(".stk-kpis .kpi").count()) === 9 && /PEOPLE LISTED\s*2/i.test(await p.locator(".stk-kpis").innerText()), await p.locator(".stk-kpis").innerText());
+    ok("the KPI row: people listed, floor average, a tile for each Stack 5 to 0, breaks + idle over 60 min (2.148.0), to enter", (await p.locator(".stk-kpis .kpi").count()) === 10 && /PEOPLE LISTED\s*2/i.test(await p.locator(".stk-kpis").innerText()), await p.locator(".stk-kpis").innerText());
     ok("a team lead has no team lead stack while the month is a draft, and cannot lock", !(await p.locator('.main .seg2 button:has-text("Team lead stack")').count()) && !(await p.locator(`.main button:has-text("Lock ${mon}")`).count()));
     ok("Arun: his month's work against his target, as Team status counts it (Productivity 10); PKT and quality still to type", new RegExp(nA + " / " + work.length * 30).test(await row("Arun Agent").innerText()) && (await row("Arun Agent").locator("td:nth-child(4)").innerText()).trim() === "10" && (await row("Arun Agent").locator("button.typed.need").count()) === 2, await row("Arun Agent").innerText());
     // a typed PKT: the yellow cell opens, takes the percentage and shows who typed it
-    await row("Arun Agent").locator("td:nth-child(14) button.typed").click(); await t(800);
+    await row("Arun Agent").locator("td:nth-child(15) button.typed").click(); await t(800);
     ok("the PKT cell opens a small form for Arun's PKT score", /PKT score · Arun Agent/.test(await p.locator(".overlay .modal").first().innerText()));
     await p.locator(".overlay .modal input").first().fill("100"); await p.locator('.overlay button.primary:has-text("Save")').click(); await t(2500);
     await row("Arun Agent").locator("td:nth-child(5) button.typed").click(); await t(800);
     await p.locator(".overlay .modal input").first().fill("99.2"); await p.locator('.overlay button.primary:has-text("Save")').click(); await t(2500);
     tx = (await row("Arun Agent").innerText()).replace(/\s+/g, " ");
     ok("Arun's PKT (100%: 2) and quality (99.2%: 10) are typed: 40 of 40, 100%, Stack 5", /100%/.test(tx) && /99\.2%/.test(tx) && /\b40 100% 5$/.test(tx), tx);
-    ok("the typed cell says who typed it", /Typed by Tina Lead/.test(await row("Arun Agent").locator("td:nth-child(14) button.typed").getAttribute("title")));
+    ok("the typed cell says who typed it", /Typed by Tina Lead/.test(await row("Arun Agent").locator("td:nth-child(15) button.typed").getAttribute("title")));
     const cell = async (n, i) => (await row(n).locator(`td:nth-child(${i})`).innerText()).trim();
     ok("Cara: a day of approved leave (AL 1), late once (0.5), one break over the hour (0.5)", (await cell("Cara Agent", 7)).replace(/\s+/g, " ") === "1 · 0" && await cell("Cara Agent", 9) === "1" && await cell("Cara Agent", 10) === "0.5"
-      && await cell("Cara Agent", 11) === "1" && await cell("Cara Agent", 12) === "0.5", (await row("Cara Agent").innerText()).replace(/\s+/g, " "));
+      && await cell("Cara Agent", 12) === "1" && await cell("Cara Agent", 13) === "0.5", (await row("Cara Agent").innerText()).replace(/\s+/g, " "));
     await row("Arun Agent").locator("td:nth-child(2)").click(); await t(1000);
     tx = await p.locator(".overlay .modal").first().innerText();
     ok("a click on a person shows how it was worked out: what Brahmastra found, the band, the score and where it came from", /What Brahmastra found/i.test(tx) && /110\.51% and above → 10/.test(tx) && /Brahmastra/.test(tx) && /Shastra/.test(tx) && /Typed · Tina Lead/.test(tx), tx.slice(0, 400));
@@ -781,11 +781,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pickIt();
     ok("the same OneDrive file again says it replaces what it counted, never adds", /This file was counted before/.test(await p.locator(".overlay .modal").first().innerText()));
     await p.locator('.overlay button:has-text("Cancel")').first().click(); await t(600);
-    await p.locator('.dash-subtabs button:has-text("Team status")').first().click(); await t(3000);
-    await p.locator('.drange button:has-text("Custom")').first().click(); await t(500);
-    await p.locator(".drange-c input").nth(0).fill(DOW); await p.locator(".drange-c input").nth(1).fill(DOW); await t(3000);
-    const tsRow = await p.locator('.main table.ts tr:has-text("Arun Agent")').first().innerText();
-    ok("Team status shows the extra part beside the claims (N claims + 3 extra)", /claims? \+ 3 extra/.test(tsRow), tsRow);
+    // 2.148.0: Team status is no longer a team lead's tab; its figures (what the Stack report reads) carry the extra part
+    { const ra = ((await rpc("team.status", { from: DOW, to: DOW })).rows || []).find((x) => x.name === "Arun Agent");
+      ok("Team status's figures carry the extra part beside the claims (3 extra)", ra && ra.extra === 3, ra && ra.extra); }
     await open("#/dashboard?tab=stack&month=" + XM); await t(500); await p.reload(); await t(4500);
     await p.locator('.stk-extra button:has-text("Remove")').first().click(); await t(800);
     await p.locator('.overlay .modal button.danger:has-text("Remove")').first().click(); await t(3500);
@@ -855,11 +853,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
       await p.locator('.main table.stk-t tr:has-text("Arun Agent")').first().innerText());
     const lrow = p.locator(`.stk-extra tr:has-text("${NAME2}")`).first();
     ok("the month's list marks the file as edited by hand: 9 (file: 7), 1 count edited, 1 name given a person", /9 \(file: 7\)/.test(await lrow.innerText()) && /1 count edited by hand · 1 name given a person by hand/.test(await lrow.innerText()) && (await lrow.locator(".typed").count()) === 2, await lrow.innerText());
-    await p.locator('.dash-subtabs button:has-text("Team status")').first().click(); await t(3000);
-    await p.locator('.drange button:has-text("Custom")').first().click(); await t(500);
-    await p.locator(".drange-c input").nth(0).fill(DOW); await p.locator(".drange-c input").nth(1).fill(DOW); await t(3000);
-    const tsRow = await p.locator('.main table.ts tr:has-text("Arun Agent")').first().innerText();
-    ok("the Team status page shows the edited figure (N claims + 5 extra)", /claims? \+ 5 extra/.test(tsRow), tsRow);
+    // 2.148.0: Team status is no longer a team lead's tab; its figures (what the Stack report reads) carry the edited figure
+    { const ra = ((await rpc("team.status", { from: DOW, to: DOW })).rows || []).find((x) => x.name === "Arun Agent");
+      ok("Team status's figures carry the edited figure (5 extra)", ra && ra.extra === 5, ra && ra.extra); }
     // the file opened from the month's list: a count edited there, saved at once
     await open("#/dashboard?tab=stack&month=" + XM); await t(500); await p.reload(); await t(4500);
     await p.locator(`.stk-extra tr:has-text("${NAME2}") button:has-text("Open")`).first().click(); await t(2500);
