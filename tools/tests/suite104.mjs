@@ -2,7 +2,7 @@
    CC their backups and the client's Consulted (manager) and Informed (VP and one more), nobody else; one email per client for
    the late-claim reminders and the Monday digest. The task reminder CCs the C and I of the clients in the tasks. Made-up people. */
 import fs from "fs"; import path from "path";
-import { makeRig, REPO } from "./rig.mjs";
+import { makeRig, REPO, giveArNotes } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 400))); };
@@ -30,7 +30,7 @@ await A("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode
 await A("raci.save", { client_id: sun.id, r: [], a: [U("Tina Lead").id], c: [U("Joseph Manager").id], i: [U("Sasha Vice").id] });
 const IST = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
 const at = async (ms, fn) => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
-const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
+const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await giveArNotes(rig.backend.env.DB); await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
 const pool = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 5 })).rows;
 await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, due_at, lead_id) VALUES ('h104', ?, ?, 'posting', 'pending', ?, 'Arun Agent', ?, ?)", pool[0].id, sun.id, IST(2026, 12, 8, 10), IST(2026, 12, 9, 10), U("Paula PostLead").id);
 await sql("UPDATE claims SET state = 'in_process' WHERE id = ?", pool[0].id);
