@@ -3,7 +3,7 @@
    sent to their desk. To the supervisor; CC only their managers (not the VP, not billers, nobody else). Never a task's name or
    description. Made-up people, clients and tasks only. */
 import fs from "fs"; import path from "path";
-import { makeRig, REPO } from "./rig.mjs";
+import { makeRig, REPO, giveArNotes } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -41,7 +41,7 @@ await sql("UPDATE sessions SET expires_at = expires_at + ?", 60 * 86400000);
 const cl = (await A("clients.list")).clients, sun = cl.find((c) => /Sunrise/.test(c.name));
 const IST = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
 const at = async (ms, fn) => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
-const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
+const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await giveArNotes(rig.backend.env.DB); await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
 const mon10 = IST(2026, 12, 14, 10, 5);   // a Monday, 10:05 IST
 let n = 0;
 const task = async ({ by, client, scope = "AR follow-up", due, hold, people, title = "Secret task name 42", desc = "Secret description words" }) => {

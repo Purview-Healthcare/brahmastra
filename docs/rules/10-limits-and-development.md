@@ -37,3 +37,6 @@ Commit `app/app.jsx`, `app/app.js` and `index.html` together. GitHub runs the
 same checks on every push (Actions › Checks); a red check means something would
 break for people. The browser pass needs Chromium: `npx playwright install
 chromium` once (or set `CHROME_PATH` to an installed Chrome).
+
+#### No text runs over the next column (owner, 15 Dec 2026)
+- On every page, for every kind of user, no text spills out of its table cell, card, box, badge or button onto the next one. Long text wraps or is cut with "…". The browser crawl checks every page it opens and fails on "text spills out". (Check: crawl.cjs.)

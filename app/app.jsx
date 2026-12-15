@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.163.0";
+const APP_VERSION = "2.164.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -132,6 +132,15 @@ function FollowUpDue({ c }) {
    claim for posting closes it for AR, and Posting closes it when the payment is posted; sending it for submission does not close it. */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
   : /^Need to Resubmit$/i.test(action || "") ? "Pending-Submission" : /^Need to Submit Paper Claim$/i.test(action || "") ? "Pending-Client Assistance" : "";
+/* Says where the claim goes before the biller saves (every place the SAAG is picked shares WorkForm: My day, the claim, editing an
+   entry, the team lead's Review). desk: the Submission desk's name for this claim (Rejections first for a rejected claim). */
+function DeskNote({ action, desk }) {
+  const r = ROUTED_EFFECTIVE(action);
+  if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the {desk || "Submission"} desk when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
+  if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> Attach the EOB (a must) and write what to post. Without them it comes back to AR.</div></div>;
+  if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client sends paper claims.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
+  return null;
+}
 const NOTE_SOURCES = ["Call", "Portal", "IVR", "EOB/ERA", "Email", "Clearinghouse", "Client", "Other"];
 const DESIGNATIONS = ["Biller", "Sr Biller", "SME", "TL", "Sr TL", "Assistant Manager", "Manager", "Sr Manager"];
 const PRECHECKS = ["Eligibility active on DOS", "Claim status with payer", "Timely filing limit", "Appeal filing limit", "Auth / referral on file", "Prior notes read", "EOB / ERA reviewed", "Patient demographics / member ID", "Payer ID / address", "Coding (CPT, DX, modifiers)"];
@@ -2250,8 +2259,13 @@ const navFor = (me, ho, fb, at, tk) => {
   // Client 360 is not on the menu: it opens from Dashboard › Client 360 report and from a client's name or link
   const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["saag", "SAAG reference"], ["limits", "TFL / AFL"], ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
   // Audit (2.139.0): one tab for AR quality, its sub tabs inside
-  return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["live", "Live status"], ["dashboard", "Dashboard"], ["claims", "Claims"], ["qaaudit", "Audit"], { g: "Work", items: work }, { g: "Manage", items: manage }];
+  // Reports (owner, 15 Dec 2026): one menu, six questions; Dashboard, Live status, Sasha's Third Eye and SLA live inside it, RACI under Manage
+  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], { g: "Reports", items: REPORT_PAGES.map(([k, l]) => [k, l]) }, { g: "Manage", items: [["raci", "RACI"], ...manage] }];
 };
+/* The Reports menu (owner, 15 Dec 2026, "Dashboards, cleaner"): every report grouped by the question it answers, Brahmastra and
+   Sasha's Third Eye together, the same page shape: the question on top, the six pages one click apart, then the page. */
+const REPORT_PAGES = [["live", "Today", "Who is in, what moves now?"], ["dashboard", "People", "How is each person doing?"], ["portfolio", "Inventory", "Where do the claims stand?"],
+  ["thirdeye", "Quality", "What errors, which auditors?"], ["sla", "Clients", "How is each client?"], ["insights", "Insights", "What should I do today?"]];
 /* Every page in the bar, the ones inside the Work and Manage menus included. */
 const navItems = (nav) => nav.flatMap((x) => (Array.isArray(x) ? [x] : x.items));
 /* Every page this person may open: the menu, Settings, My tasks, the Monday digest and Client 360 (team leads and up: off the
@@ -2266,6 +2280,8 @@ const emailOf = (u) => (!u ? "" : u.email_missing ? NO_EMAIL : u.email || "");
 const roleLabel = (me) => (me.is_admin ? "Admin" : me.access_all ? (me.designation || "Vice President") : me.roster_kind === "manager" ? (me.designation || "Manager") : me.acting_lead ? "Biller · AR backup (team lead view)" : me.role === "supervisor" ? (/^(sme|subject matter)/i.test(me.designation || "") ? "SME" : "Team lead") : "Biller");
 /* ---------- Ctrl+K: jump to a page, a client, a person or a claim from anywhere ---------- */
 const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
+/* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
+const CMDK_ALSO = { dashboard: "Dashboard Scorecard", portfolio: "Portfolio", thirdeye: "Sasha's Third Eye Audit", sla: "SLA Client 360", live: "Team today Live status", insights: "Compare" };
 function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -2287,7 +2303,7 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const has = (s) => String(s || "").toLowerCase().includes(needle);
   const can = (k) => pages.some(([p]) => p === k);
   const results = [];
-  pages.filter(([, l]) => !needle || has(l)).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
+  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
   if (needle && me.role === "supervisor" && can("live")) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
@@ -2757,7 +2773,7 @@ function DeskDashboard({ ctx, desk, go }) {
    Its own tab after Sasha's Third Eye. The live floor (who is in, on which claim and for how long, pace, left over split
    into high priority and other), what is waiting on this person, and the claims waiting to be worked. Refreshes every
    30 seconds; managers and above can narrow it to one team lead. */
-function LiveStatusView({ ctx, me, go, params }) {
+function LiveStatusView({ ctx, me, go, params, noHead }) {
   const p = params || {};
   const [clientId, setClientId] = useState(p.clientId || p.client_id || "");
   const [locId, setLocId] = useState(p.locationId || "");
@@ -2774,7 +2790,7 @@ function LiveStatusView({ ctx, me, go, params }) {
   const openClaims = (extra) => go("claims", { clientId, locationId: locId, ...extra });
   return (
     <div className="stack">
-      <div className="row between top"><div><h1>Live status</h1><div className="sub">What everyone is working on right now, the claims on their desks, the open escalations and the claims billers flagged for you.</div></div><span className="small muted">{stamp}</span></div>
+      {!noHead && <div className="row between top"><div><h1>Live status</h1><div className="sub">What everyone is working on right now, the claims on their desks, the open escalations and the claims billers flagged for you.</div></div><span className="small muted">{stamp}</span></div>}
       <div className="row dash-filters" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
         <div style={{ minWidth: 220 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={(v) => { setClientId(v); setLocId(""); }} allowAll /></div>
         {clientId && <div style={{ minWidth: 180 }}><LocationPicker ctx={ctx} clientId={clientId} locId={locId} setLocId={setLocId} /></div>}
@@ -2799,6 +2815,68 @@ function LiveStatusView({ ctx, me, go, params }) {
         <Kpi label="Follow-ups due (today and overdue)" value={<span className={d.follow_ups_due && d.follow_ups_due.n ? "amber-ink" : ""}>{fmtInt(d.follow_ups_due ? d.follow_ups_due.n : 0)}</span>} sub={fmtInt(d.overdue ? d.overdue.n : 0) + " overdue"} onClick={() => openClaims({ follow_up_due: true })} />
       </div>}
       {canStack(me) && <TeamStatusTab ctx={ctx} me={me} go={go} extras />}
+    </div>
+  );
+}
+/* ---------- Reports (owner, 15 Dec 2026): one menu, six pages, each answering one question ---------- */
+const REPORT_SUBS = { dashboard: [["scorecard", "Scorecard"], ["thirdeye", "Sasha's Third Eye"]], thirdeye: [["thirdeye", "Sasha's Third Eye"], ["audit", "Audit dashboard"], ["reports", "Audit reports"]],
+  sla: [["c360", "Client 360 report"], ["sla", "SLA"]] };
+const REPORT_WAS = { live: "was: Live status", dashboard: "was: Dashboard › Stack report, and Sasha's Third Eye's Production, Agent Quality and Comparison", portfolio: "was: Dashboard › Inventory status",
+  thirdeye: "was: Sasha's Third Eye and Audit › Reports", sla: "was: Dashboard › Client 360 report and the SLA tab", insights: "new: the reads from every page, worst first" };
+function ReportsPage(props) {
+  const { page, go, me, params } = props;
+  const cur = REPORT_PAGES.find(([k]) => k === page) || REPORT_PAGES[1];
+  const qaa = useRpc("qaa.me", {}, [], page === "thirdeye");
+  const subsAll = REPORT_SUBS[page] || [];
+  const subs = subsAll.filter(([k]) => (k === "audit" || k === "reports" ? !!(qaa.data && qaa.data.auditor) : true));
+  const want = (params && params.sub) || (page === "sla" && params && params.tab === "report" ? "c360" : page === "sla" && params && params.client_id && !params.tab ? "c360" : page === "sla" ? "sla" : "");
+  const [sub, setSub] = useState(() => (subsAll.some(([k]) => k === want) ? want : (subsAll[0] || [])[0]));
+  useEffect(() => { navKeep({ sub }); }, [sub]);
+  const on = subs.some(([k]) => k === sub) ? sub : (subs[0] || [])[0];
+  const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  const body = page === "live" ? <LiveStatusView {...props} noHead />
+    : page === "portfolio" ? <InventoryStatusTab {...props} />
+    : page === "insights" ? <InsightsView {...props} />
+    : page === "dashboard" ? (on === "thirdeye" ? <ThirdEyeView {...props} /> : canStack(me) ? <StackReportTab {...props} /> : <TeamStatusTab {...props} />)
+    : page === "thirdeye" ? (on === "audit" && qaa.data ? <AuditDash meta={qaa.data} me={me} ctx={props.ctx} onAudit={() => go("qaaudit", { tab: "todo" })} /> : on === "reports" && qaa.data ? <AuditReports meta={qaa.data} /> : <ThirdEyeView {...props} />)
+    : page === "sla" ? (on === "c360" ? <DashClientReport {...props} /> : <SlaView {...props} />)
+    : null;
+  return (
+    <div className="stack rep-page">
+      <div className="row between top"><div><h1>{cur[1]}</h1><div className="sub"><b>{cur[2]}</b> <span className="muted">{REPORT_WAS[cur[0]]}</span></div></div><span className="small muted">{stamp}</span></div>
+      <div className="row rep-nav" role="tablist" aria-label="Reports" style={{ gap: 6, flexWrap: "wrap" }}>{REPORT_PAGES.map(([k, l, qq]) =>
+        <button key={k} type="button" role="tab" aria-selected={k === cur[0]} title={qq} className={"chip" + (k === cur[0] ? " on" : "")} onClick={() => k !== cur[0] && go(k)}>{l}</button>)}</div>
+      {subs.length > 1 && <div className="seg2 dash-subtabs" role="tablist" style={{ alignSelf: "flex-start" }}>{subs.map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={on === k} className={on === k ? "on" : ""} onClick={() => setSub(k)}>{l}</button>)}</div>}
+      <React.Fragment key={page + ":" + on}>{body}</React.Fragment>
+    </div>
+  );
+}
+/* Reports › Insights: one list for the day, from every page's reads, worst first: Do today (both down), This week (one thing
+   slipping), Keep going (better): AR this week against last week, and the desks the same way. Copy for 1:1s copies it as text. */
+function InsightsView({ me, go }) {
+  const sp = cmpSpans("week", "lastweek", {});
+  const args = { a_from: sp.a[0], a_to: sp.a[1], b_from: sp.b[0], b_to: sp.b[1] };
+  const ar = useRpc("people.compare", { scope: "ar", ...args }, [sp.a[0]]);
+  const po = useRpc("people.compare", { scope: "posting", ...args }, [sp.a[0]]);
+  const su = useRpc("people.compare", { scope: "submission", ...args }, [sp.a[0]]);
+  const all = [["AR", ar], ["Payment posting", po], ["Submission", su]].flatMap(([w, q]) => ((q.data && q.data.rows) || []).filter((r) => r.tone && r.read).map((r) => ({ ...r, where: w })));
+  const groups = [["bad", "Do today", "err"], ["warn", "This week", "warn"], ["good", "Keep going", "info"]];
+  const loading = !ar.data && !ar.error;
+  const text = groups.map(([t, l]) => { const xs = all.filter((r) => r.tone === t); return xs.length ? l + ":\n" + xs.map((r) => `- ${r.name} (${r.where}): ${r.read}${r.next ? " -> " + r.next : ""}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast("Copied for your 1:1s."); } catch (e) { toast("Could not copy: select the list and copy it.", "err"); } };
+  return (
+    <div className="stack">
+      <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div className="small muted">This week ({fmtDate(sp.a[0])} – {fmtDate(sp.a[1])}) against last week ({fmtDate(sp.b[0])} – {fmtDate(sp.b[1])}) · each line comes from People and the desks' Team · compare</div>
+        <div className="row" style={{ gap: 6 }}><button className="btn sm" disabled={!text} onClick={copy}>Copy for 1:1s</button><button className="btn sm" onClick={() => go("dashboard")}>Open People</button></div>
+      </div>
+      <ErrorBox error={ar.error} />
+      {loading ? <Spinner label="Reading every page…" /> : !all.length ? <Empty>Nothing stands out this week: everyone is steady.</Empty>
+        : groups.map(([t, l, cls]) => { const xs = all.filter((r) => r.tone === t); return xs.length ? <div key={t} className="stack ins-group" style={{ gap: 6 }}>
+          <div className="cv-sec" style={{ margin: 0 }}>{l} · {xs.length}</div>
+          {xs.map((r) => <div key={r.where + r.id} className={"alert " + cls + " ins-line"}><b>{r.name}</b> <span className="muted small">· {r.where}{r.lead_name ? " · " + r.lead_name : ""}</span>: {r.read}{r.next ? <> → <b>{r.next}</b></> : null}</div>)}
+        </div> : null; })}
     </div>
   );
 }
@@ -7854,14 +7932,15 @@ function ClientQa({ c, qq, me }) {
 }
 function ClientLedgers({ c, lq, me }) {
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState(null);
+  const [mode, setMode] = useState(null), [imp, setImp] = useState(false);
   const list = ((lq.data && lq.data.ledgers) || []).filter((l) => l.client_id === c.id);
   const canMake = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
   const make = async () => { setBusy(true); try { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const sync = async (l) => { setBusy(true); try { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return (
     <div className="od-box mt8">
-      <div className="small row between"><b>Ledgers</b>{canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}</div>
+      <div className="small row between"><b>Ledgers</b><span className="row" style={{ gap: 6 }}>{me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setImp(true)} title="Bring a past Posting or Submission ledger (Excel) into its own ledger, in Would do mode">Import past ledger</button>}
+        {canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}</span></div>
       {!list.length ? <div className="tiny muted mt8">No ledgers yet.{canMake ? " Make this month's: one Posting and one Submission ledger in OneDrive, covering every location." : ""}</div>
         : <table className="od-files"><tbody>{list.map((l) => <tr key={l.id}>
           <td className="b">{LEDGER_KIND_UI[l.kind]}<div className="tiny muted">{l.title}</div>
@@ -7873,7 +7952,64 @@ function ClientLedgers({ c, lq, me }) {
             <button className="btn sm" disabled={busy} onClick={() => sync(l)}>Sync now</button>
             {me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setMode(l)}>{l.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}</td></tr>)}</tbody></table>}
       {mode && <LedgerModeModal l={mode} onClose={() => setMode(null)} onDone={() => { setMode(null); lq.reload(); }} />}
+      {imp && <LedgerImportModal c={c} onClose={() => setImp(false)} onDone={() => { setImp(false); lq.reload(); }} />}
     </div>);
+}
+/* 2.163.0 (owner, 15 Dec 2026): the admin imports a past ledger from Excel (the NAEC year). The file's first row is the ledger's own
+   column names (the team's columns); Posting or Submission is read from them. Rows go in chunks into one history ledger, Would do mode. */
+const LEDGER_IMPORT_CHUNK = 3000;
+const ledgerImportKey = (title) => "hist-" + String(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 34);
+function ledgerImportRead(sheets) {
+  const sh = sheets.find((x) => /^ledger$/i.test(String(x.name).trim())) || sheets[0];
+  if (!sh) return { error: "The file is empty." };
+  const hi = sh.rows.findIndex((r) => r.some((v) => String(v).trim() === "Claim # / Invoice"));
+  if (hi < 0) return { error: "No \"Claim # / Invoice\" column. Use the ledger's own column names in the first row." };
+  const head = sh.rows[hi].map((v) => String(v).trim());
+  const kind = head.includes("Check / EFT #") ? "posting" : head.includes("Submission date") ? "submission" : "";
+  if (!kind) return { error: "Can't tell Posting from Submission: a Posting ledger has \"Check / EFT #\", a Submission ledger \"Submission date\"." };
+  const isDate = (h) => /date|^DOS$|Date worked/i.test(h);
+  const iso = (v) => (typeof v === "number" && v > 20000 && v < 80000 ? new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10) : v);
+  const rows = [];
+  for (const r of sh.rows.slice(hi + 1)) {
+    const o = {};
+    head.forEach((h, i) => { const v = r[i]; if (h && v !== "" && v != null) o[h] = isDate(h) ? iso(v) : v; });
+    if (Object.keys(o).length) rows.push(o);
+  }
+  const next = {}; let d0 = "", d1 = "";
+  for (const r of rows) { const n = String(r["Next step"] || "(none)"); next[n] = (next[n] || 0) + 1; const d = String(r["Date worked"] || ""); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { if (!d0 || d < d0) d0 = d; if (d > d1) d1 = d; } }
+  return { kind, rows, next, d0, d1, sheet: sh.name };
+}
+function LedgerImportModal({ c, onClose, onDone }) {
+  const [title, setTitle] = useState("Jan-Dec " + todayISO().slice(0, 4)), [file, setFile] = useState(null), [busy, setBusy] = useState(false), [step, setStep] = useState("");
+  const pick = async (f) => {
+    if (!f) return; setFile({ name: f.name, reading: true });
+    try { setFile({ name: f.name, ...ledgerImportRead(readWorkbook(await f.arrayBuffer(), f.name)) }); } catch (e) { setFile({ name: f.name, error: "Can't read this file: " + e.message }); }
+  };
+  const ok = file && !file.error && !file.reading && file.rows && file.rows.length > 0 && title.trim().length >= 3;
+  const go = async () => {
+    setBusy(true); const key = ledgerImportKey(title.trim()); let written = 0, path = "";
+    try {
+      for (let i = 0; i < file.rows.length; i += LEDGER_IMPORT_CHUNK) {
+        setStep("Writing " + fmtInt(Math.min(i + LEDGER_IMPORT_CHUNK, file.rows.length)) + " of " + fmtInt(file.rows.length) + " rows…");
+        const r = await rpc("ledger.import", { client_id: c.id, kind: file.kind, title: title.trim(), key, rows: file.rows.slice(i, i + LEDGER_IMPORT_CHUNK), append: i > 0 });
+        if (i === 0 && !r.made) throw new Error("A " + LEDGER_KIND_UI[file.kind] + " called " + title.trim() + " is already there. Give this one another title.");
+        written += r.written || 0; path = r.path || path;
+      }
+      toast(LEDGER_KIND_UI[file.kind] + " " + title.trim() + ": " + plural(written, "row") + " imported (Would do)."); onDone();
+    } catch (e) { toast((written ? plural(written, "row") + " written, then: " : "") + e.message, "err"); setStep(""); }
+    setBusy(false);
+  };
+  return <Modal title={"Import past ledger · " + c.name} onClose={busy ? undefined : onClose} narrow
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{ok ? "Import " + plural(file.rows.length, "row") : "Import"}</button></>}>
+    <div className="small">Brings a past Posting or Submission ledger into its own ledger in OneDrive, in <b>Would do</b> mode: every row shows what Brahmastra would do and nothing changes in AR. The first row of the sheet must be the ledger's column names.</div>
+    <Field label="Title"><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} disabled={busy} /></Field>
+    <Field label="Excel file (.xlsx or .csv)"><input type="file" accept=".xlsx,.xls,.csv" disabled={busy} onChange={(e) => pick(e.target.files[0])} /></Field>
+    {file && (file.reading ? <div className="tiny muted">Reading {file.name}…</div>
+      : file.error ? <div className="alert err small">{file.error}</div>
+      : <div className="od-box small"><b>{LEDGER_KIND_UI[file.kind]}</b> · {plural(file.rows.length, "row")} · sheet {file.sheet}{file.d0 ? " · worked " + file.d0 + " to " + file.d1 : ""}
+          <div className="tiny muted mt8">{Object.entries(file.next).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + fmtInt(n)).join(" · ")}</div></div>)}
+    {step && <div className="tiny muted mt8">{step}</div>}
+  </Modal>;
 }
 function LedgerModeModal({ l, onClose, onDone }) {
   const [note, setNote] = useState(""), [busy, setBusy] = useState(false), live = l.mode !== "live";
@@ -8019,7 +8155,7 @@ function LedgerBoard({ ctx, me, kinds }) {
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small">{ledgerD(r, "Reason")}</td>
-              <td style={{ maxWidth: 240 }}><span className={"badge " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
+              <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
               <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
@@ -8107,7 +8243,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [act, setAct] = useState(null);
   const [busy, setBusy] = useState(false);
   // the desk's two boards: the hand-offs (Desk list) and the month's ledger (Ledger)
-  const [board, setBoard] = useState(params && params.board === "ledger" ? "ledger" : "desk");
+  const [board, setBoard] = useState(params && ["ledger", "compare"].includes(params.board) ? params.board : "desk");
   const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
   const rows = (pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0).filter((h) => dowMatch(h.done_at, dow.k, dow.a, dow.b));
@@ -8139,9 +8275,10 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
-        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"]].map(([k, l]) =>
-          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
-      {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
+        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ["compare", "Team · compare"]].map(([k, l]) =>
+          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
+      {board === "compare" ? <DeskCompare me={me} desk={desk} />
+        : board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
       {desk && me.role !== "supervisor" && <MyStackCard />}
       <div className="grid g6">
         <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
@@ -8538,6 +8675,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
           <Field label="Action">{sel(saag.action, pickAction, acts.map((a) => a.action), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
           <Field label="Bucket" hint={ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}><Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={(v) => setSaag((s) => ({ ...s, bucket: v }))} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} /></Field>
         </div>
+        <DeskNote action={saag.action} desk={subDesk} />
         <ClaimTips claim={claim} saag={saag} onUseDate={closed ? undefined : (d) => setFollowUp(d)} />
       </div>
       <div className="group">
@@ -9666,8 +9804,18 @@ const cmpCell = (a, b, f, o = {}) => { const x = a && a[f], y = b && b[f];
   const show = (v) => (v == null ? "–" : o.fmt ? o.fmt(v) : fmtInt(v));
   return <span className="nw"><span className="muted">{show(y)} →</span> <b>{show(x)}</b> {x != null && y != null ? <CmpChange a={x} b={y} lowerBetter={o.lower} pts={o.pts} /> : null}</span>; };
 const mins = (v) => (v == null ? "–" : Math.floor(v / 60) + "h " + String(Math.round(v % 60)).padStart(2, "0"));
-function PeopleCompare({ me, own, scopeFixed }) {
-  const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
+/* The desk pages' Team · compare (owner, 15 Dec 2026): the desk's people this period against the one before (done, within TAT,
+   past TAT now, sent back to AR, a read and the next step). A desk person sees their own row; the desk lead and team leads the desk. */
+function DeskCompare({ me, desk }) {
+  const both = !desk || desk === "both";
+  const [scope, setScope] = useState(desk === "submission" ? "submission" : "posting");
+  return <div className="stack">
+    {both && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={scope === k ? "on" : ""} onClick={() => setScope(k)}>{l}</button>)}</div>}
+    <PeopleCompare key={scope} me={me} own={me.role === "user"} scopeFixed={scope} startOn />
+  </div>;
+}
+function PeopleCompare({ me, own, scopeFixed, startOn }) {
+  const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own || startOn ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
   const [cus, setCus] = useState({}), [open, setOpen] = useState(null);
   const sp = cmpSpans(period, withK, cus), on = withK !== "off";
   const q = useRpc("people.compare", { scope, a_from: sp.a[0], a_to: sp.a[1], b_from: sp.b[0], b_to: sp.b[1] }, [scope, sp.a[0], sp.a[1], sp.b[0], sp.b[1]], on);
@@ -9675,10 +9823,10 @@ function PeopleCompare({ me, own, scopeFixed }) {
   const ar = scope === "ar";
   const span = (x) => fmtDate(x[0]) + " – " + fmtDate(x[1]);
   const excel = () => { const head = ar ? ["Person", "Team lead", "Claims before", "Claims now", "Attainment before", "Attainment now", "QA before", "QA now", "Errors before", "Errors now", "Breaks + idle before", "Breaks + idle now", "Late before", "Late now", "Read", "Next step"]
-      : ["Person", "Team lead", "Done before", "Done now", "Within TAT before", "Within TAT now", "Sent back before", "Sent back now", "Read", "Next step"];
+      : ["Person", "Team lead", "Done before", "Done now", "Within TAT before", "Within TAT now", "Past TAT now", "Sent back before", "Sent back now", "Read", "Next step"];
     const g = (r, k, f) => (r[k] && r[k][f] != null ? r[k][f] : "");
     const line = (r) => ar ? [r.name, r.lead_name, g(r, "b", "worked"), g(r, "a", "worked"), g(r, "b", "attain"), g(r, "a", "attain"), g(r, "b", "qa"), g(r, "a", "qa"), g(r, "b", "errors"), g(r, "a", "errors"), g(r, "b", "brk"), g(r, "a", "brk"), g(r, "b", "late"), g(r, "a", "late"), r.read, r.next]
-      : [r.name, r.lead_name, g(r, "b", "done"), g(r, "a", "done"), g(r, "b", "tat"), g(r, "a", "tat"), g(r, "b", "sent_back"), g(r, "a", "sent_back"), r.read, r.next];
+      : [r.name, r.lead_name, g(r, "b", "done"), g(r, "a", "done"), g(r, "b", "tat"), g(r, "a", "tat"), r.past_now || 0, g(r, "b", "sent_back"), g(r, "a", "sent_back"), r.read, r.next];
     downloadText(toCSV(rows, head.map((label, i) => ({ label, get: (r) => line(r)[i] }))), "Compare " + sp.b[0] + " to " + sp.a[1] + ".csv"); };
   const tone = (t) => (t === "bad" ? "red-ink" : t === "warn" ? "amber-ink" : t === "good" ? "green-ink" : "muted");
   const cur = open && rows.find((r) => r.id === open);
@@ -9698,13 +9846,13 @@ function PeopleCompare({ me, own, scopeFixed }) {
         <div className="small muted"><b>{span(d.a)}</b> against <b>{span(d.b)}</b> · each cell: before → <b>now</b> and the change · green is the better direction</div>
         {!rows.length ? <Empty>Nobody here for these dates.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>Person</th>
           {ar ? <><th className="num">Claims worked</th><th className="num">Attainment</th><th className="num">QA score</th><th className="num">Errors</th><th className="num">Breaks + idle a day</th><th className="num">Time on system</th><th className="num">Late logins</th></>
-            : <><th className="num">Done</th><th className="num">Within TAT</th><th className="num">Sent back to AR</th></>}
+            : <><th className="num">Done</th><th className="num">Within TAT</th><th className="num" title="Open with them now, past the TAT (on hold left out)">Past TAT now</th><th className="num">Sent back to AR</th></>}
           <th>Read · next step</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpen(r.id)}><td className="b">{r.name}{!own && r.lead_name ? <div className="tiny muted">{r.lead_name}</div> : null}</td>
             {ar ? <><td className="num">{cmpCell(r.a, r.b, "worked")}</td><td className="num">{cmpCell(r.a, r.b, "attain", { fmt: (v) => v + "%", pts: true })}</td>
               <td className="num">{cmpCell(r.a, r.b, "qa", { fmt: (v) => v.toFixed(1) + "%", pts: true })}</td><td className="num">{cmpCell(r.a, r.b, "errors", { lower: true })}</td>
               <td className="num">{cmpCell(r.a, r.b, "brk", { fmt: (v) => v + "m", lower: true })}</td><td className="num">{cmpCell(r.a, r.b, "tos", { fmt: mins })}</td><td className="num">{cmpCell(r.a, r.b, "late", { lower: true })}</td></>
-              : <><td className="num">{cmpCell(r.a, r.b, "done")}</td><td className="num">{cmpCell(r.a, r.b, "tat", { fmt: (v) => v + "%", pts: true })}</td><td className="num">{cmpCell(r.a, r.b, "sent_back", { lower: true })}</td></>}
+              : <><td className="num">{cmpCell(r.a, r.b, "done")}</td><td className="num">{cmpCell(r.a, r.b, "tat", { fmt: (v) => v + "%", pts: true })}</td><td className={"num b " + (r.past_now ? "red-ink" : "")}>{r.past_now || 0}</td><td className="num">{cmpCell(r.a, r.b, "sent_back", { lower: true })}</td></>}
             <td><b className={tone(r.tone)}>{r.read}</b>{r.next ? <div className="tiny">→ {r.next}</div> : null}</td></tr>)}</tbody></table></div>}
         {cur && <Modal title={cur.name + " · every measure, both periods"} sub={span(d.b) + " against " + span(d.a)} onClose={() => setOpen(null)}>
           <table className="t"><thead><tr><th>Measure</th><th className="num">Before</th><th className="num">Now</th><th className="num">Change</th></tr></thead><tbody>
@@ -11422,7 +11570,27 @@ function QualityPage({ ctx, me, onHow, lockScope }) {
       if (f.roster && typeof win.handleRoster === "function") { const rs = rosterSheet(ctx.users, worked); people = rs.rows.length; const b = xlsxBlob(rs.header, rs.rows, "Roster"); await win.handleRoster(new F([b], "Brahmastra team roster.xlsx", { type: b.type })); await new Promise((res) => setTimeout(res, 600)); }
       const pb = xlsxBlob(r.header, r.rows, "Production");
       await win.handleProd(new F([pb], safeName("Brahmastra production - " + label + ".xlsx"), { type: pb.type }));
-      setDone({ n: r.rows.length, people, at: timeNow(), auto });
+      // The audits (Audit tab) as the QA sheet, and the period just before (same length) as Third Eye's previous period, so its
+      // QA Performance, Agent Quality, Comparison and Insights fill with no upload (owner, 15 Dec 2026). AR only: the audits are AR's.
+      let audits = null, prev = null;
+      if (scope === "ar") {
+        const days = Math.round((Date.parse(f.to) - Date.parse(f.from)) / 86400000) + 1, pTo = addDaysISO(f.from, -1), pFrom = addDaysISO(f.from, -days);
+        const qaBook = (x) => { const wb = xlsxBook(x.header, x.rows, "Audit Data"); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([x.params.header, ...x.params.rows]), "Error Parameters");
+          return new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }); };
+        const qx = { client_id: f.client_id || undefined, location_id: f.location_id || undefined };
+        setBusy("Collecting the audits…");
+        const qa = await rpc("qa.thirdEye", { ...qx, from_ms: dayBounds(f.from)[0], to_ms: dayBounds(f.to)[1] });
+        if (run !== runRef.current) return;
+        if (qa.rows.length && typeof win.handleQA === "function") { const b = qaBook(qa); await win.handleQA(new F([b], safeName("Brahmastra audits - " + label + ".xlsx"), { type: b.type })); audits = qa.rows.length; }
+        setBusy("Collecting the period before…");
+        const [pp, pq] = await Promise.all([rpcAllPages("reports.production", { scope, ...qx, from_ms: dayBounds(pFrom)[0], to_ms: dayBounds(pTo)[1] }, 5000),
+          rpc("qa.thirdEye", { ...qx, from_ms: dayBounds(pFrom)[0], to_ms: dayBounds(pTo)[1] })]);
+        if (run !== runRef.current) return;
+        if (pp.rows.length && typeof win.handleBaseProd === "function") { const b = xlsxBlob(pp.header, pp.rows, "Production"); await win.handleBaseProd(new F([b], "Brahmastra previous production.xlsx", { type: b.type })); }
+        if (pq.rows.length && typeof win.handleBaseQA === "function") { const b = qaBook(pq); await win.handleBaseQA(new F([b], "Brahmastra previous audits.xlsx", { type: b.type })); }
+        prev = { from: pFrom, to: pTo, n: pp.rows.length, audits: pq.rows.length };
+      }
+      setDone({ n: r.rows.length, people, at: timeNow(), auto, audits, prev });
     } catch (e) { if (!auto) toast(e.message, "err"); }
     setBusy(null);
   };
@@ -11450,7 +11618,9 @@ function QualityPage({ ctx, me, onHow, lockScope }) {
       <div className="rh-status">
         <span><i className={"rh-dot" + (done && done.n ? "" : done ? " wait" : " off")} />{done && done.n ? <>Production from Brahmastra · {fmtInt(done.n)} {done.n === 1 ? "entry" : "entries"} · {done.at}</> : done ? "No Brahmastra entries for these dates" : busy ? "Loading Brahmastra's production…" : "Production loads by itself"}</span>
         <label className="check small" style={{ gap: 6 }}><input type="checkbox" checked={f.roster} onChange={(e) => setF({ ...f, roster: e.target.checked })} />{done && done.people ? <>Roster · {plural(done.people, "person", "people")}</> : "Load the team roster too"}</label>
-        <span><i className="rh-dot off" />QA tracker: pick it in the QA Sheet box below, from {rc.folder("QA tracker")}</span>
+        {scope === "ar" && done && done.audits ? <span><i className="rh-dot" />Audits from Brahmastra · {fmtInt(done.audits)}</span>
+          : <span><i className="rh-dot off" />{scope === "ar" && done ? "No audits in Brahmastra for these dates: " : ""}QA tracker: pick it in the QA Sheet box below, from {rc.folder("QA tracker")}</span>}
+        {done && done.prev && (done.prev.n || done.prev.audits) ? <span><i className="rh-dot" />Period before ({fmtDate(done.prev.from)} – {fmtDate(done.prev.to)}) · {plural(done.prev.n, "entry", "entries")}, {plural(done.prev.audits, "audit")}</span> : null}
       </div>
       {done && <div className="alert info mb rh-note"><b>{done.n ? "Already filled from Brahmastra." : "Nothing from Brahmastra for these dates."}</b> {done.n
         ? <>The Production Sheet below holds Brahmastra's {fmtInt(done.n)} {done.n === 1 ? "entry" : "entries"} for {TE_SCOPES.find(([k]) => k === scope)[1]}, {client ? client.name : "all your clients"}, {rangeText(f.range)}{done.people ? <>, with the roster ({plural(done.people, "person", "people")})</> : null}. To use a different file, choose it in the Production Sheet box below; changing the work, client or dates here loads Brahmastra's again.</>
@@ -13752,9 +13922,13 @@ function App() {
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
   const body = !ctx.loaded ? <Spinner label="Loading…" />
-    : view === "dashboard" ? (deskOf(me, handoffs) ? <DeskDashboard {...props} desk={deskOf(me, handoffs)} /> : <DashboardHub {...props} />)
-    : view === "portfolio" && me.role === "supervisor" ? <DashboardHub {...props} params={{ ...(props.params || {}), tab: "inventory" }} />
-    : (view === "live" || view === "teamtoday") && me.role === "supervisor" ? <LiveStatusView {...props} />
+    : view === "dashboard" && deskOf(me, handoffs) ? <DeskDashboard {...props} desk={deskOf(me, handoffs)} />
+    : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
+    // the Reports pages (AR team leads and up); an old Dashboard link to a tab opens the page that holds it now
+    : view === "dashboard" ? <ReportsPage {...props} page={dashTab(nav.params) === "inventory" ? "portfolio" : dashTab(nav.params) === "report" ? "sla" : "dashboard"} />
+    : view === "portfolio" && me.role === "supervisor" ? <ReportsPage {...props} page="portfolio" />
+    : view === "insights" && me.role === "supervisor" ? <ReportsPage {...props} page="insights" />
+    : (view === "live" || view === "teamtoday") && me.role === "supervisor" ? <ReportsPage {...props} page="live" />
     : view === "attention" ? <AttentionView {...props} />
     : view === "mytasks" ? <MyTasksView {...props} />
     : view === "teamtasks" && me.role === "supervisor" ? <TeamTasksPage {...props} />
@@ -13779,8 +13953,8 @@ function App() {
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />
     : view === "templates" && me.role === "supervisor" ? <TemplatesView {...props} />
-    : view === "sla" && me.role === "supervisor" ? <SlaView {...props} />
-    : view === "thirdeye" && me.role === "supervisor" ? <ThirdEyeView {...props} />
+    : view === "sla" && me.role === "supervisor" ? (deskOf(me, handoffs) ? <SlaView {...props} /> : <ReportsPage {...props} page="sla" />)
+    : view === "thirdeye" && me.role === "supervisor" ? (deskOf(me, handoffs) ? <ThirdEyeView {...props} /> : <ReportsPage {...props} page="thirdeye" />)
     : view === "limits" ? <LimitsView {...props} />
     : view === "settings" ? <SettingsView {...props} setMe={setMe} />
     : <QueueView {...props} />;

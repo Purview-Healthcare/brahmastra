@@ -125,6 +125,8 @@ comment from AR".
 - The supervisor decides kept-open, to-check and on-hold rows: in the sheet (Supervisor decision, comment, Supervisor Emp ID) or on the Ledger board (pick rows, Close with a comment / Send to AR / Send to client). Only the client's Posting / Submission supervisor or a team lead; a comment is always needed.
 - Brahmastra never edits the team's columns. It writes only the purple ones (result, problem, names, the AR / team lead's answer, synced on, Row ID), which are locked. A row is known by its Row ID, so sorting the sheet is safe. Each version of a row is acted on once. One sync of a ledger runs at a time (2.125.1): a Sync now while another sync of that ledger runs is told it is busy, so no row is ever kept twice. The admin can read a Would do ledger again from the sheet (`ledger.reset`, with a note) when nothing on it was acted on. A deleted row undoes nothing; the team leads hear of it. Claims AR sends to a desk are added to that desk's ledger as new rows (From AR: to work).
 - A new ledger is in Would do mode: every row shows what Brahmastra would do and nothing changes in AR until the admin turns it Live (with a note). Live acts on 150 rows a sync; the rest wait for the next. The admin can import a client's past ledgers into their own file (`ledger.import`, Would do mode, no Emp ID needed on past rows).
+- **Import past ledger (owner, 15 Dec 2026, 2.163.0).** On the client's Ledgers box (Files: OneDrive, ledgers, QA tracker) only the admin sees *Import past ledger*. Pick an Excel or CSV whose first row is the ledger's own column names; the page tells Posting from Submission (a Posting ledger has "Check / EFT #", a Submission ledger "Submission date"), shows the rows, the days worked and the count by Next step, then writes the rows in chunks of 3,000 into one history ledger with the title typed (Would do mode). A file without "Claim # / Invoice" is turned down; a title already used for that kind is turned down. (Check: workflows "Import past ledger".)
+- The ledger's Brahmastra result wraps inside its column instead of running over In AR inventory. (Check: crawl, text spills out.)
 - The desk page has a Ledger board: every row with its result, filters (result, next step, location, person, search), rows picked at once, and on the left the row count and the claim count (and each result's rows and claims). Type a claim and Send claims to AR are gone from the page: the ledger does both.
 
 **Ledger page and AR (2.133.0).**
@@ -184,3 +186,18 @@ list once a biller saves an entry on the claim. A claim coming back to AR (sent 
 for Rejections or Submission, a Needs attention answer that sends it back) whose biller is switched off or no longer works
 the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
 claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).
+
+## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
+
+- Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
+- AR notes: a SAAG entry with findings (8 characters or more), or a note by the person who sent it, saved up to the hand-off (two minutes after it: the same save). The EOB: a file on the claim.
+- The reason on it says what is missing: "Sent without what the desk needs: AR notes missing" (or "EOB missing", or "AR notes and EOB missing"). It lands in Needs attention › Sent back by the desk, held for the team lead; a claim AR closed only to send it for posting opens again (it was never posted). The team lead, the AR person and backups get one bell line per client and desk, with the count only.
+- The biller's own entry already asks for findings, and for a file on Need to Post: this catches the claims that reached a desk another way (older claims, desk to desk, a file).
+
+## Desk downloads: AR SAAG and AR note (owner, 15 Dec 2026)
+
+- The Payment posting, Submission and Rejections downloads carry two more columns at the end: **AR SAAG** (status > sub-status > action) and **AR note**, from the AR entry that sent the claim (its last SAAG entry up to the hand-off). The team's columns stay as they are, so their lookups keep working. "Old status" and "Old Comment" are only what the client's inventory file had; "Comment" is the desk's own.
+
+## Team · compare on the desks (owner, 15 Dec 2026)
+
+- The Payment posting and Submission pages have a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.

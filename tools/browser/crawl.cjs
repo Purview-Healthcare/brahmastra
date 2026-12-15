@@ -25,9 +25,28 @@ const THEMES = (process.env.THEMES || 'light').split(',');
   let errs = []; p.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|fonts|net::ERR|brahmastra-api ApiError/.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); });
   const issues = []; const t = (ms) => p.waitForTimeout(ms);
   const clearModals = async () => { for (let k = 0; k < 4; k++) { const ov = p.locator('.overlay'); if (!(await ov.count())) break; const btn = p.locator('.overlay button:has-text("Later"), .overlay button:has-text("Skip for now"), .overlay button:has-text("Close"), .overlay button:has-text("Cancel")').first(); if (await btn.count()) { await btn.click().catch(() => {}); await t(700); } else break; } };
-  const note = (role, where) => { const alerts = []; return p.$$eval('.alert.err', (els) => els.map((e) => e.innerText.slice(0, 160))).then((a) => { a.forEach((x) => alerts.push(x)); if (errs.length || alerts.length) issues.push({ role, where, errs: errs.slice(0, 5), alerts }); errs = []; }); };
+  /* 2.163.0 (owner, 15 Dec 2026, "check this kind of issues in all app"): no text spills out of its table cell or box onto the
+     next one (the ledger's long Brahmastra badge ran over the In AR inventory column). Text that is clipped (overflow hidden,
+     ellipsis) or inside a scrolling box is fine; popups, menus and tabs pinned to the screen edge are left out. */
+  const spills = () => p.evaluate(() => {
+    const out = [], BOX = "td,th,.card,.od-box,.kpi,.tile,.stat,.modal,.ar-tag,.chip-btn,.btn,.badge";
+    const clipped = (el, box) => { for (let x = el.parentElement; x && x !== box.parentElement; x = x.parentElement) { const cs = getComputedStyle(x); if (x !== box && /fixed|absolute|sticky/.test(cs.position)) return true; if (/hidden|clip|auto|scroll/.test(cs.overflowX) && x !== box) return true; if (x === box) return /hidden|clip|auto|scroll/.test(cs.overflowX); } return false; };
+    for (const el of document.querySelectorAll(".main *, .modal *")) {
+      if (out.length >= 6) break;
+      if (el.closest(".menu,.bell-menu,.cmdk,.tip,.popover,[role=tooltip],svg,select,option")) continue;
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()); if (!own) continue;
+      const cs = getComputedStyle(el); if (cs.position === "absolute" || cs.position === "fixed" || cs.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      const box = el.parentElement && el.parentElement.closest(BOX); if (!box) continue;
+      const bcs = getComputedStyle(box); const b = box.getBoundingClientRect();
+      const padR = parseFloat(bcs.paddingRight) || 0;
+      if (r.right > b.right + Math.max(2, padR * 0) + 2 && !clipped(el, box)) out.push((el.className || el.tagName) + " in " + (box.className || box.tagName) + ": " + (el.innerText || "").trim().slice(0, 50) + " (+" + Math.round(r.right - b.right) + "px)");
+    }
+    return out;
+  }).catch(() => []);
+  const note = (role, where) => { const alerts = []; return p.$$eval('.alert.err', (els) => els.map((e) => e.innerText.slice(0, 160))).then(async (a) => { a.forEach((x) => alerts.push(x)); const sp = await spills(); if (sp.length) alerts.push(...sp.map((x) => 'text spills out: ' + x)); if (errs.length || alerts.length) issues.push({ role, where, errs: errs.slice(0, 5), alerts }); errs = []; }); };
   await p.goto(url); await t(4000);
-  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(3000); if ((await p.innerText('body')).includes('Dashboard')) break; }
+  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(3000); if ((await p.innerText('body')).includes('Reports')) break; }
   // roster from the pretend Shastra, then first passwords for everyone
   const tokens = await p.evaluate(async (FEED) => {
     await window.__rpc('roster.syncShastra'); const out = {};
@@ -74,7 +93,8 @@ const THEMES = (process.env.THEMES || 'light').split(',');
           if (!(await p.locator('.nav .menu button').count())) { await tops.nth(i).click().catch(() => {}); await t(400); }
           await p.locator('.nav .menu button').nth(j).click({ timeout: 8000 }).catch(() => {}); await t(2600); await clearModals();
           const h1 = await p.locator('.main h1').first().innerText().catch(() => '');
-          if (/^Dashboard$/.test(h1)) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the Dashboard instead of ' + items[j]] });
+          // the start page (Reports › People since 2.149.0) opened instead of the item asked for
+          if (/^(Dashboard|People)$/.test(h1) && !/^(Dashboard|People)$/.test(items[j])) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the start page instead of ' + items[j]] });
           await perTab(items[j], i, j);
         }
       } else { await t(1900); await clearModals(); await perTab(tabs[i], i); }

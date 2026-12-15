@@ -42,7 +42,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   const toastText = async () => (await p.locator(".toast, .toaster").allInnerTexts().catch(() => [])).join(" | ");
   const pick = async (scope, text) => { await scope.locator(".combo-ctl").first().click(); await t(200); await p.keyboard.type(text); await t(250); await p.locator('.combo-item:has-text("' + text + '")').first().click(); await t(250); };
   await p.goto(url); await t(3000);
-  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(2000); if ((await p.innerText("body")).includes("Dashboard")) break; }
+  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(2000); if ((await p.innerText("body")).includes("Reports")) break; }
   const tok = await p.evaluate(async (FEED) => {
     const rpc = window.__rpc, sha = window.__sha;
     await rpc("roster.syncShastra");
@@ -218,9 +218,12 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // opens on the Stack report (Team status stays only for those who cannot open the Stack report)
     ok("Live status has Team status's suggestions and roster checks", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")) && /Roster checks/i.test(await p.innerText(".main")));
     await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
-    ok("Dashboard opens on the Stack report (with Compare people above it)", (await p.locator(".stk-card").count()) === 1 && /Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    ok("the Dashboard has three tabs: Stack report, Inventory status, Client 360 report", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Stack report|Inventory status|Client 360 report", await p.locator(".dash-subtabs button").allInnerTexts());
-    await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3500);
+    ok("Reports › People opens on the Stack report (with Compare people above it)", (await p.locator(".stk-card").count()) === 1 && /Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    // owner, 15 Dec 2026 (2.149.0): one Reports menu, six pages; People holds the Scorecard (Stack report) and Sasha's Third Eye
+    ok("Reports: six pages one click apart (Today, People, Inventory, Quality, Clients, Insights)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "Today|People|Inventory|Quality|Clients|Insights", await p.locator(".rep-nav button").allInnerTexts());
+    ok("People: Scorecard and Sasha's Third Eye", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Scorecard|Sasha's Third Eye", await p.locator(".dash-subtabs button").allInnerTexts());
+    ok("the bar: Work, Claims, Audit, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Reports ▾\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
+    await p.locator('.rep-nav button:has-text("Inventory")').click(); await t(3500);
     { const tx = await p.innerText(".main");
       ok("Inventory status: where the inventory stands, age, pace, SLA checks, do these first, by client, claims in detail", /Where the inventory stands/i.test(tx) && /Age of the workable AR/i.test(tx) && /Pace to clear/i.test(tx) && /SLA checks/i.test(tx) && /do these first/i.test(tx) && /Claims in detail/i.test(tx)
         && (await p.locator(".inv-legend button").count()) === 7 && (await p.locator(".inv-it").count()) >= 1 && (await p.locator(".inv-ck tbody tr").count()) === 8, tx.slice(0, 300)); }
@@ -229,25 +232,25 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // Pending with the desks and team leads: each Open button opens its page (the click once reached the address and the app stopped:
     // "Converting circular structure to JSON")
     for (const [label, hash] of [["Open Payment posting", "handoffs"], ["Open Submission", "handoffs"], ["Open Rejections", "handoffs"], ["Open Needs attention", "attention"]]) {
-      await open("#/dashboard"); await t(1500); await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3000);
+      await open("#/portfolio"); await t(3000);
       const nErr = errs.length;
       await p.locator('.pend-box button:has-text("' + label + '")').first().click(); await t(2000);
       ok("Inventory status › " + label + " opens " + hash + " (the app keeps running)", new RegExp("#/" + hash).test(p.url()) && !/could not start/i.test(await p.innerText("body")) && errs.length === nErr, [p.url(), errs.slice(nErr)]);
     }
     await open("#/sla"); await t(3500);
     ok("the SLA tab is one embedded app: Drishti's tabs with SLA scorecard and Monday digest beside them", (await p.locator(".ws-tabs button").allInnerTexts()).map((x) => x.trim()).slice(-2).join("|") === "SLA scorecard|Monday digest" && (await p.locator(".rh-iframe").count()) === 1, await p.locator(".ws-tabs button").allInnerTexts());
-    ok("no Portfolio sub-tabs on the SLA tab", !(await p.locator(".dash-subtabs").count()));
+    ok("Reports › Clients: Client 360 report and SLA, SLA open from an SLA link", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "Client 360 report|SLA" && /on/.test(await p.locator('.dash-subtabs button:has-text("SLA")').getAttribute("class")));
     await as("sasha"); await open("#/live"); await t(2500);
     const later = p.locator('button:has-text("Later")'); if (await later.count()) { await later.first().click(); await t(500); }
     ok("the VP gets the team lead filter", /team lead/i.test(await p.locator(".dash-filters").innerText()));
     ok("the VP sees billers grouped by team lead", (await p.locator(".dash-team .lead-grp").count()) > 0);
-    ok("one SLA tab; no Portfolio & SLA, no My day & reports tab", (await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
+    ok("SLA is inside Reports (Clients); no Portfolio & SLA, no My day & reports tab", !(await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) && (await p.locator(".nav .nav-group > button").filter({ hasText: /^Reports/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
     const nm = (await p.locator(".dash-team .biller-link").first().innerText()).replace(/[\s›]+$/, "");
     await p.locator(".dash-team .biller-link").first().click(); await t(2500);
     ok("a biller's name opens their claims", /#\/claims/.test(p.url()) && (await p.innerText(".main")).includes(nm), { url: p.url(), nm });
     ok("Claims is a tab of its own", (await p.locator('.nav > button:has-text("Claims")').count()) === 1);
     await open("#/portfolio"); await t(2000);
-    ok("an old Portfolio link opens Dashboard › Inventory status", /on/.test(await p.locator('.dash-subtabs button:has-text("Inventory status")').getAttribute("class")));
+    ok("an old Portfolio link opens Reports › Inventory", /^Inventory$/.test((await p.locator(".main h1").first().innerText()).trim()) && /on/.test(await p.locator('.rep-nav button:has-text("Inventory")').getAttribute("class")));
     // 2.148.0: Team status (with its per-person allocations list) is no longer a team lead's tab: the owner's one team page
     await as("tina");
   });
@@ -291,9 +294,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const ev = await rpc("creport.evUpload", { client_id: tok.sun, file_name: "EV production.xlsx", rows: [1, 2, 3, 4, 5].map((d) => ({ wd: ym + "-0" + d, py: d % 2 ? "Aetna" : "Medicare", st: "Active coverage", by: "Riya" })) });
     ok("an EV file is kept for the client", ev.ok && ev.n === 5, ev);
     await open("#/client"); await t(2000);
-    ok("Client 360 has no Client report tab and no digest card; a button goes to the Dashboard's report", !(await p.locator(".c3-tabs").count()) && !/Monday digest email/.test(await p.innerText(".main")) && (await p.locator(".main button.c3-report").count()) === 1 && /Open Client 360 report/.test(await p.innerText(".main")));
+    ok("Client 360 has no Client report tab and no digest card; a button goes to Reports › Clients' report", !(await p.locator(".c3-tabs").count()) && !/Monday digest email/.test(await p.innerText(".main")) && (await p.locator(".main button.c3-report").count()) === 1 && /Open Client 360 report/.test(await p.innerText(".main")));
     await p.locator(".main button.c3-report").click(); await t(4000);
-    ok("it opens Dashboard › Client 360 report for that client", /#\/dashboard/.test(p.url()) && /on/.test(await p.locator('.dash-subtabs button:has-text("Client 360 report")').getAttribute("class")) && /Sunrise/.test(await p.locator(".dash-client").innerText()), { url: p.url() });
+    ok("it opens Reports › Clients › Client 360 report for that client", /#\/dashboard/.test(p.url()) && /on/.test(await p.locator('.dash-subtabs button:has-text("Client 360 report")').getAttribute("class")) && /Sunrise/.test(await p.locator(".dash-client").innerText()), { url: p.url() });
     const setupText = await p.innerText(".crx-setup").catch(() => "");
     ok("the report starts with the data and the dates", /New client report/.test(setupText) && /EV production\.xlsx/.test(setupText) && /Dates/.test(setupText), setupText.slice(0, 200));
     await p.locator(".crx-create").click(); await t(3000);
@@ -345,7 +348,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Reports goes back to Drishti's own page, the scorecard tab off", !/on/.test(await p.locator('.ws-tabs button:has-text("SLA scorecard")').getAttribute("class")) && (await p.locator(".rh-frame-body:not([hidden])").count()) === 1 && !(await p.locator(".sc-big").count()));
     await p.locator('.ws-tabs button:has-text("Monday digest")').click(); await t(2500);
     ok("Monday digest is a tab of the SLA tab", /Monday digest email/.test(await p.innerText(".main")) && (await p.locator(".rh-frame-body:not([hidden])").count()) === 0);
-    await open("#/dashboard"); await t(2000); await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3000);
+    await open("#/portfolio"); await t(4000);   // 2.163.0: Inventory status is the Reports › Inventory page
     await p.locator('.main button:has-text("scorecard ›")').first().click(); await t(2500);
     ok("scorecard › on an Inventory status row opens that client's scorecard on the SLA tab", /#\/sla/.test(p.url()) && /on/.test(await p.locator('.ws-tabs button:has-text("SLA scorecard")').getAttribute("class")) && (await p.locator(".sc-big").count()) === 1, { url: p.url() });
   });
@@ -412,7 +415,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const txt = fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""), head = txt.split(/\r?\n/)[0];
     ok("the posting desk's Download CSV: the Payment posting file's columns in order, then the status, who sent it, when and the TAT",
       head.startsWith("Client,UID,Date,Patient,Invoice,Insurance,Location,CPT,Billed,Balance,Check / EFT #,Check / EFT date,Payment type,Posted date,Allowed,Paid,Adjustment,Adjustment reason,Deductible,Co-insurance,Co-pay,Patient responsibility,Write-off,Balance after posting,")
-      && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT$/.test(head), head);
+      && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT,AR SAAG,AR note$/.test(head), head);
     ok("...with the claim just posted: its check number, Posted, Completed: payment posted, sent by Arun Agent", txt.includes(c.claim_no) && /,Posted,/.test(txt) && /Completed: payment posted/.test(txt) && /Arun Agent/.test(txt), txt.slice(0, 600));
     ok("...named after the desk and the tab", /^Payment posting - Completed - \d{4}-\d{2}-\d{2}\.csv$/.test(path.basename(f)), path.basename(f));
   });
@@ -636,7 +639,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
       await window.__flush();
     }, [work[0], { arunId: tok.arunId, caraId: tok.caraId }, nA, nC]);
     const row = (n) => p.locator(`.main table.stk-t tr:has-text("${n}")`).first();
-    const openStack = async () => { await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Stack report")').click(); await t(4000); };
+    const openStack = async () => { await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Scorecard")').click(); await t(4000); };   // 2.163.0: Reports › People › Scorecard
     // the team lead: her own team, the month before, a draft
     await as("tina"); await openStack();
     let tx = await p.innerText(".main");
@@ -1086,6 +1089,28 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await p.locator('.main button:has-text("Save")').first().click(); await t(2500);
     const done = await p.innerText(".main");
     ok("saved with the reason, and the change is kept with who did it", /On OJT this month/.test(done) && /Every target change/.test(done), done.slice(-600));
+  });
+
+  S("Import past ledger (admin, 2.163.0)");
+  await step("ledgerimport", async () => {
+    await as("admin"); await open("#/clients"); await t(1500);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
+    const btn = p.locator('button:has-text("Import past ledger")').first();
+    ok("the admin sees Import past ledger on the client's Ledgers box", await btn.isVisible());
+    await btn.click(); await t(600);
+    const csv = path.join(OUT, "past_ledger.csv"), bad = path.join(OUT, "not_a_ledger.csv");
+    fs.writeFileSync(csv, "Claim # / Invoice,Patient name,DOS,Payer,Check / EFT #,Posted date,Paid,Next step,Date worked\n" + Array.from({ length: 12 }, (_, i) => `90000${i},Test Patient ${i},2026-0${1 + (i % 9)}-05,Sample Plan,EFT${i},2026-0${1 + (i % 9)}-16,${i % 4 ? 40 : -20},${i % 4 ? "Posted - closed" : "Credit / overpayment"},2026-0${1 + (i % 9)}-16`).join("\n"));
+    fs.writeFileSync(bad, "Name,Amount\nX,1\n");
+    await p.locator('.modal input[type="file"]').setInputFiles(bad); await t(1200);
+    ok("a file without the ledger's columns is turned down", /No "Claim # \/ Invoice" column/.test(await p.innerText(".modal")) && await p.locator('.modal button.primary').isDisabled());
+    await p.locator('.modal input[type="file"]').setInputFiles(csv); await t(1500);
+    const m = await p.innerText(".modal");
+    ok("a Posting ledger file is read: kind, rows, dates worked, next steps", /Posting ledger · 12 rows/.test(m) && /worked 2026-01-16 to 2026-09-16/.test(m) && /Posted - closed 9 · Credit \/ overpayment 3/.test(m), m.slice(0, 400));
+    ok("the button says how many rows go in", /Import 12 rows/.test(await p.locator('.modal button.primary').innerText()));
+    await p.locator('.modal button:has-text("Cancel")').click(); await t(400);
+    await as("tina"); await open("#/clients"); await t(1500);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click().catch(() => {}); await t(600);
+    ok("a team lead does not see Import past ledger", !(await p.locator('button:has-text("Import past ledger")').count()));
   });
 
   ok("no script errors on any page", !errs.length, errs);

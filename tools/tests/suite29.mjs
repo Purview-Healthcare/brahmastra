@@ -2,7 +2,7 @@
    (2) "Can't close yet": a team lead gives the reason and the expected close date; the task leaves the reminders until then and
    comes back once the date passes. (3) The month's TAT, worked out by Brahmastra, on the SLA scorecard, and the TAT report in the
    client's SLA & KPI folder after the month closes. (4) Last week's TAT in the Monday digest (no claim numbers in it). */
-import { makeRig } from "./rig.mjs";
+import { makeRig, giveArNotes } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 400))); };
@@ -67,7 +67,7 @@ const cl = (await A("clients.list")).clients; const sun = cl.find((c) => /Sunris
 await sql("UPDATE clients SET posting_tat_hours = 24, submission_tat_hours = 24 WHERE id = ?", sun.id);
 const IST = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
 const at = async (ms, fn) => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
-const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
+const runJob = (ms, cron = "17 * * * *") => at(ms, async () => { const ps = []; await giveArNotes(rig.backend.env.DB); await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
 const pool = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 60 })).rows;
 let k = 0; const next = () => pool[k++];
 const ho = async (dept, created, due, extra = {}) => { const c = next(); const id = "h" + k; await sql(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, due_at, lead_id, done_at, done_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,

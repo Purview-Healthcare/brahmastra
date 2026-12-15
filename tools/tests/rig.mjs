@@ -74,3 +74,17 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null,
   const tryOp = async (fn) => { try { return { ok: true, r: await fn() }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
   return { app, backend, worker, as, tryOp, liveEnv, sha: (p) => app.sha256Hex(p) };
 }
+/* Made-up hand-offs put straight into the database (with no AR entry) stand for claims AR sent the usual way: since 2.149.0 a
+   Submission hand-off with no AR notes, and a Payment posting one with no AR notes or no EOB, go back to AR every hour (owner,
+   15 Dec 2026: "No notes, no desk"). This gives each open one an AR note just before it, and a posting one a made-up EOB file,
+   so a check about something else keeps its hand-offs at the desk. Made-up text only. */
+export async function giveArNotes(DB) {
+  const hs = (await DB.prepare("SELECT id, claim_id, dept, created_at, created_by FROM handoffs WHERE dept IN ('submission','posting') AND status IN ('pending','assigned')").all()).results;
+  for (const h of hs) {
+    await DB.prepare("INSERT OR IGNORE INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at, fields_json) VALUES (?,?,?,?,'work',?,?,?)")
+      .bind("arnote-" + h.id, h.claim_id, h.created_by || "u-test", "Made-up biller", "RCA/FINDINGS: made-up AR finding for the desk", (h.created_at || 0) - 1000, JSON.stringify({ findings: "made-up AR finding for the desk" })).run();
+    if (h.dept === "posting") await DB.prepare("INSERT OR IGNORE INTO attachments (id, claim_id, user_id, user_name, name, type, size, parts, created_at) VALUES (?,?,?,?,?,?,?,?,?)")
+      .bind("areob-" + h.id, h.claim_id, h.created_by || "u-test", "Made-up biller", "made-up EOB.pdf", "application/pdf", 10, 1, (h.created_at || 0) - 1000).run();
+  }
+  return hs.length;
+}

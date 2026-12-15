@@ -34,7 +34,7 @@ const POST = ["Client", "UID", "Date", "Patient", "Invoice", "Insurance", "Locat
   "Allocation Date", "Allocation", "DOW", "EMPID", "Posted by", "Status", "Comment"];
 const DESK = ["Sr. No", "Date", "Department", "Done by", "Client", "Location", "Claim #", "Account #", "Patient", "Payer", "DOS", "Balance", "Action", "Proof date",
   "Check / reference", "Amount", "Reason / code", "Comment", "Sent by (AR)", "Sent at", "Within TAT"];
-const EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT"], REJ_EXTRA = ["Sent at (IST)", "TAT (working hours)", "TAT due (IST)"];
+const EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note"], REJ_EXTRA = ["Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "AR SAAG", "AR note"];
 const AR_TEMPLATE = ["Sr. No", "Location", "Project", "Practice", "Uni", "IG Claim ID#/Charge ID#", "Patient Name", "DOS", "Payer", "Age", "Bucket", "Billed Amount($)", "Balance Amount($)", "CPT",
   "Comments/Notes", "Status", "Sub Status", "Action", "Bucket", "Mode of Work", "Start Time", "End Time", "Total Duration", "Date Worked", "Emp. ID", "Associate Name", "Status", "Errors", "Team Lead", "Date Range", "Week"];
 // ---- a fake Microsoft Graph (as suite34): folders, files, and worksheets per workbook ----
