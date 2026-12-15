@@ -93,8 +93,8 @@ const THEMES = (process.env.THEMES || 'light').split(',');
           if (!(await p.locator('.nav .menu button').count())) { await tops.nth(i).click().catch(() => {}); await t(400); }
           await p.locator('.nav .menu button').nth(j).click({ timeout: 8000 }).catch(() => {}); await t(2600); await clearModals();
           const h1 = await p.locator('.main h1').first().innerText().catch(() => '');
-          // the start page (Reports › People since 2.149.0) opened instead of the item asked for
-          if (/^(Dashboard|People)$/.test(h1) && !/^(Dashboard|People)$/.test(items[j])) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the start page instead of ' + items[j]] });
+          // the start page (Reports since 2.166.0) opened instead of the item asked for
+          if (/^(Dashboard|People|Reports)$/.test(h1) && !/^(Dashboard|People|Reports)$/.test(items[j])) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the start page instead of ' + items[j]] });
           await perTab(items[j], i, j);
         }
       } else { await t(1900); await clearModals(); await perTab(tabs[i], i); }

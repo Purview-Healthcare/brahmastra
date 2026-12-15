@@ -137,8 +137,9 @@ S("The page and the rules");
   ok("the SAAG note: where the claim goes, in the one entry form (My day, the claim, editing, Review)", /<DeskNote action=\{saag\.action\} desk=\{subDesk\} \/>/.test(src) && /This claim goes to the \{desk \|\| "Submission"\} desk when you save\./.test(src) && /This claim goes to the Payment posting desk when you save\.<\/b> Attach the EOB \(a must\)/.test(src) && /No desk: the client sends paper claims\./.test(src));
   ok("the desks: Team · compare beside Desk list and Ledger", /\["compare", "Team · compare"\]/.test(src) && /<DeskCompare me=\{me\} desk=\{desk\} \/>/.test(src) && />Past TAT now<\/th>/.test(src));
   ok("Third Eye gets the audits and the period before", /win\.handleQA\(/.test(src) && /win\.handleBaseProd\(/.test(src) && /win\.handleBaseQA\(/.test(src) && /"Error Parameters"/.test(src));
-  ok("one Reports menu, six pages, and the bar: Work, Claims, Audit, Reports, Manage (RACI in Manage)", /\{ g: "Reports", items: REPORT_PAGES/.test(src) && /\["live", "Today", "Who is in, what moves now\?"\], \["dashboard", "People"/.test(src) && /\["insights", "Insights", "What should I do today\?"\]/.test(src) && /\{ g: "Manage", items: \[\["raci", "RACI"\], \.\.\.manage\] \}/.test(src));
-  ok("the rules say it", /No notes, no desk/.test(rules) && /AR SAAG/.test(rules) && /Team · compare/.test(rules) && /Reports menu/.test(rules) && /qa\.thirdEye/.test(rules) && /says where the claim goes/.test(rules));
+  // page 2.166.0 (owner): Live is its own tab and Reports one tab with four sub tabs (suite118)
+  ok("the bar: Work, Claims, Audit, Live, Reports, Manage (RACI in Manage)", /\["live", "Live"\], \["dashboard", "Reports"\]/.test(src) && /\{ g: "Manage", items: \[\["raci", "RACI"\], \.\.\.manage\] \}/.test(src));
+  ok("the rules say it", /No notes, no desk/.test(rules) && /AR SAAG/.test(rules) && /Team · compare/.test(rules) && /Reports tab/.test(rules) && /qa\.thirdEye/.test(rules) && /says where the claim goes/.test(rules));
 }
 
 const fails = results.filter((r) => !r.pass);

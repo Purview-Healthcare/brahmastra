@@ -468,7 +468,7 @@ and Team status.
   snapshots (no file to upload): workable AR, open claims, over 90 days, unassigned (counted from 2.148.0 on), the claims added
   and closed in the period, a trend (the last 8 week ends, or 6 month ends), the age of the AR now against before, and each
   client's change; an Excel of it. Snapshots are kept daily for 45 days, then every Sunday and month end.
-- **Compare people:** on the Stack report (every scope: AR, Payment posting, Submission) and on a biller's My day (their own week).
+- **Compare people:** in Reports › Compare (every scope: AR, Payment posting, Submission; it was on the Stack report until page 2.166.0) and on a biller's My day (their own week).
   Each person, this period (this week, this month or custom) against the one before (last week, last month or dates), every
   measure: AR (claims worked, attainment, closed, QA score and errors from the in-app audits, the top error, sent back by the desks,
   late logins, breaks + idle, time on system, leave) or a desk (done, within TAT, sent back to AR). Each person has a **read and a
@@ -477,18 +477,20 @@ and Team status.
   managers their span. (Check: suite114.)
 
 
-## The Reports menu (owner, 15 Dec 2026, 2.149.0 / page 2.163.0)
+## The Live tab and the Reports tab (owner, 15 Dec 2026, page 2.166.0)
 
-- The bar for AR team leads and up: **Work ▾ · Claims · Audit · Reports ▾ · Manage ▾**. RACI moves under Manage. Dashboard, Live status, Sasha's Third Eye and SLA are no longer tabs of their own: they live inside the Reports menu.
-- The Reports menu has six pages, each answering one question, with its question on top and the six pages one click apart:
-  - **Today**: who is in, what moves now? (was Live status; its suggestions and roster checks stay on it).
-  - **People**: how is each person doing? Scorecard (the Stack report, with Compare people) and Sasha's Third Eye.
-  - **Inventory**: where do the claims stand? (was Dashboard › Inventory status, with its compare).
-  - **Quality**: what errors, which auditors? Sasha's Third Eye, and for auditors the Audit dashboard and Audit reports.
-  - **Clients**: how is each client? The Client 360 report and SLA.
-  - **Insights**: what should I do today? One list from People and the desks' Team · compare (this week against last week): Do today, This week, Keep going, worst first; Copy for 1:1s copies it as text.
-- Ctrl+K finds each Reports page by its new name and its old one too: "dash" finds People (was Dashboard), "portfolio" finds Inventory, "third eye" Quality, "SLA" or "Client 360" Clients, "team today" Today. (Check: shell, typing a page name and Enter goes there.)
-- Old links still work: #/dashboard opens People (a Dashboard tab link opens the page that holds it now), #/live Today, #/portfolio Inventory, #/thirdeye Quality, #/sla Clients.
+Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye showed twice: under People and under Quality).
+
+- The bar for AR team leads and up: **Work ▾ · Claims · Audit · Live · Reports · Manage ▾**. RACI stays under Manage.
+- **Live** is a tab of its own (was Reports › Today, before that Live status). Two sub tabs: **Floor now** (who is in, what moves now; suggestions and roster checks stay on it; the escalations badge sits on the Live tab) and **Inventory** (was Dashboard › Inventory status).
+- **Reports** is one tab with four sub tabs. Each report is in one place only (no duplicates):
+  - **People - Stack Rank**: the Stack report (Team status for those who cannot open it).
+  - **SLA**: SLA (Drishti) and the Client 360 report.
+  - **Sasha's Third Eye**: Sasha's Third Eye, and for auditors the Audit dashboard and Audit reports.
+  - **Compare**: every compare in one place, each with its own Excel: Compare people (AR, Payment posting, Submission; on, last week), the inventory compare (all clients; on, week vs last week) and Insights (this week against last: Do today, This week, Keep going; Copy for 1:1s).
+- Compare people and the inventory compare are no longer on the Stack report or on Live › Inventory for team leads (they are in Compare). The Dashboard hub (those without the Reports tab) keeps its own, and a biller's My day keeps their own week.
+- Ctrl+K finds each sub tab by its name ("Reports › SLA", "Live › Inventory") and by old names: "dash" or "people" People - Stack Rank, "portfolio" Live › Inventory, "quality" Sasha's Third Eye, "Client 360" SLA, "today" or "team today" Live, "insights" Compare.
+- Old links still work: #/dashboard opens Reports › People - Stack Rank, #/live and #/teamtoday Live, #/portfolio Live › Inventory, #/thirdeye Sasha's Third Eye, #/sla SLA, #/insights Compare.
 - The desk team leads (Payment posting, Submission) keep their own bar.
 
 ## Sasha's Third Eye fills by itself (owner, 15 Dec 2026)

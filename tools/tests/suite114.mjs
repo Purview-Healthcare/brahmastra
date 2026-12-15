@@ -123,8 +123,9 @@ S("The page and the rules");
   ok("the Dashboard: Stack report first; Team status only for those who cannot open it", /const DASH_TABS = \[\["stack", "Stack report"\], \["team", "Team status"\]/.test(src) && /k === "team" \? !canStack\(me\)/.test(src));
   ok("Live status shows Team status's suggestions and roster checks", /\{canStack\(me\) && <TeamStatusTab ctx=\{ctx\} me=\{me\} go=\{go\} extras \/>\}/.test(src));
   ok("Stack: Breaks + idle column and the days-over box; PKT %", /Breaks \+ idle<small>a day: break \+ idle<\/small>/.test(src) && /label="Breaks \+ idle over 60 min"/.test(src) && />PKT %<\/th>/.test(src));
-  ok("Inventory compare on Inventory status", /<InventoryCompare clientId=\{clientId\} \/>/.test(src) && /"Week vs last week"/.test(src));
-  ok("Compare people on the Stack report and on a biller's My day", /<PeopleCompare me=\{me\} \/>/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src));
+  // page 2.166.0 (owner): the team leads' compares moved to Reports › Compare (suite118); the Dashboard hub keeps its own
+  ok("Inventory compare on Inventory status (Dashboard hub) and in Reports › Compare", /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src) && /<InventoryCompare clientId="" startOn \/>/.test(src) && /"Week vs last week"/.test(src));
+  ok("Compare people in Reports › Compare and on a biller's My day", /<PeopleCompare me=\{me\} startOn \/>/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src));
   ok("the rules say it", /One team page/.test(rules) && /Breaks \+ idle/.test(rules) && /Compare people/.test(rules) && /Inventory status › Compare/.test(rules));
 }
 
