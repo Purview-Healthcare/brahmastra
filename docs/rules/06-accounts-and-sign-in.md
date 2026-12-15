@@ -190,3 +190,12 @@ Save, and deploy if the editor asks.
   in Cloudflare; each password is stored the stronger way at the person's next sign-in.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
   what was typed.
+
+## The sign-in page look (owner, 15 Dec 2026, page 2.169.0)
+
+Built from the owner's own HTML mock-up ("modern dark glass"), with an Indian touch. A still gold and teal lotus mandala sits behind a
+frosted glass card; a gold and teal light runs around the card's edge and the card glows softly (like Purview Shastra). On the card: the
+Brahmastra logo, **Ready when you are.** (Cinzel), tabs **Roster / Email code / Password**, a teal name search
+("Type your name to sign in…") whose matches show as a dropdown, and a teal-to-gold **Enter workspace** button (it opens the first match).
+The demo copy shows a small **Demo sandbox** bar at the bottom. Always dark; the ground follows the theme: Light = teal, Navy = navy,
+Gold = black. No animation with "reduce motion". Fonts are in `fonts/` (SIL OFL). Only the look changed; signing in works the same.
