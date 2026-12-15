@@ -27,10 +27,10 @@ const THEMES = (process.env.THEMES || 'light').split(',');
   const clearModals = async () => { for (let k = 0; k < 4; k++) { const ov = p.locator('.overlay'); if (!(await ov.count())) break; const btn = p.locator('.overlay button:has-text("Later"), .overlay button:has-text("Skip for now"), .overlay button:has-text("Close"), .overlay button:has-text("Cancel")').first(); if (await btn.count()) { await btn.click().catch(() => {}); await t(700); } else break; } };
   /* 2.163.0 (owner, 15 Dec 2026, "check this kind of issues in all app"): no text spills out of its table cell or box onto the
      next one (the ledger's long Brahmastra badge ran over the In AR inventory column). Text that is clipped (overflow hidden,
-     ellipsis) or inside a scrolling box is fine; popups and menus are left out. */
+     ellipsis) or inside a scrolling box is fine; popups, menus and tabs pinned to the screen edge are left out. */
   const spills = () => p.evaluate(() => {
     const out = [], BOX = "td,th,.card,.od-box,.kpi,.tile,.stat,.modal,.ar-tag,.chip-btn,.btn,.badge";
-    const clipped = (el, box) => { for (let x = el.parentElement; x && x !== box.parentElement; x = x.parentElement) { const cs = getComputedStyle(x); if (/hidden|clip|auto|scroll/.test(cs.overflowX) && x !== box) return true; if (x === box) return /hidden|clip|auto|scroll/.test(cs.overflowX); } return false; };
+    const clipped = (el, box) => { for (let x = el.parentElement; x && x !== box.parentElement; x = x.parentElement) { const cs = getComputedStyle(x); if (x !== box && /fixed|absolute|sticky/.test(cs.position)) return true; if (/hidden|clip|auto|scroll/.test(cs.overflowX) && x !== box) return true; if (x === box) return /hidden|clip|auto|scroll/.test(cs.overflowX); } return false; };
     for (const el of document.querySelectorAll(".main *, .modal *")) {
       if (out.length >= 6) break;
       if (el.closest(".menu,.bell-menu,.cmdk,.tip,.popover,[role=tooltip],svg,select,option")) continue;
