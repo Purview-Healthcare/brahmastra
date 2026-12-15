@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.154.0";
+const VERSION = "2.155.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1796,6 +1796,43 @@ async function tflNamedEvening(env) {
   }
   if (stmts.length) await batchAll(env, stmts, 40);
   return { sent: stmts.length };
+}
+/* TFL / AFL before the follow-up date (owner's rule, Dec 2026): once a day, a worked claim whose TFL (DOS + payer TFL days, while the
+   payer has not accepted it) or AFL (denial date + payer AFL days, once denied or underpaid) ends within DEADLINE_PULL_DAYS days, and
+   whose follow-up date is later, gets today as its follow-up date, so it comes back into the pool now. It overrides a date the biller
+   set too. A deadline already past is left alone (nothing to gain), and so is a claim with an open hand-off. */
+const DEADLINE_PULL_DAYS = 15;
+function claimDeadline(c, lim) {
+  const cls = c.status_class || "unknown", ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+  if (lim && lim.afl_days && AFL_CLASSES.includes(cls) && ok(c.denial_date)) return { what: "AFL", on: addDays(c.denial_date, lim.afl_days) };
+  if (lim && lim.tfl_days && TFL_CLASSES.includes(cls) && ok(c.dos)) return { what: "TFL", on: addDays(c.dos, lim.tfl_days) };
+  return null;
+}
+async function deadlineFollowUps(env, opts = {}) {
+  const today = opts.today || istISO(Date.now());
+  if (!opts.force && (await getSetting(env, "deadline_pull_day", "")) === today) return { moved: 0 };
+  await setSetting(env, "deadline_pull_day", today);
+  const until = addDays(today, DEADLINE_PULL_DAYS);
+  const lims = await all(env, "SELECT client_id, payer_key, tfl_days, afl_days FROM payer_limits WHERE tfl_days IS NOT NULL OR afl_days IS NOT NULL");
+  const byClient = new Map(); for (const l of lims) { if (!byClient.has(l.client_id)) byClient.set(l.client_id, new Map()); byClient.get(l.client_id).set(l.payer_key, l); }
+  let moved = 0;
+  for (const [clientId, map] of byClient) {
+    const rows = await all(env, `SELECT c.id, c.payer, c.dos, c.status_class, c.denial_date, c.follow_up_on FROM claims c
+      WHERE c.client_id = ? AND c.state = 'completed' AND c.follow_up_on > ? AND ${INV_NO_OPEN_HO}`, clientId, today);
+    const pick = [];
+    for (const c of rows) {
+      const dl = claimDeadline(c, map.get(payerKey(c.payer)));
+      if (dl && dl.on >= today && dl.on <= until && c.follow_up_on > today) pick.push({ id: c.id, dl, was: c.follow_up_on });
+    }
+    const stmts = [];
+    for (const x of pick) {
+      stmts.push(env.DB.prepare("UPDATE claims SET follow_up_on = ?, updated_at = ? WHERE id = ? AND state = 'completed' AND follow_up_on = ?").bind(today, Date.now(), x.id, x.was));
+      stmts.push(claimEvent(env, x.id, null, "follow_up_moved", `Follow-up moved from ${mdy(x.was)} to today: ${x.dl.what} ends ${mdy(x.dl.on)}`, { from: x.was, to: today, what: x.dl.what, deadline: x.dl.on }));
+    }
+    if (stmts.length) await batchAll(env, stmts, 40);
+    moved += pick.length;
+  }
+  return { moved };
 }
 async function sentBackPeople(env, clientId) {
   const leads = await escalationPeople(env, clientId);
@@ -6067,7 +6104,7 @@ function aptDates(plan, period) {
   if (plan.cadence === "year") return [[Number(period), 1, 1]];
   const [y, m] = period.split("-").map(Number), days = String(plan.days || APT_DAYS_DEFAULT), closed = new Set(jsonList(plan.closed_json));
   const out = [], n = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  // never a sheet for a day before the plan was made (a plan made mid-month makes the rest of that month only, 2.154.0)
+  // never a sheet for a day before the plan was made (a plan made mid-month makes the rest of that month only, 2.155.0)
   const from = plan.at ? istISO(plan.at) : "";
   for (let d = 1; d <= n; d++) {
     const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Monday 0
@@ -6180,7 +6217,7 @@ async function aptResolve(tok, link, want) {
   if (want === "file" && !it.file) throw bad("The blank sheet must be a file link (an Excel file), not a folder.");
   return { drive_id: (it.parentReference && it.parentReference.driveId) || "", item_id: it.id, name: it.name || "", web_url: it.webUrl || link };
 }
-/* Brahmastra makes the sheets (2.154.0): for a client with no sheets of its own, the default blank sheet (APT_TPL_B64) goes in
+/* Brahmastra makes the sheets (2.155.0): for a client with no sheets of its own, the default blank sheet (APT_TPL_B64) goes in
    Brahmastra Clients / <Client> / Eligibility Verification, and a plan for the whole client (or one per location) makes one sheet a
    working day: <YYYY> / <NN. Month> / <Client> Appointment <MM-DD-YYYY>.xlsx (a location: <Location> / <YYYY> / ...). The rest of this
    month and next month are made now (what the calls left over is made within the hour); after that every month on the 15th. The
@@ -11493,7 +11530,7 @@ const OPS = {
       // the sheets are read after the answer (2.133.1): a folder of many daily sheets took minutes and the page stayed on Saving…
       evReadLater(env, ctx, readIds, tok);
     }
-    // Brahmastra makes the sheets (2.154.0): a sheet that cannot be made now is said, the client stays
+    // Brahmastra makes the sheets (2.155.0): a sheet that cannot be made now is said, the client stays
     let evMake = null;
     if (p.scope.includes("ev") && payload.ev_make && typeof payload.ev_make === "object") {
       try { evMake = await aptMakeDefault(env, user, id, { days: payload.ev_make.days, perLocation: !!payload.ev_make.per_location }); }
@@ -14168,7 +14205,7 @@ const OPS = {
     await audit(env, user, "apt.plan", c.id, `Appointment sheet plan ${ex ? "changed" : "added"}: ${await aptPlanName(env, p)}, ${cadence === "year" ? "one sheet a year" : "daily sheets"} under ${root.name}${pat.folder ? "/" + pat.folder : ""}, ${pat.file}${p.active ? "" : " (off)"}`);
     return { ok: true, id };
   },
-  /* Brahmastra makes the sheets in its default format (2.154.0): the client card's button */
+  /* Brahmastra makes the sheets in its default format (2.155.0): the client card's button */
   "aptplans.makeDefault": async ({ env, user, payload }) => {
     const c = await evFolderClient(env, user, payload.client_id);
     if (!jsonList(c.scope_json).includes("ev")) throw bad("This client has no Eligibility Verification.");
@@ -15884,6 +15921,8 @@ const WORKER = {
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
       // claims near TFL whose named biller cannot work them in time: the evening bell to the team lead (2.147.0)
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }
+      // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
+      if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + (e && e.message)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
       // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)

@@ -526,7 +526,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pick(row(), "Tina Lead");
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
-    // 2.154.0: Brahmastra makes the sheets is the default; the setup sheet buttons are there
+    // 2.155.0: Brahmastra makes the sheets is the default; the setup sheet buttons are there
     ok("step 5: Brahmastra makes the sheets is picked, with the working days", await m.locator('.apt-opt.on:has-text("Brahmastra makes the sheets")').count() === 1 && await m.locator('.apt-make-box .apt-day.on').count() === 5);
     ok("the new client setup sheet buttons", await m.locator('button:has-text("Download setup sheet")').count() === 1 && await m.locator('label:has-text("Fill from setup sheet") input[type=file]').count() === 1);
     await m.locator('.apt-opt:has-text("We already have sheets")').click(); await t(300);

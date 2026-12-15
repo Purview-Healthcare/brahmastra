@@ -115,7 +115,7 @@ before the month starts. The format does not change: each sheet is a copy of the
   client's supervisors. Every change is in the change history ("Saved an appointment sheet plan", "Took off an
   appointment sheet plan", "Made appointment sheets now").
 
-## Brahmastra makes the sheets (server 2.154.0, page 2.168.0)
+## Brahmastra makes the sheets (server 2.155.0, page 2.169.0)
 
 Owner, 15 Dec 2026: a client with no sheets of its own does not wait for a folder link. **Brahmastra makes the sheets** in
 its own default format.
