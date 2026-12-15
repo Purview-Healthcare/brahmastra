@@ -514,13 +514,12 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('label.scope-opt:has-text("Eligibility Verification")').click(); await t(400);
     ok("the form stays open (no crash back to Manage)", (await p.locator(".overlay .modal").count()) === 1 && /Smile Dental EV/.test(await m.locator('input[placeholder^="e.g. Dr. Montella"]').inputValue()));
     const body = await m.innerText();
-    ok("no follow-up for EV only, and no location needed", /None: EV has no follow-up/.test(body) && /Optional for Eligibility Verification/.test(body), body.slice(0, 400));
+    ok("no follow-up for EV only, and no location needed", /None: EV has no follow-up/.test(body) && /Optional\. Only one place\? Leave it empty/.test(body), body.slice(0, 400));
     ok("a daily EV target, 25 to start", (await m.locator('.field:has-text("Daily EV target") input').inputValue()) === "25");
     const row = (l) => m.locator('.row:has(> b:text-is("Eligibility Verification"))');
     await pick(row(), "Tina Lead");
-    ok("Supervisor 2 is still needed", await m.locator('button:has-text("Create client")').isDisabled() && /second Eligibility Verification supervisor/.test(await m.innerText()));
+    ok("one supervisor is enough: Create client is on, no folder needed (2.151.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
-    ok("this month's appointment sheets folder is still needed", await m.locator('button:has-text("Create client")').isDisabled() && /appointment sheets folder/.test(await m.innerText()));
     await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);
     ok("Create client is on", !(await m.locator('button:has-text("Create client")').isDisabled()), (await m.innerText()).slice(-300));
     await m.locator('button:has-text("Create client")').click(); await t(2500);

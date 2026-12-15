@@ -47,8 +47,10 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
 - **Adding an EV-only client.** A client with only Eligibility Verification ticked has no follow-up and no AR
   target. It needs a **daily EV target** (25 to start), and **no location**: an EV-only client may have none (the
   client itself is the one place); locations stay optional. The person who adds it is the **Supervisor
-  (accountable)**; **Supervisor 2 is needed**, Supervisor 3 is optional. A client that also has AR work still needs
-  at least one location.
+  (accountable)**; Supervisor 2 and 3 are optional.
+- **What a new client must have (2.151.0, owner 15 Dec 2026).** Only the client name, the scope of work, the target
+  (or TAT) of each scope, and who is responsible (RACI) for each. Everything else is optional and can be added later:
+  locations (a client with one place needs none, for any scope), the EV folders, a second supervisor.
 - **The folders.** Each month the team keeps one appointment sheet a day in a OneDrive folder, and the QA sheets in
   another. On a new client, and after that on the client card (**Eligibility Verification · folders**), a
   supervisor pastes this month's **appointment sheets folder** (production) and **QA folder** for the whole client.

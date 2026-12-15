@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.150.0";
+const VERSION = "2.151.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5177,8 +5177,7 @@ async function checkProfile(env, p, { isNew, locations }) {
   const scope = SERVICES.map(([k]) => k).filter((k) => Array.isArray(p.scope) && p.scope.includes(k));
   const resp = p.resp || {}, miss = [], cols = {}, targets = {}, ids = [];
   if (!scope.length) miss.push("the scope of work");
-  // an EV-only client may have no location: the client itself is the one place (2.131.0)
-  if (!locations && !(scope.length && scope.every((k) => k === "ev"))) miss.push("at least one location");
+  // Only name, scope, targets (or TAT) and who is responsible are needed (2.151.0): no location means the client is the one place.
   for (const [s] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
     if (scope.includes(s)) {
@@ -5188,8 +5187,6 @@ async function checkProfile(env, p, { isNew, locations }) {
         if (t < 1 || t > 5000) miss.push(t > 5000 ? `a daily target for ${SERVICE_NAME[s]} from 1 to 5000 (not ${t})` : `a daily target for ${SERVICE_NAME[s]} (1 to 5000)`); else targets[s] = t; }
       const lead = str(resp[s] && resp[s].lead, 60), backup = str(resp[s] && resp[s].backup, 60), backup2 = str(resp[s] && resp[s].backup2, 60);
       if (!lead) miss.push(`who is responsible for ${SERVICE_NAME[s]}`);
-      // EV: the supervisor who adds the client and at least one more supervisor (they get the month-end folder reminder)
-      if (s === "ev" && lead && (!backup || backup === lead)) miss.push("a second supervisor for Eligibility Verification");
       cols[m] = "person"; cols[l] = lead || null; cols[b] = backup && backup !== lead ? backup : null;
       // backup 2 only next to a backup 1, never the person or backup 1 again
       cols[BACKUP2[s]] = cols[b] && backup2 && backup2 !== lead && backup2 !== cols[b] ? backup2 : null;
@@ -6737,9 +6734,7 @@ function raciMailPeople(ctx, c, depts) {
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
   if (!scope.length) g.push("scope of work");
-  if (!locCount && !(scope.length && scope.every((k) => k === "ev"))) g.push("a location");   // an EV-only client may have none (2.131.0)
   for (const s of scope) {
-    if (s === "ev" && !(c.ev_mode === "person" && c.ev_backup)) g.push("a second Eligibility Verification supervisor");
     if (!NO_TARGET.has(s) && !(Number(targets[s]) > 0)) g.push(SERVICE_NAME[s] + " target");
     const [m, l] = RESP_COLS[s];
     if (c[m] !== "person" || !c[l]) g.push(SERVICE_NAME[s] + " responsible person");
