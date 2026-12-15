@@ -1,4 +1,4 @@
-/* Suite 150 (owner, 15 Dec 2026, server 2.152.0): TFL / AFL before the follow-up date. Once a day, a worked claim whose TFL (DOS +
+/* Suite 150 (owner, 15 Dec 2026, server 2.153.0): TFL / AFL before the follow-up date. Once a day, a worked claim whose TFL (DOS +
    payer TFL days) or AFL (denial date + payer AFL days) ends within 15 days, and whose follow-up date is later, gets today as its
    follow-up date and comes back into the pool. Past deadlines, far deadlines, claims with an open hand-off and claims of a payer
    with no saved limit are left alone. Made-up clients and claims only. */
@@ -65,7 +65,7 @@ S("code and rules");
   const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
   const rules = fs.readFileSync(path.join(REPO, "docs/rules/08-inventory-allocation-help.md"), "utf8");
   ok("DEADLINE_PULL_DAYS is 15", /const DEADLINE_PULL_DAYS = 15;/.test(W));
-  ok("server 2.152.0 or later", /const VERSION = "2\.(15[2-9]|1[6-9]\d)\.\d+"/.test(W));
+  ok("server 2.153.0 or later", /const VERSION = "2\.(15[3-9]|1[6-9]\d)\.\d+"/.test(W));
   ok("the rules say it", /TFL \/ AFL before the follow-up date/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

@@ -37,7 +37,8 @@ const fetchMock = async (url, init) => {
   return new Response("nope", { status: 500 });
 };
 const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+// the clock is pinned to 15 Dec 2026, noon IST (TODAY below): run on another day the Out today and next working day checks broke
+const rig = await makeRig({ clockAt: Date.parse("2026-12-15T06:30:00Z"), envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
 const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
 const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
