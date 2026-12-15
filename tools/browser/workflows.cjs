@@ -348,7 +348,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Reports goes back to Drishti's own page, the scorecard tab off", !/on/.test(await p.locator('.ws-tabs button:has-text("SLA scorecard")').getAttribute("class")) && (await p.locator(".rh-frame-body:not([hidden])").count()) === 1 && !(await p.locator(".sc-big").count()));
     await p.locator('.ws-tabs button:has-text("Monday digest")').click(); await t(2500);
     ok("Monday digest is a tab of the SLA tab", /Monday digest email/.test(await p.innerText(".main")) && (await p.locator(".rh-frame-body:not([hidden])").count()) === 0);
-    await open("#/dashboard"); await t(2000); await p.locator('.dash-subtabs button:has-text("Inventory status")').click(); await t(3000);
+    await open("#/portfolio"); await t(4000);   // 2.163.0: Inventory status is the Reports › Inventory page
     await p.locator('.main button:has-text("scorecard ›")').first().click(); await t(2500);
     ok("scorecard › on an Inventory status row opens that client's scorecard on the SLA tab", /#\/sla/.test(p.url()) && /on/.test(await p.locator('.ws-tabs button:has-text("SLA scorecard")').getAttribute("class")) && (await p.locator(".sc-big").count()) === 1, { url: p.url() });
   });
@@ -639,7 +639,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
       await window.__flush();
     }, [work[0], { arunId: tok.arunId, caraId: tok.caraId }, nA, nC]);
     const row = (n) => p.locator(`.main table.stk-t tr:has-text("${n}")`).first();
-    const openStack = async () => { await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Stack report")').click(); await t(4000); };
+    const openStack = async () => { await open("#/dashboard"); await p.locator('.dash-subtabs button:has-text("Scorecard")').click(); await t(4000); };   // 2.163.0: Reports › People › Scorecard
     // the team lead: her own team, the month before, a draft
     await as("tina"); await openStack();
     let tx = await p.innerText(".main");
