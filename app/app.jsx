@@ -788,6 +788,19 @@ function compactRaw(r) {
    is fresh; every other claim is worked (kept out of the pool until its follow-up date, Assign To too). Fresh and Previously
    worked stay as they were: the whole file one kind. */
 const usesWorkedCols = (kind) => kind === "worked" || kind === "mixed";
+/* The FYI on every upload (owner, 15 Dec 2026): nobody was told how the smart sort works, so the page says it. */
+function SmartSortNote() {
+  return (
+    <div className="alert info small">
+      <b>FYI: how this upload sorts your claims.</b> Brahmastra reads the <b>Date worked (DOW)</b> and <b>Comments</b> columns you map and decides for each claim:
+      <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+        <li><b>Previously worked</b>: the claim has a Date worked, a follow-up date or a comment. It gets a follow-up date (Date worked + the client's follow-up days, or the file's own follow-up date) and is <b>not given to anyone until that date</b>, even when Assign To names a biller. On that date it goes to the named biller, or back to the pool.</li>
+        <li><b>Fresh</b>: no Date worked, no follow-up date and no comment (empty or "-"), or marked "Un touch". It goes to the pool now, or straight to the biller named in Assign To.</li>
+      </ul>
+      <div className="mt8">Before you load, the page shows how many claims are worked and how many are fresh. Map the Date worked and Comments columns, or every claim loads as fresh.</div>
+    </div>
+  );
+}
 const SMART_KIND_TIP = "A claim with a Date worked, a follow-up date or a comment is worked: it gets a follow-up date (date worked + the client's follow-up days, or the file's own) and waits until then, also when Assign To names a biller. A claim with none of these, or marked Un touch, is fresh and goes to the pool now.";
 const UNTOUCHED_RE = /\bun\s*-?\s*touch(ed)?\b|\bnot\s+(yet\s+)?worked\b|\bnever\s+worked\b/i;
 const blankText = (t) => !t || /^[\s\-\u2013\u2014._/]*$/.test(t) || /^(n\/?a|nil|none|null)$/i.test(t.trim());
@@ -5159,6 +5172,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               <div className="small" title={SMART_KIND_TIP}><b>Smart sort</b>: fresh and worked claims found by themselves, claim by claim</div>
             </Field>
           </div>
+          <SmartSortNote />
           {!ctx.clients.filter((c) => c.active).length && <div className="alert warn">No clients yet. <button className="btn link sm" onClick={() => go("clients")}>Add the client and its locations</button> first, then come back here.</div>}
           {DEMO && <div className="row small muted">Need a file to try? <button className="btn link sm" onClick={() => downloadSample("fresh")}>Download sample fresh inventory</button><button className="btn link sm" onClick={() => downloadSample("worked")}>Download sample worked inventory</button></div>}
           {odOpen && <OneDrivePicker folderLink={(client && client.od && client.od.inventory) || folderLink} onClose={() => setOdOpen(false)} onPick={onOneDriveFile} />}
@@ -5182,6 +5196,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               <div className="small" title={SMART_KIND_TIP}><b>Smart sort</b>: fresh and worked claims found by themselves, claim by claim</div>
             </Field>
           </div>
+          <SmartSortNote />
           {client && (client.locations.length > 0 || mapping.location) && (
             <label className="check small"><input type="checkbox" checked={locMode === "file"} onChange={(e) => { setLocMode(e.target.checked ? "file" : "pick"); if (e.target.checked) setLocId(""); }} /> The file has a Location column: split it across this client's locations automatically (new names are created; rows for a location the team stopped working, switched off, are left out)</label>
           )}
@@ -5207,6 +5222,10 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
                 </tr>))}</tbody></table></div>
           )}
           {!mapping.balance && <div className="alert warn">No Balance column: every claim will be treated as a small balance and land in the Low tier.</div>}
+          {table.rows.length > 0 && mappingOk && built && built.summary.included > 0 && (
+            !mapping.date_worked && !mapping.comments
+              ? <div className="alert warn">No <b>Date worked</b> or <b>Comments</b> column is mapped, so every claim will load as <b>fresh</b>. If this file has worked claims, <button className="btn link sm" onClick={() => setShowCols(true)}>map those columns</button>.</div>
+              : <div className="alert info small"><b>Smart sort for this file:</b> {plural(built.summary.workedBefore, "claim")} previously worked (each waits for its follow-up date) · {plural(built.summary.included - built.summary.workedBefore, "claim")} fresh (to the pool or the named biller now).</div>)}
           {locMode === "file" && !mapping.location && <div className="alert warn">You chose to split by the file's Location column, but none is mapped. Map it, or pick one location.</div>}
           <div className="row between"><button className="btn" onClick={backToStart}>Back</button><button className="btn primary" disabled={!client || !mappingOk || !built || !built.summary.included || (locMode === "file" && !mapping.location) || busy} onClick={() => load()}>{busy ? "Loading…" : !client ? "Pick the client to load" : `Load ${built ? plural(built.summary.included, "claim") : "claims"}`}</button></div>
         </div>

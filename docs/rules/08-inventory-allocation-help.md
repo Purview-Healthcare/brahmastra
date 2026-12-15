@@ -48,6 +48,10 @@ can move them afterwards on Allocate or Claims.
   - Rows whose status reads paid/closed, or whose balance is zero, close the claim; credit balances and unbilled rows are
     excluded from work. A claim with several lines takes its status from the lines that still owe money: a paid first
     line does not close a claim whose other line still owes $250.
+  - The upload screen always shows an FYI box that explains this (nobody was told how it works), and the column step
+    shows the file's counts ("N previously worked, M fresh"); with no Date worked and no Comments column mapped it warns
+    that every claim will load as fresh.
+  - It is the same for every client, those already there and those added later: there is no per-client switch.
   - The server still takes `fresh` and `worked` (the whole file one kind) from an older page.
 
 Excel (`.xlsx`, `.xls`) and CSV are accepted. A claim or account number keeps its leading zeros, also in an Excel
