@@ -27,10 +27,10 @@ ok("Client and Portal are Pending-Client Assistance; Supervisor is Pending-Purvi
 S("Q3, Q5, Q7, Q10: sub-statuses that take only their own actions");
 for (const st of ["Claim Denied", "Claim Rejected"]) {
   ok(st + " › Information Requested From Patient: only Need to contact Patient", same(actsOf(st, "Information Requested From Patient"), ["Need to contact Patient"]), actsOf(st, "Information Requested From Patient"));
-  ok(st + " › Primary EOB Required: only EOB not Available/Requested EOB and Need to Resubmit", same(actsOf(st, "Primary EOB Required"), ["EOB not Available/Requested EOB", "Need to Resubmit"]), actsOf(st, "Primary EOB Required"));
+  ok(st + " › Primary EOB Required: only EOB not Available/Requested EOB, Need to Resubmit and Need to submit", same(actsOf(st, "Primary EOB Required"), ["EOB not Available/Requested EOB", "Need to Resubmit", "Need to submit"]), actsOf(st, "Primary EOB Required"));
   ok(st + " › Prior Auth Missing: only Need Authorization/Referral and Requested Retro Auth", same(actsOf(st, "Prior Auth Missing"), ["Need Authorization/Referral", "Requested Retro Auth"]), actsOf(st, "Prior Auth Missing"));
 }
-for (const st of ["Claim Denied", "Claim Not On File", "Claim Rejected"]) ok(st + " › Bill to Vision Plan: only Need to Resubmit", same(actsOf(st, "Bill to Vision Plan"), ["Need to Resubmit"]), actsOf(st, "Bill to Vision Plan"));
+for (const st of ["Claim Denied", "Claim Not On File", "Claim Rejected"]) ok(st + " › Bill to Vision Plan: only Need to Resubmit and Need to submit", same(actsOf(st, "Bill to Vision Plan"), ["Need to Resubmit", "Need to submit"]), actsOf(st, "Bill to Vision Plan"));
 
 S("Q5, Q6, Q7, Q10, Q13: renamed; the W-9 twins are one");
 for (const old of ["Need Primary EOB", "Need to add Insurance in PMS", "Need to Bill Vision", "Requested PA - Fax/Email", "W-9 Form Requested", "Denied for W9 Form"]) ok("no more: " + old, !SG.subStatuses.includes(old));

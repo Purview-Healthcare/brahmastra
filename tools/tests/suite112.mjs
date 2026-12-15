@@ -98,7 +98,7 @@ S("Claims at Submission by mistake go back to AR by themselves (every hour)");
   ok("the Need to Resubmit one stays at Submission", ["pending", "assigned"].includes(h1.status), h1.status);
   const fd = (await TI("attention.fromDesks")).rows;
   ok("the team lead sees it in Needs attention › Sent back", fd.some((x) => x.claim_id === two[0] && x.dept === "submission"));
-  ok("the team lead gets a bell line with the count (no patient)", (await rows("SELECT text FROM user_notices WHERE user_id = ?", U("Tina Lead").id)).some((x) => /1 claim of Sunrise Eye Care came back to AR from Submission \(not Need to Resubmit\)/.test(x.text)));
+  ok("the team lead gets a bell line with the count (no patient)", (await rows("SELECT text FROM user_notices WHERE user_id = ?", U("Tina Lead").id)).some((x) => /1 claim of Sunrise Eye Care came back to AR from Submission \(not Need to submit \/ Need to Resubmit\)/.test(x.text)));
   ok("the timeline says so", !!(await row1("SELECT 1 AS x FROM claim_events WHERE claim_id = ? AND kind = 'handoff_back'", two[0])));
 }
 

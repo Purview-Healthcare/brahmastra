@@ -210,7 +210,7 @@ worked by the biller; **Posting** and **Submission** (with rechecks and
 rejections) = hand-offs past their 24-hour TAT, still open or finished late
 in the last 30 days.
 
-## The new client setup sheet (owner, 15 Dec 2026, page 2.169.0)
+## The new client setup sheet (owner, 15 Dec 2026, page 2.170.0)
 
 - **Add client › Download setup sheet**: one Excel sheet with every setting a new client needs, step by step (Details,
   Scope of work, Locations, Target and TAT, Appointment sheets for EV, Who is responsible, AR billers), with an Answer
