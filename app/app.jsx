@@ -1552,7 +1552,7 @@ function LoginScreen({ onSignedIn }) {
     <div className="login">
       <div className="box stack">
         <div className="card stack">
-          <div className="login-head"><Wordmark size={30} /><div className="login-line">Ready when you are.</div><div className="login-deva" lang="hi">ब्रह्मास्त्र</div></div>
+          <div className="login-head"><Wordmark size={30} /><div className="login-line">Ready when you are.</div></div>
           {mode !== "signup" && <div className="row login-tabs" style={{ gap: 4 }}>{tab("name", "Roster")}{tab("code", "Email code")}{tab("password", "Password")}</div>}
           {mode === "name" && !person && (
             <div className="stack">
