@@ -4029,7 +4029,6 @@ const SETUP_ROWS = [
   ["locations", "3. Locations", "Location names, a comma between (empty: one place)", "Great Falls, Brambleton"],
   ["target_ar", "4. Target and TAT (needed for each scope)", "AR daily target (claims a day per biller)", "40"], ["target_ev", "4. Target and TAT (needed for each scope)", "EV daily target", "25"],
   ["tat_posting", "4. Target and TAT (needed for each scope)", "Payment posting TAT (working hours)", "24"], ["tat_submission", "4. Target and TAT (needed for each scope)", "Submission TAT (working hours)", "24"],
-  ["follow_up", "4. Target and TAT (needed for each scope)", "AR follow-up days", "30"],
   ["ev_make", "5. Appointment sheets (EV)", "Brahmastra makes the sheets?", "Yes / No (Yes: one sheet a day, default format)"], ["ev_days", "5. Appointment sheets (EV)", "Working days", "Mon-Fri, or Mon-Sat, or Mon, Wed, Fri"],
   ["ev_per_loc", "5. Appointment sheets (EV)", "A sheet per location?", "Yes / No"], ["ev_link", "5. Appointment sheets (EV)", "If No: this month's appointment sheets folder link", "https://…"],
   ...SETUP_SCOPES.flatMap(([k, l]) => [["lead_" + k, "6. Who is responsible (RACI, needed for each scope)", l + ": " + (k === "ev" ? "supervisor" : "accountable team lead") + " EMP ID", "PH1234"],
@@ -4079,7 +4078,6 @@ function readSetupSheet(rows, users) {
   for (const [k, what] of [["posting", "Payment posting TAT"], ["submission", "Submission TAT"]]) { const n = num("tat_" + k, what); if (n) tat[k] = n; }
   if (Object.keys(targets).length) patch.targets = targets;
   if (Object.keys(tat).length) patch.tat = tat;
-  const fu = num("follow_up", "AR follow-up days"); if (fu) patch.follow_up_days = fu;
   if (a.ev_make) patch.evMode = no(a.ev_make) ? "link" : "make";
   if (a.ev_days) { const d = setupDays(a.ev_days); if (d && d.includes("1")) patch.evDays = d; else issues.push("Working days: could not read " + a.ev_days); }
   if (a.ev_per_loc) patch.evPerLoc = yes(a.ev_per_loc);
