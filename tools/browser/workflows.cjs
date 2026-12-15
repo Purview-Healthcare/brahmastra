@@ -1091,6 +1091,28 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("saved with the reason, and the change is kept with who did it", /On OJT this month/.test(done) && /Every target change/.test(done), done.slice(-600));
   });
 
+  S("Import past ledger (admin, 2.163.0)");
+  await step("ledgerimport", async () => {
+    await as("admin"); await open("#/clients"); await t(1500);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
+    const btn = p.locator('button:has-text("Import past ledger")').first();
+    ok("the admin sees Import past ledger on the client's Ledgers box", await btn.isVisible());
+    await btn.click(); await t(600);
+    const csv = path.join(OUT, "past_ledger.csv"), bad = path.join(OUT, "not_a_ledger.csv");
+    fs.writeFileSync(csv, "Claim # / Invoice,Patient name,DOS,Payer,Check / EFT #,Posted date,Paid,Next step,Date worked\n" + Array.from({ length: 12 }, (_, i) => `90000${i},Test Patient ${i},2026-0${1 + (i % 9)}-05,Sample Plan,EFT${i},2026-0${1 + (i % 9)}-16,${i % 4 ? 40 : -20},${i % 4 ? "Posted - closed" : "Credit / overpayment"},2026-0${1 + (i % 9)}-16`).join("\n"));
+    fs.writeFileSync(bad, "Name,Amount\nX,1\n");
+    await p.locator('.modal input[type="file"]').setInputFiles(bad); await t(1200);
+    ok("a file without the ledger's columns is turned down", /No "Claim # \/ Invoice" column/.test(await p.innerText(".modal")) && await p.locator('.modal button.primary').isDisabled());
+    await p.locator('.modal input[type="file"]').setInputFiles(csv); await t(1500);
+    const m = await p.innerText(".modal");
+    ok("a Posting ledger file is read: kind, rows, dates worked, next steps", /Posting ledger · 12 rows/.test(m) && /worked 2026-01-16 to 2026-09-16/.test(m) && /Posted - closed 9 · Credit \/ overpayment 3/.test(m), m.slice(0, 400));
+    ok("the button says how many rows go in", /Import 12 rows/.test(await p.locator('.modal button.primary').innerText()));
+    await p.locator('.modal button:has-text("Cancel")').click(); await t(400);
+    await as("tina"); await open("#/clients"); await t(1500);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click().catch(() => {}); await t(600);
+    ok("a team lead does not see Import past ledger", !(await p.locator('button:has-text("Import past ledger")').count()));
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);
