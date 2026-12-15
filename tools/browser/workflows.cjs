@@ -518,7 +518,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a daily EV target, 25 to start", (await m.locator('.field:has-text("Daily EV target") input').inputValue()) === "25");
     const row = (l) => m.locator('.row:has(> b:text-is("Eligibility Verification"))');
     await pick(row(), "Tina Lead");
-    ok("one supervisor is enough: Create client is on, no folder needed (2.151.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
+    ok("one supervisor is enough: Create client is on, no folder needed (2.152.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
     await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);
     ok("Create client is on", !(await m.locator('button:has-text("Create client")').isDisabled()), (await m.innerText()).slice(-300));
