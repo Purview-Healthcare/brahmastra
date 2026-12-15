@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.157.0";
+const VERSION = "2.158.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3311,6 +3311,7 @@ const TYPED_MAX = {
   "queue.complete": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
+  "attention.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
   "daysum.setTarget": { reason: [300, "The reason"] },
   "attention.clientSent": { note: [600, "The comment"] },
   "queue.skip": { reason: [500, "The reason"] },
@@ -12851,7 +12852,9 @@ const OPS = {
     const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.age_days, c.bucket, c.tier, c.status_class,
         c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.follow_up_on, c.priority, c.priority_reason, c.state, c.assigned_at, c.started_at, c.completed_at, c.skips, c.escalated,
         c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action, c.last_worked_on, c.handoff_status, cl.name AS client_name, l.name AS location_name,
-        CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name
+        CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
+        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
+          AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
       ORDER BY CASE c.state WHEN 'in_progress' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END, CASE WHEN ${URGENT("c.")} THEN 0 ELSE 1 END, c.first_up DESC, CASE WHEN c.skipped_at IS NULL THEN 0 ELSE 1 END, c.priority + ${TURN90_BOOST("c.")} DESC, c.balance DESC LIMIT 1000`, ...params, isoDate(payload.today) || istISO(Date.now()), isoDate(payload.today) || istISO(Date.now()));
     return { rows: await ledgerReviewsAttach(env, rows) };
@@ -15493,6 +15496,49 @@ const OPS = {
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
     return { ok: true, to, waits, reopened };
   },
+  /* Return to biller (owner, 15 Dec 2026, 2.158.0): a team lead / account manager sends any claim back to an AR biller, any number
+     of times, with the reason and what the biller must do (both required). It goes first on the biller's list with a notice, the
+     note shows on the claim's timeline and on top of the claim until a biller saves an entry on it. A claim Posting closed stays
+     read only; a claim still at a desk stays there and comes to the biller when the desk finishes (as a supervisor review). */
+  "attention.returnToBiller": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT * FROM claims WHERE id = ?", str(payload.id, 60));
+    if (!c) throw bad("Claim not found.");
+    editableOr(user, c.client_id);
+    if (deskOf(user)) throw denied("Only AR team leads and account managers return a claim to a biller.");
+    const reason = str(payload.reason, 1000).trim(), todo = str(payload.todo, 2000).trim();
+    if (!commentOk(reason)) throw bad("Write why you are returning it, a few words at least.");
+    if (!commentOk(todo)) throw bad("Write what the biller must do now, a few words at least.");
+    if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only and cannot be returned.");
+    const now = Date.now(), today = isoDate(payload.today) || isoToday(), cno = c.claim_no || c.account_no || "a claim";
+    // the biller: the one picked, else whose list it is on, else who last worked it (an AR biller, never a desk person)
+    let target = str(payload.user_id, 60);
+    if (!target) {
+      for (const id of [c.assigned_to, c.last_worked_by]) { if (!id) continue; const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", id); if (u && u.role === "user" && !userDesk(publicUser(u))) { target = id; break; } }
+    }
+    if (!target) throw bad("Pick the biller to return it to.");
+    const b = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target);
+    if (!b) throw bad("That biller is not active any more: pick another biller.");
+    const bu = await billerFor(env, b.id, c.client_id);
+    if (!bu) throw bad(`${b.name} is not an active AR biller on this client: pick another biller.`);
+    { const d = joinsLater(bu, today); if (d) throw bad(joinsMsg(bu, d)); }
+    const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
+    const n = ((prev && prev.n) || 0) + 1;
+    const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
+    const stmts = [], reopened = !atDesk && ["closed", "excluded", "completed"].includes(c.state);
+    if (atDesk) {
+      stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, now, c.id));
+      stmts.push(env.DB.prepare("UPDATE handoffs SET biller_id = ? WHERE claim_id = ? AND status IN ('pending','assigned','client')").bind(b.id, c.id));
+    } else {
+      stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, state = 'assigned',
+          state_reason = ?, follow_up_on = ?, skipped_at = NULL, first_up = 1, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, "Returned to the biller by " + user.name, today, now, c.id));
+    }
+    const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
+    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
+    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "" }));
+    await env.DB.batch(stmts);
+    await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n})`);
+    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "" };
+  },
   /* The billers a reviewed claim may go to: active AR billers on the claim's client (the same rule as allocation). */
   "attention.reviewPeople": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, client_id FROM claims WHERE id = ?", str(payload.id, 60));
@@ -15925,13 +15971,16 @@ async function claimBundle(env, user, c, opts = {}) {
   const handoffs = await all(env, `SELECT h.*, l.name AS lead_name, b.name AS backup_name, a.name AS assigned_name FROM handoffs h LEFT JOIN users l ON l.id = h.lead_id LEFT JOIN users b ON b.id = h.backup_id
       LEFT JOIN users a ON a.id = h.assigned_to WHERE h.claim_id = ? ORDER BY h.created_at DESC LIMIT 10`, c.id);
   const role = await handoffRole(env, user, c.id);
+  // the latest Return to biller still waiting (no entry saved on the claim since): shown on top of the claim with the note
+  const rt = await one(env, "SELECT at, user_name, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller' ORDER BY at DESC LIMIT 1", c.id);
+  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1 }; })() : null;
   const limits = payerKey(c.payer) ? await one(env, "SELECT tfl_days, afl_days, note, updated_at, updated_by_name FROM payer_limits WHERE client_id = ? AND payer_key = ?", c.client_id, payerKey(c.payer)) : null;
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
   const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours FROM clients WHERE id = ?`, c.client_id);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };

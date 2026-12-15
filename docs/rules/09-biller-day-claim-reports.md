@@ -101,3 +101,13 @@ any other filter, selected and assigned, or downloaded.
   - Need to Post / Posting Correction: "This claim goes to the Payment posting desk when you save"; attach the EOB (a must) and write what to post, or it comes back to AR.
   - Need to Submit Paper Claim: "No desk: the client sends paper claims", bucket Client; it stays with the biller.
   - Any other action: no note (the claim stays with AR).
+
+## Return to biller (owner, 15 Dec 2026, server 2.158.0 / page 2.171.0)
+
+A team lead or account manager can return any claim to an AR biller from the claim profile (**Team lead actions ›
+Return to biller**), any number of times, while the audit is still being built. Two notes are required: **why** it is
+returned and **what the biller must do now**. The claim goes first on the biller's list (opened again when it was closed,
+completed or excluded) with a notice. A claim still with Posting, Submission or Rejections stays at the desk and comes to the
+biller when the desk finishes. A claim Posting closed is read only and cannot be returned. The note shows on top of the claim
+until a biller saves an entry, and stays on the claim's timeline ("Returned to ..., 2nd return" and so on). Only AR team leads,
+account managers and up can do it; billers and desk people cannot. Checks: tools/tests/suite153.mjs.
