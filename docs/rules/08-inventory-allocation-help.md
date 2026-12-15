@@ -34,15 +34,25 @@ unless you untick "Allocate after loading"; when the file has fewer claims than 
 can take, a pop-up offers the team lead their own numbers for each person; a team lead
 can move them afterwards on Allocate or Claims.
 
-- **Fresh inventory**: claims never worked. New claims are added; claims already
-  on file are refreshed (balance, status, payer...). Rows whose status reads
-  paid/closed, or whose balance is zero, close the claim; credit balances and
-  unbilled rows are excluded from work. A claim with several lines takes its status from the lines that still owe money:
-  a paid first line does not close a claim whose other line still owes $250.
-- **Previously worked inventory**: claims the team or the client already
-  touched. Map the **Date worked** and **Comments** columns; each claim gets a
-  follow-up date (date worked + the client's follow-up days, or the file's own
-  follow-up column) and comes back into the pool when it is due.
+- **One smart upload** (owner, 15 Dec 2026, 2.151.0 / page 2.165.0): the page no longer asks Fresh or Previously
+  worked. Every file is sorted claim by claim (batch kind `mixed`):
+  - **Fresh**: no Date worked, no follow-up date, and an empty or "-" comment, or a status that says untouched
+    ("Un touch"). New claims are added and go to the pool now; claims already on file are refreshed (balance, status,
+    payer...).
+  - **Worked**: every other claim (a Date worked, a follow-up date or a comment). Map the **Date worked** and
+    **Comments** columns. Each gets a follow-up date (date worked + the client's follow-up days, or the file's own
+    follow-up column) and comes back into the pool when it is due.
+  - A worked claim named in **Assign To** keeps its name while it waits: nobody gets it before its follow-up date (not
+    the pool, not the named biller). On that date the named biller gets it (the 5 PM run, or the next upload), and until
+    then it stays out of the pool for anyone else. Its why reads "waits for its follow-up date".
+  - Rows whose status reads paid/closed, or whose balance is zero, close the claim; credit balances and unbilled rows are
+    excluded from work. A claim with several lines takes its status from the lines that still owe money: a paid first
+    line does not close a claim whose other line still owes $250.
+  - The upload screen always shows an FYI box that explains this (nobody was told how it works), and the column step
+    shows the file's counts ("N previously worked, M fresh"); with no Date worked and no Comments column mapped it warns
+    that every claim will load as fresh.
+  - It is the same for every client, those already there and those added later: there is no per-client switch.
+  - The server still takes `fresh` and `worked` (the whole file one kind) from an older page.
 
 Excel (`.xlsx`, `.xls`) and CSV are accepted. A claim or account number keeps its leading zeros, also in an Excel
 file where a cell format shows them (Excel shows 00012: Brahmastra reads 00012). Dates are read month first (05/06/2026 is 6 May) unless a date in
@@ -235,13 +245,13 @@ allocated, so ageing is always current.
 The "why this order" text on every claim spells the reasons out, and the
 biller's day list is sorted by it.
 
-**TFL / AFL before the follow-up date** (owner, 15 Dec 2026, server 2.151.0). Once a day (the hourly job, first run of the
+**TFL / AFL before the follow-up date** (owner, 15 Dec 2026, server 2.152.0). Once a day (the hourly job, first run of the
 India day) a worked claim whose TFL (DOS + the insurance's TFL days, while the payer has not accepted it) or AFL (denial date +
 the insurance's AFL days, once denied or underpaid) ends within 15 days, and whose follow-up date is later than today, gets today
 as its follow-up date, so it is back in the pool now and the deadline points put it near the top. This also overrides a date the
 biller set. Left alone: a deadline already past, a deadline more than 15 days away, a claim with an open hand-off, an insurance
 with no saved limit. Each move is a line on the claim's timeline ("Follow-up moved from ... to today: TFL ends ..."). The limits
-are the ones saved under Insurance TFL / AFL. (Check: suite117.)
+are the ones saved under Insurance TFL / AFL. (Check: suite150.)
 
 ### Allocation
 
