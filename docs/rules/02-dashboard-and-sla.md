@@ -481,6 +481,7 @@ and Team status.
 
 - The bar for AR team leads and up: **Work ▾ · Claims · Audit · Reports ▾ · Manage ▾**. RACI moves under Manage. Dashboard, Live status, Sasha's Third Eye and SLA are no longer tabs of their own: they live inside the Reports menu.
 - The Reports menu has six pages, each answering one question, with its question on top and the six pages one click apart:
+- Ctrl+K finds each Reports page by its new name and its old one too: "dash" finds People (was Dashboard), "portfolio" finds Inventory, "third eye" Quality, "SLA" or "Client 360" Clients, "team today" Today. (Check: shell, typing a page name and Enter goes there.)
   - **Today**: who is in, what moves now? (was Live status; its suggestions and roster checks stay on it).
   - **People**: how is each person doing? Scorecard (the Stack report, with Compare people) and Sasha's Third Eye.
   - **Inventory**: where do the claims stand? (was Dashboard › Inventory status, with its compare).

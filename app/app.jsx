@@ -2280,6 +2280,8 @@ const emailOf = (u) => (!u ? "" : u.email_missing ? NO_EMAIL : u.email || "");
 const roleLabel = (me) => (me.is_admin ? "Admin" : me.access_all ? (me.designation || "Vice President") : me.roster_kind === "manager" ? (me.designation || "Manager") : me.acting_lead ? "Biller · AR backup (team lead view)" : me.role === "supervisor" ? (/^(sme|subject matter)/i.test(me.designation || "") ? "SME" : "Team lead") : "Biller");
 /* ---------- Ctrl+K: jump to a page, a client, a person or a claim from anywhere ---------- */
 const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
+/* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
+const CMDK_ALSO = { dashboard: "Dashboard Scorecard", portfolio: "Portfolio", thirdeye: "Sasha's Third Eye Audit", sla: "SLA Client 360", live: "Team today Live status", insights: "Compare" };
 function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -2301,7 +2303,7 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const has = (s) => String(s || "").toLowerCase().includes(needle);
   const can = (k) => pages.some(([p]) => p === k);
   const results = [];
-  pages.filter(([, l]) => !needle || has(l)).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
+  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
   if (needle && me.role === "supervisor" && can("live")) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
