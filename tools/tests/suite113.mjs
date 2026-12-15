@@ -8,7 +8,10 @@ import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
-const part = async (name, fn) => { S(name); try { await fn(); } catch (e) { ok(name.split(":")[0] + ": the section ran to its end", false, String((e && e.stack) || e).slice(0, 700)); } finally { setNow(null); } };
+const part = async (name, fn) => { S(name); try { await fn(); } catch (e) { ok(name.split(":")[0] + ": the section ran to its end", false, String((e && e.stack) || e).slice(0, 700)); } finally { setNow(BASE_NOW); } };
+// each section goes back to the test's own clock (Tue 15 Dec 2026, 10:00 IST), never the real one: with the real clock the
+// checks only passed while the real date in India was 15 Dec (found 16 Dec 2026)
+let BASE_NOW = null;
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
 const SUN = "Sunrise Eye Care", LAKE = "Lakeview Dental Group";
 const feed = [
@@ -38,7 +41,9 @@ const fetchMock = async (url, init) => {
 };
 const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
 const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
-const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
+const { as, tryOp, sha } = rig;
+// the page sends "today" with an upload: it must be the test's date, not the real one
+rig.shareClock(); const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
 const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
 const row1 = async (q, ...a) => (await rows(q, ...a))[0];
@@ -65,7 +70,7 @@ const AR = await firstIn("Arun Agent"), BE = await firstIn("Bela Agent"), CY = a
 const app = rig.app;
 const DEV = await firstIn("Dev Agent");
 // a working day: Tuesday 15 Dec 2026, 10:00 IST (the next working day is Wednesday 16 Dec)
-setNow(IST(2026, 12, 15, 10, 0));
+BASE_NOW = IST(2026, 12, 15, 10, 0); setNow(BASE_NOW);
 const TODAY = "2026-12-15", NEXT = "2026-12-16";
 await TI("clients.saveTeam", { client_id: sun.id, team: [U("Arun Agent").id, U("Bela Agent").id, U("Dev Agent").id] });
 // TFL: TestPayer TFL 95 days. A date of service 90 days ago leaves 5 days; 30 days ago leaves 65.
