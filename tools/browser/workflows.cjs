@@ -646,7 +646,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Arun: his month's work against his target, as Team status counts it (Productivity 10); PKT and quality still to type", new RegExp(nA + " / " + work.length * 30).test(await row("Arun Agent").innerText()) && (await row("Arun Agent").locator("td:nth-child(4)").innerText()).trim() === "10" && (await row("Arun Agent").locator("button.typed.need").count()) === 2, await row("Arun Agent").innerText());
     // a typed PKT: the yellow cell opens, takes the percentage and shows who typed it
     await row("Arun Agent").locator("td:nth-child(15) button.typed").click(); await t(800);
-    ok("the PKT cell opens a small form for Arun's PKT score", /PKT score · Arun Agent/.test(await p.locator(".overlay .modal").first().innerText()));
+    ok("the PKT cell opens a small form for Arun's PKT % (2.148.0)", /PKT % · Arun Agent/.test(await p.locator(".overlay .modal").first().innerText()));
     await p.locator(".overlay .modal input").first().fill("100"); await p.locator('.overlay button.primary:has-text("Save")').click(); await t(2500);
     await row("Arun Agent").locator("td:nth-child(5) button.typed").click(); await t(800);
     await p.locator(".overlay .modal input").first().fill("99.2"); await p.locator('.overlay button.primary:has-text("Save")').click(); await t(2500);
@@ -896,7 +896,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("tina"); await open("#/dashboard?tab=stack&month=" + XM); await t(500); await p.reload(); await t(4500);
     // U-12: the Team player reason, pasted longer than its 200 characters
     const long = "Helped the team clear the backlog every day this month. ".repeat(5).trim();   // 279 characters
-    await p.locator('.main table.stk-t tbody tr.click:has-text("Arun Agent") td:nth-child(13) button.typed').first().click(); await t(800);
+    await p.locator('.main table.stk-t tbody tr.click:has-text("Arun Agent") td:nth-child(14) button.typed').first().click(); await t(800);
     await top().locator('.seg2 button:text-is("No")').click(); await top().locator('input[type="text"]').fill(long); await t(300);
     ok("U-12: the reason box keeps all 279 characters and says they are too many", (await top().locator('input[type="text"]').inputValue()).length === 279 && /279 of 200 characters: too long, shorten it/.test(await top().innerText()), await top().innerText());
     await top().locator('button.primary:has-text("Save")').click(); await t(1500);
