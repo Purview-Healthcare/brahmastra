@@ -14,7 +14,7 @@ const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
   const t = (ms) => p.waitForTimeout(ms);
   const results = []; const ok = (name, cond, info) => { results.push(!!cond); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 300))); };
   await p.goto(url); await t(3000);
-  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(2000); if ((await p.innerText("body")).includes("Dashboard")) break; }
+  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(2000); if ((await p.innerText("body")).includes("Reports")) break; }
   const busy = setInterval(() => p.mouse.move(100 + Math.random() * 200, 300).catch(() => {}), 1500);   // stay active while checking the rest
   for (let k = 0; k < 4; k++) { const x = p.locator('.overlay button:has-text("Later"), .overlay button:has-text("Skip for now")').first(); if (await x.count()) { await x.click().catch(() => {}); await t(400); } }
   await p.keyboard.press("Control+k"); await t(400);

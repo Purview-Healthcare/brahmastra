@@ -184,3 +184,18 @@ list once a biller saves an entry on the claim. A claim coming back to AR (sent 
 for Rejections or Submission, a Needs attention answer that sends it back) whose biller is switched off or no longer works
 the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
 claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).
+
+## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
+
+- Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
+- AR notes: a SAAG entry with findings (8 characters or more), or a note by the person who sent it, saved up to the hand-off (two minutes after it: the same save). The EOB: a file on the claim.
+- The reason on it says what is missing: "Sent without what the desk needs: AR notes missing" (or "EOB missing", or "AR notes and EOB missing"). It lands in Needs attention › Sent back by the desk, held for the team lead; a claim AR closed only to send it for posting opens again (it was never posted). The team lead, the AR person and backups get one bell line per client and desk, with the count only.
+- The biller's own entry already asks for findings, and for a file on Need to Post: this catches the claims that reached a desk another way (older claims, desk to desk, a file).
+
+## Desk downloads: AR SAAG and AR note (owner, 15 Dec 2026)
+
+- The Payment posting, Submission and Rejections downloads carry two more columns at the end: **AR SAAG** (status > sub-status > action) and **AR note**, from the AR entry that sent the claim (its last SAAG entry up to the hand-off). The team's columns stay as they are, so their lookups keep working. "Old status" and "Old Comment" are only what the client's inventory file had; "Comment" is the desk's own.
+
+## Team · compare on the desks (owner, 15 Dec 2026)
+
+- The Payment posting and Submission pages have a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.

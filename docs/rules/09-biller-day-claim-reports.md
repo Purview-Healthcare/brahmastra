@@ -93,3 +93,11 @@ last SAAG entry (blank work columns for claims nobody worked), or Brahmastra's
 own columns. The Claims page's age box also has **Turning 90 in 7 days** and **Turning 90 in 14 days** (open claims
 77 to 90 days old by date of service, the same list as the Dashboard's Turning 90 card), so they can be picked with
 any other filter, selected and assigned, or downloaded.
+
+## The SAAG note says where the claim goes (owner, 15 Dec 2026, page 2.163.0)
+
+- In the SAAG entry (My day, the claim's Work this claim, editing an entry, the team lead's Review: one form), a small note under the SAAG says where the claim goes before the biller saves:
+  - Need to Resubmit: "This claim goes to the Submission desk when you save" (the Rejections desk for a rejected claim when the client has one), Pending-Submission, bucket Purview; write clearly what to resubmit and why.
+  - Need to Post / Posting Correction: "This claim goes to the Payment posting desk when you save"; attach the EOB (a must) and write what to post, or it comes back to AR.
+  - Need to Submit Paper Claim: "No desk: the client sends paper claims", bucket Client; it stays with the biller.
+  - Any other action: no note (the claim stays with AR).

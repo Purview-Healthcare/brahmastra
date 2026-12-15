@@ -27,7 +27,7 @@ const THEMES = (process.env.THEMES || 'light').split(',');
   const clearModals = async () => { for (let k = 0; k < 4; k++) { const ov = p.locator('.overlay'); if (!(await ov.count())) break; const btn = p.locator('.overlay button:has-text("Later"), .overlay button:has-text("Skip for now"), .overlay button:has-text("Close"), .overlay button:has-text("Cancel")').first(); if (await btn.count()) { await btn.click().catch(() => {}); await t(700); } else break; } };
   const note = (role, where) => { const alerts = []; return p.$$eval('.alert.err', (els) => els.map((e) => e.innerText.slice(0, 160))).then((a) => { a.forEach((x) => alerts.push(x)); if (errs.length || alerts.length) issues.push({ role, where, errs: errs.slice(0, 5), alerts }); errs = []; }); };
   await p.goto(url); await t(4000);
-  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(3000); if ((await p.innerText('body')).includes('Dashboard')) break; }
+  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(3000); if ((await p.innerText('body')).includes('Reports')) break; }
   // roster from the pretend Shastra, then first passwords for everyone
   const tokens = await p.evaluate(async (FEED) => {
     await window.__rpc('roster.syncShastra'); const out = {};
@@ -74,7 +74,8 @@ const THEMES = (process.env.THEMES || 'light').split(',');
           if (!(await p.locator('.nav .menu button').count())) { await tops.nth(i).click().catch(() => {}); await t(400); }
           await p.locator('.nav .menu button').nth(j).click({ timeout: 8000 }).catch(() => {}); await t(2600); await clearModals();
           const h1 = await p.locator('.main h1').first().innerText().catch(() => '');
-          if (/^Dashboard$/.test(h1)) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the Dashboard instead of ' + items[j]] });
+          // the start page (Reports › People since 2.149.0) opened instead of the item asked for
+          if (/^(Dashboard|People)$/.test(h1) && !/^(Dashboard|People)$/.test(items[j])) issues.push({ role, where: tabs[i] + ' > ' + items[j], alerts: ['opened the start page instead of ' + items[j]] });
           await perTab(items[j], i, j);
         }
       } else { await t(1900); await clearModals(); await perTab(tabs[i], i); }

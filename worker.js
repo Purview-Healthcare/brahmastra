@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.148.0";
+const VERSION = "2.149.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1060,7 +1060,11 @@ const EXPORT_LAYOUT = {
   rejection: { header: DESK_HEADER, dates: ["Date", "DOS", "Proof date", "Sent at"], depts: ["rejection"], name: "Rejections" },
 };
 // (the Rejections layout already has the status, who sent it and Within TAT: only the time it was sent and the TAT are added)
-const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT"];
+// AR SAAG and AR note: the AR entry that sent the claim to the desk (its last SAAG entry up to the hand-off), so the desk's download
+// shows what AR found; "Old status" / "Old Comment" are only the client's inventory file, and "Comment" is the desk's own note.
+const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note"];
+// the AR entry behind a hand-off: the claim's last SAAG entry saved up to two minutes after the hand-off was made (the same save)
+const AR_ENTRY_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at <= h.created_at + 120000 ORDER BY n.created_at DESC LIMIT 1)`;
 const exportExtra = (scope) => (scope === "rejection" ? EXPORT_EXTRA.filter((x) => !/^(Desk status|Sent by \(AR\)|Within TAT)$/.test(x)) : EXPORT_EXTRA);
 // the hand-off's status in words, as the desk's own steps name it in the saved file
 function deskStatusOf(h) {
@@ -1087,7 +1091,8 @@ function exportRow(scope, h, n, now) {
   const out = row.map((v) => (v === SR_NO ? n : v));
   const within = !h.due_at ? "" : (done ? h.done_at : now) <= h.due_at ? "Yes" : "No";
   const extra = { "Desk status": action, "Sent by (AR)": h.created_by_name || "", "Sent at (IST)": istMDYTime(h.created_at),
-    "TAT (working hours)": tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), "TAT due (IST)": istMDYTime(h.due_at), "Within TAT": within };
+    "TAT (working hours)": tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), "TAT due (IST)": istMDYTime(h.due_at), "Within TAT": within,
+    "AR SAAG": [h.ar_status, h.ar_sub_status, h.ar_action].filter(Boolean).join(" > "), "AR note": h.ar_note || "" };
   return [...out, ...exportExtra(scope).map((k) => extra[k])];
 }
 /* The desk list's filter (handoffs.list), and the desk's Download CSV (handoffs.export) by the same rule: who may see each hand-off,
@@ -1620,6 +1625,45 @@ async function misroutedAutoReturn(env) {
   }
   if (notes.length) await batchAll(env, notes, 40);
   return { returned: n };
+}
+
+/* No notes, no desk (owner, 15 Dec 2026): every hour, and always, an open Submission hand-off whose claim has no AR notes, and an
+   open Payment posting hand-off whose claim has no AR notes or no EOB attached, goes back to AR with what is missing. AR notes: a
+   SAAG entry with findings (8+ characters), or a note by the person who sent it, saved up to the hand-off (two minutes after it:
+   the same save). Payment posting also needs a file on the claim (the EOB). It lands in Needs attention › Sent back by the desk
+   and the team lead, the AR person and backups get one bell line per client (claim count only). */
+const NN_HAS_NOTES = `EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.created_at <= h.created_at + 120000 AND (
+    (n.kind = 'work' AND LENGTH(TRIM(CASE WHEN json_valid(n.fields_json) AND json_type(n.fields_json, '$.findings') IS NOT NULL THEN COALESCE(json_extract(n.fields_json, '$.findings'), '') ELSE n.comment END)) >= 8)
+    OR (n.kind = 'note' AND n.user_id = h.created_by AND LENGTH(TRIM(n.comment)) >= 8)))`;
+const NN_HAS_FILE = "EXISTS (SELECT 1 FROM attachments a WHERE a.claim_id = h.claim_id)";
+const NN_SQL = `h.status IN ('pending','assigned') AND ((h.dept = 'submission' AND NOT ${NN_HAS_NOTES}) OR (h.dept = 'posting' AND (NOT ${NN_HAS_NOTES} OR NOT ${NN_HAS_FILE})))`;
+const nnMissing = (r) => [!r.has_notes && "AR notes", r.dept === "posting" && !r.has_file && "EOB"].filter(Boolean).join(" and ");
+async function noNotesAutoReturn(env) {
+  const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, ${NN_HAS_NOTES} AS has_notes, ${NN_HAS_FILE} AS has_file FROM handoffs h WHERE ${NN_SQL} ORDER BY h.created_at LIMIT 500`);
+  if (!rows.length) return { returned: 0 };
+  const who = { id: AUTO_ALLOC_BY, name: "Brahmastra" }, now = Date.now(), due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
+  for (const r of rows) {
+    const miss = nnMissing(r), desk = DEPT_LABEL[r.dept], reason = `Sent without what the desk needs: ${miss} missing`;
+    const note = `Back to AR by itself: ${desk} works from the AR notes${r.dept === "posting" ? " and the EOB" : ""}. Add the ${miss} and send it again.`;
+    stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ?, due_at = CASE WHEN due_at IS NULL OR due_at < ? THEN ? ELSE due_at END WHERE id = ? AND status IN ('pending','assigned')`)
+      .bind(now, who.id, who.name, reason.slice(0, 120), note, now, due, r.id));
+    // the claim leaves the desk; a claim AR closed only to send it for posting opens again (it was never posted)
+    stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = CASE WHEN state = 'excluded' OR (state = 'closed' AND COALESCE(last_effective, '') <> 'AR Closed-Pending Posting') THEN state ELSE ? END,
+        state_reason = CASE WHEN state = 'excluded' OR (state = 'closed' AND COALESCE(last_effective, '') <> 'AR Closed-Pending Posting') THEN state_reason ELSE ? END, follow_up_on = '', updated_at = ? WHERE id = ?`)
+      .bind(r.dept + "_back", IN_PROCESS, ("Back to AR: " + miss + " missing").slice(0, 120), now, r.claim_id));
+    stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), r.claim_id, who.id, who.name, `${desk}: ${reason}. ${note}`, now));
+    stmts.push(claimEvent(env, r.claim_id, who, "handoff_back", desk, { dept: r.dept, reason, note, missing: miss }));
+  }
+  await batchAll(env, stmts, 40);
+  const byClient = new Map(); for (const r of rows) { const k = r.client_id + "|" + r.dept; byClient.set(k, (byClient.get(k) || 0) + 1); }
+  const notes = [];
+  for (const [k, n] of byClient) {
+    const [cid, dept] = k.split("|"), cl = await one(env, "SELECT name FROM clients WHERE id = ?", cid);
+    const line = `${n} ${n === 1 ? "claim" : "claims"} of ${cl ? cl.name : "a client"} came back to AR from ${DEPT_LABEL[dept]}: sent without the AR notes${dept === "posting" ? " or the EOB" : ""}. Review them in Needs attention › Sent back.`;
+    for (const id of new Set(await sentBackPeople(env, cid))) notes.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", cid));
+  }
+  if (notes.length) await batchAll(env, notes, 40);
+  return { returned: rows.length };
 }
 
 /* ---- Assign on upload (owner, 14 Dec 2026, 2.147.0) ----
@@ -10418,7 +10462,15 @@ const OPS = {
       if (dw != null && dw > 0.05 && (dq == null || dq >= 0)) return { tone: "good", read: "Better on both", next: "Thank them" };
       return { tone: "", read: "Steady", next: "" };
     };
-    const rows = ids.map((id) => { const a = A.get(id) || null, b = B.get(id) || null, base = a || b; return { id, name: base.name, lead_id: base.lead_id, lead_name: base.lead_name, a, b, ...readOf(a, b) }; })
+    // the desks: what each person has past its TAT right now (the same today whatever the periods; held ones left out)
+    const pastNow = new Map();
+    if (scope !== "ar" && ids.length) {
+      const depts = scope === "posting" ? ["posting"] : ["submission", "subcheck", "rejection"], nowMs = Date.now();
+      for (const q of await all(env, `SELECT h.assigned_to AS uid, COUNT(*) AS n FROM handoffs h WHERE h.status IN ('pending','assigned') AND h.dept IN (${depts.map(() => "?").join(",")}) AND h.due_at < ?
+          AND h.assigned_to IN ${IN_LIST} AND NOT EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= ?) GROUP BY h.assigned_to`,
+        ...depts, nowMs, listArg(ids), istISO(nowMs))) pastNow.set(q.uid, q.n);
+    }
+    const rows = ids.map((id) => { const a = A.get(id) || null, b = B.get(id) || null, base = a || b; return { id, name: base.name, lead_id: base.lead_id, lead_name: base.lead_name, a, b, ...(scope !== "ar" ? { past_now: pastNow.get(id) || 0 } : {}), ...readOf(a, b) }; })
       .sort((x, y) => (x.tone === "bad" ? 0 : x.tone === "warn" ? 1 : 2) - (y.tone === "bad" ? 0 : y.tone === "warn" ? 1 : 2) || x.name.localeCompare(y.name));
     return { scope, a: [aF, aT], b: [bF, bT], rows, mine };
   },
@@ -13025,7 +13077,8 @@ const OPS = {
     const total = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
-        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name
+        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
+        ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
       LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
       WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 ELSE 1 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
@@ -13899,6 +13952,28 @@ const OPS = {
       clients: cl.map((c) => ({ client_id: c.id, client_name: c.name, ...q.get(c.id), by_day: cid ? q.get(c.id).by_day : undefined, by_user: cid ? q.get(c.id).by_user : undefined, shown: qaShown(q.get(c.id)) })),
       people: Object.fromEntries([...people].map(([id, p]) => [id, { audits: p.audits, fatal: p.fatal, score: p.audits ? Math.round(p.sum / p.audits * 10000) / 10000 : null }])),
       files: files.map((f) => ({ ...f, read_error: f.read_error ? str(f.read_error, 200) : "" })) };
+  },
+  /* Sasha's Third Eye fills by itself (owner, 15 Dec 2026): the Audit tab's audits for a period, as the QA tracker's Audit Data
+     sheet (Format A: one "Name (F|M|NF)" Yes/No column per error, with the counts, deduction and score) and its Error Parameters
+     tab, so Third Eye's QA Performance, Agent Quality, Comparison and Insights read Brahmastra's audits with no upload. AR only
+     (the audits are AR's); team leads and up (qa.*), their own clients. */
+  "qa.thirdEye": async ({ env, user, payload }) => {
+    const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now());
+    const w = ["a.state <> 'draft'", "a.worked_at >= ?", "a.worked_at <= ?"], a = [from, to];
+    if (payload.client_id) { w.push("a.client_id = ?"); a.push(str(payload.client_id, 60)); }
+    if (payload.location_id) { w.push("c.location_id = ?"); a.push(str(payload.location_id, 60)); }
+    if (user.role === "user") { w.push("a.biller_id = ?"); a.push(user.id); }
+    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.dos, c.balance, cl.name AS client_name, lo.name AS location_name FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id
+        LEFT JOIN clients cl ON cl.id = a.client_id LEFT JOIN locations lo ON lo.id = c.location_id WHERE ${w.join(" AND ")}${scopeSql(user, "a.client_id")} ORDER BY a.worked_at LIMIT 20000`, ...a, ...scopeArgs(user));
+    const errs = await qaErrors(env), CRIT = { F: "Fatal Error", M: "Major Error", NF: "Non - Fatal Error" };
+    const head = ["Associate Name", "Project", "Location", "IG Claim ID#/Charge ID#", "DOS", "Payer", "Balance Amount($)", "Date Worked", "Audit Date", "Auditor Name", "Audit Category", "VOIP#", "QA Status", "Findings",
+      "Feedback Status", "Feedback Date", "Rebuttal Status", "Rebuttal Comment", "Re-Audit By - Ops", "Re-Audit Verdict - QA", "Rework Needed - QA", "Rework Complete - QA"];
+    const H = [...head, ...errs.map((e) => `${e.name} (${e.crit})`), "Fatal Error Count", "Major Error Count", "Non - Fatal Error Count", "Total Deduction", "Final Audit Score %"];
+    const out = rows.map((r) => { const row = qaTrackerRow(H, r, false); const set = (k, v) => { const i = H.indexOf(k); if (i >= 0) row[i] = v; };
+      set("Location", r.location_name || ""); set("Fatal Error Count", r.fatal || 0); set("Major Error Count", r.major || 0); set("Non - Fatal Error Count", r.nonfatal || 0);
+      set("Total Deduction", r.deduction || 0); set("Final Audit Score %", r.score == null ? null : r.score); return row; });
+    return { header: H, rows: out, params: { header: ["Error Type", "Error Category", "Error Description", "Error Criticality", "Weightage"],
+      rows: errs.map((e) => [e.group, `${e.name} (${e.crit})`, e.desc, CRIT[e.crit] || e.crit, e.weight]) } };
   },
   /* make this month's QA tracker of a client now (the hourly job makes it too) */
   "qa.make": async ({ env, user, payload }) => {
@@ -15490,6 +15565,8 @@ const WORKER = {
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
+      // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)
+      if (!isDigestCron(event.cron)) { try { const r = await noNotesAutoReturn(env); if (r.returned) console.log(`Back to AR, no notes / EOB: ${r.returned}`); } catch (e) { console.log("Back to AR, no notes: " + (e && e.message)); } }
       // feedback screenshots and files older than 90 days are deleted (the message stays)
       try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }

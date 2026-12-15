@@ -2,7 +2,7 @@
    Escalation tracker asks for a reason after 24 working hours. Inventory status shows what is pending with the desks and team
    leads; the bell has categories with Past TAT first; every supervisor, SME and above on the client gets a reminder email:
    Payment posting, Submission and Rejections at 08:30 IST, AR (Needs attention) at 18:30 IST (2.134.2), never twice the same day. */
-import { makeRig } from "./rig.mjs";
+import { makeRig, giveArNotes } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
 const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 400))); };
@@ -36,7 +36,7 @@ const cl = (await A("clients.list")).clients; const sun = cl.find((c) => /Sunris
 // IST times as UTC milliseconds
 const IST = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
 const at = async (ms, fn) => { const real = Date.now; Date.now = () => ms; try { return await fn(); } finally { Date.now = real; } };
-const runJob = (ms, cron = "30 3,13 * * MON-FRI") => at(ms, async () => { const ps = []; await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
+const runJob = (ms, cron = "30 3,13 * * MON-FRI") => at(ms, async () => { const ps = []; await giveArNotes(rig.backend.env.DB); await rig.worker.default.scheduled({ cron }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); });
 await sql("UPDATE clients SET posting_tat_hours = 36, submission_tat_hours = 24 WHERE id = ?", sun.id);
 const pool = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 40 })).rows;
 const lpool = (await A("claims.list", { client_id: lake.id, state: "open", page_size: 10 })).rows;
