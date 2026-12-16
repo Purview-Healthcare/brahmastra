@@ -107,7 +107,7 @@ await part("D1: the six desk options and what each one needs (Payment posting)",
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "70" } });
   ok("allowed 100 with only paid 70 (no adjustment) is refused", !r.ok, r);
   r = await ASSIST(PI, h0.id, "complete", { proof: { date: "2026-11-10", ref: "CHK-9", allowed: "100", paid: "80", adjustment: "20" } });
-  ok("2.133.4: allowed 100 = paid 80 + adjustment 20 is refused now (allowed is paid + patient responsibility only)", !r.ok && /paid \+ patient responsibility = 80\.00/.test(r.e || ""), r);
+  ok("2.133.4: allowed 100 = paid 80 + adjustment 20 is refused now (allowed is paid + patient responsibility only)", !r.ok && /paid \+ patient responsibility = \$80\.00/.test(r.e || ""), r);
   // 2.123.0 posting rule: paid + adjustment + write-off more than the balance is a credit to review, so this claim's balance is
   // what the EOB pays (900.00) and the posting leaves $0
   await sql("UPDATE claims SET balance = 900 WHERE id = ?", ids[0]);

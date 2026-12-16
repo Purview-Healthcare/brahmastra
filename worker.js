@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.167.0";
+const VERSION = "2.168.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -442,6 +442,9 @@ const EXTRA_COLUMNS = {
     ["off_at", "INTEGER"]],
   sessions: [["via", "TEXT NOT NULL DEFAULT 'password'"]],
   handoffs: [["available_at", "INTEGER"], ["paused_at", "INTEGER"], ["client_answered_at", "INTEGER"],
+    // Payment posting amounts that do not add up, sent by the poster to the posting supervisor (owner, 16 Dec 2026): JSON
+    // {by, by_name, at, note, issue, proof}; the supervisor approves the amounts and posts it, or sends it on
+    ["sup_review", "TEXT NOT NULL DEFAULT ''"],
     // Need client assistance: who asked, the AR team lead who sent it to the client (how, when, comment), and when to chase the client.
     ["client_req_by_name", "TEXT NOT NULL DEFAULT ''"], ["client_sent_at", "INTEGER"], ["client_sent_by", "TEXT"], ["client_sent_by_name", "TEXT NOT NULL DEFAULT ''"],
     ["client_sent_how", "TEXT NOT NULL DEFAULT ''"], ["client_sent_note", "TEXT NOT NULL DEFAULT ''"], ["chase_at", "INTEGER"],
@@ -8280,18 +8283,28 @@ const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === 
 /* 2.164.0 (owner, 16 Dec 2026): on the Posting ledger, a row the poster sends to AR (Need AR / client assistance, Denial,
    Posted - balance left, Credit / overpayment) waits for the posting supervisor (Supervisor review): nothing reaches AR until they
    send it to AR, send it to the client, or close it (no help needed). `sug` keeps what the poster asked for. */
+/* 2.165.0 (owner, 16 Dec 2026: "if any calculation related issue sent to supervisor"): a Posted - closed row whose only problems are
+   the sums (paid over allowed, patient resp not the parts, a balance left) goes to Supervisor review, not Needs fixing; the poster's
+   close is kept as what they asked for (As the poster said closes it with the supervisor's comment). */
+const LEDGER_CALC = /^(Paid \$[\d.,-]+ is more than Allowed|Patient resp \$|Balance left is )/;
 function ledgerJudge(kind, f, ctx) {
   const j = ledgerJudgeRow(kind, f, ctx);
   if (kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR")
     return { ...j, status: "review", result: "Supervisor review: " + (/client/i.test(j.act.reason) ? "poster asks client assistance" : "poster asks AR assistance"), act: null, sug: j.act };
+  if (kind === "posting" && f.next === "Posted - closed" && j.status === "problem" && j.claim && j.problems.length && j.problems.every((p) => LEDGER_CALC.test(p)))
+    return { ...j, status: "review", result: "Supervisor review: amounts do not add up", act: null,
+      sug: { type: "close", paid: f.paid, note: `Posted ${f.paid == null ? "" : "$" + Number(f.paid).toFixed(2)}${f.check ? ", check / EFT " + f.check : ""}${f.comment ? ": " + f.comment : ""}. Amounts: ${j.problems.join("; ")}` } };
   return j;
 }
 /* what the supervisor's choice does to a row: Close (no help needed: the claim waits for the AR biller to close), Send to AR,
    Send to client (through the AR team lead), or As the poster said. A row the poster sent keeps the poster's reason and note. */
 function ledgerSupAct(decision, j, supName, comment, problem) {
   const s = j && j.sug;
+  // a Posted - closed row held for its sums: As the poster said closes it, with the supervisor's OK of the amounts
+  if (decision === "As the poster said" && s && s.type === "close") return { ...s, note: `${s.note} | Amounts approved by supervisor ${supName}: ${comment}`.slice(0, 1900), sup: true };
   if (decision === "As the poster said") decision = !s ? "" : /client/i.test(s.reason) ? "Send to client" : "Send to AR";
   if (decision === "Close - with comment") return { type: "close", note: `Closed by supervisor ${supName}: ${comment}`, sup: true };
+  if (s && s.type === "close") return ledgerSupAct(decision, null, supName, comment, problem || s.note);
   if (decision !== "Send to AR" && decision !== "Send to client") return null;
   const client = decision === "Send to client";
   if (s) {
@@ -14064,7 +14077,36 @@ const OPS = {
         if (["allowed", "paid", "deductible", "coinsurance", "copay"].some((k) => p[k] !== "" && p[k] != null)) {
           if (proof.allowed == null || proof.paid == null) throw bad("Enter the allowed and the paid amounts: paid + patient responsibility (deductible, co-insurance, co-pay) add up to the allowed.");
           const total = Math.round((proof.paid + (proof.deductible || 0) + (proof.coinsurance || 0) + (proof.copay || 0)) * 100) / 100;
-          if (Math.abs(proof.allowed - total) > 0.005) throw bad(`The amounts do not add up: allowed ${proof.allowed.toFixed(2)}, but paid + patient responsibility = ${total.toFixed(2)}. Check the EOB.`);
+          if (Math.abs(proof.allowed - total) > 0.005) {
+            // Amounts that do not add up (an underpayment, a payer cut) are not blocked any more (owner, 16 Dec 2026: "send it to supervisor
+            // review, if any calculation related issue sent to supervisor"). The poster writes why and it goes to the posting supervisor;
+            // the supervisor approves the amounts (with a comment) and posts it.
+            const d = Math.round((proof.allowed - total) * 100) / 100;
+            const issue = `allowed $${proof.allowed.toFixed(2)}, but paid + patient responsibility = $${total.toFixed(2)} ($${Math.abs(d).toFixed(2)} ${d > 0 ? "short" : "over"})`;
+            const isSup = user.is_admin || h.lead_id === user.id || h.backup_id === user.id || ledgerSupervisorOk(user, h.client_id, "posting");
+            if (isSup) {
+              if (p.sup_ok !== true || !commentOk(note)) throw bad(`The amounts do not add up: ${issue}. As the posting supervisor, tick "I checked the amounts" and write a comment to post it.`);
+              proof.sup_ok = user.name; proof.calc_issue = issue;
+            } else {
+              if (!commentOk(note)) throw bad(`The amounts do not add up: ${issue}. Write a comment on why: it goes to the posting supervisor for review.`);
+              const sup = [h.lead_id, h.backup_id].find((x) => x && x !== user.id) || null;
+              const act = sup ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", sup) : null;
+              const to = act || (h.backup_id && h.backup_id !== sup ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", h.backup_id) : null);
+              if (!to) throw bad(`The amounts do not add up: ${issue}. No posting supervisor is set on this client to review it: ask the admin to set one.`);
+              const rv = { by: user.id, by_name: user.name, at: now, note, issue, proof };
+              const moved = await run(env, `UPDATE handoffs SET status = 'assigned', assigned_to = ?, assigned_at = ?, sup_review = ?, pending_at = ?, pending_by_name = ?, note = ? WHERE id = ? AND ${STILL}`,
+                to.id, now, JSON.stringify(rv), now, user.name, `Supervisor review: ${issue}. ${note}`.slice(0, 2000), h.id);
+              if (!changesOf(moved)) throw new ApiError(409, "This hand-off has changed since you opened it. See where it stands, then choose again.");
+              const text = `Payment posting: amounts do not add up, sent to ${to.name} for supervisor review: ${issue}. ${user.name}: ${note}`;
+              await batchAll(env, [
+                env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, text.slice(0, 2000), now),
+                claimEvent(env, c.id, user, "handoff_review", "Supervisor review (amounts do not add up)", { to: to.name, issue }),
+                env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), to.id, now,
+                  `Supervisor review: claim ${c.claim_no || c.account_no || ""}, the posting amounts do not add up (${issue}). ${user.name} asks you to check.`.slice(0, 300), "handoffs", h.client_id),
+              ]);
+              return { ok: true, review: true, to: to.name };
+            }
+          }
         }
         // The owner's rule (Dec 2026): every claim posted with a balance left has a reason and a next action. The balance after posting
         // is worked out here from the claim's balance now (never the page's copy): balance - paid - adjustment - write-off.
