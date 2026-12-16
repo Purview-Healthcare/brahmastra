@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.182.0";
+const APP_VERSION = "2.183.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -8127,13 +8127,20 @@ function TatTag({ h }) {
   );
 }
 /* What the department can do with a claim it was sent: Complete up front, the other choices under More. Every choice opens a box for a comment. */
-function HandoffActions({ h, canClose, onOpen, onAct }) {
-  const [more, setMore] = useState(false);
-  useEffect(() => { if (!more) return; const close = () => setMore(false); window.addEventListener("click", close); return () => window.removeEventListener("click", close); }, [more]);
+/* The choices on one hand-off: the main button and the rest under More (the bulk bar offers the same ones, handoffChoices). */
+function handoffChoices(h, canClose) {
   const main = !canClose ? null : h.status === "client" ? ["resume", "▶ Client answered", "primary"] : h.dept === "subcheck" ? ["complete", "✓ Completed · accepted", "primary"] : ["complete", "✓ Completed", "primary"];
   const rest = !canClose ? [] : h.status === "client" ? [["complete", "✓ Completed"], ["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["other", "Other (with a reason)"]]
     : h.dept === "subcheck" ? [["rejected", "✗ Rejected"], ["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["other", "Other (with a reason)"]]
     : [["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["client", "Need assistance from client"], ["other", "Other (with a reason)"]];
+  return { main, rest };
+}
+// the order and names of the choices on the bulk bar (owner, 16 Dec 2026: the same choices as each claim's buttons)
+const BULK_CHOICES = [["complete", "✓ Completed"], ["resume", "▶ Client answered"], ["rejected", "✗ Rejected"], ["inprocess", "In process"], ["pending", "Pending"], ["back", "Need assistance from AR"], ["client", "Need assistance from client"], ["other", "Other"]];
+function HandoffActions({ h, canClose, onOpen, onAct }) {
+  const [more, setMore] = useState(false);
+  useEffect(() => { if (!more) return; const close = () => setMore(false); window.addEventListener("click", close); return () => window.removeEventListener("click", close); }, [more]);
+  const { main, rest } = handoffChoices(h, canClose);
   return (
     <div className="ho-acts">
       {onOpen && <button className="btn sm" onClick={onOpen}>Open claim</button>}
@@ -8248,6 +8255,9 @@ function PostingBalanceRule({ h, p, setP }) {
 }
 function HandoffCloseModal({ act, onClose, onDone }) {
   const { h, outcome } = act;
+  // bulk (owner, 16 Dec 2026): the same box for every ticked claim; each claim is saved on its own (the server's own checks each time)
+  const many = act.hs && act.hs.length > 1 ? act.hs : null;
+  const [prog, setProg] = useState(null);
   const [p, setP] = useState({ date: todayISO(), ref: "", amount: "", mode: "", code: "",
     // Payment posting: the amounts (all optional)
     check_date: "", pay_type: "", allowed: "", paid: "", adjustment: "", adj_reason: "", deductible: "", coinsurance: "", copay: "", writeoff: "",
@@ -8261,7 +8271,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const posting = h.dept === "posting", check = h.dept === "subcheck";
   // Payment posting from a Without EOB entry: the amounts, the check / EFT number, date and type come from the lines the AR biller
   // typed (the entry that sent the claim here); the poster checks and changes them as needed (owner, 15 Dec 2026)
-  const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete");
+  const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete" && !many);
   const [fromRemit, setFromRemit] = useState(null);
   useEffect(() => {
     if (fromRemit || !arq.data) return;
@@ -8281,7 +8291,24 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok ? postRuleUI(h, p).ok : !postingCheck(p).missing && note.trim().length >= 5 && (h.can_assign ? p.sup_ok === true && postRuleUI(h, p).ok : true))) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
   const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
+  const goMany = async () => {
+    setBusy(true); setErr(null);
+    const failed = [];
+    for (let i = 0; i < many.length; i++) {
+      const x = many[i]; setProg({ i: i + 1, n: many.length });
+      try {
+        const names = [];
+        if (outcome === "complete") for (const f of files) { await rpc("attachments.add", { claim_id: x.claim_id, name: f.name, type: f.type, data: await fileToBase64(f) }); names.push(f.name); }
+        await rpc("handoffs.close", { id: x.id, outcome, proof: { ...p, files: names, ...(x.dept === "posting" ? { seen_balance: x.balance } : {}) }, reason, note, seen: x.status });
+      } catch (e) { failed.push({ claim_no: x.claim_no || x.patient || x.id, why: e.message }); }
+    }
+    setProg(null); setBusy(false);
+    const okN = many.length - failed.length;
+    if (!failed.length) { toast(plural(okN, "claim") + ": " + (done[outcome] || "saved.")); onDone(); return; }
+    setErr((okN ? plural(okN, "claim") + " saved. " : "") + plural(failed.length, "claim was", "claims were") + " not saved: " + failed.map((f) => f.claim_no + " (" + f.why + ")").join("; "));
+  };
   const go = async () => {
+    if (many) return goMany();
     setBusy(true); setErr(null);
     try {
       const names = [];
@@ -8302,6 +8329,9 @@ function HandoffCloseModal({ act, onClose, onDone }) {
     } catch (e) { if (e.status === 409) { toast(e.message, "err"); onDone(); } else setErr(e.message); }
     setBusy(false);
   };
+  const bulkSub = many ? plural(many.length, "claim") + " ticked: " + many.slice(0, 6).map((x) => x.claim_no || x.patient).join(", ") + (many.length > 6 ? " and " + (many.length - 6) + " more" : "") + ". The same choice and comment go on each one."
+    : [h.claim_no || "No claim #", h.patient, h.payer].filter(Boolean).join(" · ");
+  const busyText = prog ? "Saving " + prog.i + " of " + prog.n + "…" : "Saving…";
   if (outcome === "back" || outcome === "client" || outcome === "resume" || outcome === "pending" || outcome === "inprocess" || outcome === "other") {
     const reasons = outcome === "back" ? AR_REASONS_UI[h.dept] || AR_REASONS_UI.submission : CLIENT_REASONS_UI[posting ? "posting" : "submission"];
     const title = { back: "Need assistance from AR", client: "Need assistance from client", resume: "Client answered", pending: "Pending", inprocess: "In process", other: "Other" }[outcome];
@@ -8312,8 +8342,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
       client: "The claim stays with " + DEPT_NAME[h.dept] + " (In process for AR) and shows under Waiting on client. The TAT keeps running: chase the client so it is finished on time.",
       resume: "The claim goes back to your open list with the same due time." }[outcome];
     return (
-      <Modal title={title + " · " + DEPT_NAME[h.dept]} sub={[h.claim_no || "No claim #", h.patient, h.payer].filter(Boolean).join(" · ")} onClose={onClose} narrow
-        footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? "Saving…" : title}</button></>}>
+      <Modal title={title + " · " + DEPT_NAME[h.dept] + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={onClose} narrow
+        footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : title}</button></>}>
         <div className="stack">
           {outcome === "other" && <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Waiting for the clearinghouse to come back up" autoFocus /></Field>}
           {outcome !== "resume" && outcome !== "pending" && outcome !== "inprocess" && outcome !== "other" && <Field label={outcome === "back" ? "What is needed from AR" : "What is needed from the client"}><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>}
@@ -8326,8 +8356,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
     );
   }
   if (check && outcome !== "assistance") return (
-    <Modal title={(outcome === "complete" ? "Accepted by payer · " : "Rejected · ") + "Submission follow-up"} sub={[h.claim_no || "No claim #", h.patient, h.payer].filter(Boolean).join(" · ")} onClose={onClose} narrow
-      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className={"btn " + (outcome === "complete" ? "primary" : "danger")} disabled={busy || !ok} onClick={go}>{busy ? "Saving…" : outcome === "complete" ? "Mark accepted" : "Mark rejected again"}</button></>}>
+    <Modal title={(outcome === "complete" ? "Accepted by payer · " : "Rejected · ") + "Submission follow-up" + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={onClose} narrow
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className={"btn " + (outcome === "complete" ? "primary" : "danger")} disabled={busy || !ok} onClick={go}>{busy ? busyText : outcome === "complete" ? "Mark accepted" : "Mark rejected again"}</button></>}>
       <div className="stack">
         {outcome === "complete" ? <div className="grid g2">
           <Field label="Accepted on"><input className="input" type="date" value={p.date} max={todayISO()} onChange={(e) => setP({ ...p, date: e.target.value })} /></Field>
@@ -8341,8 +8371,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
     </Modal>
   );
   return (
-    <Modal title={"Completed · " + DEPT_NAME[h.dept]} sub={[h.claim_no || "No claim #", h.patient, h.payer].filter(Boolean).join(" · ")} onClose={onClose} narrow={!posting && h.dept !== "submission"}
-      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? "Saving…" : calcOff && !h.can_assign ? "Send to supervisor review" : "Mark completed"}</button></>}>
+    <Modal title={"Completed · " + DEPT_NAME[h.dept] + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={onClose} narrow={!posting && h.dept !== "submission"}
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : calcOff && !h.can_assign ? "Send to supervisor review" : "Mark completed"}</button></>}>
       <div className="stack">
         <>
           <div className="grid g2">
@@ -8391,6 +8421,9 @@ function handoffDueKey(h) {
 }
 // the desk list's page: 500 rows, the most the server sends at once (handoffs.list's page_size)
 const DESK_PAGE = 500;
+// the desk list's filters (owner, 16 Dec 2026), as the server's deskFiltersSql reads them; "" = not set
+const DESK_FLT0 = { payer: "", provider: "", patient: "", claim_no: "", location_id: "", status: "", sent_by: "", assigned_to: "", action: "", bal_min: "", bal_max: "" };
+const deskFacetOpts = (list) => (list || []).map((x) => ({ id: x.v, label: x.l, sub: fmtInt(x.n) }));
 // each desk's production file in OneDrive, whose columns the desk's Download CSV uses (handoffs.export)
 const DESK_CSV_NAME = { posting: "Payment posting", submission: "Submission", rejection: "Rejections" };
 // the server's commentOk: a few words (8 characters, two words, a letter)
@@ -8932,16 +8965,29 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [dr, setDr] = useState(() => ({ ...newRange("all"), key: "all" }));
   const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the day the desk worked it (posted, submitted, rechecked)
   const span = rangeSpan(dr);
+  // the desk's own filters (owner, 16 Dec 2026): payer, provider, patient, claim #, location, AR status, sent by, assigned to, SAAG
+  // action, balance; the server filters (counts, pages and the CSV follow them). Patient and claim # wait for typing to stop.
+  const [flt, setFlt] = useState(DESK_FLT0);
+  const [fltTyped, setFltTyped] = useState({ patient: "", claim_no: "", bal_min: "", bal_max: "" });
+  useEffect(() => { const t = setTimeout(() => setFlt((f) => ({ ...f, ...fltTyped })), 400); return () => clearTimeout(t); }, [fltTyped.patient, fltTyped.claim_no, fltTyped.bal_min, fltTyped.bal_max]);
+  const [moreF, setMoreF] = useState(false);
+  const fltOn = Object.keys(DESK_FLT0).filter((k) => flt[k] !== "");
+  const fltArg = fltOn.length ? Object.fromEntries(fltOn.map((k) => [k, flt[k]])) : undefined;
+  const fltKey = JSON.stringify(fltArg || {});
   // the list comes 500 rows a page (the server's order); a new filter starts again on page 1
-  const fkey = [dept, view, pick, clientId, span && span[0], span && span[1], hideClient].join("|");
+  const fkey = [dept, view, pick, clientId, span && span[0], span && span[1], hideClient, fltKey].join("|");
   const [pg, setPg] = useState({ k: fkey, n: 1 });
   const page = pg.k === fkey ? pg.n : 1;
   if (pg.k !== fkey) setPg({ k: fkey, n: 1 });   // so coming back to the same filters starts on page 1 too
   // a picked card asks the server for exactly what it counts (Past TAT includes the late ones waiting on the client)
-  const q = useRpc("handoffs.list", { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined, page, page_size: DESK_PAGE },
-    [dept, view, pick, clientId, span && span[0], span && span[1], hideClient, page]);
+  const q = useRpc("handoffs.list", { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, f: fltArg, hide_client: hideClient || undefined, page, page_size: DESK_PAGE },
+    [dept, view, pick, clientId, span && span[0], span && span[1], hideClient, fltKey, page]);
+  // the filters' choices come with page 1 (they hold for every page)
+  const facetsRef = useRef({});
+  if (q.data && q.data.facets) facetsRef.current = q.data.facets;
+  const facets = facetsRef.current;
   // the same filters for the Download CSV (every page of them)
-  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined };
+  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, f: fltArg, hide_client: hideClient || undefined };
   // A new hand-off (the desk count changed): the list refreshes by itself.
   const deskN = handoffs ? handoffs.n : null, firstN = useRef(true);
   useEffect(() => { if (firstN.current) { firstN.current = false; return; } q.reload(); }, [deskN]);
@@ -8957,11 +9003,34 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const sort = useTableSort("due_at", "asc");
   const shown = sort.sortRows(rows, { due_at: handoffDueKey });
   const pickCard = (k) => { setView("open"); setPick(pick === k ? "" : k); };
-  const changed = () => { q.reload(); refreshHandoffs && refreshHandoffs(); };
+  const changed = () => { setSel(new Set()); q.reload(); refreshHandoffs && refreshHandoffs(); };
+  // bulk (owner, 16 Dec 2026): tick claims (or all shown) and use the same choices each claim has, or give them all to one person
+  const [sel, setSel] = useState(() => new Set());
+  const selKey = useRef(fkey);
+  if (selKey.current !== fkey) { selKey.current = fkey; if (sel.size) setSel(new Set()); }
+  const canTick = (h) => ["pending", "assigned", "client"].includes(h.status) && ((h.can_close && !recheckLater(h)) || (h.can_assign && h.status !== "client"));
+  const tickable = shown.filter(canTick);
+  const chosen = tickable.filter((h) => sel.has(h.id));
+  const toggle = (id) => setSel((s0) => { const s1 = new Set(s0); if (s1.has(id)) s1.delete(id); else s1.add(id); return s1; });
+  const [bulkAssign, setBulkAssign] = useState("");
   const assign = async (h, uid) => { if (!uid) return; setBusy(true); try { await rpc("handoffs.assign", { id: h.id, user_id: uid, was: h.assigned_to || "" }); toast("Assigned."); changed(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   // who a hand-off can be given to: the people of its desk who can work its client (the server's list, the same rule it checks), and me
   const team = (h) => ((q.data && q.data.assignees) || {})[h.client_id + "|" + (h.dept === "posting" ? "posting" : "submission")] || [];
   const met = st.done_n ? Math.round((st.met || 0) / st.done_n * 100) : null;
+  // what every ticked claim allows (a choice shows when each one has it); Completed / Rejected need one department at a time, and
+  // Payment posting is completed claim by claim (its amounts are each claim's own)
+  const bulkDepts = [...new Set(chosen.map((h) => h.dept))];
+  const bulkOk = (o) => chosen.length > 0 && chosen.every((h) => { const c = handoffChoices(h, h.can_close && !recheckLater(h)); return (c.main && c.main[0] === o) || c.rest.some((x) => x[0] === o); });
+  const bulkWhyOff = (o) => !bulkOk(o) ? "Not every ticked claim has this choice" : (o === "complete" || o === "rejected") && bulkDepts.length > 1 ? "Tick claims of one department (" + bulkDepts.map((d) => DEPT_NAME[d]).join(", ") + ") to do this together" : o === "complete" && bulkDepts[0] === "posting" ? "Payment posting is completed claim by claim: each one has its own amounts" : "";
+  const bulkLabel = (o, l) => (o === "complete" && bulkDepts.length === 1 && bulkDepts[0] === "subcheck" ? "✓ Completed · accepted" : l);
+  const bulkAssignable = chosen.filter((h) => h.can_assign && h.status !== "client");
+  const bulkTeam = bulkAssignable.length ? bulkAssignable.map((h) => [...team(h), ...ctx.users.filter((u) => u.id === me.id)]).reduce((a, b) => a.filter((u) => b.some((x) => x.id === u.id))) : [];
+  const assignMany = async (uid) => {
+    if (!uid) return; setBusy(true); let okN = 0; const bad = [];
+    for (const h of bulkAssignable) { try { await rpc("handoffs.assign", { id: h.id, user_id: uid, was: h.assigned_to || "" }); okN++; } catch (e) { bad.push((h.claim_no || h.patient) + ": " + e.message); } }
+    setBusy(false); setBulkAssign("");
+    toast(plural(okN, "claim") + " assigned." + (bad.length ? " Not assigned: " + bad.join("; ") : ""), bad.length ? "err" : undefined); changed();
+  };
   // Download CSV: the hand-offs this list shows (its tab or card, client and dates, every page), in the layout the desk's rows are
   // saved in OneDrive; a list holding more than one desk's work (Submission with Rejections) has a button for each layout
   const csvScopes = dept === "posting" ? ["posting"] : dept === "subcheck" ? ["submission"] : dept === "rejection" ? ["rejection"]
@@ -9009,8 +9078,25 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
         {(clientId || span || hideClient) && <button className="btn sm link" onClick={() => { setClientId(""); setDr({ ...newRange("all"), key: "all" }); setHideClient(false); }}>Clear filters</button>}
         <span className="tiny muted" style={{ marginLeft: "auto", maxWidth: 300 }}>The date a claim was sent here is the day the AR biller saved the entry that sent it. The counts above follow these filters.</span>
         <div className="row" style={{ gap: 6 }}>{csvScopes.map((sc) => <button key={sc} className="btn" disabled={busy || !rows.length} onClick={() => downloadDesk(sc)}
-          title={"The claims listed here (this tab, client and dates), in the columns of the " + DESK_CSV_NAME[sc] + " production file in OneDrive, with who sent each, when, its status and TAT"}>{csvScopes.length > 1 ? "Download CSV: " + DESK_CSV_NAME[sc] : "Download CSV"}</button>)}</div>
+          title={"The claims listed here (this tab, client, dates and filters), in the columns of the " + DESK_CSV_NAME[sc] + " production file in OneDrive, with who sent each, when, its status and TAT"}>{csvScopes.length > 1 ? "Download CSV: " + DESK_CSV_NAME[sc] : "Download CSV"}</button>)}</div>
       </div>
+      <div className="row desk-filters2" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <Field label="Payer"><Combo sm width={200} value={flt.payer} onChange={(v) => setFlt({ ...flt, payer: v })} placeholder="All payers" options={deskFacetOpts(facets.payer)} /></Field>
+        <Field label="Provider"><Combo sm width={200} value={flt.provider} onChange={(v) => setFlt({ ...flt, provider: v })} placeholder="All providers" options={deskFacetOpts(facets.provider)} /></Field>
+        <Field label="Patient"><input className="input sm" style={{ width: 170 }} value={fltTyped.patient} onChange={(e) => setFltTyped({ ...fltTyped, patient: e.target.value })} placeholder="Name has…" /></Field>
+        <Field label="Claim # / account"><input className="input sm mono" style={{ width: 150 }} value={fltTyped.claim_no} onChange={(e) => setFltTyped({ ...fltTyped, claim_no: e.target.value })} placeholder="Has…" /></Field>
+        <Field label="Assigned to"><Combo sm width={180} value={flt.assigned_to} onChange={(v) => setFlt({ ...flt, assigned_to: v })} placeholder="Anyone" options={deskFacetOpts(facets.assigned_to)} /></Field>
+        <button type="button" className="btn sm link" style={{ paddingBottom: 8 }} onClick={() => setMoreF(!moreF)}>{moreF ? "Fewer filters ▴" : "More filters ▾"}{!moreF && ["location_id", "status", "sent_by", "action", "bal_min", "bal_max"].some((k) => flt[k] !== "") ? " (on)" : ""}</button>
+        {fltOn.length > 0 && <button type="button" className="btn sm link" style={{ paddingBottom: 8 }} onClick={() => { setFlt(DESK_FLT0); setFltTyped({ patient: "", claim_no: "", bal_min: "", bal_max: "" }); }}>Clear {plural(fltOn.length, "filter")}</button>}
+      </div>
+      {moreF && <div className="row desk-filters2" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <Field label="Location"><Combo sm width={180} value={flt.location_id} onChange={(v) => setFlt({ ...flt, location_id: v })} placeholder="All locations" options={deskFacetOpts(facets.location_id)} /></Field>
+        <Field label="AR status (SAAG)"><Combo sm width={200} value={flt.status} onChange={(v) => setFlt({ ...flt, status: v })} placeholder="Any status" options={deskFacetOpts(facets.status)} /></Field>
+        <Field label="AR action"><Combo sm width={230} value={flt.action} onChange={(v) => setFlt({ ...flt, action: v })} placeholder="Any action" options={deskFacetOpts(facets.action)} /></Field>
+        <Field label="Sent by"><Combo sm width={180} value={flt.sent_by} onChange={(v) => setFlt({ ...flt, sent_by: v })} placeholder="Anyone" options={deskFacetOpts(facets.sent_by)} /></Field>
+        <Field label="Balance from"><input className="input sm" type="number" step="0.01" style={{ width: 100 }} value={fltTyped.bal_min} onChange={(e) => setFltTyped({ ...fltTyped, bal_min: e.target.value })} placeholder="$" /></Field>
+        <Field label="to"><input className="input sm" type="number" step="0.01" style={{ width: 100 }} value={fltTyped.bal_max} onChange={(e) => setFltTyped({ ...fltTyped, bal_max: e.target.value })} placeholder="$" /></Field>
+      </div>}
       {(st.recheck_now_n > 0 || st.due_soon_n > 0 || st.chase_n > 0) && <div className="row" style={{ gap: 8 }}>
         {st.recheck_now_n > 0 && <div className="alert info row between" style={{ flex: 1 }}><span><b>{st.recheck_now_n} recheck{st.recheck_now_n === 1 ? "" : "s"} due now:</b> was the submission accepted or rejected?</span><button className="btn sm" onClick={() => { setDept("subcheck"); setView("open"); }}>Show rechecks</button></div>}
         {st.due_soon_n > 0 && <div className="alert warn" style={{ flex: 1 }}><b>{st.due_soon_n} under 4 hours left</b> on the TAT: they are at the top of Open.</div>}
@@ -9019,9 +9105,18 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       <div className="card tight">
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Spinner />}
-        <div className="table-wrap"><table className="t"><thead><tr>{sort.Th("due_at", view === "open" || view === "mine" ? "TAT" : view === "client" ? "Waiting since" : "Done")}{sort.Th("dept", "Department")}{sort.Th("claim_no", "Claim #")}{sort.Th("patient", "Patient")}{sort.Th("client_name", "Client")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("created_by_name", "Sent by")}{sort.Th("assigned_name", "Assigned to")}<th></th></tr></thead>
+        {tickable.length > 0 && <div className="bulk-give desk-bulk row" style={{ gap: 6, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 10, marginBottom: 8, background: "var(--card2)" }}>
+          {!chosen.length ? <span className="small muted">Tick claims (or the box on top for all {fmtInt(tickable.length)} shown) to do the same thing to all of them at once.</span> : <>
+            <b>{plural(chosen.length, "claim")} ticked</b><button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button>
+            {BULK_CHOICES.filter(([o]) => bulkOk(o)).map(([o, l]) => { const why = bulkWhyOff(o); return <button key={o} className={"btn sm" + (o === "complete" || o === "resume" ? " primary" : "")} disabled={busy || !!why} title={why || "The same box as on each claim; each ticked claim is saved with it"} onClick={() => setAct({ h: chosen[0], hs: chosen, outcome: o })}>{bulkLabel(o, l)}</button>; })}
+            {!BULK_CHOICES.some(([o]) => bulkOk(o)) && <span className="small muted">No choice fits every ticked claim.</span>}
+            {bulkAssignable.length > 0 && <Combo sm width={200} value={bulkAssign} disabled={busy} onChange={(v) => { setBulkAssign(v); assignMany(v); }} placeholder={"Assign " + (bulkAssignable.length === chosen.length ? "all" : bulkAssignable.length) + " to…"}
+              options={bulkTeam.filter((u, i, a) => a.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, label: u.id === me.id ? u.name + " (me)" : u.name }))} />}
+          </>}</div>}
+        <div className="table-wrap"><table className="t"><thead><tr>{tickable.length > 0 && <th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all shown" checked={chosen.length > 0 && chosen.length === tickable.length} onChange={(e) => setSel(e.target.checked ? new Set(tickable.map((h) => h.id)) : new Set())} /></th>}{sort.Th("due_at", view === "open" || view === "mine" ? "TAT" : view === "client" ? "Waiting since" : "Done")}{sort.Th("dept", "Department")}{sort.Th("claim_no", "Claim #")}{sort.Th("patient", "Patient")}{sort.Th("client_name", "Client")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("created_by_name", "Sent by")}{sort.Th("assigned_name", "Assigned to")}<th></th></tr></thead>
           <tbody>{shown.map((h) => { const isOpen = ["pending", "assigned", "client"].includes(h.status); return (
-            <tr key={h.id} className={h.overdue ? "tat-missed" : ""}>
+            <tr key={h.id} className={(h.overdue ? "tat-missed" : "") + (sel.has(h.id) ? " picked" : "")}>
+              {tickable.length > 0 && <td>{canTick(h) && <input type="checkbox" aria-label={"Tick claim " + (h.claim_no || h.patient || "")} checked={sel.has(h.id)} onChange={() => toggle(h.id)} />}</td>}
               <td style={{ minWidth: 190 }}>{isOpen ? <><TatTag h={h} /><HoldCell hold={h.hold} late={h.overdue} canHold={h.can_hold} onChanged={changed}
                 onHold={() => setHold({ ref_kind: "handoff", ref_id: h.id, claim_no: h.claim_no, client_name: h.client_name, type: DEPT_NAME[h.dept], late: true })} /></> : <><span className={"badge " + (h.status === "complete" ? "green" : h.status === "back" ? "amber" : "red")}>{h.status === "complete" ? (h.dept === "posting" ? "completed · posted" : h.dept === "subcheck" ? "completed · accepted" : "completed · submitted") : h.status === "rejected" ? "rejected" : "assistance from AR"}</span><div className="tiny muted">{fmtWhen(h.done_at)}{h.done_at && h.due_at ? (h.done_at <= h.due_at ? " · within TAT" : " · after TAT") : ""}</div></>}</td>
               <td><span className={"badge " + (h.dept === "posting" ? "purple" : h.dept === "subcheck" ? "teal" : h.dept === "rejection" ? "red" : "blue")}>{DEPT_NAME[h.dept]}</span>{h.dept === "rejection" && isOpen ? <div className="tiny b" style={{ color: "var(--red-ink)" }}>first priority</div> : h.dept === "submission" && /^Rejected/.test(h.saag_action) ? <div className="tiny" style={{ color: "var(--red-ink)" }}>resubmit</div> : null}
@@ -9042,7 +9137,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
                 {!isOpen && (h.status === "assistance" || h.status === "rejected") && <div className="tiny" style={{ color: "var(--red-ink)" }}>{h.reason}</div>}</td>
               <td className="r"><HandoffActions h={h} canClose={isOpen && h.can_close && !recheckLater(h)} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} /></td>
             </tr>); })}
-            {q.data && !rows.length && <tr><td colSpan={10}><Empty>{view === "open" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={11}><Empty>{fltOn.length ? "No claim matches these filters." : view === "open" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
         {q.data && q.data.total > q.data.page_size && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="tiny muted">Rows {fmtInt((q.data.page - 1) * q.data.page_size + 1)} to {fmtInt((q.data.page - 1) * q.data.page_size + all0.length)} of {fmtInt(q.data.total)}, {DESK_PAGE} a page in the desk's order. The counts above count every one.</span>
           <Pager page={q.data.page} pageSize={q.data.page_size} total={q.data.total} onPage={(n) => setPg({ k: fkey, n })} /></div>}
       </div>
