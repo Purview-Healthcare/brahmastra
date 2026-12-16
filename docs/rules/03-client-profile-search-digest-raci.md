@@ -61,7 +61,11 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   then, each saving on its own: 7 **Quality & Audit** (QA people; also audit: the client's team leads, its SMEs, both on by
   default; the quality target, 98% by default, 50% to 100%; each biller's audit stage; the QA tracker), 8 Who works each
   desk & RACI (Responsible team, Consulted and Informed), 9 AR billers & sharing, 10 Emails, 11 EV folders, 12 Ledgers & QA
-  tracker. A new client keeps the 6 steps.
+  tracker.
+- **Add client is the same card as Edit profile** (owner, 16 Dec 2026, page 2.174.0): the same step list on the left and
+  steps 1 to 12 from the start. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
+  Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
+  stays open on the new client as Edit profile, to finish any step there.
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
