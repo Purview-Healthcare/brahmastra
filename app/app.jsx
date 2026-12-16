@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.182.0";
+const APP_VERSION = "2.184.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1940,7 +1940,7 @@ const BOT_FACE_SVG = "<svg viewBox=\"20 10 80 92\" width=\"42\" height=\"47\" ar
 const HELP_TOPICS = [
   { id: "allocate", t: "Assign claims to billers (Allocate)", k: "assign allocate allocation give claims hand out distribute divide split share work pool assigning", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation, then 3 · Allocate.", "Pick the client, and a location if you want one place only.", "Filter the pool if you need to: fresh or worked, tier, status, payer, minimum balance.",
-      "Pick a strategy, for example Smart batching (one patient stays with one person).", "Press Preview allocation to see who gets how many.", "Press Assign to give the claims. Each biller gets a line in the bell."], to: [["allocate"]] },
+      "Pick a strategy, for example Smart batching (one patient stays with one person).", "Press Preview allocation to see who gets how many.", "Press Assign to give the claims. Each biller gets a line in the bell."], to: [["allocate"]], p: ["3 · Allocate"] },
   { id: "auto5pm", t: "How the 5 PM automatic allocation works", k: "automatic auto allocation 5pm five evening top up topup schedule cron", who: "Team leads and billers", f: "b l",
     s: ["Every working day (Monday to Friday) at 5 PM India time, Brahmastra tops up each biller's day from the pool.", "Each biller gets claims only up to their daily target and 10 more, less what they already got today.",
       "Nobody marked Out today gets claims. A Shastra holiday has no 5 PM allocation.", "Only places with Allocate automatically switched on are done (Clients & locations, Billers & today's team).",
@@ -1948,7 +1948,7 @@ const HELP_TOPICS = [
   { id: "urgent", t: "Urgent claims (Urgent allocation)", k: "urgent priority rush first red tag hot important asap", who: "Team leads and up", f: "l",
     s: ["Open Allocate and press Urgent allocation. Or on Claims, tick claims and press Urgent….", "Find the claims: search by patient, account, claim # or payer, upload a file, or paste claim numbers.",
       "Tick the billers and type how many each one gets, or press Split evenly.", "Press Allocate. The claims go to the top of each biller's list with a red Urgent tag.",
-      "Urgent claims come on top of the daily target + 10. They are not counted in it."], to: [["allocate"]] },
+      "Urgent claims come on top of the daily target + 10. They are not counted in it."], to: [["allocate"]], p: ["3 · Allocate", "Urgent allocation"] },
   { id: "urgentbiller", t: "What the red Urgent tag means", k: "urgent tag red top first priority", who: "Billers", f: "b",
     s: ["Your team lead gave you this claim as urgent.", "It sits at the top of My day. Work the next claim opens it first.", "Once you work it, it is no longer urgent. Its history says it was given as urgent."], to: [["queue"]] },
   { id: "target", t: "Daily target and the +10 rule", k: "daily target limit quota how many claims per day capacity plus 10 cap", who: "Everyone on AR", f: "b l",
@@ -1959,13 +1959,13 @@ const HELP_TOPICS = [
       "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
   { id: "addclient", t: "Add a new client", k: "add new client create client setup onboard customer practice", who: "Team leads and up", f: "l",
     s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill every part: scope of work, locations, a daily target for each part, the production file and the responsible person for each part.",
-      "The client is saved only when every part is filled in."], to: [["clients"]] },
+      "The client is saved only when every part is filled in."], to: [["clients"]], p: ["Add client"] },
   { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In the Locations part, type the name and press Add location.",
-      "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]] },
+      "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]], p: ["Edit profile"] },
   { id: "profile", t: "Fix a client that says Profile incomplete", k: "profile incomplete missing edit profile scope responsible person target client setup", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations.", "A client with gaps shows Profile incomplete and what is missing.", "Press Edit profile and fill the missing parts.",
-      "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]] },
+      "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]], p: ["Edit profile"] },
   { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme recheck desk owner set person accountable", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "On the client card or in Edit profile, pick the responsible person for each part, and up to two backups (an SME or anyone) if you want.",
       "Submission also names who does the recheck after a claim is submitted.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
@@ -1977,20 +1977,20 @@ const HELP_TOPICS = [
   { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation, then 1 · Upload inventory.", "Pick the client, and the location.", "There is one kind of upload: Brahmastra sorts fresh and worked claims by itself, claim by claim.",
       "Open OneDrive and pick the file, or drop an Excel or CSV file from your computer.", "If a column is not found, the column check asks you to point at the right one.",
-      "The claims load and go to the location's billers, unless you untick Allocate after loading."], to: [["inventory"]] },
+      "The claims load and go to the location's billers, unless you untick Allocate after loading."], to: [["inventory"]], p: ["1 · Upload inventory"] },
   { id: "freshworked", t: "Fresh and previously worked claims (sorted by themselves)", k: "fresh previously worked mixed inventory kind type date worked comments follow up un touch untouched", who: "Team leads and up", f: "l",
     s: ["Fresh: a claim with no Date worked, no follow-up date and no comment (or marked Un touch). It goes to the pool now.", "Worked: a claim with a Date worked, a follow-up date or a comment.",
       "Map the Date worked and Comments columns so worked claims are found.", "A worked claim gets a follow-up date and comes back to the pool when it is due, also when Assign To names a biller."], to: [["inventory"]] },
   { id: "undo", t: "Undo an upload", k: "undo upload remove wrong file mistake revert delete batch upload history", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation, then 2 · Upload history.", "Find the upload and press Undo.", "It removes the claims that upload added which nobody opened or worked yet.",
-      "Claims already opened or worked stay, so no work is lost.", "An upload can be undone once."], to: [["inventory"]] },
+      "Claims already opened or worked stay, so no work is lost.", "An upload can be undone once."], to: [["inventory"]], p: ["2 · Upload history"] },
   { id: "uploadstopped", t: "An upload stopped part way", k: "upload stopped part way error failed load the file again half", who: "Team leads and up", f: "l",
-    s: ["Upload history marks it: stopped part way, upload it again.", "Press Load the file again, or upload the same file again.", "Claims already loaded are refreshed, never added twice. The rest are added."], to: [["inventory"]] },
+    s: ["Upload history marks it: stopped part way, upload it again.", "Press Load the file again, or upload the same file again.", "Claims already loaded are refreshed, never added twice. The rest are added."], to: [["inventory"]], p: ["2 · Upload history"] },
   { id: "patientdetails", t: "Fill missing patient details", k: "patient details report demographics pm report missing vlookup fill gaps", who: "Team leads and up", f: "l",
-    s: ["Open Work, then Inventory & allocation, then + Patient details report.", "Upload the other report (demographics or PM report).", "It is matched by claim # or account # and fills the gaps."], to: [["inventory"]] },
+    s: ["Open Work, then Inventory & allocation, then + Patient details report.", "Upload the other report (demographics or PM report).", "It is matched by claim # or account # and fills the gaps."], to: [["inventory"]], p: ["+ Patient details report"] },
   { id: "nextclaim", t: "Work my next claim (My day)", k: "work next claim start my day begin queue list open claim today", who: "Billers", f: "b",
     s: ["Open My day.", "Press Work the next claim. It opens your highest priority claim.", "Read the claim, then fill the work form: the SAAG entry, the note and the follow-up.",
-      "Press Save, or Save & next claim to go on.", "Only one claim is open at a time."], to: [["queue"]] },
+      "Press Save, or Save & next claim to go on.", "Only one claim is open at a time."], to: [["queue"]], p: ["Work the next claim"] },
   { id: "mydaycolors", t: "What the colours on My day mean", k: "colour color green yellow white rows my day list filter", who: "Billers", f: "b",
     s: ["Green: your entry closed the claim.", "Yellow: worked today with another status.", "White: not worked yet.", "Use the filters (claim #, patient, payer, status and more) to find a claim."], to: [["queue"]] },
   { id: "saag", t: "Fill the SAAG entry and the note", k: "saag status sub-status action note rca findings denial source ref pre call check bucket entry template", who: "Billers", f: "b",
@@ -2088,13 +2088,13 @@ const HELP_TOPICS = [
   { id: "teamtasks", t: "Give a team task", k: "team task add task assign work list era batch eligibility", who: "Team leads, SMEs and up", f: "l dl",
     s: ["Open Work, then Needs attention, then Team tasks. (Posting and Submission team leads: Work, then Team tasks.)", "Press + Add task.",
       "Fill the client, received from, scope, task, description, TAT and the task count.", "Pick who does it. The count is split evenly; you can change each share.",
-      "Each person gets their share with a line in the bell."], to: [["attention", { tab: "tasks" }], ["teamtasks"]] },
+      "Each person gets their share with a line in the bell."], to: [["attention", { tab: "tasks" }], ["teamtasks"]], p: ["+ Add task"] },
   { id: "mytasks", t: "Update a task from my team lead", k: "my tasks task update done completed help progress team lead", who: "Everyone", f: "b d",
     s: ["Tasks show on My day (Tasks from your team lead) and on My tasks.", "Press Update.", "Save how many are done, the status and a comment.",
       "Need help from team lead needs a comment."], to: [["mytasks"]] },
   { id: "escalations", t: "Escalation tracker (client escalations)", k: "escalation tracker client complaint log escalation sr root cause close", who: "SMEs and up", f: "l dl",
     s: ["Open Work, then Escalation tracker.", "Press + Log an escalation and fill every field.", "Open over 24 hours: the team lead gives a reason and an expected close date.",
-      "To close it, fill Error (Y/N), root cause, corrective and preventive action and the close date."], to: [["escalations"]] },
+      "To close it, fill Error (Y/N), root cause, corrective and preventive action and the close date."], to: [["escalations"]], p: ["+ Log an escalation"] },
   { id: "live", t: "Live status (who is working now)", k: "live status floor now working idle who online today realtime", who: "Team leads and up", f: "l",
     s: ["Open Live status.", "Needs you lists escalations, client requests to send and missed tasks.", "Working now shows each biller, their claim and their pace against the target.",
       "Click a biller's name to open their claims."], to: [["live"]] },
@@ -2113,7 +2113,7 @@ const HELP_TOPICS = [
   { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l",
     s: ["Open Dashboard, then Stack report.", "It shows each person's month in points and a Stack from 5 to 0."], to: [["dashboard", { tab: "stack" }]] },
   { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
-    s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]] },
+    s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]], p: ["Entries", "Download CSV"] },
   { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
     s: ["Open SLA.", "Pick the SLA scorecard tab.", "It shows the score for one client and period, and what pulls it down."], to: [["sla"]] },
   { id: "slaupload", t: "Upload this period's SLA reports (Drishti)", k: "sla drishti upload period report kpi file month week overview clients", who: "Team leads and up", f: "l dl",
@@ -2143,12 +2143,12 @@ const HELP_TOPICS = [
   { id: "signin", t: "Sign in the first time", k: "sign in login first time code password email otp", who: "Everyone", f: "b l d dl",
     s: ["On the sign-in screen, find your name.", "A one-time code goes to your official email.", "Type the code and choose a password.", "After that, sign in with your name and password."], to: [] },
   { id: "password", t: "Change or reset my password", k: "password change reset forgot set new", who: "Everyone", f: "b l d dl",
-    s: ["Open Settings from your name at the top right.", "Use Password & sign-in to change it.", "Forgot it? On the sign-in screen press Forgot it?, or ask your team lead for a sign-in code."], to: [["settings"]] },
+    s: ["Open Settings from your name at the top right.", "Use Password & sign-in to change it.", "Forgot it? On the sign-in screen press Forgot it?, or ask your team lead for a sign-in code."], to: [["settings"]], p: ["Password & sign-in"] },
   { id: "signincode", t: "Give someone a sign-in code or reset a password", k: "sign-in code reset password team member locked out help login", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Team.", "Find the person.", "Press Sign-in code or Reset password.", "The pop-up says how they use it."], to: [["team"]] },
   { id: "theme", t: "Dark mode, theme and text size", k: "dark mode theme navy gold light colour color text size bigger font settings", who: "Everyone", f: "b l d dl",
     s: ["Open Settings from your name at the top right.", "Under Appearance pick Light, Navy, Gold or Match my computer. Navy and Gold are dark.", "Pick the text size: Normal or Larger.",
-      "It is saved to your account, so it follows you to any computer."], to: [["settings"]] },
+      "It is saved to your account, so it follows you to any computer."], to: [["settings"]], p: ["Appearance"] },
   { id: "templates", t: "Note templates", k: "note templates rca findings text ready insert", who: "Team leads and up", f: "l",
     s: ["Open Manage, then Note templates.", "Add text for RCA / findings, for every client or one.", "Billers pick it from Insert a template above the RCA box."], to: [["templates"]] },
   { id: "saagref", t: "SAAG reference", k: "saag reference matrix status sub-status action effective bucket", who: "Team leads and up", f: "l",
@@ -2167,12 +2167,123 @@ const HELP_TOPICS = [
       "On a new month, add the new folder links on the client card (Add or change a folder link). Last month's are kept as history and read until the 5th.",
       "Until the new month's link is added, the card is red and the EV supervisors get a reminder every morning at 9 AM."], to: [["clients"]] },
 ];
+/* 2.184.0 (owner, 16 Dec 2026): Sarthi answers plain questions too, as a fresher would ask them ("I am new", "what is TFL",
+   "I am stuck"), and shows the way: the clicks to reach the page (from this person's own menu), and Show me the way lights up
+   each button in turn. HELP_FRESH: first-day and everyday questions in plain words. HELP_WORDS: the work words, each a
+   "What is ...?" topic (meaning, an example, where it shows in Brahmastra). `p` on a topic: the buttons to press on the page
+   after reaching it, in order (Show me the way and Take me there light them up). */
+const HELP_FRESH = [
+  { id: "newbiller", t: "I am new here. Where do I start?", k: "new fresher first day first time joined start begin beginner guide how to use brahmastra training what do i do today", who: "New billers", f: "b",
+    s: ["Open My day. It is your work list for today, the most important claims first.", "Press Work the next claim. It opens one claim for you.",
+      "Read the claim, then fill the work form: the SAAG entry (what happened and what next), the note and the follow-up date. Press Save.",
+      "Stuck on a claim? Tick Flag for my team lead (escalate) before you save, or press Skip for now.", "Do not know a word? Ask Sarthi, for example: what is TFL, what is SAAG."],
+    to: [["queue"]], p: ["Work the next claim"] },
+  { id: "newlead", t: "I am new as a team lead. Where do I start?", k: "new fresher first day first time team lead supervisor start begin beginner guide daily routine morning what do i do", who: "New team leads and SMEs", f: "l",
+    s: ["Every morning open Work, then Needs attention: claims your billers flagged, claims sent back by the desks, and late items.",
+      "Open Live to see who is in today and how each person is doing against the target.", "Give out work in Work, then Inventory & allocation (upload the file, then Allocate).",
+      "Reports shows each person's month (People - Stack Rank), the client's SLA and quality (Sasha's Third Eye).", "Ask Sarthi any word you do not know, for example: what is TAT."],
+    to: [["attention"]] },
+  { id: "newdesk", t: "I am new on Payment posting or Submission. Where do I start?", k: "new fresher first day first time posting submission desk start begin beginner guide what do i do", who: "New Payment posting and Submission people", f: "d dl",
+    s: ["Open your desk tab (Payment posting, Submission, or Posting & submission). The Open list is your work.", "Open a claim from the Open list. The AR biller's note says what to do.",
+      "Do the work, then choose Completed (with proof), Pending, In process, or Need assistance from AR or the client, with a comment.",
+      "Watch the TAT: the time left to finish. Red means late.", "Type every claim you did in this month's ledger (the Excel in OneDrive). Ask Sarthi: ledger."],
+    to: [["handoffs"]] },
+  { id: "emptylist", t: "My list is empty. Where are my claims?", k: "no claims empty list nothing to work where are my claims list blank zero claims not getting claims got no work", who: "Billers", f: "b",
+    s: ["Your claims are on My day. If it is empty, your team lead has not given you claims yet today.", "Brahmastra also gives claims by itself at 5 PM India time on working days.",
+      "If you were marked Out today, you get no claims that day.", "Claims sent to a desk (Posting or Submission) leave your list until they come back.",
+      "Still empty? Ask your team lead."], to: [["queue"]] },
+  { id: "mistake", t: "I made a mistake in my entry", k: "mistake wrong entry error galti fix change edit correct my entry saved wrong undo entry by mistake", who: "Billers and team leads", f: "b l",
+    s: ["Open the claim and press the CLAIM HISTORY tab on the right edge.", "Find your entry. If it can still be changed, it shows Edit this entry.",
+      "Fix it and save. The history keeps who changed it and when.", "No Edit this entry? Tell your team lead what is wrong."], to: [["history"]] },
+  { id: "stuck", t: "I am stuck on a claim and do not know what to do", k: "stuck confused doubt do not know dont know unsure help question ask someone senior cannot understand claim problem", who: "Billers", f: "b",
+    s: ["Ask Sarthi the word you do not understand (denial, TFL, EOB and so on).", "To ask your team lead about this claim, fill the work form and tick Flag for my team lead (escalate), then save.",
+      "Your team lead answers in Needs attention. You get a line in the bell.", "Need to come back to it later? Press Skip for now with a reason."], to: [["queue"]] },
+  { id: "whoask", t: "Who do I ask for help?", k: "who to ask help contact team lead manager admin support person boss senior tl", who: "Everyone", f: "b l d dl",
+    s: ["About a claim: your team lead (escalate it, or ask in person).", "About sign-in or your name on the roster: the admin.",
+      "Something in Brahmastra is wrong, or an idea: press the Feedback tab on the right edge.", "How to do something here: ask Sarthi."], to: [] },
+  { id: "howmany", t: "How many claims must I do today?", k: "how many claims today my target quota count production per day goal achieved", who: "Billers", f: "b",
+    s: ["Your daily target is set by your team lead (for the client, or for you on Team).", "My day shows how many you did today against the target.",
+      "Urgent claims come on top of it."], to: [["queue"]] },
+  { id: "myscore", t: "Where do I see my quality score?", k: "my score quality score audit marks errors feedback auditor my audit percentage qa result", who: "Billers", f: "b",
+    s: ["Open Audit, then My quality.", "Each audited claim shows the score and the errors the auditor found.",
+      "Agree? Accept and do the rework. Do not agree? Rebut with a reason."], to: [["qaaudit"]], p: ["My quality"] },
+  { id: "signout", t: "Sign out (log out)", k: "sign out log out logout signout exit close session leave brahmastra", who: "Everyone", f: "b l d dl",
+    s: ["Press your name at the top right.", "Press Sign out.", "Brahmastra also signs you out after 30 minutes with no activity."], to: [] },
+];
+/* The work words in plain English. w: the word, a: other ways people say it, m: what it means, e: an example, at: where it
+   shows in Brahmastra, to / p: the page and buttons. */
+const HELP_WORDS = [
+  { w: "SAAG", a: "saag entry status sub-status sub status action bucket", m: "The short answer you give for every claim you work: Status (where the claim is), Sub-status (why), Action (what happens next) and the Bucket (who owns the next step).", e: "Denied, then Missing information, then Need to submit.", at: "You pick it in the work form when you open a claim from My day.", to: [["queue"]] },
+  { w: "AR", full: "Accounts Receivable", a: "accounts receivable ar team ar follow up", m: "Money the insurance or the patient still owes the doctor for visits already done. The AR team follows up each unpaid claim until it is paid or closed.", at: "Billers work AR claims on My day." },
+  { w: "claim", a: "bill insurance bill", m: "The bill a doctor's office sends to the insurance for one patient visit. It has a claim number, the patient, the date of service, the payer and the balance.", at: "Open a claim from My day or Claims." },
+  { w: "payer", a: "insurance insurance company insurer plan carrier", m: "The insurance company that pays the claim.", e: "Aetna, VSP, Davis Vision, NY Medicaid.", at: "The Payer column on every claim list." },
+  { w: "DOS", full: "Date of Service", a: "date of service visit date", m: "The day the patient saw the doctor.", at: "On the claim, and in the DOS box of your note." },
+  { w: "TFL", full: "Timely Filing Limit", a: "timely filing limit filing deadline last date to submit", m: "The last day to send a claim to the insurance. After it, the payer can refuse to pay.", e: "A payer with a 90 day TFL: a visit on 1 March must reach it by about 30 May.", at: "Team leads: Manage, then TFL / AFL. Claims near the limit come back for follow-up early.", to: [["limits"]] },
+  { w: "AFL", full: "Appeal Filing Limit", a: "appeal filing limit appeal deadline last date to appeal", m: "The last day to appeal a denied claim (ask the payer to look again).", at: "Team leads: Manage, then TFL / AFL.", to: [["limits"]] },
+  { w: "TAT", full: "Turnaround time", a: "turn around time turnaround deadline time limit late overdue", m: "The time a desk or a person has to finish a task. When it is used up, the task turns red (past TAT).", at: "On the Payment posting and Submission desks, Needs attention and team tasks." },
+  { w: "EOB", full: "Explanation of Benefits", a: "explanation of benefits era remit remittance eob letter", m: "The payer's letter that says what it paid, what it cut and why. An ERA is the same letter sent electronically.", at: "Attach it when you mark a claim as paid (Claim Paid, With EOB)." },
+  { w: "denial", a: "denied claim denied rejected by payer not paid", m: "The payer looked at the claim and said no, with a reason code. The biller finds why and fixes it (correct and resubmit, appeal, or other).", at: "Pick it in the SAAG Status when you work the claim." },
+  { w: "rejection", a: "rejected claim rejected clearinghouse", m: "The claim was sent back before the payer even looked at it, usually for a mistake like a wrong ID. Fix it and send it again.", at: "Rejected claims go to the Rejections person, then Submission.", to: [["handoffs"]] },
+  { w: "follow-up", a: "follow up followup follow up date next date come back", m: "The day you check the claim again. Brahmastra sets it 15 days after you work the claim, on a working day.", at: "In the work form, under the SAAG entry." },
+  { w: "escalate", a: "escalation escalated flag raise to team lead", m: "Ask your team lead for help on a claim you cannot finish alone.", at: "Tick Flag for my team lead (escalate) in the work form.", to: [["queue"]] },
+  { w: "hand-off", a: "handoff hand off desk send to desk", m: "A claim the AR biller sends to another team: Payment posting (to post a payment) or Submission (to send the claim again).", at: "The desk tab of the Payment posting and Submission people.", to: [["handoffs"]] },
+  { w: "payment posting", a: "posting post payment posting team posted", m: "Entering the payment from the EOB into the doctor's billing system, line by line.", at: "The Payment posting desk tab.", to: [["handoffs"]] },
+  { w: "submission", a: "submit resubmit resubmission submission team send claim again", m: "Sending the claim to the payer, or sending it again after a fix (resubmission).", at: "The Submission desk tab.", to: [["handoffs"]] },
+  { w: "allocation", a: "allocate assign give claims distribute", m: "The team lead giving claims to billers for the day.", at: "Team leads: Work, then Inventory & allocation, then 3 · Allocate.", to: [["allocate"]], p: ["3 · Allocate"] },
+  { w: "inventory", a: "inventory file claim list excel list of claims", m: "The list of a client's open claims, uploaded from an Excel file. It is the work the AR team has to do.", at: "Team leads: Work, then Inventory & allocation.", to: [["inventory"]] },
+  { w: "pool", a: "unassigned not given claims waiting", m: "Claims nobody has been given yet. The team lead gives them out from the pool.", at: "Team leads: Work, then Inventory & allocation, then 3 · Allocate.", to: [["allocate"]] },
+  { w: "ledger", a: "posting ledger submission ledger excel ledger monthly ledger", m: "The monthly Excel in OneDrive where the Payment posting and Submission people type each claim they did. Brahmastra reads it every 2 minutes.", at: "Your desk tab, then Ledger.", to: [["handoffs"]] },
+  { w: "QA", full: "Quality Audit", a: "qa audit quality auditor checked score", m: "A checker (the auditor) looks at some of your work and scores it. Errors take marks off; the usual goal is 98%.", at: "Audit, then My quality.", to: [["qaaudit"]] },
+  { w: "rework", a: "re work fix errors needs fixing", m: "Fixing a claim after the auditor found errors in it.", at: "Audit, then My quality: Accept and do the rework.", to: [["qaaudit"]] },
+  { w: "rebuttal", a: "rebut disagree auditor appeal audit", m: "When you do not agree with the auditor, you explain why. The auditor reads it and decides.", at: "Audit, then My quality: Rebut.", to: [["qaaudit"]] },
+  { w: "RCA", full: "Root cause analysis", a: "root cause findings rca findings", m: "The box in your note where you write what you found on the claim and why it was not paid.", at: "In the work form, the RCA / FINDINGS box." },
+  { w: "REF", full: "Call reference number", a: "reference number call reference ref number", m: "The number the payer gives you on a call. Write it so anyone can check the call later.", at: "In the work form, the REF box." },
+  { w: "pre call check", a: "precall pre-call check before call", m: "What you checked before calling the payer (portal, eligibility, claim status), so the call is quick.", at: "In the work form, the PRE CALL CHECK box." },
+  { w: "bucket", a: "owner next step who owns", m: "Who has the next step on the claim: AR, the payer, the client, Payment posting or Submission. It fills in from the SAAG action.", at: "In the work form, after the Action." },
+  { w: "write off", a: "write-off writeoff adjust off uncollectible", m: "A balance that will not be collected, taken off with approval.", at: "Picked as a SAAG action when the rules allow it." },
+  { w: "patient responsibility", a: "copay co-pay co pay deductible coinsurance co-insurance patient owes", m: "The part of the bill the patient pays, not the insurance: co-pay, deductible and co-insurance.", at: "On the EOB, and in the Claim Paid amounts." },
+  { w: "CPT", full: "Procedure code", a: "cpt code procedure code service code line", m: "A code for the service the doctor did. Each line of a claim has one.", at: "On the claim's service lines and in the ledger." },
+  { w: "aging", a: "age over 90 old claims days old turning 90", m: "How old a claim is, in days. Claims over 90 days are the hardest to collect, so they come first.", at: "Claims page filters (Turning 90 in 7 days) and Live, then Inventory.", to: [["claims"]] },
+  { w: "SLA", full: "Service Level Agreement", a: "service level agreement scorecard kpi drishti", m: "The scores Purview promised the client (how fast, how much collected). Drishti works them out.", at: "Reports, then SLA.", to: [["sla"]] },
+  { w: "Stack Rank", a: "stack ranking stack points ranking", m: "The monthly ranking of each person by points, from Stack 5 (best) to 0.", at: "Reports, then People - Stack Rank.", to: [["dashboard"]] },
+  { w: "Shastra", a: "roster attendance emp id employee id", m: "Purview's people system: names, Emp IDs, who reports to whom, attendance and floor time.", at: "Brahmastra reads names and Emp IDs from it; you do not type them." },
+  { w: "TOF", full: "Time on floor", a: "time on floor idle break floor time", m: "How long a person was working on their computer today. Idle is time with no activity; Break is break time.", at: "Team leads: Live, then Floor now.", to: [["live"]] },
+  { w: "RACI", a: "responsible accountable consulted informed", m: "Who is Responsible (does it), Accountable (owns it), Consulted (asked) and Informed (told) for each client.", at: "Manage, then RACI.", to: [["raci"]] },
+  { w: "SME", full: "Subject matter expert", a: "sme backup senior expert", m: "A senior person who knows the work well and helps the team lead. A backup does the team lead's job when the lead is away.", at: "Shown on the client's card (Clients & locations)." },
+  { w: "EV", full: "Eligibility Verification", a: "eligibility verification check insurance active verify", m: "Checking that the patient's insurance is active and what it covers, before the visit.", at: "The Eligibility Verification tab (EV team)." },
+  { w: "credit", a: "overpayment over payment paid more refund", m: "The payer or patient paid more than the balance. It goes to the team lead to review.", at: "Payment posting: tick This is a credit / overpayment." },
+];
+const helpWordTopic = (x) => ({ id: "w-" + x.w.toLowerCase().replace(/[^a-z0-9]+/g, "-"), word: true,
+  t: "What does " + x.w + (x.full ? " (" + x.full + ")" : "") + " mean?", k: x.w + " " + (x.full || "") + " " + x.a + " meaning mean define full form",
+  who: "Everyone", f: "b l d dl", s: [x.m, ...(x.e ? ["Example: " + x.e] : []), "Where you see it: " + x.at], to: x.to || [], p: x.p });
+/* Plain words people use for the app's words: what was typed is widened with these before the search. */
+const HELP_SYN = [
+  [/\b(boss|manager|senior|tl|supervisor|sir|maam|ma'am)\b/, "team lead"],
+  [/\b(stuck|confus\w*|doubt|unsure|dont know|don't know|do not know|samajh)\b/, "stuck"],
+  [/\b(mistake|galti|wrong|by mistake)\b/, "mistake"],
+  [/\b(new|fresher|first day|first time|beginner|joined|start|begin|training)\b/, "new start"],
+  [/\b(logout|log out|signout|log off)\b/, "sign out"],
+  [/\b(insurance|insurer|carrier)\b/, "payer"],
+  [/\b(deadline|last date|time limit|expire\w*)\b/, "tfl tat"],
+  [/\b(money|cheque|eft|payment received)\b/, "payment posting"],
+  [/\b(score|marks|percentage)\b/, "quality score"],
+  [/\b(my work list|work list|my claims|todays claims|today's claims)\b/, "my day claims"],
+  [/\b(empty|blank|nothing|no claims|zero)\b/, "empty list"],
+];
+// a question about a word ("what is TFL", "TFL meaning", "full form of RCA"): the "What is" topics come first
+const HELP_ASKS_WORD = /\b(what|whats|what's|wat)\s+(is|are|does|do)\b|\bmeaning\b|\bmeans?\b|\bfull form\b|\bstands? for\b|\bdefin\w*\b|\bmatlab\b|\bkya (hai|hota|hoti)\b/;
+HELP_TOPICS.push(...HELP_FRESH, ...HELP_WORDS.map(helpWordTopic));
 // what shows with nothing typed, for each kind of user
-const HELP_POPULAR = { b: ["nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "recheck", "mytasks"],
-  l: ["allocate", "upload", "addclient", "addlocation", "auto5pm", "urgent", "attention", "undo", "outtoday", "teamtasks"],
-  d: ["postingdesk", "ledger", "balanceleft", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
-  dl: ["postingdesk", "ledger", "balanceleft", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
-const HELP_STOP = new Set("a an and are at be can do does for from get go how i in into is it me my of on or the to what when where which who why will with you your need want please there this".split(" "));
+const HELP_POPULAR = { b: ["newbiller", "nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "recheck", "mytasks"],
+  l: ["newlead", "allocate", "upload", "addclient", "addlocation", "auto5pm", "urgent", "attention", "undo", "outtoday", "teamtasks"],
+  d: ["newdesk", "postingdesk", "ledger", "balanceleft", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
+  dl: ["newdesk", "postingdesk", "ledger", "balanceleft", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
+// plain questions offered with nothing typed (a fresher does not know the app's words yet)
+const HELP_TRY = { b: ["I am new, where do I start?", "What is SAAG?", "I am stuck on a claim", "My list is empty"],
+  l: ["I am new, where do I start?", "How do I give claims to billers?", "What is TAT?", "Someone is absent today"],
+  d: ["I am new, where do I start?", "What is a hand-off?", "What is EOB?", "Where is the ledger?"],
+  dl: ["I am new, where do I start?", "What is TAT?", "Give a hand-off to someone", "Where is the ledger?"] };
+const HELP_STOP = new Set("a an and are at be can do does for from get go how i in into is it me my of on or the to what when where which who why will with you your need want please there this kaise kya kahan kaha hai karu kare karna karte mujhe mera mere ka ki ke se ko kar".split(" "));
 const helpStem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w.replace(/s$/, ""));
 const helpWords = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").split(" ").filter((w) => w.length > 1 && !HELP_STOP.has(w)).map(helpStem);
 // one letter wrong, missing or extra (a light typo)
@@ -2187,7 +2298,8 @@ const HELP_INDEX = HELP_TOPICS.map((t) => ({ t, t0: helpWords(t.t)[0], tw: new S
    then keywords, then the steps; a word may be the
    start of a longer one ("alloc"), or have one letter wrong. `grp` (b, l, d, dl) lifts the topics for that kind of user. */
 function helpSearch(q, grp) {
-  const qs = [...new Set(helpWords(q))];
+  const low = String(q || "").toLowerCase(), word = HELP_ASKS_WORD.test(low);
+  const qs = [...new Set(helpWords(low + " " + HELP_SYN.filter(([re]) => re.test(low)).map(([, add]) => add).join(" ")))];
   if (!qs.length) return [];
   const out = [];
   for (const x of HELP_INDEX) {
@@ -2201,17 +2313,104 @@ function helpSearch(q, grp) {
       if (s) { sum += s; hits++; }
     }
     if (!sum) continue;
-    out.push({ t: x.t, score: sum + (hits === qs.length ? 20 : 0) + (grp && x.t.f.split(" ").includes(grp) ? 3 : 0) });
+    out.push({ t: x.t, score: sum + (hits === qs.length ? 20 : 0) + (grp && x.t.f.split(" ").includes(grp) ? 3 : 0) + (x.t.word ? (word ? 15 : -8) : 0) });
   }
   // weak matches (one common word in the steps) are left out when much better ones are there
   const best = out.reduce((m, r) => Math.max(m, r.score), 0);
   return out.filter((r) => r.score >= best * 0.4).sort((a, b) => b.score - a.score || a.t.t.length - b.t.t.length).map((r) => r.t);
 }
+/* The clicks to reach a topic's page from this person's own menu bar, then the buttons on the page (`p`). Each step: l = the
+   words on the button, k = where it is (top: the bar, group: a menu of the bar, item: inside that menu, me: your name at the
+   top right, page: on the page). null when this person cannot open the page. */
+function helpNavSteps(v, nav, me) {
+  for (const e of nav) {
+    if (Array.isArray(e)) { if (e[0] === v) return [{ l: e[1], k: "top" }]; continue; }
+    const it = e.items.find(([x]) => x === v); if (it) return [{ l: e.g, k: "group" }, { l: it[1], k: "item" }];
+  }
+  if (v === "settings") return [{ l: me.name || me.email || "your name", k: "me" }, { l: "Settings", k: "item" }];
+  const sub = REPORT_PAGES.find(([x]) => x === v) || LIVE_PAGES.find(([x]) => x === v);
+  const topV = sub && (LIVE_PAGES.includes(sub) ? "live" : "dashboard");
+  if (sub && topV !== v) { const top = helpNavSteps(topV, nav, me); return top ? [...top, { l: sub[1], k: "page" }] : null; }
+  return NAV_ALIAS[v] && NAV_ALIAS[v] !== v ? helpNavSteps(NAV_ALIAS[v], nav, me) : null;
+}
+function helpSteps(t, dest, nav, me) {
+  if (!dest) return null;
+  const top = helpNavSteps(dest[0], nav, me);
+  return top ? [...top, ...(t.p || []).map((l) => ({ l, k: "page" }))] : null;
+}
+const helpNorm = (s) => String(s || "").replace(/[▾›✕×]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+/* The button on screen for a step (it must be visible): the same words first, then words that start the same, then (on the
+   page) words inside a longer label. */
+function helpFind(st) {
+  const sel = st.k === "top" || st.k === "group" ? ".topbar .nav > button, .topbar .nav-group > button" : st.k === "item" ? ".topbar .menu button"
+    : st.k === "me" ? ".topbar .top-tools button" : "button, a, [role=tab], summary";
+  const want = helpNorm(st.l);
+  let best = null, bs = 0;
+  for (const el of document.querySelectorAll(sel)) {
+    if (el.closest(".help-bot, .sarthi-guide") || (st.k === "page" && el.closest(".topbar"))) continue;
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const tx = helpNorm(el.innerText || el.textContent);
+    const s = tx === want ? 3 : tx.startsWith(want) ? 2 : st.k === "page" && want.length > 3 && tx.includes(want) ? 1 : 0;
+    if (s > bs) { bs = s; best = el; }
+  }
+  return best;
+}
+/* Show me the way: a ring around the next button with a note ("Step 2 of 4: press Inventory & allocation"). A press on it
+   moves to the next step; the page may change in between. Esc or Stop ends it. The ring lets clicks through. */
+function SarthiGuide({ guide, onEnd }) {
+  const { t, steps } = guide;
+  const [i, setI] = useState(guide.from || 0);
+  const [box, setBox] = useState(null);
+  const [lost, setLost] = useState(false);
+  const elRef = useRef(null), since = useRef(Date.now()), scrolled = useRef(-1);
+  const done = i >= steps.length;
+  useEffect(() => { since.current = Date.now(); setLost(false); }, [i]);
+  useEffect(() => { const key = (e) => { if (e.key === "Escape") onEnd(); }; window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key); }, []);
+  useEffect(() => {
+    if (done) { const h = setTimeout(onEnd, 9000); return () => clearTimeout(h); }
+    const tick = () => {
+      const el = helpFind(steps[i]); elRef.current = el;
+      if (!el) { setBox(null); if (Date.now() - since.current > 8000) setLost(true); return; }
+      if (scrolled.current !== i) { scrolled.current = i; const r0 = el.getBoundingClientRect(); if (r0.top < 60 || r0.bottom > window.innerHeight - 20) el.scrollIntoView({ block: "center" }); }
+      const r = el.getBoundingClientRect(); setLost(false);
+      setBox((b) => (b && b.x === r.left && b.y === r.top && b.w === r.width && b.h === r.height ? b : { x: r.left, y: r.top, w: r.width, h: r.height }));
+    };
+    tick(); const h = setInterval(tick, 250);
+    // a press on the lit button (or inside it) is the step done; capture, so it counts before the page changes
+    const press = (e) => { const el = elRef.current; if (el && el.contains(e.target)) setTimeout(() => setI((n) => n + 1), 60); };
+    document.addEventListener("click", press, true);
+    return () => { clearInterval(h); document.removeEventListener("click", press, true); };
+  }, [i, done]);
+  const st = steps[Math.min(i, steps.length - 1)];
+  const W = Math.min(320, window.innerWidth - 24), pad = 6;
+  const next = done ? t.s.find((x) => !/^Open /.test(x) && !steps.some((y) => x.startsWith("Press " + y.l))) || "" : "";
+  const below = box && box.y + box.h + 150 < window.innerHeight;
+  // a menu line: the note sits beside the menu, so it does not hide the other lines
+  const side = box && !done && st.k === "item" && box.x + box.w + 16 + W < window.innerWidth;
+  const tip = side ? { left: box.x + box.w + 16, top: Math.max(12, box.y - 10), width: W } : box && !done ? { left: Math.max(12, Math.min(window.innerWidth - W - 12, box.x)), width: W, ...(below ? { top: box.y + box.h + pad + 10 } : { bottom: window.innerHeight - box.y + pad + 10 }) }
+    : { right: 16, bottom: 16, width: W };
+  return (
+    <div className="sarthi-guide" role="status" aria-live="polite">
+      {box && !done && <div className="sg-ring" style={{ left: box.x - pad, top: box.y - pad, width: box.w + 2 * pad, height: box.h + 2 * pad }} />}
+      <div className="sg-tip" style={tip}>
+        <div className="sg-h"><b>Sarthi</b><span>{done ? "You are there" : "Step " + (i + 1) + " of " + steps.length}</span></div>
+        {done ? <div className="sg-say">You are there.{next ? <> Next: {next}</> : null}</div>
+          : lost ? <div className="sg-say">I cannot see <b>{st.l}</b> on this screen. Close any open box, or open the page first, then I will point to it.</div>
+          : <div className="sg-say">{st.k === "me" ? "Press your name at the top right." : <>Press <b>{st.l}</b>{st.k === "group" ? " in the top bar" : st.k === "top" ? " in the top bar" : ""}.</>}</div>}
+        <ol className="sg-path">{steps.map((x, n) => <li key={n} className={n < i ? "ok" : n === i ? "on" : ""}>{x.k === "me" ? "Your name" : x.l}</li>)}</ol>
+        <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+          {!done && lost && i + 1 < steps.length && <button type="button" className="btn sm" onClick={() => setI(i + 1)}>Skip this step</button>}
+          <button type="button" className="btn sm" onClick={onEnd}>{done ? "Close" : "Stop"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 const HELP_POS_KEY = "brahmastra2:helpbot";
 const HELP_SIZE = 54, HELP_EDGE = 12, HELP_ANT = 19; // 2.159.0: a 54px square head with an antenna above it (owner: a bit smaller)
 function helpPosLoad() { try { const p = JSON.parse(localStorage.getItem(HELP_POS_KEY) || "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null; } catch (e) { return null; } }
 function helpPosSave(p) { try { localStorage.setItem(HELP_POS_KEY, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })); } catch (e) {} }
-function HelpBot({ me, allowed, desk, onGo, onFeedback }) {
+function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
   const grp = me.role === "supervisor" ? (desk ? "dl" : "l") : desk ? "d" : "b";
   const [pos, setPos] = useState(helpPosLoad);
   const [open, setOpen] = useState(false);
@@ -2262,19 +2461,27 @@ function HelpBot({ me, allowed, desk, onGo, onFeedback }) {
       {open && <div className={"help-bot help-panel" + (phone ? " phone" : "")} style={place} role="dialog" aria-modal="false" aria-labelledby="help-bot-h"
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
         <div className="help-head"><h2 id="help-bot-h">Sarthi<span className="help-tag">your charioteer through Brahmastra</span></h2><button type="button" className="help-x" aria-label="Close help" onClick={close}>✕</button></div>
-        <input ref={inp} className="input help-q" type="search" value={q} aria-label="What do you want to do?" placeholder="Ask Sarthi… e.g. assign claims, set up a client"
+        <input ref={inp} className="input help-q" type="search" value={q} aria-label="What do you want to do?" placeholder="Ask in your own words… e.g. I am new, what is TFL"
           onChange={(e) => { setQ(e.target.value); setShown(null); }} />
+        {!found && <div className="help-try"><span>Try asking</span>{(HELP_TRY[grp] || HELP_TRY.b).map((x) => <button key={x} type="button" className="help-chip" onClick={() => { setQ(x); setShown(null); }}>{x}</button>)}</div>}
         <div className="help-sub" aria-live="polite">{found ? (found.length ? plural(found.length, "topic") + " found" : "") : "Popular for you"}</div>
         <div className="help-list">
           {found && !found.length && <div className="help-none">No match. Try other words, or send us feedback.
             <div><button type="button" className="btn sm" onClick={() => { close(); onFeedback(); }}>Send feedback</button></div></div>}
-          {list.map((t) => { const on = t.id === openId, to = dest(t); return (
+          {list.map((t) => { const on = t.id === openId, to = dest(t), way = on ? helpSteps(t, to, nav, me) : null;
+            const nTop = way ? way.filter((x) => x.k !== "page").length + (way.some((x) => x.k === "page" && !(t.p || []).includes(x.l)) ? 1 : 0) : 0;
+            const here = !!to && (view === to[0] || NAV_ALIAS[to[0]] === view); return (
             <div key={t.id} className={"help-item" + (on ? " on" : "")}>
               <button type="button" className="help-t" aria-expanded={on} onClick={() => setShown(on ? "-" : t.id)}>{t.t}</button>
               {on && <div className="help-body">
                 <div className="help-who">For: {t.who}</div>
                 <ol>{t.s.map((x, i) => <li key={i}>{x}</li>)}</ol>
-                {to && <button type="button" className="btn sm primary" onClick={() => { close(); onGo(to[0], to[1]); }}>Take me there</button>}
+                {way && <div className="help-way"><span className="help-way-h">Where to click</span>
+                  {way.map((x, n) => <span key={n} className="help-crumb">{n ? <i aria-hidden="true">›</i> : null}<b>{x.k === "me" ? "Your name (top right)" : x.l}</b></span>)}</div>}
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  {way && <button type="button" className="btn sm" onClick={() => { close(); onGuide({ t, steps: way, from: here ? nTop : 0 }); }}>Show me the way</button>}
+                  {to && <button type="button" className="btn sm primary" onClick={() => { close(); onGo(to[0], to[1]); if (way && way.length > nTop) onGuide({ t, steps: way, from: nTop }); }}>Take me there</button>}
+                </div>
               </div>}
             </div>); })}
         </div>
@@ -2655,6 +2862,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
   useEffect(() => { if (!menu && !openG) return undefined; const k = (e) => { if (e.key === "Escape") { setMenu(false); setOpenG(null); } };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [menu, openG]);
   const [fbOpen, setFbOpen] = useState(false);
+  const [guide, setGuide] = useState(null);   // Sarthi's Show me the way: the topic and the buttons to light up in turn
   // The menu takes a row of its own under the logo whenever it does not fit on one line beside the logo and the tools (a
   // tablet held upright, a half-screen window), instead of being squeezed into a narrow column; on a phone it always has one.
   const barRef = useRef(null);
@@ -2731,7 +2939,8 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
       {fbOpen && <FeedbackModal page={pageLabel} onClose={() => setFbOpen(false)} />}
-      <HelpBot me={me} allowed={allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} />
+      <HelpBot me={me} nav={nav} view={view} allowed={allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} onGuide={(g) => setGuide({ ...g, key: Date.now() })} />
+      {guide && <SarthiGuide key={guide.key} guide={guide} onEnd={() => setGuide(null)} />}
     </div>
   );
 }

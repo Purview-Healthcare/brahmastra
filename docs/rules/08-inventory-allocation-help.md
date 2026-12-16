@@ -347,6 +347,24 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 through Brahmastra (on a phone just "Ask Sarthi"); the panel is titled **Sarthi** with the same tagline under it. Wherever the text
 below says "Ask me anything", it now says Ask Sarthi. The sign-in page did not change. (Check: suite78.)
 
+**Plain questions and Show me the way (owner, 16 Dec 2026, page 2.184.0):** not everyone knows the workflow words, so Sarthi
+answers a fresher's plain questions too. With nothing typed it offers **Try asking** (3 or 4 plain questions for this kind of
+user, a tap fills the box) and puts the fresher's start first in Popular ("I am new here. Where do I start?", one each for
+billers, team leads and the desks). It finds everyday words: I am new / first day, I am stuck, my list is empty, I made a
+mistake (galti), who do I ask, my boss, my score, log out, how many claims today; a few Hindi words (kaise, kya, kahan, hai...)
+are skipped like "how" and "what". Every work word has a **What does ... mean?** topic: what it means in one or two short
+lines, an example, and where you see it in Brahmastra (SAAG, AR, claim, payer, DOS, TFL, AFL, TAT, EOB, denial, rejection,
+follow-up, escalate, hand-off, payment posting, submission, allocation, inventory, pool, ledger, QA, rework, rebuttal, RCA,
+REF, pre call check, bucket, write off, patient responsibility, CPT, aging, SLA, Stack Rank, Shastra, TOF, RACI, SME, EV,
+credit). They come first when the question asks a meaning ("what is TFL", "TFL meaning", "full form of RCA", "kya hai TAT");
+otherwise the how-to topics stay first. Each topic with a page shows **Where to click**: the clicks from this person's own top
+bar (for example Work › Inventory & allocation › 3 · Allocate; Settings starts at your name, top right; a Reports or Live
+sub tab after its tab), then the button on the page. **Show me the way** rings each button in turn with a small note (Step 2
+of 3: press Inventory & allocation); pressing it moves on, and at the end it says You are there and the next step. **Take me
+there** opens the page and rings the button on it. If a button is not on screen it says so (and offers Skip this step after 8
+seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
+suite160, shell.)
+
 **The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
 head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
 head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
