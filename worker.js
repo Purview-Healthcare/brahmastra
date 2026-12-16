@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.160.0";
+const VERSION = "2.161.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -630,13 +630,28 @@ const DEMO_KIT = {"claims":[{"match_key":"claim:demo-1033","claim_no":"DEMO-1033
    made. Each step is tried on its own and kept in settings "demo_client" ({state, steps}); /health shows only the state.
    Delete the client to remove it all. */
 const DEMO_CLIENT = { name: "Demo Test Dental", code: "DEMO", locations: ["Main Office", "North Clinic"] };
-const DEMO_PEOPLE = { ar_lead: ["fc1a8fc81824ab16", "4bbf5f8fe49158d7"], ar_backup: ["8a3224be38e7bd46", "0bb9e54818a113b7"], posting: ["443699ad9dd7939c"], submission: ["0d37fe431ec8863c", "571ae3370f84d2c6"], biller: ["9503bcdfabe4d2ca", "40594e7b2c4892a6"] };
+const DEMO_PEOPLE = { ar_lead: ["fc1a8fc81824ab16", "4bbf5f8fe49158d7", "3ad9469c42f47062", "20156619001da6d6"], ar_backup: ["8a3224be38e7bd46", "0bb9e54818a113b7", "466387ecdffa3ab5", "a179f4a8f6f43995"], posting: ["443699ad9dd7939c", "03affa2a3390e88a"], submission: ["0d37fe431ec8863c", "571ae3370f84d2c6", "f6fbc40459d3ad41", "cd8a9d804cfb194f"], biller: ["9503bcdfabe4d2ca", "40594e7b2c4892a6", "b1efb02c4ee44aca", "d21df34ce71f0d8a", "75a49c7f015d3131"] };
 let demoNextLook = 0;
+/* Each role's people: any word of the name (or the first name) matches one of the role's hashes; then the fit decides
+   (2.161.0, after "waiting" on the first try): team leads (supervisors) for the leads, billers for the biller, the posting /
+   submission department for those desks, and the owner's words "Sweetie's manager Shreya" (the AR lead is the backup's manager;
+   the biller reports to the AR lead or the backup). Still more than one: none (nothing is made). */
 async function demoPeople(env) {
-  const out = {}, rows = await all(env, "SELECT * FROM users WHERE active = 1"), keyOf = async (t) => (await sha256Hex(String(t || "").trim().toLowerCase())).slice(0, 16);
-  const keyed = []; for (const u of rows) keyed.push({ u, k: [await keyOf(u.first_name || String(u.name || "").split(/\s+/)[0]), await keyOf(u.name)] });
   let who = DEMO_PEOPLE; try { if (env.DEMO_PEOPLE_JSON) who = JSON.parse(env.DEMO_PEOPLE_JSON); } catch {}   // the checks use made-up names
-  for (const [role, hs] of Object.entries(who)) { const hit = keyed.filter((x) => x.k.some((k) => hs.includes(k))); out[role] = hit.length === 1 ? hit[0].u : null; }
+  const rows = await all(env, "SELECT * FROM users WHERE active = 1"), keyOf = async (t) => (await sha256Hex(String(t || "").trim().toLowerCase())).slice(0, 16);
+  const keyed = [];
+  for (const u of rows) { const words = new Set([u.first_name, ...String(u.name || "").split(/[\s.,]+/)].map((x) => String(x || "").trim()).filter(Boolean)); const k = []; for (const w of words) k.push(await keyOf(w)); keyed.push({ u, k }); }
+  const cand = {}; for (const [role, hs] of Object.entries(who)) cand[role] = keyed.filter((x) => x.k.some((k) => hs.includes(k))).map((x) => x.u);
+  const narrow = (list, test) => { const f = list.filter(test); return f.length ? f : list; };
+  const lead = (u) => u.role === "supervisor" || u.role === "admin", dept = (u, re) => re.test(String(u.department || "") + " " + String(u.departments_also || "") + " " + String(u.designation || "") + " " + String(u.position || ""));
+  for (const r of ["ar_lead", "posting", "submission"]) cand[r] = narrow(cand[r] || [], lead);
+  cand.posting = narrow(cand.posting || [], (u) => dept(u, /post/i)); cand.submission = narrow(cand.submission || [], (u) => dept(u, /submi/i));
+  cand.biller = narrow(cand.biller || [], (u) => u.role === "user");
+  const ids = (l) => new Set((l || []).map((u) => u.id));
+  cand.ar_lead = narrow(cand.ar_lead, (u) => (cand.ar_backup || []).some((b) => b.reports_to === u.id));
+  cand.ar_backup = narrow(cand.ar_backup || [], (u) => ids(cand.ar_lead).has(u.reports_to));
+  cand.biller = narrow(cand.biller, (u) => ids(cand.ar_lead).has(u.reports_to) || ids(cand.ar_backup).has(u.reports_to));
+  const out = {}; for (const r of Object.keys(who)) out[r] = cand[r] && cand[r].length === 1 ? cand[r][0] : null;
   return out;
 }
 async function demoClientRun(env, now = Date.now()) {
@@ -644,7 +659,7 @@ async function demoClientRun(env, now = Date.now()) {
   if (st && (st.state === "done" || st.state === "failed" || (st.state === "running" && now - (st.at || 0) < 20 * 60000))) return null;
   if (now < demoNextLook) return null;
   const P = await demoPeople(env), missing = Object.keys(P).filter((k) => k !== "ar_backup" && !P[k]);
-  if (missing.length) { demoNextLook = now + 3600000; if (!st) await setSetting(env, "demo_client", { state: "waiting", at: now, steps: ["not found, or more than one: " + missing.join(", ")] }); return null; }
+  if (missing.length) { demoNextLook = now + 3600000; if (!st || st.state !== "waiting" || (st.missing || []).join() !== missing.join()) await setSetting(env, "demo_client", { state: "waiting", at: now, missing, steps: ["not found, or more than one: " + missing.join(", ")] }); return null; }
   const steps = [], save = (state) => setSetting(env, "demo_client", { state, at: now, steps });
   await save("running");
   const adminRow = await one(env, "SELECT * FROM users WHERE role = 'admin' AND active = 1 ORDER BY created_at LIMIT 1");
@@ -16199,7 +16214,7 @@ async function handleRequest(request, env, ctx) {
       if (!env.DB) throw new ApiError(500, "No D1 database is bound as DB. Add the binding in the Worker settings.");
       await ensureReady(env);
       await loadHolidays(env);
-      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state } : {}) }); }
+      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}) }); }
       if (url.pathname === "/api" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }
