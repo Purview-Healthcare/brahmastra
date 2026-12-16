@@ -6187,13 +6187,12 @@ function NamedResult({ r }) {
       <tbody>{xs.map((x, k) => <tr key={k}><td className="mono">{x.raw}</td><td>{x.name || "–"}</td><td className="num">{fmtInt(x.named)}</td>
         <td>{x.given > 0 && <span className="badge green">{fmtInt(x.given)} given</span>} {x.waiting > 0 && <span className="badge amber">{fmtInt(x.waiting)} wait: {x.why}</span>}</td></tr>)}</tbody></table></div>;
 }
-const ATTN_CATS = [["Needs your decision", [["tfl", "Named biller can't take it"], ["fu3", "3+ follow-ups, still open"], ["esc", "Flagged by billers"], ["file", "From the file: TL takes care"], ["misroute", "At Submission by mistake"]]],
+const ATTN_CATS = [["Needs your decision", [["tfl", "Named biller can't take it"], ["fu3", "3+ follow-ups, still open"], ["esc", "Flagged by billers"], ["file", "From the file: TL takes care"]]],
   ["Sent back to AR", [["desk:posting", "By Payment posting"], ["desk:submission", "By Submission"], ["desk:rejection", "By Rejections"], ["desk:admin", "By the admin (a desk returned)"]]],
   ["Client", [["client", "Client requests to send"]]]];
 const ATTN_SUB = { tfl: "Claims the inventory named for a biller (Assign To) whose TFL is less than 10 days away and the biller cannot work them in time: they wait in the pool (the biller was over the limit, Out or not on the client), or the biller is not in on the next working day or has more left than a day's limit. Give each to the suggested biller or another.", ledger: "Claims the Posting and Submission ledgers acted on, waiting for AR: posted claims the biller must check and close, denials for biller review, and claims with the team lead.", fu3: "Claims billers followed up on 3 times or more that are still not paid and not sent to the client. Highlighted for the team leads and the AR person's backups only: they stay in allocation as they are.",
   esc: "Claims your billers flagged for their team lead, on your projects, oldest first. Client escalations are logged in the Escalation tracker.",
   desk: "Claims sent back to AR with Need assistance from AR. They are already first on the biller's list with a notice; review one to give it to another biller or return it to the department. They leave this list once a biller saves an entry on the claim.",
-  misroute: "Claims at the Submission desk that were sent by an entry other than Need to submit or Need to Resubmit (a follow-up, Correction / Resubmission as an action, a client refile or paper claim). Only those two go to Submission now. Return them to AR with a reason: they come back in Sent back by Submission.",
   file: "Claims the client's file says need write-off approval, bill-patient approval or payer portal access, with the SAAG line set on upload. The team lead takes care of them; a claim leaves this list once a biller saves an entry on it or it closes.",
   client: "Claims Posting, Submission or Rejections need the client for. Sending them to the client is the team lead's job; mark each one Sent.",
   tasks: "Tasks you give to people on your team: the client, the scope, the count, the TAT in working hours and files. Each person gets their share on My day and in My tasks with a notice, and you get a notice when they update it. Items done count on Team status.",
@@ -6221,7 +6220,7 @@ function AttentionView(props) {
   const PART = { flagged: "flagged", back: "sent back", requests: "client request" };
   const byPart = (xs) => ["flagged", "back", "requests"].map((p) => [p, xs.filter((x) => x.part === p).length]).filter(([, k]) => k).map(([p, k]) => k + " " + PART[p] + (k > 1 && p === "requests" ? "s" : "")).join(" · ");
   const sub = { ...props, clientId, pick, tat, dow, onHold: (x) => setHold(x), onTat: reload };
-  const nOf = (k) => (k === "tfl" ? c.tfl_named : k === "fu3" ? c.followups3 : k === "file" ? c.file_tl : k === "misroute" ? c.misrouted : k === "esc" ? c.escalations : k === "client" ? c.client_to_send : k.startsWith("desk:") ? (k === "desk:" ? c.from_desks : bd[k.slice(5)]) : 0) || 0;
+  const nOf = (k) => (k === "tfl" ? c.tfl_named : k === "fu3" ? c.followups3 : k === "file" ? c.file_tl : k === "esc" ? c.escalations : k === "client" ? c.client_to_send : k.startsWith("desk:") ? (k === "desk:" ? c.from_desks : bd[k.slice(5)]) : 0) || 0;
   const waiting = (c.escalations || 0) + (c.from_desks || 0) + (c.client_to_send || 0);
   const catLabel = cat === "desk:" ? "Sent back to AR (every desk)" : (ATTN_CATS.flatMap(([, xs]) => xs).find(([k]) => k === cat) || [cat, ""])[1];
   const claims = tab === "claims";
@@ -6254,7 +6253,7 @@ function AttentionView(props) {
         </div>
         <div className="stack" style={{ minWidth: 0 }}>
           <div><b>{catLabel}</b> <span className="muted small">· {plural(nOf(cat), "claim")}</span><div className="tiny muted">{ATTN_SUB[cat.startsWith("desk:") ? "desk" : cat]}</div></div>
-          {cat === "tfl" ? <TflNamedView {...sub} onChanged={reload} /> : cat === "fu3" ? <FollowUps3View {...sub} /> : cat === "file" ? <FileTLView {...sub} /> : cat === "misroute" ? <MisroutedView {...sub} onChanged={reload} /> : cat === "esc" ? <EscalationsView {...sub} /> : cat.startsWith("desk:") ? <FromDesksView key={cat} {...sub} only={cat.slice(5)} /> : <ClientRequestsView {...sub} onChanged={reload} />}
+          {cat === "tfl" ? <TflNamedView {...sub} onChanged={reload} /> : cat === "fu3" ? <FollowUps3View {...sub} /> : cat === "file" ? <FileTLView {...sub} /> : cat === "esc" ? <EscalationsView {...sub} /> : cat.startsWith("desk:") ? <FromDesksView key={cat} {...sub} only={cat.slice(5)} /> : <ClientRequestsView {...sub} onChanged={reload} />}
         </div>
       </div> : tab === "day" && sup ? <DaySummaryView me={props.me} clientId={clientId} /> : tab === "ledger" && sup ? <LedgerReviewsView ctx={props.ctx} me={props.me} clientId={clientId} /> : tab === "tasks" && sup ? <TeamTasksView {...sub} params={props.params} refreshAttention={() => { counts.reload(); props.refreshAttention && props.refreshAttention(); }} /> : <RepeatDenialsView {...sub} />}
       {hold && <HoldModal row={hold} reasons={(tq.data && tq.data.reasons) || []} maxDays={(tq.data && tq.data.max_days) || 30} onClose={() => setHold(null)} onDone={() => { setHold(null); reload(); }} />}
@@ -6414,27 +6413,6 @@ function FollowUps3View({ ctx, me, clientId, dow }) {
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
     </div>
   );
-}
-/* Needs attention › At Submission by mistake (owner, 14 Dec 2026, 2.143.0): open at Submission, sent by an entry that was not
-   Need to submit / Need to Resubmit. The team lead returns them to AR (picked or all) with a reason. */
-function MisroutedView({ ctx, me, clientId, onChanged }) {
-  const q = useRpc("handoffs.misrouted", { client_id: clientId || undefined }, [clientId]);
-  const rows = (q.data && q.data.rows) || [];
-  const [sel, setSel] = useState(new Set()), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [open, setOpen] = useState(null);
-  const go = async (ids) => { setBusy(true); try { const r = await rpc("handoffs.returnMisrouted", { ids, note }); toast(plural(r.returned, "claim") + " back to AR."); setSel(new Set()); setNote(""); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
-  const tog = (id) => { const x = new Set(sel); if (x.has(id)) x.delete(id); else x.add(id); setSel(x); };
-  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
-    {rows.length > 0 && <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
-      <Field label="Why they go back (needed)"><input className="input sm" style={{ width: 320 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. follow-up claim, not for resubmission" /></Field>
-      <button className="btn sm primary" disabled={busy || !sel.size} onClick={() => go([...sel])}>Return {sel.size || ""} picked to AR</button>
-      <button className="btn sm" disabled={busy} onClick={() => go(rows.map((r) => r.id))}>Return all {rows.length} to AR</button></div>}
-    <div className="table-wrap"><table className="t"><thead><tr><th></th><th>Claim #</th><th>Client</th><th>Payer</th><th className="num">Balance</th><th>Sent by entry</th><th>Sent by</th><th></th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" checked={sel.has(r.id)} onChange={() => tog(r.id)} aria-label={"Pick " + (r.claim_no || "")} /></td><td className="mono small">{r.claim_no}</td><td className="small">{r.client_name}</td><td className="small">{r.payer}</td>
-        <td className="num">{fmtMoney(r.balance)}</td><td className="small">{[r.last_status_code, r.last_sub_status, r.saag_action].filter(Boolean).join(" › ")}</td><td className="small">{r.created_by_name}<div className="tiny muted">{fmtWhen(r.created_at)}</div></td>
-        <td className="r"><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button></td></tr>)}
-        {q.data && !rows.length && <tr><td colSpan={8}><Empty>No claim is at Submission by mistake.</Empty></td></tr>}</tbody></table></div>
-    {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
-  </div>;
 }
 /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access, read
    from the client's file on upload, each with its SAAG line. */

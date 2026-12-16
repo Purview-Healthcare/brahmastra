@@ -119,12 +119,13 @@ await part("Claims at Submission by mistake: the team lead returns them", async 
   await sql("UPDATE handoffs SET saag_action = 'Correction, Resubmission & Reprocessing' WHERE id = ?", h.id);   // sent the old way
   const l = await call(TI, "handoffs.misrouted", {});
   ok("listed for the team lead", l.rows.some((r) => r.id === h.id));
-  ok("counted on Needs attention", (await call(TI, "attention.count", {})).misrouted >= 1);
   ok("a biller cannot see or return them", !(await T(() => call(AR, "handoffs.misrouted", {}))).ok && !(await T(() => call(AR, "handoffs.returnMisrouted", { ids: [h.id], note: "back to AR please" }))).ok);
   ok("a reason is needed", !(await T(() => call(TI, "handoffs.returnMisrouted", { ids: [h.id], note: "" }))).ok);
-  const r = await call(TI, "handoffs.returnMisrouted", { ids: [h.id], note: "Follow-up claim, not for resubmission" });
+  // 2.165.0 (owner): no separate list; the team lead's Needs attention moves it into Sent back to AR › By Submission at once
+  await call(TI, "attention.count", {});
   const h2 = (await hos(id)).find((x) => x.id === h.id), c = await claim(id);
-  ok("returned: back to AR (Sent back by Submission), with the reason on the claim", r.returned === 1 && h2.status === "back" && /by mistake/.test(h2.reason) && c.handoff_status === "submission_back", [h2.status, h2.reason, c.handoff_status]);
+  ok("the team lead's look returns it: Sent back by Submission, with the reason on the claim", h2.status === "back" && /by mistake/.test(h2.reason) && c.handoff_status === "submission_back", [h2.status, h2.reason, c.handoff_status]);
+  ok("it shows in Sent back to AR (from desks)", (await call(TI, "attention.fromDesks", {})).rows.some((x) => x.claim_id === id));
   ok("no longer listed", !(await call(TI, "handoffs.misrouted", {})).rows.some((x) => x.id === h.id));
 });
 S("The page and the rules");
@@ -133,7 +134,7 @@ S("The page and the rules");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
   ok("routes: only Need to submit (old word Need to Resubmit) to Submission (server and page)", /\[\/\^\(Need to submit\|Need to Resubmit\)\$\/i, "submission"\]/.test(W) && /\/\^\(Need to submit\|Need to Resubmit\)\$\/i\.test\(action \|\| ""\) \? "Pending-Submission" : \/\^\(Client to refile\|Need to Submit Paper Claim\)\$\/i\.test\(action \|\| ""\) \? "Pending-Client Assistance"/.test(src));
   ok("the bucket is locked for routed actions (paper claim: Client)", /disabled=\{!!ROUTED_EFFECTIVE\(saag\.action\)\}/.test(src) && /"Pending-Client Assistance": "Client"/.test(W));
-  ok("Needs attention: At Submission by mistake", /\["misroute", "At Submission by mistake"\]/.test(src) && /function MisroutedView\(/.test(src));
+  ok("Needs attention: no At Submission by mistake list (owner, 16 Dec 2026): a team lead's look moves them into Sent back to AR › By Submission", !/At Submission by mistake"\]/.test(src) && !/function MisroutedView\(/.test(src));
   ok("old words still read in client files", /"recentally billed": "Recently Billed"/.test(src));
   ok("version 2.143.0 or later", /const VERSION = "2\.(14[3-9]|1[5-9]\d)\.\d+"/.test(W));
   ok("the rules say it", /## SAAG fix/.test(rules));

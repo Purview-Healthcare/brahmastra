@@ -15698,6 +15698,9 @@ const OPS = {
   /* The Needs attention counts (the tabs, the bell, the menu badge), for one client when the page's Client filter asks.
      A flag on hold (Can't close yet, date not passed) is not counted as over the 48 working hours, the same as the TAT board. */
   "attention.count": async ({ env, user, payload }) => {
+    // 2.165.0 (owner, 16 Dec 2026): no "At Submission by mistake" list: a team lead's look moves any such claim into Sent back to AR ›
+    // By Submission at once (the hourly run does it too), so none waits unseen
+    if (user.role === "supervisor") { try { await misroutedAutoReturn(env); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "", one1 = (col) => (cid ? ` AND ${col} = ?` : ""), cargs = cid ? [cid] : [];
     const now = Date.now(), flagHeld = `EXISTS (SELECT 1 FROM tat_holds t WHERE t.kind = 'flag' AND t.ref_id = claims.id AND t.cleared_at IS NULL AND t.until >= ? AND (t.since IS NULL OR t.since = claims.escalated_at))`;
     const cr = await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE status = 'client' AND client_sent_at IS NULL${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
