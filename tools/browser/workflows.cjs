@@ -218,15 +218,18 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // opens on the Stack report (Team status stays only for those who cannot open the Stack report)
     ok("Live status has Team status's suggestions and roster checks", /Suggestions/i.test(await p.innerText(".main")) && /Do today/i.test(await p.innerText(".main")) && /Roster checks/i.test(await p.innerText(".main")));
     await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
-    // owner, 15 Dec 2026 (page 2.166.0): Live its own tab; Reports one tab, four sub tabs, nothing twice; every compare in Compare
-    ok("Reports › People - Stack Rank opens on the Stack report (its compare is in Compare now)", (await p.locator(".stk-card").count()) === 1 && !/Compare people/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Compare)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Compare", await p.locator(".rep-nav button").allInnerTexts());
+    // owner, 15 Dec 2026 (page 2.166.0): Live its own tab; Reports one tab, nothing twice. Owner, 16 Dec 2026 (page 2.180.0): no Compare tab, the compare is on People - Stack Rank
+    ok("Reports › People - Stack Rank opens on the Stack report (Compare with off)", (await p.locator(".stk-card").count()) === 1 && !(await p.locator(".stk-compare").count()) && /Compare with/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    ok("Reports: three sub tabs (People - Stack Rank, SLA, Sasha's Third Eye)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye", await p.locator(".rep-nav button").allInnerTexts());
     ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
     ok("the bar: Work, Claims, Audit, Live, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
-    await p.locator('.rep-nav button:has-text("Compare")').click(); await t(4000);
+    await p.locator('.stk-cmp-seg button:has-text("Last month")').click(); await t(4000);
     { const tx = await p.innerText(".main");
-      ok("Reports › Compare: people, inventory and Insights, the Reports tab lit", /Compare people/i.test(tx) && (await p.locator(".main .inv-cmp").count()) === 1 && /Insights · this week against last week/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 300)); }
-    ok("no error on Compare", !(await p.locator(".alert.err").count()));
+      ok("People - Stack Rank › Compare with Last month: before → now, stack moved, the Reports tab lit", (await p.locator(".stk-compare").count()) === 1 && /Stack moved/i.test(tx) && /Excel of the compare/i.test(tx) && /against/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 400)); }
+    ok("no error on Compare with", !(await p.locator(".alert.err").count()));
+    await p.locator('.stk-cmp-seg button:has-text("Custom dates")').click(); await t(4000);
+    ok("Custom dates: two date ranges and the compare", (await p.locator(".stk-cmp-dates input[type=date]").count()) === 4 && (await p.locator(".stk-compare").count()) === 1 && !(await p.locator(".alert.err").count()), await p.innerText(".main").then((x) => x.slice(0, 300)));
+    await p.locator('.stk-cmp-seg button:has-text("Off")').click(); await t(1500);
     await p.locator('.nav > button:has-text("Live")').click(); await t(2500);
     await p.locator('.live-subtabs button:has-text("Inventory")').click(); await t(3500);
     { const tx = await p.innerText(".main");
@@ -234,7 +237,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
         && (await p.locator(".inv-legend button").count()) === 7 && (await p.locator(".inv-it").count()) >= 1 && (await p.locator(".inv-ck tbody tr").count()) === 8, tx.slice(0, 300)); }
     ok("no error on Inventory status", !(await p.locator(".alert.err").count()));
     ok("no Monday digest card on Inventory status", !/Monday digest email/.test(await p.innerText(".main")));
-    ok("Live › Inventory has no compare (it is in Reports › Compare), the Live tab lit", !(await p.locator(".main .inv-cmp").count()) && /active/.test(await p.locator('.nav > button:has-text("Live")').getAttribute("class")));
+    ok("Live › Inventory has the inventory compare, the Live tab lit", (await p.locator(".main .inv-cmp").count()) === 1 && /active/.test(await p.locator('.nav > button:has-text("Live")').getAttribute("class")));
     // Pending with the desks and team leads: each Open button opens its page (the click once reached the address and the app stopped:
     // "Converting circular structure to JSON")
     for (const [label, hash] of [["Open Payment posting", "handoffs"], ["Open Submission", "handoffs"], ["Open Rejections", "handoffs"], ["Open Needs attention", "attention"]]) {
