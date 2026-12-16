@@ -147,6 +147,11 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
 - Payment posting desk: Completed opens with Allowed, Paid, Adjustment, Deductible, Co-insurance, Co-pay (line totals), the check / EFT
   number, date and type filled from the AR entry that sent the claim (owner 16 Dec). The poster checks and changes them.
 - A Without EOB remittance is for one claim: it is not applied to the patient's other claims.
+- **Posting ledger (owner, 16 Dec 2026, 2.164.0).** Every Without EOB entry goes straight into the client's Payment posting ledger of the month,
+  one row per service line: DOS, CPT, billed, allowed, paid, adjustment, deductible, co-insurance, co-pay, patient resp, check / EFT number,
+  date and type. The Comment names the AR biller who typed it: `From AR (Without EOB: Client update): typed by <name>, line 1 of 2`. Next step,
+  Posted date and Posted by stay for the poster. With the Posting hand-off these rows take the place of the plain From AR row; without one
+  (the entry closes in AR) they are still added. No ledger made for the month: nothing is added. An edited entry adds no rows. Checks: suite157, suite83.
 - Same rule on the page (remitCheck) and the server (cleanRemit). Test: suite157. The older checks get the answer a biller would give
   from the rig (With EOB where the EOB was already needed, else one made-up Without EOB line); suite115's form text check moved to the new note.
 
