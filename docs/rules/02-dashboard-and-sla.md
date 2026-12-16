@@ -350,6 +350,44 @@ bands; **Extra production** (when the month has some) lists who has extra produc
 which files. Values, not formulas: dates are dates, percentages percentages, and a name or typed text starting with
 = + - @ stays text.
 
+#### Dashboard › Payment posting stack
+
+The same monthly stack for the Payment posting team, on the owner's Posting Stack Sheet (June 2026). One row a poster:
+points, a total out of 35, a percentage and a **Stack** from 5 to 0, ranked by percentage, with a **Team** line under
+them (the money and the days added up, the percentages averaged).
+
+- **Who is on it**: the associates whose department in Purview Shastra, or an "also in" department, is Posting.
+- **Productivity (10)**: Achieved / Expected. **Achieved** is the Paid the person posted on the posting ledgers in the
+  month (the rows with their Emp ID). **Expected** is the client's Payment posting target ($ a day a person, set on the
+  client's card) times the days the person was present (working days less AL and LWP, as on the AR stack). Someone who
+  posted on more than one client gets the average of those targets, weighted by the days posted on each. If a client
+  they posted on has no target, Expected is empty and the row says which client: Brahmastra never makes a target up.
+  The lines are AR's: 110.51% and above: 10; 99.51%: 8; 95.51%: 6; 90.51%: 4; 84.51%: 2; less: 0.
+- **Quality (10)**: the month's posting audit, clean lines ÷ audited lines (FYI is clean); the sheet's Expected is 98%.
+  99.51% and above: 10; 94.51%: 8; 92.51%: 6; 89.51%: 4; 84.51%: 2; less: 0 (the top line is 99.51%, not AR's 99%).
+  The team lead types it only when none of the person's lines was audited in the month.
+- **Attendance (10)** and **Others (5)** (late login 1, breaks over 1, Team player 1, PKT 2): the same sources, lines
+  and typed cells as the AR stack above.
+- **Time on floor (5)**: scored and shown as on the AR stack (7 h 59 min: 5; 7 h 30 min: 3), but **not added to the
+  total**: the sheet's total is Productivity + Quality + Attendance + Others.
+- **Stack**: the total out of 35 as a percentage: 95.51% and above: 5; 90.51%: 4; 85.51%: 3; 80.51%: 2; 75.51%: 1;
+  less: 0.
+
+**Where the sheet's legend and its formulas differ, the formulas are followed.** The legend tab gives Quality and
+Attendance 5 points each; the formulas give 10 each, and the total is divided by 35. The Stack column's first two
+rows carry AR's lines (92%, 85%, 72%) with broken cell references; the other rows, the total row and the legend use
+95.51% to 75.51%, which is what Brahmastra uses. The sheet's attendance formula tests "exactly 4" and "exactly 3" days,
+so 3.5 or 4.5 days would fall through to 10; Brahmastra uses AR's lines here (3 and above: 8; 4 and above: 6), the same
+on whole days. The sheet has no formulas for a posting team lead stack (only AR's legend), so there is none yet.
+
+**Who sees and types what.** The admin sees every poster (Reports › People - Stack Rank, the **AR / Payment posting**
+switch). A Payment posting team lead sees their own desk's people on their **Dashboard › People - Stack Rank**, and
+types PKT, Team player and the quality fallback for the people who report to them. A posting manager (or the admin)
+**locks** the month once it is over, one snapshot a person; the admin alone unlocks; both are in the audit trail. A
+poster sees only their own row of a locked month (**My posting stack**, on My quality and the desk page). AR people
+cannot open the posting stack, and its typed values and locks are kept apart from the AR Stack report's.
+**How it is worked out** and **Download Excel** (the sheet's column order, then the bands) work as on the AR report.
+
 #### Dashboard › Stack report › Extra production
 
 Some work a team is given is not done in Brahmastra (an eligibility check, a form, a payer portal job), so no claim

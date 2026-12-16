@@ -21,7 +21,7 @@ SUB_REASONS = ["Missing claim data", "Wrong information from AR", "No payer ID /
   "Subscriber / member ID invalid", "Patient name or DOB mismatch", "Payer ID or address invalid", "Rendering / billing NPI invalid or missing", "Taxonomy missing",
   "Diagnosis code invalid", "CPT or modifier invalid", "Place of service invalid", "Timely filing", "Coordination of benefits", "Other"]
 PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APEX", "Instamed", "Portal", "Fax EOB", "AR EOB", "Patient payment", "Charge back", "Other"]
-# 2.172.0 (owner, NAEC ledgers, 16 Dec 2026): Payment status (posting), Responsibility and Claim kind (submission). An older file without these columns still syncs
+# 2.173.0 (owner, NAEC ledgers, 16 Dec 2026): Payment status (posting), Responsibility and Claim kind (submission). An older file without these columns still syncs
 PAY_STATUS = ["Posted", "Resolved"]
 RESPONSIBILITY = ["MBC responsibility", "Office responsibility", "Medicare crossover", "Voucher claim"]
 CLAIM_KINDS = ["Exam", "Glasses", "Contact lens", "Voucher"]
