@@ -125,15 +125,32 @@ what they need.
 - **Who audits:** the client's **QA people** (client card › Quality › QA people, from Purview Shastra; a team lead or above
   sets them; they get the client), and the client's team leads and SMEs. They see every claim the client's billers worked.
   Nobody audits their own work. The admin sees every client.
-- **Sub tabs:** Dashboard (claims worked, audited, left to audit, QA score, rebuttals; each biller's stage, sampling against
-  target, QA score, F / M / NF, top error; every claim worked on a day with its audit state), To audit (what sampling picked
-  in the last 7 days), Rebuttals, Rework, Reports (agent quality and sampling, errors found most, auditor performance, a CSV in
-  the QA sheet's columns), Error list. A biller gets **My quality** only (an auditor who also bills gets it too).
+- **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
+  bills gets it too). **No Reports sub tab** (owner, 16 Dec 2026): the Dashboard and its download do that job (Reports › Sasha's
+  Third Eye still shows the reports).
+- **Dashboard (owner, 16 Dec 2026, server 2.169.0 / page 2.182.0):** the counts on top, then **one block a biller** (stage,
+  claims, audited day / month, sampling vs target, QA score this month, F / M / NF, top error, Stage button); **▸ opens that
+  biller's claims under them** (★ sampling pick, status, score, each error with its note), then the next biller. Expand all /
+  Collapse all. Filters: biller, claims (sampling picks not audited, not audited, audited, no error, with errors, rework to do /
+  done, rebuttal waiting), error, search (claim #, payer, SAAG). Sort billers: lowest score, most errors, under target, most
+  worked, A to Z. **Download just what is needed:** tick claims or a biller (all their claims shown), or filter by an error; pick
+  the columns (claim, SAAG and note, status and score, errors, notes, rework and rebuttal); Excel with Claims and Errors sheets.
 - **Sampling (Third Eye's SAMPLING_RULES):** PIP / QIP 100%, OJT fresher 80-100%, OJT experienced 60-80%, Production fresher
   40-50%, Observation 30-40%, Outlier 20-30%, Production experienced 5-10%. Fresher: joined under 6 months (DOJ from Shastra).
   PIP, OJT and Observation are set by the team lead (with a reason); Outlier by itself after 2 weeks in a row under 95%.
   Each morning the past days' entries are picked: each biller's lower end of the target, the same picks every time.
   Sampling % = audits ÷ claims worked, by the day the work was done. Any claim can be audited, picked or not.
+- **Audit › Claims (owner, 16 Dec 2026, server 2.169.0 / page 2.182.0):** the first sub tab. **Every** claim the billers worked
+  (default the last 7 days and today; client, DOW and biller filters), not only the sampled ones. Brahmastra **suggests** a sample
+  and says **why** on each claim: *Target* (the biller's stage share above; today's worked out live) and *Past error* (the same SAAG
+  or payer as an error an auditor found on that biller's work in the last 30 days, up to 3 a biller a day, highest balance first;
+  the rest show it as a hint). A "Why this sample" table per biller (stage, worked, by target, by past errors, errors in 30 days).
+  Plans: All claims, Suggested sample, Stage target only. Counts: audited, rework to do, rework done, rebuttal waiting.
+- **My audit set:** tick claims (or "Add N per biller", suggested first) into the auditor's set (kept on that computer). It shows in
+  the set: audited, no error, with errors, rework to do / done, rebuttal waiting, the **error categories** (claims and billers) and
+  each biller; each claim with its errors and notes and QA note. **Download** = Excel (Summary, Claims with every note, Errors one
+  row per error). **One status per claim to the end:** Not audited › Audit draft › No error, or Error · rework to do › Error ·
+  rework done, with Rebuttal waiting in between (Agreed: errors off; Disagreed: rework stays).
 - **The audit:** Data Audit or Call Audit (a call audit needs the VOIP#), a category, each error **Yes / No** (Yes needs a
   note on that error), the **QA note** (needed when there is an error) and a **suggestion**, Rework needed. "No error on this
   claim" sets all to No. FYI for no error with a point to share. A draft can be saved; a submitted audit changes only by a
@@ -168,7 +185,7 @@ what they need.
   stays on the right and the marks are kept while moving between tabs. An auditor of the client (QA people included) reads
   the claim, its timeline, its files and the patient's claims **read only**: they never work it or add a note. (Check: suite109.)
 
-## The posting audit, check-wise (owner, 16 Dec 2026, 2.169.0)
+## The posting audit, check-wise (owner, 16 Dec 2026, 2.170.0)
 
 Payment posting is audited a whole check at a time, by the posting supervisor of the client (a team lead of the client and the
 admin can too). Nobody audits their own posting.
