@@ -1,4 +1,4 @@
-/* Suite 155 (2.160.0 / page 2.173.0; 2.162.0: smarter matching): the demo test client (owner, 16 Dec 2026: "create a demo client ... add some claims of each and every
+/* Suite 155 (2.160.0 / page 2.173.0; 2.162.0: smarter matching; 2.167.0: the demo data): the demo test client (owner, 16 Dec 2026: "create a demo client ... add some claims of each and every
    scope ... basically all the workflow we will test here"). Made once by the minute schedule: the client with AR, Payment posting,
    Submission and EV, its people found by first name (a short hash in worker.js; made-up names here), the synthetic claims given
    to the biller, then ledgers and today's appointment sheet. Nothing is made until the people are found; it never runs twice. */
@@ -87,27 +87,39 @@ ok("AR team lead and backup, posting and submission leads", c.ar_lead === "u-Ash
 const locs = await rows("SELECT name FROM locations WHERE client_id = ? ORDER BY name", c.id);
 ok("two locations", JSON.stringify(locs.map((l) => l.name)) === JSON.stringify(["Main Office", "North Clinic"]), locs);
 const cl = await rows("SELECT claim_no, patient, assigned_to, state FROM claims WHERE client_id = ?", c.id);
-ok("40 synthetic claims (Test Patient NN only)", cl.length === 40 && cl.every((x) => /^Test Patient \d\d$/.test(x.patient) && /^DEMO-\d+$/.test(x.claim_no)), cl.length);
+ok("200 synthetic claims (Test Patient NN only)", cl.length === 200 && cl.every((x) => /^Test Patient \d{2,3}$/.test(x.patient) && /^DEMO-\d+$/.test(x.claim_no)), cl.length);
 const named = await rows("SELECT COUNT(*) n FROM claim_named WHERE claim_id IN (SELECT id FROM claims WHERE client_id = ?) AND user_id = 'u-Esha'", c.id).catch(() => [{ n: -1 }]);
-ok("the claims are given to the biller (on their list or waiting for them)", st.steps.includes("claims Main Office: 20 new, given to the biller") && (cl.some((x) => x.assigned_to === "u-Esha") || (named[0] && named[0].n > 0)), [cl.filter((x) => x.assigned_to).length, named]);
+ok("the claims are given to the biller (on their list or waiting for them)", st.steps.includes("claims Main Office: 100 new, given to the biller") && (cl.some((x) => x.assigned_to === "u-Esha") || (named[0] && named[0].n > 0)), [cl.filter((x) => x.assigned_to).length, named]);
 ok("the biller is on the client's AR team", JSON.parse(c.team_json || "[]").includes("u-Esha") && st.steps.includes("AR biller: ok"), st.steps);
 ok("an appointment plan for the client (EV)", (await rows("SELECT id FROM apt_plans WHERE client_id = ?", c.id)).length === 1, st.steps);
 ok("the admin gets a bell line", (await rows("SELECT text FROM user_notices WHERE text LIKE 'Demo Test Dental is ready%'")).length >= 1);
-ok("an audit line", (await rows("SELECT 1 FROM audit_log WHERE action = 'demo.client'")).length === 1);
-ok("both ledgers imported and Live", st.steps.includes("posting ledger: 8 rows, Live") && st.steps.includes("submission ledger: 7 rows, Live") && (await rows("SELECT mode FROM ledgers WHERE client_id = ? AND mode = 'live'", c.id)).length === 2, st.steps);
-{ const ev = OD.writes.find((w) => /Sheet1\/range\(address='A2:Q13'\)/.test(w.path));
-  ok("today's appointment sheet gets the 12 test rows, dated today, with the team lead's EMP ID", ev && ev.body.values.length === 12 && ev.body.values.every((r) => r[0] === "12/16/2026" && r[10] === "PT4A") && st.steps.some((x) => /^EV sheet: 12 rows in .*Appointment 12-16-2026\.xlsx$/.test(x)), [st.steps.find((x) => /^EV/.test(x)), ev && ev.body.values[0]]); }
+ok("an audit line for each job (client, then its data)", (await rows("SELECT 1 FROM audit_log WHERE action = 'demo.client'")).length === 2);
+ok("both ledgers imported and Live", st.steps.includes("posting ledger: 8 rows, Live") && st.steps.includes("submission ledger: 7 rows, Live") && (await rows("SELECT mode FROM ledgers WHERE client_id = ? AND mode = 'live' AND title = 'Demo test rows'", c.id)).length === 2, st.steps);
+{ const ev = OD.writes.find((w) => /Sheet1\/range\(address='A2:Q16'\)/.test(w.path));
+  ok("today's appointment sheet gets the 15 test rows, dated today, with the team lead's EMP ID", ev && ev.body.values.length === 15 && ev.body.values.every((r) => r[0] === "12/16/2026" && r[10] === "PT4A") && st.steps.some((x) => /^EV sheet: 15 rows in .*Appointment 12-16-2026\.xlsx$/.test(x)), [st.steps.find((x) => /^EV/.test(x)), ev && ev.body.values[0]]); }
 ok("/health says done", (await health()).demo_client === "done");
 
 S("3. It never runs twice");
 Date.now = () => T0 + 5 * 3600000; await tick();
-ok("still one client and 40 claims", (await rows("SELECT id FROM clients WHERE name = 'Demo Test Dental'")).length === 1 && (await rows("SELECT id FROM claims WHERE client_id = ?", c.id)).length === 40);
-ok("still one audit line", (await rows("SELECT 1 FROM audit_log WHERE action = 'demo.client'")).length === 1);
+ok("still one client and 200 claims", (await rows("SELECT id FROM clients WHERE name = 'Demo Test Dental'")).length === 1 && (await rows("SELECT id FROM claims WHERE client_id = ?", c.id)).length === 200);
+{ const st2 = JSON.parse((await one("SELECT value_json FROM settings WHERE key = 'demo_data'")).value_json);
+  _log("    data steps: " + st2.steps.join(" | "));
+  S("3b. The demo data (owner: \"no Excel for that demo client ... at least give 200 claims\")");
+  ok("the data job is done", st2.state === "done", st2);
+  ok("the 200-claim inventory Excel is in the client's Inventory folder", OD.puts.some((p) => /^Demo Test Dental inventory 12-16-2026 \(200 claims\)\.xlsx$/.test(p.name) && p.bytes > 5000) && st2.steps.some((x) => /^inventory Excel: /.test(x)), OD.puts.map((p) => p.name));
+  ok("the claims are loaded again from it: nothing new, 100 refreshed a location", st2.steps.includes("claims Main Office: 0 new, 100 refreshed") && st2.steps.includes("claims North Clinic: 0 new, 100 refreshed"), st2.steps);
+  ok("this month's ledgers get 28 posting and 28 submission rows and turn Live", st2.steps.includes("posting ledger (this month): 28 rows, Live") && st2.steps.includes("submission ledger (this month): 28 rows, Live")
+    && (await rows("SELECT id FROM ledgers WHERE client_id = ? AND month = '2026-12' AND mode = 'live'", c.id)).length === 2, st2.steps);
+  const sheets = OD.writes.filter((w) => /Sheet1\/range\(address='A2:Q16'\)/.test(w.path)).slice(1);   // the first is the client job's sheet for today
+  ok("every December appointment sheet gets 15 rows dated by the sheet; DOW only up to today", new Set(sheets.map((w) => w.item)).size === 12 && sheets.every((w) => w.body.values.length === 15 && w.body.values.every((r) => /^12\/\d\d\/2026$/.test(r[0]) && (r[11] === "" || (r[11] === r[0] && r[0] <= "12/16/2026")))) && st2.steps.includes("EV sheets: 12 sheets, 15 rows each"), [sheets.length, st2.steps]);
+  ok("nothing in QA", (await rows("SELECT COUNT(*) n FROM qa_audits").catch(() => [{ n: 0 }]))[0].n === 0);
+  ok("/health shows demo_data done", (await health()).demo_data === "done", await health()); }
+ok("it never runs twice: still one audit line for each job", (await rows("SELECT 1 FROM audit_log WHERE action = 'demo.client'")).length === 2);
 
 S("4. The source");
 ok("the people are kept as hashes, no names in worker.js's DEMO_PEOPLE", /const DEMO_PEOPLE = \{ ar_lead: \["[0-9a-f]{16}"/.test(W));
 { const kit = JSON.parse(W.match(/^const DEMO_KIT = (.*);$/m)[1]);
-  ok("the kit data is synthetic only (claims, ledger rows, EV rows)", kit.claims.every((x) => /^Test Patient \d\d$/.test(x.patient)) && [...kit.posting, ...kit.submission].every((r) => /^Test Patient \d\d$/.test(r["Patient name"])) && kit.ev.every((r) => /^Test EV Patient \d\d$/.test(r[3])), kit.claims.length); }
+  ok("the kit data is synthetic only (claims, ledger rows, EV rows)", kit.claims.every((x) => /^Test Patient \d{2,3}$/.test(x.patient)) && [...kit.posting, ...kit.submission, ...kit.posting_month, ...kit.submission_month].every((r) => /^Test Patient \d{2,3}$/.test(r["Patient name"])) && kit.ev.every((r) => /^Test EV Patient \d\d$/.test(r[3])), kit.claims.length); }
 ok("the minute schedule runs it, never in the demo page", /if \(!env\.DEMO\) \{ try \{ const r = await demoClientRun\(env\)/.test(W));
 
 console.log = _log;

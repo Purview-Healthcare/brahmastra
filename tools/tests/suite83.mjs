@@ -99,7 +99,7 @@ S("The templates");
   ok("the embedded posting template is the one tools/ledger/ledger_template.py made", fs2.toString("base64") === TPL.posting);
   const py = fs.readFileSync(path.join(REPO, "tools/ledger/ledger_template.py"), "utf8");
   ok("dropdowns (strict for Next step, Reason, Location, Emp ID, Supervisor decision), date and amount checks, a protected sheet", /errorStyle="stop" if strict/.test(py) && /"!A"/.test(py) && /"!D"/.test(py) && /"!F"/.test(py) && /"!H"/.test(py) && /type="date"/.test(py) && /type="decimal"/.test(py) && /p\.sheet = True/.test(py));
-  ok("2.167.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
+  ok("2.169.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
   ok("the Emp ID is the only way to name a person in the ledger (no name columns for the team)", LAYOUT.posting.filter((c) => c.g !== "back").every((c) => !/name\)?$/i.test(c.h) || c.h === "Patient name"));
 }
 
@@ -141,7 +141,7 @@ S("Would do: every row judged, nothing changes in AR");
   const s = r.results[0];
   ok("Sync now reads the 8 rows and acts on none", s.ok && s.rows === 8 && s.acted === 0, s);
   ok("row 3 (all checks pass): Would do: close the claim", cell("posting", 3, "Brahmastra result") === "Would do: close the claim", cell("posting", 3, "Brahmastra result"));
-  ok("row 4 (amounts do not add up): Kept open with the balance left written", cell("posting", 4, "Brahmastra result") === "Kept open" && /Balance left is \$\d+\.\d\d, not \$0\.00/.test(cell("posting", 4, "Problem")), [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Problem")]);
+  ok("row 4 (amounts do not add up): Supervisor review with the balance left written (owner, 16 Dec 2026)", cell("posting", 4, "Brahmastra result") === "Supervisor review: amounts do not add up" && /Balance left is \$\d+\.\d\d, not \$0\.00/.test(cell("posting", 4, "Problem")), [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Problem")]);
   // 2.164.0 (owner): a row the poster sends to AR waits for the posting supervisor first
   ok("row 5 (client assistance with a reason): Supervisor review", cell("posting", 5, "Brahmastra result") === "Supervisor review: poster asks client assistance", cell("posting", 5, "Brahmastra result"));
   ok("row 6 (denial with no code): Needs fixing, Denial code missing", cell("posting", 6, "Brahmastra result") === "Needs fixing" && /Denial code missing/.test(cell("posting", 6, "Problem")));
@@ -160,7 +160,7 @@ S("Would do: every row judged, nothing changes in AR");
   const third = await U.P1.as("ledger.sync", { id: LP.id });
   ok("a sync with nothing changed writes nothing to the sheet", third.results[0].wrote === 0 && OD.calls.filter((x) => /^PATCH .*Ledger\/range/.test(x)).length === n0, third.results[0]);
   const rr = await U.P1.as("ledger.rows", { id: LP.id });
-  ok("the desk's dashboard rows: status, result, claim, patient and DOS", rr.rows.length === 8 && rr.rows.find((x) => x.row_no === 3).status === "would" && rr.rows.find((x) => x.row_no === 4).status === "problem" && rr.rows.some((x) => x.patient && x.dos), rr.rows.map((x) => x.status));
+  ok("the desk's dashboard rows: status, result, claim, patient and DOS", rr.rows.length === 8 && rr.rows.find((x) => x.row_no === 3).status === "would" && rr.rows.find((x) => x.row_no === 4).status === "review" && rr.rows.some((x) => x.patient && x.dos), rr.rows.map((x) => x.status));
   const no = await T(() => U.U1.as("ledger.rows", { id: LP.id }));
   ok("the Submission person cannot open the Posting ledger", !no.ok && no.status === 403, no);
 }
@@ -174,7 +174,7 @@ S("Live: Brahmastra acts");
   await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
   later();
   const s = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
-  ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 1, s);
+  ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 2, s);
   const k1 = await claim(c1.id);
   // 2.133.0 owner rule: posting never closes an AR claim; it waits for the AR biller to check every CPT and close
   ok("row 3's claim is NOT closed: posted, waiting for AR to review and close", k1.state !== "closed" && k1.handoff_status === "posted" && k1.state_reason === "Posted: AR to review and close", k1);
@@ -199,13 +199,13 @@ S("Live: Brahmastra acts");
   ok("an edited row whose claim already waits for AR: Already with AR to close, no second history line", cell("posting", 3, "Brahmastra result") === "Already with AR to close" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
 }
 
-S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.167.0)");
+S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.169.0)");
 {
   const LPrec = (await rows("SELECT locked_v FROM ledgers WHERE id = ?", LP.id))[0];
   ok("the older file's Supervisor and Balance left columns were locked once at a sync", LPrec.locked_v === 1 && [...(bookOf("posting").locked || [])].length === 4, [LPrec, [...(bookOf("posting").locked || [])]]);
   put("posting", 4, { "Supervisor decision": "Close - with comment", "Supervisor comment": "Small balance written off by the client, made-up", "Supervisor Emp ID": "S1" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
-  ok("a decision typed in the sheet is not read: the claim is not posted, and Brahmastra blanks the Supervisor columns", (await claim(c2.id)).state_reason !== "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Kept open"
+  ok("a decision typed in the sheet is not read: the claim is not posted, and Brahmastra blanks the Supervisor columns", (await claim(c2.id)).state_reason !== "Posted: AR to review and close" && /^(Kept open|Supervisor review)/.test(cell("posting", 4, "Brahmastra result"))
     && cell("posting", 4, "Supervisor decision") === "" && cell("posting", 4, "Supervisor Emp ID") === "", [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Supervisor decision")]);
   const d4 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 4, "Row ID"), decision: "Close - with comment", comment: "Small balance written off by the client, made-up" }] });
   later(); await U.P1.as("ledger.sync", { id: LP.id });
