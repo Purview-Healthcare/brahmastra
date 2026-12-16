@@ -95,7 +95,8 @@ S("Payment posting backup 2 has the person's access to the desk");
 S("Docs and versions");
 {
   ok("docs", /backup[^\n]*same access as the lead/i.test(readme));
-  ok("versions", /const VERSION = "2\.157\.\d+"/.test(W));
+  // 2.157.0 or any later version (later merges move it on)
+  { const m = W.match(/const VERSION = "2\.(\d+)\.\d+"/); ok("versions", m && Number(m[1]) >= 157, m && m[0]); }
 }
 
 const failed = results.filter((r) => !r.pass);
