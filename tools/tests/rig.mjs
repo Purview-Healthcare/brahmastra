@@ -70,7 +70,19 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null,
     const need = Math.round((n(pr.paid) + n(pr.adjustment) + n(pr.writeoff)) * 100) / 100; if (!need) return;
     try { await backend.env.DB.prepare("UPDATE claims SET balance = ? WHERE id = (SELECT claim_id FROM handoffs WHERE id = ? AND dept = 'posting') AND COALESCE(balance, 0) < ?").bind(need, String(payload.id || ""), need).run(); } catch (e) {}
   };
-  const as = (token) => async (op, payload) => { await fitBalance(op, payload); app.setToken(token); return app.rpc(op, withPostDefault(op, payload)); };
+  /* The owner's Claim Paid rule (15 Dec 2026, 2.160.0): every Claim Paid entry says With EOB or Without EOB. The older checks save
+     Claim Paid entries from before the rule; they keep their meaning with the answer a biller would give: With EOB where the old rule
+     already wanted the EOB attached (they attach it), else Without EOB with one made-up paid line. A payload whose note has remit, or
+     rule: true, is sent as it is: suite155 checks the rule. */
+  const withRemitDefault = (op, payload) => {
+    if ((op !== "queue.complete" && op !== "notes.update") || !payload || payload.rule === true || !payload.saag || payload.saag.status !== "Claim Paid") return payload;
+    const note = payload.note && typeof payload.note === "object" ? payload.note : {};
+    if (note.remit !== undefined) return payload;
+    const eob = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\)|POTF available)$/i.test(payload.saag.sub_status || "") || /^(Need to Post\/Posting Correction)$/i.test(payload.saag.action || "");
+    const remit = eob ? { mode: "eob" } : { mode: "no_eob", why: "Client update", pay_type: "EFT", pay_no: "EFT-TEST-1", pay_date: "2020-01-02", check_kind: "single", lines: [{ dos: "2026-11-02", cpt: "99213", units: "1", billed: 100, allowed: 80, paid: 80, adj: 20 }] };
+    return { ...payload, note: { ...note, remit } };
+  };
+  const as = (token) => async (op, payload) => { await fitBalance(op, payload); app.setToken(token); return app.rpc(op, withRemitDefault(op, withPostDefault(op, payload))); };
   const tryOp = async (fn) => { try { return { ok: true, r: await fn() }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
   return { app, backend, worker, as, tryOp, liveEnv, sha: (p) => app.sha256Hex(p) };
 }
