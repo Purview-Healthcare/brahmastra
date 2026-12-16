@@ -861,14 +861,14 @@ function SmartSortNote() {
     <div className="alert info small">
       <b>FYI: how this upload sorts your claims.</b> Brahmastra reads the <b>Date worked (DOW)</b> and <b>Comments</b> columns you map and decides for each claim:
       <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
-        <li><b>Previously worked</b>: the claim has a Date worked, a follow-up date or a comment. It gets a follow-up date (Date worked + the client's follow-up days, or the file's own follow-up date) and is <b>not given to anyone until that date</b>, even when Assign To names a biller. On that date it goes to the named biller, or back to the pool.</li>
+        <li><b>Previously worked</b>: the claim has a Date worked, a follow-up date or a comment. It gets a follow-up date (Date worked + 15 days, or the file's own follow-up date) and is <b>not given to anyone until that date</b>, even when Assign To names a biller. On that date it goes to the named biller, or back to the pool.</li>
         <li><b>Fresh</b>: no Date worked, no follow-up date and no comment (empty or "-"), or marked "Un touch". It goes to the pool now, or straight to the biller named in Assign To.</li>
       </ul>
       <div className="mt8">Before you load, the page shows how many claims are worked and how many are fresh. Map the Date worked and Comments columns, or every claim loads as fresh.</div>
     </div>
   );
 }
-const SMART_KIND_TIP = "A claim with a Date worked, a follow-up date or a comment is worked: it gets a follow-up date (date worked + the client's follow-up days, or the file's own) and waits until then, also when Assign To names a biller. A claim with none of these, or marked Un touch, is fresh and goes to the pool now.";
+const SMART_KIND_TIP = "A claim with a Date worked, a follow-up date or a comment is worked: it gets a follow-up date (date worked + 15 days, or the file's own) and waits until then, also when Assign To names a biller. A claim with none of these, or marked Un touch, is fresh and goes to the pool now.";
 const UNTOUCHED_RE = /\bun\s*-?\s*touch(ed)?\b|\bnot\s+(yet\s+)?worked\b|\bnever\s+worked\b/i;
 const blankText = (t) => !t || /^[\s\-\u2013\u2014._/]*$/.test(t) || /^(n\/?a|nil|none|null)$/i.test(t.trim());
 function untouchedRow(lines, texts) {
@@ -5194,17 +5194,6 @@ function LocationsView({ ctx, reload, go, embedded }) {
 
 /* ---------- inventory upload ---------- */
 /* Inventory & allocation: upload, upload history and allocation on one tab, picked through cards that say what each is for. */
-/* Owner, 16 Dec 2026 (page 2.185.0): the cards say it in plain, catchy words: what you do here, in one line, and why it is easy. */
-const INV_TABS = [
-  { k: "upload", step: "Step 1", ic: "📥", t: "Upload inventory", h: "Drop the file. Brahmastra does the rest.",
-    b: ["No column mapping in Excel: it reads the columns by itself", "Fresh or already worked: one upload, it sorts each claim", "Straight from OneDrive, or a file from your computer"] },
-  { k: "batches", step: "Step 2", ic: "🕘", t: "Upload history", h: "See what every file changed.",
-    b: ["New, refreshed, reopened and closed, file by file", "Client sent an updated file? Read it again", "Wrong file? Undo it"] },
-  { k: "allocate", step: "Step 3", ic: "🎯", t: "Allocate", h: "Share today's work in a few clicks.",
-    b: ["Pick who works today and how many each gets", "Preview the split before you give it", "Urgent claims jump to the top"] },
-  { k: "details", step: "Extra", ic: "🧩", t: "Patient details", h: "Missing names, DOB or member ID?",
-    b: ["Upload the demographics or PM report here", "Matched by claim # or account #", "Gaps filled: no VLOOKUP in Excel"] },
-];
 /* ---------- patient details report ----------
    Some inventory files lack patient details. A second report (demographics / PM system report) is matched to the claims already loaded
    by claim # (or by account #, which fills every claim of that patient) and fills what is missing. */
@@ -5342,20 +5331,71 @@ function DetailsReport({ ctx, go }) {
     </div>
   );
 }
+/* Inventory & allocation (owner, 16 Dec 2026, page 2.185.0): one page, top to bottom, in plain words. No cards to pick from:
+   "No need to map your inventory", then 1 Upload your claims (Fresh, Worked, or Upload everything: two sheets or one mixed
+   sheet; past uploads and Undo behind a link), 2 Allocate (with what is ready, what waits for its follow-up date and the next
+   day some come back), and an amber box for the patient details report. */
+function InvHead({ n, title, sub, x }) {
+  return <div className="inv-sh"><span className={"inv-stepnum" + (x ? " x" : "")} aria-hidden="true">{n}</span><div><h2>{title}</h2>{sub ? <div className="inv-sd">{sub}</div> : null}</div></div>;
+}
 function InventoryView({ ctx, reload, go, params, me, initialTab }) {
-  const [tab, setTab] = useState(initialTab || "upload");
   const [refresh, setRefresh] = useState(null);
+  const [hist, setHist] = useState(initialTab === "batches");
+  const [details, setDetails] = useState(initialTab === "details");
+  const allocRef = useRef(null), detRef = useRef(null);
+  useEffect(() => { const el = initialTab === "allocate" ? allocRef.current : initialTab === "details" ? detRef.current : null; if (el) el.scrollIntoView({ block: "start" }); }, []);
   return (
-    <div className="stack">
-      <div><h1>Inventory & allocation</h1><div className="sub">From the client's file to every biller's day list: upload, check what changed, and hand the work out.</div></div>
-      <div className="grid g4">{INV_TABS.map((x) => <button key={x.k} type="button" className={"card tight tabcard inv-card" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)} aria-pressed={tab === x.k}>
-        <div className="ic-row"><span className="ic" aria-hidden="true">{x.ic}</span><span className="stp">{x.step}</span></div>
-        <div className="tc-t">{x.t}</div><div className="hook">{x.h}</div>
-        <ul>{x.b.map((l) => <li key={l}>{l}</li>)}</ul></button>)}</div>
-      {tab === "upload" ? <UploadWizard key={refresh ? refresh.id : "new"} ctx={ctx} reload={reload} go={go} params={params} me={me} folderLink="" refreshBatch={refresh} />
-        : tab === "batches" ? <BatchesTable ctx={ctx} onRefresh={(b) => { setRefresh(b); setTab("upload"); }} />
-        : tab === "details" ? <DetailsReport ctx={ctx} go={go} />
-        : <AllocateView ctx={ctx} params={params} go={go} embedded />}
+    <div className="stack inv-page">
+      <div><h1>Inventory & allocation</h1><div className="sub">Upload the client's claims, then give the work out.</div></div>
+      <div className="inv-say"><b>No need to map your inventory anymore.</b> Upload the file just as the client sent it. Brahmastra reads the columns and every claim by itself.</div>
+      <section className="inv-sec" id="inv-upload">
+        <InvHead n="1" title="Upload your claims" sub={<>Pick the client, then use the box that fits your file. <button type="button" className="btn link sm" onClick={() => setHist(!hist)}>{hist ? "Hide past uploads" : "Past uploads / undo a file"}</button></>} />
+        {hist && <BatchesTable ctx={ctx} onRefresh={(b) => { setRefresh(b); setHist(false); }} />}
+        <UploadWizard key={refresh ? refresh.id : "new"} ctx={ctx} reload={reload} go={go} params={params} me={me} folderLink="" refreshBatch={refresh} />
+      </section>
+      <section className="inv-sec" id="inv-allocate" ref={allocRef}>
+        <InvHead n="2" title="Allocate" sub="Give today's work in a few clicks: pick who works today, preview the split, then give it." />
+        <AllocateView ctx={ctx} params={params} go={go} embedded />
+      </section>
+      <section className="inv-extra" id="inv-details" ref={detRef}>
+        <div className="inv-extra-row"><InvHead n="+" x title="Patient details missing in the file?" sub="No names, DOB or member ID? Upload the demographics or PM report. Brahmastra matches it by claim # or account # and fills the gaps. No VLOOKUP." />
+          <button type="button" className="btn inv-extra-btn" onClick={() => setDetails(!details)} aria-expanded={details}>{details ? "Close" : "Upload patient details report"}</button></div>
+        {details && <DetailsReport ctx={ctx} go={go} />}
+      </section>
+    </div>
+  );
+}
+/* The three upload boxes. Every box loads the same way (each claim is sorted by itself: a Date worked, follow-up or comment =
+   worked, else fresh); the boxes say in plain words which file goes where. A worked claim waits until its Date worked + 15 days
+   (or the file's own follow-up date), then comes back to allocation. */
+const UP_BOXES = [
+  { k: "fresh", tag: "Fresh", cls: "t1", t: "Upload fresh inventory here", d: "New claims nobody has worked yet. They are ready to allocate today." },
+  { k: "worked", tag: "Previously worked", cls: "t2", t: "Upload worked claims here", d: "Claims your team already worked, with the Date worked (DOW) and comments. Old comments are kept on each claim.",
+    fu: <><b>Follow-up = DOW + 15 days</b> (or the file's own follow-up date). Example: DOW 1 Dec, follow-up 16 Dec. The claim waits and comes back to allocation that day.</> },
+  { k: "all", tag: "Both in one file", cls: "t3", t: "Upload everything here", d: "One Excel file that has both, in either shape:",
+    opts: [["Two sheets", "Sheet 1 = fresh inventory, Sheet 2 = worked claims. Brahmastra reads both sheets."], ["One sheet, mixed", "Fresh and worked claims in the same sheet. A claim with a DOW or comment is worked; a blank one is fresh."]] },
+];
+const ALL_SHEETS = -1;
+// the sheets that hold an inventory: their row of column names has at least 3 inventory columns Brahmastra knows
+const inventorySheets = (sheets) => (sheets || []).filter((x) => namesKnown(x.rows[detectHeaderRow(x.rows)]) >= 3);
+function tableFromSheets(sheets) {
+  const parts = inventorySheets(sheets).map((x) => tableFromSheet(x.rows)), headers = [];
+  for (const t of parts) for (const h of t.headers) if (!headers.includes(h)) headers.push(h);
+  return { headers, rows: parts.flatMap((t) => t.rows.map((r) => Object.fromEntries(headers.map((h) => [h, r[h] == null ? "" : r[h]])))), headerRow: 0 };
+}
+function UpBox({ x, busy, onOneDrive, onPick, onDrop }) {
+  const [over, setOver] = useState(false);
+  return (
+    <div className={"inv-drop" + (x.k === "all" ? " all" : "") + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files[0]) onDrop(e.dataTransfer.files[0]); }}>
+      <div><span className={"inv-tag " + x.cls}>{x.tag}</span></div>
+      <h4>{x.t}</h4><div className="inv-d">{x.d}</div>
+      {x.fu && <div className="inv-fu">{x.fu}</div>}
+      {x.opts && <div className="inv-opts">{x.opts.map(([b, t]) => <div key={b} className="inv-opt"><b>{b}</b><span>{t}</span></div>)}</div>}
+      <div className="row" style={{ gap: 8 }}>
+        <button type="button" className="btn primary sm" disabled={!msSupported() || busy} onClick={onOneDrive}>{busy ? "Reading…" : "Open OneDrive"}</button>
+        {(DEMO || !msSupported()) && <button type="button" className="btn sm" disabled={busy} onClick={onPick}>Drop a file</button>}
+      </div>
     </div>
   );
 }
@@ -5383,11 +5423,12 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
     })();
   }, []);
   const [file, setFile] = useState(null);
+  const [box, setBox] = useState("all");   // which upload box was used: fresh, worked or all (every claim is still sorted by itself)
+  const boxRef = useRef("all"); boxRef.current = box;
   const [sheetIdx, setSheetIdx] = useState(0);
   const [table, setTable] = useState(null);
   const [mapping, setMapping] = useState({});
   const [busy, setBusy] = useState(false);
-  const [over, setOver] = useState(false);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   // a location whose claims were fewer than its team can take today: the pop-up that offers the team lead their own numbers
@@ -5404,7 +5445,9 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   const inputRef = useRef();
   const client = ctx.clients.find((c) => c.id === clientId);
   const today = todayISO();
-  const applySheet = (sheets, i, row) => { const t = tableFromSheet(sheets[i].rows, row); const m = autoMap(t.headers); setSheetIdx(i); setTable(t); setMapping(m); return m; };
+  const applySheet = (sheets, i, row) => { const t = i === ALL_SHEETS ? tableFromSheets(sheets) : tableFromSheet(sheets[i].rows, row); const m = autoMap(t.headers); setSheetIdx(i); setTable(t); setMapping(m); return m; };
+  // Upload everything: a file with an inventory on two (or more) sheets (fresh on one, worked on another) reads them all
+  const firstSheet = (sheets) => (boxRef.current === "all" && inventorySheets(sheets).length > 1 ? ALL_SHEETS : bestInventorySheet(sheets));
   const pickSheet = (sheets, i) => { applySheet(sheets, i); };
   const pickHeaderRow = (row) => { if (file && file.sheets[sheetIdx]) applySheet(file.sheets, sheetIdx, row); };
   /* Columns recognised and the client already chosen: load at once. Otherwise ask where it goes (and show the columns if they were not recognised).
@@ -5424,7 +5467,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
       const sheets = readWorkbook(buf, f.name);
       if (!sheets.length) throw new Error("No rows were found in this file.");
       setFile({ name: f.name, sheets, size: f.size });
-      afterPick(applySheet(sheets, bestInventorySheet(sheets)));
+      afterPick(applySheet(sheets, firstSheet(sheets)));
     } catch (e) { toast("Could not read the file: " + e.message, "err"); }
     setBusy(false);
   };
@@ -5435,7 +5478,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
       const sheets = readWorkbook(buf, name);
       if (!sheets.length) throw new Error("No rows were found in " + name + ".");
       setFile({ name, sheets, size: bytes.byteLength, source: "onedrive", webUrl });
-      afterPick(applySheet(sheets, bestInventorySheet(sheets)));
+      afterPick(applySheet(sheets, firstSheet(sheets)));
       setOdOpen(false);
     } catch (e) { toast("Could not read the file: " + e.message, "err"); }
     setBusy(false);
@@ -5485,7 +5528,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
       // history and on this screen as still loading, then stopped part way: never as finished with locations missing.
       const held = [];
       for (const g of live) {
-        const r = await uploadClaims({ client_id: client.id, location_id: g.loc ? g.loc.id : null, kind, file_name: file.name, source: file.source || "file", web_url: file.webUrl || "", claims: g.claims, summary: { ...summarizeClaims(g.claims), mapping, sheet: file.sheets[sheetIdx].name }, rows_read: locMode === "file" ? g.claims.length : table.rows.length, onProgress: (p) => setProgress((done + p) / live.length),
+        const r = await uploadClaims({ client_id: client.id, location_id: g.loc ? g.loc.id : null, kind, file_name: file.name, source: file.source || "file", web_url: file.webUrl || "", claims: g.claims, summary: { ...summarizeClaims(g.claims), mapping, sheet: sheetIdx === ALL_SHEETS ? inventorySheets(file.sheets).map((x) => x.name).join(" + ") : file.sheets[sheetIdx].name }, rows_read: locMode === "file" ? g.claims.length : table.rows.length, onProgress: (p) => setProgress((done + p) / live.length),
           hold: g !== live[live.length - 1], held: held.slice() });
         held.push(r.batch_id);
         const row = { ...r, location: g.loc ? g.loc.name : "(no location)", note: g.note || "", total: g.claims.length, assigned: null };
@@ -5535,28 +5578,14 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
             return <div key={b.id} className={"alert " + (b.stopped ? "err" : "info")}>{b.stopped
               ? <><b>Your upload of {b.file_name} stopped part way</b> ({where}, {fmtWhen(b.uploaded_at)}): only {plural(n, "claim")} of it loaded, before the page was closed, reloaded or lost its connection. Upload the file again: claims already loaded are refreshed, not added twice.</>
               : <><b>Your upload of {b.file_name} is still loading</b> ({where}, started {fmtWhen(b.uploaded_at)}): {plural(n, "claim")} so far. Upload history shows it when it is done.</>}</div>; })}
-          <div className="card tight stack" style={{ borderColor: "var(--teal)", alignItems: "flex-start" }}>
-            <div className="b">Open OneDrive</div>
-            <div className="small muted">{msSupported() ? "Your OneDrive opens here. Click the inventory file and it is read on the spot." : `Microsoft sign in only works when the app is opened from ${MS_CFG.redirectUri}.`}</div>
-            <button className="btn primary lg" disabled={!msSupported() || busy} onClick={() => setOdOpen(true)}>{busy ? "Reading…" : "Open OneDrive"}</button>
+          <div className="grid g2 inv-pick"><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} /></div>
+          <div className="inv-two">
+            {UP_BOXES.slice(0, 2).map((x) => <UpBox key={x.k} x={x} busy={busy} onOneDrive={() => { setBox(x.k); setOdOpen(true); }} onPick={() => { setBox(x.k); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox(x.k); onFile(f); }} />)}
           </div>
-          {/* Files from the computer are only for demo mode (no OneDrive there); live uploads come from OneDrive. */}
-          {(DEMO || !msSupported()) && (
-            <div className={"drop " + (over ? "over" : "")} onClick={() => inputRef.current && inputRef.current.click()}
-              onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); onFile(e.dataTransfer.files[0]); }}>
-              <div className="display" style={{ fontSize: 16, color: "var(--ink)" }}>{busy ? "Reading…" : "Demo: drop a file from this computer"}</div>
-              <div className="small">Excel (.xlsx, .xls) or CSV. Header row is detected automatically.</div>
-              <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv,.txt,.tsv" style={{ display: "none" }} onChange={(e) => onFile(e.target.files[0])} />
-            </div>
-          )}
-          <div className="small muted">You can pick the client and location now, or after the file is read.</div>
-          <div className="grid g3">
-            <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} />
-            <Field label="Inventory">
-              <div className="small" title={SMART_KIND_TIP}><b>Smart sort</b>: fresh and worked claims found by themselves, claim by claim</div>
-            </Field>
-          </div>
-          <SmartSortNote />
+          <div className="inv-or">OR</div>
+          <UpBox x={UP_BOXES[2]} busy={busy} onOneDrive={() => { setBox("all"); setOdOpen(true); }} onPick={() => { setBox("all"); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox("all"); onFile(f); }} />
+          <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv,.txt,.tsv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
+          {!msSupported() && <div className="tiny muted">Microsoft sign in only works when the app is opened from {MS_CFG.redirectUri}.</div>}
           {!ctx.clients.filter((c) => c.active).length && <div className="alert warn">No clients yet. <button className="btn link sm" onClick={() => go("clients")}>Add the client and its locations</button> first, then come back here.</div>}
           {DEMO && <div className="row small muted">Need a file to try? <button className="btn link sm" onClick={() => downloadSample("fresh")}>Download sample fresh inventory</button><button className="btn link sm" onClick={() => downloadSample("worked")}>Download sample worked inventory</button></div>}
           {odOpen && <OneDrivePicker folderLink={(client && client.od && client.od.inventory) || folderLink} onClose={() => setOdOpen(false)} onPick={onOneDriveFile} />}
@@ -5567,7 +5596,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
           <div className="row between">
             <div className="small"><b>{file.name}</b> · {plural(table.rows.length, "row")}{built ? <> · <b>{plural(built.summary.included, "claim")}</b> found</> : null}</div>
             <div className="row" style={{ gap: 8, alignItems: "flex-end" }}>
-              {file.sheets.length > 1 && <Field label="Sheet"><select className="select sm" value={sheetIdx} onChange={(e) => pickSheet(file.sheets, +e.target.value)}>{file.sheets.map((s, i) => <option key={i} value={i}>{s.name} ({plural(s.rows.length, "row")})</option>)}</select></Field>}
+              {file.sheets.length > 1 && <Field label="Sheet"><select className="select sm" value={sheetIdx} onChange={(e) => pickSheet(file.sheets, +e.target.value)}>{inventorySheets(file.sheets).length > 1 && <option value={ALL_SHEETS}>All sheets together ({inventorySheets(file.sheets).map((x) => x.name).join(" + ")})</option>}{file.sheets.map((s, i) => <option key={i} value={i}>{s.name} ({plural(s.rows.length, "row")})</option>)}</select></Field>}
               {file.sheets[sheetIdx] && <Field label="Column names are in"><select className="select sm" value={table.headerRow} onChange={(e) => pickHeaderRow(+e.target.value)} title="The row of the sheet that holds the column names (Claim #, Patient name, ...)">
                 {file.sheets[sheetIdx].rows.slice(0, 40).map((r, i) => [r, i]).filter(([r]) => (r || []).some((c) => String(c).trim() !== "")).map(([r, i]) =>
                   <option key={i} value={i}>{"Row " + (i + 1) + ": " + (r || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 3).join(" | ").slice(0, 60)}</option>)}
@@ -9838,6 +9867,11 @@ function AllocateView({ ctx, params, go, embedded }) {
       <div className="card">
         <div className="grid g3"><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={setLocId} /><div className="field"><span>Pool</span><div style={{ paddingTop: 6 }}>{loading ? <Spinner label="Loading claims…" /> : pool ? <span><b>{fmtInt(pool.length)}</b> eligible claims · {fmtMoney(sum(pool, (c) => c.balance))} <span className="muted">(unassigned, plus worked claims whose follow-up is due)</span>{poolCapped ? <div className="small amber-ink">Showing the first {fmtInt(pool.length)} open claims (highest priority first): the pool has more.</div> : null}</span> : <span className="muted">Pick a client to load its pool.</span>}</div></div></div>
       </div>
+      {clientId && stats.data && stats.data.waiting && <div className="inv-pool">
+        <div className="k"><span>Ready today</span><b>{pool ? fmtInt(pool.length) : "…"}</b><i>fresh claims and follow-ups due</i></div>
+        <div className="k"><span>Waiting for follow-up</span><b>{fmtInt(stats.data.waiting.n)}</b><i>worked claims, back on their follow-up date (DOW + 15 days)</i></div>
+        <div className="k"><span>Next back</span><b>{stats.data.waiting.next ? fmtInt(stats.data.waiting.next_n) + " on " + fmtDate(stats.data.waiting.next) : "None waiting"}</b><i>from worked claims</i></div>
+      </div>}
       {pool && (
         <>
           <div className="grid g2-1">
