@@ -8665,9 +8665,9 @@ function LedgerBoard({ ctx, me, kinds }) {
       <div className="card tight">
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {types.length > 1 ? <select className="input" value={kind} onChange={(e) => { setKind(e.target.value); setLid(""); setSel(new Set()); }} aria-label="Ledger type" style={{ fontWeight: 600 }}>
+            {types.length > 1 ? <select className="input" value={kind} onChange={(e) => { setKind(e.target.value); setLid(""); setSel(new Set()); }} aria-label="Ledger type" style={{ fontWeight: 600, width: "auto", minWidth: 170 }}>
               {types.map((k) => <option key={k} value={k}>{LEDGER_KIND_UI[k]}</option>)}</select> : <b className="small">{LEDGER_KIND_UI[kind]}</b>}
-            <select className="input" value={lg ? lg.id : ""} onChange={(e) => { setLid(e.target.value); setSel(new Set()); }} aria-label="Ledger">
+            <select className="input" value={lg ? lg.id : ""} onChange={(e) => { setLid(e.target.value); setSel(new Set()); }} aria-label="Ledger" style={{ width: "auto", minWidth: 240 }}>
               {all.map((l) => <option key={l.id} value={l.id}>{l.client_name} · {l.title}</option>)}</select>
             {lg && <span className={"badge " + (lg.mode === "live" ? "green" : "amber")}>{lg.mode === "live" ? "Live" : "Would do: nothing changes in AR yet"}</span>}
             {mineOpen.length > 0 && <button className={"chip-btn " + (f.asg === me.id ? "on" : "")} onClick={() => setF(f.asg === me.id ? { ...f, asg: "", asgst: "" } : { ...f, asg: me.id, asgst: "open" })}>Assigned to me: <b>{mineOpen.length}</b></button>}
