@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.166.0";
+const VERSION = "2.167.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -880,7 +880,7 @@ const QA_ERRORS_DEFAULT = [
   ["client_update", "Process_Specific", "Client_Update", "F", 0.08, "Client directive not followed"],
   ["saag", "SAAG", "SAAG", "NF", 0.02, "Incorrect Status/ Max Action code taken"],
 ].map(([key, group, name, crit, weight, desc]) => ({ key, group, name, crit, weight, desc }));
-const QA_PASS = 0.98, QA_OUTLIER = 0.95, QA_FRESHER_MONTHS = 6, QA_REBUT_HOURS = 48, QA_PICK_DAYS = 7;
+const QA_PASS = 0.98, QA_OUTLIER = 0.95, QA_FRESHER_MONTHS = 6, QA_REBUT_HOURS = 48, QA_PICK_DAYS = 7, QA_RISK_CAP = 3;
 // Third Eye's SAMPLING_RULES: the share of a biller's worked claims to audit, by their stage
 const QA_STAGES = { pip: ["PIP / QIP", 100, 100], ojt_fresher: ["OJT · fresher", 80, 100], ojt_exp: ["OJT · experienced", 60, 80], prod_fresher: ["Production · fresher", 40, 50],
   observation: ["Observation", 30, 40], outlier: ["Outlier", 20, 30], prod_exp: ["Production · experienced", 5, 10] };
@@ -973,6 +973,9 @@ async function qaEnsurePicks(env, clientIds, today) {
       json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), ? FROM json_each(?)`, Date.now(), JSON.stringify(part));
   }
 }
+/* one status for an audited entry, to the end (2.166.0): not / draft / rebuttal (waiting) / noerror / rework (to do) / fixed (rework done) */
+const qaStatusOf = (a) => (!a ? "not" : a.state !== "submitted" ? "draft" : a.rb_state === "reviewed" || a.rb_state === "raised" ? "rebuttal"
+  : !(a.fatal + a.major + a.nonfatal) ? "noerror" : a.rework && !a.rework_at ? "rework" : "fixed");
 const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.claim_id, client_id: a.client_id, biller_id: a.biller_id, biller_name: a.biller_name, worked_at: a.worked_at,
   auditor_id: a.auditor_id, auditor_name: a.auditor_name, audit_type: a.audit_type, voip: a.voip, category: a.category, errors: jsonListAny(a.errors_json), fatal: a.fatal, major: a.major,
   nonfatal: a.nonfatal, deduction: a.deduction, score: a.score, qa_status: a.qa_status, qa_note: a.qa_note, suggestion: a.suggestion, rework: !!a.rework, state: a.state,
@@ -9276,7 +9279,8 @@ const OPS = {
     const bid = str(payload.biller_id, 60);
     const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const monthN = await all(env, `SELECT n.user_id AS biller_id, MAX(n.user_name) AS name, COUNT(*) AS n FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST} GROUP BY n.user_id`, m0, m1, listArg(ids));
-    const auds = await all(env, `SELECT * FROM qa_audits WHERE client_id IN ${IN_LIST} AND worked_at >= ? AND worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
+    const auds = await all(env, `SELECT a.*, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+      FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
     const sub = auds.filter((a) => a.state === "submitted" && a.worked_at >= m0 && a.worked_at < m1);
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, day, dayTo, listArg(ids))).map((p) => [p.note_id, p.picked]));
     const byNote = new Map(auds.map((a) => [a.note_id, a]));
@@ -9300,7 +9304,11 @@ const OPS = {
       billers,
       claims: ents.map((e) => { const a = byNote.get(e.note_id); return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name,
         payer: e.payer, balance: e.balance, saag: [e.status, e.sub_status, e.action].filter(Boolean).join(" › "), worked_at: e.worked_at, picked: picks.get(e.note_id) === 1, own: e.biller_id === user.id,
-        audit: a ? { id: a.id, state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal, rb_state: a.rb_state } : null }; }) };
+        dos: e.dos, comment: e.comment, status: qaStatusOf(a),
+        // 2.167.0: the Dashboard shows each claim's errors and notes under its biller, and downloads them
+        audit: a ? { id: a.id, state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal, rb_state: a.rb_state,
+          ...(a.state === "submitted" ? { list: jsonListAny(a.errors_json).map((x) => ({ name: x.name, group: x.group, crit: x.crit, weight: x.weight, note: x.note || "" })), qa_note: a.qa_note, suggestion: a.suggestion,
+            auditor_name: a.auditor_name, audit_type: a.audit_type, submitted_at: a.submitted_at, rework: !!a.rework, rework_at: a.rework_at || null, rb_reason: a.rb_reason || "", rb_verdict_note: a.rb_verdict_note || "" } : {}) } : null }; }) };
   },
   /* Audit › To audit: the entries sampling picked (last 7 days) not audited yet, and this auditor's drafts */
   "qaa.queue": async ({ env, user, payload }) => {
@@ -9313,6 +9321,100 @@ const OPS = {
       WHERE p.picked = 1 AND p.client_id IN ${IN_LIST} AND p.biller_id <> ? AND (a.id IS NULL OR a.state = 'draft') ORDER BY p.day, n.user_name LIMIT 2000`, listArg(ids), user.id);
     const st = await qaStages(env, [...new Set(rows.map((r) => r.biller_id))], isoToday());
     return { rows: rows.map((r) => ({ ...r, saag: [r.status, r.sub_status, r.action].filter(Boolean).join(" › "), stage: (st.get(r.biller_id) || {}).label || "", draft: r.audit_state === "draft" })) };
+  },
+  /* Audit › Claims (owner, 16 Dec 2026, 2.166.0): EVERY claim the auditor's billers worked (default the last 7 days and today), not
+     only the sampled ones. Each row says whether Brahmastra suggests it and why:
+     - stage: the biller's sampling target (Third Eye's rules); past days use the morning picks, today's are worked out live;
+     - error: the same SAAG (status, sub-status, action) or payer as an error an auditor found on this biller's work in the last
+       30 days, at most QA_RISK_CAP a biller a day (highest balance first); the rest carry the reason as a hint only.
+     plan "stage" = the sampling target only; "all" = every claim. Any claim can still be audited. */
+  "qaa.claims": async ({ env, user, payload }) => {
+    let cls = await qaClientsOf(env, user); const cid = str(payload.client_id, 60); if (cid) cls = cls.filter((c) => c.id === cid);
+    const ids = cls.map((c) => c.id), today = isoToday();
+    const from = isoDate(payload.day_from) || istISO(qaDayStart(today) - QA_PICK_DAYS * 86400000 + 3600000), to = [isoDate(payload.day_to) || today, from].sort()[1];
+    if (!ids.length) return { clients: [], day_from: from, day_to: to, rows: [], billers: [], kpis: {} };
+    await qaEnsurePicks(env, ids, today);
+    const bid = str(payload.biller_id, 60), d0 = qaDayStart(from), d1 = qaDayStart(to) + 86400000;
+    const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 5000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
+    const people = [...new Set(ents.map((e) => e.biller_id))];
+    const stages = await qaStages(env, people, today);
+    const auds = new Map((await all(env, `SELECT a.note_id, a.state, a.score, a.fatal, a.major, a.nonfatal, a.rework, a.rb_state,
+        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+      FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), d0, d1)).map((a) => [a.note_id, a]));
+    const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, from, to, listArg(ids))).map((p) => [p.note_id, p.picked]));
+    // today's sampling is made tomorrow morning; until then work it out the same way on what is worked so far
+    const live = new Set(), todayG = new Map();
+    for (const e of ents) if (istISO(e.worked_at) === today) { const k = e.client_id + "|" + e.biller_id; if (!todayG.has(k)) todayG.set(k, []); todayG.get(k).push(e); }
+    for (const [, g] of todayG) { const st = stages.get(g[0].biller_id) || { min: 5 }, need = Math.min(g.length, Math.ceil(g.length * st.min / 100));
+      [...g].sort((x, y) => fnv1a(x.note_id + today).localeCompare(fnv1a(y.note_id + today))).slice(0, need).forEach((e) => live.add(e.note_id)); }
+    // errors auditors found on these billers' work in the last 30 days, with the SAAG and payer of the claim audited
+    const errs = people.length ? await all(env, `SELECT a.biller_id, a.submitted_at, a.errors_json, n.status, n.sub_status, n.action, c.payer FROM qa_audits a LEFT JOIN notes n ON n.id = a.note_id
+      LEFT JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND (a.fatal + a.major + a.nonfatal) > 0 AND a.submitted_at >= ? AND a.biller_id IN ${IN_LIST} ORDER BY a.submitted_at DESC`,
+      Date.now() - 30 * 86400000, listArg(people)) : [];
+    const saagOf = (x) => [x.status, x.sub_status, x.action].filter(Boolean).join(" › ");
+    const errNames = (x) => [...new Set(jsonListAny(x.errors_json).map((e) => e.name))].slice(0, 3).join(", ");
+    const errText = (x) => `"${errNames(x)}" on ${istISO(x.submitted_at)}`;
+    const riskOf = (e) => {
+      const mine = errs.filter((x) => x.biller_id === e.biller_id), s = saagOf(e);
+      const same = s && mine.find((x) => saagOf(x) === s);
+      if (same) return `Same SAAG as an error found on their work: ${errText(same)}`;
+      const pay = e.payer && mine.find((x) => x.payer && x.payer.toLowerCase() === String(e.payer).toLowerCase());
+      if (pay) return `Same payer (${e.payer}) as an error found on their work: ${errText(pay)}`;
+      return "";
+    };
+    const rows = ents.map((e) => {
+      const a = auds.get(e.note_id), done = !!(a && a.state === "submitted"), day = istISO(e.worked_at), st = stages.get(e.biller_id) || { label: QA_STAGES.prod_exp[0], min: 5, max: 10 };
+      const stagePick = day === today ? live.has(e.note_id) : picks.get(e.note_id) === 1;
+      const reasons = []; if (stagePick) reasons.push({ kind: "stage", text: `Sampling: ${st.label} needs ${st.min}${st.max !== st.min ? "-" + st.max : ""}% of their work audited${day === today ? " (today so far)" : ""}` });
+      return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name, payer: e.payer, balance: e.balance,
+        saag: saagOf(e), worked_at: e.worked_at, day, own: e.biller_id === user.id, risk: done ? "" : riskOf(e), reasons,
+        audit: a ? { state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal } : null, status: qaStatusOf(a) };
+    });
+    // error-based picks: at most QA_RISK_CAP a biller a day, highest balance first; the rest keep the reason as a hint
+    const riskG = new Map();
+    for (const r of rows) if (r.risk && !r.own && !r.reasons.length) { const k = r.biller_id + "|" + r.day; if (!riskG.has(k)) riskG.set(k, []); riskG.get(k).push(r); }
+    for (const [, g] of riskG) g.sort((x, y) => (+y.balance || 0) - (+x.balance || 0)).forEach((r, j) => { if (j < QA_RISK_CAP) { r.reasons.push({ kind: "error", text: r.risk }); r.risk = ""; } });
+    // a claim the target already picked that is also like a past error says both
+    for (const r of rows) { if (r.risk && r.reasons.length) { r.reasons.push({ kind: "error", text: r.risk }); r.risk = ""; } if (r.own) r.reasons = []; r.suggested = r.reasons.length > 0; }
+    const billers = people.map((id) => {
+      const mine = rows.filter((r) => r.biller_id === id), st = stages.get(id) || { key: "prod_exp", label: QA_STAGES.prod_exp[0], min: 5, max: 10 }, e30 = errs.filter((x) => x.biller_id === id);
+      const errN = new Map(); for (const x of e30) for (const e of jsonListAny(x.errors_json)) errN.set(e.name, (errN.get(e.name) || 0) + 1);
+      return { id, name: mine[0].biller_name, stage: st, worked: mine.length, audited: mine.filter((r) => r.audit && r.audit.state === "submitted").length,
+        by_stage: mine.filter((r) => r.reasons.some((x) => x.kind === "stage")).length, by_error: mine.filter((r) => r.reasons.some((x) => x.kind === "error") && !r.reasons.some((x) => x.kind === "stage")).length,
+        errors_30: e30.length, top_errors: [...errN].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, n]) => ({ name, n })) };
+    }).sort((a, b) => b.errors_30 - a.errors_30 || a.name.localeCompare(b.name));
+    rows.sort((a, b) => (b.suggested && !(b.audit && b.audit.state === "submitted")) - (a.suggested && !(a.audit && a.audit.state === "submitted")) || b.worked_at - a.worked_at);
+    const open = rows.filter((r) => !r.own && !(r.audit && r.audit.state === "submitted"));
+    return { clients: cls, day_from: from, day_to: to, rows, billers, risk_cap: QA_RISK_CAP,
+      kpis: { all: rows.length, suggested: rows.filter((r) => r.suggested).length, suggested_left: open.filter((r) => r.suggested).length, by_stage: rows.filter((r) => r.reasons.some((x) => x.kind === "stage")).length,
+        by_error: rows.filter((r) => r.reasons.some((x) => x.kind === "error") && !r.reasons.some((x) => x.kind === "stage")).length, audited: rows.filter((r) => r.audit && r.audit.state === "submitted").length, left: open.length,
+        noerror: rows.filter((r) => r.status === "noerror").length, rework: rows.filter((r) => r.status === "rework").length, fixed: rows.filter((r) => r.status === "fixed").length,
+        rebuttal: rows.filter((r) => r.status === "rebuttal").length } };
+  },
+  /* Audit › Claims › My audit set (owner, 16 Dec 2026, 2.166.0): the claims an auditor ticked (any days, any billers). For each one the
+     audit, each error with its note, the QA note and suggestion, and ONE status that follows the claim to the end:
+     Not audited › Audit draft › No error | Rework to do › Rework done, with Rebuttal waiting in between (Agreed: errors off; Disagreed:
+     rework stays). The page counts them and downloads the set. */
+  "qaa.setInfo": async ({ env, user, payload }) => {
+    const ids = (await qaClientsOf(env, user)).map((c) => c.id);
+    const want = (Array.isArray(payload.note_ids) ? payload.note_ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000);
+    if (!ids.length || !want.length) return { rows: [] };
+    const rows = [];
+    for (const part of chunks(want, 400)) rows.push(...await all(env, `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
+        c.client_id, c.claim_no, c.payer, c.balance, c.dos, cl.name AS client_name, a.id AS audit_id, a.state, a.score, a.errors_json, a.qa_status, a.qa_note, a.suggestion, a.rework, a.submitted_at, a.auditor_name, a.audit_type,
+        a.category, a.rb_state, a.rb_reason, a.rb_verdict_note, a.rb_by_name,
+        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+      FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN qa_audits a ON a.note_id = n.id
+      WHERE n.kind = 'work' AND n.id IN ${IN_LIST} AND c.client_id IN ${IN_LIST}`, listArg(part), listArg(ids)));
+    return { rows: rows.map((r) => {
+      const errs = r.state === "submitted" ? jsonListAny(r.errors_json) : [], wait = r.rb_state === "reviewed" || r.rb_state === "raised";
+      const status = !r.audit_id ? "not" : r.state !== "submitted" ? "draft" : wait ? "rebuttal" : !errs.length ? "noerror" : r.rework && !r.rework_at ? "rework" : "fixed";
+      return { note_id: r.note_id, claim_id: r.claim_id, claim_no: r.claim_no, client_id: r.client_id, client_name: r.client_name, biller_id: r.biller_id, biller_name: r.biller_name, worked_at: r.worked_at,
+        payer: r.payer, balance: r.balance, dos: r.dos, saag: [r.status, r.sub_status, r.action].filter(Boolean).join(" › "), comment: r.comment, own: r.biller_id === user.id, status,
+        audit: r.state === "submitted" ? { score: r.score, qa_status: r.qa_status, errors: errs.map((e) => ({ name: e.name, group: e.group, crit: e.crit, weight: e.weight, note: e.note || "" })),
+          qa_note: r.qa_note, suggestion: r.suggestion, rework: !!r.rework, rework_at: r.rework_at || null, auditor_name: r.auditor_name, audit_type: r.audit_type, category: r.category,
+          submitted_at: r.submitted_at, rb_state: r.rb_state || "", rb_reason: r.rb_reason || "", rb_verdict_note: r.rb_verdict_note || "", rb_by_name: r.rb_by_name || "" } : null };
+    }) };
   },
   /* one work entry to audit (or an audit to read): the claim, what the biller did, the error list and the audit so far */
   "qaa.entry": async ({ env, user, payload }) => {

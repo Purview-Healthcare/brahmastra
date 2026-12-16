@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.180.0";
+const APP_VERSION = "2.181.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -11063,7 +11063,7 @@ function ClientView({ ctx, me, go, params }) {
    (ROUTED_EFFECTIVE), every other action the workbook's effective matrix. */
 function saagLanding(a) { const routed = ROUTED_EFFECTIVE(a.action), eff = routed || a.effective || ""; return { effective: eff, bucket: EFFECTIVE_BUCKET[eff] || "", routed: !!routed }; }
 /* ---------- Audit (owner, 14 Dec 2026, 2.139.0): AR quality in one tab, with Sasha's Third Eye's rules ----------
-   Sub tabs by person: auditors (the client's QA people, team leads, SMEs) get Dashboard, To audit, Rebuttals, Rework, Reports and
+   Sub tabs by person: auditors (the client's QA people, team leads, SMEs) get Claims (every claim worked, the suggested sample and why, My audit set), Dashboard (billers, their claims under them), Rebuttals, Rework and
    the Error list; a biller gets My quality only (an auditor who also bills gets it too). */
 const QA_CRIT_UI = { F: ["Fatal", "red"], M: ["Major", "amber"], NF: ["Non-fatal", "gray"] };
 const qaPctUi = (s) => (s == null ? "–" : Math.round(s * 1000) / 10 + "%");
@@ -11078,13 +11078,14 @@ function QualityAuditView(props) {
   const { me } = props;
   const q = useRpc("qaa.me", {}, []);
   const d = q.data;
-  const subs = !d ? [] : [...(d.auditor ? [["dash", "Dashboard"], ["todo", "To audit", d.counts.to_audit, "amber"], ["rebut", "Rebuttals", d.counts.rebuttals, "red"], ["rework", "Rework", d.counts.rework, ""], ["reports", "Reports"], ["errors", "Error list"]] : []),
+  const subs = !d ? [] : [...(d.auditor ? [["todo", "Claims", d.counts.to_audit, "amber"], ["dash", "Dashboard"], ["rebut", "Rebuttals", d.counts.rebuttals, "red"], ["rework", "Rework", d.counts.rework, ""], ["errors", "Error list"]] : []),
     ...(!d.auditor && d.counts.rebuttals > 0 ? [["rebut", "Rebuttals", d.counts.rebuttals, "red"]] : []),   // a team lead who returned a claim as an error judges its rebuttal
     ...(!d.auditor || d.counts.mine > 0 || me.role === "user" ? [["mine", "My quality", d.counts.mine_new, "amber"]] : [])];
   const [tab, setTab] = useState((props.params && props.params.tab) || "");
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
   const [open, setOpen] = useState(null);   // a work entry open in the audit form
-  const reload = () => q.reload();
+  const [ver, setVer] = useState(0);   // an audit saved: the Claims lists read again
+  const reload = () => { q.reload(); setVer((v) => v + 1); };
   return (
     <div className="stack">
       <div className="row between" style={{ alignItems: "flex-end" }}>
@@ -11093,10 +11094,9 @@ function QualityAuditView(props) {
       </div>
       <ErrorBox error={q.error} />
       {!d ? <Spinner /> : cur === "dash" ? <AuditDash meta={d} me={me} ctx={props.ctx} onAudit={setOpen} />
-        : cur === "todo" ? <AuditQueue meta={d} onAudit={setOpen} />
+        : cur === "todo" ? <AuditClaims meta={d} me={me} onAudit={setOpen} version={ver} />
         : cur === "rebut" ? <AuditRebuttals meta={d} me={me} onChanged={reload} onOpen={setOpen} />
         : cur === "rework" ? <AuditRework meta={d} onOpen={setOpen} />
-        : cur === "reports" ? <AuditReports meta={d} />
         : cur === "errors" ? <AuditErrors meta={d} onSaved={reload} />
         : <MyQuality me={me} onChanged={reload} onOpen={setOpen} />}
       {open && <AuditForm noteId={open} meta={d} me={me} ctx={props.ctx} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
@@ -11109,49 +11109,115 @@ function AuditClientDay({ meta, f, setF, day }) {
     {day && <Field label="DOW (day worked)"><DowFilter k={f.dk} a={f.da} b={f.db} never={false} onChange={(d) => setF({ ...f, dk: d.k, da: d.a, db: d.b })} /></Field>}
   </>;
 }
+/* Audit › Dashboard (owner, 16 Dec 2026, page 2.180.0): one block a biller (stage, sampling vs target, QA score, F / M / NF, top
+   error) with ▸ to open their claims under it, then the next biller. Filters (status, error, payer, claim #), sort, and a download of
+   just what is needed: tick claims, a biller (all their claims shown) or pick an error, then choose the columns. Reports is gone. */
+const DASH_COLS = [["claim", "Claim (client, payer, DOS, balance)"], ["saag", "SAAG entered and biller's note"], ["score", "Status and score"], ["errors", "Errors"], ["notes", "Error notes, QA note, suggestion"], ["after", "Rework and rebuttal"]];
+const DASH_SORTS = [["low", "Lowest QA score first"], ["errors", "Most errors first"], ["under", "Under sampling target first"], ["worked", "Most claims worked"], ["name", "Biller A to Z"]];
+const DASH_STATES = [["", "Every claim"], ["sug", "Picked by sampling, not audited"], ["not", "Not audited"], ["done", "Audited"], ["noerror", "No error"], ["error", "With errors"], ["rework", "Rework to do"], ["fixed", "Rework done"], ["rebuttal", "Rebuttal waiting"]];
 function AuditDash({ meta, me, onAudit }) {
-  const [f, setF] = useState({ client_id: "", dk: "yday", da: "", db: "", biller: "", state: "" });
+  const [f, setF] = useState({ client_id: "", dk: "yday", da: "", db: "", biller: "", state: "", err: "", q: "", sort: "low" });
   const sp = dowSpan(f.dk, f.da, f.db);
   const q = useRpc("qaa.dashboard", { client_id: f.client_id || undefined, day_from: sp ? sp[0] : undefined, day_to: sp ? sp[1] : undefined }, [f.client_id, f.dk, f.da, f.db]);
   const d = q.data, k = (d && d.kpis) || {};
-  const [stage, setStage] = useState(null);
-  const rows = ((d && d.claims) || []).filter((r) => (!f.biller || r.biller_id === f.biller) && (!f.state || (f.state === "picked" ? r.picked && !(r.audit && r.audit.state === "submitted") : f.state === "audited" ? r.audit && r.audit.state === "submitted" : !(r.audit && r.audit.state === "submitted"))));
+  const [stage, setStage] = useState(null), [open, setOpen] = useState(() => new Set()), [tick, setTick] = useState(() => new Set()), [cols, setCols] = useState(() => new Set(DASH_COLS.map(([c]) => c))), [pickCols, setPickCols] = useState(false);
+  const isDone = (r) => r.audit && r.audit.state === "submitted", errsOf = (r) => (isDone(r) && r.audit.list) || [];
+  const qq = f.q.trim().toLowerCase();
+  const claims = ((d && d.claims) || []).filter((r) => (!f.biller || r.biller_id === f.biller)
+    && (!f.state || (f.state === "sug" ? r.picked && !isDone(r) : f.state === "not" ? !isDone(r) : f.state === "done" ? isDone(r) : f.state === "error" ? errsOf(r).length > 0 : r.status === f.state))
+    && (!f.err || errsOf(r).some((e) => e.name === f.err)) && (!qq || [r.claim_no, r.payer, r.saag].some((x) => String(x || "").toLowerCase().includes(qq))));
+  const errNames = [...new Set(((d && d.claims) || []).flatMap((r) => errsOf(r).map((e) => e.name)))].sort();
+  const byB = new Map(); for (const r of claims) { if (!byB.has(r.biller_id)) byB.set(r.biller_id, []); byB.get(r.biller_id).push(r); }
+  const filtering = !!(f.state || f.err || qq);
+  const billers = ((d && d.billers) || []).filter((b) => (!f.biller || b.id === f.biller) && (!filtering || byB.has(b.id))).sort((a, b) =>
+    f.sort === "name" ? a.name.localeCompare(b.name) : f.sort === "worked" ? b.worked_day - a.worked_day : f.sort === "errors" ? (b.fatal + b.major + b.nonfatal) - (a.fatal + a.major + a.nonfatal)
+      : f.sort === "under" ? (b.sampling_state === "under") - (a.sampling_state === "under") || (a.sampling || 0) - (b.sampling || 0) : (a.score == null) - (b.score == null) || (a.score || 0) - (b.score || 0));
+  const flipOpen = (id) => { const s = new Set(open); if (s.has(id)) s.delete(id); else s.add(id); setOpen(s); };
+  const tickAll = (ids, on) => { const s = new Set(tick); ids.forEach((x) => (on ? s.add(x) : s.delete(x))); setTick(s); };
+  const download = () => {
+    const pick = tick.size ? claims.filter((r) => tick.has(r.note_id)) : claims.filter((r) => billers.some((b) => b.id === r.biller_id));
+    const dd = (ms) => (ms ? istDay(ms) : ""), cl = (id) => (meta.clients.find((c) => c.id === id) || {}).name || "", on = (c) => cols.has(c);
+    const rows = pick.map((r) => { const a = isDone(r) ? r.audit : null, es = errsOf(r), o = { Biller: r.biller_name, "Claim #": r.claim_no || "", "Day worked": dd(r.worked_at) };
+      if (on("claim")) Object.assign(o, { Client: cl(r.client_id), Payer: r.payer || "", DOS: r.dos || "", Balance: r.balance == null ? "" : r.balance });
+      if (on("saag")) Object.assign(o, { "SAAG entered": r.saag || "", "Biller's note": r.comment || "" });
+      if (on("score")) Object.assign(o, { Status: (QA_ST_UI[r.status] || ["", ""])[1], Score: a ? Math.round(a.score * 1000) / 10 + "%" : "", Auditor: a ? a.auditor_name || "" : "", "Audit date": a ? dd(a.submitted_at) : "" });
+      if (on("errors")) Object.assign(o, { "Error count": a ? es.length : "", Errors: es.map((e) => e.name + " (" + e.crit + ")").join("; "), "Error categories": [...new Set(es.map((e) => e.group).filter(Boolean))].join("; ") });
+      if (on("notes")) Object.assign(o, { "Error notes": es.map((e) => e.name + ": " + e.note).join(" | "), "QA note": a ? a.qa_note || "" : "", Suggestion: a ? a.suggestion || "" : "" });
+      if (on("after")) Object.assign(o, { Rework: a && a.rework ? (a.rework_at ? "Done " + dd(a.rework_at) : "To do") : "", Rebuttal: a && a.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[a.rb_state] || a.rb_state) : "", "Rebuttal reason": a ? a.rb_reason || "" : "", "Verdict note": a ? a.rb_verdict_note || "" : "" });
+      return o; });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: "No claim picked" }]), "Claims");
+    if (on("errors") || on("notes")) { const er = []; for (const r of pick) for (const e of errsOf(r)) er.push({ Biller: r.biller_name, "Claim #": r.claim_no || "", Error: e.name, Category: e.group || "", Type: (QA_CRIT_UI[e.crit] || [e.crit])[0], Deduction: Math.round(e.weight * 1000) / 10 + "%", ...(on("notes") ? { "Error note": e.note } : {}) });
+      if (er.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(er), "Errors"); }
+    XLSX.writeFile(wb, safeName("Audit dashboard - " + (d.day === d.day_to ? d.day : d.day + " to " + d.day_to) + (f.err ? " - " + f.err : "")) + ".xlsx");
+    toast("Downloaded " + plural(rows.length, "claim") + ".");
+  };
+  const range = d ? (d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)) : "";
   return (
     <div className="stack">
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}><AuditClientDay meta={meta} f={f} setF={setF} day />{d && <span className="small muted">DOW: {d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)}</span>}</div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}><AuditClientDay meta={meta} f={f} setF={setF} day />{d && <span className="small muted">DOW: {range}</span>}</div>
       <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
       {d && <>
         <div className="grid g5">
-          <Kpi label={"Claims worked · " + (d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to))} value={fmtInt(k.worked || 0)} sub={plural(k.billers || 0, "biller")} />
+          <Kpi label={"Claims worked · " + range} value={fmtInt(k.worked || 0)} sub={plural(k.billers || 0, "biller")} />
           <Kpi label="Audited" value={fmtInt(k.audited || 0)} sub={k.audited_pct == null ? "–" : k.audited_pct + "% of worked"} />
           <Kpi label="Left to audit (sampling)" value={fmtInt(k.left || 0)} tone={k.left ? "warn" : ""} sub="last 7 days, to reach targets" />
           <Kpi label="QA score, month" value={qaPctUi(k.score)} tone={k.score == null ? "" : k.score >= 0.98 ? "good" : "bad"} sub={plural(k.audits_month || 0, "audit") + " · pass 98%"} />
           <Kpi label="Rebuttals waiting" value={fmtInt(k.rebuttals || 0)} tone={k.rebuttals ? "bad" : ""} sub="QA verdict" />
         </div>
-        <div className="card tight"><b>Billers: sampling and QA score (live)</b>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th>Stage</th><th className="num">Worked (day / month)</th><th className="num">Audited (day / month)</th><th>Sampling vs target</th><th className="num">QA score (month)</th><th>Errors F / M / NF</th><th>Top error</th>{me.role === "supervisor" && <th></th>}</tr></thead>
-            <tbody>{d.billers.map((b) => <tr key={b.id}>
-              <td><button className="btn link sm" onClick={() => setF({ ...f, biller: f.biller === b.id ? "" : b.id })}>{b.name}</button></td>
-              <td><span className={"badge " + (/PIP|Outlier/.test(b.stage.label) ? "red" : /OJT|Observation|fresher/.test(b.stage.label) ? "amber" : "gray")}>{b.stage.label}</span></td>
-              <td className="num">{b.worked_day} / {b.worked_month}</td><td className="num">{b.audited_day} / {b.audited_month}</td>
-              <td>{b.sampling == null ? "–" : <>{b.sampling}% <span className={"badge " + (b.sampling_state === "under" ? "red" : "green")}>{b.sampling_state === "under" ? "under " : b.sampling_state === "over" ? "over " : "in "}{b.stage.min}{b.stage.max !== b.stage.min ? "-" + b.stage.max : ""}%</span></>}</td>
-              <td className="num"><span className={"badge " + auTone(b.score)}>{qaPctUi(b.score)}</span></td><td>{b.fatal} / {b.major} / {b.nonfatal}</td><td className="small">{b.top_error || "–"}</td>
-              {me.role === "supervisor" && <td><button className="btn sm" onClick={() => setStage(b)}>Stage</button></td>}</tr>)}
-              {!d.billers.length && <tr><td colSpan={9}><Empty>No biller worked a claim of your clients this month.</Empty></td></tr>}</tbody></table></div>
-          <div className="tiny muted mt8">Stage: fresher from the date of joining in Purview Shastra (under 6 months); PIP, OJT and Observation set by the team lead; Outlier by itself after 2 weeks in a row under 95%. Sampling target: Third Eye's rules.</div></div>
-        <div className="card tight"><div className="row between"><b>Every claim worked · {d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)}</b>
-          <span className="row" style={{ gap: 6 }}>
-            <select className="input sm" value={f.biller} onChange={(e) => setF({ ...f, biller: e.target.value })}><option value="">Every biller</option>{d.billers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-            <select className="input sm" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}><option value="">All</option><option value="picked">Picked, to audit</option><option value="audited">Audited</option><option value="not">Not audited</option></select></span></div>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th></th><th>Claim #</th><th>Client</th><th>Biller</th><th>Payer</th><th className="num">Balance</th><th>SAAG entered</th><th>Audit</th><th></th></tr></thead>
-            <tbody>{rows.slice(0, 500).map((r) => <tr key={r.note_id}>
-              <td title={r.picked ? "Picked by sampling" : ""}>{r.picked ? "★" : ""}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{(meta.clients.find((c) => c.id === r.client_id) || {}).name}</td><td>{r.biller_name}</td><td className="small">{r.payer}</td>
-              <td className="num">{fmtMoney(r.balance)}</td><td className="small">{r.saag || "–"}</td>
-              <td>{r.audit && r.audit.state === "submitted" ? <span className={"badge " + auTone(r.audit.score)}>{qaPctUi(r.audit.score)} · {r.audit.errors ? plural(r.audit.errors, "error") : "No error"}</span> : r.audit ? <span className="badge amber">Draft</span> : <span className="badge gray">{r.picked ? "Not audited" : "Not picked"}</span>}</td>
-              <td className="r">{r.own ? <span className="tiny muted">your own work</span> : <button className={"btn sm" + (r.audit && r.audit.state === "submitted" ? "" : " primary")} onClick={() => onAudit(r.note_id)}>{r.audit && r.audit.state === "submitted" ? "View" : r.picked ? "Audit" : "Audit anyway"}</button>}</td></tr>)}
-              {!rows.length && <tr><td colSpan={9}><Empty>No claim worked that day.</Empty></td></tr>}</tbody></table></div>
-          {rows.length > 500 && <div className="tiny muted mt8">Showing 500 of {rows.length}: pick a biller to see theirs.</div>}
-          <div className="tiny muted mt8">★ picked by sampling. You can audit any claim.</div></div>
+        <div className="card tight">
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <Field label="Biller"><select className="input sm" value={f.biller} onChange={(e) => setF({ ...f, biller: e.target.value })}><option value="">Every biller ({d.billers.length})</option>{d.billers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="Claims"><select className="input sm" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}>{DASH_STATES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            <Field label="Error"><select className="input sm" value={f.err} onChange={(e) => setF({ ...f, err: e.target.value })}><option value="">Any error ({errNames.length})</option>{errNames.map((n) => <option key={n} value={n}>{n}</option>)}</select></Field>
+            <Field label="Search"><input className="input sm" placeholder="Claim #, payer, SAAG" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></Field>
+            <Field label="Sort billers"><select className="input sm" value={f.sort} onChange={(e) => setF({ ...f, sort: e.target.value })}>{DASH_SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            {(f.biller || filtering) && <button className="btn sm link" onClick={() => setF({ ...f, biller: "", state: "", err: "", q: "" })}>Clear filters</button>}
+          </div>
+          <div className="row between mt8" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => setOpen(new Set(billers.map((b) => b.id)))}>Expand all</button><button className="btn sm" onClick={() => setOpen(new Set())}>Collapse all</button>
+              <span className="small muted">{plural(billers.length, "biller")} · {plural(claims.length, "claim")}{tick.size ? " · " + tick.size + " ticked" : ""}</span>{tick.size > 0 && <button className="btn sm link" onClick={() => setTick(new Set())}>Untick all</button>}</div>
+            <div className="row" style={{ gap: 6, position: "relative" }}>
+              <button className="btn sm" onClick={() => setPickCols(!pickCols)}>Columns ({cols.size}) ▾</button>
+              <button className="btn sm primary" disabled={!claims.length} onClick={download}>Download {tick.size ? tick.size + " ticked" : "shown"} (Excel)</button>
+              {pickCols && <div className="card tight" style={{ position: "absolute", right: 0, top: 34, zIndex: 20, minWidth: 300, boxShadow: "0 8px 24px rgba(0,0,0,.15)" }}>
+                <div className="small muted">Biller, claim # and day worked are always in.</div>
+                {DASH_COLS.map(([c, l]) => <label key={c} className="row small" style={{ gap: 6, marginTop: 6 }}><input type="checkbox" checked={cols.has(c)} onChange={(e) => { const s = new Set(cols); if (e.target.checked) s.add(c); else s.delete(c); setCols(s); }} />{l}</label>)}
+                <div className="r mt8"><button className="btn sm" onClick={() => setPickCols(false)}>Done</button></div></div>}
+            </div>
+          </div>
+        </div>
+        {billers.map((b) => { const mine = byB.get(b.id) || [], isOpen = open.has(b.id), ids = mine.filter((r) => !r.own).map((r) => r.note_id), allT = ids.length > 0 && ids.every((x) => tick.has(x));
+          return <div key={b.id} className="card tight dash-biller">
+            <div className="row between" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <div className="row" style={{ gap: 10, alignItems: "center" }}>
+                <input type="checkbox" aria-label={"Tick all of " + b.name} disabled={!ids.length} checked={allT} onChange={(e) => tickAll(ids, e.target.checked)} title="Tick all their claims shown" />
+                <button className="btn sm" style={{ minWidth: 34 }} aria-expanded={isOpen} onClick={() => flipOpen(b.id)}>{isOpen ? "▾" : "▸"}</button>
+                <div><button className="btn link" style={{ padding: 0, fontWeight: 700, fontSize: 15 }} onClick={() => flipOpen(b.id)}>{b.name}</button>
+                  <div className="tiny"><span className={"badge " + (/PIP|Outlier/.test(b.stage.label) ? "red" : /OJT|Observation|fresher/.test(b.stage.label) ? "amber" : "gray")}>{b.stage.label}</span></div></div>
+              </div>
+              <div className="row dash-stats" style={{ gap: 18, flexWrap: "wrap", alignItems: "center" }}>
+                <div><div className="tiny muted">Claims {filtering ? "(filter)" : ""}</div><b>{mine.length}</b>{filtering ? <span className="tiny muted"> of {b.worked_day}</span> : null}</div>
+                <div><div className="tiny muted">Audited day / month</div><b>{b.audited_day} / {b.audited_month}</b></div>
+                <div><div className="tiny muted">Sampling vs target</div>{b.sampling == null ? "–" : <><b>{b.sampling}%</b> <span className={"badge " + (b.sampling_state === "under" ? "red" : "green")}>{b.sampling_state === "under" ? "under " : b.sampling_state === "over" ? "over " : "in "}{b.stage.min}{b.stage.max !== b.stage.min ? "-" + b.stage.max : ""}%</span></>}</div>
+                <div><div className="tiny muted">QA score, month</div><span className={"badge " + auTone(b.score)}>{qaPctUi(b.score)}</span></div>
+                <div><div className="tiny muted">F / M / NF</div><b>{b.fatal} / {b.major} / {b.nonfatal}</b></div>
+                <div style={{ maxWidth: 200 }}><div className="tiny muted">Top error</div><span className="small">{b.top_error || "–"}</span></div>
+                {me.role === "supervisor" && <button className="btn sm" onClick={() => setStage(b)}>Stage</button>}
+              </div>
+            </div>
+            {isOpen && <div className="table-wrap mt8"><table className="t"><thead><tr><th></th><th></th><th>Claim #</th><th>Day</th><th>Client</th><th>Payer</th><th className="num">Balance</th><th>SAAG entered</th><th>Status</th><th className="num">Score</th><th>Errors and notes</th><th></th></tr></thead>
+              <tbody>{mine.slice(0, 500).map((r) => <tr key={r.note_id}>
+                <td>{!r.own && <input type="checkbox" aria-label={"Tick " + (r.claim_no || "claim")} checked={tick.has(r.note_id)} onChange={(e) => tickAll([r.note_id], e.target.checked)} />}</td>
+                <td title={r.picked ? "Picked by sampling" : ""}>{r.picked ? "★" : ""}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{fmtDate(istDay(r.worked_at))}</td>
+                <td className="small">{(meta.clients.find((c) => c.id === r.client_id) || {}).name}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small">{r.saag || "–"}</td>
+                <td><QaStatus s={r.status} /></td><td className="num">{isDone(r) ? <span className={"badge " + auTone(r.audit.score)}>{qaPctUi(r.audit.score)}</span> : "–"}</td>
+                <td className="small" style={{ maxWidth: 380 }}>{isDone(r) ? (errsOf(r).length ? errsOf(r).map((e) => <div key={e.name}><span className={"badge " + (QA_CRIT_UI[e.crit] || ["", "gray"])[1]} style={{ marginRight: 4 }}>{e.name}</span>{e.note}</div>) : <span className="muted">{r.audit.qa_note || "No error"}</span>) : <span className="muted">–</span>}</td>
+                <td className="r">{r.own ? <span className="tiny muted">your own work</span> : <button className={"btn sm" + (isDone(r) ? "" : " primary")} onClick={() => onAudit(r.note_id)}>{isDone(r) ? "View" : r.audit ? "Go on (draft)" : r.picked ? "Audit" : "Audit anyway"}</button>}</td></tr>)}
+                {!mine.length && <tr><td colSpan={12}><Empty>No claim of {b.name} here{filtering ? " with these filters" : " on these days"}.</Empty></td></tr>}</tbody></table>
+              {mine.length > 500 && <div className="tiny muted mt8">Showing 500 of {mine.length}: narrow the days.</div>}</div>}
+          </div>; })}
+        {!billers.length && <div className="card"><Empty>{filtering ? "No claim matches these filters." : "No biller worked a claim of your clients this month."}</Empty></div>}
+        <div className="tiny muted">★ picked by sampling. Stage: fresher from the date of joining in Purview Shastra (under 6 months); PIP, OJT and Observation set by the team lead; Outlier by itself after 2 weeks in a row under 95%. Sampling target: Third Eye's rules. You can audit any claim.</div>
       </>}
       {stage && <StageModal b={stage} onClose={() => setStage(null)} onSaved={() => { setStage(null); q.reload(); }} />}
     </div>
@@ -11166,17 +11232,157 @@ function StageModal({ b, onClose, onSaved }) {
     <Field label="Why (needed)"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
   </Modal>;
 }
-function AuditQueue({ meta, onAudit }) {
-  const [f, setF] = useState({ client_id: "" });
-  const q = useRpc("qaa.queue", { client_id: f.client_id || undefined }, [f.client_id]);
-  const rows = (q.data && q.data.rows) || [];
-  return <div className="card tight">
-    <div className="row" style={{ gap: 8, alignItems: "flex-end", marginBottom: 8 }}><AuditClientDay meta={meta} f={f} setF={setF} /><span className="small muted">{plural(rows.length, "claim")} picked by sampling in the last 7 days, not audited yet</span></div>
+/* Audit › Claims (owner, 16 Dec 2026, page 2.179.0): EVERY claim the auditor's billers worked, with Brahmastra's suggested sample and
+   why (the biller's sampling target, and claims like the ones where an auditor found an error in the last 30 days). Three plans:
+   Suggested, Stage target only, All claims. Tick claims (or "N per biller") into My audit set: it counts no error / errors, the error
+   categories, rework and rebuttals, and downloads the set with every error and note. The set is kept on this computer. */
+const QA_ST_UI = { not: ["gray", "Not audited"], draft: ["amber", "Audit draft"], noerror: ["green", "No error"], rework: ["red", "Error · rework to do"], fixed: ["teal", "Error · rework done"], rebuttal: ["purple", "Rebuttal waiting"] };
+const QaStatus = ({ s }) => { const m = QA_ST_UI[s] || QA_ST_UI.not; return <span className={"badge " + m[0]}>{m[1]}</span>; };
+const auditSetKey = (me) => "brahmastra:audit-set:" + ((me && me.id) || "");
+function useAuditSet(me) {
+  const [set, setSet] = useState(() => { try { const v = JSON.parse(localStorage.getItem(auditSetKey(me)) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } });
+  const save = (v) => { const u = [...new Set(v)].slice(0, 2000); setSet(u); try { localStorage.setItem(auditSetKey(me), JSON.stringify(u)); } catch (e) {} };
+  return [set, save];
+}
+function AuditClaims({ meta, me, onAudit, version }) {
+  const [f, setF] = useState({ client_id: "", dk: "", da: "", db: "", biller: "", plan: "all", state: "open" });
+  const [view, setView] = useState("claims"), [tick, setTick] = useState(() => new Set()), [per, setPer] = useState(10);
+  const [set, saveSet] = useAuditSet(me);
+  const sp = dowSpan(f.dk, f.da, f.db);
+  const q = useRpc("qaa.claims", { client_id: f.client_id || undefined, day_from: Array.isArray(sp) ? sp[0] : undefined, day_to: Array.isArray(sp) ? sp[1] : undefined }, [f.client_id, f.dk, f.da, f.db, version]);
+  const d = q.data, k = (d && d.kpis) || {}, inSet = new Set(set);
+  const done = (r) => r.audit && r.audit.state === "submitted";
+  const rows = ((d && d.rows) || []).filter((r) => (!f.biller || r.biller_id === f.biller)
+    && (f.plan === "all" || (f.plan === "sug" ? r.suggested : r.reasons.some((x) => x.kind === "stage")))
+    && (f.state === "" || (f.state === "open" ? !done(r) : done(r))));
+  const shown = rows.slice(0, 1000), canTick = shown.filter((r) => !r.own);
+  const flip = (id) => { const s = new Set(tick); if (s.has(id)) s.delete(id); else s.add(id); setTick(s); };
+  const addTicked = () => { saveSet([...set, ...tick]); toast(plural(tick.size, "claim") + " added to your audit set."); setTick(new Set()); };
+  const perBiller = () => {   // N of each biller's claims in view, the suggested first, not already in the set
+    const by = new Map(); for (const r of rows) { if (r.own || inSet.has(r.note_id)) continue; if (!by.has(r.biller_id)) by.set(r.biller_id, []); by.get(r.biller_id).push(r); }
+    const add = []; for (const [, g] of by) add.push(...g.sort((a, b) => b.suggested - a.suggested).slice(0, Math.max(1, +per || 1)).map((r) => r.note_id));
+    saveSet([...set, ...add]); toast(plural(add.length, "claim") + " added: " + (+per || 1) + " per biller (" + by.size + (by.size === 1 ? " biller" : " billers") + ").");
+  };
+  const range = d ? (d.day_from === d.day_to ? fmtDate(d.day_from) : fmtDate(d.day_from) + " to " + fmtDate(d.day_to)) : "";
+  return (
+    <div className="stack">
+      <div className="row between" style={{ alignItems: "flex-end", gap: 8, flexWrap: "wrap" }}>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <AuditClientDay meta={meta} f={f} setF={setF} day />
+          {d && <Field label="Biller"><select className="input sm" value={f.biller} onChange={(e) => setF({ ...f, biller: e.target.value })}><option value="">Every biller ({d.billers.length})</option>{d.billers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
+          {d && <span className="small muted">{f.dk ? "" : "Last 7 days and today: "}{range}</span>}
+        </div>
+        <div className="seg2"><button className={view === "claims" ? "on" : ""} onClick={() => setView("claims")}>Claims worked</button><button className={view === "set" ? "on" : ""} onClick={() => setView("set")}>My audit set{set.length ? <span className="badge blue" style={{ marginLeft: 6 }}>{set.length}</span> : null}</button></div>
+      </div>
+      <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+      {view === "set" ? <AuditSetView set={set} saveSet={saveSet} me={me} onAudit={onAudit} version={version} /> : d && <>
+        <div className="grid g6">
+          <Kpi label="Claims worked" value={fmtInt(k.all || 0)} sub={plural(d.billers.length, "biller")} on={f.plan === "all"} onClick={() => setF({ ...f, plan: "all" })} />
+          <Kpi label="Suggested sample" value={fmtInt(k.suggested || 0)} sub={fmtInt(k.suggested_left || 0) + " not audited yet"} tone={k.suggested_left ? "warn" : ""} on={f.plan === "sug"} onClick={() => setF({ ...f, plan: "sug" })} />
+          <Kpi label="Audited" value={fmtInt(k.audited || 0)} sub={fmtInt(k.noerror || 0) + " no error"} />
+          <Kpi label="Rework to do" value={fmtInt(k.rework || 0)} tone={k.rework ? "bad" : ""} sub="errors not fixed yet" />
+          <Kpi label="Rework done" value={fmtInt(k.fixed || 0)} sub="biller fixed after audit" />
+          <Kpi label="Rebuttal waiting" value={fmtInt(k.rebuttal || 0)} tone={k.rebuttal ? "bad" : ""} sub="auditor's verdict" />
+        </div>
+        <div className="card tight"><b>Why this sample</b> <span className="small muted">Brahmastra suggests; you decide. You can audit any claim.</span>
+          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th>Stage (target)</th><th className="num">Worked</th><th className="num">By target</th><th className="num">By past errors</th><th>Errors found on their work, last 30 days</th><th className="num">Audited</th></tr></thead>
+            <tbody>{d.billers.map((b) => <tr key={b.id}>
+              <td><button className="btn link sm" onClick={() => setF({ ...f, biller: f.biller === b.id ? "" : b.id })}>{b.name}</button></td>
+              <td className="small">{b.stage.label} ({b.stage.min}{b.stage.max !== b.stage.min ? "-" + b.stage.max : ""}%)</td>
+              <td className="num">{b.worked}</td><td className="num">{b.by_stage}</td><td className="num">{b.by_error}</td>
+              <td className="small">{b.errors_30 ? plural(b.errors_30, "audit") + " with errors: " + b.top_errors.map((e) => e.name + " ×" + e.n).join(", ") : <span className="muted">none</span>}</td><td className="num">{b.audited}</td></tr>)}
+              {!d.billers.length && <tr><td colSpan={7}><Empty>No claim worked in these days.</Empty></td></tr>}</tbody></table></div>
+          <div className="tiny muted mt8">By target: the biller's share by stage (Third Eye's rules), the same picks every time. By past errors: the same SAAG or payer as an error found on their work in the last 30 days, up to {d.risk_cap} a biller a day (highest balance first).</div></div>
+        <div className="card tight">
+          <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <div className="seg2">{[["all", "All claims"], ["sug", "Suggested sample"], ["stage", "Stage target only"]].map(([v, l]) => <button key={v} className={f.plan === v ? "on" : ""} onClick={() => setF({ ...f, plan: v })}>{l}</button>)}</div>
+              <select className="input sm" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })}><option value="open">Not audited</option><option value="done">Audited</option><option value="">Audited or not</option></select>
+              <span className="small muted">{plural(rows.length, "claim")}</span></div>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <button className="btn sm" disabled={!tick.size} onClick={addTicked}>Add {tick.size || ""} ticked to my audit set</button>
+              <span className="small">or</span><input className="input sm" type="number" min="1" max="200" style={{ width: 64 }} value={per} onChange={(e) => setPer(e.target.value)} aria-label="Claims per biller" />
+              <button className="btn sm primary" disabled={!rows.length} onClick={perBiller}>Add {+per || 1} per biller</button></div></div>
+          <div className="table-wrap mt8"><table className="t"><thead><tr>
+            <th><input type="checkbox" aria-label="Tick all" checked={canTick.length > 0 && canTick.every((r) => tick.has(r.note_id))} onChange={(e) => setTick(e.target.checked ? new Set(canTick.map((r) => r.note_id)) : new Set())} /></th>
+            <th>Day worked</th><th>Biller</th><th>Claim #</th><th>Client</th><th>Payer</th><th className="num">Balance</th><th>SAAG entered</th><th>Why suggested</th><th>Status</th><th></th></tr></thead>
+            <tbody>{shown.map((r) => <tr key={r.note_id} className={r.suggested && !done(r) ? "row-sug" : ""}>
+              <td>{!r.own && <input type="checkbox" aria-label={"Tick " + (r.claim_no || "claim")} checked={tick.has(r.note_id)} onChange={() => flip(r.note_id)} />}</td>
+              <td className="small">{fmtDate(r.day)}</td><td>{r.biller_name}</td><td className="mono small">{r.claim_no || "–"}{inSet.has(r.note_id) && <span className="badge blue" style={{ marginLeft: 4 }} title="In my audit set">set</span>}</td>
+              <td className="small">{(meta.clients.find((c) => c.id === r.client_id) || {}).name}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small">{r.saag || "–"}</td>
+              <td className="small" style={{ maxWidth: 320 }}>{r.reasons.map((x, i) => <div key={i}><span className={"badge " + (x.kind === "error" ? "red" : "amber")} style={{ marginRight: 4 }}>{x.kind === "error" ? "Past error" : "Target"}</span>{x.text}</div>)}
+                {r.risk && <div className="muted" title={r.risk}>Hint: like a past error (not picked: {d.risk_cap} a day already)</div>}{!r.reasons.length && !r.risk && <span className="muted">–</span>}</td>
+              <td><QaStatus s={r.status} />{done(r) && <div className="tiny muted">{qaPctUi(r.audit.score)}</div>}</td>
+              <td className="r">{r.own ? <span className="tiny muted">your own work</span> : <button className={"btn sm" + (done(r) ? "" : " primary")} onClick={() => onAudit(r.note_id)}>{done(r) ? "View" : r.audit ? "Go on (draft)" : "Audit"}</button>}</td></tr>)}
+              {!rows.length && <tr><td colSpan={11}><Empty>{f.state === "open" ? "Nothing here left to audit." : "No claim here."}</Empty></td></tr>}</tbody></table></div>
+          {rows.length > shown.length && <div className="tiny muted mt8">Showing {shown.length} of {rows.length}: pick a biller or fewer days.</div>}
+        </div>
+      </>}
+    </div>
+  );
+}
+/* My audit set: the ticked claims, their audit status, the counts and error categories, and the download */
+function AuditSetView({ set, saveSet, me, onAudit, version }) {
+  const q = useRpc("qaa.setInfo", { note_ids: set }, [set.join(), version], set.length > 0);
+  const [tick, setTick] = useState(() => new Set()), [st, setSt] = useState("");
+  const all = (set.length && q.data && q.data.rows) || [];
+  const rows = all.filter((r) => !st || (st === "error" ? ["rework", "fixed"].includes(r.status) || (r.status === "rebuttal" && r.audit && r.audit.errors.length) : r.status === st));
+  const aud = all.filter((r) => r.audit), withErr = aud.filter((r) => r.audit.errors.length), n = (s) => all.filter((r) => r.status === s).length;
+  const cats = new Map(); for (const r of withErr) for (const e of r.audit.errors) { const c = cats.get(e.name) || { name: e.name, crit: e.crit, group: e.group, n: 0, billers: new Set() }; c.n++; c.billers.add(r.biller_name); cats.set(e.name, c); }
+  const catRows = [...cats.values()].sort((a, b) => b.n - a.n);
+  const byB = new Map(); for (const r of all) { const b = byB.get(r.biller_id) || { name: r.biller_name, n: 0, aud: 0, ok: 0, err: 0, sum: 0 }; b.n++; if (r.audit) { b.aud++; b.sum += r.audit.score; if (r.audit.errors.length) b.err++; else b.ok++; } byB.set(r.biller_id, b); }
+  const remove = (ids) => { const s = new Set(ids); saveSet(set.filter((x) => !s.has(x))); setTick(new Set()); };
+  const download = () => {
+    const d = (ms) => (ms ? istDay(ms) : "");
+    const claims = all.map((r) => ({ "Claim #": r.claim_no || "", Client: r.client_name || "", Biller: r.biller_name, "Day worked": d(r.worked_at), Payer: r.payer || "", DOS: r.dos || "", Balance: r.balance == null ? "" : r.balance,
+      "SAAG entered": r.saag, "Biller's note": r.comment || "", Status: (QA_ST_UI[r.status] || ["", ""])[1], "QA status": r.audit ? r.audit.qa_status : "", Score: r.audit ? Math.round(r.audit.score * 1000) / 10 + "%" : "",
+      Errors: r.audit ? r.audit.errors.map((e) => e.name + " (" + e.crit + ")").join("; ") : "", "Error notes": r.audit ? r.audit.errors.map((e) => e.name + ": " + e.note).join(" | ") : "",
+      "QA note": r.audit ? r.audit.qa_note || "" : "", Suggestion: r.audit ? r.audit.suggestion || "" : "", Auditor: r.audit ? r.audit.auditor_name : "", "Audit date": r.audit ? d(r.audit.submitted_at) : "",
+      "Audit type": r.audit ? r.audit.audit_type : "", "Rework": r.audit && r.audit.rework ? (r.audit.rework_at ? "Done " + d(r.audit.rework_at) : "To do") : "",
+      Rebuttal: r.audit && r.audit.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[r.audit.rb_state] || r.audit.rb_state) : "", "Rebuttal reason": r.audit ? r.audit.rb_reason : "", "Verdict note": r.audit ? r.audit.rb_verdict_note : "" }));
+    const errs = []; for (const r of withErr) for (const e of r.audit.errors) errs.push({ "Claim #": r.claim_no || "", Biller: r.biller_name, "Day worked": d(r.worked_at), Error: e.name, Category: e.group || "", Type: (QA_CRIT_UI[e.crit] || [e.crit])[0], Deduction: Math.round(e.weight * 1000) / 10 + "%", "Error note": e.note, "QA note": r.audit.qa_note || "", Auditor: r.audit.auditor_name });
+    const sum = [{ What: "Claims in set", Count: all.length }, { What: "Audited", Count: aud.length }, { What: "No error", Count: aud.length - withErr.length }, { What: "With errors", Count: withErr.length }, { What: "Rework to do", Count: n("rework") }, { What: "Rework done", Count: n("fixed") }, { What: "Rebuttal waiting", Count: n("rebuttal") }, { What: "Not audited", Count: n("not") + n("draft") },
+      {}, ...catRows.map((c) => ({ What: "Error: " + c.name + " (" + c.crit + ")", Count: c.n }))];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), "Summary"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(claims), "Claims"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(errs.length ? errs : [{ Error: "No error found in this set" }]), "Errors");
+    XLSX.writeFile(wb, safeName("Audit set - " + todayISO()) + ".xlsx");
+  };
+  if (!set.length) return <div className="card"><Empty>Your audit set is empty. In All claims, tick claims or use "Add 10 per biller". The set stays on this computer until you clear it.</Empty></div>;
+  return <div className="stack">
     <ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
-    <div className="table-wrap"><table className="t"><thead><tr><th>Day worked</th><th>Biller</th><th>Stage</th><th>Client</th><th>Claim #</th><th>Payer</th><th>SAAG entered</th><th></th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.note_id}><td className="small">{fmtDate(r.day)}</td><td>{r.biller_name}</td><td className="small">{r.stage}</td><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{r.saag}</td>
-        <td className="r"><button className="btn sm primary" onClick={() => onAudit(r.note_id)}>{r.draft ? "Go on (draft)" : "Audit"}</button></td></tr>)}
-        {q.data && !rows.length && <tr><td colSpan={8}><Empty>Nothing left to audit: every claim sampling picked is audited.</Empty></td></tr>}</tbody></table></div>
+    <div className="grid g6">
+      <Kpi label="Claims in my set" value={fmtInt(all.length)} sub={plural(byB.size, "biller")} on={!st} onClick={() => setSt("")} />
+      <Kpi label="Audited" value={fmtInt(aud.length)} sub={fmtInt(n("not") + n("draft")) + " not audited yet"} on={st === "not"} onClick={() => setSt(st === "not" ? "" : "not")} />
+      <Kpi label="No error" value={fmtInt(aud.length - withErr.length)} tone="good" on={st === "noerror"} onClick={() => setSt(st === "noerror" ? "" : "noerror")} />
+      <Kpi label="With errors" value={fmtInt(withErr.length)} tone={withErr.length ? "bad" : ""} sub={catRows.length ? plural(catRows.length, "error type") : ""} on={st === "error"} onClick={() => setSt(st === "error" ? "" : "error")} />
+      <Kpi label="Rework to do / done" value={fmtInt(n("rework")) + " / " + fmtInt(n("fixed"))} tone={n("rework") ? "warn" : ""} on={st === "rework"} onClick={() => setSt(st === "rework" ? "" : "rework")} />
+      <Kpi label="Rebuttal waiting" value={fmtInt(n("rebuttal"))} tone={n("rebuttal") ? "bad" : ""} on={st === "rebuttal"} onClick={() => setSt(st === "rebuttal" ? "" : "rebuttal")} />
+    </div>
+    <div className="grid g2">
+      <div className="card tight"><b>Error categories in this set</b>
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Error</th><th>Category</th><th>Type</th><th className="num">Claims</th><th>Billers</th></tr></thead>
+          <tbody>{catRows.map((c) => <tr key={c.name}><td>{c.name}</td><td className="small">{c.group}</td><td><span className={"badge " + (QA_CRIT_UI[c.crit] || ["", "gray"])[1]}>{(QA_CRIT_UI[c.crit] || [c.crit])[0]}</span></td><td className="num">{c.n}</td><td className="small">{[...c.billers].join(", ")}</td></tr>)}
+            {!catRows.length && <tr><td colSpan={5}><Empty>{aud.length ? "No error found in the audited claims." : "Nothing audited yet."}</Empty></td></tr>}</tbody></table></div></div>
+      <div className="card tight"><b>By biller</b>
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th className="num">In set</th><th className="num">Audited</th><th className="num">No error</th><th className="num">With errors</th><th className="num">Avg score</th></tr></thead>
+          <tbody>{[...byB.values()].map((b) => <tr key={b.name}><td>{b.name}</td><td className="num">{b.n}</td><td className="num">{b.aud}</td><td className="num">{b.ok}</td><td className="num">{b.err}</td><td className="num">{b.aud ? <span className={"badge " + auTone(b.sum / b.aud)}>{qaPctUi(b.sum / b.aud)}</span> : "–"}</td></tr>)}</tbody></table></div></div>
+    </div>
+    <div className="card tight">
+      <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}><span className="small muted">{plural(rows.length, "claim")}{st ? " · " + ({ not: "not audited", noerror: "no error", error: "with errors", rework: "rework to do", rebuttal: "rebuttal waiting" }[st]) : ""}</span>
+        <div className="row" style={{ gap: 6 }}><button className="btn sm" disabled={!tick.size} onClick={() => remove([...tick])}>Remove {tick.size || ""} ticked</button><button className="btn sm" onClick={() => remove(set)}>Clear set</button>
+          <button className="btn sm primary" disabled={!all.length} onClick={download}>Download set (Excel: claims, errors, notes)</button></div></div>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th></th><th>Claim #</th><th>Biller</th><th>Day worked</th><th>Payer</th><th>Status</th><th className="num">Score</th><th>Errors and notes</th><th>QA note</th><th></th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.note_id}>
+          <td><input type="checkbox" aria-label={"Tick " + (r.claim_no || "claim")} checked={tick.has(r.note_id)} onChange={() => { const s = new Set(tick); if (s.has(r.note_id)) s.delete(r.note_id); else s.add(r.note_id); setTick(s); }} /></td>
+          <td className="mono small">{r.claim_no || "–"}</td><td>{r.biller_name}</td><td className="small">{fmtDate(istDay(r.worked_at))}</td><td className="small">{r.payer}</td>
+          <td><QaStatus s={r.status} />{r.audit && r.audit.rb_state === "agreed" && <div className="tiny muted">rebuttal agreed</div>}{r.audit && r.audit.rb_state === "disagreed" && <div className="tiny muted">rebuttal not agreed</div>}</td>
+          <td className="num">{r.audit ? <span className={"badge " + auTone(r.audit.score)}>{qaPctUi(r.audit.score)}</span> : "–"}</td>
+          <td className="small" style={{ maxWidth: 360 }}>{r.audit ? (r.audit.errors.length ? r.audit.errors.map((e) => <div key={e.name}><span className={"badge " + (QA_CRIT_UI[e.crit] || ["", "gray"])[1]} style={{ marginRight: 4 }}>{e.name}</span>{e.note}</div>) : <span className="badge green">No error</span>) : <span className="muted">–</span>}</td>
+          <td className="small" style={{ maxWidth: 260 }}>{r.audit ? r.audit.qa_note || "–" : "–"}</td>
+          <td className="r">{r.own ? <span className="tiny muted">your own work</span> : <button className={"btn sm" + (r.audit ? "" : " primary")} onClick={() => onAudit(r.note_id)}>{r.audit ? "View" : "Audit"}</button>}</td></tr>)}
+          {q.data && !rows.length && <tr><td colSpan={10}><Empty>No claim here.</Empty></td></tr>}</tbody></table></div>
+      {q.data && all.length < set.length && <div className="tiny muted mt8">{set.length - all.length} claims in your set are not on your clients any more.</div>}
+    </div>
   </div>;
 }
 /* the audit form: what the biller did on top; each error Yes / No (Yes opens its deduction and a note); the live score, the QA note,
