@@ -8,6 +8,16 @@ claim of that place to its billers at once.
 
 ### Inventory uploads
 
+**One page in plain words (owner, 16 Dec 2026, server 2.172.0 / page 2.185.0).** Inventory & allocation has no cards on top any
+more. Top to bottom: a banner "No need to map your inventory anymore", **1 · Upload your claims** (pick the client, then one of
+three boxes: **Upload fresh inventory here**, **Upload worked claims here**, or **Upload everything here** for one Excel file
+with both, either as two sheets, fresh on one and worked on the other, read together, or one mixed sheet), **2 · Allocate**
+(after a client is picked: Ready today, Waiting for follow-up, and the next day worked claims come back with how many), and an
+amber box **Patient details missing in the file?** that opens the patient details report. Past uploads and Undo open from the
+link "Past uploads / undo a file" in step 1. Every box loads the same way: each claim is still sorted by itself (one smart
+upload, below); a worked claim's follow-up is its Date worked + 15 days (or the file's own follow-up date), and it comes back
+to allocation on that day. No emojis. (Check: suite162.)
+
 Files open straight from OneDrive: **Upload inventory → Open OneDrive** signs
 you in with your Purview Microsoft account (pop-up) and opens the pinned
 Purview Automate inventory folder; pick the file and it is read from OneDrive
