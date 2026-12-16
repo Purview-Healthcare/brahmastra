@@ -280,6 +280,12 @@ const SCHEMA = [
      by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (subject_id, month, field))`,
   `CREATE TABLE IF NOT EXISTS stack_locks (month TEXT NOT NULL, scope TEXT NOT NULL, rows_json TEXT NOT NULL DEFAULT '{}', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (month, scope))`,
+  /* Payment posting Stack report: its own typed values and locked rows (one snapshot a person, scope: the person's id), kept
+     apart from the AR Stack report's so the two never mix. */
+  `CREATE TABLE IF NOT EXISTS pstack_typed (subject_id TEXT NOT NULL, month TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+     by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (subject_id, month, field))`,
+  `CREATE TABLE IF NOT EXISTS pstack_locks (month TEXT NOT NULL, scope TEXT NOT NULL, rows_json TEXT NOT NULL DEFAULT '{}', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+     PRIMARY KEY (month, scope))`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -3622,6 +3628,7 @@ const TYPED_MAX = {
   "tat.hold": { note: [500, "The note"] },
   "tasks.hold": { note: [500, "The note"] },
   "stack.save": { note: [200, "The reason"] },
+  "pstack.save": { note: [200, "The reason"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
   "tasks.create": { title: [160, "The task name"] },
@@ -7639,6 +7646,28 @@ function stackBandTexts(rule) {
 function stackApplied(rule, v) { const i = stackBandAt(rule, v); if (i < 0) return "empty → 0"; const b = stackBandTexts(rule)[i]; return b.text + " → " + b.score; }
 const stackAttApplied = (al, lwp) => (lwp >= STACK_LWP_ZERO ? "LWP of half a day or more → 0" : "AL + LWP " + (al + lwp) + ": " + stackApplied(STACK_RULES.leave, al + lwp));
 /* ---- stack scoring rules: end ---- */
+/* ---- posting stack rules: begin ----
+   The Payment posting Stack report's scores, as the owner's Posting Stack Sheet (June 2026) works them out in its formulas.
+   Productivity, Attendance, Late login, Breaks over, Team player, PKT and Time on floor use AR's bands above (the sheet's are the
+   same). Two bands are the posting sheet's own: Quality starts its 10 at 99.51% (AR: 99%), and the Stack lines are 95.51%,
+   90.51%, 85.51%, 80.51%, 75.51%. The total is Productivity + Quality + Attendance + Others, out of 35: the sheet works out a
+   Time on floor score and shows it, but does not add it to the total. tools/tests/suite160.mjs runs this block on its own. */
+const PSTACK_RULES = {
+  qual: { unit: "pct", bands: [[">=", 0.9951, 10], [">=", 0.9451, 8], [">=", 0.9251, 6], [">=", 0.8951, 4], [">=", 0.8451, 2]], other: 0 },
+  stack: { unit: "pct", bands: [[">=", 0.9551, 5], [">=", 0.9051, 4], [">=", 0.8551, 3], [">=", 0.8051, 2], [">=", 0.7551, 1]], other: 0 },
+};
+// the total is out of 35 (10 + 10 + 10 + 5); the quality every poster is expected to reach (the sheet's Expected column)
+const PSTACK_OUT_OF = 35, PSTACK_QUALITY_GOAL = 0.98;
+/* One poster's month. x: pct (Paid posted / Expected), quality (clean lines / audited lines), al and lwp (days), late, brk, tp
+   (true for Yes), pkt, tos (average minutes on floor a day; scored, not in the total). */
+function stackPostScore(x) {
+  const R = STACK_RULES, P = PSTACK_RULES;
+  const prod = stackBand(R.prod, x.pct), qual = stackBand(P.qual, x.quality), att = stackAttendance(stackNum(x.al) || 0, stackNum(x.lwp) || 0);
+  const late = stackBand(R.count, stackNum(x.late) || 0), brk = stackBand(R.count, stackNum(x.brk) || 0), tp = x.tp ? 1 : 0, pkt = stackBand(R.pkt, x.pkt);
+  const others = late + brk + tp + pkt, tos = stackBand(R.tos, x.tos), total = prod + qual + att + others, pct = total / PSTACK_OUT_OF;
+  return { prod, qual, att, late, brk, tp, pkt, others, tos, total, pct, stack: stackBand(P.stack, pct) };
+}
+/* ---- posting stack rules: end ---- */
 
 /* ---- Stack report (Dashboard › Stack report): a month's rows ----
    Associates: every active biller (role user) who had joined by the last day counted, under the team lead they report to (as
@@ -7901,6 +7930,109 @@ function stackCriteria() {
       { name: "Stack", max: 5, how: "The total out of 50 as a percentage.", bands: W("tlStack"), list: L("tlStack") },
     ],
   };
+}
+
+/* ---- Payment posting Stack report (owner, 16 Dec 2026: "here is the stack report of payment posting ... people stack, same like AR") ----
+   The posters' month, on the owner's Posting Stack Sheet. People: the associates (role user) whose department, or an "also in"
+   department, is Posting. Productivity: Achieved is the Paid they posted on the posting ledgers on the days counted (their Emp ID
+   on the rows, pqaProduction), Expected the client's Payment posting target ($ a day a person) times their present days; with
+   more than one client the target is the average weighted by the days they posted on each; a client with no target leaves
+   Expected empty (never made up). Quality: the month's posting audit, clean lines ÷ audited lines (typed only when nothing of
+   theirs was audited). Attendance, late logins, breaks over and time on floor are the AR stack's own figures for the person
+   (stackLive: Purview Shastra). PKT and Team player are typed. Typed values and locks are kept in their own tables
+   (pstack_typed, pstack_locks), so they never mix with AR's. Who sees it: the admin; a Payment posting team lead, their own
+   people; a poster their own row of a locked month (pstack.mine). */
+const PSTACK_FIELDS = { pkt: "PKT score", tp: "Team player", quality: "Quality %" };
+const PSTACK_DENY = "The Payment posting Stack report is for the Payment posting team lead and the admin.";
+const pstackOn = (u) => !!u && u.role === "user" && rowDepts({ department: u.department, departments_also: u.departments_also }).some((d) => d.toLowerCase() === "posting");
+const pstackMay = (u) => !!u && (!!u.is_admin || (isStackLead(u) && ["posting", "both"].includes(deskOf(u))));
+const pstackSpan = async (env, user) => (user.is_admin ? new Set((await all(env, "SELECT id FROM users")).map((u) => u.id)) : stackSpan(env, user));
+const pstackLines = () => ({ assoc: PSTACK_RULES.stack.bands.map((b) => b[1]), of: PSTACK_OUT_OF });
+async function pstackLocks(env, month) {
+  const out = new Map();
+  for (const x of await all(env, "SELECT scope, rows_json, by_name, at FROM pstack_locks WHERE month = ?", month)) out.set(x.scope, { by: x.by_name, at: x.at, data: jsonObj(x.rows_json) });
+  return out;
+}
+/* The month's posting rows, worked out now. skip: the people already locked for the month. */
+async function pstackLive(env, month, today, skip) {
+  const users = await all(env, "SELECT id, role, department, departments_also FROM users WHERE role = 'user'");
+  // the AR stack's own working of each person's days (attendance, late logins, breaks, time on floor), for the posting people only
+  const base = await stackLive(env, month, today, new Set(users.filter((u) => !pstackOn(u) || (skip && skip.has(u.id))).map((u) => u.id)));
+  const out = { month, first: base.first, last: base.last, through: base.through, current: base.current, rows: [], floor: base.floor };
+  if (!base.rows.length) return out;
+  const prod = await pqaProduction(env, "posting", base.first, base.through, null);
+  const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [c.id, c]));
+  const [m0, m1] = qaMonthRange(month);
+  const audits = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
+  const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
+  const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
+  const R = STACK_RULES, P = PSTACK_RULES;
+  out.rows = base.rows.map((b) => {
+    const emp = String(b.emp_id || "").toUpperCase(), mine = emp ? prod.filter((x) => x.emp === emp) : [];
+    const by = mine.map((x) => { const c = cls.get(x.client_id) || {}; return { client_id: x.client_id, name: c.name || "", amount: x.amount, lines: x.lines, days: x.days, target: deskTargetOf(c.targets_json, "posting") }; })
+      .sort((a, c) => a.name.localeCompare(c.name));
+    const achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0)), missing = by.filter((x) => x.target == null).map((x) => x.name), days = by.reduce((s, x) => s + x.days, 0);
+    const target = by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
+    const expected = target != null && b.present > 0 ? pqaMoney(target * b.present) : null, pct = expected > 0 ? achieved / expected : null;
+    const fig = pqaFig(audits.filter((a) => a.poster_id === b.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)));
+    const qT = fig.audited ? null : T(b.id, "quality"), quality = fig.audited ? fig.score : qT ? stackNum(qT.v) : null;
+    const pT = T(b.id, "pkt"), pkt = pT ? stackNum(pT.v) : null, tT = T(b.id, "tp"), tp = !(tT && tT.v === "no");
+    const s = stackPostScore({ pct, quality, al: b.al, lwp: b.lwp, late: b.late, brk: b.brk, tp, pkt, tos: b.tos });
+    return { ...b, desk: "posting", tracked: true, achieved, expected, pct, target, target_missing: missing, clients: by, lines: by.reduce((n, x) => n + x.lines, 0), posted_days: days, no_emp: !emp,
+      extra: 0, extra_files: [], achieved_typed: null, expected_typed: null, avr_prod: b.present > 0 ? pqaMoney(achieved / b.present) : null, avr_target: target,
+      quality, quality_goal: PSTACK_QUALITY_GOAL, quality_from: fig.audited ? "audit" : qT ? "typed" : "", quality_audits: fig.audited, quality_errors: fig.errors, quality_typed: qT, tp, tp_typed: tT, pkt, pkt_typed: pT, s,
+      why: { ...b.why, prod: stackApplied(R.prod, pct), qual: stackApplied(P.qual, quality), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), stack: stackApplied(P.stack, s.pct) },
+      to_enter: [...(missing.length ? ["target"] : []), ...(quality == null ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
+  });
+  return out;
+}
+/* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
+function pstackTeam(rows) {
+  const sum = (k) => rows.reduce((a, r) => a + (stackNum(r[k]) || 0), 0), avg = (k) => stackAvg(rows.map((r) => r[k]).filter((v) => v != null));
+  const working = sum("working"), present = sum("present");
+  return { people: rows.length, achieved: pqaMoney(sum("achieved")), expected: rows.some((r) => r.expected != null) ? pqaMoney(sum("expected")) : null, pct: avg("pct"), quality: avg("quality"), al: sum("al"), lwp: sum("lwp"),
+    working, present, shrink: working > 0 ? 1 - present / working : null, late: sum("late"), brk: sum("brk"), adherence: sum("adherence"), pkt: avg("pkt"), tos: avg("tos"),
+    total: stackAvg(rows.map((r) => r.s.total)), score_pct: stackAvg(rows.map((r) => r.s.pct)), stack: stackAvg(rows.map((r) => r.s.stack)) };
+}
+/* The month as one viewer sees it: a locked person from their snapshot, the rest worked out now. */
+async function pstackView(env, user, span, month, today) {
+  const mgr = isManagerUp(user), admin = !!user.is_admin, locks = await pstackLocks(env, month);
+  const first = month + "-01", last = stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
+  const seen = (await all(env, "SELECT id, role, department, departments_also, doj, shift, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => pstackOn(u) && span.has(u.id) && stackOn(u, first, through));
+  const over = Date.now() >= stackOverAt(month, seen.map((u) => u.shift));
+  const live = seen.some((u) => !locks.has(u.id)) ? await pstackLive(env, month, today, new Set(locks.keys())) : null;
+  const rows = [];
+  for (const [id, L] of locks) if (span.has(id) && L.data.row) rows.push({ ...L.data.row, locked: true, locked_by: L.by, locked_at: L.at });
+  if (live) for (const r of live.rows) if (span.has(r.id)) rows.push({ ...r, locked: false });
+  rows.sort((a, b) => b.s.pct - a.s.pct || (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.name.localeCompare(b.name));
+  const mine = await stackMine(env, user);
+  rows.forEach((r, i) => { r.rank = i + 1; r.can_edit = !r.locked && mine.has(r.id); });
+  const draft = rows.filter((r) => !r.locked), te = { pkt: 0, quality: 0, target: 0 };
+  for (const r of draft) for (const k of r.to_enter) te[k]++;
+  const lockers = []; for (const r of rows) if (r.locked) { const x = lockers.find((y) => y.name === r.locked_by); if (x) { x.people++; x.at = Math.max(x.at, r.locked_at); } else lockers.push({ name: r.locked_by, at: r.locked_at, people: 1 }); }
+  const history = {};
+  for (const x of await all(env, "SELECT month, scope, rows_json FROM pstack_locks WHERE month < ? AND month >= ? ORDER BY month", month, stackMonthAdd(month, -5))) {
+    const r = jsonObj(x.rows_json).row; if (r && r.s && span.has(x.scope)) (history[x.scope] || (history[x.scope] = [])).push({ month: x.month, stack: r.s.stack, pct: r.s.pct, total: r.s.total }); }
+  const snap = [...locks.values()][0];
+  return { desk: "posting", month, label: stackMonthLabel(month), first, last, through, current: !over, over, rows, tls: [], team: rows.length ? pstackTeam(rows) : null, history, to_enter: te,
+    lock: { people: rows.length, locked: rows.length - draft.length, by: lockers.sort((a, b) => b.people - a.people) }, manager: mgr, admin, me: user.id,
+    can_lock: mgr && over && draft.length > 0, lockable: mgr ? draft.length : 0, can_unlock: admin && locks.size > 0,
+    floor: live ? live.floor : snap && snap.data.floor ? snap.data.floor : { state: "off", error: "", unknown: 0 }, criteria: pstackCriteria(), lines: pstackLines() };
+}
+/* "How it is worked out" for the posting stack: the bands in plain words, from the rules themselves. */
+function pstackCriteria() {
+  const W = (r) => stackBandTexts(r).map((b) => b.text + ": " + b.score).join(" · "), L = (r) => stackBandTexts(r), R = STACK_RULES, P = PSTACK_RULES;
+  return [
+    { name: "Productivity", max: 10, how: "Achieved / Expected. Achieved is the Paid the person posted on the posting ledgers in the month (their Emp ID on the rows). Expected is the client's Payment posting target ($ a day a person) times the days the person was present. With more than one client, the target is the average by the days posted on each. A client with no target leaves Expected empty.", bands: W(R.prod), list: L(R.prod) },
+    { name: "Quality", max: 10, how: "The month's posting audit: clean lines ÷ audited lines (FYI is clean). Expected is " + STACK_FMT.pct(PSTACK_QUALITY_GOAL) + ". Typed by the team lead only when none of the person's lines was audited.", bands: W(P.qual), list: L(P.qual) },
+    { name: "Attendance", max: 10, how: "From Purview Shastra, on the working days (Monday to Friday, holidays left out, from the date of joining): approved and sick leave are AL, leave without pay and absent are LWP, a half day 0.5. LWP of half a day or more scores 0; otherwise by AL + LWP.", bands: W(R.leave), list: L(R.leave) },
+    { name: "Late login", max: 1, group: "Others", how: "The days Purview Shastra marks the person late.", bands: W(R.count), list: L(R.count) },
+    { name: "Breaks over", max: 1, group: "Others", how: "The days the breaks and idle time added up to more than " + STACK_BREAK_LIMIT_MIN + " minutes.", bands: W(R.count), list: L(R.count) },
+    { name: "Team player", max: 1, group: "Others", how: "Typed by the team lead; Yes unless they change it.", bands: "Yes: 1 · No: 0", list: [{ text: "Yes", score: 1 }, { text: "No", score: 0 }] },
+    { name: "PKT score", max: 2, group: "Others", how: "Typed by the team lead; empty counts as 0.", bands: W(R.pkt), list: L(R.pkt) },
+    { name: "Time on floor", max: 5, how: "The average time on floor a day in Purview Shastra. It is scored and shown, but the sheet does not add it to the total.", bands: W(R.tos), list: L(R.tos) },
+    { name: "Stack", max: 5, how: "The total out of " + PSTACK_OUT_OF + " (Productivity + Quality + Attendance + Others) as a percentage.", bands: W(P.stack), list: L(P.stack) },
+  ];
 }
 
 /* ---- Extra production (Dashboard › Stack report › Extra production) ----
@@ -10505,6 +10637,103 @@ const OPS = {
       if (row) months.push({ month: x.month, label: stackMonthLabel(x.month), row: { ...row, extra_files: [], locked: true }, locked_by: x.by_name, locked_at: x.at });
     }
     return { months: months.slice(0, 12), criteria: months.length ? stackCriteria() : null, lines: stackLines() };
+  },
+  /* ---- Payment posting Stack report (see pstackLive for the rules and who sees what) ----
+     pstack.month: the month for the admin or a Payment posting team lead. With no month: the month before while it has posting
+     work and someone on it is not locked yet, else this month. */
+  "pstack.month": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    const today = istISO(Date.now()), cur = today.slice(0, 7), span = await pstackSpan(env, user);
+    let month = payload.month ? str(payload.month, 10) : "";
+    if (month && !stackMonthOk(month)) throw bad("Pick a month.");
+    if (month > cur) throw bad(stackMonthLabel(month) + " has not started yet.");
+    const people = (await all(env, "SELECT id, role, department, departments_also, doj, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => pstackOn(u) && span.has(u.id));
+    const lockedOf = new Map();
+    for (const x of await all(env, "SELECT month, scope FROM pstack_locks WHERE month >= ?", stackMonthAdd(cur, -12))) { if (!lockedOf.has(x.month)) lockedOf.set(x.month, new Set()); lockedOf.get(x.month).add(x.scope); }
+    const state = (m) => { const L = lockedOf.get(m), end = stackMonthEnd(m), on = people.filter((u) => stackOn(u, m + "-01", end)), n = L ? on.filter((u) => L.has(u.id)).length : 0; return { on: on.length, n }; };
+    if (!month) {
+      const prev = stackMonthAdd(cur, -1), st = state(prev);
+      const worked = st.on > st.n && !!(await one(env, "SELECT 1 AS x FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'posting' AND r.gone = 0 AND r.work_day >= ? AND r.work_day <= ? LIMIT 1", prev + "-01", stackMonthEnd(prev)));
+      month = worked ? prev : cur;
+    }
+    const v = await pstackView(env, user, span, month, today);
+    v.months = Array.from({ length: 13 }, (_, i) => stackMonthAdd(cur, -i)).map((m) => { const st = state(m); return { month: m, label: stackMonthLabel(m), locked: st.n > 0 && st.n === st.on, partly: st.n > 0 && st.n < st.on }; });
+    return v;
+  },
+  /* A value typed on the posting stack: PKT, Team player (with a reason), and Quality only when none of the person's lines was
+     audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
+     value takes it back. Kept in pstack_typed, apart from AR's typed values. */
+  "pstack.save": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    const today = istISO(Date.now()), month = str(payload.month, 10), field = str(payload.field, 20), id = str(payload.user_id, 60);
+    if (!stackMonthOk(month) || month > today.slice(0, 7)) throw bad("Pick a month that has started.");
+    if (!Object.prototype.hasOwnProperty.call(PSTACK_FIELDS, field)) throw bad("Pick what to type.");
+    const who = id ? await one(env, "SELECT * FROM users WHERE id = ?", id) : null;
+    if (!who) throw bad("Unknown person.");
+    if (!(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your span.");
+    if (!who.active || !pstackOn(who)) throw bad(who.name + " is not on the Payment posting Stack report.");
+    if (!(await stackMine(env, user)).has(id)) throw denied(who.name + " is not on your team: only their own team lead, or a manager above them, types their Stack report values.");
+    const label = stackMonthLabel(month);
+    if (await one(env, "SELECT 1 AS x FROM pstack_locks WHERE month = ? AND scope = ?", month, id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
+    if (field === "quality") {
+      const [m0, m1] = qaMonthRange(month), emp = String(who.emp_id || "").toUpperCase();
+      if (await one(env, "SELECT 1 AS x FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ? AND (poster_id = ? OR (? <> '' AND upper(poster_emp) = ?)) LIMIT 1", m0, m1, id, emp, emp))
+        throw bad("Brahmastra works out " + who.name + "'s quality from the posting audit, so it is not typed.");
+    }
+    const raw = payload.value == null ? "" : str(payload.value, 40).trim();
+    let value = "";
+    if (raw === "") value = "";
+    else if (field === "tp") { value = raw.toLowerCase(); if (value !== "yes" && value !== "no") throw bad("Team player is Yes or No."); }
+    else {
+      const p = Number(raw.replace(/\s*%$/, ""));
+      if (!/^\d+(\.\d+)?\s*%?$/.test(raw) || !(p >= 0 && p <= 100)) throw bad(PSTACK_FIELDS[field] + " is a percentage from 0 to 100.");
+      value = String(Math.floor(p * 100 + 1e-6) / 10000);
+    }
+    const note = field === "tp" && value ? str(payload.note, 200).trim() : "", at = Date.now();
+    const was = await one(env, "SELECT value, note, by_name FROM pstack_typed WHERE subject_id = ? AND month = ? AND field = ?", id, month, field);
+    if (!value) await run(env, "DELETE FROM pstack_typed WHERE subject_id = ? AND month = ? AND field = ?", id, month, field);
+    else await run(env, `INSERT INTO pstack_typed (subject_id, month, field, value, note, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(subject_id, month, field) DO UPDATE SET value = excluded.value, note = excluded.note, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at`, id, month, field, value, note, user.id, user.name || "", at);
+    if (value !== (was ? was.value : "") || note !== (was ? was.note || "" : "")) {
+      const txt = (v) => (field === "tp" ? (v === "yes" ? "Yes" : "No") : STACK_FMT.pct(Number(v)));
+      const old = was ? txt(was.value) : field === "tp" ? "Yes (as it starts)" : "empty", now = value ? txt(value) : field === "tp" ? "Yes" : "cleared";
+      await audit(env, user, "pstack.save", null, "Payment posting, " + label + ", " + who.name + ": " + PSTACK_FIELDS[field] + " " + old + " → " + now + (note ? ': "' + note + '"' : "")
+        + (was && was.by_name && was.by_name !== (user.name || "") ? " (" + old + " was typed by " + was.by_name + ")" : ""));
+    }
+    return { ok: true, field, value, note, by: user.name || "", at };
+  },
+  /* Lock the posting month (managers and above, and the admin; once the month is over): each draft person the viewer sees is
+     saved as they are now, one snapshot a person. The admin alone unlocks. */
+  "pstack.lock": async ({ env, user, payload }) => {
+    if (!pstackMay(user) || !isManagerUp(user)) throw denied("Locking the month is for managers and above.");
+    const today = istISO(Date.now()), month = str(payload.month, 10);
+    if (!stackMonthOk(month)) throw bad("Pick a month.");
+    const label = stackMonthLabel(month), span = await pstackSpan(env, user);
+    const overAt = stackOverAt(month, (await all(env, "SELECT id, role, department, departments_also, shift FROM users WHERE role = 'user' AND active = 1")).filter((u) => pstackOn(u) && span.has(u.id)).map((u) => u.shift));
+    if (Date.now() < overAt) throw bad(label + " can be locked once it is over, from " + istWhen(overAt) + " India time, when its last working day ends (night shifts too).");
+    const locks = await pstackLocks(env, month), live = await pstackLive(env, month, today, new Set(locks.keys())), rows = live.rows.filter((r) => span.has(r.id));
+    if (!rows.length) throw bad(locks.size ? "Everyone you see is already locked for " + label + "." : "Nobody on the Payment posting Stack report for " + label + ".");
+    const at = Date.now();
+    await batchAll(env, rows.map((r) => env.DB.prepare("INSERT OR IGNORE INTO pstack_locks (month, scope, rows_json, by_id, by_name, at) VALUES (?,?,?,?,?,?)")
+      .bind(month, r.id, JSON.stringify({ month, through: live.through, floor: live.floor, row: r }), user.id, user.name || "", at)));
+    await audit(env, user, "pstack.lock", null, "Payment posting, " + label + " locked: " + stackCount(rows.length, "person", "people") + " (" + rows.map((r) => r.name).join(", ") + ")");
+    return { ok: true, locked: rows.length, people: rows.length };
+  },
+  "pstack.unlock": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied("Only the admin can unlock a month.");
+    const month = str(payload.month, 10);
+    if (!stackMonthOk(month)) throw bad("Pick a month.");
+    const label = stackMonthLabel(month), locks = await pstackLocks(env, month);
+    if (!locks.size) throw bad(label + " is not locked.");
+    await run(env, "DELETE FROM pstack_locks WHERE month = ?", month);
+    await audit(env, user, "pstack.unlock", null, "Payment posting, " + label + " unlocked: " + stackCount(locks.size, "person", "people") + "; it is a draft again");
+    return { ok: true, unlocked: locks.size };
+  },
+  /* A poster's own posting stack: their rows of the locked months only, newest first. */
+  "pstack.mine": async ({ env, user }) => {
+    const months = (await all(env, "SELECT month, rows_json, by_name, at FROM pstack_locks WHERE scope = ? ORDER BY month DESC LIMIT 12", user.id))
+      .map((x) => ({ month: x.month, label: stackMonthLabel(x.month), row: { ...(jsonObj(x.rows_json).row || {}), locked: true }, locked_by: x.by_name, locked_at: x.at })).filter((m) => m.row.s);
+    return { months, criteria: months.length ? pstackCriteria() : null, lines: pstackLines() };
   },
   /* ---- Stack report › Extra production (see extraPlan) ----
      extraPreview: what the file would count, with the hand edits made so far, before anything is saved. extraSave: counts it

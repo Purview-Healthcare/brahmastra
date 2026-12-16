@@ -2948,7 +2948,7 @@ function ReportsPage(props) {
   useEffect(() => { navKeep({ sub }); }, [sub]);
   const on = subs.some(([k]) => k === sub) ? sub : (subs[0] || [])[0];
   const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-  const body = page === "dashboard" ? (canStack(me) ? <StackReportTab {...props} /> : <TeamStatusTab {...props} />)
+  const body = page === "dashboard" ? (canStack(me) ? (me.is_admin ? <StackDeskSwitch {...props} /> : <StackReportTab {...props} />) : <TeamStatusTab {...props} />)
     : page === "thirdeye" ? (on === "audit" && qaa.data ? <AuditDash meta={qaa.data} me={me} ctx={props.ctx} onAudit={() => go("qaaudit", { tab: "todo" })} /> : on === "reports" && qaa.data ? <AuditReports meta={qaa.data} /> : <ThirdEyeView {...props} />)
     : page === "sla" ? (on === "c360" ? <DashClientReport {...props} /> : <SlaView {...props} />)
     : null;
@@ -3666,7 +3666,7 @@ function StackLeadModal({ t, label, lines, ticks, onTick, onClose }) {
 /* Typing one of an associate's yellow cells: PKT, Quality, Team player (with a reason), or Achieved and Expected. The reason is
    never cut: over its limit the box says so, and the server refuses it with a message naming the box. */
 const STACK_NOTE_MAX = 200;
-function StackEditModal({ month, label, r, field, onClose, onSaved }) {
+function StackEditModal({ month, label, r, field, onClose, onSaved, op }) {
   const pctOf = (v) => (v == null ? "" : String(Math.round(v * 1e4) / 100));
   const [v1, setV1] = useState(() => (field === "pkt" ? pctOf(r.pkt) : field === "quality" ? pctOf(r.quality) : field === "prod" ? (r.achieved == null ? "" : String(r.achieved)) : r.tp ? "yes" : "no"));
   const [v2, setV2] = useState(() => (field === "prod" ? (r.expected == null ? "" : String(r.expected)) : field === "tp" ? (r.tp_typed && r.tp_typed.note) || "" : ""));
@@ -3676,7 +3676,7 @@ function StackEditModal({ month, label, r, field, onClose, onSaved }) {
   const save = async (clear) => {
     setBusy(true);
     try {
-      const put = (f, value, note) => rpc("stack.save", { month, user_id: r.id, field: f, value, note });
+      const put = (f, value, note) => rpc(op || "stack.save", { month, user_id: r.id, field: f, value, note });
       let kept = "";
       if (field === "prod") { await put("achieved", clear ? "" : v1); await put("expected", clear ? "" : v2); }
       else if (field === "tp") await put("tp", clear ? "" : v1, v2);
@@ -3840,6 +3840,207 @@ function MyStackCard() {
       </div>
       {open && <StackPersonModal r={m.row} label={m.label} lines={q.data.lines} trend={trend} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+/* ---------- Payment posting Stack report (owner, 16 Dec 2026: "people stack, same like AR") ----------
+   The posters' month on the owner's Posting Stack Sheet, worked out on the server (pstack.month): Productivity (Paid posted
+   against the client's target on the days present), Quality (the posting audit), Attendance and Others as the AR stack, a total
+   of 35 and a Stack. Time on floor is scored and shown but is not in the total, as on her sheet. For the admin (Reports, the
+   AR / Payment posting switch) and the Payment posting team lead (their Dashboard). A poster sees their own locked months
+   (MyPostStackCard). */
+const PSTK_TE = [["target", "posting target", "posting targets"], ["quality", "quality", "qualities"], ["pkt", "PKT score", "PKT scores"]];
+const pstkEnter = (te) => PSTK_TE.filter(([k]) => te[k]).map(([k, one, many]) => plural(te[k], one, many)).join(", ");
+function PostStackTab({ me }) {
+  const [month, setMonth] = useState("");
+  const q = useRpc("pstack.month", month ? { month } : {}, [month]), d = q.data;
+  const [person, setPerson] = useState(null), [edit, setEdit] = useState(null), [crit, setCrit] = useState(false), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
+  if (q.error && !d) return <ErrorBox error={q.error} />;
+  if (!d) return <div className="card"><Spinner label="Working out the month…" /></div>;
+  const rows = d.rows, mon = d.label.split(" ")[0], lk = d.lock, allLocked = lk.people > 0 && lk.locked === lk.people, by0 = lk.by[0], tm = d.team;
+  const again = () => { if (month !== d.month) setMonth(d.month); else q.reload(); };
+  const cur = person && rows.find((r) => r.id === person.id);
+  const toEnter = d.to_enter.target + d.to_enter.quality + d.to_enter.pkt;
+  const chip = allLocked ? <span className="badge green stk-state">Locked by {by0.name}{lk.by.length > 1 ? " and others" : ""} on {stkDay(istISOOf(by0.at))}</span>
+    : <span className="badge amber stk-state">Draft{lk.locked ? " · " + lk.locked + " of " + plural(lk.people, "person", "people") + " locked" : ""}{toEnter ? " · " + pstkEnter(d.to_enter) + " to enter" : ""}</span>;
+  const download = () => { try { XLSX.writeFile(postStackWorkbook(d), safeName("Payment posting stack - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  const act = async (op, done) => { setBusy(true); try { const r = await rpc(op, { month: d.month }); toast(done(r)); setAsk(""); again(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return (
+    <div className="card stack stk-card">
+      <div className="stk-bar">
+        <div className="stk-l">
+          <div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>
+        </div>
+        <div className="stk-r">
+          {rows.length > 0 && chip}
+          <button className="btn sm" onClick={() => setCrit(true)}>How it is worked out</button>
+          <button className="btn sm" disabled={!rows.length} onClick={download}>Download Excel</button>
+          {d.can_lock && <button className="btn sm primary" onClick={() => setAsk("lock")}>Lock {mon}</button>}
+          {d.can_unlock && <button className="btn sm danger" onClick={() => setAsk("unlock")}>Unlock {mon}</button>}
+        </div>
+      </div>
+      <ErrorBox error={q.error} />
+      {d.current && <div className="small muted">{d.label} is still under way: worked out on its finished days, up to {stkDay(d.through)}.</div>}
+      {rows.length > 0 && d.floor.state !== "ok" && <div className="alert warn small">Purview Shastra's attendance is not in for these days ({d.floor.state === "off" ? "Shastra is not connected" : d.floor.error || "it did not answer"}): AL, LWP, late logins, breaks over and time on floor are empty.</div>}
+      {d.to_enter.target > 0 && <div className="alert warn small">A client has no Payment posting target, so Expected is empty for {plural(d.to_enter.target, "person", "people")}. Set the target on the client's card: Brahmastra never makes one up.</div>}
+      {!rows.length ? <Empty>Nobody on the Payment posting stack for this month.</Empty> : <>
+        <div className="grid stk-kpis">
+          <Kpi label="People listed" value={fmtInt(rows.length)} sub="Payment posting" tone="accent" />
+          <Kpi label="Team average" value={stkPct(tm.score_pct)} sub={"of everyone's percentage · total of " + d.lines.of} />
+          {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{rows.filter((r) => r.s.stack === k).length}</span>} />)}
+          <Kpi label="To enter" value={<span className={toEnter ? "amber-ink" : ""}>{toEnter}</span>} sub={toEnter ? pstkEnter(d.to_enter) + " missing" : allLocked ? "the month is locked" : "nothing missing"} />
+        </div>
+        <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, and quality when none of the person's lines was audited). Everything else fills itself: Paid posted from the posting ledgers, quality from the posting audit, attendance, late logins, breaks and time on floor from Purview Shastra. Click a person to see how each score was worked out.</div>
+        <div className="table-wrap"><table className="t stk-t"><thead><tr>
+          <th>#</th><th>Person</th><th className="r nw">Productivity<small>Paid posted / expected · %</small></th><th className="r">/10</th><th className="r">Quality<small>expected {stkPct(rows[0].quality_goal)}</small></th><th className="r">/10</th>
+          <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
+          <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r" title="Scored and shown, not added to the total">Time on floor<small>a day · not in total</small></th><th className="r">/5</th>
+          <th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack</th></tr></thead>
+          <tbody>{rows.map((r) => <PostStackRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
+            <tr className="lead-grp"><td /><td><b>Team</b><div className="tiny muted">{plural(tm.people, "person", "people")}</div></td>
+              <td className="num">{fmtMoney(tm.achieved)} / {tm.expected == null ? "–" : fmtMoney(tm.expected)}<div className="b">{stkPct(tm.pct)}</div></td><td />
+              <td className="num">{stkPct(tm.quality)}</td><td /><td className="num">{stkN(tm.al, 1)} · {stkN(tm.lwp, 1)}</td><td /><td className="num">{tm.late}</td><td /><td className="num">{tm.brk}</td><td /><td />
+              <td className="num">{stkPct(tm.pkt)}</td><td /><td className="num">{stkHM(tm.tos)}</td><td /><td className="num b">{stkN(tm.total)}</td><td className="num b">{stkPct(tm.score_pct)}</td><td className="num">{stkN(tm.stack, 1)}</td></tr>
+          </tbody></table></div>
+        <div className="tiny muted">The Team line adds up the money and the days, and averages the percentages, totals and Stacks.</div>
+      </>}
+      {cur && <PostStackPersonModal r={cur} label={d.label} lines={d.lines} trend={[...(d.history[cur.id] || []), { month: d.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />}
+      {edit && <StackEditModal op="pstack.save" month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); again(); }} />}
+      {crit && <Modal wide title="How the Payment posting stack is worked out" sub="The owner's rules, as her Posting Stack Sheet works them out. They cannot be changed here." onClose={() => setCrit(false)}>
+        <div className="table-wrap"><table className="t stk-crit"><thead><tr><th>Parameter</th><th className="r">Out of</th><th>How</th><th>Score</th></tr></thead>
+          <tbody>{d.criteria.map((c) => <tr key={c.name}><td className="b nowrap">{c.name}{c.group ? <div className="tiny muted">{c.group}</div> : null}</td><td className="num">{c.max}</td><td className="small">{c.how}</td>
+            <td className="small nowrap"><div className="bands">{c.list.map((b) => <div key={b.text}>{b.text} → <b>{stkN(b.score)}</b></div>)}</div></td></tr>)}</tbody></table></div></Modal>}
+      {ask === "lock" && <Confirm title={"Lock " + d.label + "?"} busy={busy} confirmLabel={"Lock " + mon} onNo={() => setAsk("")} onYes={() => act("pstack.lock", (r) => d.label + " locked: " + plural(r.people, "person", "people") + ".")}
+        text={"Every draft person you see is saved as they are now. From then on the month shows those numbers, its typed cells are closed, and only the admin can unlock it." + (toEnter ? " Still empty (counts as 0): " + pstkEnter(d.to_enter) + "." : "")} />}
+      {ask === "unlock" && <Confirm title={"Unlock " + d.label + "?"} danger busy={busy} confirmLabel={"Unlock " + mon} onNo={() => setAsk("")} onYes={() => act("pstack.unlock", () => d.label + " is a draft again.")}
+        text={"Every locked person of " + d.label + " on the Payment posting stack becomes a draft again, worked out from today's numbers. The unlock is written to the audit trail."} />}
+    </div>
+  );
+}
+const pstkProd = (r) => (r.no_emp ? "No Emp ID, so no ledger rows are theirs" : r.target_missing && r.target_missing.length ? "No posting target on " + r.target_missing.join(", ") : !r.clients.length ? "Nothing posted on the days counted" : "");
+function PostStackRow({ r, onOpen, onEdit }) {
+  const can = !!r.can_edit, s = r.s, note = pstkProd(r);
+  return (
+    <tr className="click" onClick={onOpen}>
+      <td className="muted">{r.rank}</td>
+      <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", r.left_on ? "left " + fmtDate(r.left_on) : "", r.locked ? "locked" : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
+      <td className="num">{fmtMoney(r.achieved)} / {r.expected == null ? <span className="amber-ink">not set</span> : fmtMoney(r.expected)}<div className="b">{stkPct(r.pct)}</div>{note && <div className="tiny amber-ink">{note}</div>}</td>
+      <td className="num"><StkSc v={s.prod} max={10} /></td>
+      <td className="num">{r.quality_from === "audit" ? <span title={plural(r.quality_audits, "line") + " audited, " + plural(r.quality_errors, "error")}>{stkPct(r.quality)}</span> : <StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={() => onEdit("quality")} />}</td>
+      <td className="num"><StkSc v={s.qual} max={10} /></td>
+      <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
+      <td className="num"><StkSc v={s.att} max={10} /></td>
+      <td className="num">{r.late}</td><td className="num"><StkSc v={s.late} max={1} /></td>
+      <td className="num">{r.brk}</td><td className="num"><StkSc v={s.brk} max={1} /></td>
+      <td><StkTyped can={can} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint="Yes unless the team lead changes it" onEdit={() => onEdit("tp")} /></td>
+      <td className="num"><StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} /></td>
+      <td className="num"><StkSc v={s.pkt} max={2} /></td>
+      <td className="num">{stkHM(r.tos)}</td><td className="num muted">{stkN(s.tos)}</td>
+      <td className="num b">{stkN(s.total)}</td><td className="num b">{stkPct(s.pct)}</td><td><StkChip n={s.stack} /></td>
+    </tr>
+  );
+}
+/* How one poster's month was worked out: each parameter, what Brahmastra found, the band that applied, the score and where it
+   came from. Also opened from the poster's own My posting stack card. */
+function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
+  const s = r.s, can = !!(r.can_edit && onEdit), note = pstkProd(r);
+  const SRC = { b: <span className="src b">Posting ledger</span>, a: <span className="src b">Posting audit</span>, s: r.shastra === "ok" ? <span className="src s">Shastra</span> : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span> };
+  const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
+  const L = (name, found, applied, sc, max, from, off) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap">{off ? <span className="muted">{stkN(sc)}</span> : <StkSc v={sc} max={max} />} <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
+  const next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, need = next != null ? stkNeed(next, lines.of, true) : 0, short = Math.round((need - s.total) * 100) / 100;
+  return (
+    <Modal wide title={r.name + " · Payment posting · " + label} sub={[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
+      <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the ledgers, the audit, Shastra's attendance and the typed values change."}</div>
+        <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
+      <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
+        {L("Productivity", <>{fmtMoney(r.achieved, 2)} Paid posted ({plural(r.lines, "line")}) against {r.expected == null ? <span className="amber-ink">no Expected</span> : <>{fmtMoney(r.expected, 2)} expected ({fmtMoney(r.target, 2)} a day × {stkN(r.present, 1)} days present)</>} = <b>{stkPct(r.pct)}</b>
+          {note && <div className="tiny amber-ink">{note}</div>}{r.clients.length > 0 && <div className="tiny muted">{r.clients.map((c) => c.name + ": " + fmtMoney(c.amount, 2) + " on " + plural(c.days, "day") + (c.target ? ", target " + fmtMoney(c.target) + " a day" : ", no target")).join(" · ")}</div>}</>, r.why.prod, s.prod, 10, SRC.b)}
+        {L("Quality", r.quality_from === "audit" ? <><b>{stkPct(r.quality)}</b>: {plural(r.quality_audits, "line")} audited, {plural(r.quality_errors, "error")} · expected {stkPct(r.quality_goal)}</>
+          : <><StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} /><div className="tiny muted">No line of theirs was audited this month · expected {stkPct(r.quality_goal)}</div></>, r.why.qual, s.qual, 10, r.quality_from === "audit" ? SRC.a : typedSrc(r.quality_typed))}
+        {L("Attendance", <>{r.al ? <>{stkN(r.al, 1)} {r.al === 1 ? "day" : "days"} of approved or sick leave ({stkDays(r.al_days)})</> : "No approved or sick leave"}{" · "}{r.lwp ? <span className="red-ink">{stkN(r.lwp, 1)} {r.lwp === 1 ? "day" : "days"} of leave without pay or absent ({stkDays(r.lwp_days)})</span> : "no leave without pay or absence"}<div className="tiny muted">{stkN(r.present, 1)} of {plural(r.working, "working day")} present · shrinkage {stkPct(r.shrink)}</div></>, r.why.att, s.att, 10, SRC.s)}
+        {L("Late login", r.late ? <>Late on <b>{r.late}</b> {r.late === 1 ? "day" : "days"} ({stkDays(r.late_days)})</> : "No late login", r.why.late, s.late, 1, SRC.s)}
+        {L("Breaks + idle", r.brk ? <>Over {r.brk_limit || 60} min on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + x[1] + "m").join(", ")})</> : "No day over the limit", r.why.brk, s.brk, 1, SRC.s)}
+        {L("Team player", <StkTyped can={can} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">Starts as Yes</span>)}
+        {L("PKT %", <StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} />, r.why.pkt, s.pkt, 2, typedSrc(r.pkt_typed))}
+        {L("Time on floor", <>{r.tos != null ? <>Average <b>{stkHM(r.tos)} min</b> a day over {plural(r.tos_days, "day")}</> : "No time on floor in Shastra"}<div className="tiny muted">Scored and shown, not added to the total</div></>, r.why.tos, s.tos, 5, SRC.s, true)}
+      </tbody></table></div>
+      <div className="row between top mt">
+        <div><div className="tiny muted b stk-cap">{trend.length > 1 ? "LAST " + trend.length + " MONTHS" : "THIS MONTH"}</div><div className="stk-trend">{trend.map((m) => <div key={m.month}><StkChip n={m.stack} /><div className="tiny muted">{STK_MON[Number(m.month.slice(5, 7)) - 1]} · {stkPct(m.pct)}{m.draft ? " (draft)" : ""}</div></div>)}</div></div>
+        <div className="small muted stk-why">{next != null ? <>{stkPct(s.pct)} is {stkN(short)} {short === 1 ? "point" : "points"} short of Stack {s.stack + 1}, which starts at {stkN(need)} of {lines.of} ({stkPct(next)}).</> : <>Stack 5: the top of the stack.</>}<br />Every typed value keeps who typed it and when. After the month is locked, nothing changes unless the admin unlocks it.</div>
+      </div>
+    </Modal>
+  );
+}
+/* The posting stack in the owner's Excel layout: "Stack Sheet" (her Team Member Stack columns, in her order, with the Team line
+   under it) and "Associate Stack" (the bands). Values, not formulas; text stays text. */
+function postStackWorkbook(d) {
+  const serial = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : null; };
+  const MON = "mmm-yy", DAY = "mm/dd/yyyy", PCT = "0.00%", DEC = "0.00", TIME = "[h]:mm";
+  const sheet = () => ({ cells: {}, merges: [], maxR: 0, maxC: 0 });
+  const put = (sh, r, c, v, z) => { sh.maxR = Math.max(sh.maxR, r); sh.maxC = Math.max(sh.maxC, c); if (v == null || v === "" || (typeof v === "number" && !isFinite(v))) return;
+    sh.cells[XLSX.utils.encode_cell({ r, c })] = typeof v === "number" ? { t: "n", v, ...(z ? { z } : {}) } : { t: "s", v: String(v) }; };
+  const done = (sh, widths) => { const ws = { ...sh.cells, "!ref": XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: sh.maxR, c: sh.maxC } }) }; if (sh.merges.length) ws["!merges"] = sh.merges; ws["!cols"] = widths.map((w) => ({ wch: w })); return ws; };
+  const month = serial(d.month + "-01"), st = sheet();
+  put(st, 0, 0, "Team Member Stack: Payment posting");
+  let c = 0; for (const [g, n] of [["Month", 5], ["Productivity", 5], ["Quality", 3], ["Attendance", 7], ["Others", 10], ["TOF", 2], ["Total Score", 3]]) { put(st, 1, c, g); if (n > 1) st.merges.push({ s: { r: 1, c }, e: { r: 1, c: c + n - 1 } }); c += n; }
+  const HEAD = ["Month", "ECN", "Employee Name", "DOJ", "Team lead", "Achieved", "Expected", "Percentage", "AVR Production", "Score", "Achieved", "Expected", "Score", "AL", "LWP", "Total", "Total Working Day",
+    "Total Present Day", "Shrinkage", "Score out of 10", "Login/Logout Adherence", "Score", "Break adherence", "Score", "Total Adherence", "Team Player", "Score", "PKT Scores", "Score", "Total Score out of 5", "Average TOF", "Score",
+    "Total Score", "Percentage", "Stack"];
+  HEAD.forEach((h, i) => put(st, 2, i, h));
+  d.rows.forEach((r, i) => { const s = r.s;
+    [[month, MON], [r.emp_id], [r.name], [serial(r.doj), DAY], [r.lead_name], [r.achieved, DEC], [r.expected, DEC], [stkCut(r.pct), PCT], [r.avr_prod, DEC], [s.prod], [stkCut(r.quality), PCT], [r.quality_goal, PCT], [s.qual],
+      [r.al], [r.lwp], [r.al + r.lwp], [r.working], [r.present], [stkCut(r.shrink), PCT], [s.att], [r.late], [s.late], [r.brk], [s.brk], [r.adherence], [r.tp ? "Yes" : "No"], [s.tp], [stkCut(r.pkt), PCT], [s.pkt], [s.others],
+      [r.tos == null ? null : r.tos / 1440, TIME], [s.tos], [s.total], [stkCut(s.pct), PCT], [s.stack]].forEach(([v, z], col) => put(st, 3 + i, col, v, z)); });
+  const t = d.team, R = 3 + d.rows.length;
+  if (t) [[null], [null], ["Team"], [null], [null], [t.achieved, DEC], [t.expected, DEC], [stkCut(t.pct), PCT], [null], [null], [stkCut(t.quality), PCT], [null], [null], [t.al], [t.lwp], [t.al + t.lwp], [t.working], [t.present], [stkCut(t.shrink), PCT], [null],
+    [t.late], [null], [t.brk], [null], [t.adherence], [null], [null], [stkCut(t.pkt), PCT], [null], [null], [t.tos == null ? null : t.tos / 1440, TIME], [null], [t.total, DEC], [stkCut(t.score_pct), PCT], [t.stack, DEC]].forEach(([v, z], col) => put(st, R, col, v, z));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, done(st, HEAD.map((h, i) => (i === 2 ? 22 : i === 4 ? 20 : Math.max(9, Math.min(16, h.length + 2))))), "Stack Sheet");
+  const sh = sheet(); put(sh, 0, 0, "Payment posting stack: total of " + d.lines.of + " (Productivity + Quality + Attendance + Others); Percentage = Total Score / " + d.lines.of + "; Time on floor is scored, not added");
+  ["Parameter", "Out of", "How it is worked out", "Value", "Score"].forEach((h, i) => put(sh, 1, i, h)); let r = 2;
+  for (const x of d.criteria) (x.list.length ? x.list : [{ text: "", score: null }]).forEach((y, i) => { if (!i) { put(sh, r, 0, x.name); put(sh, r, 1, x.max); put(sh, r, 2, x.how); } put(sh, r, 3, y.text); put(sh, r, 4, y.score); r++; });
+  XLSX.utils.book_append_sheet(wb, done(sh, [18, 8, 80, 28, 8]), "Associate Stack");
+  return wb;
+}
+/* A poster's own posting stack, locked months only (pstack.mine): the last one's Stack, total and percentage, opening how it
+   was worked out. Nothing shows until a month of theirs is locked. */
+function MyPostStackCard() {
+  const q = useRpc("pstack.mine", {}, []), [open, setOpen] = useState(false);
+  const ms = (q.data && q.data.months) || [];
+  if (!ms.length) return null;
+  const m = ms[0], s = m.row.s, trend = ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct }));
+  return (
+    <>
+      <div className="card tight stk-mine" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(true); }} title="See how it was worked out">
+        <div className="row between">
+          <div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">MY POSTING STACK · {m.label.toUpperCase()}</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {q.data.lines.of} · {stkPct(s.pct)}</span></div>
+            <div className="tiny muted">Locked by {m.locked_by} on {stkDay(istISOOf(m.locked_at))} · see how it was worked out</div></div></div>
+          {trend.length > 1 && <div className="stk-trend">{trend.map((x) => <div key={x.month}><StkChip n={x.stack} /><div className="tiny muted">{STK_MON[Number(x.month.slice(5, 7)) - 1]} · {stkPct(x.pct)}</div></div>)}</div>}
+        </div>
+      </div>
+      {open && <PostStackPersonModal r={m.row} label={m.label} lines={q.data.lines} trend={trend} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+/* Reports › People - Stack Rank for the admin: AR, or Payment posting. */
+function StackDeskSwitch(props) {
+  const [which, setWhich] = useState("ar");
+  return (
+    <div className="stack">
+      <div className="seg2" role="radiogroup" aria-label="Which team's stack" style={{ alignSelf: "flex-start" }}>{[["ar", "AR"], ["posting", "Payment posting"]].map(([k, l]) =>
+        <button key={k} type="button" role="radio" aria-checked={which === k} className={which === k ? "on" : ""} onClick={() => setWhich(k)}>{l}</button>)}</div>
+      {which === "posting" ? <PostStackTab me={props.me} /> : <StackReportTab {...props} />}
+    </div>
+  );
+}
+/* The Payment posting team lead's Dashboard: the desk dashboard, and People - Stack Rank (their posters' stack). */
+function PostingLeadDashboard(props) {
+  const [tab, setTab] = useState("desk");
+  return (
+    <div className="stack">
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["desk", "Desk dashboard"], ["stack", "People - Stack Rank"]].map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></> : <DeskDashboard {...props} />}
+    </div>
   );
 }
 const fmtHM = (m) => { if (m == null) return "–"; m = Math.round(m); const h = Math.floor(m / 60), mm = m % 60; return h ? h + " h" + (mm ? " " + String(mm).padStart(2, "0") + " m" : "") : mm + " m"; };
@@ -8988,7 +9189,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
           <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
       {board === "compare" ? <DeskCompare me={me} desk={desk} />
         : board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
-      {desk && me.role !== "supervisor" && <MyStackCard />}
+      {desk && me.role !== "supervisor" && (["posting", "both"].includes(desk) ? <MyPostStackCard /> : <MyStackCard />)}
       <div className="grid g6">
         <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
         <Kpi label="Past TAT" value={fmtInt(st.overdue || 0)} tone={st.overdue ? "bad" : ""} sub={st.overdue ? "at the top of Open: answer these first" : "none"} onClick={() => pickCard("late")} on={pick === "late"} title="Show only the claims past their TAT" />
@@ -10890,7 +11091,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
-  "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "stack.extra": "Counted an extra production file",
+  "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
   "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
@@ -11592,6 +11793,7 @@ function PqaMine({ meta, onChanged, onOpen }) {
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
+    {post && <MyPostStackCard />}
     <div className="grid g4">
       {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target ? fmtMoney(P.target) : "Not set"} sub={P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
         <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
@@ -14932,7 +15134,7 @@ function App() {
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
   const body = !ctx.loaded ? <Spinner label="Loading…" />
-    : view === "dashboard" && deskOf(me, handoffs) ? <DeskDashboard {...props} desk={deskOf(me, handoffs)} />
+    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
     : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
     // the Reports pages (AR team leads and up); an old Dashboard link to a tab opens the page that holds it now
     : view === "dashboard" && dashTab(nav.params) === "inventory" ? <LivePage {...props} page="portfolio" />
