@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.173.0";
+const VERSION = "2.174.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -13190,7 +13190,13 @@ const OPS = {
         FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id ${(where.length ? "WHERE " + where.map((x) => "c." + x).join(" AND ") : "")}
         GROUP BY c.client_id, c.location_id ORDER BY cl.name, l.name`, today, ...params),
     ]);
-    return { states, tiers, buckets, classes, payers, kinds, users, follow_ups_due: due, overdue, escalated: escalated ? escalated.n : 0, work_buckets: workBuckets, saag_statuses: saagStatuses, by_location: byLocation };
+    // Inventory & allocation (owner, 16 Dec 2026, 2.172.0): claims waiting for their follow-up date (a worked claim waits until its
+    // Date worked + the follow-up days), and the next day some come back to allocation with how many
+    const wq = `FROM claims ${(where.length ? w + " AND " : "WHERE ")} state = 'completed' AND COALESCE(follow_up_on, '') > ?`;
+    const waitAll = await one(env, `SELECT COUNT(*) AS n, MIN(follow_up_on) AS next ${wq}`, ...params, today);
+    const nextN = waitAll && waitAll.next ? await one(env, `SELECT COUNT(*) AS n ${wq} AND follow_up_on = ?`, ...params, today, waitAll.next) : null;
+    const waiting = { n: waitAll ? Number(waitAll.n) || 0 : 0, next: (waitAll && waitAll.next) || "", next_n: nextN ? Number(nextN.n) || 0 : 0 };
+    return { states, tiers, buckets, classes, payers, kinds, users, follow_ups_due: due, overdue, escalated: escalated ? escalated.n : 0, work_buckets: workBuckets, saag_statuses: saagStatuses, by_location: byLocation, waiting };
   },
   /* Every claim of one patient (same account number, or same patient name) at a client, with the last entry on each: one call covers them all. */
   "claims.byPatient": async ({ env, user, payload }) => {
