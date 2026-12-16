@@ -1,4 +1,4 @@
-/* Suite 153 (owner, 15 Dec 2026, 2.158.0): Return to biller. A team lead returns any claim to an AR biller, any number of
+/* Suite 153 (owner, 15 Dec 2026, 2.158.0; every return says error or no error since 2.161.0): Return to biller. A team lead returns any claim to an AR biller, any number of
    times, with the reason and what to do; it goes first on the biller's list with a notice, and the note shows on the claim and
    its timeline. Made-up people and claims only. */
 import fs from "fs"; import path from "path";
@@ -46,10 +46,10 @@ const ids = await give("Arun Agent", 3);
 S("Both notes are needed; billers and desk people cannot return");
 {
   const id = ids[0];
-  ok("no reason: refused", /why you are returning/i.test(await err(TI("attention.returnToBiller", { id, todo: "Call the payer again today" }))));
-  ok("no what to do: refused", /what the biller must do/i.test(await err(TI("attention.returnToBiller", { id, reason: "Wrong action picked on the claim" }))));
-  ok("a biller cannot return a claim", !!(await err(AR("attention.returnToBiller", { id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
-  ok("a Posting person cannot return a claim", !!(await err(PI("attention.returnToBiller", { id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
+  ok("no reason: refused", /why you are returning/i.test(await err(TI("attention.returnToBiller", { kind: "update", id, todo: "Call the payer again today" }))));
+  ok("no what to do: refused", /what the biller must do/i.test(await err(TI("attention.returnToBiller", { kind: "update", id, reason: "Wrong action picked on the claim" }))));
+  ok("a biller cannot return a claim", !!(await err(AR("attention.returnToBiller", { kind: "update", id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
+  ok("a Posting person cannot return a claim", !!(await err(PI("attention.returnToBiller", { kind: "update", id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
 }
 
 S("A closed claim goes back to the biller who worked it, first on the list, with a notice");
@@ -58,7 +58,7 @@ S("A closed claim goes back to the biller who worked it, first on the list, with
   await AR("queue.open", { id }); await AR("queue.complete", { id, saag: SAAG_CLOSE, note });
   const before = await claim(id);
   ok("the biller closed it", before.state === "closed", before.state);
-  const r = await TI("attention.returnToBiller", { id, reason: "Closed as paid but only 1 of 3 CPTs is paid", todo: "Call the payer for the 2 unpaid CPTs and save a new entry", today: todayIso });
+  const r = await TI("attention.returnToBiller", { kind: "update", id, reason: "Closed as paid but only 1 of 3 CPTs is paid", todo: "Call the payer for the 2 unpaid CPTs and save a new entry", today: todayIso });
   const c = await claim(id);
   ok("returned to the biller who worked it (no one picked)", r.to === "Arun Agent" && c.assigned_to === U("Arun Agent").id, r);
   ok("opened again and first on the list, due today", c.state === "assigned" && c.first_up === 1 && c.follow_up_on === todayIso && r.reopened, [c.state, c.first_up, c.follow_up_on]);
@@ -81,9 +81,9 @@ S("A closed claim goes back to the biller who worked it, first on the list, with
 S("Any number of times, to another biller, by an account manager too");
 {
   const id = ids[0];
-  const r2 = await TI("attention.returnToBiller", { id, user_id: U("Bela Agent").id, reason: "Follow-up date is wrong for this payer", todo: "Fix the follow-up date and recheck the portal", today: todayIso });
+  const r2 = await TI("attention.returnToBiller", { kind: "update", id, user_id: U("Bela Agent").id, reason: "Follow-up date is wrong for this payer", todo: "Fix the follow-up date and recheck the portal", today: todayIso });
   ok("second return goes to the biller picked", r2.to === "Bela Agent" && r2.n === 2 && (await claim(id)).assigned_to === U("Bela Agent").id, r2);
-  const r3 = await MO("attention.returnToBiller", { id, user_id: U("Arun Agent").id, reason: "Still not right after the second return", todo: "Get the call reference and attach the EOB", today: todayIso });
+  const r3 = await MO("attention.returnToBiller", { kind: "update", id, user_id: U("Arun Agent").id, reason: "Still not right after the second return", todo: "Get the call reference and attach the EOB", today: todayIso });
   ok("third return by the manager (account manager)", r3.n === 3 && r3.to === "Arun Agent", r3);
   const g = await AR("claims.get", { id });
   ok("the latest note is on top, counted as the 3rd", g.claim.returned && g.claim.returned.n === 3 && g.claim.returned.by === "Mona Manager", g.claim.returned);
@@ -92,9 +92,9 @@ S("Any number of times, to another biller, by an account manager too");
 
 S("Who can get it, and claims Posting closed");
 {
-  ok("a desk person cannot be picked", !!(await err(TI("attention.returnToBiller", { id: ids[1], user_id: U("Pia Poster").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
+  ok("a desk person cannot be picked", !!(await err(TI("attention.returnToBiller", { kind: "update", id: ids[1], user_id: U("Pia Poster").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
   await sql("UPDATE claims SET state = 'closed', state_reason = 'Posted - closed by Payment Posting', handoff_status = 'posted' WHERE id = ?", ids[2]);
-  const e = await err(TI("attention.returnToBiller", { id: ids[2], user_id: U("Arun Agent").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }));
+  const e = await err(TI("attention.returnToBiller", { kind: "update", id: ids[2], user_id: U("Arun Agent").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }));
   ok("a claim Posting closed is read only: it cannot be returned", /read only/.test(e), e);
 }
 

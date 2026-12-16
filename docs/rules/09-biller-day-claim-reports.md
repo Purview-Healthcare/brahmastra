@@ -111,3 +111,19 @@ completed or excluded) with a notice. A claim still with Posting, Submission or 
 biller when the desk finishes. A claim Posting closed is read only and cannot be returned. The note shows on top of the claim
 until a biller saves an entry, and stays on the claim's timeline ("Returned to ..., 2nd return" and so on). Only AR team leads,
 account managers and up can do it; billers and desk people cannot. Checks: tools/tests/suite153.mjs.
+
+**Error or no error (owner, 16 Dec 2026, server 2.161.0 / page 2.175.0).** Every Return to biller says which it is. **Error**:
+the team lead picks the errors from the QA error list, each with a note; it is saved as a QA audit (category Supervisor
+return) on that biller's latest entry on the claim, so their QA score goes down, and the claim goes back for rework with the
+Needs fixing list. This works any number of times, with any number of errors: an entry already audited gets one more audit of
+its own (a claim with no entry by that biller too). **No error**: a new update
+came (a new EOB, a client answer); the claim goes back with the note and no score change. Each return counts (2nd return, 3rd
+...), also for a closed claim that needs work again. Auditors have no separate Return to biller: every audit with an error
+already goes back to the biller for rework. **In bulk**: on Claims, tick many claims, **↩ Return to biller**: the same choice,
+notes and errors for all; each claim goes to the biller who last worked it, and the ones that cannot be returned (Posting
+closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
+
+### Claim history: Operations and Audit (owner, 16 Dec 2026)
+- The claim history panel has two tabs so it is not messy: **Operations** (work, notes, hand-offs, files, assignments,
+  uploads, with the old filters) and **Audit** (QA audits, rework, rebuttals and verdicts). A supervisor's error return shows
+  in both, because it moved the claim and also took the score down. Each tab shows its count.
