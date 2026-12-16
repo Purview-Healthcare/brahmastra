@@ -99,7 +99,7 @@ S("The templates");
   ok("the embedded posting template is the one tools/ledger/ledger_template.py made", fs2.toString("base64") === TPL.posting);
   const py = fs.readFileSync(path.join(REPO, "tools/ledger/ledger_template.py"), "utf8");
   ok("dropdowns (strict for Next step, Reason, Location, Emp ID, Supervisor decision), date and amount checks, a protected sheet", /errorStyle="stop" if strict/.test(py) && /"!A"/.test(py) && /"!D"/.test(py) && /"!F"/.test(py) && /"!H"/.test(py) && /type="date"/.test(py) && /type="decimal"/.test(py) && /p\.sheet = True/.test(py));
-  ok("2.170.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
+  ok("2.171.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
   ok("the Emp ID is the only way to name a person in the ledger (no name columns for the team)", LAYOUT.posting.filter((c) => c.g !== "back").every((c) => !/name\)?$/i.test(c.h) || c.h === "Patient name"));
 }
 
@@ -199,7 +199,7 @@ S("Live: Brahmastra acts");
   ok("an edited row whose claim already waits for AR: Already with AR to close, no second history line", cell("posting", 3, "Brahmastra result") === "Already with AR to close" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
 }
 
-S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.170.0)");
+S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.171.0)");
 {
   const LPrec = (await rows("SELECT locked_v FROM ledgers WHERE id = ?", LP.id))[0];
   ok("the older file's Supervisor and Balance left columns were locked once at a sync", LPrec.locked_v === 1 && [...(bookOf("posting").locked || [])].length === 4, [LPrec, [...(bookOf("posting").locked || [])]]);
