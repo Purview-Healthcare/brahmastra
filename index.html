@@ -181,6 +181,13 @@ table.t{width:100%;border-collapse:collapse}
 .hev .m{font-size:12px;color:var(--slate);margin-top:2px}.hev .x{font-size:12.5px;margin-top:5px;background:var(--card2);border-radius:8px;padding:6px 9px;white-space:pre-wrap}
 .hev .chg{font-size:12px;margin-top:4px}.hev .chg s{color:var(--red-ink)}.hev .chg b{color:var(--tealink)}
 .nf{display:grid;grid-template-columns:100px minmax(0,1fr);gap:3px 8px;font-size:12.5px;margin-top:6px;background:var(--card2);border-radius:8px;padding:8px 10px}.nf dt{color:var(--slate);font-weight:600;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;padding-top:2px}.nf dd{margin:0;overflow-wrap:anywhere}
+.inv-card{display:flex;flex-direction:column;gap:6px;padding:14px 16px}.inv-card .ic-row{display:flex;align-items:center;justify-content:space-between}
+.inv-card .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:20px;background:var(--soft);border:1px solid var(--brand-line)}
+.inv-card .stp{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.inv-card.on .stp{color:var(--brand-strong);border-color:var(--brand-strong)}.inv-card .tc-t{font-size:16px}
+.inv-card .hook{font-weight:700;font-size:13.5px;color:var(--brand-strong);line-height:1.35}
+.inv-card ul{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--body);line-height:1.35}
+.inv-card li{position:relative;padding-left:18px}.inv-card li::before{content:"✓";position:absolute;left:0;top:0;color:var(--brand-strong);font-weight:800}
 .tabcard{text-align:left;cursor:pointer;font:inherit;color:inherit}.tabcard .tc-t{font-weight:700;font-size:15px}.tabcard:hover{border-color:var(--brand-line)}.tabcard.on{border-color:var(--teal);box-shadow:0 0 0 2px var(--soft2);background:var(--card2)}
 .combo{position:relative;min-width:0}
 .combo-ctl{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit;font-size:14px;cursor:pointer;color:inherit}
@@ -854,4 +861,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=89ff1704b8"></script></body></html>
+<script src="app/app.js?v=318fd3dbbe"></script></body></html>

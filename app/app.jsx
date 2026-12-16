@@ -5396,11 +5396,16 @@ function LocationsView({ ctx, reload, go, embedded }) {
 
 /* ---------- inventory upload ---------- */
 /* Inventory & allocation: upload, upload history and allocation on one tab, picked through cards that say what each is for. */
+/* Owner, 16 Dec 2026 (page 2.185.0): the cards say it in plain, catchy words: what you do here, in one line, and why it is easy. */
 const INV_TABS = [
-  ["upload", "1 · Upload inventory", "Open the client's claim file straight from OneDrive (Excel or CSV) and load it. New claims are added, claims already on file are refreshed, and the location's billers can receive them at once."],
-  ["batches", "2 · Upload history", "Every file loaded so far and exactly what it changed: rows read, new, refreshed, reopened, closed. Re-read the same OneDrive file after the client updates it, or undo a wrong upload."],
-  ["allocate", "3 · Allocate", "Hand out the day's work: filter the pool (tier, age, payer, balance), pick who works today and how many claims each person gets, preview the split, then apply it."],
-  ["details", "+ Patient details report", "Inventory missing patient details? Upload the other report (demographics / PM report): it is matched by claim # or account # and fills the gaps, so there is no VLOOKUP in Excel before allocating."],
+  { k: "upload", step: "Step 1", ic: "📥", t: "Upload inventory", h: "Drop the file. Brahmastra does the rest.",
+    b: ["No column mapping in Excel: it reads the columns by itself", "Fresh or already worked: one upload, it sorts each claim", "Straight from OneDrive, or a file from your computer"] },
+  { k: "batches", step: "Step 2", ic: "🕘", t: "Upload history", h: "See what every file changed.",
+    b: ["New, refreshed, reopened and closed, file by file", "Client sent an updated file? Read it again", "Wrong file? Undo it"] },
+  { k: "allocate", step: "Step 3", ic: "🎯", t: "Allocate", h: "Share today's work in a few clicks.",
+    b: ["Pick who works today and how many each gets", "Preview the split before you give it", "Urgent claims jump to the top"] },
+  { k: "details", step: "Extra", ic: "🧩", t: "Patient details", h: "Missing names, DOB or member ID?",
+    b: ["Upload the demographics or PM report here", "Matched by claim # or account #", "Gaps filled: no VLOOKUP in Excel"] },
 ];
 /* ---------- patient details report ----------
    Some inventory files lack patient details. A second report (demographics / PM system report) is matched to the claims already loaded
@@ -5545,7 +5550,10 @@ function InventoryView({ ctx, reload, go, params, me, initialTab }) {
   return (
     <div className="stack">
       <div><h1>Inventory & allocation</h1><div className="sub">From the client's file to every biller's day list: upload, check what changed, and hand the work out.</div></div>
-      <div className="grid g4">{INV_TABS.map(([k, t, d]) => <button key={k} type="button" className={"card tight tabcard" + (tab === k ? " on" : "")} onClick={() => setTab(k)}><div className="tc-t">{t}</div><div className="small muted mt8">{d}</div></button>)}</div>
+      <div className="grid g4">{INV_TABS.map((x) => <button key={x.k} type="button" className={"card tight tabcard inv-card" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)} aria-pressed={tab === x.k}>
+        <div className="ic-row"><span className="ic" aria-hidden="true">{x.ic}</span><span className="stp">{x.step}</span></div>
+        <div className="tc-t">{x.t}</div><div className="hook">{x.h}</div>
+        <ul>{x.b.map((l) => <li key={l}>{l}</li>)}</ul></button>)}</div>
       {tab === "upload" ? <UploadWizard key={refresh ? refresh.id : "new"} ctx={ctx} reload={reload} go={go} params={params} me={me} folderLink="" refreshBatch={refresh} />
         : tab === "batches" ? <BatchesTable ctx={ctx} onRefresh={(b) => { setRefresh(b); setTab("upload"); }} />
         : tab === "details" ? <DetailsReport ctx={ctx} go={go} />
