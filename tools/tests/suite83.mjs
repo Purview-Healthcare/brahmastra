@@ -46,9 +46,11 @@ const graph = async (url, init) => {
     const rows = sheetOf(r[1], r[2]); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
     const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
     return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
+    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
   if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
     const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
-    if (r[2] === "Ledger" && b.protected) { const back = LAYOUT[b.kind].findIndex((c) => c.g === "back"); if (c0 >= back) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
+    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
     (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
@@ -97,6 +99,7 @@ S("The templates");
   ok("the embedded posting template is the one tools/ledger/ledger_template.py made", fs2.toString("base64") === TPL.posting);
   const py = fs.readFileSync(path.join(REPO, "tools/ledger/ledger_template.py"), "utf8");
   ok("dropdowns (strict for Next step, Reason, Location, Emp ID, Supervisor decision), date and amount checks, a protected sheet", /errorStyle="stop" if strict/.test(py) && /"!A"/.test(py) && /"!D"/.test(py) && /"!F"/.test(py) && /"!H"/.test(py) && /type="date"/.test(py) && /type="decimal"/.test(py) && /p\.sheet = True/.test(py));
+  ok("2.171.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
   ok("the Emp ID is the only way to name a person in the ledger (no name columns for the team)", LAYOUT.posting.filter((c) => c.g !== "back").every((c) => !/name\)?$/i.test(c.h) || c.h === "Patient name"));
 }
 
@@ -196,15 +199,22 @@ S("Live: Brahmastra acts");
   ok("an edited row whose claim already waits for AR: Already with AR to close, no second history line", cell("posting", 3, "Brahmastra result") === "Already with AR to close" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
 }
 
-S("The supervisor decides kept-open rows");
+S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.171.0)");
 {
-  put("posting", 4, { "Supervisor decision": "Close - with comment", "Supervisor comment": "Small balance written off by the client, made-up", "Supervisor Emp ID": "P1" }); later();
+  const LPrec = (await rows("SELECT locked_v FROM ledgers WHERE id = ?", LP.id))[0];
+  ok("the older file's Supervisor and Balance left columns were locked once at a sync", LPrec.locked_v === 1 && [...(bookOf("posting").locked || [])].length === 4, [LPrec, [...(bookOf("posting").locked || [])]]);
+  put("posting", 4, { "Supervisor decision": "Close - with comment", "Supervisor comment": "Small balance written off by the client, made-up", "Supervisor Emp ID": "S1" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
-  ok("an Emp ID that is not a supervisor of the client: refused in the row", /is not a Posting supervisor or team lead/.test(cell("posting", 4, "Problem")) && (await claim(c2.id)).state !== "closed", cell("posting", 4, "Problem"));
-  put("posting", 4, { "Supervisor Emp ID": "S1" }); later();
-  await U.P1.as("ledger.sync", { id: LP.id });
+  ok("a decision typed in the sheet is not read: the claim is not posted, and Brahmastra blanks the Supervisor columns", (await claim(c2.id)).state_reason !== "Posted: AR to review and close" && /^(Kept open|Supervisor review)/.test(cell("posting", 4, "Brahmastra result"))
+    && cell("posting", 4, "Supervisor decision") === "" && cell("posting", 4, "Supervisor Emp ID") === "", [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Supervisor decision")]);
+  const d4 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 4, "Row ID"), decision: "Close - with comment", comment: "Small balance written off by the client, made-up" }] });
+  later(); await U.P1.as("ledger.sync", { id: LP.id });
   const k2 = await claim(c2.id);
-  ok("the client's Posting supervisor posts it with the comment; AR still closes it", k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("Brahmastra writes the decision, comment and Emp ID into the locked Supervisor columns", cell("posting", 4, "Supervisor decision") === "Close - with comment" && /written off/.test(cell("posting", 4, "Supervisor comment")) && cell("posting", 4, "Supervisor Emp ID") === "S1",
+    [cell("posting", 4, "Supervisor decision"), cell("posting", 4, "Supervisor comment"), cell("posting", 4, "Supervisor Emp ID")]);
+  ok("row 5 (As the poster said, client): the sheet says Send to client", cell("posting", 5, "Supervisor decision") === "Send to client" && cell("posting", 5, "Supervisor Emp ID") === "S1", cell("posting", 5, "Supervisor decision"));
+  ok("the sheet is protected again after the write", bookOf("posting").protected === true);
   const rid9 = cell("posting", 9, "Row ID");
   let r = await T(() => U.P1.as("ledger.decide", { id: LP.id, rids: [rid9], decision: "Send to AR", comment: "Payer is wrong in the inventory, made-up" }));
   ok("in Brahmastra: the poster cannot decide", !r.ok && r.status === 403, r);
@@ -306,7 +316,7 @@ S("The page, the README, the versions");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
-  ok("desk: the Ledger board with filters, rows picked at once, and the row and claim counts on the left", /function LedgerBoard\(/.test(src) && /className="card tight ledger-side"/.test(src) && /<div className="l">Rows<\/div>/.test(src) && /<div className="l">Claims<\/div>/.test(src)
+  ok("desk: the Ledger board with filters, rows picked at once, the row and claim counts on top (owner, 16 Dec 2026) and a Ledger type picker", /function LedgerBoard\(/.test(src) && !/ledger-side/.test(src) && /className="ledger-counts mt8"/.test(src) && /<span className="l">Rows<\/span>/.test(src) && /<span className="l">Claims<\/span>/.test(src) && /aria-label="Ledger type"/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /optsOf\(\(r\) => r\.next_step\)/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));

@@ -185,7 +185,7 @@ what they need.
   stays on the right and the marks are kept while moving between tabs. An auditor of the client (QA people included) reads
   the claim, its timeline, its files and the patient's claims **read only**: they never work it or add a note. (Check: suite109.)
 
-## The posting audit, check-wise (owner, 16 Dec 2026, 2.171.0)
+## The posting audit, check-wise (owner, 16 Dec 2026, 2.172.0)
 
 Payment posting is audited a whole check at a time, by the posting supervisor of the client (a team lead of the client and the
 admin can too). Nobody audits their own posting.

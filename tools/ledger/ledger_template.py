@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter as L
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 ROWS = 1000  # formatted rows (a row after these still syncs; it only has no number format or formula)
 G = {"match": ("1F3A5F", "Claim (to match with Brahmastra)"), "work": ("0F766E", "The work done"), "next": ("B45309", "What next (Brahmastra acts on this)"),
-     "who": ("475569", "Who and when"), "sup": ("9F1239", "Supervisor (only on kept-open rows)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
+     "who": ("475569", "Who and when"), "sup": ("9F1239", "Supervisor (Brahmastra fills it from the app: locked)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
 POST_NEXT = ["Posted - closed", "Posted - balance left", "Need AR assistance", "Need client assistance", "Denial", "Poster to check", "Credit / overpayment"]
 SUB_NEXT = ["Submitted - AR follow up", "Need AR assistance", "Need client assistance", "Rejected - fix and resubmit", "Submission to check", "On hold"]
 POST_REASONS = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue", "Eligibility issue",
@@ -69,14 +69,14 @@ def build(kind, cols, nexts, reasons, modes, readme):
     col = lambda h: L(idx[h])
     for i, (h, w, req, k, lst) in enumerate(flat, 1):
         cd = ws.column_dimensions[L(i)]
-        cd.protection = Protection(locked=(groups[h] == "back"))
+        cd.protection = Protection(locked=(groups[h] in ("back", "sup") or k == "formula"))  # 2.171.0 (owner): only the team's own columns can be typed in
         if groups[h] == "back": cd.fill = purple
         if k == "date": cd.number_format = "mm/dd/yyyy"
         if k == "money" or k == "formula": cd.number_format = '"$"#,##0.00'
     for r in range(3, 3 + ROWS):
         for i, (h, w, req, k, lst) in enumerate(flat, 1):
             if k == "formula":
-                cell = ws.cell(r, i); cell.number_format = '"$"#,##0.00'; cell.protection = Protection(locked=False)
+                cell = ws.cell(r, i); cell.number_format = '"$"#,##0.00'; cell.protection = Protection(locked=True)
                 cell.value = (f'=IF({col("Billed")}{r}="","",{col("Billed")}{r}-N({col("Paid")}{r})-N({col("Adjustment")}{r})-N({col("Write-off")}{r})-N({col("Patient resp")}{r}))')
     last = 2 + ROWS + 4000  # validations reach well past the formatted rows
     lt = wb.create_sheet("Lists")
@@ -117,10 +117,11 @@ def build(kind, cols, nexts, reasons, modes, readme):
 
 COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 2 minutes (or press Sync now in Brahmastra).",
   "Pick from the dropdowns. Emp ID: pick your own Emp ID. Brahmastra writes your name from Shastra in the purple columns.",
-  "Purple columns are Brahmastra's. You cannot type there. They show what Brahmastra did with the row and the AR / team lead's answer.",
+  "Purple and Supervisor columns are Brahmastra's, and so is Balance left (a formula). They are locked: you cannot type there.",
+  "The purple columns show what Brahmastra did with the row and the AR / team lead's answer.",
   "Do not delete a row after Brahmastra acted on it. Deleting it undoes nothing; the team lead is told.", "",
-  "SUPERVISOR", "On a kept-open row, the supervisor picks a decision (Close - with comment, Send to AR, Send to client), writes a comment and their Emp ID.",
-  "Only the client's supervisor or team lead can decide. A comment is always needed.", ""]
+  "SUPERVISOR", "The supervisor decides in Brahmastra (Ledger board: Supervisor review, Kept open, To check, On hold rows): an action and a comment.",
+  "Brahmastra then writes the decision, the comment and the supervisor's Emp ID into the Supervisor columns here. Nobody types in them.", ""]
 pb, pl = build("posting", POST, POST_NEXT, POST_REASONS, PAY_TYPES, ["Payment posting ledger", ""] + COMMON + ["NEXT STEP",
   "Posted - closed: Brahmastra checks the row. If every check passes, the claim is closed in AR. If not, it stays open with the problem written here.",
   "Checks: claim found once, Check / EFT # and dates filled (not in the future), Paid 0 or more and not over Allowed, Billed - Paid - Adjustment - Write-off - Patient resp = 0,",
