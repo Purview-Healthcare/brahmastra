@@ -110,4 +110,6 @@ returned and **what the biller must do now**. The claim goes first on the biller
 completed or excluded) with a notice. A claim still with Posting, Submission or Rejections stays at the desk and comes to the
 biller when the desk finishes. A claim Posting closed is read only and cannot be returned. The note shows on top of the claim
 until a biller saves an entry, and stays on the claim's timeline ("Returned to ..., 2nd return" and so on). Only AR team leads,
-account managers and up can do it; billers and desk people cannot. Checks: tools/tests/suite153.mjs.
+account managers and up can do it, and (owner, 16 Dec 2026, server 2.160.0 / page 2.173.0) the client's
+auditors: its QA people and the team leads / SMEs who audit it, from the audit window (**↩ Return to biller**, at any time,
+before or after the audit is submitted, never to themselves). Other billers and desk people cannot. Checks: tools/tests/suite153.mjs, suite155.mjs (auditors).

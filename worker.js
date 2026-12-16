@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.159.0";
+const VERSION = "2.160.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3312,6 +3312,7 @@ const TYPED_MAX = {
   "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
   "attention.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
+  "qaa.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
   "daysum.setTarget": { reason: [300, "The reason"] },
   "attention.clientSent": { note: [600, "The comment"] },
   "queue.skip": { reason: [500, "The reason"] },
@@ -15557,40 +15558,28 @@ const OPS = {
     const c = await one(env, "SELECT * FROM claims WHERE id = ?", str(payload.id, 60));
     if (!c) throw bad("Claim not found.");
     editableOr(user, c.client_id);
-    if (deskOf(user)) throw denied("Only AR team leads and account managers return a claim to a biller.");
-    const reason = str(payload.reason, 1000).trim(), todo = str(payload.todo, 2000).trim();
-    if (!commentOk(reason)) throw bad("Write why you are returning it, a few words at least.");
-    if (!commentOk(todo)) throw bad("Write what the biller must do now, a few words at least.");
-    if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only and cannot be returned.");
-    const now = Date.now(), today = isoDate(payload.today) || isoToday(), cno = c.claim_no || c.account_no || "a claim";
-    // the biller: the one picked, else whose list it is on, else who last worked it (an AR biller, never a desk person)
-    let target = str(payload.user_id, 60);
-    if (!target) {
-      for (const id of [c.assigned_to, c.last_worked_by]) { if (!id) continue; const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", id); if (u && u.role === "user" && !userDesk(publicUser(u))) { target = id; break; } }
-    }
-    if (!target) throw bad("Pick the biller to return it to.");
-    const b = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target);
-    if (!b) throw bad("That biller is not active any more: pick another biller.");
-    const bu = await billerFor(env, b.id, c.client_id);
-    if (!bu) throw bad(`${b.name} is not an active AR biller on this client: pick another biller.`);
-    { const d = joinsLater(bu, today); if (d) throw bad(joinsMsg(bu, d)); }
-    const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
-    const n = ((prev && prev.n) || 0) + 1;
-    const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
-    const stmts = [], reopened = !atDesk && ["closed", "excluded", "completed"].includes(c.state);
-    if (atDesk) {
-      stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, now, c.id));
-      stmts.push(env.DB.prepare("UPDATE handoffs SET biller_id = ? WHERE claim_id = ? AND status IN ('pending','assigned','client')").bind(b.id, c.id));
-    } else {
-      stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, state = 'assigned',
-          state_reason = ?, follow_up_on = ?, skipped_at = NULL, first_up = 1, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, "Returned to the biller by " + user.name, today, now, c.id));
-    }
-    const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
-    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
-    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "" }));
-    await env.DB.batch(stmts);
-    await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n})`);
-    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "" };
+    if (deskOf(user)) throw denied("Only AR team leads, account managers and the client's auditors return a claim to a biller.");
+    return returnClaimToBiller(env, user, c, payload, "attention.returnToBiller");
+  },
+  /* An auditor of the client (its QA people, and its team leads / SMEs who audit) returns a claim too (owner, 16 Dec 2026,
+     2.160.0): the same two notes and the same rules, from the audit window. Never to themselves. */
+  "qaa.returnToBiller": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT * FROM claims WHERE id = ?", str(payload.id, 60));
+    if (!c) throw bad("Claim not found.");
+    await qaAuditorOn(env, user, c.client_id);
+    writableOr(user, c.client_id);
+    if (payload.user_id && str(payload.user_id, 60) === user.id) throw bad("Pick another biller: you cannot return a claim to yourself.");
+    return returnClaimToBiller(env, user, c, payload, "qaa.returnToBiller", { audit: true });
+  },
+  /* The billers an auditor may return a claim to: active AR billers on the claim's client (the same rule as allocation). */
+  "qaa.returnPeople": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, client_id FROM claims WHERE id = ?", str(payload.id, 60));
+    if (!c) throw bad("Claim not found.");
+    await qaAuditorOn(env, user, c.client_id);
+    const us = await all(env, "SELECT * FROM users WHERE active = 1 AND role = 'user' ORDER BY name");
+    const pre = { ...(await scopePre(env)), users: new Map(us.map((r) => [r.id, r])) }, out = [];
+    for (const u of us) if (u.id !== user.id && (await billerFor(env, u.id, c.client_id, pre))) out.push({ id: u.id, name: u.name });
+    return { people: out };
   },
   /* The billers a reviewed claim may go to: active AR billers on the claim's client (the same rule as allocation). */
   "attention.reviewPeople": async ({ env, user, payload }) => {
@@ -16008,6 +15997,43 @@ const OPS = {
    (two patients with the same name are told apart by their account numbers). */
 const samePatientSql = (p = "") => `((${p}account_no <> '' AND ${p}account_no = ?) OR (${p}patient <> '' AND ${p}patient = ? AND (${p}account_no = '' OR ? = '')))`;
 const samePatientArgs = (c) => [c.account_no || "\u0000", c.patient || "\u0000", c.account_no || ""];
+/* Return to biller, shared by team leads (attention.returnToBiller) and auditors (qaa.returnToBiller). */
+async function returnClaimToBiller(env, user, c, payload, auditKind, extra = {}) {
+  const reason = str(payload.reason, 1000).trim(), todo = str(payload.todo, 2000).trim();
+  if (!commentOk(reason)) throw bad("Write why you are returning it, a few words at least.");
+  if (!commentOk(todo)) throw bad("Write what the biller must do now, a few words at least.");
+  if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only and cannot be returned.");
+  const now = Date.now(), today = isoDate(payload.today) || isoToday(), cno = c.claim_no || c.account_no || "a claim";
+  // the biller: the one picked, else whose list it is on, else who last worked it (an AR biller, never a desk person)
+  let target = str(payload.user_id, 60);
+  if (!target) {
+    for (const id of [c.assigned_to, c.last_worked_by]) { if (!id) continue; const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", id); if (u && u.role === "user" && !userDesk(publicUser(u))) { target = id; break; } }
+  }
+  if (!target) throw bad("Pick the biller to return it to.");
+  if (extra.audit && target === user.id) throw bad("Pick another biller: you cannot return a claim to yourself.");
+  const b = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target);
+  if (!b) throw bad("That biller is not active any more: pick another biller.");
+  const bu = await billerFor(env, b.id, c.client_id);
+  if (!bu) throw bad(`${b.name} is not an active AR biller on this client: pick another biller.`);
+  { const d = joinsLater(bu, today); if (d) throw bad(joinsMsg(bu, d)); }
+  const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
+  const n = ((prev && prev.n) || 0) + 1;
+  const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
+  const stmts = [], reopened = !atDesk && ["closed", "excluded", "completed"].includes(c.state);
+  if (atDesk) {
+    stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, now, c.id));
+    stmts.push(env.DB.prepare("UPDATE handoffs SET biller_id = ? WHERE claim_id = ? AND status IN ('pending','assigned','client')").bind(b.id, c.id));
+  } else {
+    stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, state = 'assigned',
+        state_reason = ?, follow_up_on = ?, skipped_at = NULL, first_up = 1, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, "Returned to the biller by " + user.name, today, now, c.id));
+  }
+  const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
+  stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
+  stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", ...extra }));
+  await env.DB.batch(stmts);
+  await audit(env, user, auditKind, c.client_id, `${cno}: to ${b.name} (${n})`);
+  return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "" };
+}
 async function claimBundle(env, user, c, opts = {}) {
   const notes = await all(env, "SELECT * FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 200", c.id);
   const files = await all(env, "SELECT id, claim_id, user_id, user_name, name, type, size, created_at FROM attachments WHERE claim_id = ? ORDER BY created_at DESC LIMIT 200", c.id);
