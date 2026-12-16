@@ -343,7 +343,7 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
 
 ### Help bot (Ask Brahmastra)
 
-**Its name is Sarthi (owner, 16 Dec 2026, page 2.177.0):** same bot face, new name. The label reads **Ask Sarthi**, your charioteer
+**Its name is Sarthi (owner, 16 Dec 2026, page 2.178.0):** same bot face, new name. The label reads **Ask Sarthi**, your charioteer
 through Brahmastra (on a phone just "Ask Sarthi"); the panel is titled **Sarthi** with the same tagline under it. Wherever the text
 below says "Ask me anything", it now says Ask Sarthi. The sign-in page did not change. (Check: suite78.)
 
