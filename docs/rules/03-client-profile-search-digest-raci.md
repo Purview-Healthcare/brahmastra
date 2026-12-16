@@ -66,6 +66,12 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   steps 1 to 12 from the start. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
   Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
+- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0).
+- **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
+  later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
+  and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
+  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 5
+  have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
