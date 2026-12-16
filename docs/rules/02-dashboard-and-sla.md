@@ -378,7 +378,41 @@ Attendance 5 points each; the formulas give 10 each, and the total is divided by
 rows carry AR's lines (92%, 85%, 72%) with broken cell references; the other rows, the total row and the legend use
 95.51% to 75.51%, which is what Brahmastra uses. The sheet's attendance formula tests "exactly 4" and "exactly 3" days,
 so 3.5 or 4.5 days would fall through to 10; Brahmastra uses AR's lines here (3 and above: 8; 4 and above: 6), the same
-on whole days. The sheet has no formulas for a posting team lead stack (only AR's legend), so there is none yet.
+on whole days.
+
+**Posting team lead stack.** The sheet has no formulas of its own for a posting team lead, so the owner's rule is used:
+the same formula as the AR team lead stack, a total out of 50. On the report, switch between **Poster stack** and
+**Team lead stack**. One row a Payment posting team lead (the person the posters report to), worked out from their
+posters' rows:
+
+- **Productivity (10)**: the average of the posters' productivity percentages (the posters who have one).
+- **Quality (10)**: the average quality of the posters who have one.
+- **Shrinkage (10)**: the average of the posters' shrinkage (AL + LWP as a share of the working days).
+- **Attrition (5)**: the posters of the team who left in the month. The manager types it only where Brahmastra cannot
+  tell.
+- **Adherence (5)**: the posters' late logins and breaks over, added up.
+- **Team handling (5)** and **Client forefront (5)**: the same ten ticks as on the AR report, by the manager, kept with
+  name and date.
+- **Addition point**: the average of the posters' Stacks, added as it is.
+- The lines of each part, and of the Stack (96%: 5; 91%: 4; 86%: 3; 81%: 2; 76%: 1), are the AR team lead stack's.
+
+A manager and above (and the admin) see the team leads of their span and tick; a team lead sees their own row once it
+is locked and never ticks their own. The ticks and a typed attrition are kept with the posting stack's own typed
+values, never with AR's. Locking the month locks a team lead's row too, once every poster of theirs is locked. Click a
+team lead for the lines of how it was worked out. The Excel download has the team lead table under the posters.
+
+**Compare with.** Off, Last month, Pick month or Custom dates, as on the AR report: this month against another month
+(a month still under way against the same days of the other month), or two date ranges. Person by person: rank,
+productivity, quality, leave, late logins, days over, time on floor, total, percentage and Stack, before → now, with
+**What changed** (worst first) to copy for 1:1s, and an Excel of the compare. A locked month shows its locked
+numbers; dates are worked out for those days only. With Team lead stack on, it compares the team leads.
+
+**Client filter.** Pick a client to see only the people who posted on that client in the month. Their Achieved is the
+Paid they posted on that client, Expected is that client's target times the days they posted on it, and Quality is
+the audit of that client's lines (the typed quality stands in only when none of their lines was audited on any
+client). Attendance, late logins, breaks, Team player, PKT and time on floor stay the person's own. A locked month is
+saved for all clients, so with a client picked the page shows the live working, read only, and says so. Compare with
+follows the picked client too. A team lead can pick only their own clients.
 
 **Who sees and types what.** The admin sees every poster (Reports › People - Stack Rank, the **AR / Payment posting**
 switch). A Payment posting team lead sees their own desk's people on their **Dashboard › People - Stack Rank**, and

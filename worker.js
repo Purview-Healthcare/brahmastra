@@ -7988,23 +7988,62 @@ const PSTACK_DENY = "The Payment posting Stack report is for the Payment posting
 const pstackOn = (u) => !!u && u.role === "user" && rowDepts({ department: u.department, departments_also: u.departments_also }).some((d) => d.toLowerCase() === "posting");
 const pstackMay = (u) => !!u && (!!u.is_admin || (isStackLead(u) && ["posting", "both"].includes(deskOf(u))));
 const pstackSpan = async (env, user) => (user.is_admin ? new Set((await all(env, "SELECT id FROM users")).map((u) => u.id)) : stackSpan(env, user));
-const pstackLines = () => ({ assoc: PSTACK_RULES.stack.bands.map((b) => b[1]), of: PSTACK_OUT_OF });
+const pstackLines = () => ({ assoc: PSTACK_RULES.stack.bands.map((b) => b[1]), of: PSTACK_OUT_OF, tl: STACK_RULES.tlStack.bands.map((b) => b[1]), tl_of: STACK_TL_OUT_OF });
+// what the manager types for a posting team lead: the ten ticks and, where Brahmastra cannot tell, the attrition (AR's own list)
+const PSTACK_TL_FIELDS = { attrition: "Attrition", ...Object.fromEntries(STACK_TICKS) };
+/* The posting team leads' rows (owner, 16 Dec 2026: "TL stack formula would be same as AR TL stack formula"). AR's stackTlScore
+   and its bands, fed from the lead's posters: the averages of their productivity, quality and shrinkage, their late logins and
+   breaks over added up, the posters who left, the ten ticks, and the average of their Stacks as the Addition point. rows: the
+   posters' rows (a locked snapshot or worked out now). The ticks and a typed attrition are read from pstack_typed, never AR's. */
+async function pstackTls(env, month, rows, today, span) {
+  if (!rows.some((r) => r.lead_id)) return [];
+  const first = span ? span.first : month + "-01", last = span ? span.last : stackMonthEnd(month);
+  const users = await all(env, "SELECT * FROM users"), byId = new Map(users.map((u) => [u.id, u]));
+  const leavers = await stackLeavers(env, users.filter(pstackOn), first, last, last < today ? last : today);
+  const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
+  const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
+  const teams = new Map(); for (const r of rows) if (r.lead_id) { if (!teams.has(r.lead_id)) teams.set(r.lead_id, []); teams.get(r.lead_id).push(r); }
+  const R = STACK_RULES;
+  return [...teams].map(([lid, ms]) => {
+    const l = byId.get(lid) || {};
+    const pr = ms.map((m) => m.pct).filter((v) => v != null), qu = ms.map((m) => m.quality).filter((v) => v != null), sh = ms.map((m) => m.shrink).filter((v) => v != null);
+    const lv = leavers.get(lid) || { n: 0, who: [], unknown: [] }, aT = lv.unknown.length ? T(lid, "attrition") : null, attrition = aT ? stackNum(aT.v) : lv.n;
+    const ticks = Object.fromEntries(STACK_TICKS.map(([k]) => [k, T(lid, k)])), yes = (k) => !!(ticks[k] && ticks[k].v === "yes");
+    const prod = stackAvg(pr), quality = stackAvg(qu), shrink = stackAvg(sh), adherence = ms.reduce((a, m) => a + (m.adherence || 0), 0), addition = stackAvg(ms.map((m) => m.s.stack));
+    const s = stackTlScore({ prod, quality, shrink, attrition, adherence, th: [1, 2, 3, 4, 5].map((i) => yes("th" + i)), cf: [1, 2, 3, 4, 5].map((i) => yes("cf" + i)), addition });
+    return { id: lid, name: l.name || ms[0].lead_name || "", emp_id: l.emp_id || "", doj: l.doj || "", title: "Payment posting", desk: "posting", scope: lid, team_n: ms.length,
+      prod, prod_n: pr.length, quality, qual_n: qu.length, shrink, shrink_n: sh.length, attrition, left: lv.who, left_unknown: lv.unknown, attrition_typed: aT, adherence, ticks, addition, s,
+      why: { prod: stackApplied(R.tlProd, prod), qual: stackApplied(R.tlQual, quality), shrink: stackApplied(R.tlShrink, shrink), attr: stackApplied(R.tlAttr, attrition),
+        adh: stackApplied(R.tlAdh, adherence), stack: stackApplied(R.tlStack, s.pct) },
+      to_enter: [...STACK_TICKS.filter(([k]) => !ticks[k]).map(([k]) => k), ...(lv.unknown.length && !aT ? ["attrition"] : [])] };
+  });
+}
+// the team leads locked for a month: lead id → their row as it was locked (kept in the snapshot of one of their posters)
+function pstackLockedLeads(locks) {
+  const out = new Map();
+  for (const L of locks.values()) { const t = L.data.lead; if (t && t.id && (!out.has(t.id) || (t.locked_at || 0) > (out.get(t.id).locked_at || 0))) out.set(t.id, t); }
+  return out;
+}
 async function pstackLocks(env, month) {
   const out = new Map();
   for (const x of await all(env, "SELECT scope, rows_json, by_name, at FROM pstack_locks WHERE month = ?", month)) out.set(x.scope, { by: x.by_name, at: x.at, data: jsonObj(x.rows_json) });
   return out;
 }
-/* The month's posting rows, worked out now. skip: the people already locked for the month. */
-async function pstackLive(env, month, today, skip) {
+/* The month's posting rows, worked out now. skip: the people already locked for the month. opt.span: any dates instead of the
+   whole month (pstack.compare; typed values and the audit stay the month's). opt.clientId: one client only: the people who
+   posted on it, with the Paid, the Expected (its target times the days they posted on it) and the audit of that client; the
+   attendance and the typed values stay the person's own. */
+async function pstackLive(env, month, today, skip, opt) {
+  const span = (opt && opt.span) || null, clientId = (opt && opt.clientId) || "";
   const users = await all(env, "SELECT id, role, department, departments_also FROM users WHERE role = 'user'");
   // the AR stack's own working of each person's days (attendance, late logins, breaks, time on floor), for the posting people only
-  const base = await stackLive(env, month, today, new Set(users.filter((u) => !pstackOn(u) || (skip && skip.has(u.id))).map((u) => u.id)));
-  const out = { month, first: base.first, last: base.last, through: base.through, current: base.current, rows: [], floor: base.floor };
+  const base = await stackLive(env, month, today, new Set(users.filter((u) => !pstackOn(u) || (skip && skip.has(u.id))).map((u) => u.id)), span || undefined);
+  const out = { month, first: base.first, last: base.last, through: base.through, current: base.current, rows: [], tls: [], floor: base.floor };
   if (!base.rows.length) return out;
-  const prod = await pqaProduction(env, "posting", base.first, base.through, null);
+  const prod = await pqaProduction(env, "posting", base.first, base.through, clientId ? [clientId] : null);
   const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [c.id, c]));
   const [m0, m1] = qaMonthRange(month);
-  const audits = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
+  const audits = await all(env, "SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
   const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
   const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
   const R = STACK_RULES, P = PSTACK_RULES;
@@ -8014,9 +8053,10 @@ async function pstackLive(env, month, today, skip) {
       .sort((a, c) => a.name.localeCompare(c.name));
     const achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0)), missing = by.filter((x) => x.target == null).map((x) => x.name), days = by.reduce((s, x) => s + x.days, 0);
     const target = by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
-    const expected = target != null && b.present > 0 ? pqaMoney(target * b.present) : null, pct = expected > 0 ? achieved / expected : null;
-    const fig = pqaFig(audits.filter((a) => a.poster_id === b.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)));
-    const qT = fig.audited ? null : T(b.id, "quality"), quality = fig.audited ? fig.score : qT ? stackNum(qT.v) : null;
+    const expected = clientId ? (target != null && days > 0 ? pqaMoney(target * days) : null) : target != null && b.present > 0 ? pqaMoney(target * b.present) : null, pct = expected > 0 ? achieved / expected : null;
+    const own = audits.filter((a) => a.poster_id === b.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(clientId ? own.filter((a) => a.client_id === clientId) : own);
+    // the typed quality stands in only when none of the person's lines was audited in the month, on any client
+    const qT = fig.audited || own.length ? null : T(b.id, "quality"), quality = fig.audited ? fig.score : qT ? stackNum(qT.v) : null;
     const pT = T(b.id, "pkt"), pkt = pT ? stackNum(pT.v) : null, tT = T(b.id, "tp"), tp = !(tT && tT.v === "no");
     const s = stackPostScore({ pct, quality, al: b.al, lwp: b.lwp, late: b.late, brk: b.brk, tp, pkt, tos: b.tos });
     return { ...b, desk: "posting", tracked: true, achieved, expected, pct, target, target_missing: missing, clients: by, lines: by.reduce((n, x) => n + x.lines, 0), posted_days: days, no_emp: !emp,
@@ -8025,6 +8065,8 @@ async function pstackLive(env, month, today, skip) {
       why: { ...b.why, prod: stackApplied(R.prod, pct), qual: stackApplied(P.qual, quality), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), stack: stackApplied(P.stack, s.pct) },
       to_enter: [...(missing.length ? ["target"] : []), ...(quality == null ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
   });
+  if (clientId) out.rows = out.rows.filter((r) => r.clients.length > 0);
+  out.tls = await pstackTls(env, month, out.rows, today, span);
   return out;
 }
 /* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
@@ -8036,29 +8078,90 @@ function pstackTeam(rows) {
     total: stackAvg(rows.map((r) => r.s.total)), score_pct: stackAvg(rows.map((r) => r.s.pct)), stack: stackAvg(rows.map((r) => r.s.stack)) };
 }
 /* The month as one viewer sees it: a locked person from their snapshot, the rest worked out now. */
-async function pstackView(env, user, span, month, today) {
-  const mgr = isManagerUp(user), admin = !!user.is_admin, locks = await pstackLocks(env, month);
+async function pstackView(env, user, span, month, today, clientId) {
+  const mgr = isManagerUp(user), admin = !!user.is_admin, locks = clientId ? new Map() : await pstackLocks(env, month), realLocks = clientId ? await pstackLocks(env, month) : locks;
   const first = month + "-01", last = stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
   const seen = (await all(env, "SELECT id, role, department, departments_also, doj, shift, active, exit_date, off_at FROM users WHERE role = 'user'")).filter((u) => pstackOn(u) && span.has(u.id) && stackOn(u, first, through));
   const over = Date.now() >= stackOverAt(month, seen.map((u) => u.shift));
-  const live = seen.some((u) => !locks.has(u.id)) ? await pstackLive(env, month, today, new Set(locks.keys())) : null;
-  const rows = [];
+  const live = seen.some((u) => !locks.has(u.id)) ? await pstackLive(env, month, today, new Set(locks.keys()), clientId ? { clientId } : null) : null;
+  const rows = [], every = [];
+  for (const L of locks.values()) if (L.data.row) every.push(L.data.row);
+  if (live) every.push(...live.rows);
   for (const [id, L] of locks) if (span.has(id) && L.data.row) rows.push({ ...L.data.row, locked: true, locked_by: L.by, locked_at: L.at });
   if (live) for (const r of live.rows) if (span.has(r.id)) rows.push({ ...r, locked: false });
   rows.sort((a, b) => b.s.pct - a.s.pct || (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.name.localeCompare(b.name));
   const mine = await stackMine(env, user);
-  rows.forEach((r, i) => { r.rank = i + 1; r.can_edit = !r.locked && mine.has(r.id); });
-  const draft = rows.filter((r) => !r.locked), te = { pkt: 0, quality: 0, target: 0 };
+  rows.forEach((r, i) => { r.rank = i + 1; r.can_edit = !clientId && !r.locked && mine.has(r.id); });
+  const draft = rows.filter((r) => !r.locked), te = { pkt: 0, quality: 0, target: 0, ticks: 0, attrition: 0 };
   for (const r of draft) for (const k of r.to_enter) te[k]++;
+  /* The team leads: each one's whole team, whoever looks. A locked one from the snapshot; the rest worked out now from their
+     posters' rows (locked or draft). As on the AR report: a manager and above see the team leads of their span, a team lead
+     their own row once it is locked. */
+  const lockedLeads = pstackLockedLeads(locks), tls = [];
+  for (const t of lockedLeads.values()) if ((mgr && span.has(t.id)) || t.id === user.id) tls.push({ ...t, locked: true });
+  const openTls = mgr ? await pstackTls(env, month, every.filter((r) => r.lead_id && !lockedLeads.has(r.lead_id)), today) : [];
+  for (const t of openTls) if (span.has(t.id)) tls.push({ ...t, locked: false });
+  tls.sort((a, b) => b.s.pct - a.s.pct || a.name.localeCompare(b.name));
+  tls.forEach((t, i) => { t.rank = i + 1; t.can_tick = !clientId && !t.locked && mgr && (t.id !== user.id || admin) && mine.has(t.id); });
+  for (const t of tls) if (!t.locked) for (const k of t.to_enter) te[k === "attrition" ? "attrition" : "ticks"]++;
+  // a team lead whose posters are all locked but who is not locked yet (their people were locked one by one) can still be locked
+  const leadsLeft = clientId ? 0 : pstackLeadsToLock(every.map((r) => ({ ...r, locked: locks.has(r.id) })), lockedLeads, span).length;
   const lockers = []; for (const r of rows) if (r.locked) { const x = lockers.find((y) => y.name === r.locked_by); if (x) { x.people++; x.at = Math.max(x.at, r.locked_at); } else lockers.push({ name: r.locked_by, at: r.locked_at, people: 1 }); }
   const history = {};
   for (const x of await all(env, "SELECT month, scope, rows_json FROM pstack_locks WHERE month < ? AND month >= ? ORDER BY month", month, stackMonthAdd(month, -5))) {
     const r = jsonObj(x.rows_json).row; if (r && r.s && span.has(x.scope)) (history[x.scope] || (history[x.scope] = [])).push({ month: x.month, stack: r.s.stack, pct: r.s.pct, total: r.s.total }); }
   const snap = [...locks.values()][0];
-  return { desk: "posting", month, label: stackMonthLabel(month), first, last, through, current: !over, over, rows, tls: [], team: rows.length ? pstackTeam(rows) : null, history, to_enter: te,
+  const cl = clientId ? await one(env, "SELECT id, name FROM clients WHERE id = ?", clientId) : null;
+  return { desk: "posting", month, label: stackMonthLabel(month), first, last, through, current: !over, over, rows, tls, team: rows.length ? pstackTeam(rows) : null, history, to_enter: te,
     lock: { people: rows.length, locked: rows.length - draft.length, by: lockers.sort((a, b) => b.people - a.people) }, manager: mgr, admin, me: user.id,
-    can_lock: mgr && over && draft.length > 0, lockable: mgr ? draft.length : 0, can_unlock: admin && locks.size > 0,
-    floor: live ? live.floor : snap && snap.data.floor ? snap.data.floor : { state: "off", error: "", unknown: 0 }, criteria: pstackCriteria(), lines: pstackLines() };
+    can_lock: !clientId && mgr && over && (draft.length > 0 || leadsLeft > 0), lockable: clientId || !mgr ? 0 : draft.length + leadsLeft, can_unlock: !clientId && admin && locks.size > 0,
+    // one client picked: the working as it stands now, never a locked snapshot (a snapshot is of all clients)
+    client: cl ? { id: cl.id, name: cl.name, locked_people: [...realLocks.keys()].filter((id) => span.has(id)).length } : null,
+    floor: live ? live.floor : snap && snap.data.floor ? snap.data.floor : { state: "off", error: "", unknown: 0 }, ticks: STACK_TICKS, criteria: pstackCriteria(), criteria_tl: stackCriteria().tl, lines: pstackLines() };
+}
+/* The team leads a lock would save now: not locked yet, every poster of theirs on the month locked (rows: each with locked), and
+   at least one of those posters in the locker's span. */
+function pstackLeadsToLock(rows, lockedLeads, span) {
+  const teams = new Map(); for (const r of rows) if (r.lead_id && !lockedLeads.has(r.lead_id)) { if (!teams.has(r.lead_id)) teams.set(r.lead_id, []); teams.get(r.lead_id).push(r); }
+  return [...teams].filter(([, ms]) => ms.every((m) => m.locked) && ms.some((m) => span.has(m.id))).map(([lid]) => lid);
+}
+/* A posting team lead's tick (Yes or No) or attrition, typed by a manager above them or the admin, as on the AR report: never
+   their own (the admin apart), never once their row is locked, the attrition only where Brahmastra cannot tell. In pstack_typed. */
+async function pstackSaveLead(env, user, who, month, field, payload, today) {
+  const id = who.id, label = stackMonthLabel(month), first = month + "-01", last = stackMonthEnd(month), tick = field !== "attrition";
+  if (!isManagerUp(user)) throw denied("The ticks and the attrition are typed by the manager.");
+  if (id === user.id && !user.is_admin) throw denied("Your own ticks are typed by your manager.");
+  if (!(await stackMine(env, user)).has(id)) throw denied("Only the managers above " + who.name + " type their ticks and attrition.");
+  const team = (await all(env, "SELECT id, role, department, departments_also FROM users WHERE role = 'user' AND active = 1 AND reports_to = ?", id)).filter(pstackOn);
+  if (!team.length) throw bad(who.name + " has no team on the Payment posting Stack report.");
+  if (pstackLockedLeads(await pstackLocks(env, month)).has(id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
+  if (!tick) {
+    const lv = (await stackLeavers(env, (await all(env, "SELECT * FROM users")).filter(pstackOn), first, last, last < today ? last : today)).get(id);
+    if (!lv || !lv.unknown.length) throw bad("Brahmastra counts who left " + who.name + "'s team itself (" + (lv ? lv.n : 0) + " in " + label + "), so it is not typed.");
+  }
+  const raw = payload.value == null ? "" : str(payload.value, 40).trim();
+  let value = "";
+  if (raw === "") value = "";
+  else if (!tick) { if (!/^\d{1,3}$/.test(raw)) throw bad("Attrition is the number of people who left: 0 or more."); value = String(Number(raw)); }
+  else { value = raw.toLowerCase(); if (value !== "yes" && value !== "no") throw bad(PSTACK_TL_FIELDS[field] + " is Yes or No."); }
+  const at = Date.now(), was = await one(env, "SELECT value, by_name FROM pstack_typed WHERE subject_id = ? AND month = ? AND field = ?", id, month, field);
+  if (!value) await run(env, "DELETE FROM pstack_typed WHERE subject_id = ? AND month = ? AND field = ?", id, month, field);
+  else await run(env, `INSERT INTO pstack_typed (subject_id, month, field, value, note, by_id, by_name, at) VALUES (?,?,?,?,'',?,?,?)
+    ON CONFLICT(subject_id, month, field) DO UPDATE SET value = excluded.value, note = excluded.note, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at`, id, month, field, value, user.id, user.name || "", at);
+  if (value !== (was ? was.value : "")) {
+    const txt = (v) => (tick ? (v === "yes" ? "Yes" : "No") : v), old = was ? txt(was.value) : tick ? "not ticked" : "empty", now = value ? txt(value) : tick ? "not ticked" : "cleared";
+    await audit(env, user, "pstack.save", null, "Payment posting, " + label + ", " + who.name + ": " + (tick ? 'tick "' + PSTACK_TL_FIELDS[field] + '"' : "Attrition") + " " + old + " → " + now
+      + (was && was.by_name && was.by_name !== (user.name || "") ? " (" + old + " was typed by " + was.by_name + ")" : ""));
+  }
+  return { ok: true, field, value, note: "", by: user.name || "", at };
+}
+// the client picker: the clients the viewer's posters posted on in these days, of the clients the viewer has (a client outside a
+// team lead's own clients is refused for client_id, as on every page)
+async function pstackClients(env, user, span, first, through) {
+  if (through < first) return [];
+  const emps = new Set((await all(env, "SELECT id, emp_id FROM users WHERE role = 'user' AND emp_id <> ''")).filter((u) => span.has(u.id)).map((u) => String(u.emp_id).toUpperCase()));
+  const ids = new Set((await pqaProduction(env, "posting", first, through, null)).filter((x) => emps.has(x.emp)).map((x) => x.client_id));
+  return (await all(env, "SELECT id, name FROM clients")).filter((c) => ids.has(c.id) && (!user.scope || user.scope.includes(c.id))).map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 /* "How it is worked out" for the posting stack: the bands in plain words, from the rules themselves. */
 function pstackCriteria() {
@@ -10810,9 +10913,51 @@ const OPS = {
       const worked = st.on > st.n && !!(await one(env, "SELECT 1 AS x FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'posting' AND r.gone = 0 AND r.work_day >= ? AND r.work_day <= ? LIMIT 1", prev + "-01", stackMonthEnd(prev)));
       month = worked ? prev : cur;
     }
-    const v = await pstackView(env, user, span, month, today);
+    // one client (owner, 16 Dec 2026): the people who posted on it, their Paid, Expected and audit of that client only
+    const clientId = payload.client_id ? str(payload.client_id, 60) : "";
+    if (clientId && !(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", clientId))) throw bad("Pick a client.");
+    const v = await pstackView(env, user, span, month, today, clientId);
     v.months = Array.from({ length: 13 }, (_, i) => stackMonthAdd(cur, -i)).map((m) => { const st = state(m); return { month: m, label: stackMonthLabel(m), locked: st.n > 0 && st.n === st.on, partly: st.n > 0 && st.n < st.on }; });
+    v.clients = await pstackClients(env, user, span, v.first, v.through);
     return v;
+  },
+  /* The posting stack's Compare with (owner, 16 Dec 2026), as stack.compare: two sides, each a month ({month}: the report as it
+     stands, locked people from their snapshot) or any dates ({from, to}: worked out now for those days). client_id: both sides
+     for that client only. The same figures as AR's compare, for the viewer's posters. */
+  "pstack.compare": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    const today = istISO(Date.now()), cur = today.slice(0, 7), span = await pstackSpan(env, user), mgr = isManagerUp(user);
+    const clientId = payload.client_id ? str(payload.client_id, 60) : "";
+    if (clientId && !(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", clientId))) throw bad("Pick a client.");
+    const side = async (x, name) => {
+      x = x && typeof x === "object" ? x : {};
+      if (x.month != null) {
+        const m = str(x.month, 10);
+        if (!stackMonthOk(m) || m > cur) throw bad("Pick a month that has started for " + name + ".");
+        if (m < stackMonthAdd(cur, -12)) throw bad("Pick a month in the last 12 for " + name + ".");
+        const v = await pstackView(env, user, span, m, today, clientId);
+        return { kind: "month", label: v.label, from: v.first, to: v.through < v.last ? v.through : v.last, rows: v.rows, tls: v.tls };
+      }
+      const from = isoDate(x.from), to = isoDate(x.to);
+      if (!from || !to) throw bad("Pick both dates for " + name + ".");
+      if (from > to) throw bad("The first date comes after the second for " + name + ".");
+      if (to > today) throw bad("Pick dates up to today for " + name + ".");
+      if (from < stackMonthAdd(cur, -12) + "-01") throw bad("Pick dates in the last 12 months for " + name + ".");
+      if (addDays(from, 92) <= to) throw bad("Pick at most 92 days for " + name + ".");
+      const live = await pstackLive(env, to.slice(0, 7), today, null, { span: { first: from, last: to }, clientId });
+      const rows = live.rows.filter((r) => span.has(r.id)), tls = mgr ? live.tls.filter((t) => span.has(t.id)) : [];
+      rows.sort((a, b) => b.s.pct - a.s.pct || (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.name.localeCompare(b.name));
+      rows.forEach((r, i) => { r.rank = i + 1; });
+      tls.sort((a, b) => b.s.pct - a.s.pct || a.name.localeCompare(b.name)); tls.forEach((t, i) => { t.rank = i + 1; });
+      return { kind: "dates", label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), from, to: live.through < to ? live.through : to, rows, tls };
+    };
+    const slim = (x) => ({ kind: x.kind, label: x.label, from: x.from, to: x.to,
+      rows: x.rows.map((r) => ({ id: r.id, name: r.name, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, achieved: r.achieved, expected: r.expected, quality: r.quality, al: r.al, lwp: r.lwp,
+        late: r.late, brk: r.brk, brk_avg: r.brk_avg, tos: r.tos, locked: !!r.locked, s: { total: r.s.total, pct: r.s.pct, stack: r.s.stack } })),
+      tls: x.tls.map((t) => ({ id: t.id, name: t.name, team_n: t.team_n, rank: t.rank, prod: t.prod, quality: t.quality, shrink: t.shrink, attrition: t.attrition, locked: !!t.locked,
+        s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
+    const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
+    return { desk: "posting", a: slim(a), b: slim(b), lines: pstackLines(), manager: mgr, client_id: clientId };
   },
   /* A value typed on the posting stack: PKT, Team player (with a reason), and Quality only when none of the person's lines was
      audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
@@ -10821,10 +10966,12 @@ const OPS = {
     if (!pstackMay(user)) throw denied(PSTACK_DENY);
     const today = istISO(Date.now()), month = str(payload.month, 10), field = str(payload.field, 20), id = str(payload.user_id, 60);
     if (!stackMonthOk(month) || month > today.slice(0, 7)) throw bad("Pick a month that has started.");
-    if (!Object.prototype.hasOwnProperty.call(PSTACK_FIELDS, field)) throw bad("Pick what to type.");
+    const tlField = Object.prototype.hasOwnProperty.call(PSTACK_TL_FIELDS, field);
+    if (!tlField && !Object.prototype.hasOwnProperty.call(PSTACK_FIELDS, field)) throw bad("Pick what to type.");
     const who = id ? await one(env, "SELECT * FROM users WHERE id = ?", id) : null;
     if (!who) throw bad("Unknown person.");
     if (!(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your span.");
+    if (tlField) return pstackSaveLead(env, user, who, month, field, payload, today);
     if (!who.active || !pstackOn(who)) throw bad(who.name + " is not on the Payment posting Stack report.");
     if (!(await stackMine(env, user)).has(id)) throw denied(who.name + " is not on your team: only their own team lead, or a manager above them, types their Stack report values.");
     const label = stackMonthLabel(month);
@@ -10866,12 +11013,20 @@ const OPS = {
     const overAt = stackOverAt(month, (await all(env, "SELECT id, role, department, departments_also, shift FROM users WHERE role = 'user' AND active = 1")).filter((u) => pstackOn(u) && span.has(u.id)).map((u) => u.shift));
     if (Date.now() < overAt) throw bad(label + " can be locked once it is over, from " + istWhen(overAt) + " India time, when its last working day ends (night shifts too).");
     const locks = await pstackLocks(env, month), live = await pstackLive(env, month, today, new Set(locks.keys())), rows = live.rows.filter((r) => span.has(r.id));
-    if (!rows.length) throw bad(locks.size ? "Everyone you see is already locked for " + label + "." : "Nobody on the Payment posting Stack report for " + label + ".");
+    /* the team leads too: a lead is locked once every poster of theirs on the month is (now, or by an earlier lock), with their
+       row as it is now, kept in the snapshot of one of their posters */
+    const now = new Set(rows.map((r) => r.id)), every = [...[...locks.values()].filter((L) => L.data.row).map((L) => ({ ...L.data.row, locked: true })), ...live.rows.map((r) => ({ ...r, locked: now.has(r.id) }))];
+    const lockedLeads = pstackLockedLeads(locks), leadIds = new Set(pstackLeadsToLock(every, lockedLeads, span));
+    const leads = leadIds.size ? (await pstackTls(env, month, every.filter((r) => leadIds.has(r.lead_id)), today)) : [];
+    if (!rows.length && !leads.length) throw bad(locks.size ? "Everyone you see is already locked for " + label + "." : "Nobody on the Payment posting Stack report for " + label + ".");
     const at = Date.now();
-    await batchAll(env, rows.map((r) => env.DB.prepare("INSERT OR IGNORE INTO pstack_locks (month, scope, rows_json, by_id, by_name, at) VALUES (?,?,?,?,?,?)")
+    if (rows.length) await batchAll(env, rows.map((r) => env.DB.prepare("INSERT OR IGNORE INTO pstack_locks (month, scope, rows_json, by_id, by_name, at) VALUES (?,?,?,?,?,?)")
       .bind(month, r.id, JSON.stringify({ month, through: live.through, floor: live.floor, row: r }), user.id, user.name || "", at)));
-    await audit(env, user, "pstack.lock", null, "Payment posting, " + label + " locked: " + stackCount(rows.length, "person", "people") + " (" + rows.map((r) => r.name).join(", ") + ")");
-    return { ok: true, locked: rows.length, people: rows.length };
+    for (const t of leads) await run(env, "UPDATE pstack_locks SET rows_json = json_set(rows_json, '$.lead', json(?)) WHERE month = ? AND scope = ?",
+      JSON.stringify({ ...t, locked_by: user.name || "", locked_at: at }), month, every.find((r) => r.lead_id === t.id).id);
+    await audit(env, user, "pstack.lock", null, "Payment posting, " + label + " locked: " + stackCount(rows.length, "person", "people") + (rows.length ? " (" + rows.map((r) => r.name).join(", ") + ")" : "")
+      + (leads.length ? "; " + stackCount(leads.length, "team lead") + " (" + leads.map((t) => t.name).join(", ") + ")" : ""));
+    return { ok: true, locked: rows.length, people: rows.length, leads: leads.length };
   },
   "pstack.unlock": async ({ env, user, payload }) => {
     if (!user.is_admin) throw denied("Only the admin can unlock a month.");

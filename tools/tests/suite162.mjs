@@ -196,6 +196,117 @@ v = await PIA("pstack.month", { month: OCT }); a = row("Asha Testperson");
 ok("a draft again, worked out from today's numbers: Asha $93,408", a.locked === false && a.achieved === 93408 && a.can_edit === true && (await ASHA("pstack.mine")).months.length === 0, [a.locked, a.achieved]);
 ok("lock and unlock are in the audit trail", (await rows("SELECT action FROM audit_log WHERE action IN ('pstack.lock','pstack.unlock')")).length === 2);
 
+// ---- (5) the posting team lead stack, Compare with and the client filter (owner, 16 Dec 2026) ----
+const TLS = vm.runInNewContext(cut("/* ---- stack scoring rules: begin ----", "/* ---- stack scoring rules: end ---- */") + "\n({ stackTlScore, STACK_TL_OUT_OF });", {});
+const near = (x, y) => x != null && Math.abs(x - y) < 1e-9;
+const arCmpBefore = JSON.stringify(await TE("stack.compare", { a: { month: OCT }, b: { month: "2026-09" } }));
+S("The posting team lead stack: AR's formula on the posters' numbers");
+let pv = await PAM("pstack.month", { month: OCT }); v = await PIA("pstack.month", { month: OCT });
+let tl = pv.tls[0]; a = row("Asha Testperson", pv); b = row("Bina Testperson", pv); c = row("Chand Testperson", pv); dv = row("Dev Testperson", pv);
+ok("the posting manager sees the posting team lead's row: Pia, with her four posters", pv.tls.length === 1 && tl.name === "Pia Postlead" && tl.team_n === 4 && tl.desk === "posting" && tl.locked === false, pv.tls);
+ok("team productivity is the average of the posters who have a percentage (Asha and Bina)", tl.prod_n === 2 && near(tl.prod, (a.pct + b.pct) / 2), [tl.prod, a.pct, b.pct]);
+ok("team quality is the average of the posters who have one: (99.5% + 94.51%) / 2", tl.qual_n === 2 && near(tl.quality, (0.995 + 0.9451) / 2), tl.quality);
+ok("shrinkage is the average of the four posters' shrinkage", tl.shrink_n === 4 && near(tl.shrink, (a.shrink + b.shrink + c.shrink + dv.shrink) / 4) && near(a.shrink, 1 / 21), tl.shrink);
+ok("adherence is the posters' late logins and breaks over added up (Bina's 3), attrition 0", tl.adherence === 3 && tl.attrition === 0 && tl.left.length === 0, [tl.adherence, tl.attrition]);
+ok("the Addition point is the average of the posters' Stacks: (4 + 0 + 0 + 0) / 4", tl.addition === 1 && [a, b, c, dv].map((x) => x.s.stack).join() === "4,0,0,0", tl.addition);
+const fed = (t, th, cf) => TLS.stackTlScore({ prod: t.prod, quality: t.quality, shrink: t.shrink, attrition: t.attrition, adherence: t.adherence, th, cf, addition: t.addition });
+ok("the score is AR's stackTlScore fed with those numbers: 10 + 8 + 10 + 5 + 5 + 0 + 0 + 1 = 39 of 50, Stack 1",
+  JSON.stringify(tl.s) === JSON.stringify(fed(tl, [], [])) && tl.s.prod === 10 && tl.s.qual === 8 && tl.s.shrink === 10 && tl.s.attr === 5 && tl.s.adh === 5 && tl.s.total === 39 && near(tl.s.pct, 0.78) && tl.s.stack === 1, tl.s);
+ok("the page gets AR's ten ticks, the TL lines and a total of 50", pv.ticks.length === 10 && pv.lines.tl_of === 50 && TLS.STACK_TL_OUT_OF === 50 && pv.lines.tl.join() === "0.96,0.91,0.86,0.81,0.76" && pv.criteria_tl.length === 9 && pv.lines.of === 35, pv.lines);
+ok("ten ticks are still to confirm; the manager may tick, the row is open", tl.to_enter.length === 10 && pv.to_enter.ticks === 10 && tl.can_tick === true && pv.manager === true, [tl.to_enter, pv.to_enter]);
+ok("the team lead does not see her own row while it is a draft", v.tls.length === 0 && v.manager === false, v.tls);
+ok("the admin sees it too", (await AD("pstack.month", { month: OCT })).tls.length === 1);
+const tickAs = (who, name, field, value) => T(() => who("pstack.save", { month: OCT, user_id: U(name).id, field, value }));
+r = await tickAs(PIA, "Pia Postlead", "th1", "yes"); ok("a team lead cannot tick her own row", !r.ok && r.status === 403, r);
+r = await tickAs(TE, "Pia Postlead", "th1", "yes"); ok("nor an AR team lead", !r.ok && r.status === 403, r);
+r = await tickAs(MO, "Pia Postlead", "th1", "yes"); ok("nor an AR manager", !r.ok && r.status === 403, r);
+for (const k of ["th1", "th2", "th3", "th4", "th5", "cf1"]) { r = await tickAs(PAM, "Pia Postlead", k, "yes"); if (!r.ok) break; }
+ok("the posting manager ticks the five Team handling ticks and one Client forefront tick", r.ok && r.r.value === "yes" && r.r.by === "Pam Postmanager", r);
+r = await tickAs(PAM, "Pia Postlead", "cf2", "no"); ok("and a No", r.ok && r.r.value === "no", r);
+r = await tickAs(PAM, "Pia Postlead", "cf3", "maybe"); ok("a tick is Yes or No", !r.ok && /Yes or No/.test(r.e), r);
+r = await tickAs(PAM, "Pia Postlead", "attrition", "2"); ok("attrition is not typed while Brahmastra can count who left", !r.ok && /counts who left/.test(r.e), r);
+r = await tickAs(AD, "Tess Lead", "th1", "yes"); ok("an AR team lead has no row on the posting stack to tick", !r.ok && /no team on the Payment posting Stack report/.test(r.e), r);
+r = await tickAs(PAM, "Asha Testperson", "th1", "yes"); ok("nor has a poster", !r.ok, r);
+ok("the ticks are kept in the posting stack's own table, none in AR's", (await rows("SELECT COUNT(*) AS n FROM pstack_typed"))[0].n === 10 && (await rows("SELECT COUNT(*) AS n FROM pstack_typed WHERE subject_id = ?", U("Pia Postlead").id))[0].n === 7
+  && (await rows("SELECT COUNT(*) AS n FROM stack_typed"))[0].n === 0);
+pv = await PAM("pstack.month", { month: OCT }); tl = pv.tls[0];
+ok("six Yes make 39 + 6 = 45 of 50 = 90%, Stack 3; the No and the three not ticked count 0", tl.s.th === 5 && tl.s.cf === 1 && tl.s.total === 45 && near(tl.s.pct, 0.9) && tl.s.stack === 3 && tl.ticks.cf2.v === "no" && tl.ticks.th1.by === "Pam Postmanager" && tl.to_enter.join() === "cf3,cf4,cf5"
+  && JSON.stringify(tl.s) === JSON.stringify(fed(tl, [true, true, true, true, true], [true, false, false, false, false])), tl.s);
+// a poster who left in the month counts as attrition (and is put back, so nothing else moves)
+const devId = U("Dev Testperson").id, devWas = (await rows("SELECT exit_date FROM users WHERE id = ?", devId))[0].exit_date;
+await sql("UPDATE users SET exit_date = '2026-10-30' WHERE id = ?", devId);
+tl = (await PAM("pstack.month", { month: OCT })).tls[0];
+ok("a poster who left in October is attrition 1, which scores 4", tl.attrition === 1 && tl.s.attr === 4 && tl.left.length === 1 && tl.left[0].name === "Dev Testperson" && tl.s.total === 44, [tl.attrition, tl.s]);
+await sql("UPDATE users SET exit_date = ? WHERE id = ?", devWas, devId);
+// locking covers the team lead's row
+r = await T(() => PAM("pstack.lock", { month: OCT })); ok("locking October locks the four posters and their team lead", r.ok && r.r.people === 4 && r.r.leads === 1, r);
+ok("the team lead's snapshot sits with her posters' (no extra lock row), apart from AR's", (await rows("SELECT COUNT(*) AS n FROM pstack_locks"))[0].n === 4 && (await rows("SELECT COUNT(*) AS n FROM stack_locks"))[0].n === 0);
+r = await tickAs(PAM, "Pia Postlead", "cf3", "yes"); ok("a locked team lead row takes no tick", !r.ok && /is locked/.test(r.e), r);
+await sql("INSERT INTO pstack_typed (subject_id, month, field, value, note, by_id, by_name, at) VALUES (?, ?, 'cf3', 'yes', '', '', 'Test', 1)", U("Pia Postlead").id, OCT);
+pv = await PAM("pstack.month", { month: OCT }); tl = pv.tls[0]; v = await PIA("pstack.month", { month: OCT });
+ok("the locked row is the snapshot: still 45 of 50, Stack 3, closed", tl.locked === true && tl.s.total === 45 && tl.s.stack === 3 && tl.can_tick === false && tl.locked_by === "Pam Postmanager" && pv.to_enter.ticks === 0, tl.s);
+ok("the team lead now sees her own locked row, read only", v.tls.length === 1 && v.tls[0].name === "Pia Postlead" && v.tls[0].locked === true && v.tls[0].can_tick === false && v.tls[0].s.total === 45, v.tls);
+r = await T(() => PAM("pstack.lock", { month: OCT })); ok("locking again finds nobody and no team lead left", !r.ok && /already locked/.test(r.e), r);
+ok("a poster's own card still shows only their own row", (await ASHA("pstack.mine")).months[0].row.name === "Asha Testperson" && !JSON.stringify(await BINA("pstack.mine")).includes("Asha"));
+
+S("The client filter");
+const piaScope = v.clients.map((x) => x.id);
+r = await T(() => PIA("pstack.month", { month: OCT, client_id: c3.id }));
+ok("a client that is not one of the team lead's own is not in her picker and is refused, as on every page", !piaScope.includes(c3.id) && !r.ok && r.status === 403, [piaScope, r]);
+ok("the admin's picker has all three", (await AD("pstack.month", { month: OCT })).clients.length === 3);
+// the team lead is made the Payment posting lead of the three clients, so all three are hers
+for (const x of [sun, c2, c3]) await sql("UPDATE clients SET posting_mode = 'person', posting_lead = ? WHERE id = ?", U("Pia Postlead").id, x.id);
+v = await PIA("pstack.month", { month: OCT });
+ok("the picker lists the clients the posters posted on in the month", v.clients.map((x) => x.name).join("|") === [sun.name, c2.name, c3.name].sort((x, y) => x.localeCompare(y)).join("|") && v.client === null, v.clients);
+let cv = await PIA("pstack.month", { month: OCT, client_id: sun.id });
+a = row("Asha Testperson", cv); b = row("Bina Testperson", cv);
+ok("with Sunrise picked only the people who posted on it show: Asha and Bina", cv.rows.map((x) => x.name).sort().join() === "Asha Testperson,Bina Testperson" && cv.client.name === SUN, cv.rows.map((x) => x.name));
+ok("Asha: her Paid on Sunrise ($93,408 on 3 days) against its target on those days ($4,000 × 3)", a.achieved === 93408 && a.posted_days === 3 && a.target === 4000 && a.expected === 12000 && a.clients.length === 1, [a.achieved, a.posted_days, a.expected]);
+ok("Bina: only her Sunrise Paid ($60,000), not the second client's", b.achieved === 60000 && b.expected === 12000 && b.clients.length === 1 && b.clients[0].name === SUN, [b.achieved, b.expected]);
+ok("quality is that client's audit: Asha 99.5% on Sunrise", a.quality === 0.995 && a.quality_from === "audit" && a.quality_audits === 200, [a.quality, a.quality_audits]);
+ok("attendance and the typed values stay the person's own", b.lwp === 0.5 && b.late === 3 && b.s.att === 0 && b.tp === false && a.pkt === 0.9951 && a.al === 1 && a.present === 20, [b.lwp, b.late, a.pkt]);
+ok("October is locked, yet a picked client shows the live working, read only, and says how many are locked", cv.rows.every((x) => x.locked === false && x.can_edit === false) && cv.client.locked_people === 4 && cv.can_lock === false && cv.can_unlock === false && cv.lock.locked === 0, cv.client);
+ok("without a client the locked snapshot shows as before", row("Asha Testperson", v).locked === true && row("Asha Testperson", v).expected === 80000);
+cv = await PIA("pstack.month", { month: OCT, client_id: c2.id }); b = row("Bina Testperson", cv);
+ok("the second client: Bina alone, $8,521.25 against $2,000 × 1 day", cv.rows.length === 1 && b.achieved === 8521.25 && b.expected === 2000 && b.target === 2000, cv.rows.map((x) => [x.name, x.achieved, x.expected]));
+ok("none of her lines was audited on any client, so the typed quality stands", b.quality === 0.9451 && b.quality_from === "typed", [b.quality, b.quality_from]);
+await sql("INSERT INTO pqa_lines (id, audit_id, ledger_id, client_id, rid, check_no, poster_id, poster_emp, poster_name, status, submitted_at) VALUES ('pl-c2','au3','lg-c2',?,'z1','CHK 91003',?,'PT-1','Asha Testperson','Error',?)", c2.id, U("Asha Testperson").id, IST(2026, 10, 21, 11));
+cv = await PIA("pstack.month", { month: OCT, client_id: sun.id }); a = row("Asha Testperson", cv);
+ok("an audit on another client does not count for the picked one: Asha stays 199 of 200 on Sunrise", a.quality === 0.995 && a.quality_audits === 200, [a.quality, a.quality_audits]);
+await sql("DELETE FROM pqa_lines WHERE id = 'pl-c2'");
+cv = await PIA("pstack.month", { month: OCT, client_id: c3.id });
+ok("the client with no target: Chand alone, Expected empty", cv.rows.length === 1 && cv.rows[0].name === "Chand Testperson" && cv.rows[0].expected === null && cv.team.people === 1, cv.rows.map((x) => x.name));
+const pcv = await PAM("pstack.month", { month: OCT, client_id: sun.id });
+ok("the manager's team lead row follows the client's rows, live and closed", pcv.tls.length === 1 && pcv.tls[0].team_n === 2 && pcv.tls[0].locked === false && pcv.tls[0].can_tick === false, pcv.tls.map((x) => [x.team_n, x.locked]));
+r = await T(() => AD("pstack.month", { month: OCT, client_id: "no-such-client" })); ok("an unknown client is refused", !r.ok && /Pick a client/.test(r.e) && !(await T(() => PIA("pstack.month", { month: OCT, client_id: "no-such-client" }))).ok, r);
+for (const [who, X] of [["an AR team lead", TE], ["a poster", ASHA]]) { r = await T(() => X("pstack.month", { month: OCT, client_id: sun.id })); ok(who + " still cannot open it with a client picked", !r.ok && r.status === 403, r); }
+
+S("Compare with");
+let cm = await PIA("pstack.compare", { a: { month: OCT }, b: { month: "2026-09" } });
+const side = (x, name) => x.rows.find((y) => y.name === name);
+ok("October against September: both months, the four posters on each side", cm.desk === "posting" && cm.a.kind === "month" && cm.a.label === "October 2026" && cm.b.label === "September 2026" && cm.a.rows.length === 4 && cm.b.rows.length === 4, [cm.a.label, cm.b.label, cm.a.rows.length, cm.b.rows.length]);
+ok("this month's side is the report as it stands (locked): Asha 33 of 35, Stack 4, rank 1", side(cm.a, "Asha Testperson").s.total === 33 && side(cm.a, "Asha Testperson").s.stack === 4 && side(cm.a, "Asha Testperson").rank === 1 && side(cm.a, "Asha Testperson").locked === true, side(cm.a, "Asha Testperson"));
+ok("the other month has nothing posted: Asha $0, no percentage", side(cm.b, "Asha Testperson").achieved === 0 && side(cm.b, "Asha Testperson").pct === null && side(cm.b, "Asha Testperson").locked === false, side(cm.b, "Asha Testperson"));
+ok("the compare carries the posting lines: out of 35, team leads out of 50", cm.lines.of === 35 && cm.lines.tl_of === 50, cm.lines);
+ok("only posters are compared, nobody from AR or Submission", [...cm.a.rows, ...cm.b.rows].every((x) => /Testperson$/.test(x.name) && !["Arun Testperson", "Sam Testperson"].includes(x.name)));
+ok("a team lead gets no team lead rows on a draft side; the manager gets them on both", cm.b.tls.length === 0 && cm.manager === false);
+const pcm = await PAM("pstack.compare", { a: { month: OCT }, b: { month: "2026-09" } });
+ok("the manager's compare has the team lead on both sides: 45 of 50 locked against September's draft", pcm.a.tls.length === 1 && pcm.b.tls.length === 1 && pcm.a.tls[0].s.total === 45 && pcm.a.tls[0].locked === true && pcm.b.tls[0].locked === false && pcm.a.tls[0].team_n === 4, [pcm.a.tls, pcm.b.tls]);
+cm = await PIA("pstack.compare", { a: { from: D(10, 5), to: D(10, 6) }, b: { from: D(10, 7), to: D(10, 12) } });
+ok("custom dates are worked out for those days: Asha $88,408 on Oct 5 and 6, $0 on Oct 7 to 12", cm.a.kind === "dates" && side(cm.a, "Asha Testperson").achieved === 88408 && side(cm.b, "Asha Testperson").achieved === 0, [side(cm.a, "Asha Testperson"), side(cm.b, "Asha Testperson")]);
+ok("Bina: $40,000 on the first two days, $28,521.25 on the next", side(cm.a, "Bina Testperson").achieved === 40000 && side(cm.b, "Bina Testperson").achieved === 28521.25, [side(cm.a, "Bina Testperson").achieved, side(cm.b, "Bina Testperson").achieved]);
+cm = await PIA("pstack.compare", { a: { month: OCT }, b: { from: D(10, 7), to: D(10, 12) }, client_id: c2.id });
+ok("with a client picked both sides are that client's people: Bina alone", cm.client_id === c2.id && cm.a.rows.length === 1 && cm.b.rows.length === 1 && side(cm.a, "Bina Testperson").achieved === 8521.25 && side(cm.b, "Bina Testperson").achieved === 8521.25, [cm.a.rows, cm.b.rows]);
+r = await T(() => PIA("pstack.compare", { a: { month: OCT }, b: { month: "2027-01" } })); ok("a month that has not started is refused", !r.ok && /has started/.test(r.e), r);
+r = await T(() => PIA("pstack.compare", { a: { month: OCT }, b: { from: D(6, 1), to: D(10, 1) } })); ok("more than 92 days is refused", !r.ok && /92 days/.test(r.e), r);
+r = await T(() => AD("pstack.compare", { a: { month: OCT }, b: { month: OCT }, client_id: "no-such-client" })); ok("an unknown client is refused", !r.ok && /Pick a client/.test(r.e) && !(await T(() => PIA("pstack.compare", { a: { month: OCT }, b: { month: OCT }, client_id: "no-such-client" }))).ok, r);
+for (const [who, X] of [["an AR team lead", TE], ["an AR manager", MO], ["an AR biller", ARUN], ["a poster", ASHA]]) { r = await T(() => X("pstack.compare", { a: { month: OCT }, b: { month: "2026-09" } })); ok(who + " cannot open the posting compare", !r.ok && r.status === 403, r); }
+ok("AR's own compare is the same as before, to the byte", JSON.stringify(await TE("stack.compare", { a: { month: OCT }, b: { month: "2026-09" } })) === arCmpBefore);
+// back to a draft: the team lead's row opens again with the tick typed meanwhile
+r = await T(() => AD("pstack.unlock", { month: OCT })); ok("the admin unlocks October again: the four snapshots, the team lead's with them", r.ok && r.r.unlocked === 4 && (await rows("SELECT COUNT(*) AS n FROM pstack_locks"))[0].n === 0, r);
+pv = await PAM("pstack.month", { month: OCT }); tl = pv.tls[0];
+ok("the team lead's row is a draft again, worked out now: 46 of 50", tl.locked === false && tl.can_tick === true && tl.s.total === 46 && (await PIA("pstack.month", { month: OCT })).tls.length === 0, tl.s);
+
 S("The AR Stack report is as it was");
 ok("the admin's AR Stack report of October is the same, to the byte", JSON.stringify(await AD("stack.month", { month: OCT })) === arBefore);
 ok("and the AR team lead's", JSON.stringify(await TE("stack.month", { month: OCT })) === arTessBefore);
@@ -213,6 +324,12 @@ ok("the Excel download is there", /postStackWorkbook\(d\)/.test(src) && /"Paymen
 ok("the audit trail names the three actions", /"pstack\.save": "Typed a Payment posting stack value"/.test(src) && /"pstack\.lock"/.test(src) && /"pstack\.unlock"/.test(src));
 ok("the built page is up to date with it", fs.readFileSync(path.join(REPO, "app/app.js"), "utf8").includes("pstack.month"));
 ok("the rules say it", /Payment posting stack/.test(doc) && /out of 35/.test(doc) && /95\.51%/.test(doc));
+ok("the posting stack has the team lead stack: the Poster / Team lead switch, AR's row, lead pop-up and ticks pop-up saving to pstack.save",
+  /\["assoc", "Poster stack"\], \["tl", "Team lead stack"\]/.test(src) && /<StackTicksModal op="pstack\.save"/.test(src) && /rpc\(op \|\| "stack\.save", \{ month, user_id: t\.id, field: k/.test(src) && /curLead && <StackLeadModal t=\{curLead\} label=\{d\.label\} lines=\{d\.lines\} ticks=\{d\.ticks\} onTick=\{\(\) => setTick\(curLead\)\} onClose=\{\(\) => setLead\(null\)\} \/>\}\s*\{tick && <StackTicksModal op=/.test(src));
+ok("Compare with uses AR's compare on the posting op", /<PostStackCompare a=\{spec\.a\} b=\{spec\.b\} isTl=\{isTl\} client=\{client\} \/>/.test(src) && /useRpc\("pstack\.compare", \{ a, b, \.\.\.\(client \? \{ client_id: client \} : \{\}\) \}/.test(src) && /useRpc\("stack\.compare", \{ a, b \}/.test(src));
+ok("the client picker asks the server for one client, and says the locked numbers are for all clients", /useRpc\("pstack\.month", \{ \.\.\.\(month \? \{ month \} : \{\}\), \.\.\.\(client \? \{ client_id: client \} : \{\}\) \}, \[month, client\]\)/.test(src) && /A locked month is saved for all clients\./.test(src));
+ok("the Excel has the team lead stack", /"TL STACK: Payment posting"/.test(src) && /"TL Stack"\);\s*\}\s*return wb;/.test(src));
+ok("the rules say the three: the team lead stack, Compare with and the client filter", /Posting team lead stack/.test(doc) && /out of 50/.test(doc) && /Compare with/.test(doc.slice(doc.indexOf("Payment posting stack"))) && /Client filter/.test(doc) && !/so there is none yet/.test(doc));
 
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
