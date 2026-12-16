@@ -69,7 +69,7 @@ def build(kind, cols, nexts, reasons, modes, readme):
     col = lambda h: L(idx[h])
     for i, (h, w, req, k, lst) in enumerate(flat, 1):
         cd = ws.column_dimensions[L(i)]
-        cd.protection = Protection(locked=(groups[h] in ("back", "sup") or k == "formula"))  # 2.169.0 (owner): only the team's own columns can be typed in
+        cd.protection = Protection(locked=(groups[h] in ("back", "sup") or k == "formula"))  # 2.170.0 (owner): only the team's own columns can be typed in
         if groups[h] == "back": cd.fill = purple
         if k == "date": cd.number_format = "mm/dd/yyyy"
         if k == "money" or k == "formula": cd.number_format = '"$"#,##0.00'
