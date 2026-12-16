@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.170.0";
+const VERSION = "2.171.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -346,7 +346,7 @@ const SCHEMA = [
   // claims AR sent to a desk, waiting to be added as new rows of that desk's ledger (written at its next sync)
   `CREATE TABLE IF NOT EXISTS ledger_out (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, claim_id TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, done_at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS idx_ledger_out ON ledger_out (ledger_id, done_at)`,
-  // the posting audit, check-wise (2.170.0): one audit a check of a posting ledger, one row an audited line (the poster's)
+  // the posting audit, check-wise (2.171.0): one audit a check of a posting ledger, one row an audited line (the poster's)
   `CREATE TABLE IF NOT EXISTS pqa_audits (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, client_id TEXT NOT NULL, check_key TEXT NOT NULL, check_no TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT '',
      check_date TEXT NOT NULL DEFAULT '', check_amount REAL, posted REAL NOT NULL DEFAULT 0, n_lines INTEGER NOT NULL DEFAULT 0, remarks TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'draft',
      auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, submitted_at INTEGER, UNIQUE (ledger_id, check_key))`,
@@ -1316,6 +1316,11 @@ function handoffFilter(user, payload) {
   const sFrom = num(payload.from_ms, 0), sTo = num(payload.to_ms, 0);
   if (sFrom) { base += " AND h.created_at >= ?"; bargs.push(sFrom); }
   if (sTo) { base += " AND h.created_at <= ?"; bargs.push(sTo); }
+  // the desk's own filters (owner, 16 Dec 2026): payer, provider, location, AR status, patient, claim #, sent by, assigned to, SAAG
+  // action, balance. base0 is the list before them (the choices each filter offers come from it).
+  const base0 = base, bargs0 = [...bargs];
+  const f = deskFiltersSql(payload.f);
+  if (f.sql) { base += f.sql; bargs.push(...f.args); }
   const now = Date.now(), month = now - 30 * 86400000;
   const view = str(payload.view, 20) || "open";
   // open: on the clock · mine: given to me · client: waiting on the client (the clock keeps running) · done: completed or rejected · assist: returned to AR
@@ -1328,7 +1333,38 @@ function handoffFilter(user, payload) {
   // each tab and card by the rule the Claims filter uses too (deskStateSql); Assigned to me is the person's own
   const [vsql, vargs2] = view === "mine" ? ["h.status IN ('pending','assigned') AND h.assigned_to = ?", [user.id]] : deskStateSql(view, now, hideClient) || deskStateSql("open", now, hideClient);
   const vw = " AND " + vsql, vwArgs = vargs2;
-  return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql };
+  return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 };
+}
+/* The desk list's filters (owner, 16 Dec 2026), on alias h (handoffs), with no join so the counts query can use them too. Exact
+   values for the pick lists (payer, provider, location, AR status, sent by, assigned to, SAAG action); patient and claim # are
+   "contains"; balance from / to. Assigned to "-" = given to nobody yet. */
+const DESK_FILTER_EQ = { payer: "fc.payer", provider: "fc.provider", location_id: "fc.location_id", status: "fc.last_status_code" };
+function deskFiltersSql(f0) {
+  const f = f0 && typeof f0 === "object" && !Array.isArray(f0) ? f0 : {}, cw = [], ca = [], hw = [], ha = [];
+  for (const k of Object.keys(DESK_FILTER_EQ)) { const v = str(f[k], 200); if (v === "-") cw.push("COALESCE(" + DESK_FILTER_EQ[k] + ", '') = ''"); else if (v) { cw.push(DESK_FILTER_EQ[k] + " = ?"); ca.push(v); } }
+  const like = (v) => "%" + String(v).replace(/[\\%_]/g, (x) => "\\" + x) + "%";
+  const pt = str(f.patient, 80).trim(); if (pt) { cw.push("fc.patient LIKE ? ESCAPE '\\'"); ca.push(like(pt)); }
+  const cn = str(f.claim_no, 80).trim(); if (cn) { cw.push("(fc.claim_no LIKE ? ESCAPE '\\' OR fc.account_no LIKE ? ESCAPE '\\')"); ca.push(like(cn), like(cn)); }
+  const bMin = f.bal_min !== "" && f.bal_min != null && isFinite(Number(f.bal_min)) ? Number(f.bal_min) : null, bMax = f.bal_max !== "" && f.bal_max != null && isFinite(Number(f.bal_max)) ? Number(f.bal_max) : null;
+  if (bMin != null) { cw.push("fc.balance >= ?"); ca.push(bMin); }
+  if (bMax != null) { cw.push("fc.balance <= ?"); ca.push(bMax); }
+  const sb = str(f.sent_by, 60); if (sb === "-") hw.push("h.created_by IS NULL"); else if (sb) { hw.push("h.created_by = ?"); ha.push(sb); }
+  const at = str(f.assigned_to, 60); if (at === "-") hw.push("h.assigned_to IS NULL"); else if (at) { hw.push("h.assigned_to = ?"); ha.push(at); }
+  const ac = str(f.action, 120); if (ac === "-") hw.push("h.saag_action = ''"); else if (ac) { hw.push("h.saag_action = ?"); ha.push(ac); }
+  let sql = hw.map((x) => " AND " + x).join("");
+  if (cw.length) sql += ` AND EXISTS (SELECT 1 FROM claims fc WHERE fc.id = h.claim_id AND ${cw.join(" AND ")})`;
+  return { sql, args: [...ha, ...ca] };
+}
+/* The values each desk filter offers: what the list (its tab, client and dates, before the filters) holds, most used first. */
+async function deskFacets(env, W, args) {
+  const q = (sel, grp) => all(env, `SELECT ${sel}, COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN locations lo ON lo.id = c.location_id
+    LEFT JOIN users u ON u.id = h.assigned_to WHERE ${W} GROUP BY ${grp} ORDER BY n DESC LIMIT 300`, ...args);
+  const [payer, provider, location, status, sent, assigned, action] = await Promise.all([q("c.payer AS v", "c.payer"), q("c.provider AS v", "c.provider"),
+    q("c.location_id AS v, lo.name AS l", "c.location_id"), q("c.last_status_code AS v", "c.last_status_code"), q("h.created_by AS v, MAX(h.created_by_name) AS l", "h.created_by"),
+    q("h.assigned_to AS v, MAX(u.name) AS l", "h.assigned_to"), q("h.saag_action AS v", "h.saag_action")]);
+  const m = (rs, blank) => rs.map((r) => ({ v: r.v == null || r.v === "" ? "-" : r.v, l: r.v == null || r.v === "" ? blank : r.l || r.v, n: r.n }));
+  return { payer: m(payer, "(no payer)"), provider: m(provider, "(no provider)"), location_id: m(location, "(no location)"), status: m(status, "(no SAAG from AR)"),
+    sent_by: m(sent, "(unknown)"), assigned_to: m(assigned, "(not given to anyone)"), action: m(action, "(none)") };
 }
 /* A hand-off on hold (Can't close yet) until its expected close date. */
 const deskHeldSql = (today) => `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= '${today}')`;
@@ -14258,7 +14294,7 @@ const OPS = {
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
     const deskSet = await deskSetFor(env, user); user.desk_set = deskSet;
-    const { base, bargs, vw, vwArgs, dept, cid, now, month, hideClient, today, onDesk, heldSql } = handoffFilter(user, payload);
+    const { base, bargs, vw, vwArgs, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 } = handoffFilter(user, payload);
     // A page of the list (page, page_size up to 500, total), as claims.list: a busy desk reaches every row, page by page
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
@@ -14313,7 +14349,9 @@ const OPS = {
         team.filter((m) => onDeskFor(m, r.dept, r.client_id)).forEach((m) => add(m.id));
         assignees[k] = list; }
     }
-    return { rows: out, total, page, page_size: size, reasons: ASSIST_REASONS, reject_reasons: REJECT_REASONS, reject_codes: REJECT_CODES, tat_hours: tats.size === 1 ? [...tats][0] : HANDOFF_TAT_HOURS, tat_varies: tats.size > 1, due_soon_hours: DUE_SOON_HOURS, stats: st || {}, hold_reasons: TAT_HOLD_REASONS, assignees };
+    // the filters' choices (the first page only: they do not change page by page)
+    const facets = page === 1 ? await deskFacets(env, base0 + vw, [...bargs0, ...vwArgs]) : undefined;
+    return { rows: out, total, page, page_size: size, facets, reasons: ASSIST_REASONS, reject_reasons: REJECT_REASONS, reject_codes: REJECT_CODES, tat_hours: tats.size === 1 ? [...tats][0] : HANDOFF_TAT_HOURS, tat_varies: tats.size > 1, due_soon_hours: DUE_SOON_HOURS, stats: st || {}, hold_reasons: TAT_HOLD_REASONS, assignees };
   },
   /* Download CSV on the desk page: the hand-offs the list shows (the same tab or card, client and sent dates, and only those this
      person may see: handoffFilter, the list's own rule), every page of them, in the layout that desk's rows are saved in OneDrive
@@ -15365,7 +15403,7 @@ const OPS = {
     const f = await qaRead(env, qt);
     return { audits: f.audits, score: f.score, shown: qaShown({ state: f.audits ? "ok" : "in_process", score: f.score }) };
   },
-  /* ---- Posting audit, check-wise (2.170.0) ---- */
+  /* ---- Posting audit, check-wise (2.171.0) ---- */
   /* what this person has here: an auditor (a posting supervisor of a client, or the admin), a poster, a submitter */
   "pqa.me": async ({ env, user }) => {
     const cls = await all(env, "SELECT id, name, targets_json, scope_json, posting_lead, posting_backup, submission_lead, submission_backup FROM clients WHERE active = 1 ORDER BY name");

@@ -1,4 +1,4 @@
-/* Suite 161 (owner, 16 Dec 2026, 2.170.0 / page 2.183.0): the posting audit, check-wise. The posting ledger's patient rows are
+/* Suite 161 (owner, 16 Dec 2026, 2.171.0 / page 2.184.0): the posting audit, check-wise. The posting ledger's patient rows are
    grouped into checks; the auditor types the true check amount; each line is marked on the tracker's 20 categories; an error is
    the poster's of that line (rework, accept, or a rebuttal the auditor answers); quality = clean lines ÷ audited lines; the
    daily targets of Payment posting and Submission sit on the client. Made-up people, patients and checks only. */
