@@ -224,3 +224,6 @@ in the last 30 days.
 - Quality & Audit, who works each desk and the day summary emails are set on the client card once it is made.
 - Only the client name, the scope of work, the target (or TAT) and who is responsible of each scope are needed
   (2.153.0); everything else on the sheet is optional.
+
+**The demo test client (owner, 16 Dec 2026, server 2.160.0).** "Create a demo client ... add some claims of each and every scope ... basically all the workflow we will test here on this client." Brahmastra makes **Demo Test Dental** once, by itself, after the release: AR (the owner's AR team lead, backup and biller), Payment posting and Submission (their team leads) and EV (the AR team lead; Brahmastra makes the sheets), two locations, 40 made-up claims ("Test Patient 01" to "40": fresh, no response, denied, paid not posted, rejected, in process, three near TFL) given to the AR biller, both ledgers with one row for each next step (Live, so Send to AR and Send to client can be tried), this month's ledgers, and today's appointment sheet with 12 made-up rows. The admin gets a bell line saying what was made. Nothing is made until each person is found (one active person by that first name). Delete the client when testing is done: it removes every demo claim.
+
