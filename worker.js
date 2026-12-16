@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.165.0";
+const VERSION = "2.166.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -789,11 +789,12 @@ const qaMonthOf = (ms) => istISO(ms).slice(0, 7);
 async function qaMake(env, user, clientId, month, tok) {
   const have = await one(env, "SELECT * FROM qa_trackers WHERE client_id = ? AND scope = 'ar' AND month = ?", clientId, month);
   if (have && have.item_id) return { tracker: have, made: false };
-  const c = await one(env, "SELECT id, name FROM clients WHERE id = ?", clientId); if (!c) throw bad("Unknown client.");
+  const c = await one(env, "SELECT id, name, od_name FROM clients WHERE id = ?", clientId); if (!c) throw bad("Unknown client.");
   tok = tok || await graphAppToken(env);
-  const lead = ((await clientTeamLeads(env, c.id, null)) || [])[0] || "No team lead";
   const name = odFileName("QA -", c.name, "- AR - " + monthLabel(month)) + ".xlsx";
-  const parts = [REPORTS_ROOT, odName(lead), odName(c.name), QA_FOLDER, name];
+  // 2.165.0 (owner): a new month's tracker goes in the client's own QA folder, Brahmastra Clients / <Client> / QA / QA AR (same format);
+  // a tracker already made stays where it is (read by its id)
+  const parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_ar, name];
   const owner = encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT);
   const at = "/users/" + owner + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
   let it = null;
@@ -1143,6 +1144,11 @@ function b64Bytes(b64) { const s = atob(b64); const a = new Uint8Array(s.length)
    with a link anyone at Purview can open (organisation sharing link), so the team reaches them without asking. */
 const CLIENT_ROOT = "Brahmastra Clients";
 const SCOPE_FOLDER = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" };
+/* The QA folder of every client (owner, 16 Dec 2026): Brahmastra Clients / <Client> / QA / QA AR and QA EV. Payment posting and
+   Submission QA come later: add them here (qa_posting: "QA Payment posting", qa_submission: "QA Submission"). Kept in od_prod_json. */
+const QA_ROOT = "QA";
+const EV_ROOT = "Eligibility Verification";
+const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV" };
 const DEPT_SCOPE = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection" };
 const DESK_HEADER = ["Sr. No", "Date", "Department", "Done by", "Client", "Location", "Claim #", "Account #", "Patient", "Payer", "DOS", "Balance", "Action", "Proof date",
   "Check / reference", "Amount", "Reason / code", "Comment", "Sent by (AR)", "Sent at", "Within TAT"];   // the client's own TAT (the hand-off's due time), not always 24 hours
@@ -1388,7 +1394,7 @@ async function ensureClientFolders(env, clientId, tok) {
       if (it && it.name) { await run(env, "UPDATE clients SET od_name = ? WHERE id = ?", it.name, c.id); c.od_name = it.name; } } catch (e) {}
     return c.od_name || "";
   };
-  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id)) { await known(); return c; }
+  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id) && Object.keys(QA_FOLDERS).every((k) => have[k] && have[k].id) && (!jsonList(c.scope_json).includes("ev") || (have.ev && have.ev.id))) { await known(); return c; }
   try {
     tok = tok || await graphAppToken(env);
     const owner = encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT);
@@ -1406,14 +1412,43 @@ async function ensureClientFolders(env, clientId, tok) {
     const link = await odShareLink(tok, drive, folder.id, folder.webUrl), invLink = await odShareLink(tok, drive, inv.id, inv.webUrl), prodLink = await odShareLink(tok, drive, prod.id, prod.webUrl);
     const scopes = {};
     for (const [k, nm] of Object.entries(SCOPE_FOLDER)) { const f = (have[k] && have[k].id) ? have[k] : null; if (f) { scopes[k] = f; continue; } const it = await odChild(tok, drive, prod.id, nm); scopes[k] = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, "Production", nm].join(" › ") }; }
+    // the QA folder and one folder a QA scope in it (2.165.0)
+    if (Object.keys(QA_FOLDERS).some((k) => !(have[k] && have[k].id)) || !(have.qa && have.qa.id)) {
+      const qa = (have.qa && have.qa.id) ? have.qa : await odChild(tok, drive, folder.id, QA_ROOT);
+      scopes.qa = qa.link ? qa : { id: qa.id, link: await odShareLink(tok, drive, qa.id, qa.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT].join(" › ") };
+      for (const [k, nm] of Object.entries(QA_FOLDERS)) { if (have[k] && have[k].id) { scopes[k] = have[k]; continue; } const it = await odChild(tok, drive, qa.id, nm); scopes[k] = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT, nm].join(" › ") }; }
+    } else { scopes.qa = have.qa; for (const k of Object.keys(QA_FOLDERS)) scopes[k] = have[k]; }
+    // an EV client's Eligibility Verification folder (the appointment sheets go in it by year and month), for its Open folder link (2.165.0)
+    if (have.ev && have.ev.id) scopes.ev = have.ev;
+    else if (jsonList(c.scope_json).includes("ev")) { const it = await odChild(tok, drive, folder.id, EV_ROOT); scopes.ev = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, EV_ROOT].join(" › ") }; }
     await run(env, `UPDATE clients SET od_drive_id = ?, od_folder_id = ?, od_inventory_id = ?, od_production_id = ?, od_link = ?, od_inventory_link = ?, od_production_link = ?, od_prod_json = ?, od_status_json = ?, od_name = ? WHERE id = ?`,
       drive, folder.id, inv.id, prod.id, link, invLink, prodLink, JSON.stringify(scopes), JSON.stringify({ ok: true, at: Date.now(), path: [CLIENT_ROOT, odn].join(" › ") }), odn, c.id);
-    if (!c.od_folder_id) await audit(env, null, "client.folders", c.id, `OneDrive folders made: ${CLIENT_ROOT} › ${odn} › Inventory; Production › AR, Payment posting, Submission, Rejections`);
+    if (!c.od_folder_id) await audit(env, null, "client.folders", c.id, `OneDrive folders made: ${CLIENT_ROOT} › ${odn} › Inventory; Production › AR, Payment posting, Submission, Rejections; QA › ${Object.values(QA_FOLDERS).join(", ")}`);
     return one(env, "SELECT * FROM clients WHERE id = ?", c.id);
   } catch (e) {
     await run(env, "UPDATE clients SET od_status_json = ? WHERE id = ?", JSON.stringify({ ok: false, at: Date.now(), error: String(e && e.message || e).slice(0, 300) }), c.id);
     throw e;
   }
+}
+/* The hourly job (2.165.0): every active client has this month's Production file for each scope it has (a few Graph calls a run) */
+async function monthFilesCron(env, max = 12) {
+  const tok = await graphAppToken(env), now = Date.now(); let fresh = 0;
+  for (const c of await all(env, "SELECT id, scope_json FROM clients WHERE active = 1 AND od_folder_id IS NOT NULL AND od_folder_id <> '' ORDER BY name")) {
+    const sc = jsonList(c.scope_json), has = sc.length ? sc : ["ar"];   // a client saved before scopes is AR
+    for (const k of Object.keys(SCOPE_FOLDER).filter((k) => has.includes(k))) {
+      if (fresh >= max) return { fresh };
+      try { if ((await clientProductionFile(env, tok, c.id, now, k)).fresh) fresh++; } catch (e) { fresh++; console.log("Production file " + k + ": " + (e && e.message)); }
+    }
+  }
+  return { fresh };
+}
+/* A new client's files for this month (2.165.0): one Production file a scope, and the AR QA tracker */
+async function clientMonthFiles(env, user, clientId, scope, at) {
+  if (!env.MS_CLIENT_SECRET) return { made: 0 };
+  const tok = await graphAppToken(env); let made = 0;
+  for (const k of Object.keys(SCOPE_FOLDER).filter((k) => (scope || []).includes(k))) { try { await clientProductionFile(env, tok, clientId, at, k); made++; } catch (e) { console.log("Production file " + k + ": " + (e && e.message)); } }
+  if ((scope || []).some((k) => k !== "ev")) { try { await qaMake(env, user, clientId, qaMonthOf(at), tok); made++; } catch (e) { console.log("QA tracker: " + (e && e.message)); } }
+  return { made };
 }
 /* The month's Production workbook in the client's Production folder: found, or made from the template the first time. */
 async function clientProductionFile(env, tok, clientId, ms, scope = "ar") {
@@ -1438,7 +1473,7 @@ async function clientProductionFile(env, tok, clientId, ms, scope = "ar") {
   }
   const loc = { driveId: it.parentReference.driveId, itemId: it.id, name: it.name, path: [CLIENT_ROOT, odClientName(c), "Production", SCOPE_FOLDER[scope], it.name].join(" › ") };
   await run(env, "INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?,?,?)", key, JSON.stringify(loc), Date.now());
-  return loc;
+  return { ...loc, fresh: true };
 }
 /* Every action a Payment posting / Submission / Rejections desk takes on a hand-off is a row in that scope's file. */
 async function deskProduction(env, user, handoffId, outcome = "") {
@@ -11922,6 +11957,11 @@ const OPS = {
       try { evMake = await aptMakeDefault(env, user, id, { days: payload.ev_make.days, perLocation: !!payload.ev_make.per_location }); }
       catch (e) { evWarn.push("Appointment sheets: " + str((e && e.message) || e, 200)); }
     }
+    // 2.165.0 (owner): this month's files are there from the start: a Production file for each scope (AR, Payment posting, Submission,
+    // Rejections) and the AR QA tracker in QA / QA AR (not for an EV-only client). Made after the answer; the hourly job and the first row
+    // make any that fail.
+    const files = clientMonthFiles(env, user, id, p.scope, now).catch((e) => console.log("Month files: " + (e && e.message)));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(files); else await files;
     return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn, ev_make: evMake };
   },
   /* Delete a client with everything under it: locations, uploads, claims, notes, allocation history. Confirmed by name on the screen. */
@@ -16459,7 +16499,8 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%') ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) {

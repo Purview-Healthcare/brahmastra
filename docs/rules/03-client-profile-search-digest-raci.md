@@ -66,6 +66,12 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   steps 1 to 12 from the start. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
   Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
+- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0).
+- **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
+  later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
+  and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
+  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 5
+  have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
@@ -230,4 +236,4 @@ in the last 30 days.
   (2.153.0); everything else on the sheet is optional.
 
 **The demo test client (owner, 16 Dec 2026, server 2.160.0).** "Create a demo client ... add some claims of each and every scope ... basically all the workflow we will test here on this client." Brahmastra makes **Demo Test Dental** once, by itself, after the release: AR (the owner's AR team lead, backup and biller), Payment posting and Submission (their team leads) and EV (the AR team lead; Brahmastra makes the sheets), two locations, 40 made-up claims ("Test Patient 01" to "40": fresh, no response, denied, paid not posted, rejected, in process, three near TFL) given to the AR biller, both ledgers with one row for each next step (Live, so Send to AR and Send to client can be tried), this month's ledgers, and today's appointment sheet with 12 made-up rows. The admin gets a bell line saying what was made. Nothing is made until each person is found (one active person by that first name). Delete the client when testing is done: it removes every demo claim.
-- **Its data (owner, 16 Dec 2026, 2.165.0):** "there is no Excel for that demo client ... at least give 200 claims ... QA should be done by us." Once, after the client is made: a 200-claim inventory Excel in its OneDrive Inventory folder (loaded and given to the AR biller), 28 rows in this month's Posting ledger and 28 in the Submission ledger (Live), and 15 made-up appointments in every appointment sheet of this month. Nothing in QA: the team audits.
+- **Its data (owner, 16 Dec 2026, 2.166.0):** "there is no Excel for that demo client ... at least give 200 claims ... QA should be done by us." Once, after the client is made: a 200-claim inventory Excel in its OneDrive Inventory folder (loaded and given to the AR biller), 28 rows in this month's Posting ledger and 28 in the Submission ledger (Live), and 15 made-up appointments in every appointment sheet of this month. Nothing in QA: the team audits.
