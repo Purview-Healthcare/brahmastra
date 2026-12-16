@@ -37,6 +37,10 @@ S("Search finds the right topic first");
 const first = (q) => (search(q)[0] || {}).id;
 ok("assign claims -> Allocate", first("assign claims") === "allocate", search("assign claims").slice(0, 3).map((t) => t.id));
 ok("allocate / give claims also find Allocate", first("allocate") === "allocate" && first("give claims") === "allocate", [first("allocate"), first("give claims")]);
+// 2.176.0 (owner, 16 Dec 2026): how to send a ledger claim to AR or the client
+["send claims from posting ledger to ar", "how to send claim to client from ledger", "ledger no select option", "posting ledger send to ar"].forEach((q) =>
+  ok(q + " -> Send claims from the ledger", first(q) === "ledgersend", search(q).slice(0, 3).map((t) => t.id)));
+ok("the Ledger board says why there are no tick boxes", src.includes("No tick boxes here: they show only on Kept open, To check and On hold rows."));
 ok("add client -> Add a new client", first("add client") === "addclient", search("add client").slice(0, 3).map((t) => t.id));
 ok("add location -> Add a location", first("add location") === "addlocation", search("add location").slice(0, 3).map((t) => t.id));
 ok("upload inventory -> Upload an inventory file", first("upload inventory") === "upload", search("upload inventory").slice(0, 3).map((t) => t.id));

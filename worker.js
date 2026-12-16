@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.161.0";
+const VERSION = "2.162.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -12437,7 +12437,7 @@ const OPS = {
     for (const w of earlierWork(c, events.filter((e) => e.kind === "file_work"))) if (w.legacy) out.push({ at: w.at, kind: "file_work", who: "", text: "", changes: {}, data: w });
     // Claims from before the event log: the first upload and the current assignment still show.
     const batch = c.first_batch_id ? await one(env, "SELECT b.file_name, b.kind, u.name AS by_name FROM batches b LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.id = ?", c.first_batch_id) : null;
-    out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · ") } });
+    out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · "), no_file: !c.first_batch_id, from_desk: /_back$/.test(c.handoff_status || "") && !c.first_batch_id ? c.handoff_status.slice(0, -5) : "" } });
     // the review feedback in the file's comments ("Review found / To do / Send to / Production issues"), shown with the upload it came in
     const rv = reviewParts(c.file_comments);
     if (rv) { const up = events.find((e) => e.kind === "refreshed"); out.push({ at: (up ? up.at : c.created_at) + 1, kind: "review", who: "", text: "", changes: {}, data: rv }); }
@@ -15018,7 +15018,7 @@ const OPS = {
         || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
         || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       const text = `${label} needs assistance from AR (${reason}): ${note}`;
-      let cid;
+      let cid, toLead = true;
       if (ex) {
         if (postedClosed(ex)) { skip("Payment posting already closed it (posted)"); continue; }
         const open = await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND status IN ('pending','assigned','client') LIMIT 1", ex.id);
@@ -15027,6 +15027,7 @@ const OPS = {
         cid = ex.id;
         // on an active biller's list: first on that list today, as Need assistance from AR on a desk does; otherwise held for the team lead
         const bu = ex.assigned_to && ["assigned", "in_progress", "completed"].includes(ex.state) ? await billerFor(env, ex.assigned_to, cl.id) : null;
+        toLead = !bu;
         if (bu) {
           stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = CASE WHEN state = 'in_progress' THEN state ELSE 'assigned' END, state_reason = '', follow_up_on = ?, skipped_at = NULL, first_up = 1, last_note = ?, updated_at = ? WHERE id = ?`)
             .bind(pfx + "_back", today, text.slice(0, 600), now, ex.id));
@@ -15057,7 +15058,7 @@ const OPS = {
       stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, assigned_to, assigned_at, done_at, done_by, done_by_name, reason, note, biller_id, from_dept)
           VALUES (?,?,?,?,'back',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'to_ar')`).bind(uuid(), cid, cl.id, dept, now, user.id, user.name, "Sent to AR by " + label, due, user.id, user.id, now, now, user.id, user.name, reason, note, ex && ex.assigned_to ? ex.assigned_to : null));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, user.id, user.name, text, now));
-      stmts.push(claimEvent(env, cid, user, "handoff_back", label, { dept, reason, note, to_ar: true, added: !ex }));
+      stmts.push(claimEvent(env, cid, user, "handoff_back", label, { dept, reason, note, to_ar: true, added: !ex, to_lead: toLead }));
       nos.push((ex && (ex.claim_no || ex.account_no)) || claim_no || "a claim with no number");
     }
     if (!stmts.length) return out;
