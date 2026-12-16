@@ -205,3 +205,16 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
 - The Payment posting and Submission pages have a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
+
+## Bulk choices and filters on the desk list (owner, 16 Dec 2026, 2.170.0 / page 2.183.0)
+- Owner: "Give option to take bulk actions on all the claims. The same we have in drop down of each claim. ... add some filters
+  to see the data properly. Payer, provider, patient, etc."
+- Tick claims (or the box on top: every claim shown). The bar offers only the choices each claim already has (Completed /
+  Completed · accepted, Client answered, Rejected, In process, Pending, Need assistance from AR, Need assistance from client,
+  Other), and only when every ticked claim has that choice; plus Assign all to (the people every ticked claim can go to).
+- One box, the same as on one claim (HandoffCloseModal with hs); each claim is saved on its own with handoffs.close (same server
+  checks, a claim moved meanwhile is refused and listed). Proof files are attached to each claim.
+- Completed / Rejected need claims of one department. Payment posting Completed stays claim by claim (each claim's own amounts).
+- Filters (server side, deskFiltersSql, so the counts, pages and Download CSV follow them): Payer, Provider, Patient (contains),
+  Claim # / account (contains), Assigned to (or nobody); More filters: Location, AR status (SAAG), AR action, Sent by, Balance
+  from / to. The pick lists come with page 1 (deskFacets: values in the list before the filters, with counts). Test: suite159.
