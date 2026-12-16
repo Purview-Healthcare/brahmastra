@@ -1,4 +1,4 @@
-/* Suite 159 (owner, 16 Dec 2026, 2.166.0 / page 2.179.0): Audit › Claims. Every claim the billers worked is listed (not only the
+/* Suite 159 (owner, 16 Dec 2026, 2.169.0 / page 2.182.0): Audit › Claims. Every claim the billers worked is listed (not only the
    sampled ones), each with Brahmastra's suggestion and why: the biller's sampling target (stage) and claims like ones where an auditor
    found an error in the last 30 days (same SAAG or payer, up to 3 a biller a day). My audit set: the ticked claims with one status each
    (not audited, no error, rework to do / done, rebuttal waiting), every error with its note. Made-up people and claims only. */
@@ -92,7 +92,7 @@ const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFi
 ok("Claims is the first sub tab for auditors", /\[\["todo", "Claims", d\.counts\.to_audit, "amber"\], \["dash", "Dashboard"\]/.test(src));
 ok("plans: All claims, Suggested sample, Stage target only; tick and N per biller", /"Suggested sample"\], \["stage", "Stage target only"\]/.test(src) && /per biller/.test(src));
 ok("My audit set: download with errors and notes", /function AuditSetView\(/.test(src) && /"Error notes"/.test(src) && /book_append_sheet\(wb, XLSX\.utils\.json_to_sheet\(errs/.test(src));
-ok("version 2.167.0 or later", /const VERSION = "2\.(16[7-9]|1[7-9]\d)\.\d+"/.test(W));
+ok("version 2.169.0 or later", /const VERSION = "2\.(169|1[7-9]\d)\.\d+"/.test(W));
 ok("the rules say it", /Audit › Claims/.test(rules) && /My audit set/.test(rules));
 
 S("Dashboard (2.167.0): billers with their claims under them, errors and notes for the download");

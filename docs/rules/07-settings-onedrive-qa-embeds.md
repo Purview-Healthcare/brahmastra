@@ -52,9 +52,18 @@ rows in another layout earlier in the month gets a new tab, so no tab mixes two 
   responsibility (deductible + co-insurance + co-pay) and the balance after posting (balance - paid - adjustment -
   write-off) add up by themselves. The amounts must add up: **Allowed = Paid + Patient responsibility** (deductible +
   co-insurance + co-pay), to the cent. The adjustment is not part of it (owner, 11 Dec 2026, 2.133.4; before it was
-  wrongly added in), or the claim cannot be marked completed (the form shows the difference; the server checks the same). With no
-  amount entered (a posting correction with no payment) there is nothing to check. Paid is also the amount posted the
-  reports add up.
+  wrongly added in). With no amount entered (a posting correction with no payment) there is nothing to check. Paid is also the
+  amount posted the reports add up.
+- **Amounts that do not add up go to the posting supervisor (owner, 16 Dec 2026, 2.168.0 / page 2.181.0): "send it to supervisor
+  review, if any calculation related issue sent to supervisor".** They are not blocked and not posted. The poster writes why (a
+  comment is needed) and presses **Send to supervisor review**: the hand-off stays open, assigned to the client's posting
+  supervisor (the desk's person, else backup), with what the poster typed (`handoffs.sup_review`), a bell, a note and a line in the
+  claim's history. The desk list shows "Supervisor review: amounts". The supervisor (desk person, backup, a posting supervisor of
+  the client, or admin) sees the poster's amounts and comment, ticks **I checked the amounts**, writes a comment and marks it
+  completed (the balance-left rule still applies), or sends it for assistance. The posting keeps who approved the amounts
+  (`proof.sup_ok`, `proof.calc_issue`). The same goes for the Posting ledger: a Posted - closed row whose only problems are the sums
+  (paid over allowed, patient resp not the parts, a balance left) goes to **Supervisor review**, not Needs fixing; "As the poster
+  said" posts it with the supervisor's comment. Checks: suite34, suite83, qa_desk_1.
 
 A new file starts by itself on the 1st of each month in each folder; nobody links or renames anything. Each folder
 gets a link anyone at Purview can open, and supervisors see every path, this month's file and when the last row was
@@ -119,7 +128,7 @@ what they need.
 - **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
   bills gets it too). **No Reports sub tab** (owner, 16 Dec 2026): the Dashboard and its download do that job (Reports › Sasha's
   Third Eye still shows the reports).
-- **Dashboard (owner, 16 Dec 2026, server 2.167.0 / page 2.181.0):** the counts on top, then **one block a biller** (stage,
+- **Dashboard (owner, 16 Dec 2026, server 2.169.0 / page 2.182.0):** the counts on top, then **one block a biller** (stage,
   claims, audited day / month, sampling vs target, QA score this month, F / M / NF, top error, Stage button); **▸ opens that
   biller's claims under them** (★ sampling pick, status, score, each error with its note), then the next biller. Expand all /
   Collapse all. Filters: biller, claims (sampling picks not audited, not audited, audited, no error, with errors, rework to do /
@@ -131,7 +140,7 @@ what they need.
   PIP, OJT and Observation are set by the team lead (with a reason); Outlier by itself after 2 weeks in a row under 95%.
   Each morning the past days' entries are picked: each biller's lower end of the target, the same picks every time.
   Sampling % = audits ÷ claims worked, by the day the work was done. Any claim can be audited, picked or not.
-- **Audit › Claims (owner, 16 Dec 2026, server 2.167.0 / page 2.181.0):** the first sub tab. **Every** claim the billers worked
+- **Audit › Claims (owner, 16 Dec 2026, server 2.169.0 / page 2.182.0):** the first sub tab. **Every** claim the billers worked
   (default the last 7 days and today; client, DOW and biller filters), not only the sampled ones. Brahmastra **suggests** a sample
   and says **why** on each claim: *Target* (the biller's stage share above; today's worked out live) and *Past error* (the same SAAG
   or payer as an error an auditor found on that biller's work in the last 30 days, up to 3 a biller a day, highest balance first;
