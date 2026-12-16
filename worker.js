@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.165.0";
+const VERSION = "2.166.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7628,8 +7628,9 @@ const stackOn = (u, first, through) => !(isoDate(u.doj) && u.doj > through) && (
 const stackAvg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 /* The month's rows for the whole floor, worked out now. today: India's date. skip: the people already locked for the month (in a
    snapshot, whichever team they were locked with): left out of the rows and of every team's numbers, so nobody counts twice. */
-async function stackLive(env, month, today, skip) {
-  const first = month + "-01", last = stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
+async function stackLive(env, month, today, skip, span) {
+  // span (stack.compare, owner 16 Dec 2026): any dates instead of the whole month; typed values and QA trackers stay the month's
+  const first = span ? span.first : month + "-01", last = span ? span.last : stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
   const out = { month, first, last, through, current: last >= today, rows: [], tls: [], floor: { state: "off", error: "", unknown: 0 } };
   if (through < first) return out;
   const users = await all(env, "SELECT * FROM users");
@@ -10139,6 +10140,42 @@ const OPS = {
     if (mayExtra(user)) v.extra = { can_upload: true, files: await extraFiles(env, user, span, v.month), max_rows: EXTRA_MAX_ROWS };
     else { v.extra = null; for (const r of v.rows) r.extra_files = []; }
     return v;
+  },
+  /* The Stack report's Compare with (owner, 16 Dec 2026): two sides, each a month ({month}: the report as it stands, locked
+     teams from their snapshot) or any dates ({from, to}: worked out now for those days, the month's typed values). Only the
+     figures the compare shows, for the viewer's span as on the report. */
+  "stack.compare": async ({ env, user, payload }) => {
+    if (!isStackLead(user)) throw denied("The Stack report is for team leads and above.");
+    const today = istISO(Date.now()), cur = today.slice(0, 7), span = await stackSpan(env, user), mgr = isManagerUp(user);
+    const side = async (x, name) => {
+      x = x && typeof x === "object" ? x : {};
+      if (x.month != null) {
+        const m = str(x.month, 10);
+        if (!stackMonthOk(m) || m > cur) throw bad("Pick a month that has started for " + name + ".");
+        if (m < stackMonthAdd(cur, -12)) throw bad("Pick a month in the last 12 for " + name + ".");
+        const v = await stackView(env, user, span, m, today);
+        return { kind: "month", label: v.label, from: v.first, to: v.through < v.last ? v.through : v.last, rows: v.rows, tls: v.tls };
+      }
+      const from = isoDate(x.from), to = isoDate(x.to);
+      if (!from || !to) throw bad("Pick both dates for " + name + ".");
+      if (from > to) throw bad("The first date comes after the second for " + name + ".");
+      if (to > today) throw bad("Pick dates up to today for " + name + ".");
+      if (from < stackMonthAdd(cur, -12) + "-01") throw bad("Pick dates in the last 12 months for " + name + ".");
+      if (addDays(from, 92) <= to) throw bad("Pick at most 92 days for " + name + ".");
+      const live = await stackLive(env, to.slice(0, 7), today, null, { first: from, last: to });
+      const rows = live.rows.filter((r) => span.has(r.id)), tls = mgr ? live.tls.filter((t) => span.has(t.id)) : [];
+      rows.sort((a, b) => b.s.pct - a.s.pct || (b.pct == null ? -1 : b.pct) - (a.pct == null ? -1 : a.pct) || a.name.localeCompare(b.name));
+      rows.forEach((r, i) => { r.rank = i + 1; });
+      tls.sort((a, b) => b.s.pct - a.s.pct || a.name.localeCompare(b.name)); tls.forEach((t, i) => { t.rank = i + 1; });
+      return { kind: "dates", label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), from, to: live.through < to ? live.through : to, rows, tls };
+    };
+    const slim = (x) => ({ kind: x.kind, label: x.label, from: x.from, to: x.to,
+      rows: x.rows.map((r) => ({ id: r.id, name: r.name, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, quality: r.quality, al: r.al, lwp: r.lwp,
+        late: r.late, brk: r.brk, brk_avg: r.brk_avg, tos: r.tos, locked: !!r.locked, s: { total: r.s.total, pct: r.s.pct, stack: r.s.stack } })),
+      tls: x.tls.map((t) => ({ id: t.id, name: t.name, team_n: t.team_n, rank: t.rank, prod: t.prod, quality: t.quality, shrink: t.shrink, attrition: t.attrition, locked: !!t.locked,
+        s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
+    const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
+    return { a: slim(a), b: slim(b), lines: stackLines(), manager: mgr };
   },
   /* A value typed on the Stack report: PKT, Team player (with a reason) and, where Brahmastra has nothing, Achieved and
      Expected (someone Team status does not count) and Quality, by a team lead and above for the associates of their span; the
