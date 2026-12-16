@@ -504,8 +504,19 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const tat = m.locator('input[placeholder="24"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
     const row = (l) => m.locator('.row:has(> b:text-is("' + l + '"))');
     await pick(row("AR follow-up"), "Tina Lead"); await pick(row("Payment posting"), "Snail Post");
+    // 2.174.0 (owner): Add client is the same card as Edit profile: the step list on the left and every step, 1 to 12
+    const nav = m.locator(".profile-nav");
+    ok("the new client card has the step list of Edit profile", (await nav.count()) === 1 && /7\. Quality & Audit/.test(await nav.innerText()) && /9\. AR billers & sharing/.test(await nav.innerText()) && /12\. Ledgers & QA tracker/.test(await nav.innerText()), (await nav.count()) && await nav.innerText());
+    ok("steps 7 and 9 can be filled before Create client (QA people, AR billers)", (await m.locator('#pstep-7 .field:has-text("QA people")').count()) === 1 && (await m.locator('#pstep-9 .field:has-text("AR billers on this client")').count()) === 1);
+    await m.locator("#pstep-9 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
+    await m.locator('#pstep-7 input[type=number]').fill("97");
     await m.locator('button:has-text("Create client")').click(); await t(2500);
     ok("the client is created", /Dr\. Montella Eye Care/.test(await p.innerText(".main")));
+    const after = p.locator(".overlay .modal").first();
+    ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
+    const made = (await rpc("clients.list")).clients.find((c) => c.name === "Dr. Montella Eye Care") || {};
+    ok("the AR biller and the quality target typed before Create client are saved", (made.team || []).length === 1 && Math.abs((made.qa_target || 0) - 0.97) < 0.001, { team: made.team, qa_target: made.qa_target });
+    await after.locator('button:has-text("Cancel")').click(); await t(400);
     await as("snail");
     ok("the posting person sees it straight away", (await rpc("clients.list")).clients.some((c) => c.name === "Dr. Montella Eye Care"));
   });
@@ -533,6 +544,8 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);
     ok("Create client is on", !(await m.locator('button:has-text("Create client")').isDisabled()), (await m.innerText()).slice(-300));
     await m.locator('button:has-text("Create client")').click(); await t(2500);
+    ok("the EV-only card stays open as Edit profile (2.174.0)", /Edit profile · Smile Dental EV/.test(await p.locator(".overlay .modal").first().innerText()));
+    await p.locator(".overlay .modal").first().locator('button:has-text("Cancel")').click(); await t(400);
     ok("the EV-only client is created, with no location", (await rpc("clients.list")).clients.some((c) => c.name === "Smile Dental EV") && /Smile Dental EV/.test(await p.innerText(".main")));
     ok("its card has the EV folders box", /Eligibility Verification · folders for/.test(await p.innerText(".main")));
     // 2.164.0: Sheets made ahead (a plan makes next month's appointment sheets)
