@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.160.0";
+const VERSION = "2.161.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -867,7 +867,7 @@ const QA_PASS = 0.98, QA_OUTLIER = 0.95, QA_FRESHER_MONTHS = 6, QA_REBUT_HOURS =
 const QA_STAGES = { pip: ["PIP / QIP", 100, 100], ojt_fresher: ["OJT · fresher", 80, 100], ojt_exp: ["OJT · experienced", 60, 80], prod_fresher: ["Production · fresher", 40, 50],
   observation: ["Observation", 30, 40], outlier: ["Outlier", 20, 30], prod_exp: ["Production · experienced", 5, 10] };
 const QA_STAGE_SET = ["", "pip", "ojt", "observation"];   // what a team lead sets; the rest is worked out
-const QA_TYPES = ["Data Audit", "Call Audit"], QA_CATEGORIES = ["Random (sampling)", "Targeted", "New hire", "Re-audit", "Client escalation"];
+const QA_TYPES = ["Data Audit", "Call Audit"], QA_CATEGORIES = ["Random (sampling)", "Targeted", "New hire", "Re-audit", "Client escalation", "Supervisor return"];
 function cleanQaErrors(v) {
   const out = [], seen = new Set();
   for (const x of Array.isArray(v) ? v : []) {
@@ -3392,6 +3392,7 @@ const TYPED_MAX = {
   "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
   "attention.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
+  "attention.returnToBillerBulk": { reason: [1000, "Why you are returning them"], todo: [2000, "What the biller must do"] },
   "daysum.setTarget": { reason: [300, "The reason"] },
   "attention.clientSent": { note: [600, "The comment"] },
   "queue.skip": { reason: [500, "The reason"] },
@@ -9076,7 +9077,7 @@ const OPS = {
     const cls = await qaClientsOf(env, user), ids = cls.map((c) => c.id), today = isoToday();
     if (ids.length) await qaEnsurePicks(env, ids, today);
     const toAudit = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_picks p WHERE p.picked = 1 AND p.client_id IN ${IN_LIST} AND p.biller_id <> ? AND NOT EXISTS (SELECT 1 FROM qa_audits a WHERE a.note_id = p.note_id AND a.state = 'submitted')`, listArg(ids), user.id) : null;
-    const rbQa = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND client_id IN ${IN_LIST} AND biller_id <> ?`, listArg(ids), user.id) : null;
+    const rbQa = await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND biller_id <> ? AND (auditor_id = ?${ids.length ? ` OR client_id IN ${IN_LIST}` : ""})`, user.id, user.id, ...(ids.length ? [listArg(ids)] : []));
     const rbTl = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'raised' AND biller_id <> ?${scopeSql(user, "client_id")}`, user.id, ...scopeArgs(user)) : null;
     const rework = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits a WHERE a.state = 'submitted' AND a.rework = 1 AND a.client_id IN ${IN_LIST} AND NOT EXISTS
       (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, listArg(ids)) : null;
@@ -9138,14 +9139,19 @@ const OPS = {
   },
   /* one work entry to audit (or an audit to read): the claim, what the biller did, the error list and the audit so far */
   "qaa.entry": async ({ env, user, payload }) => {
-    const n = await one(env, "SELECT n.*, c.client_id, c.claim_no, c.payer, c.balance, c.dos, c.age_days, c.bucket, cl.name AS client_name FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE n.id = ? AND n.kind = 'work'", str(payload.note_id, 60));
+    // a supervisor's Return to biller with an error (2.161.0) may be a second audit of an entry, or of a claim with no entry:
+    // its key is "ret:<id>:<entry id or empty>"
+    const key = str(payload.note_id, 140), ret = /^ret:[^:]+:(.*)$/.exec(key);
+    let n = await one(env, "SELECT n.*, c.client_id, c.claim_no, c.payer, c.balance, c.dos, c.age_days, c.bucket, cl.name AS client_name FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE n.id = ? AND n.kind = 'work'", ret ? ret[1] : key);
+    const a = await one(env, QA_AUDIT_SQL + " WHERE a.note_id = ?", key);
+    if (!n && ret && a) n = await one(env, `SELECT '' AS id, c.id AS claim_id, c.client_id, c.claim_no, c.payer, c.balance, c.dos, c.age_days, c.bucket, cl.name AS client_name, ? AS user_id, ? AS user_name, ? AS created_at,
+      '' AS status, '' AS sub_status, '' AS action, '' AS comment, '{}' AS fields_json FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?`, a.biller_id, a.biller_name, a.worked_at, a.claim_id);
     if (!n) throw bad("Work entry not found.");
-    const a = await one(env, QA_AUDIT_SQL + " WHERE a.note_id = ?", n.id);
     const biller = n.user_id === user.id;
     if (!biller) await qaAuditorOn(env, user, n.client_id);
     else if (!a || a.state !== "submitted") throw denied("Your work is audited by the QA person.");
     const st = (await qaStages(env, [n.user_id], isoToday())).get(n.user_id) || null;
-    return { entry: { note_id: n.id, claim_id: n.claim_id, client_id: n.client_id, client_name: n.client_name, claim_no: n.claim_no, payer: n.payer, balance: n.balance, dos: n.dos, age_days: n.age_days, bucket: n.bucket,
+    return { entry: { note_id: key, claim_id: n.claim_id, client_id: n.client_id, client_name: n.client_name, claim_no: n.claim_no, payer: n.payer, balance: n.balance, dos: n.dos, age_days: n.age_days, bucket: n.bucket,
       biller_id: n.user_id, biller_name: n.user_name, worked_at: n.created_at, saag: [n.status, n.sub_status, n.action].filter(Boolean).join(" › "), comment: n.comment, fields: jsonObj(n.fields_json) },
       stage: st, audit: a ? qaAuditOut(a) : null, errors: await qaErrors(env), mine: biller };
   },
@@ -9164,12 +9170,12 @@ const OPS = {
       errs.push({ key: e.key, group: e.group, name: e.name, crit: e.crit, weight: e.weight, note: str(x.note, 1000).trim() });
     }
     const type = QA_TYPES.includes(payload.audit_type) ? payload.audit_type : "Data Audit", voip = str(payload.voip, 60).trim(), category = QA_CATEGORIES.includes(payload.category) ? payload.category : QA_CATEGORIES[0];
-    const qaNote = str(payload.qa_note, 2000).trim(), suggestion = str(payload.suggestion, 2000).trim(), rework = payload.rework ? 1 : 0, submit = !!payload.submit;
+    // owner, 16 Dec 2026 (2.161.0): an audit with any error always needs rework; one with no error never does
+    const qaNote = str(payload.qa_note, 2000).trim(), suggestion = str(payload.suggestion, 2000).trim(), rework = errs.length ? 1 : 0, submit = !!payload.submit;
     if (submit) {
       if (type === "Call Audit" && !voip) throw bad("A call audit needs the VOIP#.");
       for (const e of errs) if (!commentOk(e.note)) throw bad(`Write your note on ${e.name}, a few words at least.`);
       if (errs.length && !commentOk(qaNote)) throw bad("Write the QA note: what was wrong, a few words at least.");
-      if (rework && !errs.length) throw bad("Rework is only for an audit with errors.");
     }
     const sc = qaScoreOf(errs), qaStatus = errs.length ? "Error" : payload.qa_status === "FYI" ? "FYI" : "No Error", now = Date.now(), id = have ? have.id : uuid();
     const vals = [type, voip, category, JSON.stringify(errs), sc.fatal, sc.major, sc.nonfatal, sc.deduction, sc.score, qaStatus, qaNote, suggestion, rework, submit ? "submitted" : "draft", submit ? now : null, user.id, user.name];
@@ -9182,10 +9188,16 @@ const OPS = {
       const text = errs.length ? `QA audit · Error · Score ${qaPct(sc.score)}` : `QA audit · ${qaStatus} · Score ${qaPct(sc.score)}`;
       await claimEvent(env, n.claim_id, user, "qa_audit", text, qaTimelineData(a, errs)).run();
       await qaNotice(env, n.user_id, `${user.name} audited your work: ${errs.length ? errs.length + " error" + (errs.length === 1 ? "" : "s") + ", score " + qaPct(sc.score) : "no error, score 100%"}. Audit › My quality.`, n.client_id);
-      // rework: the claim goes back to the biller, first on their list (an open claim nobody else holds)
-      if (rework && ["open", "assigned", "completed", "in_process"].includes(n.claim_state) && (!n.assigned_to || n.assigned_to === n.user_id)) {
-        await run(env, "UPDATE claims SET assigned_to = ?, state = 'assigned', assigned_at = COALESCE(assigned_at, ?), first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ?", n.user_id, now, now, n.claim_id);
-        await claimEvent(env, n.claim_id, user, "qa_rework", "Back to " + n.user_name + " for rework after the QA audit", {}).run();
+      // rework (every audit with an error): the claim goes back to the biller, first on their list, with what needs fixing. A claim
+      // closed by the biller opens again (2.161.0); one Posting closed (payment posted) stays read only; one at a desk stays there.
+      if (rework) {
+        const cl = await one(env, "SELECT * FROM claims WHERE id = ?", n.claim_id);
+        const fix = { errors: errs.map((e) => ({ name: e.name, crit: e.crit, note: e.note || "" })), qa_note: qaNote, suggestion };
+        const mayMove = cl && !postedClosed(cl) && ["open", "assigned", "in_progress", "completed", "closed"].includes(cl.state) && (!cl.assigned_to || cl.assigned_to === n.user_id || ["completed", "closed"].includes(cl.state));
+        if (mayMove) await run(env, `UPDATE claims SET assigned_to = ?, state = CASE WHEN state = 'in_progress' THEN state ELSE 'assigned' END, assigned_at = CASE WHEN assigned_to = ? THEN COALESCE(assigned_at, ?) ELSE ? END,
+            state_reason = CASE WHEN state IN ('completed','closed') THEN 'Opened again for QA rework' ELSE state_reason END, follow_up_on = ?, first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ?`,
+          n.user_id, n.user_id, now, now, isoToday(), now, n.claim_id);
+        await claimEvent(env, n.claim_id, user, "qa_rework", (mayMove ? "Back to " : "Rework asked of ") + n.user_name + " after the QA audit", { ...fix, moved: !!mayMove, reopened: !!(mayMove && ["completed", "closed"].includes(cl.state)) }).run();
       }
       await audit(env, user, "qa.audit", n.client_id, `${text} (${n.user_name})`);
     }
@@ -9196,7 +9208,7 @@ const OPS = {
     const rows = await all(env, QA_AUDIT_SQL + " WHERE a.biller_id = ? AND a.state = 'submitted' ORDER BY a.submitted_at DESC LIMIT 500", user.id);
     const now = Date.now(), month = istISO(now).slice(0, 7), [m0, m1] = qaMonthRange(month), w0 = now - 7 * 86400000;
     const m = rows.filter((a) => a.worked_at >= m0 && a.worked_at < m1), w = rows.filter((a) => a.submitted_at >= w0);
-    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND a.state = 'submitted' AND a.rework = 1 AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, user.id);
+    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, user.id);
     const openIds = new Set(open.map((r) => r.id)), late = subWorkingHours(now, QA_REBUT_HOURS);
     return { month: qaFig(m), week: qaFig(w), rework_open: open.length, pass: QA_PASS,
       rows: rows.map((a) => ({ ...qaAuditOut(a), rework_open: openIds.has(a.id), can_rebut: !a.accepted_at && !a.rb_state && a.fatal + a.major + a.nonfatal > 0 && a.submitted_at >= late })) };
@@ -9218,16 +9230,21 @@ const OPS = {
     const errs = jsonListAny(a.errors_json), keys = [...new Set((Array.isArray(payload.keys) ? payload.keys : []).map((k) => str(k, 40)))].filter((k) => errs.some((e) => e.key === k));
     if (!keys.length) throw bad("Pick the errors you rebut.");
     const reason = str(payload.reason, 1500).trim(); if (!commentOk(reason)) throw bad("Write why, a few words at least.");
-    await run(env, "UPDATE qa_audits SET rb_state = 'raised', rb_keys_json = ?, rb_reason = ?, rb_at = ?, written_at = NULL WHERE id = ?", JSON.stringify(keys), reason, Date.now(), a.id);
-    await claimEvent(env, a.claim_id, user, "qa_rebut", "Rebuttal raised: " + keys.map((k) => errs.find((e) => e.key === k).name).join(", "), { reason }).run();
-    for (const p of await escalationPeople(env, a.client_id)) await qaNotice(env, p.id, `${user.name} rebutted a QA audit: re-audit it in Audit › Rebuttals.`, a.client_id);
-    return { ok: true };
+    // Owner, 16 Dec 2026: the rebuttal goes straight to the auditor who made the audit (no team lead re-audit step).
+    // An audit with no auditor left on it falls back to the team leads, as before.
+    const direct = !!a.auditor_id && a.auditor_id !== user.id;
+    await run(env, "UPDATE qa_audits SET rb_state = ?, rb_keys_json = ?, rb_reason = ?, rb_at = ?, written_at = NULL WHERE id = ?", direct ? "reviewed" : "raised", JSON.stringify(keys), reason, Date.now(), a.id);
+    await claimEvent(env, a.claim_id, user, "qa_rebut", "Rebuttal sent to " + (direct ? a.auditor_name || "the auditor" : "the team lead") + ": " + keys.map((k) => errs.find((e) => e.key === k).name).join(", "), { reason, to: direct ? a.auditor_name : "" }).run();
+    if (direct) await qaNotice(env, a.auditor_id, `${user.name} rebutted your QA audit: give the verdict in Audit › Rebuttals.`, a.client_id);
+    else for (const p of await escalationPeople(env, a.client_id)) await qaNotice(env, p.id, `${user.name} rebutted a QA audit: re-audit it in Audit › Rebuttals.`, a.client_id);
+    return { ok: true, to: direct ? a.auditor_name : "" };
   },
   /* Audit › Rebuttals: the team lead's re-audits (raised) and QA's verdicts (re-audited) */
   "qaa.rebuttals": async ({ env, user }) => {
     const ids = (await qaClientsOf(env, user)).map((c) => c.id);
     const tl = user.role === "supervisor" ? await all(env, QA_AUDIT_SQL + ` WHERE a.rb_state = 'raised' AND a.biller_id <> ?${scopeSql(user, "a.client_id")} ORDER BY a.rb_at`, user.id, ...scopeArgs(user)) : [];
-    const qa = ids.length ? await all(env, QA_AUDIT_SQL + ` WHERE a.rb_state = 'reviewed' AND a.client_id IN ${IN_LIST} AND a.biller_id <> ? ORDER BY a.rb_at`, listArg(ids), user.id) : [];
+    // the verdict is the auditor's: their own audits always, plus QA people on their clients (cover when the auditor is away)
+    const qa = await all(env, QA_AUDIT_SQL + ` WHERE a.rb_state = 'reviewed' AND a.biller_id <> ? AND (a.auditor_id = ?${ids.length ? ` OR a.client_id IN ${IN_LIST}` : ""}) ORDER BY a.rb_at`, user.id, user.id, ...(ids.length ? [listArg(ids)] : []));
     const done = ids.length ? await all(env, QA_AUDIT_SQL + ` WHERE a.rb_state IN ('agreed','disagreed') AND a.client_id IN ${IN_LIST} ORDER BY a.rb_verdict_at DESC LIMIT 100`, listArg(ids)) : [];
     return { tl: tl.map((a) => ({ ...qaAuditOut(a), step: "tl" })), qa: qa.map((a) => ({ ...qaAuditOut(a), step: "qa" })), done: done.map(qaAuditOut) };
   },
@@ -9246,7 +9263,7 @@ const OPS = {
   "qaa.verdict": async ({ env, user, payload }) => {
     const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND rb_state = 'reviewed'", str(payload.id, 60));
     if (!a) throw bad("Rebuttal not found.");
-    await qaAuditorOn(env, user, a.client_id);
+    if (a.auditor_id !== user.id) await qaAuditorOn(env, user, a.client_id);   // the auditor who made it, or a QA person on the client
     if (a.biller_id === user.id) throw denied("You cannot judge your own rebuttal.");
     const v = payload.verdict === "agree" ? "agreed" : payload.verdict === "disagree" ? "disagreed" : "";
     if (!v) throw bad("Pick Agree or Disagree.");
@@ -9259,9 +9276,9 @@ const OPS = {
     }
     await run(env, "UPDATE qa_audits SET rb_state = ?, rb_by_id = ?, rb_by_name = ?, rb_verdict_note = ?, rb_verdict_at = ?, written_at = NULL WHERE id = ?", v, user.id, user.name, note, now, a.id);
     const b = await one(env, "SELECT * FROM qa_audits WHERE id = ?", a.id);
-    await claimEvent(env, a.claim_id, user, "qa_verdict", (v === "agreed" ? "Rebuttal agreed: errors taken off, score " : "Rebuttal not agreed: score stays ") + qaPct(b.score),
+    await claimEvent(env, a.claim_id, user, "qa_verdict", (v === "agreed" ? "Rebuttal agreed: errors taken off, score " : "Rebuttal not agreed: rework stays, score stays ") + qaPct(b.score),
       { verdict: v, note, removed: v === "agreed" ? errs.filter((e) => keys.includes(e.key)).map((e) => e.name) : [], score: b.score }).run();
-    await qaNotice(env, a.biller_id, `Your rebuttal was ${v === "agreed" ? "agreed: score now " + qaPct(b.score) : "not agreed"}. Audit › My quality.`, a.client_id);
+    await qaNotice(env, a.biller_id, `Your rebuttal was ${v === "agreed" ? "agreed: score now " + qaPct(b.score) : "not agreed: finish the rework on the claim"}. Audit › My quality.`, a.client_id);
     await audit(env, user, "qa.verdict", a.client_id, `Rebuttal ${v} (${a.biller_name})`);
     return { ok: true, score: b.score };
   },
@@ -12987,7 +13004,9 @@ const OPS = {
         c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action, c.last_worked_on, c.handoff_status, cl.name AS client_name, l.name AS location_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
-          AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned
+          AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned,
+        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.biller_id = c.assigned_to
+          AND NOT EXISTS (SELECT 1 FROM notes qn WHERE qn.claim_id = c.id AND qn.kind = 'work' AND qn.user_id = qa.biller_id AND qn.created_at > qa.submitted_at)) THEN 1 ELSE 0 END AS qa_rework
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
       ORDER BY CASE c.state WHEN 'in_progress' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END, CASE WHEN ${URGENT("c.")} THEN 0 ELSE 1 END, c.first_up DESC, CASE WHEN c.skipped_at IS NULL THEN 0 ELSE 1 END, c.priority + ${TURN90_BOOST("c.")} DESC, c.balance DESC LIMIT 1000`, ...params, isoDate(payload.today) || istISO(Date.now()), isoDate(payload.today) || istISO(Date.now()));
     return { rows: await ledgerReviewsAttach(env, rows) };
@@ -15641,6 +15660,20 @@ const OPS = {
     const reason = str(payload.reason, 1000).trim(), todo = str(payload.todo, 2000).trim();
     if (!commentOk(reason)) throw bad("Write why you are returning it, a few words at least.");
     if (!commentOk(todo)) throw bad("Write what the biller must do now, a few words at least.");
+    // owner, 16 Dec 2026 (2.161.0): every return says whether it is the biller's error (a QA audit with those errors, so the
+    // biller's score goes down, and rework) or no error (a new update came in: no score change)
+    const kind = ["error", "update"].includes(payload.kind) ? payload.kind : "";
+    if (!kind) throw bad("Pick whether this is the biller's error or no error (a new update came).");
+    let qaErrs = [];
+    if (kind === "error") {
+      const list = await qaErrors(env), byKey = new Map(list.map((e) => [e.key, e]));
+      for (const x of Array.isArray(payload.errors) ? payload.errors.slice(0, 60) : []) {
+        const e = byKey.get(str(x && x.key, 40)); if (!e || qaErrs.some((y) => y.key === e.key)) continue;
+        qaErrs.push({ key: e.key, group: e.group, name: e.name, crit: e.crit, weight: e.weight, note: str(x.note, 1000).trim() });
+      }
+      if (!qaErrs.length) throw bad("Pick the error the biller made (from the QA error list).");
+      for (const e of qaErrs) if (!commentOk(e.note)) throw bad(`Write your note on ${e.name}, a few words at least.`);
+    }
     if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only and cannot be returned.");
     const now = Date.now(), today = isoDate(payload.today) || isoToday(), cno = c.claim_no || c.account_no || "a claim";
     // the biller: the one picked, else whose list it is on, else who last worked it (an AR biller, never a desk person)
@@ -15654,6 +15687,15 @@ const OPS = {
     const bu = await billerFor(env, b.id, c.client_id);
     if (!bu) throw bad(`${b.name} is not an active AR biller on this client: pick another biller.`);
     { const d = joinsLater(bu, today); if (d) throw bad(joinsMsg(bu, d)); }
+    // an error is marked on that biller's latest entry on the claim, as a QA audit by the team lead (category Supervisor return)
+    let entry = null;
+    if (kind === "error") {
+      if (b.id === user.id) throw bad("You cannot mark an error on your own work.");
+      // any number of times (owner, 16 Dec 2026): an entry already audited gets one more audit row of its own ("ret:" key)
+      entry = (await one(env, "SELECT * FROM notes WHERE claim_id = ? AND kind = 'work' AND user_id = ? ORDER BY created_at DESC LIMIT 1", c.id, b.id)) || { id: "", created_at: now };
+      const had = entry.id ? await one(env, "SELECT state FROM qa_audits WHERE note_id = ?", entry.id) : null;
+      entry.key = entry.id && (!had || had.state === "draft") ? entry.id : "ret:" + uuid() + ":" + entry.id;
+    }
     const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
     const n = ((prev && prev.n) || 0) + 1;
     const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
@@ -15667,11 +15709,40 @@ const OPS = {
     }
     const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
     stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
-    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "" }));
+    let sc = null;
+    if (entry) {
+      sc = qaScoreOf(qaErrs);
+      if (entry.key === entry.id) await run(env, "DELETE FROM qa_audits WHERE note_id = ? AND state = 'draft'", entry.id);
+      const aid = uuid();
+      stmts.push(env.DB.prepare(`INSERT INTO qa_audits (audit_type, voip, category, errors_json, fatal, major, nonfatal, deduction, score, qa_status, qa_note, suggestion, rework, state, submitted_at, auditor_id, auditor_name,
+        id, note_id, claim_id, client_id, biller_id, biller_name, worked_at, created_at, updated_at) VALUES ('Data Audit','','Supervisor return',?,?,?,?,?,?,'Error',?,?,1,'submitted',?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(JSON.stringify(qaErrs), sc.fatal, sc.major, sc.nonfatal, sc.deduction, sc.score, reason, todo, now, user.id, user.name, aid, entry.key, c.id, c.client_id, b.id, b.name, entry.created_at, now, now));
+      stmts.push(claimEvent(env, c.id, user, "qa_audit", `QA audit · Error · Score ${qaPct(sc.score)} (supervisor return)`, qaTimelineData({ score: sc.score, qa_status: "Error", audit_type: "Data Audit", deduction: sc.deduction, qa_note: reason, suggestion: todo, rework: 1 }, qaErrs)));
+    }
+    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind,
+      errors: qaErrs.map((e) => ({ name: e.name, crit: e.crit, note: e.note })), score: sc ? sc.score : null, deduction: sc ? sc.deduction : null }));
     await env.DB.batch(stmts);
-    await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n})`);
-    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "" };
+    await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n}, ${kind === "error" ? "error, score " + qaPct(sc.score) : "no error, new update"})`);
+    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "", kind, score: sc ? sc.score : null };
   },
+  /* Return to biller in bulk (owner, 16 Dec 2026, 2.161.0): the same Error / No error, notes (and errors) on many claims; each
+     goes to the biller who last worked it (or one biller picked for all). Each claim is checked on its own: the ones that
+     cannot be returned are listed with the reason, the rest go back. */
+  "attention.returnToBillerBulk": async ({ env, user, payload }) => {
+    const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 200);
+    if (!ids.length) throw bad("Pick the claims to return.");
+    if (!["error", "update"].includes(payload.kind)) throw bad("Pick whether this is the biller's error or no error (a new update came).");
+    if (!commentOk(str(payload.reason, 1000).trim())) throw bad("Write why you are returning them, a few words at least.");
+    if (!commentOk(str(payload.todo, 2000).trim())) throw bad("Write what the biller must do now, a few words at least.");
+    const done = [], failed = [];
+    for (const id of ids) {
+      try { const r = await OPS["attention.returnToBiller"]({ env, user, payload: { ...payload, id, ids: undefined } }); done.push({ id, to: r.to, n: r.n }); }
+      catch (e) { if (!(e instanceof ApiError)) throw e; const c = await one(env, "SELECT claim_no, account_no FROM claims WHERE id = ?", id); failed.push({ id, claim_no: (c && (c.claim_no || c.account_no)) || "", why: e.message }); }
+    }
+    return { ok: true, returned: done.length, done, failed };
+  },
+  /* The QA error list, for a Return to biller marked as the biller's error (2.161.0). */
+  "attention.returnErrors": async ({ env }) => ({ errors: (await qaErrors(env)).map((e) => ({ key: e.key, group: e.group, name: e.name, crit: e.crit, weight: e.weight, desc: e.desc || "" })) }),
   /* The billers a reviewed claim may go to: active AR billers on the claim's client (the same rule as allocation). */
   "attention.reviewPeople": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, client_id FROM claims WHERE id = ?", str(payload.id, 60));
@@ -16106,15 +16177,20 @@ async function claimBundle(env, user, c, opts = {}) {
   const role = await handoffRole(env, user, c.id);
   // the latest Return to biller still waiting (no entry saved on the claim since): shown on top of the claim with the note
   const rt = await one(env, "SELECT at, user_name, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller' ORDER BY at DESC LIMIT 1", c.id);
-  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1 }; })() : null;
+  const rtn = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id), returns_count = (rtn && rtn.n) || 0;
+  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
   const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
+  // a QA rework still to do (2.161.0): the latest submitted audit with an error, until its biller saves an entry after it
+  const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 ORDER BY submitted_at DESC LIMIT 1", c.id);
+  const qa_rework = qr && !(returned && returned.kind === "error" && Math.abs(returned.at - qr.submitted_at) < 5000) && !notes.some((n) => n.kind === "work" && n.user_id === qr.biller_id && n.created_at > qr.submitted_at)
+    ? { at: qr.submitted_at, by: qr.auditor_name, biller: qr.biller_name, score: qr.score, qa_note: qr.qa_note || "", suggestion: qr.suggestion || "", errors: (() => { try { return JSON.parse(qr.errors_json || "[]").map((e) => ({ name: e.name, crit: e.crit, note: e.note || "" })); } catch { return []; } })() } : null;
   const limits = payerKey(c.payer) ? await one(env, "SELECT tfl_days, afl_days, note, updated_at, updated_by_name FROM payer_limits WHERE client_id = ? AND payer_key = ?", c.client_id, payerKey(c.payer)) : null;
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
   const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours FROM clients WHERE id = ?`, c.client_id);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw, earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw, earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };
