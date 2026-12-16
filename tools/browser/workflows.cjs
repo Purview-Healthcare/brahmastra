@@ -384,7 +384,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("arun");
     const q = await rpc("queue.next", {}); const c = q.claim;
     await rpc("attachments.add", { claim_id: c.id, name: "eob.pdf", type: "application/pdf", data: btoa("%PDF-1.4 eob") });
-    await rpc("queue.complete", { id: c.id, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up" } });
+    await rpc("queue.complete", { id: c.id, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up", remit: { mode: "eob" } } });
     await as("snail");
     await open("#/handoffs"); await t(2000);
     ok("the claim is on Snail's posting desk", (await p.innerText(".main")).includes(c.claim_no));
@@ -431,7 +431,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("arun");
     const c = (await rpc("queue.next", {})).claim;
     await rpc("attachments.add", { claim_id: c.id, name: "eob.pdf", type: "application/pdf", data: btoa("%PDF-1.4 eob") });
-    await rpc("queue.complete", { id: c.id, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up" } });
+    await rpc("queue.complete", { id: c.id, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Purview", effective: "Payment-Cash In Bank" }, note: { source: "Portal", findings: "Paid per EOB, posting needed", action: "follow up", remit: { mode: "eob" } } });
     await as("snail");
     const h = (await rpc("handoffs.list", {})).rows.find((x) => x.claim_id === c.id);
     await rpc("handoffs.close", { id: h.id, outcome: "back", reason: "Missing or wrong information from AR", note: "The EOB attached is for another patient, please attach the right one" });

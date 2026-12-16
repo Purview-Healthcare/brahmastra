@@ -1,4 +1,4 @@
-/* Suite 155 (2.160.0 / page 2.173.0): the demo test client (owner, 16 Dec 2026: "create a demo client ... add some claims of each and every
+/* Suite 155 (2.160.0 / page 2.173.0; 2.162.0: smarter matching): the demo test client (owner, 16 Dec 2026: "create a demo client ... add some claims of each and every
    scope ... basically all the workflow we will test here"). Made once by the minute schedule: the client with AR, Payment posting,
    Submission and EV, its people found by first name (a short hash in worker.js; made-up names here), the synthetic claims given
    to the biller, then ledgers and today's appointment sheet. Nothing is made until the people are found; it never runs twice. */
@@ -63,10 +63,16 @@ await tick();
 ok("no demo client yet", !(await one("SELECT id FROM clients WHERE name = 'Demo Test Dental'")));
 const st0 = JSON.parse((await one("SELECT value_json FROM settings WHERE key = 'demo_client'")).value_json);
 ok("the setting says waiting and names the roles not found", st0.state === "waiting" && /ar_lead/.test(st0.steps[0]) && /biller/.test(st0.steps[0]) && !/ar_backup/.test(st0.steps[0]), st0);
-ok("/health shows only the state", (await health()).demo_client === "waiting");
+ok("/health shows the state and the roles still missing (no names)", (await health()).demo_client === "waiting: ar_lead, posting, submission, biller", await health());
 
 S("2. Once the people are there, the client is made with every scope");
 for (const [f, r] of [["Asha", "supervisor"], ["Bina", "user"], ["Chitra", "supervisor"], ["Deepak", "supervisor"], ["Esha", "user"]]) await addUser(f, r);
+// 2.161.0: a second Asha (a biller, and not Bina's manager), a second Chitra who is no team lead, and the submission lead's
+// first name is not Deepak (Deepak is the second word): the fit picks the right person each time
+await DB.prepare("UPDATE users SET reports_to = 'u-Asha' WHERE id IN ('u-Bina', 'u-Esha')").run();
+await DB.prepare("UPDATE users SET first_name = 'Mohd', name = 'Mohd Deepak Testperson' WHERE id = 'u-Deepak'").run();
+for (const [id, first, role] of [["u-Asha2", "Asha", "supervisor"], ["u-Chitra2", "Chitra", "user"]]) await DB.prepare("INSERT INTO users (id, email, name, first_name, last_name, designation, role, pass_salt, pass_hash, must_change, active, capacity, emp_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,0,1,35,?,?)")
+  .bind(id, id + "@purview-healthcare.com", first + " Otherperson", first, "Otherperson", "x", role, "s", "h", "PX" + id, Date.now()).run();
 await DB.prepare("UPDATE users SET desk = 'posting' WHERE first_name = 'Chitra'").run().catch(() => {});
 await DB.prepare("UPDATE users SET desk = 'submission' WHERE first_name = 'Deepak'").run().catch(() => {});
 Date.now = () => T0 + 2 * 3600000;   // past the hourly wait

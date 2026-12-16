@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.176.0";
+const APP_VERSION = "2.177.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -136,10 +136,10 @@ const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(
   : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 /* Says where the claim goes before the biller saves (every place the SAAG is picked shares WorkForm: My day, the claim, editing an
    entry, the team lead's Review). desk: the Submission desk's name for this claim (Rejections first for a rejected claim). */
-function DeskNote({ action, desk }) {
+function DeskNote({ action, desk, noEob }) {
   const r = ROUTED_EFFECTIVE(action);
   if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the {desk || "Submission"} desk when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
-  if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> Attach the EOB (a must) and write what to post. Without them it comes back to AR.</div></div>;
+  if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."}</div></div>;
   if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client refiles or sends this claim.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   return null;
 }
@@ -151,7 +151,70 @@ const ATTACH_RULE = {
   subs: /^(EOB Available|Claim Applied Towards Offset\(EOB Available\)|POTF available)$/i,
   actions: /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i,
 };
-const attachNeeded = (saag) => (ATTACH_RULE.subs.test((saag && saag.sub_status) || "") ? saag.sub_status : ATTACH_RULE.actions.test((saag && saag.action) || "") ? saag.action : "");
+/* Claim Paid: the biller says how the payment is known (owner, 15 Dec 2026). With EOB: the EOB must be attached (as before).
+   Without EOB (the payer gives no EOB by call, portal or fax, and the client agreed to post from the line details): the biller
+   types the remittance line by line. Keep REMIT_* and remitCheck in step with worker.js. */
+const REMIT_PAID = "Claim Paid";
+const REMIT_EOB_SUBS = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\))$/i;
+const REMIT_APPEAL_ACTIONS = /^(Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
+const REMIT_PAY_TYPES = ["Check", "EFT"];
+const REMIT_WHY = ["Client update", "Payer does not provide EOB", "EOB not available on portal", "Payer refused to send EOB (call / fax / mail)", "Other"];
+const REMIT_MONEY = ["billed", "allowed", "copay", "ded", "coins", "paid", "adj"];
+const remitNum = (v) => { const s = String(v == null ? "" : v).replace(/[$,\s]/g, ""); return s !== "" && isFinite(Number(s)) ? Math.round(Number(s) * 100) / 100 : null; };
+const remitLine = (dos) => ({ dos: dos || "", cpt: "", units: "", billed: "", allowed: "", copay: "", ded: "", coins: "", paid: "", adj: "" });
+/* The EOB sums, per line and for the claim. Billed = Paid + Patient responsibility + Adjustment + what the payer still owes, and
+   Paid + Patient responsibility can never be more than the allowed. Patient responsibility = co-pay + deductible + co-insurance. */
+function remitCheck(r) {
+  const out = { errors: [], warns: [], lines: [], tot: { billed: 0, allowed: 0, paid: 0, adj: 0, pr: 0, payer: 0, bal: 0 } };
+  if (!r || r.mode !== "no_eob") return out;
+  if (!REMIT_WHY.includes(r.why)) out.errors.push("why there is no EOB");
+  else if (r.why === "Other" && String(r.why_other || "").replace(/\s+/g, " ").trim().length < 5) out.errors.push("why there is no EOB (type it)");
+  const lines = Array.isArray(r.lines) ? r.lines : [];
+  if (!lines.length) out.errors.push("at least one service line");
+  lines.forEach((l, i) => {
+    const n = {}; REMIT_MONEY.forEach((k) => { n[k] = remitNum(l[k]); });
+    const tag = lines.length > 1 ? `line ${i + 1}: ` : "";
+    const need = [!/^\d{4}-\d{2}-\d{2}$/.test(l.dos || "") && "date of service", !String(l.cpt || "").trim() && "CPT", n.billed == null && "billed", n.allowed == null && "allowed", n.paid == null && "paid", n.adj == null && "adjustment"].filter(Boolean);
+    if (need.length) out.errors.push(tag + need.join(", "));
+    if (String(l.units || "").trim() && !/^\d{1,4}(\.\d{1,2})?$/.test(String(l.units).trim())) out.errors.push(tag + "units as a number");
+    if (REMIT_MONEY.some((k) => n[k] != null && n[k] < 0)) out.errors.push(tag + "amounts of 0 or more");
+    const pr = Math.round(((n.copay || 0) + (n.ded || 0) + (n.coins || 0)) * 100) / 100;
+    const ln = { pr, payer: null, bal: null };
+    if (!need.length) {
+      if (n.allowed > n.billed + 0.005) out.errors.push(tag + `allowed (${fmtMoney(n.allowed, 2)}) more than billed (${fmtMoney(n.billed, 2)})`);
+      if (n.paid + pr > n.allowed + 0.005) out.errors.push(tag + `paid + patient responsibility (${fmtMoney(n.paid + pr, 2)}) more than allowed (${fmtMoney(n.allowed, 2)})`);
+      ln.bal = Math.round((n.billed - n.paid - n.adj) * 100) / 100;
+      ln.payer = Math.round((ln.bal - pr) * 100) / 100;
+      if (ln.payer < -0.005) out.errors.push(tag + `paid + patient responsibility + adjustment (${fmtMoney(n.paid + pr + n.adj, 2)}) more than billed (${fmtMoney(n.billed, 2)})`);
+      else if (Math.abs(n.adj - (n.billed - n.allowed)) > 0.005) out.warns.push(tag + `adjustment ${fmtMoney(n.adj, 2)} is not billed - allowed (${fmtMoney(n.billed - n.allowed, 2)}). Fine only if the payer took another cut (e.g. CO-253).`);
+      Object.assign(out.tot, { billed: out.tot.billed + n.billed, allowed: out.tot.allowed + n.allowed, paid: out.tot.paid + n.paid, adj: out.tot.adj + n.adj, pr: out.tot.pr + pr, payer: out.tot.payer + Math.max(0, ln.payer), bal: out.tot.bal + ln.bal });
+    }
+    out.lines.push(ln);
+  });
+  Object.keys(out.tot).forEach((k) => { out.tot[k] = Math.round(out.tot[k] * 100) / 100; });
+  if (!REMIT_PAY_TYPES.includes(r.pay_type)) out.errors.push("check or EFT");
+  if (out.tot.paid > 0 && !String(r.pay_no || "").trim()) out.errors.push((r.pay_type || "check / EFT") + " number");
+  if (out.tot.paid > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(r.pay_date || "")) out.errors.push((r.pay_type || "check / EFT") + " date");
+  else if (r.pay_date && r.pay_date > todayISO()) out.errors.push((r.pay_type || "check / EFT") + " date not in the future");
+  if (out.tot.paid > 0 && r.check_kind !== "single" && r.check_kind !== "bulk") out.errors.push("single or bulk payment");
+  if (r.check_kind === "bulk") { const b = remitNum(r.bulk_amt); if (b == null || b <= 0) out.errors.push("the bulk payment amount"); else if (b + 0.005 < out.tot.paid) out.errors.push(`a bulk amount (${fmtMoney(b, 2)}) of at least the paid total (${fmtMoney(out.tot.paid, 2)})`); }
+  return out;
+}
+/* The remittance in one line of the note (the same words as remitText in worker.js). */
+function remitText(r) {
+  if (!r || !r.mode) return "";
+  if (r.mode === "eob") return "REMIT: With EOB (attached)";
+  const c = remitCheck(r), t = c.tot, m = (x) => "$" + Number(x || 0).toFixed(2);
+  const pay = r.pay_type ? `${r.pay_type} ${String(r.pay_no || "").trim() || "-"}${/^\d{4}-\d{2}-\d{2}$/.test(r.pay_date || "") ? " dated " + mmdd(r.pay_date) : ""}${r.check_kind === "bulk" ? ` (bulk ${m(remitNum(r.bulk_amt))})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
+  const why = r.why ? ` (${r.why === "Other" ? "Other: " + (String(r.why_other || "").replace(/\s*\|\s*/g, " / ").replace(/\s+/g, " ").trim() || "-") : r.why})` : "";
+  return `REMIT: Without EOB${why}, ${(r.lines || []).length} line(s), ${pay}, billed ${m(t.billed)}, allowed ${m(t.allowed)}, paid ${m(t.paid)}, adj ${m(t.adj)}, PR ${m(t.pr)}, payer owes ${m(t.payer)}`;
+}
+/* Claim Paid: With EOB needs the EOB attached; Without EOB the typed remittance stands in for it (only an appeal still needs its letter). */
+const attachNeeded = (saag, remit) => {
+  if (saag && saag.status === REMIT_PAID && remit && remit.mode === "eob") return "Claim Paid with EOB";
+  if (saag && saag.status === REMIT_PAID && remit && remit.mode === "no_eob") return REMIT_APPEAL_ACTIONS.test(saag.action || "") ? saag.action : "";
+  return ATTACH_RULE.subs.test((saag && saag.sub_status) || "") ? saag.sub_status : ATTACH_RULE.actions.test((saag && saag.action) || "") ? saag.action : "";
+};
 const isClosedSaag = (saag) => !!(saag && saag.bucket === "Closed") || /^(processing-closed|payment-cash in bank|ar closed-pending posting|posting closed)$/i.test((saag && saag.effective) || "");
 const mmdd = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : (iso || ""));
 /* TFL (timely filing limit, days from DOS) and AFL (appeal filing limit, days from the denial / EOB date). Same rule as limitDays in worker.js. */
@@ -173,6 +236,7 @@ function composeNote(fields, saag, followUp) {
     `PRE CALL CHECK: ${pre || "-"}`, `RCA/FINDINGS: ${t(fields.findings) || "-"}`,
     ...(/^\d{4}-\d{2}-\d{2}$/.test(fields.denial_date || "") ? [`DENIAL DATE: ${mmdd(fields.denial_date)}`] : []),
     ...(limDays(fields.tfl) ? [`TFL: ${limDays(fields.tfl)} days`] : []), ...(limDays(fields.afl) ? [`AFL: ${limDays(fields.afl)} days`] : []),
+    ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []),
     ...(saag ? [`SAAG: ${t(saag.status) || "-"} > ${t(saag.sub_status) || "-"} > ${t(saag.action) || "-"}`, `BUCKET: ${t(saag.bucket) || "-"}`, `EFFECTIVE: ${t(saag.effective) || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -7455,7 +7519,7 @@ function SaagLines({ s }) {
     {line(L("Effective", s.effective), L("Follow-up", s.follow_up_on && fmtDate(s.follow_up_on)))}</div>;
 }
 /* The latest work on a claim (SAAG status, action, who and when, and the full note), first on the claim, for billers and supervisors alike. */
-function LatestWork({ c }) {
+function LatestWork({ c, notes }) {
   if (!c.last_status_code && !c.last_note) return null;
   const when = c.last_worked_on || "";
   return (
@@ -7464,8 +7528,15 @@ function LatestWork({ c }) {
         <div className="tiny muted">{c.last_worked_name ? "by " + c.last_worked_name : ""}{when ? (c.last_worked_name ? " · " : "") + (/^\d{4}-\d{2}-\d{2}$/.test(when) ? fmtDate(when) : when) : ""}{c.worked_before && !c.last_worked_name ? " · from an earlier upload" : ""}</div></div>
       <SaagTable s={{ status: c.last_status_code, sub_status: c.last_sub_status, action: c.last_action_code, bucket: c.last_bucket, effective: c.last_effective, follow_up_on: c.follow_up_on }} />
       {c.last_note && <div className="small mt8 latest-note"><span className="muted">Note: </span>{c.last_note}</div>}
+      <LatestRemit notes={notes} />
     </div>
   );
+}
+/* The latest work entry's Without EOB remittance, line by line, on top of the claim (what Posting posts from). */
+function LatestRemit({ notes }) {
+  const w = (notes || []).filter((n) => n.kind === "work").sort((a, b) => b.created_at - a.created_at)[0];
+  const r = w && w.fields && w.fields.remit;
+  return r && r.mode === "no_eob" ? <dl className="nf mt8"><RemitView r={r} /></dl> : null;
 }
 /* The review feedback from the inventory file ("Review found / To do / Send to / Production issues" in the comments), in red at the
    top of the claim so the biller sees what to fix without opening the full details. The same parts show on the claim's timeline. */
@@ -7530,7 +7601,7 @@ function EarlierWork({ c }) {
     </div>
   );
 }
-function ClaimInfo({ c, siblings }) {
+function ClaimInfo({ c, siblings, notes }) {
   const raw = c.raw || {};
   const [more, setMore] = useState(false);
   const lines = Array.isArray(c.lines) ? c.lines : [];
@@ -7540,7 +7611,7 @@ function ClaimInfo({ c, siblings }) {
       <ReturnedBox c={c} />
       <ReviewBox c={c} />
       <EarlierWork c={c} />
-      <LatestWork c={c} />
+      <LatestWork c={c} notes={notes} />
       <div className="grid g2">
         <div className="card tight"><div className="cv-sec">🏥 Insurance &amp; claim</div>
           <dl className="cv-kv">
@@ -7631,7 +7702,7 @@ function NoteFieldList({ f }) {
   if (!f) return null;
   return <dl className="nf"><dt>DOS</dt><dd>{f.dos || "–"}</dd><dt>CLM#</dt><dd className="mono">{f.clm || "–"}</dd><dt>Denial</dt><dd>{f.denial || "–"}</dd>
     <dt>Source</dt><dd>{f.source || "–"}{f.ref ? " · REF " + f.ref : ""}</dd><dt>Pre call check</dt><dd>{[...(f.precheck || []), f.precheck_text].filter(Boolean).join("; ") || "–"}</dd>
-    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd>{f.action ? <><dt>Action</dt><dd><b>{f.action}</b></dd></> : null}</dl>;
+    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.action ? <><dt>Action</dt><dd><b>{f.action}</b></dd></> : null}</dl>;
 }
 function HistEvent({ it, onEdit, onFile }) {
   const D = (bg, ic) => <div className="dot" style={{ background: bg }}>{ic}</div>;
@@ -8067,6 +8138,21 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const [files, setFiles] = useState([]);
   const posting = h.dept === "posting", check = h.dept === "subcheck";
+  // Payment posting from a Without EOB entry: the amounts, the check / EFT number, date and type come from the lines the AR biller
+  // typed (the entry that sent the claim here); the poster checks and changes them as needed (owner, 15 Dec 2026)
+  const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete");
+  const [fromRemit, setFromRemit] = useState(null);
+  useEffect(() => {
+    if (fromRemit || !arq.data) return;
+    const w = (arq.data.notes || []).filter((n) => n.kind === "work" && n.created_at <= (h.created_at || Date.now()) + 120000).sort((a, b) => b.created_at - a.created_at)[0];
+    const r = w && w.fields && w.fields.remit;
+    if (!r || r.mode !== "no_eob") return;
+    const sum = (k) => String(Math.round((r.lines || []).reduce((a, l) => a + (remitNum(l[k]) || 0), 0) * 100) / 100);
+    const has = (k) => (r.lines || []).some((l) => remitNum(l[k]) != null && remitNum(l[k]) !== 0);
+    setP((p0) => ({ ...p0, ref: p0.ref || r.pay_no || "", check_date: p0.check_date || r.pay_date || "", pay_type: p0.pay_type || r.pay_type || "",
+      allowed: sum("allowed"), paid: sum("paid"), adjustment: sum("adj"), deductible: has("ded") ? sum("ded") : "", coinsurance: has("coins") ? sum("coins") : "", copay: has("copay") ? sum("copay") : "" }));
+    setFromRemit({ lines: (r.lines || []).length, by: w.user_name || "the AR biller", why: r.why === "Other" ? r.why_other : r.why });
+  }, [arq.data]);
   const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok && postRuleUI(h, p).ok)) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
   const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
@@ -8141,6 +8227,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
               : <Field label="Mode (optional)"><Combo value={p.mode} onChange={(v) => setP({ ...p, mode: v })} placeholder="Pick…" options={["Electronic", "Paper", "Portal"].map((x) => ({ id: x, label: x }))} /></Field>}
             {h.dept === "rejection" && <Field label="Rejection code (what was wrong)"><Combo value={p.code} onChange={(v) => setP({ ...p, code: v })} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
           </div>
+          {posting && fromRemit && <div className="alert info small">Filled from the Without EOB remittance {fromRemit.by} typed ({plural(fromRemit.lines, "service line")}). No EOB for this claim{fromRemit.why ? " (" + fromRemit.why + ")" : ""}: check the amounts.</div>}
           {posting && <PostingAmounts h={h} p={p} setP={setP} />}
           {posting && <PostingBalanceRule h={h} p={p} setP={setP} />}
           {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
@@ -8895,7 +8982,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
             {c.urgent_to && c.urgent_to === c.assigned_to && c.assigned_at <= c.urgent_at && (c.state === "assigned" || c.state === "in_progress") && <div className="alert err"><b>Urgent.</b> {c.urgent_by_name ? c.urgent_by_name + " gave" : "Your team lead gave"} this claim as urgent: work it first.</div>}
             {c.view_share && <div className="alert warn view-only-note"><b>View only.</b> {c.client_name || "This client"} is shared with you to look at: you can read this claim, its history and its notes. Nothing can be added, changed or assigned here.</div>}
             {c.locked && <div className="alert info"><b>Posting closed this claim: the payment is posted.</b> {ro ? "Anyone can open it to read; it is not on your desk, so there is nothing to work here." : "Anyone can open it to read."} Its notes can no longer be edited (only QA is left).</div>}
-            <ClaimInfo c={c} siblings={q.data.siblings} />
+            <ClaimInfo c={c} siblings={q.data.siblings} notes={q.data.notes} />
             <HandoffCard handoffs={q.data.handoffs} role={q.data.handoff_role} onChanged={changed} />
             <LedgerReviewCard data={q.data.ledger} c={c} me={me} ro={ro} onChanged={changed} />
             {sup && !ro && !q.data.handoff_role && (
@@ -9070,6 +9157,75 @@ function ClaimTips({ claim, saag, onUseDate }) {
   if (!lines.length) return null;
   return <div className="claim-tips"><div className="tiny muted" style={{ marginBottom: 4 }}>Tips from the team's own work with {d.payer || "this payer"} at this client ({plural(d.claims, "claim")}, last 12 months)</div>{lines}</div>;
 }
+/* Claim Paid: With EOB (attach it) or Without EOB (type the remittance line by line). remit lives in the note's fields. */
+function RemitBox({ claim, remit, setRemit, eobOnly }) {
+  const r = remit || {};
+  const set = (k) => (v) => setRemit({ ...r, [k]: v });
+  const pickMode = (m) => setRemit(m === "no_eob" ? { pay_type: "", pay_no: "", pay_date: "", check_kind: "", bulk_amt: "", ...r, mode: m, lines: r.lines && r.lines.length ? r.lines : [{ ...remitLine(claim.dos), cpt: /^[A-Z0-9]{4,6}$/i.test(String(claim.cpt || "").trim()) ? String(claim.cpt).trim() : "", billed: claim.billed != null ? String(claim.billed) : "" }] } : { ...r, mode: m });
+  const lines = r.lines || [];
+  const setLine = (i, k, v) => setRemit({ ...r, lines: lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) });
+  const chk = remitCheck(r), t = chk.tot;
+  const money = (i, k, req) => <td><input className="input sm num" inputMode="decimal" aria-label={k} value={lines[i][k]} onChange={(e) => setLine(i, k, e.target.value)} placeholder={req ? "0.00" : "–"} style={{ minWidth: 78, borderColor: req && remitNum(lines[i][k]) == null ? "var(--amber-line)" : undefined }} /></td>;
+  const claimBilled = claim.billed != null ? Number(claim.billed) : null;
+  return (
+    <div className="remit-box mt8">
+      <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
+        <div className="b small">Claim paid · how do you have the payment?</div>
+        <div className="seg2" role="radiogroup" aria-label="EOB">{[["eob", "With EOB"], ["no_eob", "Without EOB"]].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={r.mode === k} className={r.mode === k ? "on" : ""} disabled={k === "no_eob" && eobOnly} title={k === "no_eob" && eobOnly ? "The sub-status says the EOB is available: attach it" : undefined} onClick={() => pickMode(k)}>{l}</button>)}</div>
+      </div>
+      {!r.mode && <div className="tiny muted mt8">Pick one. With EOB: attach the EOB (a must). Without EOB: the payer gives no EOB, so type the payment line by line.</div>}
+      {r.mode === "eob" && <div className="alert info small mt8"><b>Attach the EOB</b> under Attachments before saving. No EOB, no save.</div>}
+      {r.mode === "no_eob" && <>
+        <div className="grid g3 mt8" style={{ alignItems: "end" }}>
+          <Field label="Why no EOB? *"><Combo value={r.why || ""} onChange={(v) => setRemit({ ...r, why: v, why_other: v === "Other" ? r.why_other || "" : "" })} placeholder="Pick the reason…" options={REMIT_WHY.map((x) => ({ id: x, label: x }))} /></Field>
+          {r.why === "Other" ? <div style={{ gridColumn: "span 2" }}><Field label="Type the reason *"><input className="input" aria-label="why other" value={r.why_other || ""} onChange={(e) => set("why_other")(e.target.value)} placeholder="Why there is no EOB" /></Field></div>
+            : <div className="tiny muted" style={{ gridColumn: "span 2", paddingBottom: 10 }}>The claim still goes to Posting: they post from the lines below. A portal screenshot helps: attach it if you have one.</div>}
+        </div>
+        <div className="remit-scroll mt8"><table className="remit-tbl">
+          <thead><tr><th>#</th><th>DOS *</th><th>CPT *</th><th>Units</th><th>Billed *</th><th>Allowed *</th><th>Co-pay</th><th>Deductible</th><th>Co-ins</th><th>Paid *</th><th>Adjustment *</th><th title="Patient responsibility">Pt resp</th><th title="Allowed - paid - patient responsibility">Payer owes</th><th /></tr></thead>
+          <tbody>{lines.map((l, i) => { const ln = chk.lines[i] || {}; return (
+            <tr key={i}><td className="muted">{i + 1}</td>
+              <td><input className="input sm" type="date" aria-label="dos" value={l.dos} onChange={(e) => setLine(i, "dos", e.target.value)} style={{ minWidth: 128 }} /></td>
+              <td><input className="input sm" aria-label="cpt" value={l.cpt} onChange={(e) => setLine(i, "cpt", e.target.value.toUpperCase())} placeholder="99213" style={{ minWidth: 70 }} /></td>
+              <td><input className="input sm num" inputMode="decimal" aria-label="units" value={l.units} onChange={(e) => setLine(i, "units", e.target.value)} placeholder="–" style={{ width: 52 }} /></td>
+              {money(i, "billed", true)}{money(i, "allowed", true)}{money(i, "copay")}{money(i, "ded")}{money(i, "coins")}{money(i, "paid", true)}{money(i, "adj", true)}
+              <td className="num">{fmtMoney(ln.pr, 2)}</td><td className="num" style={{ color: ln.payer > 0.005 ? "var(--red-ink)" : undefined }}>{ln.payer == null ? "–" : fmtMoney(Math.max(0, ln.payer), 2)}</td>
+              <td>{lines.length > 1 && <button type="button" className="btn sm link" title="Remove this line" onClick={() => setRemit({ ...r, lines: lines.filter((_, j) => j !== i) })}>✕</button>}</td></tr>); })}</tbody>
+        </table></div>
+        <button type="button" className="btn sm mt8" onClick={() => setRemit({ ...r, lines: [...lines, remitLine(lines.length ? lines[lines.length - 1].dos : claim.dos)] })}>+ Add service line</button>
+        {claimBilled != null && <span className="tiny muted" style={{ marginLeft: 10 }}>Billed in the inventory: {fmtMoney(claimBilled, 2)}{Math.abs(t.billed - claimBilled) > 0.005 && lines.every((l) => remitNum(l.billed) != null) ? <span className="amber-ink"> · lines add up to {fmtMoney(t.billed, 2)}</span> : null}</span>}
+        <div className="grid g3 mt8" style={{ alignItems: "end" }}>
+          <Field label="Paid by *"><div className="seg2">{REMIT_PAY_TYPES.map((k) => <button key={k} type="button" className={r.pay_type === k ? "on" : ""} onClick={() => set("pay_type")(k)}>{k}</button>)}</div></Field>
+          <Field label={(r.pay_type || "Check / EFT") + " number" + (t.paid > 0 ? " *" : "")}><input className="input" value={r.pay_no || ""} onChange={(e) => set("pay_no")(e.target.value)} placeholder={r.pay_type === "EFT" ? "EFT / trace number" : "check number"} /></Field>
+          <Field label={(r.pay_type || "Check / EFT") + " date" + (t.paid > 0 ? " *" : "")}><input className="input" type="date" aria-label="pay date" max={todayISO()} value={r.pay_date || ""} onChange={(e) => set("pay_date")(e.target.value)} /></Field>
+        </div>
+        <div className="grid g3 mt8" style={{ alignItems: "end" }}>
+          <Field label={"Single or bulk" + (t.paid > 0 ? " *" : "")}><div className="seg2">{[["single", "Single"], ["bulk", "Bulk"]].map(([k, l]) => <button key={k} type="button" className={r.check_kind === k ? "on" : ""} onClick={() => setRemit({ ...r, check_kind: k, bulk_amt: k === "bulk" ? r.bulk_amt || "" : "" })}>{l}</button>)}</div></Field>
+          {r.check_kind === "bulk" ? <Field label="Bulk amount *"><input className="input num" inputMode="decimal" value={r.bulk_amt || ""} onChange={(e) => set("bulk_amt")(e.target.value)} placeholder="0.00" /></Field>
+            : <Field label="Payment amount"><div className="small" style={{ padding: "8px 0" }}><b>{fmtMoney(t.paid, 2)}</b> <span className="muted">(the paid total)</span></div></Field>}
+          <div />
+        </div>
+        <div className="remit-sum mt8">
+          <span>Billed <b>{fmtMoney(t.billed, 2)}</b></span><span>Allowed <b>{fmtMoney(t.allowed, 2)}</b></span><span>Paid <b>{fmtMoney(t.paid, 2)}</b></span><span>Adjustment <b>{fmtMoney(t.adj, 2)}</b></span>
+          <span>Patient responsibility <b className={t.pr > 0 ? "amber-ink" : ""}>{fmtMoney(t.pr, 2)}</b></span><span>Outstanding from payer <b style={{ color: t.payer > 0 ? "var(--red-ink)" : undefined }}>{fmtMoney(t.payer, 2)}</b></span><span>Balance after <b>{fmtMoney(t.bal, 2)}</b></span>
+        </div>
+        {chk.errors.length > 0 && <div className="alert err small mt8">To save, fix: {chk.errors.join("; ")}.</div>}
+        {!chk.errors.length && chk.warns.map((w, i) => <div key={i} className="alert warn small mt8">{w}</div>)}
+        {!chk.errors.length && <div className="alert info small mt8">✓ Adds up: allowed {fmtMoney(t.allowed, 2)} = paid {fmtMoney(t.paid, 2)} + patient responsibility {fmtMoney(t.pr, 2)} + payer owes {fmtMoney(t.payer, 2)}. {t.pr > 0 ? "The patient part shows as patient responsibility. " : ""}{t.payer > 0.005 ? "Underpaid: the rest shows as outstanding from the payer." : ""}</div>}
+      </>}
+    </div>
+  );
+}
+/* A saved Without EOB remittance, read only (timeline, notes, the desks). */
+function RemitView({ r }) {
+  if (!r || !r.mode) return null;
+  if (r.mode === "eob") return <><dt>Remittance</dt><dd>With EOB (attached)</dd></>;
+  const t = remitCheck(r).tot;
+  return <><dt>Remittance</dt><dd><div className="small"><b>Without EOB</b>{r.why ? " (" + (r.why === "Other" ? "Other: " + (r.why_other || "–") : r.why) + ")" : ""} · {r.pay_type || "–"} {r.pay_no || ""}{r.pay_date ? " · dated " + fmtMDY(r.pay_date) : ""}{r.check_kind === "bulk" ? ` · bulk ${fmtMoney(remitNum(r.bulk_amt), 2)}` : r.check_kind === "single" ? " · single" : ""}</div>
+    <div className="remit-scroll"><table className="remit-tbl ro"><thead><tr><th>DOS</th><th>CPT</th><th>Units</th><th>Billed</th><th>Allowed</th><th>Co-pay</th><th>Ded</th><th>Co-ins</th><th>Paid</th><th>Adj</th></tr></thead>
+      <tbody>{(r.lines || []).map((l, i) => <tr key={i}><td>{fmtMDY(l.dos)}</td><td className="mono">{l.cpt}</td><td>{l.units || "–"}</td>{["billed", "allowed", "copay", "ded", "coins", "paid", "adj"].map((k) => <td key={k} className="num">{remitNum(l[k]) == null ? "–" : fmtMoney(remitNum(l[k]), 2)}</td>)}</tr>)}</tbody></table></div>
+    <div className="tiny">Patient responsibility <b>{fmtMoney(t.pr, 2)}</b> · Outstanding from payer <b>{fmtMoney(t.payer, 2)}</b> · Balance after <b>{fmtMoney(t.bal, 2)}</b></div></dd></>;
+}
 function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact, attachments, newFiles, extraActions, shift }) {
   // the day this entry is worked on, as the server saves it: a night shift after midnight is still the day it began (shift given)
   const today = shift === undefined ? todayISO() : workDayISO(shift);
@@ -9091,8 +9247,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pastFu = !closed && !toDesk && !!followUp && followUp < today;
   const fu = closed || toDesk ? "" : followUpToSave(followUp, autoFollow, today);
   useEffect(() => { if (onChange) onChange({ saag, note }); }, [saag.sub_status, saag.action]);
-  const pickStatus = (v) => setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" });
-  const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
+  const pickStatus = (v) => { setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" }); if (v !== REMIT_PAID) setNote((n) => (n.remit ? { ...n, remit: null } : n)); };
+  const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); if (REMIT_EOB_SUBS.test(v)) setNote((n) => (n.remit && n.remit.mode === "no_eob" ? { ...n, remit: { ...n.remit, mode: "eob" } } : n)); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
   const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = ROUTED_EFFECTIVE(v) || (a ? a.effective : ""); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: EFFECTIVE_BUCKET[eff] || s.bucket || "" })); };
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
@@ -9104,7 +9260,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
     const a = saagActions(x.status, x.sub_status).find((y) => y.action === x.action);
     const eff = ROUTED_EFFECTIVE(x.action) || (a ? a.effective : "");
     setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: EFFECTIVE_BUCKET[eff] || x.bucket || "" });
-    setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
+    setNote((n) => ({ ...n, remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
   };
   const insertTpl = (id) => { const tt = ((tpl.data && tpl.data.rows) || []).find((x) => x.id === id); if (tt) setNote((n) => ({ ...n, findings: (n.findings ? n.findings.replace(/\s+$/, "") + " " : "") + tt.text })); };
   const missing = [];
@@ -9117,7 +9273,10 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   else if (note.source === "Call" && callMins(note.call_start, note.call_end) == null) missing.push("a call end time after the start time");
   if (!closed && !toDesk && followUp && followUp > addDaysISO(today, 365)) missing.push("a follow-up date within a year from today");
   if ((String(note.tfl || "").trim() && !limDays(note.tfl)) || (String(note.afl || "").trim() && !limDays(note.afl))) missing.push("TFL / AFL as a number of days");
-  const needFile = attachNeeded(saag);
+  const paid = saag.status === REMIT_PAID, remit = paid ? note.remit || null : null;
+  if (paid && !(remit && remit.mode)) missing.push("With EOB or Without EOB");
+  if (paid && remit && remit.mode === "no_eob") { const rc = remitCheck(remit); if (rc.errors.length) missing.push("the remittance (" + rc.errors.join("; ") + ")"); }
+  const needFile = attachNeeded(saag, remit);
   if (needFile && newFiles === 0) missing.push(`an attachment (EOB / appeal document) for "${needFile}"`);
   const ready = !missing.length;
   const noteMissing = missing.filter((m) => m === "RCA / findings" || m === "call REF");
@@ -9139,7 +9298,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
           <Field label="Action">{sel(saag.action, pickAction, acts.map((a) => a.action), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
           <Field label="Bucket" hint={ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}><Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={(v) => setSaag((s) => ({ ...s, bucket: v }))} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} /></Field>
         </div>
-        <DeskNote action={saag.action} desk={subDesk} />
+        {paid && <RemitBox claim={claim} remit={remit} setRemit={(v) => setNote((n) => ({ ...n, remit: v }))} eobOnly={REMIT_EOB_SUBS.test(saag.sub_status || "")} />}
+        <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} />
         <ClaimTips claim={claim} saag={saag} onUseDate={closed ? undefined : (d) => setFollowUp(d)} />
       </div>
       <div className="group">
@@ -9150,7 +9310,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="wf-grid" style={{ display: "grid", gridTemplateColumns: attachments ? "minmax(0,2fr) minmax(0,1fr)" : "1fr", gap: 14, marginTop: 10 }}>
           <Field label={<span className="row between" style={{ gap: 8 }}><span>RCA / findings</span>{tpl.data && tpl.data.rows.length > 0 && <span style={{ minWidth: 220, textTransform: "none", letterSpacing: 0 }}><Combo sm value="" onChange={(v) => v && insertTpl(v)} placeholder="Insert a template…" options={tpl.data.rows.map((x) => ({ id: x.id, label: x.title, sub: x.client_name || "" }))} /></span>}</span>}><textarea className="textarea" value={note.findings} onChange={(e) => setN("findings")(e.target.value)} placeholder="What the payer or portal said, the root cause, and what happens next." />
             {String(note.findings || "").length > FINDINGS_MAX - 500 && <div className="tiny" style={{ color: String(note.findings).length > FINDINGS_MAX ? "var(--red-ink)" : undefined }}>{fmtInt(String(note.findings).length)} of {fmtInt(FINDINGS_MAX)} characters</div>}</Field>
-          {attachments && <div>{needFile && <div className={"alert " + (newFiles ? "info" : "warn") + " mb"} style={{ fontSize: 12.5 }}>{newFiles ? `Document attached for "${needFile}".` : `"${needFile}" needs the document: attach the EOB / appeal / reconsideration file before saving.`}</div>}{attachments}</div>}
+          {attachments && <div>{needFile && <div className={"alert " + (newFiles ? "info" : "warn") + " mb"} style={{ fontSize: 12.5 }}>{newFiles ? `Document attached for "${needFile}".` : needFile === "Claim Paid with EOB" ? "With EOB: attach the EOB before saving." : `"${needFile}" needs the document: attach the EOB / appeal / reconsideration file before saving.`}</div>}{attachments}</div>}
         </div>
       </div>
       <div className="group">
@@ -9310,7 +9470,7 @@ function NotesList({ notes, me, claim, onChanged }) {
                     <dt>DOS</dt><dd>{f.dos || "–"}</dd><dt>CLM#</dt><dd className="mono">{f.clm || "–"}</dd><dt>Denial</dt><dd>{f.denial || "–"}</dd>
                     <dt>Source</dt><dd>{f.source || "–"}{f.ref ? <span className="mono"> · REF {f.ref}</span> : null}</dd>
                     <dt>Pre call check</dt><dd>{[...(f.precheck || []), f.precheck_text].filter(Boolean).join("; ") || "–"}</dd>
-                    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd>{f.action ? <><dt>Action</dt><dd className="b">{f.action}</dd></> : null}
+                    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.action ? <><dt>Action</dt><dd className="b">{f.action}</dd></> : null}
                   </dl>
                 ) : <div className="small mt8" style={{ whiteSpace: "pre-wrap" }}>{n.comment}</div>}
                 <details className="mt8"><summary className="tiny muted" style={{ cursor: "pointer" }}>one-cell note as stored</summary><div className="cell mt8">{n.comment}</div></details>
@@ -14199,7 +14359,7 @@ function WorkPanel({ bundle, ctx, me, onDone, onPatient }) {
     <div className="stack" style={{ gap: 14, paddingRight: 36 }} ref={TG.ref}>
       {TG.ask}
       <ClaimHeader c={c}><button className="btn sm" onClick={() => skip(false)} disabled={busy} title="Put this claim back on your list and return to your day">← Back to my day</button>{onPatient && <button className="btn sm" onClick={onPatient} title="Every claim of this patient on one screen">All claims of this patient</button>}<span className="tiny muted">opened {fmtWhen(c.started_at)}</span></ClaimHeader>
-      <ClaimInfo c={c} siblings={bundle.siblings} />
+      <ClaimInfo c={c} siblings={bundle.siblings} notes={bundle.notes} />
       <HandoffCard handoffs={bundle.handoffs} role={bundle.handoff_role} compact />
       <LedgerReviewCard data={bundle.ledger} c={c} me={me} onChanged={() => onDone(null)} />
       <Suggestions claim={c} subStatus={sub || c.last_sub_status} />

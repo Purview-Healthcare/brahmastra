@@ -475,6 +475,14 @@ kbd{font:600 11px/1 inherit;font-family:inherit;padding:3px 6px;border:1px solid
 .inv-agecmp{display:grid;grid-template-columns:60px 1fr 80px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
 .inv-agecmp div{display:flex;flex-direction:column;gap:3px}.inv-agecmp i{display:block;height:9px;border-radius:3px;background:var(--teal)}.inv-agecmp i.was{opacity:.35}
 /* SAAG with clear labels (2.159.0) */
+.remit-box{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--card)}
+.remit-scroll{overflow-x:auto}
+.remit-tbl{border-collapse:collapse;font-size:12.5px;width:100%}
+.remit-tbl th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--slate);padding:4px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+.remit-tbl td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.remit-tbl td.num,.remit-tbl input.num{text-align:right;font-variant-numeric:tabular-nums}
+.remit-tbl.ro td{padding:4px 6px}
+.remit-sum{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--chipbg)}
 .saag-tbl{display:grid;grid-template-columns:110px 1fr;margin:8px 0 0;border-top:1px solid var(--line)}
 .saag-tbl dt,.saag-tbl dd{margin:0;padding:6px 4px;border-bottom:1px solid var(--line)}
 .saag-tbl dt{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--slate)}
@@ -530,6 +538,8 @@ html[data-text="large"] body{zoom:1.1}
 .desk-person .bar{height:5px;border-radius:4px;background:var(--chipbg);overflow:hidden}.desk-person .bar i{display:block;height:100%;background:var(--teal)}
 .t.desk .desk-split{border-left:2px solid var(--line)}.t.desk tr.desk-wait td.desk-split{background:var(--amber-soft)}
 .desk-note{margin-top:3px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the SAAG form's desk note (.alert.desk-note) wraps in full: the one-line rule above is for the desk table's comment */
+.alert.desk-note{max-width:none;overflow:visible;white-space:normal}
 .rh{display:grid;grid-template-columns:228px minmax(0,1fr);gap:28px;align-items:start}
 @media(max-width:980px){.rh{grid-template-columns:1fr}.rh-rail{position:static !important}}
 .rh-rail{position:sticky;top:84px}.rh-rail h1{font-size:20px;margin:2px 10px 10px}
@@ -773,8 +783,8 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .help-fab{box-shadow:0 0 0 3px var(--bot-ring),0 10px 22px rgba(10,18,32,.32)}.help-fab:hover{filter:brightness(1.05)}.help-fab:active{cursor:grabbing}.help-fab:focus-visible{outline:3px solid var(--ring);outline-offset:3px}.help-fab.on{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--teal)}
 .help-panel{position:fixed;z-index:46;display:flex;flex-direction:column;gap:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:14px 14px 10px;min-height:0;overflow:hidden}
 .help-panel.phone{left:0;right:0;bottom:0;width:auto;max-height:75vh;border-radius:14px 14px 0 0}
-.help-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.help-head h2{margin:0;font-size:17px}
-.help-tag{display:block;font-size:12px;font-weight:500;color:var(--slate);margin-top:2px}
+.help-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.help-tag{display:block;font-size:12px;font-weight:500;color:var(--slate);margin-top:2px}.help-head h2{margin:0;font-size:17px}
 .help-x{border:0;background:transparent;color:var(--slate);font-size:16px;line-height:1;padding:6px 8px;border-radius:8px;cursor:pointer}.help-x:hover{background:var(--hover);color:var(--ink)}
 .help-q{width:100%}.help-sub{font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--slate);min-height:14px}
 .help-list{overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:6px;padding-right:2px}
@@ -829,4 +839,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=fdd548a0b4"></script></body></html>
+<script src="app/app.js?v=d343899c94"></script></body></html>
