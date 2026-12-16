@@ -20,7 +20,12 @@ SUB_REASONS = ["Missing claim data", "Wrong information from AR", "No payer ID /
   "Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification",
   "Subscriber / member ID invalid", "Patient name or DOB mismatch", "Payer ID or address invalid", "Rendering / billing NPI invalid or missing", "Taxonomy missing",
   "Diagnosis code invalid", "CPT or modifier invalid", "Place of service invalid", "Timely filing", "Coordination of benefits", "Other"]
-PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APEX", "Instamed", "Portal", "Fax EOB", "AR EOB", "Patient payment", "Other"]
+PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APEX", "Instamed", "Portal", "Fax EOB", "AR EOB", "Patient payment", "Charge back", "Other"]
+# 2.173.0 (owner, NAEC ledgers, 16 Dec 2026): Payment status (posting), Responsibility and Claim kind (submission). An older file without these columns still syncs
+PAY_STATUS = ["Posted", "Resolved"]
+RESPONSIBILITY = ["MBC responsibility", "Office responsibility", "Medicare crossover", "Voucher claim"]
+CLAIM_KINDS = ["Exam", "Glasses", "Contact lens", "Voucher"]
+NEW_COLS = {"Payment status", "Responsibility", "Claim kind"}
 SUB_MODES = ["Electronic", "Paper", "Portal", "Fax"]
 SUB_TYPES = ["Fresh claim", "Corrected claim", "Resubmission", "Secondary claim", "Appeal"]
 SUB_STATUS = ["Submitted", "Accepted by clearinghouse", "Accepted by payer", "Rejected by clearinghouse", "Rejected by payer", "On hold", "Not submitted"]
@@ -28,14 +33,14 @@ SUP = ["Close - with comment", "Send to AR", "Send to client"]
 CODES = ["CO-4", "CO-11", "CO-16", "CO-18", "CO-22", "CO-27", "CO-29", "CO-45", "CO-50", "CO-96", "CO-97", "CO-109", "CO-119", "CO-131", "CO-197", "CO-204", "CO-252", "CO-253",
   "PR-1", "PR-2", "PR-3", "PR-27", "PR-96", "PR-119", "PR-204", "OA-18", "OA-23", "OA-109", "N290", "N362", "MA130", "A7:562", "A7:21", "A8:562"]
 # Lists sheet columns: fixed letters the sync refreshes (D Location, E Payer, F Emp ID, G Name)
-LISTS = ["Next step", "Reason", "Payment type / Mode", "Location", "Payer", "Emp ID", "Name (from Shastra)", "Supervisor decision", "Submission type", "Status", "Codes"]
+LISTS = ["Next step", "Reason", "Payment type / Mode", "Location", "Payer", "Emp ID", "Name (from Shastra)", "Supervisor decision", "Submission type", "Status", "Codes", "Payment status", "Responsibility", "Claim kind"]
 # (header, width, needed, kind, list) kind: text|date|money|num|days|formula; list: Lists column letter, ! = strict, ~ = warning only
 POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
           ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
         ("work", [("Check / EFT #", 14, 1, "text", ""), ("Check / EFT date", 11, 1, "date", ""), ("Payment type", 12, 1, "text", "!C"), ("Posted date", 11, 1, "date", ""),
           ("Allowed", 10, 0, "money", ""), ("Paid", 10, 1, "money", ""), ("Adjustment", 10, 0, "money", ""), ("Adjustment code (CARC)", 11, 0, "text", "~K"),
           ("Deductible", 10, 0, "money", ""), ("Co-insurance", 10, 0, "money", ""), ("Co-pay", 9, 0, "money", ""), ("Patient resp", 10, 0, "money", ""), ("Write-off", 9, 0, "money", ""),
-          ("Balance left", 11, 0, "formula", "")]),
+          ("Balance left", 11, 0, "formula", ""), ("Payment status", 13, 0, "text", "!L")]),
         ("next", [("Next step", 21, 1, "text", "!A"), ("Reason", 28, 0, "text", "!B"), ("Denial code (CARC / RARC)", 13, 0, "text", "~K"), ("Comment", 40, 0, "text", "")]),
         ("who", [("Posted by (Emp ID)", 12, 1, "text", "!F"), ("Date worked", 11, 1, "date", "")]),
         ("sup", [("Supervisor decision", 18, 0, "text", "!H"), ("Supervisor comment", 30, 0, "text", ""), ("Supervisor Emp ID", 12, 0, "text", "!F")]),
@@ -44,7 +49,7 @@ POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN",
 SUB = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
           ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("Payer ID", 9, 0, "text", ""), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
        ("work", [("Submission date", 11, 1, "date", ""), ("Submission type", 15, 1, "text", "!I"), ("Mode", 11, 1, "text", "!C"), ("Clearinghouse batch #", 13, 0, "text", ""),
-          ("Payer claim # (ICN)", 14, 0, "text", ""), ("Status", 20, 1, "text", "!J")]),
+          ("Payer claim # (ICN)", 14, 0, "text", ""), ("Status", 20, 1, "text", "!J"), ("Responsibility", 18, 0, "text", "!M"), ("Claim kind", 12, 0, "text", "!N")]),
        ("next", [("Next step", 23, 1, "text", "!A"), ("Reason", 28, 0, "text", "!B"), ("Rejection code", 12, 0, "text", "~K"), ("Follow up after (days)", 10, 0, "days", ""), ("Comment", 40, 0, "text", "")]),
        ("who", [("Submitted by (Emp ID)", 12, 1, "text", "!F"), ("Date worked", 11, 1, "date", "")]),
        ("sup", [("Supervisor decision", 18, 0, "text", "!H"), ("Supervisor comment", 30, 0, "text", ""), ("Supervisor Emp ID", 12, 0, "text", "!F")]),
@@ -80,7 +85,7 @@ def build(kind, cols, nexts, reasons, modes, readme):
                 cell.value = (f'=IF({col("Billed")}{r}="","",{col("Billed")}{r}-N({col("Paid")}{r})-N({col("Adjustment")}{r})-N({col("Write-off")}{r})-N({col("Patient resp")}{r}))')
     last = 2 + ROWS + 4000  # validations reach well past the formatted rows
     lt = wb.create_sheet("Lists")
-    vals = {"A": nexts, "B": reasons, "C": modes, "H": SUP, "I": SUB_TYPES, "J": SUB_STATUS, "K": CODES}
+    vals = {"A": nexts, "B": reasons, "C": modes, "H": SUP, "I": SUB_TYPES, "J": SUB_STATUS, "K": CODES, "L": PAY_STATUS, "M": RESPONSIBILITY, "N": CLAIM_KINDS}
     for j, h in enumerate(LISTS, 1):
         lt.cell(1, j, h).font = Font(bold=True); lt.column_dimensions[L(j)].width = 28
         for n, v in enumerate(vals.get(L(j), []), 2): lt.cell(n, j, v)
@@ -112,7 +117,7 @@ def build(kind, cols, nexts, reasons, modes, readme):
     wb.active = 1
     buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
     open(os.path.join(HERE, f"ledger_{kind}.xlsx"), "wb").write(data)
-    layout = [{"h": h, "g": groups[h], "need": bool(req), "kind": k, "col": i} for i, (h, w, req, k, lst) in enumerate(flat, 1)]
+    layout = [{"h": h, "g": groups[h], "need": bool(req), "kind": k, "col": i, **({"opt": True} if h in NEW_COLS else {})} for i, (h, w, req, k, lst) in enumerate(flat, 1)]
     return base64.b64encode(data).decode(), layout
 
 COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 2 minutes (or press Sync now in Brahmastra).",
@@ -137,7 +142,7 @@ sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission
   "Submission to check / On hold: stays on the Submission desk's To check list. On hold needs a Reason."])
 js = ("/* LEDGER_TPL_START (made by tools/ledger/ledger_template.py: do not edit by hand) */\n"
       f"const LEDGER_LAYOUT = {json.dumps({'posting': pl, 'submission': sl}, separators=(',', ':'))};\n"
-      f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS}, 'sup': SUP}, separators=(',', ':'))};\n"
+      f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES, 'pstatus': PAY_STATUS}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS, 'resp': RESPONSIBILITY, 'kinds': CLAIM_KINDS}, 'sup': SUP}, separators=(',', ':'))};\n"
       f'const LEDGER_TPL_B64 = {{ posting: "{pb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
 w = os.path.join(ROOT, "worker.js"); src = open(w).read()
 if "/* LEDGER_TPL_START" in src: src = re.sub(r"/\* LEDGER_TPL_START.*?/\* LEDGER_TPL_END \*/", lambda m: js, src, flags=re.S)
