@@ -27,7 +27,10 @@ const graph = async (url, init) => {
   if (OD.fail && m !== "GET") return J({ error: { message: "Access denied" } }, 403);
   let r;
   if (m === "POST" && (r = path.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child(OWNER_ROOT, b.name)) return J({}, 409); return J(out(mk(b.name, OWNER_ROOT, "folder")), 201); }
-  if (m === "GET" && (r = path.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child(OWNER_ROOT, r[1]); return it ? J(out(it)) : J({}, 404); }
+  // a file by its path from the drive root (the QA tracker, 2.162.0): the folders on the way are made as OneDrive does
+  const walk = (parts, make) => { let p = OWNER_ROOT, it = null; for (const n of parts) { it = child(p, n) || (make ? mk(n, p, "folder") : null); if (!it) return null; p = it.id; } return it; };
+  if (m === "PUT" && (r = path.match(/^\/users\/[^/]+\/drive\/root:\/(.+):\/content$/))) { const parts = r[1].split("/"), dir = walk(parts.slice(0, -1), true); if (child(dir.id, parts.at(-1))) return J({}, 409); return J(out(mk(parts.at(-1), dir.id, "file")), 201); }
+  if (m === "GET" && (r = path.match(/^\/users\/[^/]+\/drive\/root:\/(.+?):?$/))) { const it = walk(r[1].replace(/:$/, "").split("/"), false); return it ? J(out(it)) : J({}, 404); }
   if (m === "POST" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
   if (m === "POST" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
   if (m === "PUT" && (r = path.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); return J(out(mk(r[2], r[1], "file")), 201); }
@@ -60,7 +63,7 @@ const SA = await firstIn("Sasha Vice", "sasha@purview-healthcare.com"), JO = awa
 const cl = (await A("clients.list")).clients; const sun = cl.find((c) => /Sunrise/.test(c.name)), lake = cl.find((c) => /Lakeview/.test(c.name));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const folder = (clientName) => { const root = child("root", "Brahmastra Clients"); const f = root && child(root.id, clientName); const prod = f && child(f.id, "Production");
-  return { root, f, inv: f && child(f.id, "Inventory"), prod, ar: prod && child(prod.id, "AR"), posting: prod && child(prod.id, "Payment posting"), submission: prod && child(prod.id, "Submission"), rejection: prod && child(prod.id, "Rejections") }; };
+  return { root, f, inv: f && child(f.id, "Inventory"), prod, ar: prod && child(prod.id, "AR"), posting: prod && child(prod.id, "Payment posting"), submission: prod && child(prod.id, "Submission"), rejection: prod && child(prod.id, "Rejections"), qa: f && child(f.id, "QA"), qa_ar: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA AR"), qa_ev: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA EV") }; };
 const runJob = async (at) => { const real = Date.now; if (at) Date.now = () => at; try { const ps = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, { ...rig.backend.env, ...rig.liveEnv, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { Date.now = real; } };
 
 S("Every existing client gets its folders");
@@ -72,19 +75,36 @@ for (const c of cl.filter((x) => x.active)) {
 }
 const s1 = (await TI("clients.list")).clients.find((c) => c.id === sun.id);
 ok("the client card gets Purview-wide links to the folders, one per scope", /share\//.test(s1.od.link) && /share\//.test(s1.od.inventory) && ["ar", "posting", "submission", "rejection"].every((k) => /share\//.test(s1.od.scopes[k].link) && s1.od.scopes[k].path.endsWith("Production › " + { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" }[k])) && s1.od.status.ok, s1.od);
+ok("every client gets a QA folder with QA AR and QA EV (owner, 16 Dec 2026, 2.162.0)", cl.filter((x) => x.active).every((c) => { const f = folder(c.name); return f.qa && f.qa_ar && f.qa_ev; }));
+ok("the client card gets the QA links", /share\//.test(s1.od.scopes.qa.link) && /share\//.test(s1.od.scopes.qa_ar.link) && s1.od.scopes.qa_ev.path.endsWith("QA › QA EV"), s1.od.scopes);
+{ const sc = JSON.parse((await DB.prepare("SELECT scope_json AS j FROM clients WHERE id = ?").bind(sun.id).first()).j || "[]"), files = [...OD.items.values()].filter((x) => x.kind === "file").map((x) => pathOf(x.id));
+  const want = (sc.length ? sc : ["ar"]).filter((k) => ["ar", "posting", "submission", "rejection"].includes(k)).map((k) => ({ ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" }[k]));
+  ok("the hourly job makes this month's Production file for each scope a client has (2.165.0)", want.length > 0 && want.every((nm) => files.some((p) => p.includes(sun.name + "/Production/" + nm + "/" + nm + " Production - "))), [sc, files]); }
 const n0 = OD.items.size; await runJob();
 ok("running again makes nothing twice", OD.items.size === n0, [n0, OD.items.size]);
+{ const raw = JSON.parse((await DB.prepare("SELECT od_prod_json AS j FROM clients WHERE id = ?").bind(sun.id).first()).j); delete raw.qa; delete raw.qa_ar; delete raw.qa_ev;
+  await sql("UPDATE clients SET od_prod_json = ? WHERE id = ?", JSON.stringify(raw), sun.id); await runJob();
+  const back = JSON.parse((await DB.prepare("SELECT od_prod_json AS j FROM clients WHERE id = ?").bind(sun.id).first()).j);
+  ok("a client made before the QA folder gets it from the hourly job (2.165.0)", back.qa_ar && back.qa_ev && back.qa && OD.items.size === n0, [Object.keys(back), OD.items.size]); }
 ok("the folders are in the client's change history", (await TI("clients.history", { client_id: sun.id })).rows.some((x) => /OneDrive folders made/.test(x.detail)));
 
 S("A new client gets them when it is added");
 const adminId = (await A("auth.me")).user.id;
 let r = await T(async () => A("clients.save", { name: "Dr Testwell", code: "TWL", locations: ["Northfield", "Southfield"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: adminId } } } }));
 ok("client created", r.ok, r);
-ok("its folders are there straight away", !!folder("Dr Testwell").prod);
+ok("its folders are there straight away, QA too", !!folder("Dr Testwell").prod && !!folder("Dr Testwell").qa_ev);
+{ await sleep(300); const tw = folder("Dr Testwell"), files = [...OD.items.values()].filter((x) => x.kind === "file").map((x) => pathOf(x.id));
+  ok("this month's AR Production file and AR QA tracker are made at once (2.165.0)", files.some((p) => /Dr Testwell\/Production\/AR\/AR Production - Dr Testwell - /.test(p)) && files.some((p) => /Dr Testwell\/QA\/QA AR\/QA - Dr Testwell - AR - /.test(p)), files);
+  ok("no Posting file for a client without Posting", !files.some((p) => /Dr Testwell\/Production\/Payment posting\/./.test(p))); }
 r = await T(async () => AR("clients.setupFolders", { client_id: sun.id }));
 ok("billers cannot make folders", !r.ok, r);
 r = await T(async () => A("clients.setupFolders", {}));
-ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 7, [r.r, OD.items.size]);
+ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 12, [r.r, OD.items.size]);
+
+{ const e = await T(async () => A("clients.save", { name: "Smile EV", profile: { scope: ["ev"], targets: { ev: 25 }, resp: { ev: { lead: adminId } } } }));
+  const ev = e.ok && (await A("clients.list")).clients.find((c) => c.name === "Smile EV");
+  ok("an EV client gets its Eligibility Verification folder with a link (Open folder in OneDrive, 2.162.0)", ev && ev.od.scopes.ev && /share\//.test(ev.od.scopes.ev.link) && ev.od.scopes.ev.path.endsWith("Smile EV › Eligibility Verification"), e.ok ? ev && ev.od : e);
+}
 
 S("Every saved entry goes to this month's Production file");
 const pool = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 10 })).rows;
