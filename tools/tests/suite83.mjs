@@ -225,6 +225,13 @@ S("Deleted rows, rows from AR, the minute schedule");
   later(); await U.P1.as("ledger.sync", { id: LP.id });
   const last = b.sheets.Ledger.length;
   ok("a claim AR sent to the desk is a new row (claim filled, From AR: to work)", cell("posting", last, "Claim # / Invoice") === cAR.claim_no && cell("posting", last, "Brahmastra result") === "From AR: to work", [cell("posting", last, "Claim # / Invoice"), cell("posting", last, "Brahmastra result")]);
+  // a Without EOB line typed in AR (owner, 16 Dec 2026): the row comes filled, naming the AR biller
+  const cR = pool[8], recR = { DOS: "2026-11-02", CPT: "92014", Billed: 200, Allowed: 150, Paid: 120, Adjustment: 50, "Co-pay": 30, "Patient resp": 30, "Check / EFT #": "EFT-55", "Check / EFT date": "2026-12-05", "Payment type": "EFT", Comment: "From AR (Without EOB: Client update): typed by Arun Agent" };
+  await DB.prepare("INSERT INTO ledger_out (id, ledger_id, claim_id, note, at, rec_json) VALUES ('o2', ?, ?, ?, ?, ?)").bind(LP.id, cR.id, recR.Comment, Date.now(), JSON.stringify(recR)).run();
+  later(); await U.P1.as("ledger.sync", { id: LP.id });
+  const lr = b.sheets.Ledger.length;
+  ok("a Without EOB line from AR is a new row with its amounts, EFT and the AR biller's name (From AR: to work)", cell("posting", lr, "Claim # / Invoice") === cR.claim_no && cell("posting", lr, "Paid") === 120 && cell("posting", lr, "Check / EFT #") === "EFT-55" && cell("posting", lr, "CPT") === "92014" && /typed by Arun Agent/.test(cell("posting", lr, "Comment")) && cell("posting", lr, "Brahmastra result") === "From AR: to work",
+    ["Claim # / Invoice", "Paid", "Check / EFT #", "CPT", "Comment", "Brahmastra result"].map((h) => cell("posting", lr, h)));
   const before = (await rows("SELECT last_sync_at FROM ledgers WHERE id = ?", LS.id))[0].last_sync_at, snap0 = (await rows("SELECT value_json FROM settings WHERE key = 'snap_at'"))[0];
   later();
   const waits = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits);
