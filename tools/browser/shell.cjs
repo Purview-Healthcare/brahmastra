@@ -30,6 +30,15 @@ const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
   await p.click('button[aria-label^="Notifications"]'); await t(500);
   ok("the bell opens its list", await p.locator(".bell-menu").count());
   await p.click("body", { position: { x: 30, y: 600 } }); await t(300);
+  // Sarthi (page 2.187.0): a plain question, Where to click, and Show me the way lights each button until the page is reached
+  await p.click(".help-fab"); await t(400); await p.fill(".help-q", "how do I give claims to billers"); await t(400);
+  ok("Sarthi shows where to click for a plain question", /Work\s*›\s*Inventory & allocation/.test(await p.locator(".help-way").first().innerText().catch(() => "")));
+  await p.click('.help-body button:has-text("Show me the way")'); await t(700);
+  const lit = [];
+  for (let k = 0; k < 5 && (await p.locator(".sg-ring").count()); k++) { lit.push((await p.locator(".sg-path li.on").innerText().catch(() => "")).trim()); const bx = await p.locator(".sg-ring").boundingBox(); await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); await t(1200); }
+  ok("Show me the way lights Work, then Inventory & allocation, and arrives", lit.join(" | ") === "Work | Inventory & allocation" && /#\/inventory/.test(p.url()) && (await p.locator('.sg-h:has-text("You are there")').count()) > 0, { lit, url: p.url() });
+  await p.keyboard.press("Escape"); await t(300);
+  ok("Esc ends the guide", !(await p.locator(".sarthi-guide").count()));
   await p.setViewportSize({ width: 390, height: 844 });
   const wide = [];
   for (const v of ["dashboard", "live", "attention", "teamtoday", "claims", "inventory", "client", "portfolio", "audit", "team", "clients", "raci", "reports", "templates", "settings"]) {
