@@ -138,7 +138,7 @@ S("Would do: every row judged, nothing changes in AR");
   const s = r.results[0];
   ok("Sync now reads the 8 rows and acts on none", s.ok && s.rows === 8 && s.acted === 0, s);
   ok("row 3 (all checks pass): Would do: close the claim", cell("posting", 3, "Brahmastra result") === "Would do: close the claim", cell("posting", 3, "Brahmastra result"));
-  ok("row 4 (amounts do not add up): Kept open with the balance left written", cell("posting", 4, "Brahmastra result") === "Kept open" && /Balance left is \$\d+\.\d\d, not \$0\.00/.test(cell("posting", 4, "Problem")), [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Problem")]);
+  ok("row 4 (amounts do not add up): Supervisor review with the balance left written (owner, 16 Dec 2026)", cell("posting", 4, "Brahmastra result") === "Supervisor review: amounts do not add up" && /Balance left is \$\d+\.\d\d, not \$0\.00/.test(cell("posting", 4, "Problem")), [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Problem")]);
   // 2.164.0 (owner): a row the poster sends to AR waits for the posting supervisor first
   ok("row 5 (client assistance with a reason): Supervisor review", cell("posting", 5, "Brahmastra result") === "Supervisor review: poster asks client assistance", cell("posting", 5, "Brahmastra result"));
   ok("row 6 (denial with no code): Needs fixing, Denial code missing", cell("posting", 6, "Brahmastra result") === "Needs fixing" && /Denial code missing/.test(cell("posting", 6, "Problem")));
@@ -157,7 +157,7 @@ S("Would do: every row judged, nothing changes in AR");
   const third = await U.P1.as("ledger.sync", { id: LP.id });
   ok("a sync with nothing changed writes nothing to the sheet", third.results[0].wrote === 0 && OD.calls.filter((x) => /^PATCH .*Ledger\/range/.test(x)).length === n0, third.results[0]);
   const rr = await U.P1.as("ledger.rows", { id: LP.id });
-  ok("the desk's dashboard rows: status, result, claim, patient and DOS", rr.rows.length === 8 && rr.rows.find((x) => x.row_no === 3).status === "would" && rr.rows.find((x) => x.row_no === 4).status === "problem" && rr.rows.some((x) => x.patient && x.dos), rr.rows.map((x) => x.status));
+  ok("the desk's dashboard rows: status, result, claim, patient and DOS", rr.rows.length === 8 && rr.rows.find((x) => x.row_no === 3).status === "would" && rr.rows.find((x) => x.row_no === 4).status === "review" && rr.rows.some((x) => x.patient && x.dos), rr.rows.map((x) => x.status));
   const no = await T(() => U.U1.as("ledger.rows", { id: LP.id }));
   ok("the Submission person cannot open the Posting ledger", !no.ok && no.status === 403, no);
 }
@@ -171,7 +171,7 @@ S("Live: Brahmastra acts");
   await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
   later();
   const s = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
-  ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 1, s);
+  ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 2, s);
   const k1 = await claim(c1.id);
   // 2.133.0 owner rule: posting never closes an AR claim; it waits for the AR biller to check every CPT and close
   ok("row 3's claim is NOT closed: posted, waiting for AR to review and close", k1.state !== "closed" && k1.handoff_status === "posted" && k1.state_reason === "Posted: AR to review and close", k1);

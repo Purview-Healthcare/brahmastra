@@ -104,7 +104,7 @@ ok("the desk list carries the billed amount for the form", ph && "billed" in ph,
 let r = await T(() => PA("handoffs.close", { id: ph.id, outcome: "complete", proof: { date: todayIso, ref: "CHK-9001", paid: "abc" } }));
 ok("an amount that is not a number is refused", !r.ok && /Paid is not a number/.test(r.e || ""), r);
 r = await T(() => PA("handoffs.close", { id: ph.id, outcome: "complete", proof: { date: todayIso, ref: "CHK-9001", allowed: "190", paid: "80", coinsurance: "20" } }));
-ok("amounts that do not add up are refused: allowed must be paid + patient responsibility", !r.ok && /do not add up: allowed 190\.00, but paid \+ patient responsibility = 100\.00/.test(r.e || ""), r);
+ok("amounts that do not add up are refused: allowed must be paid + patient responsibility", !r.ok && /do not add up: allowed \$190\.00, but paid \+ patient responsibility = \$100\.00/.test(r.e || ""), r);
 r = await T(() => PA("handoffs.close", { id: ph.id, outcome: "complete", proof: { date: todayIso, ref: "CHK-9001", paid: "80" } }));
 ok("paid without the allowed is refused too", !r.ok && /Enter the allowed and the paid amounts/.test(r.e || ""), r);
 r = await T(() => PA("handoffs.close", { id: ph.id, outcome: "complete", note: "Posted per ERA", proof: { date: todayIso, ref: "CHK-9001", check_date: "2026-11-05", pay_type: "EFT",
@@ -189,6 +189,34 @@ ok("Other: the reason in the status, the reason and comment in Comment", r.ok &&
 r = await T(() => SA("handoffs.close", { id: sh3.id, outcome: "pending", note: "Resubmitting it after lunch" })); await sleep(400);
 const pe = lastSub();
 ok("Pending: its own status, and only its own comment (not the earlier step's reason)", r.ok && L_(pe, "Inventory Status") === "Pending" && L_(pe, "Comment") === "Resubmitting it after lunch", [r.e, L_(pe, "Inventory Status"), L_(pe, "Comment")]);
+
+S("Payment posting: amounts that do not add up go to the posting supervisor (owner, 16 Dec 2026)");
+{
+  const free = await row1("SELECT id FROM claims WHERE client_id = ? AND assigned_to = ? AND state IN ('assigned','open') LIMIT 1", sun.id, U("Arun Agent").id);
+  if (!free) throw new Error("no free claim for the supervisor review check");
+  pool[3] = { ...pool[3], id: free.id };
+  await AR("attachments.add", { claim_id: pool[3].id, name: "eob3.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 made-up eob 3").toString("base64") });
+  await AR("queue.complete", { id: pool[3].id, ...post });
+  const h3 = (await PA("handoffs.list", {})).rows.find((h) => h.claim_id === pool[3].id);
+  // Paula posts; Tina is the posting supervisor (the lead) of this hand-off
+  await sql("UPDATE handoffs SET lead_id = ?, backup_id = NULL, assigned_to = ?, status = 'assigned' WHERE id = ?", U("Tina Lead").id, U("Paula Post").id, h3.id);
+  const under = { date: todayIso, ref: "EFT-UNDER-1", allowed: "150", paid: "90", coinsurance: "20" };
+  let q = await T(() => PA("handoffs.close", { id: h3.id, outcome: "complete", proof: under }));
+  ok("poster: amounts that do not add up with no comment are refused, asking for a comment for the supervisor", !q.ok && /\$40\.00 short\)\. Write a comment on why: it goes to the posting supervisor/.test(q.e || ""), q);
+  q = await T(() => PA("handoffs.close", { id: h3.id, outcome: "complete", note: "Payer paid under contract, CO-45 on the EOB", proof: under }));
+  ok("poster: with a comment it goes to supervisor review, not closed", q.ok && q.r.review === true && q.r.to === "Tina Lead", q);
+  const h3b = await row1("SELECT status, assigned_to, sup_review FROM handoffs WHERE id = ?", h3.id), rv = JSON.parse(h3b.sup_review || "{}");
+  ok("the hand-off is open and on the supervisor, with what the poster typed", h3b.status === "assigned" && h3b.assigned_to === U("Tina Lead").id && rv.by_name === "Paula Post" && rv.proof.allowed === 150 && /\$40\.00 short/.test(rv.issue), h3b);
+  const c3 = await row1("SELECT state, handoff_status FROM claims WHERE id = ?", pool[3].id);
+  ok("the claim is not closed or posted", c3.handoff_status !== "posted" && c3.state !== "closed", c3);
+  ok("the supervisor gets a bell", !!(await row1("SELECT id FROM user_notices WHERE user_id = ? AND text LIKE 'Supervisor review:%'", U("Tina Lead").id)));
+  ok("the claim's history says so", !!(await row1("SELECT id FROM claim_events WHERE claim_id = ? AND kind = 'handoff_review'", pool[3].id)));
+  q = await T(() => TI("handoffs.close", { id: h3.id, outcome: "complete", note: "Checked the EOB, underpaid, AR to follow", proof: under }));
+  ok("supervisor: not posted until they tick that they checked the amounts", !q.ok && /tick "I checked the amounts"/.test(q.e || ""), q);
+  q = await T(() => TI("handoffs.close", { id: h3.id, outcome: "complete", note: "Checked the EOB, underpaid, AR to follow", proof: { ...under, sup_ok: true, post_action: "ar", post_reason: "Partial payment received", post_comment: "Underpaid by the payer, made-up" } }));
+  const pj3 = JSON.parse((await row1("SELECT proof_json FROM handoffs WHERE id = ?", h3.id)).proof_json || "{}");
+  ok("supervisor: ticked with a comment, it is posted, with who approved the amounts", q.ok && pj3.sup_ok === "Tina Lead" && /short/.test(pj3.calc_issue || ""), [q, pj3]);
+}
 
 const fails = results.filter((x) => !x.pass);
 console.log("\n==== " + (results.length - fails.length) + " passed, " + fails.length + " failed of " + results.length);

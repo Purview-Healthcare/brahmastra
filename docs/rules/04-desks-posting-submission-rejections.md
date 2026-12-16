@@ -217,4 +217,4 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 - Completed / Rejected need claims of one department. Payment posting Completed stays claim by claim (each claim's own amounts).
 - Filters (server side, deskFiltersSql, so the counts, pages and Download CSV follow them): Payer, Provider, Patient (contains),
   Claim # / account (contains), Assigned to (or nobody); More filters: Location, AR status (SAAG), AR action, Sent by, Balance
-  from / to. The pick lists come with page 1 (deskFacets: values in the list before the filters, with counts). Test: suite159.
+  from / to. The pick lists come with page 1 (deskFacets: values in the list before the filters, with counts). Test: suite160.

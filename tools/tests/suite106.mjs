@@ -133,7 +133,7 @@ S("The page, the template, the rules");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), py = fs.readFileSync(path.join(REPO, "tools/qa/qa_template.py"), "utf8");
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("one Audit tab for team leads and billers", (src.match(/\["qaaudit", "Audit"\]/g) || []).length === 2 && /view === "qaaudit" \? <QualityAuditView/.test(src));
-ok("sub tabs: Dashboard, To audit, Rebuttals, Rework, Reports, Error list, My quality", ["Dashboard", "To audit", "Rebuttals", "Rework", "Reports", "Error list", "My quality"].every((t) => src.includes(`"${t}"`)));
+ok("sub tabs: Claims, Dashboard, Rebuttals, Rework, Reports, Error list, My quality", ["Claims", "Dashboard", "Rebuttals", "Rework", "Reports", "Error list", "My quality"].every((t) => src.includes(`"${t}"`)));
 ok("the audit form: Yes / No, a note on each error, live score, QA note, suggestion, No error button", /function AuditForm\(/.test(src) && /Your note on this error/.test(src) && /No error on this claim/.test(src) && /Suggestion \(how to do it right\)/.test(src));
 ok("the claim timeline shows audits and verdicts", /case "qa_audit":/.test(src) && /case "qa_verdict":/.test(src));
 ok("the QA tracker template has the real errors and VOIP#", /"Insurance_Billing", "F", 0\.08/.test(py) && /"VOIP#"/.test(py) && /"Data Audit", "Call Audit"/.test(py));
