@@ -201,7 +201,7 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
   file) leaves the Sent back list and its count. Worked the same day it came back still waits (that may be the work from before).
 - Claims at Submission by mistake (the AR entry was a follow-up or anything but Need to Resubmit) **go back to AR by themselves**
   every hour: Sent back by Submission, reason "Sent to Submission by mistake", by Brahmastra; the client's team leads get one bell
-  line with the count. No separate list (owner, 16 Dec 2026, 2.165.0): when a team lead opens Needs attention they move at once, and show only in Sent back to AR › By Submission.
+  line with the count. No separate list (owner, 16 Dec 2026, 2.167.0): when a team lead opens Needs attention they move at once, and show only in Sent back to AR › By Submission.
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
@@ -342,6 +342,10 @@ line: "Automatic allocation every working day at 5 PM India time tops up each bi
   allocating at the same moment cannot put a biller over the limit: the give checks it claim by claim in the database.
 
 ### Help bot (Ask Brahmastra)
+
+**Its name is Sarthi (owner, 16 Dec 2026, page 2.179.0):** same bot face, new name. The label reads **Ask Sarthi**, your charioteer
+through Brahmastra (on a phone just "Ask Sarthi"); the panel is titled **Sarthi** with the same tagline under it. Wherever the text
+below says "Ask me anything", it now says Ask Sarthi. The sign-in page did not change. (Check: suite78.)
 
 **The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
 head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
