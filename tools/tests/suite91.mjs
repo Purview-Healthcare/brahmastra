@@ -102,6 +102,9 @@ put("posting", 7, { ...base(c5), "Posted by (Emp ID)": "ZZ9", "Next step": "Post
 put("posting", 8, { ...base(c6), "Next step": "Poster to check", Comment: "amount looks off, made-up" });
 await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
+// 2.162.0 (owner): the Denial row waits for the posting supervisor; As the poster said sends it to AR
+await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 5, "Row ID"), decision: "As the poster said", comment: "Denial is right, AR to work it, made-up" }] });
+later(); await U.P1.as("ledger.sync", { id: LP.id });
 const lrows = async (who = U.S1) => (await who.as("ledger.rows", { id: LP.id }));
 const rowOf = (res, n) => res.rows.find((r) => r.row_no === n);
 

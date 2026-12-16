@@ -1967,20 +1967,20 @@ const HELP_TOPICS = [
     s: ["Open your desk page and press Ledger, then Open ledger in OneDrive. The path is also on the client's card (Clients & locations).", "Type each claim in the Ledger sheet. Pick from the dropdowns; pick your own Emp ID (your name comes from Shastra).",
       "Brahmastra reads the ledger every 2 minutes, or press Sync now. The purple columns show what it did and the AR / team lead's answer.",
       "Posted - closed or Submitted - AR follow up: when every check passes, the claim waits for the AR biller to review and close it (posting never closes it) or is marked submitted. A problem keeps it open with the problem written in the row.",
-      "Need AR / client assistance, Denial, a balance left: the claim goes to the client's AR team lead.", "Supervisor: on a kept-open row pick the decision, write a comment and your Emp ID, or pick rows on the Ledger board and press Close, Send to AR or Send to client."], to: [["handoffs"]] },
+      "Need AR / client assistance, Denial, a balance left, a credit: on the Posting ledger the row waits in Supervisor review; the supervisor sends it to AR or the client, or closes it.", "Supervisor: on the Ledger board pick each row's Action and a comment, or tick rows and press one button for all."], to: [["handoffs"]] },
   { id: "ledgerar", t: "A claim the ledger posted: review and close it (AR)", k: "ledger posted pending ar review close all cpts paid keep open split claim denial pending biller review from ledger", who: "Billers, AR team leads", f: "b",
     s: ["A claim the Posting ledger posted shows the tag Posted · pending AR review to close on your list and in AR inventory. Posting never closes it.", "Open the claim. The card From the ledger shows each billed CPT and the ledger rows that paid it (a claim can be split).",
       "Every CPT paid: press Close claim: all CPTs paid.", "Not all paid: press Not all paid: keep open, pick why and a follow-up date.", "A denial shows Denial · pending biller review: work the claim as usual.",
       "Team leads: Needs attention › From ledger shows the counts and the claims, red after 2 days."] },
   /* 2.176.0: owner asked (16 Dec 2026) how to send a ledger claim to AR or the client; the tick boxes show only on some rows */
-  { id: "ledgersend", t: "Send claims from the ledger to AR or the client", k: "ledger posting submission send claim claims to ar client select pick tick box checkbox no select option send to ar send to client need ar assistance need client assistance not in ar inventory timeline",
+  { id: "ledgersend", t: "Send claims from the ledger to AR or the client", k: "ledger posting submission send claim claims to ar client select pick tick box checkbox no select option send to ar send to client need ar assistance need client assistance not in ar inventory timeline supervisor review action dropdown close no help needed",
     who: "Payment posting and Submission people, supervisors, team leads", f: "d dl l",
-    s: ["In the Excel ledger (Ledger board › Open ledger in OneDrive) set the claim's Next step to Need AR assistance or Need client assistance. Pick a Reason and write a Comment: AR reads it as the note.",
-      "Press Sync now, or wait about 2 minutes. The claim goes to the client's AR team lead: Needs attention › Sent back to AR › By Payment posting (or By Submission), and the From ledger tab. Already on a biller's list? It goes first on that list.",
-      "Claim not in AR inventory: Brahmastra adds it as a new claim for the team lead (the Location must match). Posted - closed for a claim not in AR is Recorded only: nothing goes to AR.",
-      "Every step shows on the claim's history (timeline) and as a note.",
-      "Tick boxes on the Ledger board show only on Kept open / needs fixing, To check and On hold rows. A supervisor or team lead ticks them and presses Send to AR or Send to client with a comment.",
-      "The badge says Would do? Nothing goes to AR and there are no tick boxes until the admin turns the ledger Live."], to: [["handoffs"]] },
+    s: ["Poster: in the Excel ledger set Next step (Need AR assistance, Need client assistance, Denial, Posted - balance left, Credit / overpayment), a Reason and a Comment. Sync now or wait 2 minutes.",
+      "Posting ledger: the row waits in the Ledger board's Supervisor review tab. Nothing reaches AR yet.",
+      "Posting supervisor: each row has an Action box (As the poster said, Send to AR, Send to client, Close: no help needed) and a comment. Tick rows and press Do each row's action, or one button for all ticked rows.",
+      "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the AR biller confirms every CPT and closes. A claim not in AR is added when it is sent.",
+      "Every step shows on the claim's history (timeline).",
+      "The badge says Would do? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
   { id: "ledgergive", t: "Give ledger rows to someone to fix", k: "ledger assign give rows fix emp id done late came back assigned to me filters in ar inventory", who: "Posting and Submission supervisors, the people they give rows to", f: "d dl",
     s: ["On the Ledger board pick To check, Needs fixing or On hold rows and press Assign.", "Give each to who worked it (the Emp ID in the sheet) or all to one person. Write a note and a fix-by time.",
       "The person gets a bell and sees the rows with Assigned to me. They fix the sheet and press Done with what they fixed.", "If the sheet still shows the problem after the next read, the row comes back to them. Late rows tell the supervisor.",
@@ -8195,10 +8195,19 @@ const chunksUI = (a, n) => { const out = []; for (let i = 0; i < a.length; i += 
    them every 2 minutes). On the client card: the file paths with Open in OneDrive and Copy path. On the desk: the Ledger board,
    every row with what Brahmastra did, filters, many rows picked at once, and the row and claim counts on the left. Type a claim
    and Send claims to AR are gone: the ledger does both. */
-const LEDGER_RESULT_TONE = { closed: "green", submitted: "green", sent: "blue", decided: "teal", recorded: "gray", would: "amber", problem: "red", check: "purple", hold: "amber", todo: "blue", gone: "gray" };
-const LEDGER_STATUS_UI = { problem: "Kept open / needs fixing", would: "Would do", todo: "From AR: to work", check: "To check", hold: "On hold", sent: "Sent to AR team lead", decided: "Supervisor decided",
+const LEDGER_RESULT_TONE = { review: "amber", closed: "green", submitted: "green", sent: "blue", decided: "teal", recorded: "gray", would: "amber", problem: "red", check: "purple", hold: "amber", todo: "blue", gone: "gray" };
+const LEDGER_STATUS_UI = { review: "Supervisor review", problem: "Kept open / needs fixing", would: "Would do", todo: "From AR: to work", check: "To check", hold: "On hold", sent: "Sent to AR team lead", decided: "Supervisor decided",
   closed: "Closed", submitted: "Submitted", recorded: "Recorded only", gone: "Row deleted" };
 const LEDGER_KIND_UI = { posting: "Posting ledger", submission: "Submission ledger" };
+/* 2.176.0 (owner, 16 Dec 2026): the Ledger board's tabs. Posting rows the poster sends to AR wait in Supervisor review; the supervisor
+   picks an action on each row (or for all picked) and they move on to Sent to AR, Sent to client or Closed. */
+const LEDGER_TABS = [["", "All rows"], ["review", "🔎 Supervisor review"], ["ar", "→ Sent to AR"], ["client", "✉ Sent to client"], ["closed", "✓ Closed"], ["fix", "⚠ Needs fixing"]];
+const ledgerTabOf = (r) => r.gone ? "" : r.status === "review" ? "review" : ["problem", "check", "hold"].includes(r.status) ? "fix"
+  : ["sent", "decided"].includes(r.status) && /client/i.test(r.result || "") ? "client"
+  : r.status === "sent" || (r.status === "decided" && /sent to AR/i.test(r.result || "")) ? "ar"
+  : ["closed", "recorded", "submitted", "decided"].includes(r.status) ? "closed" : "";
+const LEDGER_ACTS = [["As the poster said", "As the poster said"], ["Send to AR", "→ Send to AR"], ["Send to client", "✉ Send to client"], ["Close - with comment", "✓ Close: no help needed"]];
+const ledgerPosterSays = (r) => (/client/i.test(r.next_step || "") ? "Send to client" : "Send to AR");
 const copyPath = async (p) => { try { await navigator.clipboard.writeText(p); toast("Path copied."); } catch (e) { toast("Could not copy here; select the path instead.", "err"); } };
 function ledgerSyncLine(l) {
   const s = l.sync || {};
@@ -8494,7 +8503,7 @@ function LedgerModeModal({ l, onClose, onDone }) {
 const LEDGER_AR_UI = { review: ["Posted · pending AR review", "ara"], biller: ["Denial · pending biller review", "arr"], tl: ["With AR team lead", "arb"], open: ["Open in AR", "arx"],
   closed: ["Closed in AR", "arg"], would: ["Would do: AR not changed", "arx"], none: ["Not in AR inventory", "arx"] };
 const LEDGER_F0 = { status: "", next: "", loc: "", who: "", q: "", reason: "", patient: "", payer: "", wfrom: "", wto: "", dfrom: "", dto: "", ptype: "", code: "", bal: "", sup: "", ans: "", prob: "",
-  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "" };
+  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "", tab: "" };
 const ledgerD = (r, k) => { const v = r.data && r.data[k]; return v == null ? "" : String(v).trim(); };
 const ledgerNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v === "" || v == null || Number.isNaN(n) ? null : n; };
 const ledgerCode = (r) => ledgerD(r, "Denial code (CARC / RARC)") || ledgerD(r, "Rejection code");
@@ -8508,13 +8517,14 @@ function LedgerBoard({ ctx, me, kinds }) {
   const [more, setMore] = useState(false);
   const [sel, setSel] = useState(new Set());
   const [busy, setBusy] = useState(false);
+  const [acts, setActs] = useState({}), [many, setMany] = useState(false);
   const [dec, setDec] = useState(null), [asg, setAsg] = useState(false), [doneRow, setDoneRow] = useState(null), [openId, setOpenId] = useState("");
   const setF = (x) => { setF0(x); setSel(new Set()); };
   const rows0 = (rq.data && rq.data.rows) || [];
   const posting = lg ? lg.kind === "posting" : true;
   const qn = f.q.trim().toLowerCase(), pn = f.patient.trim().toLowerCase();
   const inRange = (d, a, b) => (!a || (d && d >= a)) && (!b || (d && d <= b));
-  const rows = rows0.filter((r) => (f.gone === "show" || !r.gone) && (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc)
+  const rows = rows0.filter((r) => (f.gone === "show" || !r.gone) && (!f.tab || ledgerTabOf(r) === f.tab) && (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc)
     && (!f.who || (r.emp_name || r.emp_id) === f.who) && (!f.reason || ledgerD(r, "Reason") === f.reason) && (!pn || String(r.patient || "").toLowerCase().includes(pn)) && (!f.payer || r.payer === f.payer)
     && inRange(r.work_day, f.wfrom, f.wto) && inRange(r.dos, f.dfrom, f.dto) && (!f.ptype || ledgerD(r, "Payment type") === f.ptype) && (!f.code || ledgerCode(r) === f.code)
     && (!f.bal || (f.bal === "yes") === ((ledgerNum(ledgerD(r, "Balance left")) || 0) > 0.005)) && (!f.sup || (f.sup === "__none" ? !ledgerD(r, "Supervisor decision") : ledgerD(r, "Supervisor decision") === f.sup))
@@ -8530,7 +8540,10 @@ function LedgerBoard({ ctx, me, kinds }) {
   const arCount = (k) => rows0.filter((r) => !r.gone && r.ar && r.ar.key === k).length;
   const mineOpen = rows0.filter((r) => r.as_user === me.id && !r.as_done);
   const sync = async () => { if (!lg) return; setBusy(true); try { const r = await rpc("ledger.sync", { id: lg.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); rq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
-  const pickable = (r) => ["problem", "check", "hold"].includes(r.status) && !r.gone;
+  const pickable = (r) => ["problem", "check", "hold", "review"].includes(r.status) && !r.gone;
+  const actOf = (r) => (acts[r.rid] && acts[r.rid].d) || (r.status === "review" ? "As the poster said" : "");
+  const setAct = (r, k, v) => setActs({ ...acts, [r.rid]: { d: actOf(r), c: "", ...(acts[r.rid] || {}), [k]: v } });
+  const tabCount = (k) => rows0.filter((r) => !r.gone && (!k || ledgerTabOf(r) === k)).length;
   const toggle = (rid) => { const s = new Set(sel); s.has(rid) ? s.delete(rid) : s.add(rid); setSel(s); };
   const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
@@ -8581,7 +8594,10 @@ function LedgerBoard({ ctx, me, kinds }) {
         </div>
         <div className="card tight" style={{ flex: 1, minWidth: 0 }}>
           <ErrorBox error={rq.error} />
-          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div className="ledger-tabs" role="tablist" aria-label="Ledger rows">{LEDGER_TABS.map(([k, l]) => <button key={k || "all"} type="button" role="tab" aria-selected={f.tab === k}
+            className={"ledger-tab" + (f.tab === k ? " on" : "") + (k === "fix" ? " fix" : "")} onClick={() => setF({ ...f, tab: k, status: "" })}>{l}<b>{fmtInt(tabCount(k))}</b></button>)}</div>
+          {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.</div>}
+          <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 230 }} aria-label="Search the ledger" /></label>
             {sel1("status", "Brahmastra result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]]))}
             {sel1("next", "Next step (action)", optsOf((r) => r.next_step))}
@@ -8610,22 +8626,28 @@ function LedgerBoard({ ctx, me, kinds }) {
             {chips.map(([k, l]) => <span key={k} className="chip">{l}<button className="chip-x" onClick={() => unchip(k)} aria-label={"Remove " + l}>×</button></span>)}
             {chips.length > 0 && <button className="btn sm link" onClick={() => setF(LEDGER_F0)}>Clear all</button>}
           </div>
-          {lg && !rows.some(pickable) && rows.length > 0 && <div className="tiny muted mt8" role="note">{lg.mode !== "live" ? "Would do: no tick boxes and nothing goes to AR until the admin turns this ledger Live." : "No tick boxes here: they show only on Kept open, To check and On hold rows."} To send any claim to AR or the client, set its Next step in the sheet to Need AR assistance or Need client assistance, then press Sync now.</div>}
+          {lg && !rows.some(pickable) && rows.length > 0 && <div className="tiny muted mt8" role="note">{lg.mode !== "live" ? "Would do: no tick boxes and nothing goes to AR until the admin turns this ledger Live." : "No tick boxes here: they show only on Supervisor review, Kept open, To check and On hold rows."} To send any claim to AR or the client, set its Next step in the sheet to Need AR assistance or Need client assistance, then press Sync now.</div>}
           {sel.size > 0 && <div className="alert info row between mt8"><span><b>{plural(sel.size, "row")}</b> picked ({plural(claimsOf(picked), "claim")})</span>
-            {sup ? <span className="row" style={{ gap: 6 }}><button className="btn sm primary" onClick={() => setAsg(true)}>Assign to…</button>
-              {["Close - with comment", "Send to AR", "Send to client"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close with a comment" : d}</button>)}
+            {sup ? <span className="row" style={{ gap: 6 }}>{picked.some((r) => actOf(r)) && <button className="btn sm primary" onClick={() => setMany(true)} title="Each picked row's own action, from its Action box">Do each row's action ({picked.filter((r) => actOf(r)).length})</button>}
+              {picked.some((r) => r.status !== "review") && <button className="btn sm" onClick={() => setAsg(true)}>Assign to…</button>}
+              {["Send to AR", "Send to client", "Close - with comment"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close: no help needed" : d === "Send to AR" ? "→ All to AR" : "✉ All to client"}</button>)}
               <button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button></span> : <span className="tiny muted">Only the client's supervisor or team lead decides kept-open rows.</span>}</div>}
           {rq.loading && !rq.data && <Spinner />}
           <div className="table-wrap mt8"><table className="t"><thead><tr>
             <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title="Pick every kept-open, to-check or on-hold row shown" /></th>
-            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th><th>Brahmastra</th><th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
+            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th>{sup && rows.some(pickable) && <th style={{ minWidth: 200 }}>Action (supervisor)</th>}<th>Brahmastra</th><th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
             <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
               <td className="small mono">{r.row_no}</td>
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
-              <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small">{ledgerD(r, "Reason")}</td>
+              <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small" style={{ maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}</td>
+              {sup && rows.some(pickable) && <td>{pickable(r) && <div className="ledger-act">
+                <select className="input sm" value={actOf(r)} onChange={(e) => setAct(r, "d", e.target.value)} aria-label={"Action for row " + r.row_no}>
+                  {r.status !== "review" && <option value="">Pick an action…</option>}
+                  {LEDGER_ACTS.filter(([v]) => v !== "As the poster said" || r.status === "review").map(([v, l]) => <option key={v} value={v}>{v === "As the poster said" ? "As the poster said: " + (ledgerPosterSays(r) === "Send to client" ? "client" : "AR") : l}</option>)}</select>
+                <input className="input sm" placeholder="Your comment" value={(acts[r.rid] && acts[r.rid].c) || ""} onChange={(e) => setAct(r, "c", e.target.value)} maxLength={1000} aria-label={"Comment for row " + r.row_no} /></div>}</td>}
               <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
@@ -8634,11 +8656,13 @@ function LedgerBoard({ ctx, me, kinds }) {
                 <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
                 {!r.as_done && (r.as_user === me.id || sup) && <button className="btn sm mt4" onClick={() => setDoneRow(r)}>Done…</button>}</> : <span className="tiny muted">–</span>}</td>
               <td className="tiny" style={{ maxWidth: 220 }}>{r.answer}</td></tr>; })}
-              {rq.data && !rows.length && <tr><td colSpan={14}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+              {rq.data && !rows.length && <tr><td colSpan={15}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
           {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
         </div>
       </div>
       {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
+      {many && <LedgerDecideModal lg={lg} rows={picked.filter((r) => actOf(r)).map((r) => ({ rid: r.rid, row: r.row_no, claim: r.claim_no, decision: actOf(r), poster: ledgerPosterSays(r), comment: ((acts[r.rid] && acts[r.rid].c) || "").trim() }))}
+        onClose={() => setMany(false)} onDone={() => { setMany(false); setSel(new Set()); setActs({}); rq.reload(); lq.reload(); }} />}
       {asg && <LedgerAssignModal lg={lg} rows={picked} team={team} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
       {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
       {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
@@ -8672,13 +8696,18 @@ function LedgerDoneModal({ lg, r, onClose, onDone }) {
     <Field label="What you fixed (needed)"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} autoFocus /></Field>
   </Modal>;
 }
-function LedgerDecideModal({ lg, decision, rids, n, onClose, onDone }) {
+/* rows: each picked row its own action (from its Action box); a row with no comment of its own takes the comment typed here */
+function LedgerDecideModal({ lg, decision, rids, n, rows, onClose, onDone }) {
   const [comment, setComment] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
-  const go = async () => { setBusy(true); try { const r = await rpc("ledger.decide", { id: lg.id, rids, decision, comment }); setRes(r); if (!r.skipped.length) { toast(plural(r.done, "row") + " done."); onDone(); } } catch (e) { toast(e.message, "err"); } setBusy(false); };
-  const what = decision === "Close - with comment" ? "Close the claims" : decision === "Send to AR" ? "Send to the AR team lead" : "Send to the client (through the AR team lead)";
-  return <Modal title={what + ": " + plural(n, "row")} sub="A comment is always needed. It goes on each claim and into the ledger." onClose={busy ? undefined : (res ? onDone : onClose)} narrow
-    footer={res ? <button className="btn primary" onClick={onDone}>Done</button> : <><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || comment.trim().length < 8} onClick={go}>{what}</button></>}>
-    {!res ? <Field label="Comment"><textarea className="input" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} autoFocus /></Field>
+  const needC = !rows || rows.some((x) => x.comment.length < 8);
+  const go = async () => { setBusy(true); try { const r = await rpc("ledger.decide", rows ? { id: lg.id, rows: rows.map(({ rid, decision: d, comment: c }) => ({ rid, decision: d, comment: c })), comment } : { id: lg.id, rids, decision, comment }); setRes(r); if (!r.skipped.length) { toast(plural(r.done, "row") + " done."); onDone(); } } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const label = (d, poster) => (d === "As the poster said" ? label(poster) : d === "Close - with comment" ? "Close: no help needed (AR biller confirms and closes)" : d === "Send to AR" ? "Send to the AR team lead" : "Send to the client (through the AR team lead)");
+  const what = rows ? "Do each row's action" : label(decision);
+  const count = rows ? rows.length : n;
+  return <Modal title={what + ": " + plural(count, "row")} sub={rows ? "Each row goes where its Action box says. A row without its own comment takes the comment below." : "A comment is always needed. It goes on each claim and into the ledger."} onClose={busy ? undefined : (res ? onDone : onClose)} narrow
+    footer={res ? <button className="btn primary" onClick={onDone}>Done</button> : <><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || (needC && comment.trim().length < 8)} onClick={go}>{what}</button></>}>
+    {!res && rows && <ul className="small ledger-plan">{rows.map((x) => <li key={x.rid}>Row {x.row} · <b className="mono">{x.claim || "–"}</b>: {label(x.decision, x.poster)}{x.comment ? <span className="muted"> · "{x.comment}"</span> : null}</li>)}</ul>}
+    {!res ? (needC ? <Field label={rows ? "Comment for the rows without one" : "Comment"}><textarea className="input" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} autoFocus /></Field> : null)
       : <div className="small"><b>{plural(res.done, "row")} done.</b>{res.skipped.length > 0 && <ul>{res.skipped.map((s) => <li key={s.rid}>Row {s.row}: {s.why}</li>)}</ul>}</div>}
   </Modal>;
 }

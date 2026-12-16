@@ -8020,7 +8020,7 @@ const ledgerTeamCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g !== "back
 const ledgerBackCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g === "back");
 const r2 = (x) => Math.round(x * 100) / 100;
 const LEDGER_STATUS = { closed: "Closed", submitted: "Submitted", sent: "Sent to AR team lead", kept: "Kept open", check: "To check", hold: "On hold", recorded: "Recorded only",
-  would: "Would do", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted" };
+  would: "Would do", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted", review: "Supervisor review" };
 /* a cell from the sheet: Excel dates come as serial numbers; a date typed as text (mm/dd/yyyy) is read too */
 const xlIso = (v) => {
   if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
@@ -8086,7 +8086,30 @@ function ledgerFields(kind, rec) {
 const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === "formula" || xlStr(rec[c.h]) === "");
 /* What Brahmastra does with a row: the checks of the owner's picture 4. ctx: { ix, users (emp -> user), today, history, seenChecks }
    Returns { status, result, problems: [], act: null | { type, reason, note, left } , claim } */
+/* 2.162.0 (owner, 16 Dec 2026): on the Posting ledger, a row the poster sends to AR (Need AR / client assistance, Denial,
+   Posted - balance left, Credit / overpayment) waits for the posting supervisor (Supervisor review): nothing reaches AR until they
+   send it to AR, send it to the client, or close it (no help needed). `sug` keeps what the poster asked for. */
 function ledgerJudge(kind, f, ctx) {
+  const j = ledgerJudgeRow(kind, f, ctx);
+  if (kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR")
+    return { ...j, status: "review", result: "Supervisor review: " + (/client/i.test(j.act.reason) ? "poster asks client assistance" : "poster asks AR assistance"), act: null, sug: j.act };
+  return j;
+}
+/* what the supervisor's choice does to a row: Close (no help needed: the claim waits for the AR biller to close), Send to AR,
+   Send to client (through the AR team lead), or As the poster said. A row the poster sent keeps the poster's reason and note. */
+function ledgerSupAct(decision, j, supName, comment, problem) {
+  const s = j && j.sug;
+  if (decision === "As the poster said") decision = !s ? "" : /client/i.test(s.reason) ? "Send to client" : "Send to AR";
+  if (decision === "Close - with comment") return { type: "close", note: `Closed by supervisor ${supName}: ${comment}`, sup: true };
+  if (decision !== "Send to AR" && decision !== "Send to client") return null;
+  const client = decision === "Send to client";
+  if (s) {
+    const reason = client ? (/client/i.test(s.reason) ? s.reason : "Need client assistance (supervisor)") : (/client/i.test(s.reason) ? "Need AR assistance (supervisor)" : s.reason);
+    return { ...s, type: "toAR", reason: str(reason, 80), note: `${s.note} | ${supName} (supervisor): ${comment}`.slice(0, 1900), sup: true };
+  }
+  return { type: "toAR", reason: client ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${supName}: ${comment}. ${problem || ""}`.slice(0, 1900), sup: true };
+}
+function ledgerJudgeRow(kind, f, ctx) {
   const P = [], today = ctx.today, money = (x) => "$" + Number(x).toFixed(2);
   const emp = f.emp ? ctx.users.get(f.emp) : null;
   if (!ctx.history) { if (!f.emp) P.push("Emp ID missing: pick your Emp ID"); else if (!emp) P.push(`Emp ID ${f.emp} is not in Shastra`); }
@@ -8341,7 +8364,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
       if (!supOk.get(su.id)) sp.push(`${su.name} is not a ${lg.kind === "posting" ? "Posting" : "Submission"} supervisor or team lead of ${cl ? cl.name : "this client"}`);
     }
     if (!commentOk(f.sup_comment)) sp.push("Supervisor comment: a few words at least");
-    if (!["problem", "check", "hold"].includes(x.j.status) && f.sup) sp.push("Supervisor decisions are only for kept-open, to-check or on-hold rows");
+    if (!["problem", "check", "hold", "review"].includes(x.j.status) && f.sup) sp.push("Supervisor decisions are only for supervisor-review, kept-open, to-check or on-hold rows");
     const sh = (await sha256Hex(JSON.stringify([f.sup, f.sup_comment, f.sup_emp]))).slice(0, 16);
     x.sup = { ok: !sp.length, problems: sp, user: su, hash: sh };
   }
@@ -8356,9 +8379,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
       const key = "sup:" + x.sup.hash;
       if (p && p.acted_hash === key) { x.status = "decided"; x.result = p.result; x.problem = ""; continue; }
       const d = x.f.sup, claim = j.claim || null;
-      const act = d === "Close - with comment" ? { type: "close", note: `Closed by supervisor ${x.sup.user.name}: ${x.f.sup_comment}`, sup: true }
-        : { type: "toAR", reason: d === "Send to client" ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${x.sup.user.name}: ${x.f.sup_comment}. ${x.problem}`.slice(0, 1900), sup: true };
-      if (act.type === "close" && !claim) { x.problem = "Supervisor: the claim is not in Brahmastra, so there is nothing to close"; continue; }
+      const act = ledgerSupAct(d, j, x.sup.user.name, x.f.sup_comment, x.problem);
+      if (!act) { x.problem = "Supervisor: pick Close, Send to AR or Send to client"; continue; }
+      if (act.type === "close" && !claim) { if (j.status === "review") { x.status = "decided"; x.result = "Supervisor: closed, not in AR (recorded only)"; x.problem = ""; } else x.problem = "Supervisor: the claim is not in Brahmastra, so there is nothing to close"; continue; }
       if (!live) { x.status = "would"; x.result = "Would do: " + (act.type === "close" ? "close (supervisor)" : d.toLowerCase() + " via the AR team lead"); continue; }
       acts.push({ x, act, key, actor: x.sup.user, claim });
       continue;
@@ -14680,23 +14703,47 @@ const OPS = {
     if (!lg) throw bad("Unknown ledger.");
     if (!ledgerSupervisorOk(user, lg.client_id, lg.kind)) throw denied("Only the client's Posting / Submission supervisor or a team lead decides kept-open rows.");
     writableOr(user, lg.client_id);
-    const decision = LEDGER_LISTS.sup.includes(payload.decision) ? payload.decision : "";
-    if (!decision) throw bad("Pick Close, Send to AR or Send to client.");
-    const comment = str(payload.comment, 1000).trim();
-    if (!commentOk(comment)) throw bad("Write a comment, a few words at least.");
-    const rids = [...new Set((Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)).filter(Boolean))].slice(0, 500);
+    // one choice for every picked row (decision + comment), or each row its own (rows: [{ rid, decision, comment }]; an empty one takes the general)
+    const DEC = [...LEDGER_LISTS.sup, "As the poster said"];
+    const decision0 = DEC.includes(payload.decision) ? payload.decision : "", comment0 = str(payload.comment, 1000).trim();
+    const per = new Map((Array.isArray(payload.rows) ? payload.rows : []).filter((x) => x && typeof x === "object").slice(0, 500)
+      .map((x) => [str(x.rid, 20), { decision: DEC.includes(x.decision) ? x.decision : "", comment: str(x.comment, 1000).trim() }]));
+    const rids = [...new Set([...(Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)), ...per.keys()].filter(Boolean))].slice(0, 500);
     if (!rids.length) throw bad("Pick at least one row.");
+    if (!per.size && !decision0) throw bad("Pick Close, Send to AR or Send to client.");
+    if (!per.size && !commentOk(comment0)) throw bad("Write a comment, a few words at least.");
+    if (lg.mode !== "live") throw bad("This ledger is in Would do mode: nothing changes in AR until the admin turns it Live.");
     const rows = await all(env, `SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))`, lg.id, JSON.stringify(rids));
     const ix = await ledgerClaimIndex(env, lg.client_id), cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
-    const out = { done: 0, skipped: [] }, todo = [];
+    const users = new Map((await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
+    const jctx = { ix, users, today: isoToday(), history: true, seenChecks: null };
+    const out = { done: 0, skipped: [] }, todo = [], quiet = [];
     for (const r of rows) {
-      if (!["problem", "check", "hold", "would"].includes(r.status)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "not kept open (" + (LEDGER_STATUS[r.status] || r.status) + ")" }); continue; }
+      if (!["problem", "check", "hold", "would", "review"].includes(r.status)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "not waiting for the supervisor (" + (LEDGER_STATUS[r.status] || r.status) + ")" }); continue; }
+      const p = per.get(r.rid) || {}, decision = p.decision || decision0, comment = p.comment || comment0;
+      if (!decision) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "no action picked" }); continue; }
+      if (!commentOk(comment)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "write a comment, a few words at least" }); continue; }
       const team = jsonObj(r.data_json), f = ledgerFields(lg.kind, team); f.rid = r.rid;
       const claim = (r.claim_id && ix.id.get(r.claim_id)) || ledgerFind(ix, f).claim || null;
-      if (decision === "Close - with comment" && !claim) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "the claim is not in Brahmastra" }); continue; }
-      const act = decision === "Close - with comment" ? { type: "close", note: `Closed by supervisor ${user.name}: ${comment}`, sup: true }
-        : { type: "toAR", reason: decision === "Send to client" ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${user.name}: ${comment}. ${r.problem}`.slice(0, 1900), sup: true };
+      // what the poster asked for (the row passed its checks when it was read; a later read of a field does not block the supervisor)
+      let j = r.status === "review" ? ledgerJudge(lg.kind, f, jctx) : null;
+      if (j && !j.sug) j = { sug: { type: "toAR", reason: str(/client/i.test(f.next) ? "Need client assistance" + (f.reason ? ": " + f.reason : "") : f.reason || f.next || "Need AR assistance", 80),
+        note: [f.next, f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ") } };
+      const act = ledgerSupAct(decision, j, user.name, comment, r.problem);
+      if (!act) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "As the poster said needs a row the poster sent to AR or the client" }); continue; }
+      if (act.type === "close" && !claim) {
+        // a row the poster sent that the supervisor closes, for a claim not in AR: nothing for AR (recorded only)
+        if (r.status === "review") { quiet.push({ r, result: "Supervisor: closed, not in AR (recorded only)" }); continue; }
+        out.skipped.push({ rid: r.rid, row: r.row_no, why: "the claim is not in Brahmastra" }); continue;
+      }
       todo.push({ x: { f, rid: r.rid, sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r });
+    }
+    if (quiet.length) {
+      const now = Date.now();
+      await batchAll(env, quiet.map((q) => env.DB.prepare("UPDATE ledger_rows SET status = 'decided', result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, updated_at = ? WHERE ledger_id = ? AND rid = ?")
+        .bind(q.result, "app:" + uuid().slice(0, 8), now, user.name, now, lg.id, q.r.rid)), 40);
+      out.done += quiet.length;
+      if (!todo.length) { await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id); await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: closed ${quiet.length} rows not in AR`); }
     }
     if (todo.length) {
       if (lg.mode !== "live") throw bad("This ledger is in Would do mode: nothing changes in AR until the admin turns it Live.");
@@ -14711,7 +14758,7 @@ const OPS = {
       if (stmts.length) await batchAll(env, stmts, 40);
       // the purple columns catch up at the next sync (the row's version did not change, so it is not acted on again)
       await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
-      await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${decision} on ${out.done} rows: ${comment}`.slice(0, 500));
+      await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${decision0 || "each row its own action"} on ${out.done} rows${comment0 ? ": " + comment0 : ""}`.slice(0, 500));
     }
     return out;
   },
