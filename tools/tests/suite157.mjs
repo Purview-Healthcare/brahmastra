@@ -132,6 +132,9 @@ await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
     ["bulk less than the paid total", REM({ check_kind: "bulk", bulk_amt: "100" }), /less than the paid total/],
     ["a negative amount", REM({ lines: [{ ...L1, copay: "-5" }] }), /0 or more/],
   ];
+  // the client's Posting ledger this month (Without EOB lines go straight into it, owner 16 Dec 2026)
+  const cl3 = (await row1("SELECT client_id FROM claims WHERE id = ?", ids[3])).client_id;
+  await sql("INSERT OR IGNORE INTO ledgers (id, client_id, kind, month, item_id, created_at) VALUES ('lg-rem', ?, 'posting', ?, 'item-rem', ?)", cl3, nowIso().slice(0, 7), Date.now());
   await call(AR, "queue.open", { id: ids[3] });
   for (const [name, rem, re] of bad) { r = await go(AR, ids[3], POST_NOEOB, rem); ok("Without EOB, " + name + ": not saved", !r.ok && re.test(r.e), r); }
   // a good one: no EOB attached, to Posting with the typed remittance
@@ -150,6 +153,12 @@ await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
   ok("Posting's amounts are filled from the typed lines (the entry that sent the claim)", /setFromRemit\(/.test(src) && /allowed: sum\("allowed"\), paid: sum\("paid"\), adjustment: sum\("adj"\)/.test(src) && /check_date: p0\.check_date \|\| r\.pay_date/.test(src));
   const ho = await openH(ids[3], "posting");
   ok("it went to the Payment posting desk", !!ho, await brief(ids[3]));
+  const lo = await rows("SELECT note, rec_json FROM ledger_out WHERE claim_id = ? ORDER BY rowid", ids[3]);
+  const lr = lo.map((x) => JSON.parse(x.rec_json || "{}"));
+  ok("Posting ledger: one new row a typed line, nothing else for this claim", lo.length === 2, lo);
+  ok("Posting ledger: each row has its line's DOS, CPT and amounts and the EFT", lr[0].CPT && lr[0].Paid != null && lr[0].Allowed === 150 && lr[1].Deductible === 10 && lr[0]["Check / EFT #"] === "EFT-778899" && lr[0]["Check / EFT date"] === "2026-12-10" && lr[0]["Payment type"] === "EFT", lr);
+  ok("Posting ledger: the Comment names the AR biller who typed it, and the reason", lr.every((x, i) => /^From AR \(Without EOB: Client update, bulk \$5000\.00\): typed by Arun Agent, line \d of 2$/.test(x.Comment) && x.Comment.includes(`line ${i + 1} of 2`)), lr.map((x) => x.Comment));
+  ok("Posting ledger: the poster's own columns are left empty", lr.every((x) => !x["Next step"] && !x["Posted date"] && !x["Posted by (Emp ID)"]));
   { const ps = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, rig.backend.env, { waitUntil: (x) => ps.push(x) }); await Promise.all(ps); }
   ok("the hourly No notes, no desk job keeps it at Posting (the typed lines stand in for the EOB)", !!(await openH(ids[3], "posting")), await hos(ids[3]));
   await call(AR, "queue.open", { id: ids[7] });
@@ -160,6 +169,8 @@ await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
   await call(AR, "queue.open", { id: ids[4] });
   r = await go(AR, ids[4], CLOSE, REM({ pay_no: "", pay_date: "", check_kind: "", lines: [{ ...L1, copay: "", ded: "150", paid: "0" }] }));
   ok("Without EOB, nothing paid (all deductible): no check number needed", r.ok, r);
+  { const lo4 = await rows("SELECT rec_json FROM ledger_out WHERE claim_id = ?", ids[4]);
+    ok("Without EOB that closes in AR (no Posting hand-off): its line still goes into the Posting ledger", lo4.length === 1 && /typed by Arun Agent$/.test(JSON.parse(lo4[0].rec_json).Comment), lo4); }
   // the patient's other claims: a typed remittance is for one claim only
   await sql("UPDATE claims SET patient = 'Testpatient, Rem1', account_no = 'ACC-REM-1' WHERE id IN (?,?)", ids[5], ids[6]);
   await call(AR, "queue.open", { id: ids[5] });

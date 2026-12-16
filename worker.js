@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.163.0";
+const VERSION = "2.164.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -347,6 +347,8 @@ const SCHEMA = [
 const EXTRA_COLUMNS = {
   // one sync of a ledger at a time (2.125.1): the time the running sync took the ledger
   ledgers: [["sync_lock", "INTEGER"]],
+  // a Without EOB row for the Posting ledger: the typed line's amounts, check / EFT and the biller (owner, 16 Dec 2026)
+  ledger_out: [["rec_json", "TEXT NOT NULL DEFAULT ''"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
   attachments: [["source_id", "TEXT"]],
@@ -6903,7 +6905,7 @@ async function entryDesk(env, clientId, saag) {
    set on the client, and the claim is In process for AR (off the biller's list, no follow-up) until the desk is done; or a line
    in the history that nobody does it for this client. A claim already open with that desk keeps the hand-off it has.
    billerId: the AR biller of the claim (whose entry sent it). */
-async function sendToDesk(env, user, clientId, saag, targets, now, billerId) {
+async function sendToDesk(env, user, clientId, saag, targets, now, billerId, ledgerRecs = null) {
   const { dept, cl, people } = await entryDesk(env, clientId, saag);
   if (!dept) return null;
   const mode = cl ? cl[dept + "_mode"] : "";
@@ -6923,7 +6925,7 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId) {
   }
   if (hs.length) await batchAll(env, hs, 40);
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
-  if (mode === "person" && lead) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
+  if (mode === "person" && lead) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
   return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
 }
@@ -8336,19 +8338,41 @@ async function ledgerProtect(tok, base, on) {
     else await graphCall(tok, "POST", base + "/protection/unprotect", {});
   } catch (e) { /* a sheet someone unprotected by hand, or protected with a password: written as it is */ }
 }
-async function ledgerQueue(env, clientId, kind, claimIds, note) {
+/* recsBy: claim id -> the rows to write for it (a Without EOB remittance: one row a service line, filled); others get one plain row */
+async function ledgerQueue(env, clientId, kind, claimIds, note, recsBy = null) {
   const lg = await one(env, "SELECT id FROM ledgers WHERE client_id = ? AND kind = ? AND month = ? AND active = 1 AND item_id <> ''", clientId, kind, isoToday().slice(0, 7));
   if (!lg || !claimIds.length) return 0;
-  const now = Date.now();
-  await batchAll(env, claimIds.map((id) => env.DB.prepare("INSERT INTO ledger_out (id, ledger_id, claim_id, note, at) VALUES (?,?,?,?,?)").bind(uuid(), lg.id, id, str(note, 300), now)), 40);
-  return claimIds.length;
+  const now = Date.now(), ins = [];
+  for (const id of claimIds) {
+    const recs = recsBy && recsBy[id] && recsBy[id].length ? recsBy[id] : [null];
+    for (const r of recs) ins.push(env.DB.prepare("INSERT INTO ledger_out (id, ledger_id, claim_id, note, at, rec_json) VALUES (?,?,?,?,?,?)")
+      .bind(uuid(), lg.id, id, str(r ? r.Comment : note, 300), now, r ? JSON.stringify(r) : ""));
+  }
+  await batchAll(env, ins, 40);
+  return ins.length;
+}
+/* A Without EOB remittance as Posting ledger rows (owner, 16 Dec 2026: "directly add this to posting ledger & mention user name of
+   biller"): one row a service line with its DOS, CPT, amounts and the check / EFT, the Comment naming the AR biller who typed it.
+   Next step, Posted date and Posted by stay for the poster. The Comment starts "From AR" so the row reads as From AR: to work. */
+function remitLedgerRecs(remit, billerName) {
+  if (!remit || remit.mode !== "no_eob") return null;
+  const why = remit.why === "Other" ? "Other: " + (remit.why_other || "-") : remit.why || "";
+  const n = (remit.lines || []).length;
+  return (remit.lines || []).map((l, i) => {
+    const pr = cents((l.copay || 0) + (l.ded || 0) + (l.coins || 0));
+    const rec = { DOS: l.dos, CPT: l.cpt, Billed: l.billed, Allowed: l.allowed, Paid: l.paid, Adjustment: l.adj, Deductible: l.ded, "Co-insurance": l.coins, "Co-pay": l.copay,
+      "Patient resp": pr || (l.copay != null || l.ded != null || l.coins != null ? 0 : null), "Check / EFT #": remit.pay_no || "", "Check / EFT date": remit.pay_date || "", "Payment type": remit.pay_type || "",
+      Comment: `From AR (Without EOB${why ? ": " + why : ""}${remit.check_kind === "bulk" ? `, bulk ${money2(remit.bulk_amt)}` : ""}): typed by ${billerName}${n > 1 ? `, line ${i + 1} of ${n}` : ""}`.slice(0, 300) };
+    for (const k of Object.keys(rec)) if (rec[k] == null) delete rec[k];
+    return rec;
+  });
 }
 async function ledgerFlushOut(env, tok, lg) {
-  const outs = await all(env, `SELECT o.id, o.note, c.claim_no, c.account_no, c.patient, c.dos, c.payer, c.cpt, c.billed, c.balance, l.name AS location FROM ledger_out o JOIN claims c ON c.id = o.claim_id
+  const outs = await all(env, `SELECT o.id, o.note, o.rec_json, c.claim_no, c.account_no, c.patient, c.dos, c.payer, c.cpt, c.billed, c.balance, l.name AS location FROM ledger_out o JOIN claims c ON c.id = o.claim_id
     LEFT JOIN locations l ON l.id = c.location_id WHERE o.ledger_id = ? AND o.done_at IS NULL ORDER BY o.at LIMIT 400`, lg.id);
   if (!outs.length) return 0;
   const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
-    CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note }));
+    CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note, ...jsonObj(o.rec_json) }));
   await ledgerWriteRows(env, tok, lg, recs);
   await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
   return outs.length;
@@ -13056,7 +13080,13 @@ const OPS = {
     await batchAll(env, stmts);
     // Payment posting / submission: send the claim to the department set on the client profile (the lead set on the client, or
     // the backup when the lead is no longer active; a rejected claim to the client's Rejections person first, when one is set).
-    const handoff = await sendToDesk(env, user, c.client_id, saag, targets, now, user.id);
+    // Without EOB: the typed lines go straight into the client's Posting ledger, naming the biller (with the hand-off when the
+    // entry goes to Payment posting, else on their own)
+    const remitRecs = remit && remit.mode === "no_eob" ? { [c.id]: remitLedgerRecs(remit, user.name) } : null;
+    const handoff = await sendToDesk(env, user, c.client_id, saag, targets, now, user.id, remitRecs);
+    if (remitRecs && !(handoff && handoff.dept === "posting" && handoff.mode === "person")) {
+      try { await ledgerQueue(env, c.client_id, "posting", [c.id], "", remitRecs); } catch (e) { console.log("Ledger queue: " + (e && e.message)); }
+    }
     // Copy the entry into the client's / location's OneDrive workbook in the background (when a link is set and Microsoft 365 is configured).
     { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, day: today, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil && !env.DEMO && env.MS_CLIENT_SECRET) ctx.waitUntil(p); else await p; } }
     return { completed: targets.length, closed, follow_up_on: followUp, state: newState, comment, handoff };
