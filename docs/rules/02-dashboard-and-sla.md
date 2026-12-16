@@ -468,7 +468,7 @@ and Team status.
   snapshots (no file to upload): workable AR, open claims, over 90 days, unassigned (counted from 2.148.0 on), the claims added
   and closed in the period, a trend (the last 8 week ends, or 6 month ends), the age of the AR now against before, and each
   client's change; an Excel of it. Snapshots are kept daily for 45 days, then every Sunday and month end.
-- **Compare people:** in Reports › Compare (every scope: AR, Payment posting, Submission; it was on the Stack report until page 2.166.0) and on a biller's My day (their own week).
+- **Compare people:** on the desks' Team · compare (Payment posting, Submission) and on a biller's My day (their own week). For AR team leads and up the compare is the Stack report's **Compare with** (below; page 2.180.0).
   Each person, this period (this week, this month or custom) against the one before (last week, last month or dates), every
   measure: AR (claims worked, attainment, closed, QA score and errors from the in-app audits, the top error, sent back by the desks,
   late logins, breaks + idle, time on system, leave) or a desk (done, within TAT, sent back to AR). Each person has a **read and a
@@ -484,14 +484,17 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
 - The bar for AR team leads and up: **Work ▾ · Claims · Audit · Live · Reports · Manage ▾**. RACI stays under Manage.
 - **Live › Floor now** shows each person's **TOF, idle and break** today (their own working day so far) from Purview Shastra's floor feed, beside the Shastra column: idle only where Shastra Guard is on, a break over 60 minutes or idle of 30 minutes or more in amber, "–" when Shastra has nothing for them today (owner, 15 Dec 2026, server 2.152.0).
 - **Live** is a tab of its own (was Reports › Today, before that Live status). Two sub tabs: **Floor now** (who is in, what moves now; suggestions and roster checks stay on it; the escalations badge sits on the Live tab) and **Inventory** (was Dashboard › Inventory status).
-- **Reports** is one tab with four sub tabs. Each report is in one place only (no duplicates):
-  - **People - Stack Rank**: the Stack report (Team status for those who cannot open it).
+- **Reports** is one tab with three sub tabs (owner, 16 Dec 2026: the Compare tab is gone). Each report is in one place only (no duplicates):
+  - **People - Stack Rank**: the Stack report (Team status for those who cannot open it), with its **Compare with**.
   - **SLA**: SLA (Drishti) and the Client 360 report.
   - **Sasha's Third Eye**: Sasha's Third Eye, and for auditors the Audit dashboard and Audit reports.
-  - **Compare**: every compare in one place, each with its own Excel: Compare people (AR, Payment posting, Submission; on, last week), the inventory compare (all clients; on, week vs last week) and Insights (this week against last: Do today, This week, Keep going; Copy for 1:1s).
-- Compare people and the inventory compare are no longer on the Stack report or on Live › Inventory for team leads (they are in Compare). The Dashboard hub (those without the Reports tab) keeps its own, and a biller's My day keeps their own week.
-- Ctrl+K finds each sub tab by its name ("Reports › SLA", "Live › Inventory") and by old names: "dash" or "people" People - Stack Rank, "portfolio" Live › Inventory, "quality" Sasha's Third Eye, "Client 360" SLA, "today" or "team today" Live, "insights" Compare.
-- Old links still work: #/dashboard opens Reports › People - Stack Rank, #/live and #/teamtoday Live, #/portfolio Live › Inventory, #/thirdeye Sasha's Third Eye, #/sla SLA, #/insights Compare.
+- **No Compare tab (owner, 16 Dec 2026, server 2.166.0 / page 2.180.0).** It showed the same AR people compare as Sasha's Third Eye's Comparison (QA score, attainment, errors, this period against the one before). Each compare now lives in one place:
+  - **People - Stack Rank › Compare with**: Off, Last month, Pick month or Custom dates. A month is the report as it stands (locked teams from their snapshot); a month still under way is compared with the same days of the other month; Custom dates are two date ranges (at most 92 days each, the last 12 months, up to today), worked out for those days only with the month's typed PKT, Quality and Team player (a locked month never changes). Each cell before → now and the change (green the better direction); rank and stack moves; tiles: stack moved, floor average, each stack's count, days over 60 min. **What changed** (was Insights): Do today (stack down), This week (same stack, total down), Keep going (up), with the biggest moves; Copy for 1:1s; an Excel of the compare. Works on the Team lead stack too (managers and up). Server: stack.compare (team leads and up, their span). (Check: suite114, suite118.)
+  - **Live › Inventory**: the inventory compare (Inventory status › Compare, above).
+  - **Sasha's Third Eye › Comparison**: the quality compare (error types, rework, repeats, auditors).
+  - **Payment posting / Submission**: Team · compare on their desk pages.
+- Ctrl+K finds each sub tab by its name ("Reports › SLA", "Live › Inventory") and by old names: "dash" or "people" People - Stack Rank, "portfolio" Live › Inventory, "quality" Sasha's Third Eye, "Client 360" SLA, "today" or "team today" Live, "compare" or "insights" People - Stack Rank.
+- Old links still work: #/dashboard opens Reports › People - Stack Rank, #/live and #/teamtoday Live, #/portfolio Live › Inventory, #/thirdeye Sasha's Third Eye, #/sla SLA, #/compare and #/insights People - Stack Rank with Compare with on Last month.
 - The desk team leads (Payment posting, Submission) keep their own bar.
 
 ## Sasha's Third Eye fills by itself (owner, 15 Dec 2026)

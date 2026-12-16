@@ -82,6 +82,27 @@ await part("Stack report: breaks + idle count together", async () => {
   ok("the rule: break + idle over the limit is a day over", /if \(bk \+ idl > STACK_BREAK_LIMIT_MIN\) brkDays\.push\(\[d, bk \+ idl, bk, idl\]\)/.test(W));
 });
 
+// owner, 16 Dec 2026 (2.166.0 / page 2.180.0): the compare is on People - Stack Rank (stack.compare), not a tab of its own
+await part("Stack report › Compare with", async () => {
+  const c = await TI("stack.compare", { a: { from: "2026-12-01", to: "2026-12-03" }, b: { from: "2026-11-01", to: "2026-11-03" } });
+  const ra = c.a.rows.find((x) => x.name === "Arun Agent"), rb = c.b.rows.find((x) => x.name === "Arun Agent");
+  ok("two date ranges: each side worked out for its own days", c.a.kind === "dates" && c.b.kind === "dates" && ra && rb && ra.brk === 1 && rb.brk === 0, [ra && ra.brk, rb && rb.brk]);
+  ok("only the figures the compare needs: stack, total, %, rank", ra && ra.s && ra.s.stack != null && ra.s.total != null && ra.rank >= 1 && ra.brk_days === undefined);
+  const span = (await TI("stack.month", { month: "2026-12" })).rows.map((x) => x.id).sort().join();
+  ok("only the viewer's span, as on the report (not Lara's team)", c.a.rows.map((x) => x.id).sort().join() === span && !c.a.rows.some((x) => /Cyra|Eli/.test(x.name)), c.a.rows.map((x) => x.name));
+  ok("a team lead gets no team lead rows", c.a.tls.length === 0 && c.manager === false);
+  const one = await TI("stack.compare", { a: { from: "2026-12-02", to: "2026-12-03" }, b: { from: "2026-12-01", to: "2026-12-01" } });
+  ok("the dates decide the days: Dec 2-3 has no day over, Dec 1 has one", one.a.rows.find((x) => x.name === "Arun Agent").brk === 0 && one.b.rows.find((x) => x.name === "Arun Agent").brk === 1);
+  const m = await TI("stack.compare", { a: { month: "2026-12" }, b: { month: "2026-11" } });
+  const st = await TI("stack.month", { month: "2026-12" });
+  ok("a month side is the report as it stands (same stack and rank)", m.a.kind === "month" && m.a.label === "December 2026" && m.b.label === "November 2026"
+    && st.rows.every((r) => { const x = m.a.rows.find((y) => y.id === r.id); return x && x.s.stack === r.s.stack && x.rank === r.rank; }));
+  const bad = async (a, b) => (await T(() => TI("stack.compare", { a, b }))).ok === false;
+  ok("refused: dates the wrong way round, after today, more than 92 days, a month not started", await bad({ from: "2026-12-03", to: "2026-12-01" }, { month: "2026-11" })
+    && await bad({ from: "2026-12-01", to: "2026-12-20" }, { month: "2026-11" }) && await bad({ from: "2026-08-01", to: "2026-12-01" }, { month: "2026-11" }) && await bad({ month: "2027-01" }, { month: "2026-11" }));
+  ok("a biller cannot open it", (await T(() => AR("stack.compare", { a: { month: "2026-12" }, b: { month: "2026-11" } }))).ok === false);
+});
+
 await part("Inventory status › Compare", async () => {
   const sun2 = sun.id;
   await sql("DELETE FROM client_snapshots WHERE client_id = ?", sun2);
@@ -124,9 +145,9 @@ S("The page and the rules");
   ok("Live status shows Team status's suggestions and roster checks", /\{canStack\(me\) && <TeamStatusTab ctx=\{ctx\} me=\{me\} go=\{go\} extras \/>\}/.test(src));
   ok("Stack: Breaks + idle column and the days-over box; PKT %", /Breaks \+ idle<small>a day: break \+ idle<\/small>/.test(src) && /label="Breaks \+ idle over 60 min"/.test(src) && />PKT %<\/th>/.test(src));
   // page 2.166.0 (owner): the team leads' compares moved to Reports › Compare (suite118); the Dashboard hub keeps its own
-  ok("Inventory compare on Inventory status (Dashboard hub) and in Reports › Compare", /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src) && /<InventoryCompare clientId="" startOn \/>/.test(src) && /"Week vs last week"/.test(src));
-  ok("Compare people in Reports › Compare and on a biller's My day", /<PeopleCompare me=\{me\} startOn \/>/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src));
-  ok("the rules say it", /One team page/.test(rules) && /Breaks \+ idle/.test(rules) && /Compare people/.test(rules) && /Inventory status › Compare/.test(rules));
+  ok("Inventory compare on Inventory status (the Dashboard hub and Live › Inventory)", /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src) && /<InventoryStatusTab \{\.\.\.props\} \/> :/.test(src) && /"Week vs last week"/.test(src));
+  ok("Compare people on the desks' Team · compare and on a biller's My day; the team leads' compare is on the Stack report", /<PeopleCompare key=\{scope\} me=\{me\}/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src) && /<StackCompare a=\{spec\.a\} b=\{spec\.b\}/.test(src));
+  ok("the rules say it", /One team page/.test(rules) && /Breaks \+ idle/.test(rules) && /Compare people/.test(rules) && /Inventory status › Compare/.test(rules) && /Compare with/.test(rules));
 }
 
 setNow(null);
