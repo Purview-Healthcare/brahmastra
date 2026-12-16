@@ -56,12 +56,12 @@ ok("the feedback screenshot leaves the help bot out", /ignoreElements[^\n]*help-
 ok("hidden when printing", /@media print\{\.help-bot\{display:none/.test(css));
 ok("2.158.0: no hexagon; the face fills the head; colors follow the theme; antenna; bounce off with reduce motion", !/polygon/.test(src.match(/const BOT_FACE_SVG = .*/)[0]) && /--bot-head:#17B39A/.test(css) && /\[data-theme="navy"\]\{--bot-head:#FFFFFF/.test(css) && /\[data-theme="gold"\]\{--bot-head:#D4AF37/.test(css) && /\.help-fab::after\{/.test(css) && /prefers-reduced-motion: reduce\)\{\.help-fab,\.help-fab::after/.test(css));
 // owner, 14 Dec 2026 (2.158.0): a square head colored by the theme; 2.159.0: a bit smaller, 54px
-ok("square head, 54px, dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:54px;height:54px;border-radius:15px/.test(css) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Help: how do I…"'));
-ok("2.129: a bot face in the circle and an 'Ask me anything' label beside it", block.includes('className={"help-bot help-lbl"') && block.includes("<b>Ask me anything</b>") && block.includes("about workflow, or how to set anything up") && block.includes('className="bf-face"') && /\.bf-face\{/.test(css));
+ok("square head, 54px, dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:54px;height:54px;border-radius:15px/.test(css) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Ask Sarthi for help"'));
+ok("2.175: a bot face in the circle and an 'Ask Sarthi' label beside it", block.includes('className={"help-bot help-lbl"') && block.includes("<b>Ask Sarthi</b>") && block.includes("your charioteer through Brahmastra") && block.includes('className="bf-face"') && /\.bf-face\{/.test(css));
 ok("2.129: the label hides while the panel is open, is not a second tab stop, and opens the panel", block.includes("{!open && <button") && block.includes('tabIndex={-1} aria-hidden="true" onClick={() => setOpen(true)}'));
 ok("2.129: the label sits on the side with more room, short on a phone", block.includes("const lblRight =") && block.includes('(phone ? " short" : "")') && /\.help-lbl\{position:fixed/.test(css) && /\.help-lbl\.short/.test(css));
 ok("2.129: the SLA how-tos (Drishti's Guide) are in the bot", ["slaupload","slaformula","slainv","slamiss"].every((id) => T.some((t) => t.id === id)) && first("upload sla report") === "slaupload");
-ok("2.129: panel is titled 'Ask me anything'", block.includes('<h2 id="help-bot-h">Ask me anything</h2>'));
+ok("2.175: panel is titled 'Sarthi' with its tagline", block.includes('<h2 id="help-bot-h">Sarthi<span className="help-tag">your charioteer through Brahmastra</span></h2>'));
 ok("a dialog with a label, Esc closes it", block.includes('role="dialog"') && block.includes('aria-labelledby="help-bot-h"') && block.includes('e.key === "Escape"'));
 const fails = results.filter((x) => !x.pass);
 console.log(`\n${results.length - fails.length} of ${results.length} passed.`);
