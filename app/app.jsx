@@ -8987,7 +8987,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   if (q.data && q.data.facets) facetsRef.current = q.data.facets;
   const facets = facetsRef.current;
   // the same filters for the Download CSV (every page of them)
-  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, hide_client: hideClient || undefined, f: fltArg };
+  const listArgs = { dept: dept || undefined, view: pick || view, client_id: clientId || undefined, from_ms: span ? dayBounds(span[0])[0] : undefined, to_ms: span ? dayBounds(span[1])[1] : undefined, f: fltArg, hide_client: hideClient || undefined };
   // A new hand-off (the desk count changed): the list refreshes by itself.
   const deskN = handoffs ? handoffs.n : null, firstN = useRef(true);
   useEffect(() => { if (firstN.current) { firstN.current = false; return; } q.reload(); }, [deskN]);
