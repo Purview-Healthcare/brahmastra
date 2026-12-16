@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.158.0";
+const VERSION = "2.159.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7095,7 +7095,58 @@ function fileSnapshot(kind, vals, c, lastWorked, followUp, aliases) {
   // a header may carry spaces around it ("Worked by ")
   const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(String(h).trim())); return k ? str(raw[k], 120) : ""; };
   return { kind, status: vals.file_status, sub_status: vals.file_sub_status, action: vals.file_action, comments: str(vals.file_comments, 2000), balance: vals.balance,
-    worked_on: lastWorked, follow_up: followUp, worked_by: staffName(pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i), aliases), move_to: pick(/^move\s*to$/i) };
+    worked_on: lastWorked, follow_up: followUp, worked_by: staffName(pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i), aliases), move_to: pick(/^move\s*to$/i),
+    other: fileOtherNotes(raw, vals.file_comments) };
+}
+/* Earlier work from the inventory (owner, 15 Dec 2026): a claim worked before Brahmastra went live carries its old comments, date
+   worked and status in the file. The biller must see them when the claim opens (and on its timeline), to go on from there instead
+   of starting the research again. Each upload keeps its own copy (file_work); a claim loaded before those copies were kept, or whose
+   copy is missing, is shown from what the claim itself holds (file_comments, last_worked_on, file status, the file's columns). */
+const OTHER_NOTE_RE = /comment|note|remark|feedback|action\s*taken|call\s*ref|reference|summary|history|follow\s*-?\s*up\s*(note|detail)/i;
+const NOT_NOTE_RE = /date|\bdt\b|\bdos\b|amount|amt|balance|count|status$|^type$|code$/i;
+const blankNote = (t) => { const x = String(t == null ? "" : t).trim(); return !x || /^[\s\-\u2013\u2014._/]*$/.test(x) || /^(n\/?a|nil|none|null|0)$/i.test(x); };
+/* the file's other comment-like columns (Notes, Remarks, AR Comments, Previous comments...) that are not the mapped comment */
+function fileOtherNotes(raw, main) {
+  const m = normText(main), out = [];
+  for (const [h, v] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
+    const k = String(h).trim(), t = String(v == null ? "" : v).trim();
+    if (!OTHER_NOTE_RE.test(k) || NOT_NOTE_RE.test(k) || blankNote(t)) continue;
+    const n = normText(t);
+    if (!n || (m && m.includes(n))) continue;
+    out.push({ h: str(k, 60), v: str(t, 600) });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+/* IST noon of a day, as ms: an old entry sits on the day it was worked */
+const istNoonMs = (d) => { const t = Date.parse(d + "T06:30:00Z"); return Number.isFinite(t) ? t : null; };
+/* The earlier work on a claim, newest first: one line per upload copy (same date and comment once), and the claim's own file
+   facts when no copy holds its comment. legacy marks a line made from the claim itself. */
+function earlierWork(c, fileEvents) {
+  const out = [], seen = new Set();
+  for (const e of fileEvents || []) {
+    const d = jsonObj(e.data_json);
+    const has = !blankNote(d.comments) || d.worked_on || (d.other && d.other.length);
+    if (!has) continue;
+    const key = (d.worked_on || "") + "|" + normText(d.comments);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ at: e.at, file: e.text || "", worked_on: d.worked_on || "", worked_by: d.worked_by || "", status: d.status || "", sub_status: d.sub_status || "", action: d.action || "",
+      comments: blankNote(d.comments) ? "" : d.comments, follow_up: d.follow_up || "", other: Array.isArray(d.other) ? d.other : [] });
+  }
+  const cm = blankNote(c.file_comments) ? "" : String(c.file_comments), n = normText(cm);
+  const covered = n ? out.some((w) => normText(w.comments).includes(n) || n.includes(normText(w.comments) || "\u0000")) : out.length > 0;
+  const raw = jsonObj(c.raw_json), other = fileOtherNotes(raw, cm);
+  // last_worked_on is the file's date worked until someone works the claim in Brahmastra (last_worked_by): then it is theirs
+  const worked = c.worked_before && !c.last_worked_by ? isoDate(c.last_worked_on) || "" : "";
+  if (!covered && (cm || other.length || (worked && (c.file_status || c.file_action)))) {
+    const noon = worked ? istNoonMs(worked) : null;
+    const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(String(h).trim())); return k ? str(raw[k], 120) : ""; };
+    out.push({ at: noon && noon < c.created_at ? noon : c.created_at - 1, file: "", worked_on: worked, worked_by: pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i),
+      status: c.file_status || "", sub_status: c.file_sub_status || "", action: c.file_action || "", comments: str(cm, 4000), follow_up: c.worked_before ? c.follow_up_on || "" : "", other, legacy: true });
+  }
+  out.sort((a, b) => (b.worked_on || "").localeCompare(a.worked_on || "") || b.at - a.at);
+  return out.slice(0, 20);
 }
 /* File labels (2.138.0, NAEC): the admin's own lines (a client's word to SAAG, read by the page on upload) and staff names typed
    many ways in client files ("Krishna T" is Krishna; "KRISHNA" and "krishna " are Krishna without a line). */
@@ -12285,6 +12336,8 @@ const OPS = {
       // each edit of an entry is a line of its own: who edited it, when, and which entry (the entry itself shows its latest text)
       if (e.kind === "edited") { const n = noteById.get(d.note_id); out.push({ at: e.at, kind: "edited", who: e.user_name, text: "", changes: {}, data: { note_id: d.note_id, entry_at: n ? n.created_at : null, entry_by: n ? n.user_name : "" } }); continue; }
       out.push({ at: e.at, kind: e.kind, who: e.user_name, text: e.text, changes: d.changes || {}, data: d }); }
+    // earlier work from the inventory that no upload copy holds (claims loaded before the copies were kept): shown from the claim
+    for (const w of earlierWork(c, events.filter((e) => e.kind === "file_work"))) if (w.legacy) out.push({ at: w.at, kind: "file_work", who: "", text: "", changes: {}, data: w });
     // Claims from before the event log: the first upload and the current assignment still show.
     const batch = c.first_batch_id ? await one(env, "SELECT b.file_name, b.kind, u.name AS by_name FROM batches b LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.id = ?", c.first_batch_id) : null;
     out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · ") } });
@@ -15974,13 +16027,14 @@ async function claimBundle(env, user, c, opts = {}) {
   // the latest Return to biller still waiting (no entry saved on the claim since): shown on top of the claim with the note
   const rt = await one(env, "SELECT at, user_name, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller' ORDER BY at DESC LIMIT 1", c.id);
   const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1 }; })() : null;
+  const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
   const limits = payerKey(c.payer) ? await one(env, "SELECT tfl_days, afl_days, note, updated_at, updated_by_name FROM payer_limits WHERE client_id = ? AND payer_key = ?", c.client_id, payerKey(c.payer)) : null;
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
   const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours FROM clients WHERE id = ?`, c.client_id);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw, earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };

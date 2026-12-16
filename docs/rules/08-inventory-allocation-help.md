@@ -53,6 +53,8 @@ can move them afterwards on Allocate or Claims.
     that every claim will load as fresh.
   - It is the same for every client, those already there and those added later: there is no per-client switch.
   - The server still takes `fresh` and `worked` (the whole file one kind) from an older page.
+- **Claim history order** (owner, 15 Dec 2026, page 2.172.0): oldest at the top (first the load, then assignments, then work and notes), newest at the bottom; the panel opens scrolled to the newest. Each entry shows its date and time (IST). A "Jump to latest" button shows when scrolled away from the newest. A "Newest first" switch turns the order round and is remembered on that computer (localStorage brahmastra:history-order).
+- **Earlier work (before Brahmastra)** (owner, 15 Dec 2026, 2.159.0 / page 2.172.0): a claim worked before Brahmastra went live shows its old work from the inventory first when it opens (card "Earlier work (before Brahmastra)": date worked, who, status, action, the full comment and the file's other comment columns such as AR Notes or Remarks; newest entry open, older ones behind a button) and on its timeline. Each upload keeps its own copy (file_work); a claim loaded before those copies were kept, or with none, is shown from the claim itself (file_comments, the file's date worked while nobody has worked it in Brahmastra, file status). Nothing is written to the database for old claims: it is read when the claim opens. The same date and comment show once.
 
 Excel (`.xlsx`, `.xls`) and CSV are accepted. A claim or account number keeps its leading zeros, also in an Excel
 file where a cell format shows them (Excel shows 00012: Brahmastra reads 00012). Dates are read month first (05/06/2026 is 6 May) unless a date in
