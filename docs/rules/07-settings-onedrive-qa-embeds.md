@@ -136,11 +136,18 @@ what they need.
 - **The biller sees it at once:** a notice, Audit › My quality (their score this month and last 7 days, F / M / NF, top error,
   rework to do, each audit with its errors, deductions, QA note and suggestion), and the claim timeline: "QA audit · No Error ·
   Score 100%", or each error with its deduction, the score, the QA note and suggestion.
-- **Rebuttal:** within 48 working hours, the biller picks the errors and says why; the team lead re-audits (with a note); QA
-  gives the verdict. **Agree takes the rebutted errors off and the score is worked out again**; Disagree keeps them. A biller
-  can Accept instead.
-- **Rework:** the claim goes back to the biller, first on their list (an open claim nobody else holds). Done once the biller
-  saves an entry on the claim after the audit.
+- **Rebut or accept (owner, 16 Dec 2026):** on each audit with an error, My quality gives the biller two buttons: **Rebut**
+  (within 48 working hours, pick the errors and say why) or **Accept and do the rework**. A rebuttal goes straight to the
+  auditor who made the audit (for a supervisor's error return, that supervisor); no team lead re-audit step. A QA person on
+  the client can give the verdict too. **Agree takes the rebutted errors off and the score is revised at once** (no errors
+  left: no rework). **Disagree keeps the errors and the score: the biller does the rework.** While a rebuttal waits, it is not
+  counted as rework to do. Old rebuttals already with a team lead finish the old way.
+- **Rework (owner, 16 Dec 2026, server 2.161.0 / page 2.175.0):** every audit with an error needs rework; there is no
+  checkbox and no separate Return to biller for auditors. On submit the claim goes back to the biller, first on their list
+  (a claim they completed or closed opens again; one Posting closed stays read only; one another biller holds or a desk has
+  stays there). A **Needs fixing** list (each error with the auditor's note, then the QA note and How to fix it) shows on the
+  audit screen, on top of the claim for the biller ("QA rework: fix all N of these"), with a "QA rework" badge on My day, and
+  on the claim timeline. Done once the biller saves an entry on the claim after the audit. Test: suite155.
 - **Quality everywhere** (client card, Team status, stack ranking, SLA, emails, digest) counts these audits, by the month they
   were submitted. Each audit is also **written into the client's monthly QA tracker** (Audit Data: its typed columns, the error
   columns by name; formula columns untouched), so Sasha's Third Eye reads it as before; a changed audit is written again in its

@@ -1,7 +1,7 @@
 /* Suite 106 (owner, 14 Dec 2026, 2.139.0): the Audit tab. AR quality inside Brahmastra with Sasha's Third Eye's rules: the
    client's QA people (and its team leads and SMEs) audit every claim its billers worked; sampling by the biller's stage; each
    error Yes / No with a note, the QA note and suggestion; score 0% with any fatal error, else 100% minus the weights; the biller
-   sees it live in My quality and on the claim timeline; rebuttal (team lead re-audit, QA verdict: Agree takes the error off);
+   sees it live in My quality and on the claim timeline; rebuttal (straight to the auditor; verdict: Agree takes the error off);
    rework back to the biller first on the list; reports; the error list. Made-up people and claims only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
@@ -98,14 +98,12 @@ ok("their live score this month, F / M / NF, rework to do", mine.month.audits ==
 ok("they can open the submitted audit read only", (await RV("qaa.entry", { note_id: ravi1.note_id })).mine === true);
 ok("another biller's audit is not theirs", !(await tryOp(() => AR("qaa.entry", { note_id: ravi1.note_id }))).ok);
 
-S("Rebuttal: team lead re-audits, QA verdict (Agree takes the error off)");
+S("Rebuttal: goes straight to the auditor, verdict (Agree takes the error off)");
 const aid = mine.rows[0].id;
 ok("a rebuttal needs the errors and a reason", !(await tryOp(() => RV("qaa.rebut", { id: aid, keys: [], reason: "I used the right ID" }))).ok);
 await RV("qaa.rebut", { id: aid, keys: ["insurance_billing"], reason: "The portal showed the same ID on that day." });
-ok("the team lead sees it to re-audit", (await TI("qaa.rebuttals")).tl.length === 1);
-ok("QA cannot give the verdict before the re-audit", !(await tryOp(() => QU("qaa.verdict", { id: aid, verdict: "agree", note: "Agree with the biller" }))).ok);
-await TI("qaa.reaudit", { id: aid, note: "Checked the portal history: the biller is right." });
-ok("then QA sees it for the verdict", (await QU("qaa.rebuttals")).qa.length === 1);
+ok("no team lead re-audit step (owner, 16 Dec 2026)", (await TI("qaa.rebuttals")).tl.length === 0);
+ok("the auditor who made the audit sees it for the verdict", (await QU("qaa.rebuttals")).qa.length === 1);
 const vd = await QU("qaa.verdict", { id: aid, verdict: "agree", note: "Agree, the ID matched on that day." });
 ok("Agree: the fatal error is off, score 97% (only Call Probing −3%)", Math.abs(vd.score - 0.97) < 1e-9, vd);
 mine = await RV("qaa.mine");

@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.175.0";
+const APP_VERSION = "2.176.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -180,7 +180,7 @@ function composeNote(fields, saag, followUp) {
 }
 /* Row colour on the biller's list: green when the SAAG entry closed the claim, yellow when it was worked with any other status, white when not worked yet. */
 function workTone(c) {
-  if (c.returned) return "";
+  if (c.returned || c.qa_rework) return "";
   if (c.state === "closed") return "tr-green";
   if (!c.last_status_code) return "";
   const worked = c.completed_at && (!c.assigned_at || c.completed_at >= c.assigned_at);
@@ -5579,6 +5579,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
   const [prio, setPrio] = useState(null);
   const [urgent, setUrgent] = useState(null);
   const [prioLog, setPrioLog] = useState(false);
+  const [retMany, setRetMany] = useState(null);
   const rows = q.data ? q.data.rows : [];
   const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allOn = rows.length > 0 && rows.every((r) => sel.has(r.id));
@@ -5652,6 +5653,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           <button className="btn sm danger" disabled={busy} title="Give them to the top of a biller's list, on top of the day's target + 10"
             onClick={() => { const cs = [...new Set(rows.filter((r) => sel.has(r.id)).map((r) => r.client_id))]; if (cs.length !== 1) toast("Tick claims of one client at a time for an urgent allocation.", "err"); else setUrgent({ clientId: cs[0], ids: [...sel] }); }}>Urgent…</button>
           <button className="btn sm" disabled={busy} onClick={() => setPrio({ ids: [...sel], rows: rows.filter((r) => sel.has(r.id)) })}>Change priority</button>
+          <button className="btn sm return-btn" disabled={busy} title="Send them back to the biller who last worked each one, as an error or a new update" onClick={() => setRetMany([...sel])}>↩ Return to biller</button>
           <button className="btn sm" disabled={busy} onClick={() => bulk("Reopened", (ids) => rpc("claims.setState", { ids, state: "open" }))}>Reopen</button>
           <button className="btn sm" disabled={busy} onClick={() => bulk("Excluded", (ids) => rpc("claims.setState", { ids, state: "excluded" }))}>Exclude</button>
           <button className="btn sm danger" disabled={busy} onClick={() => { if (window.confirm(`Close ${plural(sel.size, "claim")}? Closed claims leave every list until someone reopens them.`)) bulk("Closed", (ids) => rpc("claims.setState", { ids, state: "closed" })); }}>Close</button>
@@ -5675,6 +5677,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
       </div>
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
       {urgent && <UrgentModal ctx={ctx} clientId={urgent.clientId} ids={urgent.ids} onClose={() => setUrgent(null)} onDone={() => { setUrgent(null); setSel(new Set()); q.reload(); }} />}
+      {retMany && <ReturnToBillerModal c={{ id: retMany[0] }} ids={retMany} onClose={() => setRetMany(null)} onDone={() => { setRetMany(null); setSel(new Set()); q.reload(); }} />}
       {prio && <PriorityModal ids={prio.ids} rows={prio.rows} onClose={() => setPrio(null)} onDone={() => { setPrio(null); setSel(new Set()); q.reload(); }} />}
       {prioLog && <PriorityLogModal onClose={() => setPrioLog(false)} onOpen={(id) => { setPrioLog(false); setOpen(id); }} />}
     </>}
@@ -7293,35 +7296,60 @@ function ReviewModal({ row, people, onClose, onDone }) {
 }
 /* Return to biller (owner, 15 Dec 2026): any claim, any number of times. The reason and what to do are both needed; the biller
    gets it first on their list with a notice, and the note shows on the claim and its timeline. */
-function ReturnToBillerModal({ c, atDesk, onClose, onDone }) {
-  const pq = useRpc("attention.reviewPeople", { id: c.id }, [c.id]);
+function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
+  // ids: many claims at once (2.175.0): each goes to the biller who last worked it, with the same choice and notes
+  const many = !!(ids && ids.length);
+  const pq = useRpc("attention.reviewPeople", { id: c.id }, [c.id], !many);
   const billers = pq.data ? pq.data.people : [];
   const dflt = [c.assigned_to, c.last_worked_by].find((id) => id && billers.some((p) => p.id === id)) || "";
-  const [f, setF] = useState({ user_id: "", reason: "", todo: "" });
+  // 2.175.0: the biller's error (a QA audit with those errors: their score goes down) or no error (a new update came)
+  const eq = useRpc("attention.returnErrors", {}, []);
+  const errList = (eq.data && eq.data.errors) || [];
+  const [f, setF] = useState({ user_id: "", reason: "", todo: "", kind: "", errs: [] });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const to = f.user_id || dflt;
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const words = (t) => t.trim().length >= 8;
-  const ok = !!to && words(f.reason) && words(f.todo);
+  const picked = f.errs.map((x) => ({ ...(errList.find((e) => e.key === x.key) || {}), ...x }));
+  const sc = qaScoreOfUi(picked);
+  const ok = (many || !!to) && words(f.reason) && words(f.todo) && (f.kind === "update" || (f.kind === "error" && picked.length > 0 && picked.every((e) => words(e.note || ""))));
   const go = async () => {
     setBusy(true); setErr(null);
-    try { const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, today: todayISO() });
-      toast("Returned to " + r.to + (r.waits ? ". It is with " + r.waits + " now and comes to their list when " + r.waits + " finishes." : ": first on their list, with your note.")); onDone(); }
+    try { if (many) { const r = await rpc("attention.returnToBillerBulk", { ids, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+        if (r.failed.length) { setErr(`Returned ${plural(r.returned, "claim")}. Not returned: ` + r.failed.map((x) => (x.claim_no || "a claim") + " (" + x.why + ")").join("; ")); toast("Returned " + plural(r.returned, "claim") + "; " + r.failed.length + " not returned.", r.returned ? undefined : "err"); setBusy(false); return; }
+        toast("Returned " + plural(r.returned, "claim") + (f.kind === "error" ? " as errors (QA score goes down)" : " (no error, new update)") + ": each first on its biller's list."); onDone(); setBusy(false); return; }
+      const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+      toast("Returned to " + r.to + (r.kind === "error" ? " as an error (QA score " + qaPctUi(r.score) + ")" : " (no error, new update)") + (r.waits ? ". It is with " + r.waits + " now and comes to their list when " + r.waits + " finishes." : ": first on their list, with your note.")); onDone(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const n = (c.returned && c.returned.n) || 0;
+  const n = c.returns_count || (c.returned && c.returned.n) || 0;
   return (
-    <Modal title={"Return to biller · " + (c.claim_no || c.patient || "claim")} sub={[c.client_name, c.patient, c.payer].filter(Boolean).join(" · ")} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? "Returning…" : "Return to biller"}</button></>}>
+    <Modal title={many ? "Return " + plural(ids.length, "claim") + " to their billers" : "Return to biller · " + (c.claim_no || c.patient || "claim")} sub={many ? "Each claim goes back to the biller who last worked it." : [c.client_name, c.patient, c.payer].filter(Boolean).join(" · ")} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? "Returning…" : many ? "Return " + plural(ids.length, "claim") : "Return to biller"}</button></>}>
       <div className="stack">
-        <Field label="Return it to">
+        {!many && <Field label="Return it to">
           <div style={{ maxWidth: 340 }}><Combo value={to} onChange={(v) => set("user_id", v || "")} placeholder={pq.loading ? "Loading billers…" : "Pick the AR biller…"} options={billers.map((p) => ({ id: p.id, label: p.name + (p.id === c.assigned_to && ["assigned", "in_progress"].includes(c.state) ? " (on their list now)" : p.id === c.last_worked_by ? " (last worked it)" : "") }))} /></div>
+        </Field>}
+        <Field label="Is this the biller's error? (required)">
+          <div className="seg2 ret-kind">
+            <button type="button" className={f.kind === "error" ? "on" : ""} onClick={() => set("kind", "error")}>Error: the biller got it wrong (QA score goes down)</button>
+            <button type="button" className={f.kind === "update" ? "on" : ""} onClick={() => set("kind", "update")}>No error: a new update came (no score change)</button>
+          </div>
         </Field>
-        <Field label="1. Why are you returning it? (required)"><textarea className="textarea" style={{ minHeight: 64 }} autoFocus value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="e.g. Wrong action: the claim was closed as paid, but only 1 of 3 CPTs is paid" /><TextLimit v={f.reason} max={1000} /></Field>
+        {f.kind === "error" && <div className="card tight" style={{ background: "var(--red-soft)" }}>
+          <div className="row between"><b className="small">Errors found (from the QA error list)</b><span className="small">QA score for this entry: <b className={sc.score >= 0.98 ? "green-ink" : "red-ink"}>{picked.length ? qaPctUi(sc.score) : "–"}</b></span></div>
+          {picked.map((e, i) => <div key={e.key} className="row mt8" style={{ gap: 8, alignItems: "flex-start" }}>
+            <div style={{ width: 220 }}><b className="small">{e.name}</b> <span className={"badge " + ((QA_CRIT_UI[e.crit] || [])[1] || "")}>{(QA_CRIT_UI[e.crit] || [e.crit])[0]}</span><div className="tiny red-ink">−{Math.round((e.weight || 0) * 1000) / 10}%{e.crit === "F" ? " · fatal = 0%" : ""}</div></div>
+            <textarea className="input sm" style={{ flex: 1 }} rows={2} placeholder="What was wrong (needed)" value={e.note || ""} onChange={(ev) => set("errs", f.errs.map((x, j) => (j === i ? { ...x, note: ev.target.value } : x)))} />
+            <button type="button" className="btn sm link" onClick={() => set("errs", f.errs.filter((_, j) => j !== i))}>Remove</button></div>)}
+          <div className="mt8" style={{ maxWidth: 360 }}><Combo sm value="" onChange={(k) => { if (k && !f.errs.some((x) => x.key === k)) set("errs", [...f.errs, { key: k, note: "" }]); }} placeholder={eq.loading ? "Loading the error list…" : "+ Add an error…"} options={errList.filter((e) => !f.errs.some((x) => x.key === e.key)).map((e) => ({ id: e.key, label: e.name, sub: e.group + " · " + (QA_CRIT_UI[e.crit] || [e.crit])[0] }))} /></div>
+          <div className="tiny muted mt8">Marked as a QA audit (category Supervisor return) on the biller's latest entry on {many ? "each claim" : "this claim"}, every time, however many errors: it counts in their QA score, and the claim goes back for rework.</div>
+        </div>}
+        <Field label="1. Why are you returning it? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder={f.kind === "update" ? "e.g. The client sent a new EOB: 92250 is now denied" : "e.g. Wrong action: the claim was closed as paid, but only 1 of 3 CPTs is paid"} /><TextLimit v={f.reason} max={1000} /></Field>
         <Field label="2. What must the biller do now? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.todo} onChange={(e) => set("todo", e.target.value)} placeholder="e.g. Call the payer for the 2 unpaid CPTs, get the denial reason and save a new entry" /><TextLimit v={f.todo} max={2000} /></Field>
-        <div className="tiny muted">{atDesk ? "It is with " + (DEPT_NAME[atDesk.dept] || "a desk") + " now: it stays there and comes to the biller's list when the desk finishes." : ["closed", "excluded", "completed"].includes(c.state) ? "It is opened again and goes first on the biller's list, with a notice." : "It goes first on the biller's list, with a notice."} Your note shows on top of the claim until the biller saves an entry, and stays on the timeline.{n ? " Returned " + n + (n === 1 ? " time" : " times") + " already." : ""}</div>
+        {many ? <div className="tiny muted">Each claim goes first on its biller's list with a notice (closed ones open again). A claim Posting closed, or with no AR biller, is listed back with the reason and not returned.</div> : <div className="tiny muted">{atDesk ? "It is with " + (DEPT_NAME[atDesk.dept] || "a desk") + " now: it stays there and comes to the biller's list when the desk finishes." : ["closed", "excluded", "completed"].includes(c.state) ? "It is opened again and goes first on the biller's list, with a notice." : "It goes first on the biller's list, with a notice."} Your note shows on top of the claim until the biller saves an entry, and stays on the timeline.{n ? " This will be return number " + (n + 1) + "." : ""}</div>}
         <ErrorBox error={err} />
       </div>
     </Modal>
@@ -7456,11 +7484,26 @@ function ReviewBox({ c }) {
   return <div className="review-box" role="alert"><div className="review-h">⚠ Review feedback: fix this on the claim</div><ReviewList r={r} /></div>;
 }
 const ordinal = (n) => n + ((n % 100 >= 11 && n % 100 <= 13) ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+/* QA rework (owner, 16 Dec 2026, 2.175.0): what the audit found that needs fixing, one line an error, then the QA note and the
+   suggestion. The same list on the audit screen and on the biller's claim. */
+function NeedsFixList({ errors, qaNote, suggestion }) {
+  return <div className="small"><ol style={{ margin: "4px 0 0", paddingLeft: 20 }}>{(errors || []).map((e, i) => <li key={i} style={{ marginBottom: 3 }}><b>{e.name}</b>{e.crit ? <span className="tiny muted"> ({(QA_CRIT_UI[e.crit] || [e.crit])[0]})</span> : null}{e.note ? ": " + e.note : <span className="muted">: (note to come)</span>}</li>)}</ol>
+    {qaNote ? <div style={{ marginTop: 6 }}><b>QA note:</b> {qaNote}</div> : null}{suggestion ? <div style={{ marginTop: 2 }}><b>How to fix it:</b> {suggestion}</div> : null}</div>;
+}
+function QaReworkBox({ c }) {
+  const r = c.qa_rework;
+  if (!r) return null;
+  return <div className="review-box" role="alert"><div className="review-h">↺ QA rework: fix {r.errors.length === 1 ? "this" : "all " + r.errors.length + " of these"} <span className="tiny muted" style={{ fontWeight: 400 }}>· audited by {r.by || "QA"} · {fmtWhen(r.at)} · score {qaPctUi(r.score)}</span></div>
+    <NeedsFixList errors={r.errors} qaNote={r.qa_note} suggestion={r.suggestion} />
+    <div className="tiny muted" style={{ marginTop: 6 }}>Fix everything above, then save an entry on the claim: that completes the rework.</div></div>;
+}
 /* Return to biller (2.171.0): the team lead's note on top of the claim until a biller saves an entry on it. */
 function ReturnedBox({ c }) {
   const r = c.returned;
   if (!r) return null;
   return <div className="review-box returned-box" role="alert"><div className="review-h">↩ Returned to {r.to || "you"} by {r.by || "your team lead"}{r.n > 1 ? " · " + ordinal(r.n) + " return" : ""} <span className="tiny muted" style={{ fontWeight: 400 }}>· {fmtWhen(r.at)}</span></div>
+    <div className="small" style={{ marginBottom: 4 }}>{r.kind === "error" ? <span className="badge red">Error · QA score {qaPctUi(r.score)}</span> : r.kind === "update" ? <span className="badge blue">No error · new update</span> : null}</div>
+    {r.kind === "error" && r.errors && r.errors.length ? <div className="small" style={{ marginBottom: 4 }}><b>Needs fixing:</b><NeedsFixList errors={r.errors} /></div> : null}
     <div className="small"><b>Why:</b> {r.reason}</div><div className="small" style={{ marginTop: 4 }}><b>What to do:</b> {r.todo}</div>
     <div className="tiny muted" style={{ marginTop: 6 }}>Work it again and save an entry: this note then moves to the claim's timeline only.</div></div>;
 }
@@ -7493,6 +7536,7 @@ function ClaimInfo({ c, siblings }) {
   const lines = Array.isArray(c.lines) ? c.lines : [];
   return (
     <div className="stack" style={{ gap: 14 }}>
+      <QaReworkBox c={c} />
       <ReturnedBox c={c} />
       <ReviewBox c={c} />
       <EarlierWork c={c} />
@@ -7623,7 +7667,7 @@ function HistEvent({ it, onEdit, onFile }) {
       body = <div className="x">{(d.errors || []).map((e, i) => <div key={i}><b className={e.crit === "F" ? "red-ink" : ""}>{e.name}</b> ({(QA_CRIT_UI[e.crit] || [e.crit])[0]}) −{Math.round(e.weight * 1000) / 10}%{e.note ? ": " + e.note : ""}</div>)}
         {d.errors && d.errors.length ? <div>Deduction {Math.round((d.deduction || 0) * 1000) / 10}%{(d.errors || []).some((e) => e.crit === "F") ? " · a fatal error makes it 0%" : ""}</div> : null}
         {d.qa_note ? <div><b>QA note:</b> {d.qa_note}</div> : null}{d.suggestion ? <div><b>Suggestion:</b> {d.suggestion}</div> : null}{d.rework ? <div>Rework: needed</div> : null}</div>; break; }
-    case "qa_rework": dot = D("var(--red-soft)", "↺"); title = (it.text || "Back for rework") + who; break;
+    case "qa_rework": { const d = it.data || {}; dot = D("var(--red-soft)", "↺"); title = (it.text || "Back for rework") + who; body = d.errors && d.errors.length ? <div className="x"><b>Needs fixing:</b><NeedsFixList errors={d.errors} qaNote={d.qa_note} suggestion={d.suggestion} />{d.reopened ? <div className="m">opened again, first on the biller's list</div> : null}</div> : null; break; }
     case "qa_rebut": { const d = it.data || {}; dot = D("#FDF0D7", "?"); title = (it.text || "Rebuttal") + who; body = d.reason ? <div className="m">{d.reason}</div> : null; break; }
     case "qa_verdict": { const d = it.data || {}; dot = D(d.verdict === "agreed" ? "#E3F4E8" : "var(--red-soft)", "⚖"); title = (it.text || "Rebuttal verdict") + who;
       body = <div className="m">{(d.removed || []).length ? "Taken off: " + d.removed.join(", ") + ". " : ""}{d.note}</div>; break; }
@@ -7654,7 +7698,7 @@ function HistEvent({ it, onEdit, onFile }) {
     case "review_to_biller": case "review_to_dept": dot = D("#E3F4EF", "✓"); title = "Supervisor review · " + (it.kind === "review_to_dept" ? "returned to " + (it.text || "") : it.data && it.data.kept ? "kept closed" : "given to " + (it.text || "") + (it.data && it.data.reopened ? " (opened again)" : it.data && it.data.waits ? " (after the desk finishes)" : "")) + who;
       body = it.data ? <div className="x">{it.data.origin && it.data.origin.by ? <div className="m">{it.data.origin.how === "escalated" ? "Escalated by " : (it.data.origin.how.charAt(0).toUpperCase() + it.data.origin.how.slice(1)) + ": "}{it.data.origin.by}{it.data.origin.at ? " · " + fmtWhen(it.data.origin.at) : ""}{it.data.origin.reason ? " · " + it.data.origin.reason : ""}</div> : null}<div><b>Why it came:</b> {it.data.why}</div><div><b>Reviewed:</b> {it.data.reviewed}</div><div><b>Findings:</b> {it.data.findings}</div><div><b>Next action:</b> {it.data.next}</div></div> : null; break;
     case "returned_to_biller": { const d = it.data || {}; dot = D("#FDEAEA", "↩"); title = <>Returned to {it.text || "the biller"}{who}{d.n > 1 ? <span className="badge red" style={{ marginLeft: 6 }}>{ordinal(d.n)} return</span> : null}</>;
-      body = <div className="x"><div><b>Why:</b> {d.reason}</div><div><b>To do:</b> {d.todo}</div>{d.waits || d.reopened ? <div className="m">{d.waits ? "with " + (DEPT_NAME[d.waits] || d.waits) + " now: comes to the biller's list when the desk finishes" : "opened again, first on the biller's list"}</div> : null}</div>; break; }
+      body = <div className="x">{d.kind === "error" ? <div><span className="badge red">Error · QA score {qaPctUi(d.score)}</span><NeedsFixList errors={d.errors} /></div> : d.kind === "update" ? <div><span className="badge blue">No error · new update</span></div> : null}<div><b>Why:</b> {d.reason}</div><div><b>To do:</b> {d.todo}</div>{d.waits || d.reopened ? <div className="m">{d.waits ? "with " + (DEPT_NAME[d.waits] || d.waits) + " now: comes to the biller's list when the desk finishes" : "opened again, first on the biller's list"}</div> : null}</div>; break; }
     case "handoff_client": dot = D("#FFF3D6", "⏸"); title = (it.text || "Department") + " needs assistance from client" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">waiting on the client · the TAT clock keeps running</div></>; break;
     case "handoff_resume": dot = D("#E0F7F4", "▶"); title = "Client answered · back with " + (it.text || "the department") + who; body = <>{it.data && it.data.note ? <div className="x">{it.data.note}</div> : null}{it.data && it.data.due_at ? <div className="m">still due {fmtWhen(it.data.due_at)} (the clock did not stop)</div> : null}</>; break;
     case "handoff_assist": dot = D("#FDEAEA", "⚑"); title = (it.text || "Department") + " needs assistance" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">back on the biller's list · in the team lead's Needs attention</div></>; break;
@@ -7663,9 +7707,15 @@ function HistEvent({ it, onEdit, onFile }) {
   return <div className="hev">{dot}<div className="r1"><div className="t">{title}</div><span className="tm">{fmtWhen(it.at)}</span></div>{body}</div>;
 }
 const HIST_ORDER_KEY = "brahmastra:history-order";
+/* Owner, 16 Dec 2026: the timeline is split in two so it does not get messy. Audit = QA audits, rework, rebuttals, verdicts and
+   supervisor returns marked as an error. Operations = everything else. An error return shows in both: it moved the claim too. */
+const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict"]);
+const histIsAudit = (it) => HIST_AUDIT_KINDS.has(it.kind) || (it.kind === "returned_to_biller" && it.data && it.data.kind === "error");
+const histIsOps = (it) => !HIST_AUDIT_KINDS.has(it.kind);
 function ClaimHistory({ claimId, claim, me, version }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [side, setSide] = useState("ops");   // "ops" | "audit"
   const [tick, setTick] = useState(0);
   const q = useRpc("claims.timeline", { id: claimId }, [claimId, version, tick]);
   const [edit, setEdit] = useState(null);
@@ -7677,9 +7727,11 @@ function ClaimHistory({ claimId, claim, me, version }) {
   const [away, setAway] = useState(false);
   const toLatest = () => { const b = bodyRef.current; if (b) b.scrollTop = newest ? 0 : b.scrollHeight; setAway(false); };
   const onScroll = () => { const b = bodyRef.current; if (!b) return; setAway(newest ? b.scrollTop > 120 : b.scrollHeight - b.scrollTop - b.clientHeight > 120); };
-  const sorted = (q.data ? q.data.items : []).filter((it) => filter === "all" || HIST_GROUP[it.kind] === filter);
+  const all = q.data ? q.data.items : [];
+  const nOps = all.filter(histIsOps).length, nAudit = all.filter(histIsAudit).length;
+  const sorted = side === "audit" ? all.filter(histIsAudit) : all.filter((it) => histIsOps(it) && (filter === "all" || HIST_GROUP[it.kind] === filter));
   const items = newest ? sorted : [...sorted].reverse();
-  useEffect(() => { if (open) setTimeout(toLatest, 0); }, [open, q.data, newest, filter]);
+  useEffect(() => { if (open) setTimeout(toLatest, 0); }, [open, q.data, newest, filter, side]);
   const days = []; items.forEach((it) => { const k = dayKey(it.at); if (!days.length || days[days.length - 1].k !== k) days.push({ k, items: [] }); days[days.length - 1].items.push(it); });
   const openFile = async (f) => { try { const r = await rpc("attachments.get", { id: f.id }); const url = URL.createObjectURL(base64Blob(r.data, r.type)); const a = document.createElement("a"); a.href = url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (e) { toast(e.message, "err"); } };
   const saveEdit = async (data) => { const r = await rpc("notes.update", { id: edit.id, ...data }); toast("Entry updated." + handoffToast(r && r.handoff)); setEdit(null); setTick((t) => t + 1); };
@@ -7691,14 +7743,16 @@ function ClaimHistory({ claimId, claim, me, version }) {
         <SidePanel label="Claim history" onClose={() => setOpen(false)}>
           <div className="hist-top">
             <div className="row between"><div><h2 style={{ margin: 0 }}>Claim history</h2><div className="sub">{[claim.claim_no || "No claim #", claim.patient, claim.payer].filter(Boolean).join(" · ")}</div></div><button className="btn sm" onClick={() => setOpen(false)}>✕</button></div>
-            <div className="row mt8" style={{ gap: 5, flexWrap: "wrap" }}>{HIST_FILTERS.map(([k, l]) => <button key={k} className={"chip " + (filter === k ? "on" : "")} style={{ fontSize: 12, padding: "4px 10px" }} onClick={() => setFilter(k)}>{l}</button>)}</div>
+            <div className="seg2 hist-side mt8" style={{ display: "flex" }}>{[["ops", "Operations", nOps], ["audit", "Audit", nAudit]].map(([k, l, c]) => <button key={k} className={side === k ? "on" : ""} onClick={() => setSide(k)}>{l} <i>{c}</i></button>)}</div>
+            {side === "ops" && <div className="row mt8" style={{ gap: 5, flexWrap: "wrap" }}>{HIST_FILTERS.map(([k, l]) => <button key={k} className={"chip " + (filter === k ? "on" : "")} style={{ fontSize: 12, padding: "4px 10px" }} onClick={() => setFilter(k)}>{l}</button>)}</div>}
+            {side === "audit" && <div className="tiny muted mt8">QA audits, errors, rework, rebuttals and verdicts on this claim.</div>}
             <label className="tiny muted row mt8" style={{ gap: 6, cursor: "pointer" }}><input type="checkbox" checked={newest} onChange={(e) => setNewest(e.target.checked)} /> Newest first</label>
           </div>
           {away && <button className="btn sm primary hist-jump" style={{ position: "absolute", right: 24, bottom: 20, zIndex: 2, boxShadow: "0 4px 14px rgba(0,0,0,.18)" }} onClick={toLatest}>{newest ? "↑" : "↓"} Jump to latest</button>}
           <div className="hist-body" ref={bodyRef} onScroll={onScroll}>
             <ErrorBox error={q.error} />
             {q.loading && !q.data && <div className="mt"><Spinner /></div>}
-            {q.data && !items.length && <div className="muted small mt">Nothing here yet.</div>}
+            {q.data && !items.length && <div className="muted small mt">{side === "audit" ? "No audit on this claim yet." : "Nothing here yet."}</div>}
             {days.map((d) => <div key={d.k}><div className="hist-day">{dayLabel(d.k)}</div><div className="hist-tl">{d.items.map((it, i) => <HistEvent key={i} it={it} onFile={openFile} onEdit={(x) => { setEdit(x); setOpen(false); }} />)}</div></div>)}
           </div>
         </SidePanel>
@@ -10715,6 +10769,7 @@ function QualityAuditView(props) {
   const q = useRpc("qaa.me", {}, []);
   const d = q.data;
   const subs = !d ? [] : [...(d.auditor ? [["dash", "Dashboard"], ["todo", "To audit", d.counts.to_audit, "amber"], ["rebut", "Rebuttals", d.counts.rebuttals, "red"], ["rework", "Rework", d.counts.rework, ""], ["reports", "Reports"], ["errors", "Error list"]] : []),
+    ...(!d.auditor && d.counts.rebuttals > 0 ? [["rebut", "Rebuttals", d.counts.rebuttals, "red"]] : []),   // a team lead who returned a claim as an error judges its rebuttal
     ...(!d.auditor || d.counts.mine > 0 || me.role === "user" ? [["mine", "My quality", d.counts.mine_new, "amber"]] : [])];
   const [tab, setTab] = useState((props.params && props.params.tab) || "");
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
@@ -10868,7 +10923,9 @@ function AuditForm({ noteId, me, ctx, onClose, onSaved }) {
           <Field label="QA note (what was wrong, the biller sees it)"><textarea className="input" rows={3} disabled={ro} value={ro ? a.qa_note : form.qa_note} onChange={(e) => setForm({ ...form, qa_note: e.target.value })} /></Field>
           <Field label="Suggestion (how to do it right)"><textarea className="input" rows={3} disabled={ro} value={ro ? a.suggestion : form.suggestion} onChange={(e) => setForm({ ...form, suggestion: e.target.value })} /></Field>
           {!ro && !errs.length && <label className="small"><input type="checkbox" checked={form.qa_status === "FYI"} onChange={(e) => setForm({ ...form, qa_status: e.target.checked ? "FYI" : "" })} /> FYI (no error, a point to share)</label>}
-          <label className="small" style={{ display: "block" }}><input type="checkbox" disabled={ro || !errs.length} checked={ro ? !!a.rework : form.rework && errs.length > 0} onChange={(e) => setForm({ ...form, rework: e.target.checked })} /> Rework needed (the claim goes back to the biller, first on their list)</label>
+          {shownErrs.length > 0 && <div className="review-box tl needs-fix" style={{ marginTop: 10 }}><div className="review-h" style={{ fontSize: 13.5 }}>↺ Needs fixing: rework required</div>
+            <NeedsFixList errors={shownErrs} qaNote={ro ? a.qa_note : form.qa_note} suggestion={ro ? a.suggestion : form.suggestion} />
+            <div className="tiny muted" style={{ marginTop: 6 }}>{ro ? "Sent to " + ent.biller_name + " with this list. The rework is done once they save an entry on the claim." : "Every audit with an error goes back to " + ent.biller_name + " for rework, first on their list, with this list on the claim."}</div></div>}
           {ro && a && <div className="tiny muted mt8">Audited by {a.auditor_name} · {fmtWhen(a.submitted_at)}{a.rb_state ? " · rebuttal: " + a.rb_state : ""}</div>}
           {!ro && <div className="tiny muted mt8">Submit: the biller sees it at once in Audit › My quality, with a notice, and it goes on the claim timeline.</div>}
         </div>
@@ -10913,7 +10970,7 @@ const istDay = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 10);
 function MyQuality({ onChanged, onOpen }) {
   const q = useRpc("qaa.mine", {}, []);
   const d = q.data, [rb, setRb] = useState(null);
-  const accept = async (id) => { try { await rpc("qaa.accept", { id }); toast("Accepted."); q.reload(); onChanged(); } catch (e) { toast(e.message, "err"); } };
+  const accept = async (id) => { try { await rpc("qaa.accept", { id }); toast("Accepted. Fix the claim: it is first on your list."); q.reload(); onChanged(); } catch (e) { toast(e.message, "err"); } };
   return <div className="stack">
     <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
     {d && <>
@@ -10929,19 +10986,19 @@ function MyQuality({ onChanged, onOpen }) {
           <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.client_name}</td><td className="small">{fmtDate(istDay(a.worked_at))}</td>
             <td className="num"><span className={"badge " + auTone(a.score)}>{qaPctUi(a.score)}</span></td><td><QaErrBadges errors={a.errors} /></td>
             <td className="small" style={{ maxWidth: 320 }}>{a.qa_note || <span className="muted">–</span>}{a.suggestion && <div className="tiny muted">Suggestion: {a.suggestion}</div>}{a.rework_open && <div><span className="badge red">Rework to do</span></div>}</td>
-            <td className="r" style={{ whiteSpace: "nowrap" }}>{a.rb_state ? <span className="badge amber">{({ raised: "Rebuttal: with TL", reviewed: "Rebuttal: with QA", agreed: "Rebuttal agreed", disagreed: "Rebuttal not agreed" })[a.rb_state]}</span>
-              : a.accepted_at ? <span className="badge green">Accepted</span> : <>{a.errors.length > 0 && <button className="btn sm" onClick={() => accept(a.id)}>Accept</button>} {a.can_rebut && <button className="btn sm" onClick={() => setRb(a)}>Rebut</button>}</>}
+            <td className="r" style={{ whiteSpace: "nowrap" }}>{a.rb_state ? <span className={"badge " + ({ agreed: "green", disagreed: "red" }[a.rb_state] || "amber")}>{({ raised: "Rebuttal: with the team lead", reviewed: "Rebuttal: with " + (a.auditor_name || "the auditor"), agreed: "Rebuttal agreed · score revised", disagreed: "Rebuttal not agreed · do the rework" })[a.rb_state]}</span>
+              : a.accepted_at ? <span className="badge green">{a.errors.length ? "Accepted · rework" : "Accepted"}</span> : a.errors.length > 0 ? <>{a.can_rebut && <button className="btn sm" onClick={() => setRb(a)} title="Send your reasons to the auditor">Rebut</button>} <button className="btn sm primary" onClick={() => accept(a.id)} title="You agree with the error and will fix the claim">Accept and do the rework</button></> : null}
               <button className="btn sm link" onClick={() => onOpen(a.note_id)}>Details</button></td></tr>)}
             {!d.rows.length && <tr><td colSpan={7}><Empty>No audit of your work yet.</Empty></td></tr>}</tbody></table></div>
-        <div className="tiny muted mt8">Rebut within 48 working hours, with a reason. The team lead re-audits, then QA gives the verdict: Agree takes the error off and your score goes up at once.</div></div>
+        <div className="tiny muted mt8">An error: Rebut (within 48 working hours, with your reasons) or Accept and do the rework. A rebuttal goes to the auditor who made the audit. If they agree, the error comes off and your score is revised at once. If not, the score stays and you do the rework.</div></div>
     </>}
     {rb && <RebutModal a={rb} onClose={() => setRb(null)} onSaved={() => { setRb(null); q.reload(); onChanged(); }} />}
   </div>;
 }
 function RebutModal({ a, onClose, onSaved }) {
   const [keys, setKeys] = useState(new Set()), [reason, setReason] = useState(""), [err, setErr] = useState(null), [busy, setBusy] = useState(false);
-  const save = async () => { setBusy(true); setErr(null); try { await rpc("qaa.rebut", { id: a.id, keys: [...keys], reason }); toast("Rebuttal sent to your team lead."); onSaved(); } catch (e) { setErr(e); } setBusy(false); };
-  return <Modal title={"Rebut the audit of " + (a.claim_no || "this claim")} sub="Pick the errors you do not agree with and say why." onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !keys.size} onClick={save}>Send rebuttal</button></>}>
+  const save = async () => { setBusy(true); setErr(null); try { const r = await rpc("qaa.rebut", { id: a.id, keys: [...keys], reason }); toast("Rebuttal sent to " + ((r && r.to) || "your team lead") + "."); onSaved(); } catch (e) { setErr(e); } setBusy(false); };
+  return <Modal title={"Rebut the audit of " + (a.claim_no || "this claim")} sub={"Pick the errors you do not agree with and say why. It goes to " + (a.auditor_name || "the auditor") + "."} onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !keys.size} onClick={save}>Send rebuttal</button></>}>
     <ErrorBox error={err} />
     {a.errors.map((e) => <label key={e.key} className="small" style={{ display: "block" }}><input type="checkbox" checked={keys.has(e.key)} onChange={(ev) => { const s = new Set(keys); if (ev.target.checked) s.add(e.key); else s.delete(e.key); setKeys(s); }} /> {e.name} ({QA_CRIT_UI[e.crit][0]}, −{Math.round(e.weight * 1000) / 10}%){e.note ? " · " + e.note : ""}</label>)}
     <Field label="Why (needed)"><textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
@@ -10956,7 +11013,7 @@ function AuditRebuttals({ me, onChanged, onOpen }) {
   const T = ({ rows, empty }) => <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Client</th><th>Errors rebutted</th><th>Biller says</th><th>Score</th><th></th></tr></thead><tbody>{rows.map((a) => <Row key={a.id} a={a} />)}{!rows.length && <tr><td colSpan={7}><Empty>{empty}</Empty></td></tr>}</tbody></table></div>;
   return <div className="stack"><ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
     {d && <>{me.role === "supervisor" && <div className="card tight"><b>To re-audit (team lead)</b><T rows={d.tl} empty="No rebuttal waits for your re-audit." /></div>}
-      <div className="card tight"><b>Verdict (QA)</b><div className="tiny muted">Agree takes the rebutted errors off and the score is worked out again. Disagree keeps them.</div><T rows={d.qa} empty="No rebuttal waits for your verdict." /></div>
+      <div className="card tight"><b>Verdict (your audits)</b><div className="tiny muted">Agree takes the rebutted errors off and the score is revised. Disagree keeps them: the biller does the rework.</div><T rows={d.qa} empty="No rebuttal waits for your verdict." /></div>
       <div className="card tight"><b>Decided</b><div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Verdict</th><th>By</th><th>Score now</th></tr></thead><tbody>{d.done.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td>{a.biller_name}</td><td><span className={"badge " + (a.rb_state === "agreed" ? "green" : "red")}>{a.rb_state === "agreed" ? "Agreed" : "Not agreed"}</span> <span className="tiny muted">{a.rb_verdict_note}</span></td><td className="small">{a.rb_by_name}</td><td>{qaPctUi(a.score)}</td></tr>)}</tbody></table></div></div></>}
     {act && <RebutActModal a={act} onClose={() => setAct(null)} onSaved={() => { setAct(null); q.reload(); onChanged(); }} />}
   </div>;
@@ -10966,7 +11023,7 @@ function RebutActModal({ a, onClose, onSaved }) {
   const save = async () => { setBusy(true); setErr(null); try { if (tl) await rpc("qaa.reaudit", { id: a.id, note }); else await rpc("qaa.verdict", { id: a.id, verdict: v, note }); toast(tl ? "Re-audit sent to QA." : "Verdict saved."); onSaved(); } catch (e) { setErr(e); } setBusy(false); };
   return <Modal title={(tl ? "Re-audit · " : "Verdict · ") + (a.claim_no || "")} sub={"Biller says: " + a.rb_reason} onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || (!tl && !v)} onClick={save}>Save</button></>}>
     <ErrorBox error={err} /><div className="small">Rebutted: {a.errors.filter((e) => a.rb_keys.includes(e.key)).map((e) => e.name).join(", ")}</div>
-    {!tl && <div className="seg2 mt8"><button className={v === "agree" ? "on" : ""} onClick={() => setV("agree")}>Agree: take the error off</button><button className={v === "disagree" ? "on" : ""} onClick={() => setV("disagree")}>Disagree: it stays</button></div>}
+    {!tl && <div className="seg2 mt8"><button className={v === "agree" ? "on" : ""} onClick={() => setV("agree")}>Agree: take the error off</button><button className={v === "disagree" ? "on" : ""} onClick={() => setV("disagree")}>Disagree: error stays, rework</button></div>}
     <Field label={tl ? "What you found on re-audit (needed)" : "Why (needed)"}><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
   </Modal>;
 }
@@ -14097,7 +14154,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
         <div className="table-wrap"><table className="t"><thead><tr>{qSort.Th("due", "Due")}{qSort.Th("claim_no", "Claim #")}{qSort.Th("patient", "Patient")}{qSort.Th("payer", "Payer")}{qSort.Th("provider", "Provider")}{qSort.Th("cpt", "CPT")}{qSort.Th("dos", "DOS")}{qSort.Th("age_days", "Age", "r")}{qSort.Th("balance", "Balance", "r")}{qSort.Th("tier", "Tier")}{qSort.Th("file_status", "File status")}{qSort.Th("saag", "SAAG")}{qSort.Th("bucket", "Bucket")}{qSort.Th("follow_up_on", "Follow-up")}{qSort.Th("state", "State")}</tr></thead>
           <tbody>{shownRows.map((r) => (
             <tr key={r.id} className={"click " + workTone(r)} onClick={() => open(r.id)}>
-              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.returned ? <span className="badge amber" style={{ marginRight: 4 }} title="Your team lead returned it to you: open it to read why and what to do">↩ Returned</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
+              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.qa_rework ? <span className="badge red" style={{ marginRight: 4 }} title="QA found errors: open it to see what needs fixing">↺ QA rework</span> : null}{r.returned ? <span className="badge amber" style={{ marginRight: 4 }} title="Your team lead returned it to you: open it to read why and what to do">↩ Returned</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
               <td><TierBadge tier={r.tier} /></td><td className="small">{r.file_status}{r.file_sub_status ? <div className="tiny muted">{r.file_sub_status}</div> : null}</td>
               <td className="small"><SaagCell r={r} /></td>
               <td>{r.last_bucket ? <span className={"badge " + (r.last_bucket === "Closed" ? "green" : "teal")}>{r.last_bucket}</span> : ""}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td>
