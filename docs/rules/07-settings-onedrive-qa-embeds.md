@@ -52,9 +52,18 @@ rows in another layout earlier in the month gets a new tab, so no tab mixes two 
   responsibility (deductible + co-insurance + co-pay) and the balance after posting (balance - paid - adjustment -
   write-off) add up by themselves. The amounts must add up: **Allowed = Paid + Patient responsibility** (deductible +
   co-insurance + co-pay), to the cent. The adjustment is not part of it (owner, 11 Dec 2026, 2.133.4; before it was
-  wrongly added in), or the claim cannot be marked completed (the form shows the difference; the server checks the same). With no
-  amount entered (a posting correction with no payment) there is nothing to check. Paid is also the amount posted the
-  reports add up.
+  wrongly added in). With no amount entered (a posting correction with no payment) there is nothing to check. Paid is also the
+  amount posted the reports add up.
+- **Amounts that do not add up go to the posting supervisor (owner, 16 Dec 2026, 2.168.0 / page 2.181.0): "send it to supervisor
+  review, if any calculation related issue sent to supervisor".** They are not blocked and not posted. The poster writes why (a
+  comment is needed) and presses **Send to supervisor review**: the hand-off stays open, assigned to the client's posting
+  supervisor (the desk's person, else backup), with what the poster typed (`handoffs.sup_review`), a bell, a note and a line in the
+  claim's history. The desk list shows "Supervisor review: amounts". The supervisor (desk person, backup, a posting supervisor of
+  the client, or admin) sees the poster's amounts and comment, ticks **I checked the amounts**, writes a comment and marks it
+  completed (the balance-left rule still applies), or sends it for assistance. The posting keeps who approved the amounts
+  (`proof.sup_ok`, `proof.calc_issue`). The same goes for the Posting ledger: a Posted - closed row whose only problems are the sums
+  (paid over allowed, patient resp not the parts, a balance left) goes to **Supervisor review**, not Needs fixing; "As the poster
+  said" posts it with the supervisor's comment. Checks: suite34, suite83, qa_desk_1.
 
 A new file starts by itself on the 1st of each month in each folder; nobody links or renames anything. Each folder
 gets a link anyone at Purview can open, and supervisors see every path, this month's file and when the last row was
