@@ -59,13 +59,13 @@ S("The template: Third Eye's columns, lists, locked formula columns");
   ok("no patient data in the template: the rows are empty", XLSX.utils.sheet_to_json(ad, { header: 1, range: 2 }).every((r) => !r[HEAD.indexOf("Associate Name")]));
 }
 
-S("Made for a client in Brahmastra Reports / team lead / client / QA tracker");
+S("Made for a client in Brahmastra Clients / client / QA / QA AR");
 const cl = (await A("clients.list")).clients.find((c) => c.active);
 let qt;
 {
   const r = await A("qa.make", { client_id: cl.id });
-  ok("made, with the path and a share link", r.made && /^Brahmastra Reports › .+ › QA tracker › QA - .+ - AR - [A-Z][a-z]+ \d{4}\.xlsx$/.test(r.path) && /^https:/.test(r.web_url), r);
-  ok("the file went to the team lead's client folder", OD.puts.some((p) => p.startsWith("Brahmastra Reports/") && p.includes("/QA tracker/QA - ")), OD.puts);
+  ok("made, with the path and a share link", r.made && /^Brahmastra Clients › .+ › QA › QA AR › QA - .+ - AR - [A-Z][a-z]+ \d{4}\.xlsx$/.test(r.path) && /^https:/.test(r.web_url), r);
+  ok("the file went to the client's QA › QA AR folder (2.165.0, owner)", OD.puts.some((p) => p.startsWith("Brahmastra Clients/") && p.includes("/QA/QA AR/QA - ")), OD.puts);
   ok("asking again does not make a second file", !(await A("qa.make", { client_id: cl.id })).made && OD.puts.length === 1);
   qt = (await rows("SELECT * FROM qa_trackers WHERE client_id = ?", cl.id))[0];
   const l = await A("qa.list", {});
@@ -73,7 +73,7 @@ let qt;
   ok("before any audit: QA in process everywhere", q && q.state === "in_process" && q.shown === "QA in process" && q.score == null, q);
   ok("clients with no tracker yet say QA in process too", l.clients.every((c) => c.client_id === cl.id || c.shown === "QA in process"));
   const audit = (await rows("SELECT detail FROM audit_log WHERE action = 'qa.make'")).map((x) => x.detail);
-  ok("the change history says it was made", audit.some((d) => /QA tracker .+ made: Brahmastra Reports/.test(d)));
+  ok("the change history says it was made", audit.some((d) => /QA tracker .+ made: Brahmastra Clients › .+ › QA › QA AR/.test(d)));
 }
 
 S("Read: the month's figures only, each biller's quality");

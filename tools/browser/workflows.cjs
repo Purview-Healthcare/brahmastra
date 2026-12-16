@@ -507,6 +507,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     // 2.174.0 (owner): Add client is the same card as Edit profile: the step list on the left and every step, 1 to 12
     const nav = m.locator(".profile-nav");
     ok("the new client card has the step list of Edit profile", (await nav.count()) === 1 && /7\. Quality & Audit/.test(await nav.innerText()) && /9\. AR billers & sharing/.test(await nav.innerText()) && /12\. Ledgers & QA tracker/.test(await nav.innerText()), (await nav.count()) && await nav.innerText());
+    ok("the must steps (1, 2, 4, 6) carry a Must tag (2.178.0)", (await nav.locator(".must-tag").count()) === 4);
     ok("steps 7 and 9 can be filled before Create client (QA people, AR billers)", (await m.locator('#pstep-7 .field:has-text("QA people")').count()) === 1 && (await m.locator('#pstep-9 .field:has-text("AR billers on this client")').count()) === 1);
     await m.locator("#pstep-9 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
     await m.locator('#pstep-7 input[type=number]').fill("97");
