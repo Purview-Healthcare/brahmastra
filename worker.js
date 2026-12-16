@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.166.0";
+const VERSION = "2.167.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9243,7 +9243,8 @@ const OPS = {
     const bid = str(payload.biller_id, 60);
     const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const monthN = await all(env, `SELECT n.user_id AS biller_id, MAX(n.user_name) AS name, COUNT(*) AS n FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST} GROUP BY n.user_id`, m0, m1, listArg(ids));
-    const auds = await all(env, `SELECT * FROM qa_audits WHERE client_id IN ${IN_LIST} AND worked_at >= ? AND worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
+    const auds = await all(env, `SELECT a.*, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+      FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
     const sub = auds.filter((a) => a.state === "submitted" && a.worked_at >= m0 && a.worked_at < m1);
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, day, dayTo, listArg(ids))).map((p) => [p.note_id, p.picked]));
     const byNote = new Map(auds.map((a) => [a.note_id, a]));
@@ -9267,7 +9268,11 @@ const OPS = {
       billers,
       claims: ents.map((e) => { const a = byNote.get(e.note_id); return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name,
         payer: e.payer, balance: e.balance, saag: [e.status, e.sub_status, e.action].filter(Boolean).join(" › "), worked_at: e.worked_at, picked: picks.get(e.note_id) === 1, own: e.biller_id === user.id,
-        audit: a ? { id: a.id, state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal, rb_state: a.rb_state } : null }; }) };
+        dos: e.dos, comment: e.comment, status: qaStatusOf(a),
+        // 2.167.0: the Dashboard shows each claim's errors and notes under its biller, and downloads them
+        audit: a ? { id: a.id, state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal, rb_state: a.rb_state,
+          ...(a.state === "submitted" ? { list: jsonListAny(a.errors_json).map((x) => ({ name: x.name, group: x.group, crit: x.crit, weight: x.weight, note: x.note || "" })), qa_note: a.qa_note, suggestion: a.suggestion,
+            auditor_name: a.auditor_name, audit_type: a.audit_type, submitted_at: a.submitted_at, rework: !!a.rework, rework_at: a.rework_at || null, rb_reason: a.rb_reason || "", rb_verdict_note: a.rb_verdict_note || "" } : {}) } : null }; }) };
   },
   /* Audit › To audit: the entries sampling picked (last 7 days) not audited yet, and this auditor's drafts */
   "qaa.queue": async ({ env, user, payload }) => {

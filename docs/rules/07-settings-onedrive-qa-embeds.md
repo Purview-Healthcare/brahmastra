@@ -116,10 +116,16 @@ what they need.
 - **Who audits:** the client's **QA people** (client card › Quality › QA people, from Purview Shastra; a team lead or above
   sets them; they get the client), and the client's team leads and SMEs. They see every claim the client's billers worked.
   Nobody audits their own work. The admin sees every client.
-- **Sub tabs:** Dashboard (claims worked, audited, left to audit, QA score, rebuttals; each biller's stage, sampling against
-  target, QA score, F / M / NF, top error; every claim worked on a day with its audit state), Claims (below; the old To audit list is
-  inside it), Rebuttals, Rework, Reports (agent quality and sampling, errors found most, auditor performance, a CSV in
-  the QA sheet's columns), Error list. A biller gets **My quality** only (an auditor who also bills gets it too).
+- **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
+  bills gets it too). **No Reports sub tab** (owner, 16 Dec 2026): the Dashboard and its download do that job (Reports › Sasha's
+  Third Eye still shows the reports).
+- **Dashboard (owner, 16 Dec 2026, server 2.167.0 / page 2.180.0):** the counts on top, then **one block a biller** (stage,
+  claims, audited day / month, sampling vs target, QA score this month, F / M / NF, top error, Stage button); **▸ opens that
+  biller's claims under them** (★ sampling pick, status, score, each error with its note), then the next biller. Expand all /
+  Collapse all. Filters: biller, claims (sampling picks not audited, not audited, audited, no error, with errors, rework to do /
+  done, rebuttal waiting), error, search (claim #, payer, SAAG). Sort billers: lowest score, most errors, under target, most
+  worked, A to Z. **Download just what is needed:** tick claims or a biller (all their claims shown), or filter by an error; pick
+  the columns (claim, SAAG and note, status and score, errors, notes, rework and rebuttal); Excel with Claims and Errors sheets.
 - **Sampling (Third Eye's SAMPLING_RULES):** PIP / QIP 100%, OJT fresher 80-100%, OJT experienced 60-80%, Production fresher
   40-50%, Observation 30-40%, Outlier 20-30%, Production experienced 5-10%. Fresher: joined under 6 months (DOJ from Shastra).
   PIP, OJT and Observation are set by the team lead (with a reason); Outlier by itself after 2 weeks in a row under 95%.

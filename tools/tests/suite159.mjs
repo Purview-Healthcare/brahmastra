@@ -92,8 +92,16 @@ const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFi
 ok("Claims is the first sub tab for auditors", /\[\["todo", "Claims", d\.counts\.to_audit, "amber"\], \["dash", "Dashboard"\]/.test(src));
 ok("plans: All claims, Suggested sample, Stage target only; tick and N per biller", /"Suggested sample"\], \["stage", "Stage target only"\]/.test(src) && /per biller/.test(src));
 ok("My audit set: download with errors and notes", /function AuditSetView\(/.test(src) && /"Error notes"/.test(src) && /book_append_sheet\(wb, XLSX\.utils\.json_to_sheet\(errs/.test(src));
-ok("version 2.166.0 or later", /const VERSION = "2\.(16[6-9]|1[7-9]\d)\.\d+"/.test(W));
+ok("version 2.167.0 or later", /const VERSION = "2\.(16[7-9]|1[7-9]\d)\.\d+"/.test(W));
 ok("the rules say it", /Audit › Claims/.test(rules) && /My audit set/.test(rules));
+
+S("Dashboard (2.167.0): billers with their claims under them, errors and notes for the download");
+const db = await QU("qaa.dashboard", { client_id: sun.id, day_from: yday, day_to: today });
+const fc = db.claims.find((r) => r.note_id === first.note_id);
+ok("each claim carries its status, errors with notes, QA note", fc && fc.status === "fixed" && fc.audit.list[0].note === "Old member ID sent again." && fc.audit.qa_note && fc.audit.auditor_name === "Quinn Quality" && fc.audit.rework_at > 0, fc);
+ok("a not audited claim says so", db.claims.some((r) => r.status === "not" && !r.audit));
+ok("page: biller block with expand, filters, sort, columns, download; no Reports sub tab in Audit", /className="card tight dash-biller"/.test(src) && /aria-expanded=\{isOpen\}/.test(src) && /DASH_SORTS/.test(src) && /DASH_COLS/.test(src)
+  && /Download \{tick\.size/.test(src) && !/\["reports", "Reports"\], \["errors", "Error list"\]/.test(src) && !/\["rework", "Rework", d\.counts\.rework, ""\], \["reports"/.test(src));
 
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
