@@ -189,6 +189,8 @@ function remitCheck(r) {
   Object.keys(out.tot).forEach((k) => { out.tot[k] = Math.round(out.tot[k] * 100) / 100; });
   if (!REMIT_PAY_TYPES.includes(r.pay_type)) out.errors.push("check or EFT");
   if (out.tot.paid > 0 && !String(r.pay_no || "").trim()) out.errors.push((r.pay_type || "check / EFT") + " number");
+  if (out.tot.paid > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(r.pay_date || "")) out.errors.push((r.pay_type || "check / EFT") + " date");
+  else if (r.pay_date && r.pay_date > todayISO()) out.errors.push((r.pay_type || "check / EFT") + " date not in the future");
   if (out.tot.paid > 0 && r.check_kind !== "single" && r.check_kind !== "bulk") out.errors.push("single or bulk payment");
   if (r.check_kind === "bulk") { const b = remitNum(r.bulk_amt); if (b == null || b <= 0) out.errors.push("the bulk payment amount"); else if (b + 0.005 < out.tot.paid) out.errors.push(`a bulk amount (${fmtMoney(b, 2)}) of at least the paid total (${fmtMoney(out.tot.paid, 2)})`); }
   return out;
@@ -198,7 +200,7 @@ function remitText(r) {
   if (!r || !r.mode) return "";
   if (r.mode === "eob") return "REMIT: With EOB (attached)";
   const c = remitCheck(r), t = c.tot, m = (x) => "$" + Number(x || 0).toFixed(2);
-  const pay = r.pay_type ? `${r.pay_type} ${String(r.pay_no || "").trim() || "-"}${r.check_kind === "bulk" ? ` (bulk ${m(remitNum(r.bulk_amt))})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
+  const pay = r.pay_type ? `${r.pay_type} ${String(r.pay_no || "").trim() || "-"}${/^\d{4}-\d{2}-\d{2}$/.test(r.pay_date || "") ? " dated " + mmdd(r.pay_date) : ""}${r.check_kind === "bulk" ? ` (bulk ${m(remitNum(r.bulk_amt))})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
   return `REMIT: Without EOB, ${(r.lines || []).length} line(s), ${pay}, billed ${m(t.billed)}, allowed ${m(t.allowed)}, paid ${m(t.paid)}, adj ${m(t.adj)}, PR ${m(t.pr)}, payer owes ${m(t.payer)}`;
 }
 /* Claim Paid: With EOB needs the EOB attached; Without EOB the typed remittance stands in for it (only an appeal still needs its letter). */
@@ -7830,6 +7832,21 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const [files, setFiles] = useState([]);
   const posting = h.dept === "posting", check = h.dept === "subcheck";
+  // Payment posting from a Without EOB entry: the amounts, the check / EFT number, date and type come from the lines the AR biller
+  // typed (the entry that sent the claim here); the poster checks and changes them as needed (owner, 15 Dec 2026)
+  const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete");
+  const [fromRemit, setFromRemit] = useState(null);
+  useEffect(() => {
+    if (fromRemit || !arq.data) return;
+    const w = (arq.data.notes || []).filter((n) => n.kind === "work" && n.created_at <= (h.created_at || Date.now()) + 120000).sort((a, b) => b.created_at - a.created_at)[0];
+    const r = w && w.fields && w.fields.remit;
+    if (!r || r.mode !== "no_eob") return;
+    const sum = (k) => String(Math.round((r.lines || []).reduce((a, l) => a + (remitNum(l[k]) || 0), 0) * 100) / 100);
+    const has = (k) => (r.lines || []).some((l) => remitNum(l[k]) != null && remitNum(l[k]) !== 0);
+    setP((p0) => ({ ...p0, ref: p0.ref || r.pay_no || "", check_date: p0.check_date || r.pay_date || "", pay_type: p0.pay_type || r.pay_type || "",
+      allowed: sum("allowed"), paid: sum("paid"), adjustment: sum("adj"), deductible: has("ded") ? sum("ded") : "", coinsurance: has("coins") ? sum("coins") : "", copay: has("copay") ? sum("copay") : "" }));
+    setFromRemit({ lines: (r.lines || []).length, by: w.user_name || "the AR biller" });
+  }, [arq.data]);
   const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok && postRuleUI(h, p).ok)) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
   const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
@@ -7904,6 +7921,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
               : <Field label="Mode (optional)"><Combo value={p.mode} onChange={(v) => setP({ ...p, mode: v })} placeholder="Pick…" options={["Electronic", "Paper", "Portal"].map((x) => ({ id: x, label: x }))} /></Field>}
             {h.dept === "rejection" && <Field label="Rejection code (what was wrong)"><Combo value={p.code} onChange={(v) => setP({ ...p, code: v })} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
           </div>
+          {posting && fromRemit && <div className="alert info small">Filled from the Without EOB remittance {fromRemit.by} typed ({plural(fromRemit.lines, "service line")}). No EOB for this claim: check the amounts.</div>}
           {posting && <PostingAmounts h={h} p={p} setP={setP} />}
           {posting && <PostingBalanceRule h={h} p={p} setP={setP} />}
           {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
@@ -8815,7 +8833,7 @@ function ClaimTips({ claim, saag, onUseDate }) {
 function RemitBox({ claim, remit, setRemit, eobOnly }) {
   const r = remit || {};
   const set = (k) => (v) => setRemit({ ...r, [k]: v });
-  const pickMode = (m) => setRemit(m === "no_eob" ? { pay_type: "", pay_no: "", check_kind: "", bulk_amt: "", ...r, mode: m, lines: r.lines && r.lines.length ? r.lines : [{ ...remitLine(claim.dos), cpt: /^[A-Z0-9]{4,6}$/i.test(String(claim.cpt || "").trim()) ? String(claim.cpt).trim() : "", billed: claim.billed != null ? String(claim.billed) : "" }] } : { ...r, mode: m });
+  const pickMode = (m) => setRemit(m === "no_eob" ? { pay_type: "", pay_no: "", pay_date: "", check_kind: "", bulk_amt: "", ...r, mode: m, lines: r.lines && r.lines.length ? r.lines : [{ ...remitLine(claim.dos), cpt: /^[A-Z0-9]{4,6}$/i.test(String(claim.cpt || "").trim()) ? String(claim.cpt).trim() : "", billed: claim.billed != null ? String(claim.billed) : "" }] } : { ...r, mode: m });
   const lines = r.lines || [];
   const setLine = (i, k, v) => setRemit({ ...r, lines: lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) });
   const chk = remitCheck(r), t = chk.tot;
@@ -8844,12 +8862,16 @@ function RemitBox({ claim, remit, setRemit, eobOnly }) {
         </table></div>
         <button type="button" className="btn sm mt8" onClick={() => setRemit({ ...r, lines: [...lines, remitLine(lines.length ? lines[lines.length - 1].dos : claim.dos)] })}>+ Add service line</button>
         {claimBilled != null && <span className="tiny muted" style={{ marginLeft: 10 }}>Billed in the inventory: {fmtMoney(claimBilled, 2)}{Math.abs(t.billed - claimBilled) > 0.005 && lines.every((l) => remitNum(l.billed) != null) ? <span className="amber-ink"> · lines add up to {fmtMoney(t.billed, 2)}</span> : null}</span>}
-        <div className="grid g4 mt8" style={{ alignItems: "end" }}>
+        <div className="grid g3 mt8" style={{ alignItems: "end" }}>
           <Field label="Paid by *"><div className="seg2">{REMIT_PAY_TYPES.map((k) => <button key={k} type="button" className={r.pay_type === k ? "on" : ""} onClick={() => set("pay_type")(k)}>{k}</button>)}</div></Field>
           <Field label={(r.pay_type || "Check / EFT") + " number" + (t.paid > 0 ? " *" : "")}><input className="input" value={r.pay_no || ""} onChange={(e) => set("pay_no")(e.target.value)} placeholder={r.pay_type === "EFT" ? "EFT / trace number" : "check number"} /></Field>
+          <Field label={(r.pay_type || "Check / EFT") + " date" + (t.paid > 0 ? " *" : "")}><input className="input" type="date" aria-label="pay date" max={todayISO()} value={r.pay_date || ""} onChange={(e) => set("pay_date")(e.target.value)} /></Field>
+        </div>
+        <div className="grid g3 mt8" style={{ alignItems: "end" }}>
           <Field label={"Single or bulk" + (t.paid > 0 ? " *" : "")}><div className="seg2">{[["single", "Single"], ["bulk", "Bulk"]].map(([k, l]) => <button key={k} type="button" className={r.check_kind === k ? "on" : ""} onClick={() => setRemit({ ...r, check_kind: k, bulk_amt: k === "bulk" ? r.bulk_amt || "" : "" })}>{l}</button>)}</div></Field>
           {r.check_kind === "bulk" ? <Field label="Bulk amount *"><input className="input num" inputMode="decimal" value={r.bulk_amt || ""} onChange={(e) => set("bulk_amt")(e.target.value)} placeholder="0.00" /></Field>
             : <Field label="Payment amount"><div className="small" style={{ padding: "8px 0" }}><b>{fmtMoney(t.paid, 2)}</b> <span className="muted">(the paid total)</span></div></Field>}
+          <div />
         </div>
         <div className="remit-sum mt8">
           <span>Billed <b>{fmtMoney(t.billed, 2)}</b></span><span>Allowed <b>{fmtMoney(t.allowed, 2)}</b></span><span>Paid <b>{fmtMoney(t.paid, 2)}</b></span><span>Adjustment <b>{fmtMoney(t.adj, 2)}</b></span>
@@ -8867,7 +8889,7 @@ function RemitView({ r }) {
   if (!r || !r.mode) return null;
   if (r.mode === "eob") return <><dt>Remittance</dt><dd>With EOB (attached)</dd></>;
   const t = remitCheck(r).tot;
-  return <><dt>Remittance</dt><dd><div className="small"><b>Without EOB</b> · {r.pay_type || "–"} {r.pay_no || ""}{r.check_kind === "bulk" ? ` · bulk ${fmtMoney(remitNum(r.bulk_amt), 2)}` : r.check_kind === "single" ? " · single" : ""}</div>
+  return <><dt>Remittance</dt><dd><div className="small"><b>Without EOB</b> · {r.pay_type || "–"} {r.pay_no || ""}{r.pay_date ? " · dated " + fmtMDY(r.pay_date) : ""}{r.check_kind === "bulk" ? ` · bulk ${fmtMoney(remitNum(r.bulk_amt), 2)}` : r.check_kind === "single" ? " · single" : ""}</div>
     <div className="remit-scroll"><table className="remit-tbl ro"><thead><tr><th>DOS</th><th>CPT</th><th>Units</th><th>Billed</th><th>Allowed</th><th>Co-pay</th><th>Ded</th><th>Co-ins</th><th>Paid</th><th>Adj</th></tr></thead>
       <tbody>{(r.lines || []).map((l, i) => <tr key={i}><td>{fmtMDY(l.dos)}</td><td className="mono">{l.cpt}</td><td>{l.units || "–"}</td>{["billed", "allowed", "copay", "ded", "coins", "paid", "adj"].map((k) => <td key={k} className="num">{remitNum(l[k]) == null ? "–" : fmtMoney(remitNum(l[k]), 2)}</td>)}</tr>)}</tbody></table></div>
     <div className="tiny">Patient responsibility <b>{fmtMoney(t.pr, 2)}</b> · Outstanding from payer <b>{fmtMoney(t.payer, 2)}</b> · Balance after <b>{fmtMoney(t.bal, 2)}</b></div></dd></>;

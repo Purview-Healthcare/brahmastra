@@ -3132,10 +3132,12 @@ function cleanRemit(raw, saag) {
     if (o.paid + pr + o.adj > o.billed + 0.005) throw bad(tag + "paid + patient responsibility + adjustment is more than the billed.");
     return o;
   });
-  const out = { mode: "no_eob", lines, pay_type: REMIT_PAY_TYPES.includes(r.pay_type) ? r.pay_type : "", pay_no: str(r.pay_no, 60).replace(/\s*\|\s*/g, " / ").trim(), check_kind: r.check_kind === "single" || r.check_kind === "bulk" ? r.check_kind : "", bulk_amt: null };
+  const out = { mode: "no_eob", lines, pay_type: REMIT_PAY_TYPES.includes(r.pay_type) ? r.pay_type : "", pay_no: str(r.pay_no, 60).replace(/\s*\|\s*/g, " / ").trim(), pay_date: isoDate(r.pay_date) || "", check_kind: r.check_kind === "single" || r.check_kind === "bulk" ? r.check_kind : "", bulk_amt: null };
   const tot = remitTotals(out);
   if (!out.pay_type) throw bad("Without EOB: pick Check or EFT.");
   if (tot.paid > 0 && !out.pay_no) throw bad(`Without EOB: enter the ${out.pay_type} number.`);
+  if (tot.paid > 0 && !out.pay_date) throw bad(`Without EOB: enter the ${out.pay_type} date.`);
+  if (out.pay_date && out.pay_date > addDays(isoToday(), 1)) throw bad(`Without EOB: the ${out.pay_type} date cannot be in the future.`);
   if (tot.paid > 0 && !out.check_kind) throw bad("Without EOB: say if it was a single or a bulk payment.");
   if (out.check_kind === "bulk") {
     out.bulk_amt = remitNum(r.bulk_amt);
@@ -3149,7 +3151,7 @@ function remitText(r) {
   if (!r || !r.mode) return "";
   if (r.mode === "eob") return "REMIT: With EOB (attached)";
   const t = remitTotals(r);
-  const pay = r.pay_type ? `${r.pay_type} ${r.pay_no || "-"}${r.check_kind === "bulk" ? ` (bulk ${money2(r.bulk_amt)})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
+  const pay = r.pay_type ? `${r.pay_type} ${r.pay_no || "-"}${r.pay_date ? " dated " + mmdd(r.pay_date) : ""}${r.check_kind === "bulk" ? ` (bulk ${money2(r.bulk_amt)})` : r.check_kind === "single" ? " (single)" : ""}` : "-";
   return `REMIT: Without EOB, ${(r.lines || []).length} line(s), ${pay}, billed ${money2(t.billed)}, allowed ${money2(t.allowed)}, paid ${money2(t.paid)}, adj ${money2(t.adj)}, PR ${money2(t.pr)}, payer owes ${money2(t.payer)}`;
 }
 /* Entries that say an EOB is in hand, ask for posting, or file an appeal / reconsideration must carry the document:

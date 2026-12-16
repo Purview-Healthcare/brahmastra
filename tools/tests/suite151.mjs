@@ -86,7 +86,7 @@ const POST = SAAG.post, CLOSE = { status: "Claim Paid", sub_status: "Already Pos
 const POST_NOEOB = { status: "Claim Paid", sub_status: "EOB Not Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" };
 const L1 = { dos: "2026-11-02", cpt: "99214", units: "1", billed: "200", allowed: "150", copay: "20", ded: "", coins: "", paid: "100", adj: "50" };
 const L2 = { dos: "2026-11-02", cpt: "92015", units: "1", billed: "100", allowed: "80", copay: "", ded: "10", coins: "0", paid: "70", adj: "20" };
-const REM = (o = {}) => ({ mode: "no_eob", pay_type: "EFT", pay_no: "EFT-778899", check_kind: "single", lines: [L1, L2], ...o });
+const REM = (o = {}) => ({ mode: "no_eob", pay_type: "EFT", pay_no: "EFT-778899", pay_date: "2026-12-10", check_kind: "single", lines: [L1, L2], ...o });
 const go = (who, id, saag, remit, extra = {}) => T(() => call(who, "queue.complete", { id, saag, note: { ...NOTE("Payer rep gave the line details, no EOB"), ...(remit === undefined ? {} : { remit }) }, desk: true, rule: true, ...extra }));
 await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
   setNow(IST(2026, 12, 15, 10, 0));
@@ -122,6 +122,8 @@ await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
     ["paid + patient part + adjustment more than billed", REM({ lines: [{ ...L1, adj: "90" }] }), /more than the billed/],
     ["no check / EFT", REM({ pay_type: "" }), /Check or EFT/],
     ["no EFT number", REM({ pay_no: " " }), /EFT number/],
+    ["no EFT date", REM({ pay_date: "" }), /EFT date/],
+    ["an EFT date in the future", REM({ pay_date: "2027-01-20" }), /cannot be in the future/],
     ["no single / bulk", REM({ check_kind: "" }), /single or a bulk/],
     ["bulk with no amount", REM({ check_kind: "bulk", bulk_amt: "" }), /bulk payment amount/],
     ["bulk less than the paid total", REM({ check_kind: "bulk", bulk_amt: "100" }), /less than the paid total/],
@@ -135,17 +137,19 @@ await part("R1: Claim Paid needs With EOB or Without EOB", async () => {
   const n = await row1("SELECT comment, fields_json FROM notes WHERE claim_id = ? AND kind = 'work' ORDER BY created_at DESC LIMIT 1", ids[3]);
   const f = JSON.parse(n.fields_json);
   ok("the lines are kept as numbers, with the payment", f.remit.mode === "no_eob" && f.remit.lines.length === 2 && f.remit.lines[0].allowed === 150 && f.remit.lines[1].ded === 10 && f.remit.pay_type === "EFT" && f.remit.bulk_amt === 5000, f.remit);
-  ok("the note line has the sums: patient responsibility 30, payer owes 30", /REMIT: Without EOB, 2 line\(s\), EFT EFT-778899 \(bulk \$5000\.00\), billed \$300\.00, allowed \$230\.00, paid \$170\.00, adj \$70\.00, PR \$30\.00, payer owes \$30\.00/.test(n.comment), n.comment);
+  ok("the note line has the sums: patient responsibility 30, payer owes 30", /REMIT: Without EOB, 2 line\(s\), EFT EFT-778899 dated 12\/10\/2026 \(bulk \$5000\.00\), billed \$300\.00, allowed \$230\.00, paid \$170\.00, adj \$70\.00, PR \$30\.00, payer owes \$30\.00/.test(n.comment), n.comment);
   ok("the page writes the same line as the server", n.comment.includes(rig.app.remitText(f.remit)), rig.app.remitText(f.remit));
   const pc = rig.app.remitCheck(REM());
   ok("the page's sums: allowed = paid + patient responsibility + payer owes", pc.errors.length === 0 && pc.tot.allowed === 230 && pc.tot.paid + pc.tot.pr + pc.tot.payer === 230 && pc.tot.bal === 60, pc.tot);
   ok("the page flags an adjustment that is not billed - allowed", rig.app.remitCheck(REM({ lines: [{ ...L1, adj: "40" }] })).warns.length === 1);
-  ok("the page blocks the same mistakes as the server", bad.every(([, rem]) => rig.app.remitCheck(rem).errors.length > 0));
+  ok("the page blocks the same mistakes as the server", bad.every(([, rem]) => rig.app.remitCheck(rem).errors.length > 0), bad.filter(([, rem]) => !rig.app.remitCheck(rem).errors.length).map((x) => x[0]));
+  const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
+  ok("Posting's amounts are filled from the typed lines (the entry that sent the claim)", /setFromRemit\(/.test(src) && /allowed: sum\("allowed"\), paid: sum\("paid"\), adjustment: sum\("adj"\)/.test(src) && /check_date: p0\.check_date \|\| r\.pay_date/.test(src));
   const ho = await openH(ids[3], "posting");
   ok("it went to the Payment posting desk", !!ho, await brief(ids[3]));
   // no payment (all to the deductible): no check number needed
   await call(AR, "queue.open", { id: ids[4] });
-  r = await go(AR, ids[4], CLOSE, REM({ pay_no: "", check_kind: "", lines: [{ ...L1, copay: "", ded: "150", paid: "0" }] }));
+  r = await go(AR, ids[4], CLOSE, REM({ pay_no: "", pay_date: "", check_kind: "", lines: [{ ...L1, copay: "", ded: "150", paid: "0" }] }));
   ok("Without EOB, nothing paid (all deductible): no check number needed", r.ok, r);
   // the patient's other claims: a typed remittance is for one claim only
   await sql("UPDATE claims SET patient = 'Testpatient, Rem1', account_no = 'ACC-REM-1' WHERE id IN (?,?)", ids[5], ids[6]);

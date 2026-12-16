@@ -79,7 +79,7 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null,
     const note = payload.note && typeof payload.note === "object" ? payload.note : {};
     if (note.remit !== undefined) return payload;
     const eob = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\)|POTF available)$/i.test(payload.saag.sub_status || "") || /^(Need to Post\/Posting Correction)$/i.test(payload.saag.action || "");
-    const remit = eob ? { mode: "eob" } : { mode: "no_eob", pay_type: "EFT", pay_no: "EFT-TEST-1", check_kind: "single", lines: [{ dos: "2026-11-02", cpt: "99213", units: "1", billed: 100, allowed: 80, paid: 80, adj: 20 }] };
+    const remit = eob ? { mode: "eob" } : { mode: "no_eob", pay_type: "EFT", pay_no: "EFT-TEST-1", pay_date: "2020-01-02", check_kind: "single", lines: [{ dos: "2026-11-02", cpt: "99213", units: "1", billed: 100, allowed: 80, paid: 80, adj: 20 }] };
     return { ...payload, note: { ...note, remit } };
   };
   const as = (token) => async (op, payload) => { await fitBalance(op, payload); app.setToken(token); return app.rpc(op, withRemitDefault(op, withPostDefault(op, payload))); };

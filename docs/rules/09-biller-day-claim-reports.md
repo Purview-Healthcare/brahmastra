@@ -110,13 +110,16 @@ any other filter, selected and assigned, or downloaded.
   still needs its letter). The biller types the remittance:
   - one row per service line (Add service line): date of service, CPT, units (optional), billed, allowed, co-pay, deductible,
     co-insurance (these three optional), paid, adjustment. The first line takes the DOS, the single CPT and the billed amount from the inventory.
-  - Check or EFT, its number (needed when anything was paid), Single or Bulk; Bulk needs the bulk amount (at least the paid total).
+  - Check or EFT, its number and its date (both needed when anything was paid; the date not in the future; owner 16 Dec), Single or Bulk;
+    Bulk needs the bulk amount (at least the paid total). No client-approval box (owner said no).
 - The sums (standard EOB math). Patient responsibility = co-pay + deductible + co-insurance. Per line: paid + patient responsibility is never
   more than the allowed, the allowed never more than the billed, and paid + patient responsibility + adjustment never more than the billed.
   Outstanding from the payer = allowed - paid - patient responsibility (an underpayment). Balance after = billed - paid - adjustment =
   patient responsibility + outstanding from the payer. An adjustment that is not billed - allowed only gets a warning (a payer cut such as CO-253).
 - The note gets one line: `REMIT: With EOB (attached)` or `REMIT: Without EOB, N line(s), EFT 123 (bulk $5000.00), billed ..., allowed ...,
   paid ..., adj ..., PR ..., payer owes ...`. The lines are kept in the note's fields and shown on the claim timeline and to Posting.
+- Payment posting desk: Completed opens with Allowed, Paid, Adjustment, Deductible, Co-insurance, Co-pay (line totals), the check / EFT
+  number, date and type filled from the AR entry that sent the claim (owner 16 Dec). The poster checks and changes them.
 - A Without EOB remittance is for one claim: it is not applied to the patient's other claims.
 - Same rule on the page (remitCheck) and the server (cleanRemit). Test: suite151. The older checks get the answer a biller would give
   from the rig (With EOB where the EOB was already needed, else one made-up Without EOB line); suite115's form text check moved to the new note.
