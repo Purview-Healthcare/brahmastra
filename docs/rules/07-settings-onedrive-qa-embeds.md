@@ -168,6 +168,36 @@ what they need.
   stays on the right and the marks are kept while moving between tabs. An auditor of the client (QA people included) reads
   the claim, its timeline, its files and the patient's claims **read only**: they never work it or add a note. (Check: suite109.)
 
+## The posting audit, check-wise (owner, 16 Dec 2026, 2.169.0)
+
+Payment posting is audited a whole check at a time, by the posting supervisor of the client (a team lead of the client and the
+admin can too). Nobody audits their own posting.
+
+- **Check-wise list** (*Posting audit › Check-wise*): one row is one check or EFT. Brahmastra groups the patient rows of the month's
+  Posting ledger by Check / EFT # (spaces and capitals do not split a check). Posted is the sum of Paid on its lines. The row
+  also shows the lines, how many are in the AR inventory and how many are not, and who posted. It downloads as Excel, and the same
+  list is the **Check-wise** sheet of the Posting ledger workbook, which Brahmastra fills after it reads the ledger.
+- **The check amount** is typed by the auditor in the audit, from the EOB or the bank (the owner's choice: no new ledger column).
+  Until a check is audited the list says *After audit*; then *Matches*, *Short $x* or *Over $x*. The posted amount is read from
+  the ledger each time, so once the poster fixes a line the check adds up again by itself.
+- **Each line** is marked on the 20 categories of the Posting QA tracker: Yes, No or FYI. Any Yes makes the line an error and
+  needs a few words on what is wrong. FYI cuts no score. An error is the poster's of that line only; the other posters on the
+  same check are not cut. A line with no claim in the inventory is audited the same; a line with a claim also gets a line on the
+  claim's timeline (Audit side).
+- **Quality** = clean lines ÷ audited lines. Pass 98%.
+- **Sampling** is AR's: the share of the poster's stage (5% for experienced production, up to 100% on PIP), counted on checks.
+  The checks in the sample are tagged *sample* and are the same ones every time. There is no "always audit" kind.
+- **Rework**: every error line goes to its poster (a bell line with the check number only). The poster fixes the ledger and
+  clicks *Fixed it* with a few words. **Rebuttal**: within 48 working hours, with a reason, straight to the auditor. *Agree*
+  takes the error off the line; *Disagree* keeps the error and the rework.
+- **Where it stands** (the deck, for the posting supervisor and the admin): team quality, checks audited against the sample,
+  errors, rework pending, rebuttals waiting, ledger rows not adding up (found by Brahmastra on the ledger), and one row a poster.
+  It is kept simple on purpose: trends, repeat errors and category charts are Sasha's Third Eye's.
+- **My quality** (each poster): posted today against the target, quality this month, the lines to fix or rebut. A Submission
+  person sees their claims submitted today against the Submission target.
+- **The Posting audit sheet** of the ledger workbook is the QA tracker's layout: one row an audited line, the 20 categories,
+  Final Score %, rework and rebuttal columns.
+
 ## Drishti and Sasha's Third Eye inside Brahmastra
 
 Both apps open **as part of Brahmastra**, not as a page inside a box: with `?embed=1` each hides its own

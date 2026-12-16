@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.181.0";
+const APP_VERSION = "2.182.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2348,9 +2348,9 @@ const navFor = (me, ho, fb, at, tk) => {
   // RACI first, in front of SLA
   // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
   if (desk && me.role === "supervisor") return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"],
-    { g: "Work", items: [["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["clients", "Clients & locations"], ...inbox] }];
+    { g: "Work", items: [["deskqa", "Posting audit"], ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["clients", "Clients & locations"], ...inbox] }];
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
-  if (desk) return [["handoffs", DESK[desk].tab], ...mt, ["history", "My work"], ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
+  if (desk) return [["handoffs", DESK[desk].tab], ...mt, ["history", "My work"], ["deskqa", "My quality"], ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
     const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
@@ -2358,7 +2358,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
   // and its count also shows on the Dashboard tab.
   // an AR backup (or accountable person) who is a biller: the team lead's menus, and their own My day and My work first (2.133.3)
-  const work = [...(me.acting_lead ? USER_NAV : []), ["attention", "Needs attention"], ...(handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []), ["inventory", "Inventory & allocation"], ["escalations", "Escalation tracker"], ["files", "Files"], ...(me.is_admin || isEvUi(me) ? [["dentalev", "Eligibility Verification"]] : []), ...(at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
+  const work = [...(me.acting_lead ? USER_NAV : []), ["attention", "Needs attention"], ...(handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []), ["inventory", "Inventory & allocation"], ["escalations", "Escalation tracker"], ["files", "Files"], ...(me.is_admin || isEvUi(me) ? [["dentalev", "Eligibility Verification"]] : []), ...(at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...(me.is_admin ? [["deskqa", "Posting audit"]] : []), ...mt];
   // Client 360 is not on the menu: it opens from Dashboard › Client 360 report and from a client's name or link
   const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["saag", "SAAG reference"], ["limits", "TFL / AFL"], ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
   // Audit (2.139.0): one tab for AR quality, its sub tabs inside
@@ -4683,6 +4683,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
                 {!isSmeUI(me) && <button className="btn sm link" style={{ color: "var(--red-ink)" }} onClick={() => { setDelTyped(""); setDel(c); }}>Delete</button>}</div></details></div>}
           </div>
           {!ro && <ClientTiles c={c} qa={qa} ledgers={lg} me={me} onFix={() => setProf({ client: c })} />}
+          <ClientDeskTargets c={c} me={me} onSaved={reload} />
           {(c.profile_gaps || []).length > 0 && <div className="alert warn mt8" style={{ fontSize: 13 }}><b>Profile incomplete:</b> {c.profile_gaps.join(", ")}. {c.can_edit !== false ? <button className="btn link sm" style={{ padding: 0 }} onClick={() => setProf({ client: c })}>Complete it</button> : "A supervisor completes it."}</div>}
           <ClientWhoWorks c={c} row={raciRow} />
           <details className="fold" open={focusPeople}><summary><b>People and desks</b><span className="muted small">change who works it, AR billers, sharing</span></summary>
@@ -7894,6 +7895,8 @@ function HistEvent({ it, onEdit, onFile }) {
     case "handoff_client": dot = D("#FFF3D6", "⏸"); title = (it.text || "Department") + " needs assistance from client" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">waiting on the client · the TAT clock keeps running</div></>; break;
     case "handoff_resume": dot = D("#E0F7F4", "▶"); title = "Client answered · back with " + (it.text || "the department") + who; body = <>{it.data && it.data.note ? <div className="x">{it.data.note}</div> : null}{it.data && it.data.due_at ? <div className="m">still due {fmtWhen(it.data.due_at)} (the clock did not stop)</div> : null}</>; break;
     case "handoff_assist": dot = D("#FDEAEA", "⚑"); title = (it.text || "Department") + " needs assistance" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">back on the biller's list · in the team lead's Needs attention</div></>; break;
+    case "pqa_audit": case "pqa_fixed": case "pqa_rebut": case "pqa_verdict": { const d = it.data || {}; dot = D(it.kind === "pqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "pqa_audit" ? "✗" : "✓"); title = (it.text || "Posting audit") + who;
+      body = <div className="x">{d.check_no ? <div>Check / EFT {d.check_no}{d.poster ? " · posted by " + d.poster : ""}</div> : null}{(d.errors || []).map((e, i) => <div key={i}><b>{e.name}:</b> {e.note}</div>)}{d.note || d.reason ? <div>{d.note || d.reason}</div> : null}</div>; break; }
     default: dot = D("#EEF1F0", "•"); title = it.kind + who; body = it.text ? <div className="x">{it.text}</div> : null;
   }
   return <div className="hev">{dot}<div className="r1"><div className="t">{title}</div><span className="tm">{fmtWhen(it.at)}</span></div>{body}</div>;
@@ -7901,7 +7904,7 @@ function HistEvent({ it, onEdit, onFile }) {
 const HIST_ORDER_KEY = "brahmastra:history-order";
 /* Owner, 16 Dec 2026: the timeline is split in two so it does not get messy. Audit = QA audits, rework, rebuttals, verdicts and
    supervisor returns marked as an error. Operations = everything else. An error return shows in both: it moved the claim too. */
-const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict"]);
+const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict", "pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict"]);
 const histIsAudit = (it) => HIST_AUDIT_KINDS.has(it.kind) || (it.kind === "returned_to_biller" && it.data && it.data.kind === "error");
 const histIsOps = (it) => !HIST_AUDIT_KINDS.has(it.kind);
 function ClaimHistory({ claimId, claim, me, version }) {
@@ -10881,6 +10884,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
   );
 }
 const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+  "pqa.audit": "Audited a posting check", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
@@ -11403,6 +11407,222 @@ function AuditErrors({ meta, onSaved }) {
       {list && <><span style={{ flex: 1 }} /><button className="btn" onClick={() => setList(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={save}>Save</button></>}</div>}
     <div className="tiny muted mt8">Weights are parts of 1 (0.08 = 8%). Any fatal error makes the audit 0%.</div>
   </div>;
+}
+/* ---------- Posting audit, check-wise (owner, 16 Dec 2026) ----------
+   One tab for the posting and submission desks (and the admin): Where it stands (a simple deck; the deep reports are Sasha's Third
+   Eye), Check-wise (one row a check, made from the patient lines; the auditor types the true check amount in the audit), Rework,
+   Rebuttals, and each person's own screen (production against the target, quality, their error lines). */
+const pqaMatchUi = (r) => (!r.match ? <span className="badge gray">After audit</span> : r.match === "match" ? <span className="badge green">Matches</span>
+  : <span className="badge red">{r.match === "short" ? "Short " : "Over "}{fmtMoney(Math.abs(r.diff), 2)}</span>);
+const pqaStatusUi = (a) => (a.rb_state === "raised" ? <span className="badge amber">Rebuttal waiting</span> : a.rb_state === "agreed" ? <span className="badge green">Rebuttal agreed</span>
+  : a.status === "FYI" ? <span className="badge blue">FYI</span> : a.status !== "Error" ? <span className="badge green">No error</span> : a.fixed_at ? <span className="badge green">Fixed {fmtWhen(a.fixed_at)}</span>
+  : <span className="badge red">{a.rb_state === "disagreed" ? "Rework to do (rebuttal not agreed)" : "Rework to do"}</span>);
+const pqaErrText = (a) => (a.cats || []).filter((c) => c.mark === "Yes" || a.status !== "Error").map((c) => c.name).join(", ") || ((a.before || []).map((c) => c.name).join(", "));
+function DeskQaView(props) {
+  const { me } = props;
+  const q = useRpc("pqa.me", {}, []), d = q.data;
+  const subs = !d ? [] : [...(d.auditor ? [["deck", "Where it stands"], ["checks", "Check-wise"], ["rework", "Rework"], ["rebut", "Rebuttals"]] : []), ...(d.sub_lead ? [["subdeck", "Submission production"]] : []),
+    ...(d.poster && !d.auditor ? [["mine", "My quality"], ["checks", "My checks"]] : d.submitter && !d.sub_lead ? [["mine", "My production"]] : []), ...(d.auditor && d.poster ? [["mine", "My quality"]] : [])];
+  const [tab, setTab] = useState((props.params && props.params.tab) || "");
+  const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
+  const [open, setOpen] = useState(null), [n, setN] = useState(0);
+  const again = () => { setN((x) => x + 1); q.reload(); };
+  return (
+    <div className="stack">
+      <div className="row between" style={{ alignItems: "flex-end" }}>
+        <div><h1>Posting audit</h1><div className="sub">Payment posting quality, check by check: the check amount against what was posted, each line on the tracker's 20 error categories. Quality = clean lines ÷ audited lines. Pass {d ? Math.round(d.pass * 100) : 98}%. The deep reports are in Sasha's Third Eye.</div></div>
+        <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      </div>
+      <ErrorBox error={q.error} />
+      {!d ? <Spinner /> : !subs.length ? <div className="card"><Empty>Nothing here for you yet: it shows once your Emp ID is on a ledger row, or you are a desk supervisor of a client.</Empty></div>
+        : cur === "deck" ? <PqaDeck key={"p" + n} meta={d} kind="posting" setTab={setTab} go={props.go} onChanged={again} />
+        : cur === "subdeck" ? <PqaDeck key={"s" + n} meta={d} kind="submission" setTab={setTab} go={props.go} onChanged={again} />
+        : cur === "checks" ? <PqaChecks key={"c" + n} meta={d} onOpen={setOpen} />
+        : cur === "rework" ? <PqaList key={"w" + n} what="rework" onChanged={again} onOpen={setOpen} />
+        : cur === "rebut" ? <PqaList key={"r" + n} what="rebuttals" onChanged={again} onOpen={setOpen} />
+        : <PqaMine key={"m" + n} meta={d} me={me} onChanged={again} onOpen={setOpen} />}
+      {open && <PqaCheckModal ledgerId={open.ledger_id} k={open.key} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); again(); }} />}
+    </div>
+  );
+}
+/* the daily target of a desk on a client: shown, and typed here by its supervisor (highlighted while it is not set) */
+function DeskTargetCell({ client, kind, target, onSaved }) {
+  const [edit, setEdit] = useState(false), [v, setV] = useState(target || ""), [busy, setBusy] = useState(false);
+  const unit = kind === "posting" ? "$ posted a day, each person" : "claims a day, each person";
+  const save = async () => { setBusy(true); try { await rpc("clients.setDeskTarget", { client_id: client.id, kind, target: v }); toast("Target saved."); setEdit(false); onSaved && onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <>{target ? <span>{kind === "posting" ? fmtMoney(target) : fmtInt(target) + " claims"} <button className="btn sm link" onClick={() => setEdit(true)}>Edit</button></span>
+    : <span><span className="badge amber">Target not set</span> <button className="btn sm" onClick={() => setEdit(true)}>Set target</button></span>}
+    {edit && <Modal title={(kind === "posting" ? "Payment posting" : "Submission") + " target · " + client.name} sub={"The daily target: " + unit + "."} onClose={() => setEdit(false)} narrow
+      footer={<><button className="btn" onClick={() => setEdit(false)}>Cancel</button><button className="btn primary" disabled={busy || !(Number(v) > 0)} onClick={save}>Save</button></>}>
+      <Field label={"Target (" + unit + ")"}><input className="input" inputMode="numeric" autoFocus value={v} onChange={(e) => setV(e.target.value.replace(/[^\d]/g, ""))} /></Field></Modal>}</>;
+}
+function PqaDeck({ meta, kind, setTab, go, onChanged }) {
+  const [period, setPeriod] = useState("month"), [clientId, setClientId] = useState("");
+  const q = useRpc("pqa.deck", { kind, period, client_id: clientId || undefined }, [kind, period, clientId]), d = q.data, post = kind === "posting";
+  const cls = meta.clients.filter((c) => c[kind] || c[kind + "_target"]), t = (d && d.total) || {}, gaps = ((d && d.targets) || []).filter((x) => !x.target);
+  const val = (v) => (post ? fmtMoney(v) : fmtInt(v));
+  return <div className="stack">
+    <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <div className="seg2">{[["month", "This month"], ["week", "Last 7 days"], ["today", "Today"]].map(([k, l]) => <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>)}</div>
+      <span style={{ flex: 1 }} />
+      <Field label="Client"><select className="input sm" value={clientId} onChange={(e) => setClientId(e.target.value)}><option value="">All my clients ({cls.length})</option>{cls.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+      {go && <button className="btn" onClick={() => go("thirdeye")}>Open Sasha's Third Eye</button>}
+    </div>
+    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    {d && <>
+      {gaps.length > 0 && <div className="alert warn"><b>{post ? "Payment posting" : "Submission"} target not set on {plural(gaps.length, "client")}.</b> People see their production against it: set it.
+        <div className="row mt8" style={{ gap: 14, flexWrap: "wrap" }}>{gaps.map((g) => <span key={g.id} className="small"><b>{g.name}</b> <DeskTargetCell client={g} kind={kind} target={null} onSaved={() => { q.reload(); onChanged && onChanged(); }} /></span>)}</div></div>}
+      {post && <div className="grid g4">
+        <Kpi label="Team quality" value={qaPctUi(t.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(t.audited || 0, "line") + " audited"} tone={t.score != null && t.score < d.pass ? "bad" : "good"} />
+        <Kpi label="Checks audited" value={d.checks.audited + " of " + d.checks.total} sub={"sample " + d.checks.sample + " this month"} tone="accent" onClick={() => setTab("checks")} />
+        <Kpi label="Errors found" value={fmtInt(t.errors || 0)} sub={plural(t.fyi || 0, "FYI") + " (no score cut)"} tone={t.errors ? "bad" : undefined} />
+        <Kpi label="Rework pending" value={fmtInt(d.rework.filter((a) => a.status === "Error" && !a.fixed_at && a.rb_state !== "raised").length)} sub="error lines not fixed yet" tone={d.rework.some((a) => a.status === "Error" && !a.fixed_at) ? "warn" : undefined} onClick={() => setTab("rework")} />
+        <Kpi label="Rebuttals waiting" value={fmtInt(d.rebuttals.filter((a) => a.rb_state === "raised").length)} sub="for the auditor's answer" onClick={() => setTab("rebut")} />
+        <Kpi label="Ledger rows not adding up" value={fmtInt(d.bad_rows)} sub="found by Brahmastra on the ledger" tone={d.bad_rows ? "bad" : undefined} onClick={go ? () => go("handoffs") : undefined} />
+      </div>}
+      <div className="card tight"><h3>{post ? "Each poster" : "Each person"}</h3>
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>{post ? "Poster" : "Who"}</th><th className="r">{post ? "Posted today" : "Submitted today"}</th><th className="r">Target a day</th><th className="r">Today</th><th className="r">{period === "today" ? "" : post ? "Posted, these dates" : "Submitted, these dates"}</th><th className="r">{period === "today" ? "" : "Production"}</th>
+          {post && <><th className="r">Lines audited</th><th className="r">Errors</th><th className="r">Quality</th><th className="r">Rework pending</th><th className="r">Rebuttal</th></>}</tr></thead>
+          <tbody>{d.posters.map((p) => <tr key={p.emp}><td><b>{p.name}</b> <span className="tiny muted mono">{p.emp}</span></td><td className="num">{val(p.today)}{post ? <span className="tiny muted"> · {p.today_lines} lines</span> : null}</td>
+            <td className="num">{p.target ? val(p.target) : <span className="badge amber">not set</span>}</td><td className="num">{p.today_pct == null ? "–" : <span className={"badge " + (p.today_pct >= 100 ? "green" : p.today_pct >= 85 ? "amber" : "red")}>{p.today_pct}%</span>}</td>
+            <td className="num">{period === "today" ? "" : <>{val(p.done)}<span className="tiny muted"> · {plural(p.days, "day")}</span></>}</td><td className="num">{period === "today" ? "" : p.pct == null ? "–" : <span className={"badge " + (p.pct >= 100 ? "green" : p.pct >= 85 ? "amber" : "red")}>{p.pct}%</span>}</td>
+            {post && <><td className="num">{p.audited}</td><td className="num">{p.errors}</td><td className="num">{p.score == null ? "–" : <span className={"badge " + (p.score >= d.pass ? "green" : p.score >= 0.95 ? "amber" : "red")}>{qaPctUi(p.score)}</span>}</td><td className="num">{p.rework_open}</td><td className="num">{p.rebuttals}</td></>}</tr>)}
+            {!d.posters.length && <tr><td colSpan={post ? 11 : 6}><Empty>No ledger row with an Emp ID in these dates.</Empty></td></tr>}</tbody></table></div>
+        <div className="tiny muted mt8">{post ? "Production is the Paid posted on the ledger by the Date worked, against the client's target for each day worked. " : "Production is the claims on the Submission ledger by the Date worked, against the client's target for each day worked. "}Trends, repeat errors and the stack rank are in the reports.</div></div>
+      <div className="card tight"><h3>Targets</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th>{post ? "Payment posting target" : "Submission target"}</th></tr></thead>
+        <tbody>{d.targets.map((c) => <tr key={c.id} style={c.target ? undefined : { background: "var(--amber-soft, #FFF4E0)" }}><td><b>{c.name}</b></td><td><DeskTargetCell client={c} kind={kind} target={c.target} onSaved={() => { q.reload(); onChanged && onChanged(); }} /></td></tr>)}</tbody></table></div></div>
+    </>}
+  </div>;
+}
+function PqaChecks({ meta, onOpen }) {
+  const [month, setMonth] = useState(todayISO().slice(0, 7)), [clientId, setClientId] = useState(""), [f, setF] = useState("all"), [openRow, setOpenRow] = useState(null);
+  const q = useRpc("pqa.checks", { month, client_id: clientId || undefined }, [month, clientId]), d = q.data, t = (d && d.totals) || {};
+  const rows = ((d && d.rows) || []).filter((r) => (f === "sample" ? r.picked && !(r.audit && r.audit.state === "submitted") : f === "audited" ? r.audit && r.audit.state === "submitted" : f === "off" ? r.match && r.match !== "match" : true));
+  const download = () => { try {
+    const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Audit", "Auditor"];
+    const body = (d.rows || []).map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return [r.client_name, r.check_no, r.check_date, r.payer, r.pay_type, r.lines, r.in_inv, r.not_inv, r.posted, a ? a.check_amount : "", a ? r.diff : "",
+      a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", a ? a.auditor_name : ""]; });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Check-wise"); XLSX.writeFile(wb, safeName("Check-wise " + month) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  return <div className="stack">
+    <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <Field label="Month"><input type="month" className="input sm" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
+      {meta.clients.length > 0 && <Field label="Client"><select className="input sm" value={clientId} onChange={(e) => setClientId(e.target.value)}><option value="">All my clients</option>{meta.clients.filter((c) => c.posting || c.posting_target).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+      <div className="seg2">{[["all", "All"], ["sample", "To audit (sample)"], ["audited", "Audited"], ["off", "Not matching"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l}</button>)}</div>
+      <span style={{ flex: 1 }} /><button className="btn" disabled={!d || !d.rows.length} onClick={download}>Download Excel (check-wise)</button>
+    </div>
+    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    {d && <><div className="grid g4">
+      <Kpi label="Checks / EFTs" value={fmtInt(t.checks)} sub={month} tone="accent" /><Kpi label="Posted" value={fmtMoney(t.posted, 2)} sub="sum of Paid on their lines" />
+      <Kpi label="Audited" value={t.audited + " of " + t.checks} sub={"sample " + t.sample + " · " + t.sample_left + " left"} /><Kpi label="Audited checks not matching" value={fmtInt(t.not_matching)} tone={t.not_matching ? "bad" : undefined} sub="check amount against posted" /></div>
+      <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Check / EFT #</th><th>Check date</th><th>Client</th><th>Payer</th><th>Type</th><th className="r">Check amount</th><th className="r">Posted</th><th className="r">Difference</th><th className="r">Lines</th><th className="r">In / not in inventory</th><th>Posted by</th><th>Match</th><th>Audit</th><th></th></tr></thead>
+        <tbody>{rows.map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null, k = r.ledger_id + "|" + r.key;
+          return <tr key={k}><td><b className="mono">{r.check_no}</b>{r.picked && !a ? <span className="badge amber" style={{ marginLeft: 6 }} title={"Sampling " + r.sample_pct + "% of checks, as AR's stages"}>sample</span> : null}</td><td className="small">{fmtDate(r.check_date)}</td><td className="small">{r.client_name}</td><td className="small">{r.payer}</td><td className="small">{r.pay_type}</td>
+            <td className="num">{a ? fmtMoney(a.check_amount, 2) : "–"}</td><td className="num">{fmtMoney(r.posted, 2)}</td><td className="num">{a ? fmtMoney(r.diff, 2) : "–"}</td><td className="num">{r.lines}</td><td className="num">{r.in_inv} / {r.not_inv}</td><td className="small">{r.posters.join(", ")}</td>
+            <td>{pqaMatchUi(r)}</td><td>{a ? <span className={"badge " + (a.errors ? "red" : "green")}>{a.errors ? plural(a.errors, "error") : "No error"}</span> : r.audit ? <span className="badge amber">Draft</span> : <span className="badge gray">Not audited</span>}</td>
+            <td><button className={"btn sm" + (a || !r.can_audit ? " link" : "")} onClick={() => onOpen(r)}>{a || !r.can_audit ? "Open" : "Audit check"}</button></td></tr>; })}
+          {!rows.length && <tr><td colSpan={14}><Empty>{d.rows.length ? "No check in this filter." : "No check on the posting ledgers of this month."}</Empty></td></tr>}</tbody></table></div>
+        <div className="tiny muted mt8">One row is one check or EFT: Brahmastra groups the ledger's patient rows by Check / EFT #. Posted is the sum of Paid on its lines. The check amount and the match show once the auditor types the true check amount in the audit.{d.no_check ? " " + plural(d.no_check, "ledger row") + " with no Check / EFT # are not on this list." : ""} The same list is the Check-wise sheet of the Posting ledger.</div></div></>}
+  </div>;
+}
+/* audit a whole check: the true check amount against what was posted, then each line on the 20 categories */
+function PqaCheckModal({ ledgerId, k, onClose, onSaved }) {
+  const q = useRpc("pqa.check", { ledger_id: ledgerId, key: k }, [ledgerId, k]), d = q.data;
+  const [amt, setAmt] = useState(""), [remarks, setRemarks] = useState(""), [marks, setMarks] = useState({}), [sel, setSel] = useState(null), [busy, setBusy] = useState(false);
+  useEffect(() => { if (!d) return; setAmt(d.audit && d.audit.check_amount != null ? String(d.audit.check_amount) : ""); setRemarks((d.audit && d.audit.remarks) || "");
+    const m = {}; for (const l of d.lines) if (l.audit) m[l.rid] = Object.fromEntries((l.audit.cats || []).map((c) => [c.key, { mark: c.mark, note: c.note || "" }])); setMarks(m); setSel(d.lines[0] ? d.lines[0].rid : null); }, [d]);
+  if (!d) return <Modal title="Check" onClose={onClose} wide><ErrorBox error={q.error} />{!q.error && <Spinner />}</Modal>;
+  const done = d.audit && d.audit.state === "submitted", ed = d.can_audit && !done, n = Number(String(amt).replace(/[$,\s]/g, "")), has = amt !== "" && Number.isFinite(n), diff = has ? Math.round((d.check.posted - n) * 100) / 100 : null;
+  const stOf = (rid) => { const m = marks[rid] || {}, v = Object.values(m); return v.some((x) => x.mark === "Yes") ? "Error" : v.some((x) => x.mark === "FYI") ? "FYI" : "No Error"; };
+  const set = (rid, key, mark) => setMarks((m) => { const cur = { ...(m[rid] || {}) }; if (!mark) delete cur[key]; else cur[key] = { mark, note: (cur[key] && cur[key].note) || "" }; return { ...m, [rid]: cur }; });
+  const note = (rid, key, v) => setMarks((m) => ({ ...m, [rid]: { ...(m[rid] || {}), [key]: { ...((m[rid] || {})[key] || { mark: "Yes" }), note: v } } }));
+  const save = async (submit) => { setBusy(true); try {
+    const r = await rpc("pqa.save", { ledger_id: ledgerId, key: k, check_amount: amt, remarks, submit, lines: d.lines.map((l) => ({ rid: l.rid, cats: Object.entries(marks[l.rid] || {}).map(([key, x]) => ({ key, mark: x.mark, note: x.note })) })) });
+    toast(submit ? (r.errors ? plural(r.errors, "error") + " sent to the poster" + (r.errors === 1 ? "" : "s") + " for rework." : "Audit submitted: no error.") : "Draft saved."); onSaved && submit ? onSaved() : q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const line = d.lines.find((l) => l.rid === sel), lm = (line && marks[line.rid]) || {}, errs = d.lines.filter((l) => stOf(l.rid) === "Error").length;
+  return <Modal title={"Check " + d.check.check_no} sub={[d.ledger.client_name, d.check.payer, d.check.check_date && fmtDate(d.check.check_date), d.check.pay_type].filter(Boolean).join(" · ")} onClose={onClose} wide
+    footer={ed ? <><span className="small muted" style={{ marginRight: "auto" }}>{errs ? plural(errs, "error line") + ": each goes to its poster for rework." : "No error marked."}</span><button className="btn" disabled={busy} onClick={() => save(false)}>Save draft</button><button className="btn primary" disabled={busy || !has} onClick={() => save(true)}>Submit audit</button></> : <button className="btn" onClick={onClose}>Close</button>}>
+    <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <Field label="True check amount (auditor types, from the EOB or the bank)">{ed ? <input className="input" inputMode="decimal" style={{ width: 170 }} value={amt} placeholder="0.00" onChange={(e) => setAmt(e.target.value)} /> : <b>{d.audit && d.audit.check_amount != null ? fmtMoney(d.audit.check_amount, 2) : "–"}</b>}</Field>
+      <div><div className="tiny muted">Posted (sum of Paid)</div><b>{fmtMoney(d.check.posted, 2)}</b></div>
+      <div><div className="tiny muted">Difference</div><b style={{ color: diff ? "var(--red)" : undefined }}>{diff == null ? "–" : fmtMoney(diff, 2)}</b></div>
+      {diff != null && <span className={"badge " + (diff === 0 ? "green" : "red")}>{diff === 0 ? "Matches" : diff < 0 ? "Short " + fmtMoney(-diff, 2) : "Over " + fmtMoney(diff, 2)}</span>}
+      {done && <span className="small muted">Audited by {d.audit.auditor_name}, {fmtWhen(d.audit.submitted_at)}. The posted amount is read from the ledger now.</span>}
+    </div>
+    <div className="table-wrap mt8"><table className="t"><thead><tr><th>Row</th><th>Patient</th><th>DOS</th><th>Claim #</th><th className="r">Paid</th><th className="r">Adj</th><th className="r">Pt resp</th><th className="r">Balance left</th><th>Next step</th><th>Posted by</th><th>Inventory</th><th>Line</th></tr></thead>
+      <tbody>{d.lines.map((l) => { const st = done ? (l.audit ? l.audit.status : "No Error") : stOf(l.rid);
+        return <tr key={l.rid} onClick={() => setSel(l.rid)} style={{ cursor: "pointer", background: sel === l.rid ? "var(--blue-soft, #EAF2FB)" : undefined }}><td className="num">{l.row_no}</td><td>{l.patient}</td><td className="small">{fmtDate(l.dos)}</td><td className="mono small">{l.claim_no}</td>
+          <td className="num">{fmtMoney(l.paid, 2)}</td><td className="num">{fmtMoney(l.adj, 2)}</td><td className="num">{fmtMoney(l.pr, 2)}</td><td className="num">{fmtMoney(l.left, 2)}</td><td className="small">{l.next}{l.problem ? <div className="tiny" style={{ color: "var(--red)" }}>{l.problem}</div> : null}</td>
+          <td className="small">{l.poster_name}</td><td>{l.claim_id ? <span className="badge green">In inventory</span> : <span className="badge amber">Not in inventory</span>}</td>
+          <td>{done && l.audit ? pqaStatusUi(l.audit) : <span className={"badge " + (st === "Error" ? "red" : st === "FYI" ? "blue" : "green")}>{st === "No Error" ? "OK" : st}</span>}</td></tr>; })}</tbody></table></div>
+    {line && <div className="card tight mt8"><h3>Errors on row {line.row_no} · {line.patient} <span className="small muted">({line.poster_name})</span></h3>
+      {ed ? <><div className="grid g2 mt8" style={{ gap: 6 }}>{d.cats.map((c) => <div key={c.key} className="row between" style={{ gap: 8, flexWrap: "nowrap" }}><span className="small">{c.name}</span>
+          <div className="seg2">{[["Yes", "Yes"], ["", "No"], ["FYI", "FYI"]].map(([v, l]) => <button key={l} type="button" className={((lm[c.key] && lm[c.key].mark) || "") === v ? "on" : ""} onClick={() => set(line.rid, c.key, v)}>{l}</button>)}</div></div>)}</div>
+        {Object.entries(lm).map(([key, x]) => <Field key={key} label={(d.cats.find((c) => c.key === key) || {}).name + ": what is wrong" + (x.mark === "FYI" ? " (FYI: no score cut)" : "")}><textarea className="input" rows={2} value={x.note} onChange={(e) => note(line.rid, key, e.target.value)} /></Field>)}</>
+        : line.audit && ((line.audit.cats || []).length || line.audit.before) ? <div className="stack mt8" style={{ gap: 6 }}>{(line.audit.cats.length ? line.audit.cats : line.audit.before || []).map((c) => <div key={c.key} className="small"><span className={"badge " + (c.mark === "Yes" && line.audit.cats.length ? "red" : "blue")}>{c.name}</span> {c.note}</div>)}
+          {line.audit.fixed_note && <div className="small"><b>Fixed:</b> {line.audit.fixed_note}</div>}{line.audit.rb_reason && <div className="small"><b>Rebuttal:</b> {line.audit.rb_reason}{line.audit.rb_note ? <> · <b>Answer ({line.audit.rb_by_name}):</b> {line.audit.rb_note}</> : null}</div>}</div>
+        : <div className="small muted mt8">{done ? "No error on this line." : "Not audited yet."}</div>}</div>}
+    {ed ? <Field label="Remarks (the whole check)"><textarea className="input" rows={2} value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Field> : d.audit && d.audit.remarks ? <div className="small mt8"><b>Remarks:</b> {d.audit.remarks}</div> : null}
+  </Modal>;
+}
+/* one box to write a few words, for Fixed it, a rebuttal and the auditor's answer */
+function PqaSayModal({ title, sub, label, extra, onClose, onSay }) {
+  const [v, setV] = useState(""), [busy, setBusy] = useState(false);
+  const go = async (x) => { setBusy(true); try { await onSay(v, x); onClose(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <Modal title={title} sub={sub} onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button>{extra ? extra.map(([k, l, cls]) => <button key={k} className={"btn " + cls} disabled={busy || v.trim().length < 3} onClick={() => go(k)}>{l}</button>)
+    : <button className="btn primary" disabled={busy || v.trim().length < 3} onClick={() => go()}>Save</button>}</>}><Field label={label}><textarea className="input" rows={3} autoFocus value={v} onChange={(e) => setV(e.target.value)} /></Field></Modal>;
+}
+function PqaList({ what, onChanged, onOpen }) {
+  const q = useRpc("pqa.deck", { kind: "posting", period: "month" }, []), [say, setSay] = useState(null);
+  const rows = (q.data && q.data[what]) || [], reb = what === "rebuttals";
+  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+    <div className="small muted">{reb ? "A poster's rebuttal comes straight to the auditor. Agree takes the error off the line; Disagree keeps it and the rework." : "Every error line goes to its poster. Done once the poster fixes the ledger and clicks Fixed it."}</div>
+    <div className="table-wrap mt8"><table className="t"><thead><tr><th>Check / EFT #</th><th>Patient</th><th>Poster</th><th>Client</th><th>Error</th><th>{reb ? "Rebuttal" : "What is wrong"}</th><th>Audited</th><th>State</th><th></th></tr></thead>
+      <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.check_no}</td><td className="small">{a.patient}</td><td>{a.poster_name}</td><td className="small">{a.client_name}</td><td className="small">{pqaErrText(a)}</td>
+        <td className="small">{reb ? a.rb_reason : (a.cats || []).map((c) => c.note).filter(Boolean).join(" · ")}{reb && a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}{!reb && a.fixed_note ? <div className="tiny muted">Fixed: {a.fixed_note}</div> : null}</td>
+        <td className="small">{fmtWhen(a.submitted_at)}</td><td>{pqaStatusUi(a)}</td>
+        <td><button className="btn sm link" onClick={() => onOpen({ ledger_id: a.ledger_id, key: a.check_no })}>Check</button>{reb && a.rb_state === "raised" && <button className="btn sm" onClick={() => setSay(a)}>Answer</button>}</td></tr>)}
+        {q.data && !rows.length && <tr><td colSpan={9}><Empty>{reb ? "No rebuttal." : "No rework asked."}</Empty></td></tr>}</tbody></table></div>
+    {say && <PqaSayModal title={"Rebuttal · check " + say.check_no} sub={say.poster_name + ": " + say.rb_reason} label="Your answer: why" extra={[["disagree", "Disagree", ""], ["agree", "Agree (take the error off)", "primary"]]} onClose={() => setSay(null)}
+      onSay={async (note, verdict) => { await rpc("pqa.verdict", { id: say.id, verdict, note }); toast("Answer saved."); q.reload(); onChanged && onChanged(); }} />}</div>;
+}
+/* a poster's (or a submitter's) own screen: today's production against the target, quality, and their error lines */
+function PqaMine({ meta, onChanged, onOpen }) {
+  const q = useRpc("pqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
+  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
+  const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
+  return <div className="stack">
+    <div className="grid g4">
+      {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target ? fmtMoney(P.target) : "Not set"} sub={P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
+        <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
+        <Kpi label="My quality this month" value={qaPctUi(d.month.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(d.month.audited, "line") + " audited · " + plural(d.month.errors, "error")} tone={d.month.score != null && d.month.score < d.pass ? "bad" : "good"} />
+        <Kpi label="Rework to do" value={fmtInt(d.rows.filter((a) => a.status === "Error" && !a.fixed_at && a.rb_state !== "raised").length)} tone={d.rows.some((a) => a.status === "Error" && !a.fixed_at && a.rb_state !== "raised") ? "bad" : undefined} sub="fix the line on the ledger, then Fixed it" />
+        <Kpi label="My rebuttals waiting" value={fmtInt(d.rows.filter((a) => a.rb_state === "raised").length)} sub={"within " + meta.rebut_hours + " working hours of the audit"} /></>}
+      {sub && <><Kpi label="Submitted today" value={fmtInt(S.today_lines)} sub="claims on the Submission ledger" tone="accent" /><Kpi label="My submission target a day" value={S.target ? fmtInt(S.target) : "Not set"} sub={S.target ? "claims a day" : "your supervisor sets it on the client"} tone={S.target ? undefined : "warn"} />
+        <Kpi label="Submission production today" value={pct(S.today_lines, S.target)} sub={fmtInt(S.month_lines) + " this month"} tone={S.target && S.today_lines >= S.target ? "good" : undefined} /></>}
+    </div>
+    {[["posting", P, post], ["submission", S, sub]].filter((x) => x[2] && x[1].clients.length > 1).map(([kind, X]) => <div key={kind} className="card tight"><h3>{kind === "posting" ? "Posting" : "Submission"} by client</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th className="r">Today</th><th className="r">Target a day</th><th className="r">This month</th></tr></thead>
+      <tbody>{X.clients.map((c) => <tr key={c.client_id}><td>{c.client_name}</td><td className="num">{kind === "posting" ? fmtMoney(c.today_amount) : fmtInt(c.today_lines)}</td><td className="num">{c.target ? (kind === "posting" ? fmtMoney(c.target) : fmtInt(c.target)) : <span className="badge amber">not set</span>}</td><td className="num">{kind === "posting" ? fmtMoney(c.month_amount) : fmtInt(c.month_lines)}</td></tr>)}</tbody></table></div></div>)}
+    {post && <div className="card tight"><h3>My audited lines with an error or an FYI</h3>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th>Check / EFT #</th><th>Patient</th><th>Error</th><th>What is wrong</th><th>Audited</th><th>State</th><th></th></tr></thead>
+        <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.check_no}</td><td className="small">{a.patient}</td><td className="small">{pqaErrText(a)}</td><td className="small">{(a.cats.length ? a.cats : a.before || []).map((c) => c.note).filter(Boolean).join(" · ")}{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td>
+          <td className="small">{fmtWhen(a.submitted_at)} · {a.auditor_name}</td><td>{pqaStatusUi(a)}</td>
+          <td style={{ whiteSpace: "nowrap" }}><button className="btn sm link" onClick={() => onOpen({ ledger_id: a.ledger_id, key: a.check_no })}>Check</button>
+            {a.status === "Error" && !a.fixed_at && a.rb_state !== "raised" && <button className="btn sm" onClick={() => setSay({ a, how: "fixed" })}>Fixed it</button>}
+            {a.can_rebut && <button className="btn sm" onClick={() => setSay({ a, how: "rebut" })}>Rebut</button>}</td></tr>)}
+          {!d.rows.length && <tr><td colSpan={7}><Empty>No error on your audited lines.</Empty></td></tr>}</tbody></table></div></div>}
+    {say && (say.how === "fixed" ? <PqaSayModal title={"Fixed · check " + say.a.check_no} sub="Fix the line on the ledger first. The check is added up again by itself." label="What you fixed" onClose={() => setSay(null)} onSay={async (note) => { await act("pqa.fixed", say.a, { note }); toast("Marked fixed."); }} />
+      : <PqaSayModal title={"Rebut · check " + say.a.check_no} sub="Your rebuttal goes straight to the auditor." label="Why the line is right" onClose={() => setSay(null)} onSay={async (reason) => { await act("pqa.rebut", say.a, { reason }); toast("Rebuttal sent to the auditor."); }} />)}
+  </div>;
+}
+/* the client card: the daily targets of Payment posting and Submission (in scope), highlighted while one is not set */
+function ClientDeskTargets({ c, me, onSaved }) {
+  const kinds = ["posting", "submission"].filter((k) => (c.scope_of_work || []).includes(k) || (c.targets || {})[k]);
+  if (!kinds.length) return null;
+  const sup = me.role === "supervisor";
+  return <div className="small mt8 row" style={{ gap: 18, flexWrap: "wrap" }}>{kinds.map((k) => { const t = Number((c.targets || {})[k]) || null;
+    return <span key={k} style={t ? undefined : { background: "var(--amber-soft, #FFF4E0)", padding: "2px 8px", borderRadius: 6 }}><b>{k === "posting" ? "Payment posting target:" : "Submission target:"}</b>{" "}
+      {sup ? <DeskTargetCell client={c} kind={k} target={t} onSaved={onSaved} /> : t ? (k === "posting" ? fmtMoney(t) + " a day" : fmtInt(t) + " claims a day") : <span className="badge amber">Target not set</span>}</span>; })}</div>;
 }
 /* the client's QA people, on its card (Quality): a team lead or above sets them */
 function QaPeopleLine({ c, me, ctx }) {
@@ -14734,6 +14954,7 @@ function App() {
     : view === "clients" || view === "locations" ? <ClientsHub {...props} initialTab={view === "locations" ? "billers" : undefined} />
     : view === "saag" ? <SaagView {...props} />
     : view === "qaaudit" ? <QualityAuditView {...props} />
+    : view === "deskqa" ? <DeskQaView {...props} />
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
     : (view === "queue" || view === "mydesk") && me.role === "supervisor" && !me.acting_lead ? <MyDeskView {...props} />
     : view === "history" ? <HistoryView {...props} />
