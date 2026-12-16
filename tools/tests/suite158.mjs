@@ -59,6 +59,21 @@ S("Supervisor review (owner, 16 Dec 2026): posting rows sent to AR wait for the 
   ok("Close on a claim not in AR: recorded only, nothing added to AR", /recorded only/.test((await lr("RV3")).result) && !(await row1("SELECT id FROM claims WHERE client_id = ? AND patient = 'Testpatient Iyer'", sun.id)), (await lr("RV3")).result);
   r = await A("ledger.decide", { id: "lg-r", rids: ["RV0"], decision: "Send to AR", comment: "Again, made-up" });
   ok("a decided row is not decided twice", r.done === 0 && r.skipped.length === 1, r);
+  // owner, 16 Dec 2026: a claim Posting already closed opens again when the posting supervisor sends it to AR, with the posting details
+  const pc = await row1("SELECT * FROM claims WHERE client_id = ? AND state IN ('open','assigned') AND claim_no <> '' AND handoff_status = '' AND id NOT IN (?,?,?,?) ORDER BY claim_no LIMIT 1", sun.id, open.id, cs[0].id, cs[1].id, cs[2].id);
+  await DB.prepare("UPDATE claims SET state = 'closed', handoff_status = 'posted', assigned_to = NULL WHERE id = ?").bind(pc.id).run();
+  const rec4 = { ...base(pc, "Need AR assistance", "Underpayment", "Paid $40 less than the fee schedule, made-up"), "Check / EFT #": "EFT55120", "Check / EFT date": "2026-12-02", "Paid": 100, "Allowed": 100, "Posted date": "2026-12-02" };
+  await DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, next_step, result, status, first_at, updated_at) VALUES ('lg-r', 'RV4', 7, 'h', ?, ?, ?, ?, 'Supervisor review', 'review', ?, ?)`)
+    .bind(JSON.stringify(rec4), pc.id, pc.claim_no, "Need AR assistance", now, now).run();
+  r = await A("ledger.decide", { id: "lg-r", rows: [{ rid: "RV4", decision: "Send to AR", comment: "Agree, fee schedule shows more, made-up" }] });
+  const k4 = await row1("SELECT * FROM claims WHERE id = ?", pc.id), h4 = await row1("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar'", pc.id);
+  ok("a Posting-closed claim opens again for the AR team lead (not skipped)", r.done === 1 && k4.state === "in_process" && /_back$/.test(k4.handoff_status) && /^Reopened by the Payment Posting supervisor/i.test(k4.state_reason), [r, k4.state, k4.state_reason]);
+  ok("its note has the posting details, the poster's words and the supervisor's", /Posting details: Check \/ EFT EFT55120 \(12\/02\/2026\)/.test(h4.note) && /Paid \$100\.00/.test(h4.note) && /Paid \$40 less/.test(h4.note) && /fee schedule shows more/.test(h4.note), h4 && h4.note);
+  const ev4 = await row1("SELECT data_json FROM claim_events WHERE claim_id = ? AND kind = 'handoff_back' ORDER BY at DESC LIMIT 1", pc.id);
+  ok("the timeline line says it was reopened", /"reopened":true/.test(ev4.data_json), ev4);
+  await DB.prepare("UPDATE claims SET state = 'closed', handoff_status = 'posted' WHERE id = ?").bind(cs[2].id).run();
+  const r5 = await A("desk.toAR", { client_id: sun.id, dept: "posting", claims: [{ claim_no: cs[2].claim_no, reason: "Underpayment", note: "sent from the desk, not the ledger supervisor, made-up" }] });
+  ok("sent any other way, a Posting-closed claim is still skipped", r5.skipped.length === 1 && /already closed it/.test(r5.skipped[0].why), r5);
   const wk = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
   ok("the judge sends posting rows to Supervisor review (Need AR / client, Denial, Balance left, Credit)", /kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR"/.test(wk));
   ok("the board: tabs, an Action box on each row, Do each row's action", /LEDGER_TABS = \[/.test(src) && /Action \(supervisor\)/.test(src) && /Do each row's action/.test(src));
