@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.176.0";
+const VERSION = "2.177.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -15872,6 +15872,65 @@ const OPS = {
     await audit(env, user, "ledger.reset", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: read again from the sheet. ${note}`);
     const res = await ledgerSync(env, { ...lg, sync_json: "{}" }, { by: user, manual: true });
     return { id: lg.id, ...res };
+  },
+  /* The admin fills the Emp ID column of a Would do ledger from names typed in Comment ("By: <name>", as the past-ledger import wrote them
+     before 17 Dec 2026): the name is matched to one person of the ledger's desk in Shastra's list (the people Brahmastra keeps), the Emp ID is
+     written, and the "By: name" text is taken out of Comment. Names that match nobody, or more than one person, are left as they are and
+     listed. dry: nothing is written, only the counts and the names. A Live ledger is refused (a changed row would be acted on again). */
+  "ledger.fillEmp": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied();
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (lg.mode !== "would") throw bad("Only a Would do ledger: Brahmastra acts on Live rows, and a changed row would be acted on again. Set it to Would do first.");
+    const dry = !!payload.dry, t = Date.now();
+    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg.id, t - LEDGER_LOCK_MS))) throw bad("The ledger is syncing now: try again in a minute.");
+    try {
+      const tok = await graphAppToken(env), base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
+      const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+      const vals = (used && used.values) || [];
+      const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1;
+      const hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v))));
+      if (hi < 0 || (m0 && m0[1] !== "A")) throw new ApiError(409, "The Ledger sheet's header row is missing or its first column was deleted.");
+      const heads = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, ""));
+      const empH = ledgerCols(lg.kind).find((c) => c.g === "who" && /Emp ID/.test(c.h)).h, ci = heads.indexOf("Comment"), ei = heads.indexOf(empH);
+      if (ci < 0 || ei < 0) throw new ApiError(409, "The Ledger sheet has no Comment or " + empH + " column.");
+      const desk = lg.kind === "posting" ? "posting" : "submission", norm = (x) => String(x || "").toLowerCase().replace(/[^a-z ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+      const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map(publicUser)
+        .filter((u) => rowDepts({ department: u.department, departments_also: u.departments_also }).some((d) => d.toLowerCase() === desk)).map((u) => ({ id: u.emp_id.toUpperCase(), words: norm(u.name), full: norm(u.name).join(" ") }));
+      const find = (name) => { const w = norm(name); if (!w.length) return null;
+        const hits = people.filter((p) => w.every((x) => p.words.includes(x)));
+        const exact = hits.filter((p) => p.full === w.join(" "));
+        return exact.length === 1 ? exact[0] : hits.length === 1 ? hits[0] : { amb: hits.length > 1 }; };
+      const cache = new Map(), miss = new Map();
+      let rows = 0, filled = 0, stripped = 0, unmatched = 0;
+      const cOut = [], eOut = []; let changed = false;
+      for (let i = hi + 1; i < vals.length; i++) {
+        const r = vals[i], com = xlStr(r[ci]), emp = xlStr(r[ei]); let nc = com, ne = emp;
+        const parts = com.split(/\s*\|\s*/), bi = parts.findIndex((x) => /^By:\s*\S/.test(x));
+        if (bi >= 0) {
+          rows++;
+          const name = parts[bi].replace(/^By:\s*/, "").trim();
+          if (!cache.has(name.toLowerCase())) cache.set(name.toLowerCase(), find(name));
+          const m = cache.get(name.toLowerCase());
+          if (emp || (m && m.id)) { if (!emp) { ne = m.id; filled++; } parts.splice(bi, 1); nc = parts.join(" | "); stripped++; }
+          else { unmatched++; miss.set(name, (miss.get(name) || 0) + 1); }
+        }
+        if (nc !== com || ne !== emp) changed = true;
+        cOut.push([nc]); eOut.push([ne]);
+      }
+      const unlisted = [...miss].map(([name, rows1]) => ({ name, rows: rows1, why: (cache.get(name.toLowerCase()) || {}).amb ? "more than one person" : "nobody in Shastra's list" }));
+      if (!dry && changed) {
+        await ledgerProtect(tok, base, false);
+        try {
+          for (const [ix, out] of [[ci, cOut], [ei, eOut]]) for (let s0 = 0; s0 < out.length; s0 += 1000) {
+            const part = out.slice(s0, s0 + 1000), r0 = top + hi + 1 + s0, L1 = colLetter(ix + 1);
+            await writeRange(tok, base + `/range(address='${L1}${r0}:${L1}${r0 + part.length - 1}')`, part);
+          }
+        } finally { await ledgerProtect(tok, base, true); }
+        await audit(env, user, "ledger.fillEmp", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${filled} Emp IDs filled from names, "By: name" taken out of Comment on ${stripped} rows, ${unmatched} rows left (no single match).`);
+      }
+      return { id: lg.id, dry, rows, filled, stripped, unmatched, unlisted: unlisted.slice(0, 50), wrote: !dry && changed };
+    } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
   },
   /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
   "ledger.setMode": async ({ env, user, payload }) => {
