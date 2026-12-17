@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.194.0";
+const APP_VERSION = "2.195.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2573,9 +2573,10 @@ const navFor = (me, ho, fb, at, tk) => {
   // RACI first, in front of SLA
   // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
   if (desk && me.role === "supervisor") return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"],
-    { g: "Work", items: [["deskqa", "Posting audit"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["clients", "Clients & locations"], ...inbox] }];
+    { g: "Work", items: [["deskqa", "Posting audit"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }];
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
-  if (desk) return [["handoffs", DESK[desk].tab], ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
+  // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
     const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
@@ -4328,18 +4329,270 @@ function StackDeskSwitch(props) {
     <div className="stack">
       <div className="seg2" role="radiogroup" aria-label="Which team's stack" style={{ alignSelf: "flex-start" }}>{[["ar", "AR"], ["posting", "Payment posting"]].map(([k, l]) =>
         <button key={k} type="button" role="radio" aria-checked={which === k} className={which === k ? "on" : ""} onClick={() => setWhich(k)}>{l}</button>)}</div>
-      {which === "posting" ? <PostStackTab me={props.me} /> : <StackReportTab {...props} />}
+      {which === "posting" ? <PostingPeople {...props} /> : <StackReportTab {...props} />}
     </div>
   );
 }
-/* The Payment posting team lead's Dashboard: the desk dashboard, and People - Stack Rank (their posters' stack). */
+/* The admin's Payment posting people: the stack, or Team status. */
+function PostingPeople(props) {
+  const [v, setV] = useState("stack");
+  return (<div className="stack">
+    <div className="seg2" role="tablist" aria-label="Payment posting" style={{ alignSelf: "flex-start" }}>{[["stack", "Stack"], ["team", "Team status"]].map(([k, l]) =>
+      <button key={k} type="button" role="tab" aria-selected={v === k} className={v === k ? "on" : ""} onClick={() => setV(k)}>{l}</button>)}</div>
+    {v === "team" ? <PostTeamStatus {...props} /> : <PostStackTab me={props.me} />}</div>);
+}
+/* The Payment posting team lead's Dashboard (owner, 17 Dec 2026: "exactly like AR users and TLs dashboard"): Team status (each
+   poster for the dates picked), People - Stack Rank (their posters' stack) and the desk dashboard. */
+const PLEAD_TABS = [["team", "Team status"], ["floor", "Floor now"], ["stack", "People - Stack Rank"], ["desk", "Desk dashboard"]];
 function PostingLeadDashboard(props) {
-  const [tab, setTab] = useState("desk");
+  const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
+  useEffect(() => { navKeep({ tab }); }, [tab]);
   return (
     <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["desk", "Desk dashboard"], ["stack", "People - Stack Rank"]].map(([k, l]) =>
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></> : <DeskDashboard {...props} />}
+      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></>
+        : tab === "floor" ? <><div><h1>Floor now</h1><div className="sub">Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><PostFloorNow {...props} /></>
+        : tab === "team" ? <><div><h1>Team status</h1><div className="sub">Each poster for the dates picked: $ posted against target, the desk, quality, time on floor, and what to do next.</div></div><PostTeamStatus {...props} /></>
+        : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* ---------- Posting Floor now (server pteam.live): who is in, working or idle, posted today, the desk; Out today and Share out ---------- */
+/* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): last 30 days, $ posted a day against the target,
+   quality, returns, desk claims sent back to AR, and the team lead's 1:1 notes (never shown to the poster). */
+function PosterCoach({ userId, onClose }) {
+  const q = useRpc("pteam.coach", { user_id: userId }, [userId]);
+  const [n, setN] = useState({ kind: "one_to_one", text: "" });
+  const [busy, setBusy] = useState(false);
+  const d = q.data;
+  const add = async () => { setBusy(true); try { await rpc("pteam.coachNote", { user_id: userId, ...n }); setN({ kind: n.kind, text: "" }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const del = async (x) => { setBusy(true); try { await rpc("pteam.coachNote", { remove: x.id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const slots = useMemo(() => { if (!d) return []; const by = new Map(d.days.map((x) => [x.day, x])); return Array.from({ length: 30 }, (_, i) => { const day = addDaysISO(d.to, i - 29); return by.get(day) || { day, amount: 0, lines: 0 }; }); }, [d]);
+  const tg = d && d.target, maxDay = d ? Math.max(1, tg || 0, ...d.days.map((x) => x.amount)) : 1;
+  return (
+    <Modal title={d ? "Coaching · " + d.person.name : "Coaching"} sub={d ? [d.person.designation, d.person.emp_id, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, tg != null ? "target " + fmtMoney(tg) + " a day" + (d.target_own ? " (own)" : "") : "no target"].filter(Boolean).join(" · ") : ""} wide onClose={onClose}>
+      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+        <div className="c3-kpis">
+          <Kpi tone="accent" label="$ posted a day" value={fmtMoney(d.avg_per_day)} sub={"on " + plural(d.worked_days, "day") + " posted" + (tg != null ? " · target " + fmtMoney(tg) : "")} />
+          <Kpi label="Posted · 30 days" value={fmtMoney(d.posted)} sub={plural(d.lines, "line") + (d.attain != null ? " · " + d.attain + "% of target" : "")} />
+          <Kpi label="Quality" value={d.quality == null ? "–" : qaPctUi(d.quality)} sub={d.audited ? plural(d.errors, "error") + " in " + plural(d.audited, "line") + " audited" + (d.rework_open ? " · " + d.rework_open + " rework open" : "") : "nothing audited"} />
+          <Kpi label="Returned" value={<span className={d.returns.error ? "amber-ink" : ""}>{d.returns.error + d.returns.update}</span>} sub={d.returns.error + " with error · " + d.returns.update + " new update"} />
+          <Kpi label="Desk" value={d.completed} sub={"completed · " + d.to_ar + " sent to AR" + (d.within_tat != null ? " · " + d.within_tat + "% in TAT" : "") + (d.past_now ? " · " + d.past_now + " past due now" : "")} />
+          <Kpi label="Attendance" value={d.present} sub={"days present" + (d.al ? " · " + d.al + " leave" : "") + (d.late ? " · " + d.late + " late" : "") + (d.escalations ? " · " + plural(d.escalations, "escalation") : "")} />
+        </div>
+        <div className="card tight"><div className="b small mb">$ posted a day, last 30 days</div>
+          {d.days.length ? <div className="coach-days">{slots.map((x) => <div key={x.day} title={fmtDate(x.day) + ": " + fmtMoney(x.amount) + " · " + plural(x.lines, "line")}><i style={{ height: (x.amount ? Math.max(2, x.amount / maxDay * 100) : 0) + "%", background: tg == null ? "var(--teal)" : x.amount >= tg ? "var(--teal)" : x.amount >= tg * 0.8 ? "#E8A13C" : "#C94F4F" }} /></div>)}
+            {tg != null && <span className="coach-target" style={{ bottom: tg / maxDay * 100 + "%" }} title={"target " + fmtMoney(tg)} />}</div> : <Empty>Nothing posted in the last 30 days.</Empty>}</div>
+        <div className="card tight"><div className="row between"><div className="b small">1:1 notes</div><span className="tiny muted">seen by team leads and up, never by the poster</span></div>
+          <div className="row mt8" style={{ gap: 6, flexWrap: "wrap" }}><div className="seg2">{COACH_KIND.map(([k, l]) => <button key={k} className={n.kind === k ? "on" : ""} onClick={() => setN({ ...n, kind: k })}>{l}</button>)}</div></div>
+          <div className="row mt8" style={{ gap: 6 }}><textarea className="textarea" style={{ minHeight: 54, flex: 1 }} value={n.text} onChange={(e) => setN({ ...n, text: e.target.value })} placeholder="What was discussed, agreed or worth keeping in mind" />
+            <button className="btn primary" disabled={busy || n.text.trim().length < 8} onClick={add}>Add</button></div>
+          <TextLimit v={n.text} max={2000} />
+          {d.notes.map((x) => <div key={x.id} className="c3-log mt8"><b>{(COACH_KIND.find(([k]) => k === x.kind) || ["", x.kind])[1]} · {fmtWhen(x.at)} · {x.by_name}{x.mine && <button className="btn link sm" style={{ padding: "0 4px" }} disabled={busy} onClick={() => del(x)}>remove</button>}</b><div>{x.text}</div></div>)}
+          {!d.notes.length && <div className="tiny muted mt8">No notes yet.</div>}</div>
+      </div>}
+    </Modal>
+  );
+}
+function PostFloorNow({ me }) {
+  const [leadId, setLeadId] = useState("");
+  const q = useRpc("pteam.live", { lead_id: leadId || undefined }, [leadId]);
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(t); }, [leadId]);
+  const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
+  const [share, setShare] = useState(null), [outOf, setOutOf] = useState(null), [busy, setBusy] = useState(false), [coach, setCoach] = useState(null);
+  const groups = groupByLead(rows, true);
+  const openShare = async (r) => { setShare({ r, plan: null, reason: r.out ? r.out.reason || "out today" : "out today", mark: !r.out }); try { const plan = await rpc("pteam.share", { user_id: r.id, dry: true }); setShare((x) => x && { ...x, plan }); } catch (e) { toast(e.message, "err"); setShare(null); } };
+  const doShare = async () => { setBusy(true); try { const x = await rpc("pteam.share", { user_id: share.r.id, reason: share.reason, mark_out: share.mark }); toast(plural(x.moved, "claim") + " shared out from " + share.r.name + "."); setShare(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const doOut = async (r, out, reason) => { setBusy(true); try { await rpc("pteam.setOut", { user_id: r.id, out, reason: reason || "" }); toast(out ? r.name + " marked out today." : r.name + " is in today."); setOutOf(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const ago = (ms) => { if (!ms) return "–"; const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " m ago"; };
+  return (
+    <div className="stack">
+      {d && d.can_pick_lead && <div className="row" style={{ gap: 10 }}><div style={{ minWidth: 220 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div></div>}
+      <ErrorBox error={q.error} />
+      {!d && !q.error ? <Spinner label="Loading…" /> : d && <>
+        {d.shastra !== "ok" && <div className="small muted">{SH_OFF_NOTE[d.shastra] || "Purview Shastra status shows once its live feed answers."}</div>}
+        <div className="grid dash-k6">
+          <Kpi tone="accent" label="Posters" value={fmtInt(t.people)} sub={fmtInt(t.working) + " working · " + fmtInt(t.idle) + " idle"} />
+          <Kpi label="Idle" value={<span className={t.idle ? "red-ink" : ""}>{fmtInt(t.idle)}</span>} sub="in Shastra, no work seen in 30 min" tone={t.idle ? "bad" : undefined} />
+          <Kpi label="Out today" value={fmtInt(t.out)} sub={fmtInt(t.not_started) + " not started yet"} />
+          <Kpi label="Posted today" value={fmtMoney(t.posted_today)} sub={t.attain == null ? "no target to count against" : t.attain + "% of today's target"} />
+          <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " past TAT"} tone={t.past_now ? "bad" : undefined} />
+          <Kpi label="Not given to anyone" value={fmtInt(d.waiting.reduce((a, w) => a + w.n, 0))} sub={d.waiting.length ? d.waiting.map((w) => w.client_name + " " + w.n).join(" · ") : "every claim has a poster"} tone={d.waiting.some((w) => w.past) ? "warn" : undefined} />
+        </div>
+        <div className="card"><div className="table-wrap"><table className="t ts">
+          <thead><tr><th>Team lead / poster</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">Posted today</th><th className="num">On desk</th><th></th></tr></thead>
+          <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
+            <tr className="tlrow"><td colSpan={7}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
+            {g.rows.map((r) => <tr key={r.id}>
+              <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r.id)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
+              <td>{shCell(r)}</td>
+              <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : null}</td>
+              <td className="small">{ago(r.last_at)}</td>
+              <td className="num">{fmtMoney(r.posted_today)}<div className="tiny muted">{r.target == null ? "" : r.attain == null ? "target " + fmtMoney(r.target) : r.attain + "% of " + fmtMoney(r.target)}</div></td>
+              <td className="num">{fmtInt(r.open_now)}{r.past_now ? <div><span className="badge red">{r.past_now} past</span></div> : null}</td>
+              <td className="r nowrap">{r.can_act && <>{r.status === "out" && r.out ? <button className="btn sm" disabled={busy} onClick={() => doOut(r, false)}>In after all</button> : <button className="btn sm" disabled={busy} onClick={() => setOutOf({ r, reason: "" })}>Out today</button>}
+                {r.open_now > 0 && <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => openShare(r)} title="Give their open desk claims to the posters who are in">Share out</button>}</>}</td>
+            </tr>)}
+          </React.Fragment>)}</tbody></table></div>
+          <div className="tiny muted mt8"><b>Last work seen:</b> a ledger row Brahmastra first read under the person's Emp ID today, or a desk claim they closed. <b>Idle:</b> in Purview Shastra for over 30 minutes and no work seen in the last 30 minutes.</div></div>
+      </>}
+      {outOf && <Modal title={"Out today · " + outOf.r.name} narrow onClose={() => setOutOf(null)} footer={<><button className="btn" onClick={() => setOutOf(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => doOut(outOf.r, true, outOf.reason)}>Mark out</button></>}>
+        <Field label="Why (optional)"><input className="input" maxLength={120} value={outOf.reason} onChange={(e) => setOutOf({ ...outOf, reason: e.target.value })} placeholder="Sick, half day, client call..." /></Field>
+        <div className="small muted mt8">No target for them today. Their open desk claims stay with them until you press Share out.</div></Modal>}
+      {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
+      {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the posters of each client who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
+        footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
+        {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
+          <div className="small">{plural(share.plan.open, "open claim")} with {share.r.name}.</div>
+          {share.plan.to.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Goes to</th><th className="num">Claims</th></tr></thead><tbody>{share.plan.to.map((x) => <tr key={x.id}><td>{x.name}</td><td className="num">{x.n}</td></tr>)}</tbody></table></div>}
+          {share.plan.kept.map((k) => <div key={k.client_id} className="alert warn small">{k.client_name}: {plural(k.n, "claim")} stay with {share.r.name}, {k.why}.</div>)}
+          <Field label="Why"><input className="input" maxLength={200} value={share.reason} onChange={(e) => setShare({ ...share, reason: e.target.value })} /></Field>
+          {!share.r.out && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={share.mark} onChange={(e) => setShare({ ...share, mark: e.target.checked })} /> Also mark {share.r.name} out today</label>}
+        </div>}</Modal>}
+    </div>
+  );
+}
+/* A poster's Dashboard: My performance (their own row of Posting Team status) and the desk dashboard. */
+function PosterDashboard(props) {
+  const [tab, setTab] = useState("me");
+  return (
+    <div className="stack">
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /></> : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* ---------- Posting Team status (server pteam.status): AR's Team status for the posting floor ---------- */
+const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
+const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
+function PostTeamStatus({ ctx, me, go }) {
+  const [clientId, setClientId] = useState(""), [leadId, setLeadId] = useState("");
+  const [range, setRange] = useState(() => newRange("month"));
+  const span = rangeSpan(range);
+  const q = useRpc("pteam.status", { from: span && span[0], to: span && span[1], client_id: clientId || undefined, lead_id: leadId || undefined },
+    [clientId, leadId, span && span[0], span && span[1]], !!(span && span[0]));
+  const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
+  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null);
+  const word = rangeText(range).toLowerCase(), groups = groupByLead(rows, d && !d.self);
+  const sg = (d && d.suggestions) || { today: [], week: [], good: [] };
+  const saveNote = async () => { setBusy(true); try { await rpc("pteam.saveNote", { user_id: edit.r.id, start_date: edit.start || "", end_date: edit.end || "", comment: edit.comment || "" }); toast("Saved for " + edit.r.name + "."); setEdit(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const saveTgt = async () => { setBusy(true); try { await rpc("pteam.setTarget", { user_id: tgt.r.id, target: tgt.value === "" ? 0 : Number(tgt.value), reason: tgt.reason || "" }); toast("Target saved for " + tgt.r.name + "."); setTgt(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const logQ = useRpc("pteam.targetLog", { user_id: tgt && tgt.r.id }, [tgt && tgt.r.id], !!tgt);
+  const copy = async () => {
+    const block = (title, list) => list.length ? title + "\n" + list.map((x) => "- " + x.who + (x.lead ? " (" + x.lead + ")" : "") + ": " + x.seen + ". " + x.do).join("\n") : "";
+    const text = ["Posting team status, " + word, block("Do today", sg.today), block("This week", sg.week), block("Keep going", sg.good)].filter(Boolean).join("\n\n");
+    try { await navigator.clipboard.writeText(text); toast("Copied: paste it into your 1:1 notes."); } catch (e) { toast("Could not copy here; select the text instead.", "err"); }
+  };
+  const csv = () => {
+    const cols = [["Team lead", (r) => r.lead_name], ["Poster", (r) => r.name], ["Emp ID", (r) => r.emp_id], ["DOJ", (r) => r.doj], ["Status", (r) => r.status], ["$ target a day", (r) => r.target == null ? "" : r.target],
+      ["Own target", (r) => (r.target_own ? "Yes" : "")], ["Posted $", (r) => r.posted], ["Lines", (r) => r.lines], ["Attainment %", (r) => r.attain == null ? "" : r.attain], ["Attainment counted on", (r) => (r.attain_basis === "done" ? "days up to yesterday" : "today")],
+      ["Posted on the desk", (r) => r.completed], ["Within TAT %", (r) => r.within_tat == null ? "" : r.within_tat], ["Sent back to AR", (r) => r.to_ar], ["Open now", (r) => r.open_now], ["Past TAT now", (r) => r.past_now],
+      ["Quality %", (r) => pctQ(r.quality) == null ? "" : pctQ(r.quality)], ["Lines audited", (r) => r.audited], ["Errors", (r) => r.errors], ["Rework open", (r) => r.rework_open],
+      ["Working days", (r) => r.working], ["Present", (r) => r.present], ["AL", (r) => r.al], ["LWP", (r) => r.lwp], ["Late logins", (r) => r.late], ["Days breaks + idle over 1 h", (r) => r.brk_over],
+      ["On floor (h)", (r) => r.on_floor_min == null ? "" : Math.round(r.on_floor_min / 6) / 10], ["Idle (h)", (r) => r.idle_min == null ? "" : Math.round(r.idle_min / 6) / 10], ["Breaks (h)", (r) => r.break_min == null ? "" : Math.round(r.break_min / 6) / 10],
+      ["Escalations (our error)", (r) => r.esc_n], ["Comment", (r) => r.comment]];
+    downloadText(toCSV(rows, cols.map(([label, get]) => ({ label, get }))), "Posting team status " + (span ? span[0] + " to " + span[1] : "") + ".csv");
+  };
+  const Sugg = ({ tone, title, list }) => { const people = []; for (const x of list) { let pp = people.find((y) => y.user_id === x.user_id); if (!pp) { pp = { user_id: x.user_id, who: x.who, lead: x.lead, items: [] }; people.push(pp); } pp.items.push(x); }
+    return <div><div className={"sg-h " + tone}>{title} · {people.length}</div>
+      {people.length ? <ul className="sg-list">{people.map((x) => <li key={x.user_id} className="sg"><span className={"sgdot " + tone} /><div>
+        <div><b>{x.who}</b>{x.lead ? <span className="tiny muted"> · {x.lead}</span> : null}</div>
+        {x.items.map((it, i) => <div key={i} className={i ? "mt8" : ""}><div className="small muted">{it.seen}</div><div className="sgdo">→ {it.do}</div></div>)}</div></li>)}</ul> : <div className="small muted" style={{ padding: "4px 10px" }}>Nothing here.</div>}</div>; };
+  const basisTxt = (r) => r.attain_basis === "done" ? fmtMoney(r.posted_done) + " of " + fmtMoney(r.expected_done) + " to yesterday" : fmtMoney(r.posted_today) + " of " + fmtMoney(r.expected_today) + " today";
+  const maxDay = Math.max(1, ...((d && d.by_day) || []).map((x) => x.amount));
+  const Row = ({ r }) => <tr>
+    <td>{d.self ? <b>{r.name}</b> : <><span className="child">•</span><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => setOpen(r)} title={"Day by day for " + r.name}>{r.name}</button></>}
+      {r.emp_id ? <div className="tiny muted mono">{r.emp_id}</div> : <div className="tiny red-ink">No Emp ID</div>}
+      {r.can_act && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setCoach(r.id)} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
+    <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}{r.left_on ? <div className="tiny muted">left {fmtDate(r.left_on)}</div> : null}</td>
+    <td><span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span></td>
+    <td className="num">{r.target == null ? <span className="tiny amber-ink" title={r.target_missing.length ? "No posting target for " + r.target_missing.join(", ") : "Nothing posted yet"}>{r.target_missing.length ? "Not set" : "–"}</span> : fmtMoney(r.target)}
+      {r.target_own ? <div className="tiny muted" title={"Set by " + r.target_own.by + ": " + r.target_own.reason}>own target</div> : null}
+      {r.can_act ? <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setTgt({ r, value: r.target_own ? String(r.target_own.target) : "", reason: "" })}>change</button></div> : null}</td>
+    <td className="num"><b>{fmtMoney(r.posted)}</b><div className="tiny muted">{plural(r.lines, "line")}</div></td>
+    <td className="num">{attainStamp(r.attain)}<div className="tiny muted">{r.attain == null ? "" : basisTxt(r)}</div></td>
+    <td className="num">{fmtInt(r.completed)}<div className="tiny muted">{r.within_tat == null ? "" : r.within_tat + "% within TAT"}</div></td>
+    <td className="num">{r.past_now ? <span className="badge red">{r.past_now} past</span> : null}{r.open_now ? <div className="tiny muted">{r.open_now} open</div> : !r.past_now ? <span className="muted">–</span> : null}</td>
+    <td className="num">{r.to_ar ? fmtInt(r.to_ar) : <span className="muted">–</span>}</td>
+    <td className="num">{qStamp(r.quality, d.quality_goal)}<div className="tiny muted">{r.audited ? plural(r.audited, "line") + (r.errors ? " · " + plural(r.errors, "error") : "") : "not audited"}{r.rework_open ? " · " + r.rework_open + " to fix" : ""}</div></td>
+    <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div></td>
+    <td className="num">{r.break_min == null ? <span className="muted">–</span> : fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? <div className="tiny amber-ink">{plural(r.brk_over, "day")} over 1 h</div> : null}</td>
+    <td className="num">{[r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ") || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} days in</div></td>
+    <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
+    <td>{!r.can_act ? (r.comment ? <span className="small clamp3" title={r.comment}>{r.comment}</span> : <span className="muted">–</span>)
+      : <button type="button" className="btn sm note-btn" title={r.comment || "Add a start, end or comment"} onClick={() => setEdit({ r, start: r.start_date, end: r.end_date, comment: r.comment })}>{r.comment ? <span className="clamp3">{r.comment}</span> : "+ Note"}</button>}</td>
+  </tr>;
+  return (
+    <div className="stack">
+      <div className="row dash-filters" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
+        {d && !d.self && <div style={{ minWidth: 220 }}><Field label="Client"><Combo value={clientId} onChange={setClientId} placeholder="All clients" options={(d.clients || []).map((c) => ({ id: c.id, label: c.name }))} /></Field></div>}
+        {d && d.can_pick_lead && <div style={{ minWidth: 210 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div>}
+        <DateRange value={range} onChange={setRange} />
+      </div>
+      <ErrorBox error={q.error} />
+      {!d && !q.error ? <Spinner label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>{d.self ? "Nothing for you in these dates yet." : "No posters here for this selection."}</Empty></div> : d && <>
+        {d.floor_source !== "ok" && <div className="small muted">On floor, breaks and attendance come from Purview Shastra{d.floor_error ? " (it did not answer just now: " + d.floor_error + ")" : ""}.</div>}
+        <div className="grid dash-k6">
+          <Kpi tone="accent" label={d.self ? "Posted" : "Posters"} value={d.self ? fmtMoney(t.posted) : fmtInt(t.people)} sub={d.self ? plural(t.lines, "line") + " · " + word : plural(t.leads, "team lead")} />
+          {!d.self && <Kpi label="Posted" value={fmtMoney(t.posted)} sub={plural(t.lines, "line") + (t.posted_today ? " · " + fmtMoney(t.posted_today) + " today" : "")} />}
+          <Kpi label="Attainment" value={t.attain == null ? "–" : t.attain + "%"} sub={t.attain == null ? "no target to count against" : fmtMoney(t.posted_basis) + " of " + fmtMoney(t.expected_basis) + (t.attain_basis === "done" ? " up to yesterday" : " today")} tone={t.attain != null && t.attain < 90 ? "warn" : undefined} />
+          <Kpi label="Quality" value={t.quality == null ? "–" : pctQ(t.quality) + "%"} sub={t.audited ? plural(t.audited, "line") + " audited · " + plural(t.errors, "error") + (t.rework_open ? " · " + t.rework_open + " to fix" : "") : "nothing audited in these dates"} tone={t.quality != null && t.quality < d.quality_goal ? "warn" : undefined} />
+          <Kpi label="Desk" value={fmtInt(t.completed)} sub={"posted" + (t.within_tat == null ? "" : " · " + t.within_tat + "% within TAT") + " · " + fmtInt(t.open_now) + " open, " + fmtInt(t.past_now) + " past TAT · " + fmtInt(t.to_ar) + " back to AR"} tone={t.past_now ? "bad" : undefined} />
+          <Kpi label="On floor" value={fmtHM(t.on_floor_min)} sub={"of " + fmtHM(t.floor_needed_min) + " needed · " + (t.brk_over ? plural(t.brk_over, "day") + " breaks over 1 h" : "breaks fine")} />
+        </div>
+        <div className="card">
+          <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "My row" : "Team status by team lead"}</div>
+            <div className="row" style={{ gap: 6 }}>{!d.self && groups.length > 1 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button>
+              <button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}
+              <button className="btn sm" onClick={csv}>⬇ CSV</button></div></div>
+          <div className="table-wrap mt8"><table className="t ts">
+            <thead><tr><th>{d.self ? "Poster" : "Team lead / poster"}</th><th>DOJ</th><th>Status</th><th className="num" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target</th><th className="num">Posted</th><th className="num">Attainment</th>
+              <th className="num" title="Claims the person completed on the desk, and the share within TAT">Desk</th><th className="num">Past TAT</th><th className="num">Back to AR</th><th className="num">Quality</th><th className="num">On floor</th><th className="num">Breaks + idle</th><th className="num">Attendance</th><th className="num" title="Escalations as our error">Esc.</th><th>Comment</th></tr></thead>
+            <tbody>{groups.map((g) => { const isOpen = !closed[g.key || "none"], gr = g.rows;
+              const gp = gr.reduce((a, r) => a + r.posted, 0), ge = gr.filter((r) => r.attain != null), gx = ge.reduce((a, r) => a + ((r.attain_basis === "done" ? r.expected_done : r.expected_today) || 0), 0), gb = ge.reduce((a, r) => a + (r.attain_basis === "done" ? r.posted_done : r.posted_today), 0);
+              return <React.Fragment key={g.key || "none"}>
+                {!d.self && <tr className="tlrow click" onClick={() => setClosed((c) => ({ ...c, [g.key || "none"]: isOpen }))}><td><span className="caret">{isOpen ? "▾" : "▸"}</span> <b>{g.name}</b></td>
+                  <td colSpan={3} className="small muted">{plural(gr.length, "poster")}</td><td className="num"><b>{fmtMoney(gp)}</b></td><td className="num">{attainStamp(gx > 0 ? Math.round(gb / gx * 1000) / 10 : null)}</td>
+                  <td className="num">{fmtInt(gr.reduce((a, r) => a + r.completed, 0))}</td><td className="num">{gr.some((r) => r.past_now) ? <span className="badge red">{gr.reduce((a, r) => a + r.past_now, 0)} past</span> : <span className="muted">–</span>}</td>
+                  <td className="num">{fmtInt(gr.reduce((a, r) => a + r.to_ar, 0))}</td><td className="num">{(() => { const n = gr.reduce((a, r) => a + r.audited, 0), e = gr.reduce((a, r) => a + r.errors, 0); return qStamp(n ? (n - e) / n : null, d.quality_goal); })()}</td>
+                  <td className="num">{gr.some((r) => r.on_floor_min != null) ? fmtHM(gr.reduce((a, r) => a + (r.on_floor_min || 0), 0)) : <span className="muted">–</span>}</td><td colSpan={4}></td></tr>}
+                {(isOpen || d.self) && gr.map((r) => <Row key={r.id} r={r} />)}
+              </React.Fragment>; })}</tbody></table></div>
+          <div className="tiny muted mt8"><b>Posted</b> is the Paid on the posting ledgers under the person's Emp ID. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target a day times the days present in Purview Shastra. <b>Quality</b> is the posting audit: clean lines ÷ audited lines, pass {pctQ(d.quality_goal)}%.</div>
+        </div>
+        <div className="grid g2-1">
+          <div className="card"><h3>Posted by day</h3><div className="small muted mb">{d.self ? "Your" : "The team's"} Paid on the ledgers, {word}</div>
+            {d.by_day.length ? <div className="stack" style={{ gap: 6 }}>{d.by_day.map((x) => <div key={x.day} className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+              <span className="small" style={{ width: 86 }}>{fmtDate(x.day)}</span>
+              <div style={{ flex: 1 }}><div className="bar" style={{ height: 8 }}><i style={{ width: (100 * x.amount) / maxDay + "%" }} /></div></div>
+              <span className="small num" style={{ width: 130, textAlign: "right" }}>{fmtMoney(x.amount)} · {plural(x.lines, "line")}</span></div>)}</div> : <Empty>Nothing posted in these dates.</Empty>}</div>
+          <div className="card"><div className="row between"><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "What to work on" : "Suggestions"} · {word}</div>{!d.self && <button className="btn sm" onClick={copy}>⬇ Copy for my 1:1s</button>}</div>
+            <div className="stack mt8" style={{ gap: 10 }}><Sugg tone="red" title="Do today" list={sg.today} /><Sugg tone="amber" title="This week" list={sg.week} /><Sugg tone="green" title="Keep going" list={sg.good} /></div></div>
+        </div>
+      </>}
+      {open && <Modal title={open.name} sub={"Posted by day, " + word} narrow onClose={() => setOpen(null)}>
+        {open.days.length ? <div className="table-wrap"><table className="t"><thead><tr><th>Day</th><th className="num">Posted</th><th className="num">Lines</th></tr></thead>
+          <tbody>{open.days.map((x) => <tr key={x.day}><td>{fmtDate(x.day)}</td><td className="num">{fmtMoney(x.amount, 2)}</td><td className="num">{x.lines}</td></tr>)}</tbody></table></div> : <Empty>Nothing posted in these dates.</Empty>}
+        {open.clients.length ? <div className="small muted mt8">Clients: {open.clients.join(", ")}</div> : null}
+      </Modal>}
+      {edit && <Modal title={edit.r.name} sub="Start, end and comment: every lead who sees this person sees them." narrow onClose={() => setEdit(null)}
+        footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={saveNote}>Save</button></>}>
+        <div className="stack">
+          <div className="grid g2"><Field label="Start (training, OJT or a plan)"><input className="input" type="date" value={edit.start || ""} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
+            <Field label="End"><input className="input" type="date" value={edit.end || ""} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field></div>
+          <Field label="Comment"><textarea className="input" rows={3} maxLength={500} value={edit.comment || ""} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
+        </div></Modal>}
+      {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
+      {tgt && <Modal title={"Target · " + tgt.r.name} sub="$ posted a day. Empty goes back to the client's target. A reason is needed; every change is kept." narrow onClose={() => setTgt(null)}
+        footer={<><button className="btn" onClick={() => setTgt(null)}>Cancel</button><button className="btn primary" disabled={busy || String(tgt.reason || "").trim().length < 4} onClick={saveTgt}>Save</button></>}>
+        <div className="stack">
+          <Field label="$ a day" hint={"Now: " + (tgt.r.target == null ? "not set" : fmtMoney(tgt.r.target)) + (tgt.r.target_own ? " (own target)" : " (the client's)")}><input className="input" type="number" min="0" step="1" value={tgt.value} onChange={(e) => setTgt({ ...tgt, value: e.target.value })} placeholder="Client's target" /></Field>
+          <Field label="Why"><input className="input" maxLength={300} value={tgt.reason} onChange={(e) => setTgt({ ...tgt, reason: e.target.value })} placeholder="New joiner, senior poster, a harder client..." /></Field>
+          {logQ.data && logQ.data.rows.length > 0 && <div><div className="hub-l b small mb">History</div><div className="stack" style={{ gap: 4 }}>{logQ.data.rows.map((x, i) => <div key={i} className="small">
+            <b>{x.target > 0 ? fmtMoney(x.target) : "client's target"}</b> · {x.reason} <span className="tiny muted">· {x.by_name}, {fmtWhen(x.at)}</span></div>)}</div></div>}
+        </div></Modal>}
     </div>
   );
 }
@@ -4951,10 +5204,10 @@ const PROFILE_MUST = ["1", "2", "4", "6"];
 /* Open folder in OneDrive (owner, 16 Dec 2026): one link a scope, to the client's scope folder; the year and month folders are picked
    inside. QA: QA AR and QA EV (server QA_FOLDERS, 2.165.0); Payment posting and Submission QA come later. */
 const OD_FOLDER_UI = [["inventory", "Inventory"], ["ar", "AR production"], ["posting", "Payment posting production"], ["submission", "Submission production"], ["rejection", "Rejections production"],
-  ["ev", "Eligibility Verification (appointment sheets)"], ["qa_ar", "QA AR"], ["qa_ev", "QA EV"]];
+  ["ev", "Eligibility Verification (appointment sheets)"], ["qa_ar", "QA AR"], ["qa_ev", "QA EV"], ["qa_posting", "QA Posting"]];
 function OdFolderLinks({ c, only }) {
   const sc = (c.od && c.od.scopes) || {}, scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
-  const want = (k) => (k === "inventory" ? !!(c.od && c.od.inventory) : k === "qa_ar" ? !evOnlyScope(scope) : k === "qa_ev" ? has("ev") : has(k));
+  const want = (k) => (k === "inventory" ? !!(c.od && c.od.inventory) : k === "qa_ar" ? !evOnlyScope(scope) : k === "qa_ev" ? has("ev") : k === "qa_posting" ? has("posting") : has(k));
   const rows = OD_FOLDER_UI.filter(([k]) => (!only || only.includes(k)) && want(k)).map(([k, l]) => [k, l, k === "inventory" ? { link: c.od.inventory, path: "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › Inventory" } : sc[k] || {}]).filter(([, , x]) => x.link);
   if (!rows.length) return null;
   return <table className="od-files od-links mt8"><tbody>{rows.map(([k, l, x]) => <tr key={k}><td className="b">{l}</td><td className="small"><span className="mono">{x.path || ""}</span><div className="tiny muted">pick the year and month inside</div></td>
@@ -5210,7 +5463,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
                     <div className="tiny muted">this month: {PROD_FOLDER[k]} Production - {c.name} - {new Date().toLocaleString("en-US", { month: "short", timeZone: "Asia/Kolkata" })} {todayISO().slice(0, 4)}.xlsx{st ? (st.ok ? " · last row " + fmtWhen(st.at) : "") : " · no rows yet"}{st && !st.ok ? <span className="red-ink"> · last copy failed: {String(st.error || "").slice(0, 120)}</span> : null}{st && st.waiting ? <span className="amber-ink"> · {plural(st.waiting, "row")} waiting: the hourly job writes {st.waiting === 1 ? "it" : "them"}</span> : null}</div></td>
                   <td style={{ textAlign: "right" }}>{sc.link && <a className="btn sm" href={sc.link} target="_blank" rel="noopener">Open folder in OneDrive</a>}</td></tr>); })}
             </tbody></table>}
-            <OdFolderLinks c={c} only={["ev", "qa_ar", "qa_ev"]} />
+            <OdFolderLinks c={c} only={["ev", "qa_ar", "qa_ev", "qa_posting"]} />
           </div>}
           {!evOnlyScope(c.scope_of_work) && <ClientLedgers c={c} lq={ledgerQ} me={me} />}
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} />}
@@ -6955,6 +7208,16 @@ function DaySummaryView({ me, clientId }) {
             <td>{b.qa_met == null ? <span className="muted">–</span> : <span className={"badge " + dayTone(b.qa_met)}>{b.qa_met ? "Met" : pct1ui(b.qa_gap) + " below"}</span>}</td></tr>)}
             <tr className="tot"><td><b>Team</b></td><td className="r"><b>{fmtInt(s.ar.team.target)}</b></td><td className="r"><b>{fmtInt(s.ar.team.production)}</b></td><td><b>{dayPct(s.ar.team.achieved)}</b></td><td className="r">{s.ar.team.qa_target}%</td><td className="r"><b>{s.ar.team.qa_score == null ? "QA in process" : s.ar.team.qa_score + "%"}</b></td><td></td></tr></tbody></table></div>
         <div className="tiny muted mt8">* the biller's own target (set on the client card, with a reason).</div></div>}
+      {s.posting && <div className="card tight"><b>Payment posting: each poster's $ posted today and quality</b> <span className="tiny muted">posted on the ledger today (India day) · quality this month (posting audit)</span>
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Poster</th><th className="r">Target a day</th><th className="r">Posted today</th><th className="r">Lines</th><th>Achieved</th><th className="r">Quality</th></tr></thead>
+          <tbody>{s.posting.posters.map((b) => <tr key={b.emp}><td>{b.name}</td><td className="r">{b.target == null ? <span className="muted">no target</span> : fmtMoney(b.target)}{b.own_target ? <span className="tiny muted" title="Their own target"> *</span> : null}</td>
+            <td className="r">{fmtMoney(b.posted)}</td><td className="r">{fmtInt(b.lines)}</td>
+            <td><span className={"badge " + (b.achieved == null ? "gray" : b.achieved >= 100 ? "green" : b.achieved >= 80 ? "amber" : "red")}>{dayPct(b.achieved)}</span></td>
+            <td className="r">{b.qa_score == null ? <span className="muted">–</span> : <span className={"badge " + dayTone(b.qa_met)}>{b.qa_score}%</span>}{b.qa_audits ? <div className="tiny muted">{b.qa_errors} of {plural(b.qa_audits, "line")} wrong</div> : null}</td></tr>)}
+            {!s.posting.posters.length && <tr><td colSpan={6}><Empty>Nothing posted on the ledger today.</Empty></td></tr>}
+            {s.posting.posters.length > 0 && <tr className="tot"><td><b>Team</b></td><td className="r"><b>{fmtMoney(s.posting.team.target)}</b></td><td className="r"><b>{fmtMoney(s.posting.team.posted)}</b></td><td className="r"><b>{fmtInt(s.posting.team.lines)}</b></td>
+              <td><b>{dayPct(s.posting.team.achieved)}</b></td><td className="r"><b>{s.posting.team.qa_score == null ? "–" : s.posting.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
+        <div className="tiny muted mt8">* the poster's own target (set by their team lead on Team status).{s.posting.team.rework_open ? " Posting rework open: " + s.posting.team.rework_open + "." : ""}</div></div>}
       {s.ar && <div className="grid g2">
         <div className="card tight"><b>Claims worked by status</b> <span className="tiny muted">AR, {plural(s.ar.worked, "claim")}</span>
           <div className="table-wrap mt8"><table className="t"><thead><tr><th>Status</th><th className="r">Claims</th><th className="r">Share</th></tr></thead>
@@ -7995,6 +8258,9 @@ function ReviewModal({ row, people, onClose, onDone }) {
     </Modal>
   );
 }
+/* Fix by (owner, 17 Dec 2026): the rework time on a Return to biller / to poster: today 6 PM, in 2 hours, tomorrow 6 PM, or none */
+const fixByAt = (due) => { const d = new Date(); if (due === "none") return 0; if (due === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime(); } if (due === "2h") return Date.now() + 2 * 3600000; d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d.getTime() : Date.now() + 2 * 3600000; };
+const FixBySelect = ({ value, onChange }) => <select className="input" value={value} onChange={(e) => onChange(e.target.value)} style={{ maxWidth: 220 }}><option value="today">Today, 6 PM</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow, 6 PM</option><option value="none">No time</option></select>;
 /* Return to biller (owner, 15 Dec 2026): any claim, any number of times. The reason and what to do are both needed; the biller
    gets it first on their list with a notice, and the note shows on the claim and its timeline. */
 function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
@@ -8006,7 +8272,7 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
   // 2.175.0: the biller's error (a QA audit with those errors: their score goes down) or no error (a new update came)
   const eq = useRpc("attention.returnErrors", {}, []);
   const errList = (eq.data && eq.data.errors) || [];
-  const [f, setF] = useState({ user_id: "", reason: "", todo: "", kind: "", errs: [] });
+  const [f, setF] = useState({ user_id: "", reason: "", todo: "", kind: "", errs: [], due: "today" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const to = f.user_id || dflt;
@@ -8017,10 +8283,10 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
   const ok = (many || !!to) && words(f.reason) && words(f.todo) && (f.kind === "update" || (f.kind === "error" && picked.length > 0 && picked.every((e) => words(e.note || ""))));
   const go = async () => {
     setBusy(true); setErr(null);
-    try { if (many) { const r = await rpc("attention.returnToBillerBulk", { ids, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+    try { if (many) { const r = await rpc("attention.returnToBillerBulk", { ids, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO(), due_at: fixByAt(f.due) || undefined });
         if (r.failed.length) { setErr(`Returned ${plural(r.returned, "claim")}. Not returned: ` + r.failed.map((x) => (x.claim_no || "a claim") + " (" + x.why + ")").join("; ")); toast("Returned " + plural(r.returned, "claim") + "; " + r.failed.length + " not returned.", r.returned ? undefined : "err"); setBusy(false); return; }
         toast("Returned " + plural(r.returned, "claim") + (f.kind === "error" ? " as errors (QA score goes down)" : " (no error, new update)") + ": each first on its biller's list."); onDone(); setBusy(false); return; }
-      const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+      const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO(), due_at: fixByAt(f.due) || undefined });
       toast("Returned to " + r.to + (r.kind === "error" ? " as an error (QA score " + qaPctUi(r.score) + ")" : " (no error, new update)") + (r.waits ? ". It is with " + r.waits + " now and comes to their list when " + r.waits + " finishes." : ": first on their list, with your note.")); onDone(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
@@ -8050,6 +8316,7 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
         </div>}
         <Field label="1. Why are you returning it? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder={f.kind === "update" ? "e.g. The client sent a new EOB: 92250 is now denied" : "e.g. Wrong action: the claim was closed as paid, but only 1 of 3 CPTs is paid"} /><TextLimit v={f.reason} max={1000} /></Field>
         <Field label="2. What must the biller do now? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.todo} onChange={(e) => set("todo", e.target.value)} placeholder="e.g. Call the payer for the 2 unpaid CPTs, get the denial reason and save a new entry" /><TextLimit v={f.todo} max={2000} /></Field>
+        <Field label="3. Fix by" hint="The biller sees it on the claim and on My day; past it, the claim shows late.">{<FixBySelect value={f.due} onChange={(v) => set("due", v)} />}</Field>
         {many ? <div className="tiny muted">Each claim goes first on its biller's list with a notice (closed ones open again). A claim Posting closed, or with no AR biller, is listed back with the reason and not returned.</div> : <div className="tiny muted">{atDesk ? "It is with " + (DEPT_NAME[atDesk.dept] || "a desk") + " now: it stays there and comes to the biller's list when the desk finishes." : ["closed", "excluded", "completed"].includes(c.state) ? "It is opened again and goes first on the biller's list, with a notice." : "It goes first on the biller's list, with a notice."} Your note shows on top of the claim until the biller saves an entry, and stays on the timeline.{n ? " This will be return number " + (n + 1) + "." : ""}</div>}
         <ErrorBox error={err} />
       </div>
@@ -8213,6 +8480,7 @@ function ReturnedBox({ c }) {
     <div className="small" style={{ marginBottom: 4 }}>{r.kind === "error" ? <span className="badge red">Error · QA score {qaPctUi(r.score)}</span> : r.kind === "update" ? <span className="badge blue">No error · new update</span> : null}</div>
     {r.kind === "error" && r.errors && r.errors.length ? <div className="small" style={{ marginBottom: 4 }}><b>Needs fixing:</b><NeedsFixList errors={r.errors} /></div> : null}
     <div className="small"><b>Why:</b> {r.reason}</div><div className="small" style={{ marginTop: 4 }}><b>What to do:</b> {r.todo}</div>
+    {r.fix_by ? <div className="small" style={{ marginTop: 4 }}><b>Fix by:</b> {fmtWhen(r.fix_by)}{r.fix_by < Date.now() ? <span className="badge red" style={{ marginLeft: 6 }}>late</span> : null}</div> : null}
     <div className="tiny muted" style={{ marginTop: 6 }}>Work it again and save an entry: this note then moves to the claim's timeline only.</div></div>;
 }
 /* Earlier work (owner, 15 Dec 2026): a claim worked before Brahmastra went live shows its old comments from the inventory first
@@ -8772,6 +9040,14 @@ function PostingBalanceRule({ h, p, setP }) {
       {rule.why && <div className="tiny red-ink">{rule.why}</div>}
     </div>);
 }
+/* the desk's note templates (owner, 17 Dec 2026: posters get AR's note templates): pick one and it is added to the comment */
+function DeskTplPick({ dept, clientId, onPick }) {
+  const q = useRpc("templates.list", { client_id: clientId || undefined, dept }, [clientId, dept], !!dept);
+  const rows = (q.data && q.data.rows) || [];
+  if (!rows.length) return null;
+  return <select className="select mt8" style={{ maxWidth: 320 }} value="" aria-label="Insert a template" onChange={(e) => { const t = rows.find((x) => x.id === e.target.value); if (t) onPick(t.text); }}>
+    <option value="">Insert a template…</option>{rows.map((t) => <option key={t.id} value={t.id}>{t.title}{t.client_name ? " · " + t.client_name : ""}</option>)}</select>;
+}
 function HandoffCloseModal({ act, onClose, onDone }) {
   const { h, outcome } = act;
   // bulk (owner, 16 Dec 2026): the same box for every ticked claim; each claim is saved on its own (the server's own checks each time)
@@ -8867,7 +9143,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           {outcome === "other" && <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Waiting for the clearinghouse to come back up" autoFocus /></Field>}
           {outcome !== "resume" && outcome !== "pending" && outcome !== "inprocess" && outcome !== "other" && <Field label={outcome === "back" ? "What is needed from AR" : "What is needed from the client"}><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>}
           <Field label={outcome === "resume" || outcome === "inprocess" ? "Comment (optional)" : "Comment"} hint={outcome === "resume" || outcome === "inprocess" ? "" : "At least a few words"}><textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} autoFocus={outcome !== "other"}
-            placeholder={outcome === "back" ? "What AR should do or fix before sending it again." : outcome === "client" ? "What is needed from the client, so the team lead can send it." : outcome === "pending" || outcome === "other" ? "Where it stands, e.g. posted 2 of 3 lines, waiting for the batch to close." : outcome === "inprocess" ? "Optional: what you are doing now." : "What the client sent or said."} /><TextLimit v={note} max={2000} /></Field>
+            placeholder={outcome === "back" ? "What AR should do or fix before sending it again." : outcome === "client" ? "What is needed from the client, so the team lead can send it." : outcome === "pending" || outcome === "other" ? "Where it stands, e.g. posted 2 of 3 lines, waiting for the batch to close." : outcome === "inprocess" ? "Optional: what you are doing now." : "What the client sent or said."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <div className="tiny muted">{help}</div>
           <ErrorBox error={err} />
         </div>
@@ -8882,7 +9158,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           <Field label="Accepted on"><input className="input" type="date" value={p.date} max={todayISO()} onChange={(e) => setP({ ...p, date: e.target.value })} /></Field>
           <Field label="Payer claim # / reference (optional)"><input className="input mono" value={p.ref} onChange={(e) => setP({ ...p, ref: e.target.value })} autoFocus /></Field>
         </div> : <Field label="Rejection code (what was wrong)"><Combo value={reason} onChange={setReason} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
-        <Field label={outcome === "complete" ? "Note (optional)" : "What was rejected"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outcome === "complete" ? "" : "Rejection message, what must be corrected before resubmitting."} /><TextLimit v={note} max={2000} /></Field>
+        <Field label={outcome === "complete" ? "Note (optional)" : "What was rejected"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outcome === "complete" ? "" : "Rejection message, what must be corrected before resubmitting."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
         {outcome === "complete" && <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY.subcheck} />}
         <div className="tiny muted">{outcome === "complete" ? "The claim shows Submission accepted; the biller still follows up on payment after 15 days." : "The claim goes to the Rejections person on the client's profile (Submission when there is none) to correct and resubmit within the client's TAT, and the client's team lead is told in the bell to email the client."}</div>
         <ErrorBox error={err} />
@@ -8909,7 +9185,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           {posting && !(calcOff && !h.can_assign) && <PostingBalanceRule h={h} p={p} setP={setP} />}
           {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
           {h.dept === "submission" && <SubmissionFileFields p={p} setP={setP} />}
-          <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /></Field>
+          <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY[h.dept] || PROOF_WHY.submission} />
           <div className="tiny muted">{posting && calcOff && !h.can_assign ? "The claim does not close: it goes to the posting supervisor with your amounts and comment. They post it, or send it on." : posting ? "The claim shows Payment posted and closes for AR; posting QA audits it later." : "The claim goes back to the biller with a 15-day follow-up, and a recheck (accepted or rejected?) opens " + (h.recheck_hours || 48) + " working hours from now (the client's recheck time)."}</div>
         </>
@@ -9393,6 +9669,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
   const picked = rows0.filter((r) => sel.has(r.rid));
+  const [ret, setRet] = useState(null), [hist, setHist] = useState(null);
   const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Paid", "Next step", "Reason", posting ? "Payment type" : "Submission status", "Code", "Brahmastra result", "Problem", "In AR inventory", "By", "Assigned to", "Supervisor", "AR / TL answer"],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, "Paid"), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.result, r.problem,
       r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
@@ -9489,7 +9766,7 @@ function LedgerBoard({ ctx, me, kinds }) {
             <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
-              <td className="small mono">{r.row_no}</td>
+              <td className="small mono">{r.row_no}<div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setHist(r)} title="Everything that happened to this line, also with no AR claim">History</button></div></td>
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small" style={{ maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}</td>
@@ -9500,7 +9777,8 @@ function LedgerBoard({ ctx, me, kinds }) {
                 <input className="input sm" placeholder="Your comment" value={(acts[r.rid] && acts[r.rid].c) || ""} onChange={(e) => setAct(r, "c", e.target.value)} maxLength={1000} aria-label={"Comment for row " + r.row_no} /></div>}</td>}
               <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
-              <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
+              <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}
+                {posting && rq.data && rq.data.can_return && r.emp_id && !r.gone && <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setRet(r)} title="Return this line to the poster: error (counts on quality) or a new update">↩ Return to poster</button></div>}</td>
               <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
                 {r.as_back > 0 && !r.as_done && <span className="badge red" title="Marked done, but the sheet still had the problem">came back</span>}
                 <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
@@ -9513,10 +9791,62 @@ function LedgerBoard({ ctx, me, kinds }) {
       {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
       {many && <LedgerDecideModal lg={lg} rows={picked.filter((r) => actOf(r)).map((r) => ({ rid: r.rid, row: r.row_no, claim: r.claim_no, decision: actOf(r), poster: ledgerPosterSays(r), comment: ((acts[r.rid] && acts[r.rid].c) || "").trim() }))}
         onClose={() => setMany(false)} onDone={() => { setMany(false); setSel(new Set()); setActs({}); rq.reload(); lq.reload(); }} />}
+      {ret && <PostReturnModal lg={lg} r={ret} onClose={() => setRet(null)} onDone={() => { setRet(null); rq.reload(); }} />}
+      {hist && <LedgerLineHistory lg={lg} r={hist} onClose={() => setHist(null)} onClaim={(id) => { setHist(null); setOpenId(id); }} />}
       {asg && <LedgerAssignModal lg={lg} rows={picked} team={team} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
       {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
       {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
     </div>);
+}
+/* Return to poster (owner, 17 Dec 2026: AR's Return to biller for posting): error (picked from the posting audit's categories, counts
+   on the poster's quality, rework) or no error (a new update); why, what to do, fix by. Server: pqa.returnLine. */
+/* 2.179.0 (owner, 17 Dec 2026): a ledger line's history, also with no AR claim. Two tabs like AR's claim history:
+   Operations (read, supervisor, given to fix, done, returned, AR) and Audit (posting audits, fixes, rebuttals). Server: ledger.lineHistory. */
+const LLH_TONE = { read: "gray", decide: "blue", assign: "amber", done: "green", back: "red", return: "red", ar: "blue", audit: "purple", draft: "gray", fixed: "green", accepted: "gray", rebuttal: "amber", verdict: "blue" };
+function LedgerLineHistory({ lg, r, onClose, onClaim }) {
+  const q = useRpc("ledger.lineHistory", { id: lg.id, rid: r.rid }, [lg.id, r.rid]);
+  const [tab, setTab] = useState("ops");
+  const d = q.data || {}, ln = d.line || {}, list = (tab === "ops" ? d.ops : d.audit) || [];
+  return <Modal title={"Line history · row " + r.row_no} sub={[ln.patient || r.patient, ln.payer || r.payer, ln.check_no ? "check " + ln.check_no : "", ln.emp ? "by " + ln.emp : ""].filter(Boolean).join(" · ")} onClose={onClose}
+    footer={<>{ln.claim_id ? <button className="btn" onClick={() => onClaim(ln.claim_id)}>Open the claim in AR</button> : <span className="tiny muted" style={{ marginRight: "auto" }}>No AR claim for this line: this is its only history.</span>}<button className="btn primary" onClick={onClose}>Close</button></>}>
+    <ErrorBox error={q.error} />
+    <div className="ledger-tabs" role="tablist" aria-label="History">
+      <button type="button" role="tab" aria-selected={tab === "ops"} className={"ledger-tab" + (tab === "ops" ? " on" : "")} onClick={() => setTab("ops")}>Operations<b>{(d.ops || []).length}</b></button>
+      <button type="button" role="tab" aria-selected={tab === "audit"} className={"ledger-tab" + (tab === "audit" ? " on" : "")} onClick={() => setTab("audit")}>Audit<b>{(d.audit || []).length}</b></button></div>
+    {q.loading && !q.data && <Spinner />}
+    {q.data && !list.length && <Empty>{tab === "ops" ? "Nothing yet." : "This line was not audited yet."}</Empty>}
+    <div className="stack mt8" style={{ gap: 8 }}>{list.map((e, i) => <div key={i} className="row top" style={{ gap: 10, alignItems: "flex-start", borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
+      <span className="tiny muted" style={{ minWidth: 120 }}>{fmtWhen(e.at)}</span>
+      <div style={{ flex: 1, minWidth: 0 }}><span className={"badge " + (LLH_TONE[e.kind] || "gray")}>{e.title}</span>{e.by && <span className="tiny muted"> · {e.by}</span>}
+        {e.text && <div className="small" style={{ marginTop: 3, overflowWrap: "anywhere" }}>{e.text}</div>}</div></div>)}</div>
+  </Modal>;
+}
+function PostReturnModal({ lg, r, onClose, onDone }) {
+  const cq = useRpc("pqa.check", { ledger_id: lg.id, key: ledgerD(r, "Check / EFT #") || "" }, [lg.id, r.rid]);
+  const hq = useRpc("pqa.returns", { ledger_id: lg.id, rid: r.rid }, [lg.id, r.rid]);
+  const cats = (cq.data && cq.data.cats) || [];
+  const [kind, setKind] = useState(""), [errs, setErrs] = useState({}), [reason, setReason] = useState(""), [todo, setTodo] = useState(""), [due, setDue] = useState("today"), [busy, setBusy] = useState(false);
+  const dueAt = () => { const d = new Date(); if (due === "none") return 0; if (due === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime(); } if (due === "2h") return Date.now() + 2 * 3600000; d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d.getTime() : Date.now() + 2 * 3600000; };
+  const picked = Object.entries(errs).filter(([, v]) => v && v.on);
+  const ready = kind && reason.trim().length >= 8 && todo.trim().length >= 8 && (kind !== "error" || (picked.length && picked.every(([, v]) => String(v.note || "").trim().length >= 8)));
+  const go = async () => { setBusy(true); try { const x = await rpc("pqa.returnLine", { ledger_id: lg.id, rid: r.rid, kind, reason, todo, due_at: dueAt(), cats: picked.map(([key, v]) => ({ key, note: v.note })) });
+    toast("Returned to " + x.poster + (x.n > 1 ? " (return " + x.n + ")" : "") + "."); onDone(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const prev = (hq.data && hq.data.rows) || [];
+  return <Modal title={"Return to poster · row " + r.row_no} sub={(r.emp_name || r.emp_id) + " · check " + (ledgerD(r, "Check / EFT #") || "–") + (r.claim_no ? " · " + r.claim_no : "") + (prev.length ? " · returned " + plural(prev.length, "time") + " before" : "")} onClose={busy ? undefined : onClose}
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>Return to {r.emp_name || "the poster"}</button></>}>
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className={"btn" + (kind === "error" ? " primary" : "")} onClick={() => setKind("error")}>Error</button>
+        <button type="button" className={"btn" + (kind === "update" ? " primary" : "")} onClick={() => setKind("update")}>No error (a new update)</button></div>
+      <div className="tiny muted">{kind === "error" ? "Saved as a posting audit line on this poster: their quality goes down and they must fix it (or rebut to you within 48 working hours)." : kind === "update" ? "A new EOB, a client answer...: no score change." : "Pick one."}</div>
+      {kind === "error" && <div className="stack" style={{ gap: 6, maxHeight: 280, overflow: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }}>
+        {cats.map((c) => { const v = errs[c.key] || {}; return <div key={c.key}><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={!!v.on} onChange={(e) => setErrs({ ...errs, [c.key]: { ...v, on: e.target.checked } })} /> {c.name}</label>
+          {v.on && <input className="input sm" style={{ marginLeft: 22, maxWidth: 420 }} placeholder="What is wrong (needed)" maxLength={1000} value={v.note || ""} onChange={(e) => setErrs({ ...errs, [c.key]: { ...v, note: e.target.value } })} />}</div>; })}</div>}
+      <Field label="Why it is returned"><input className="input" maxLength={600} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What you found" /></Field>
+      <Field label="What the poster must do now"><input className="input" maxLength={600} value={todo} onChange={(e) => setTodo(e.target.value)} placeholder="Fix the adjustment, post the secondary..." /></Field>
+      <Field label="Fix by"><select className="input" value={due} onChange={(e) => setDue(e.target.value)} style={{ maxWidth: 220 }}><option value="today">Today, 6 PM</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow, 6 PM</option><option value="none">No time</option></select></Field>
+      {prev.length > 0 && <div><div className="hub-l b small mb">Returned before</div>{prev.map((x, i) => <div key={i} className="small">{x.kind === "error" ? <span className="badge red">Error</span> : <span className="badge gray">No error</span>} {x.reason} <span className="tiny muted">· {x.by}, {fmtWhen(x.at)}</span></div>)}</div>}
+    </div></Modal>;
 }
 /* give flagged rows to someone: each to who worked it (the Emp ID in the sheet) or all to one person, a note, a time */
 function LedgerAssignModal({ lg, rows, team, onClose, onDone }) {
@@ -10118,7 +10448,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
-  const tpl = useRpc("templates.list", { client_id: claim.client_id }, [claim.client_id], !!claim.client_id);
+  const tpl = useRpc("templates.list", { client_id: claim.client_id, dept: "ar" }, [claim.client_id], !!claim.client_id);
   // only combinations still in the SAAG list (an old or renamed one would leave the boxes half filled)
   const sugRows = ((sug.data && sug.data.rows) || []).filter((x) => saagActions(x.status, x.sub_status).some((y) => y.action === x.action));
   const pickSug = (x) => {
@@ -11177,9 +11507,13 @@ function CoachDrawer({ userId, onClose }) {
 /* Note templates: team leads write them, billers insert them into RCA / findings. Any team lead and up may change or remove any
    template; each one shows who changed it last and opens its timeline, and a removed one stays under Removed, where it can be
    restored (the owner: anyone can edit, and the timeline shows who did). */
+const TPL_FOR = { ar: "AR billers", posting: "Posters", submission: "Submission" };
 function TemplatesView({ ctx, me }) {
   const [tab, setTab] = useState("in_use");
-  const q = useRpc("templates.list", tab === "removed" ? { removed: true } : {}, [tab]);
+  // a desk team lead (posting / submission) sees and writes their desk's templates; others pick who a template is for
+  const dk = deskOf(me), fixDept = dk && dk !== "both" ? dk : "";
+  const [forD, setForD] = useState(fixDept);
+  const q = useRpc("templates.list", { ...(tab === "removed" ? { removed: true } : {}), ...(forD ? { dept: forD } : {}) }, [tab, forD]);
   const [edit, setEdit] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -11191,17 +11525,19 @@ function TemplatesView({ ctx, me }) {
   const who = (r) => tab === "removed" ? <>removed by {r.removed_by_name || "–"}<div className="tiny muted">{fmtWhen(r.removed_at)}</div></> : <>{r.logged ? "last changed by " : "added by "}{r.by_name || "–"}<div className="tiny muted">{fmtWhen(r.at)}</div></>;
   return (
     <div className="stack">
-      <div className="row between"><div><h1>Note templates</h1><div className="sub">Text billers insert into RCA / findings with one click, for every client or one. Keep them short and fill in the blanks after inserting. Open a template to see who changed it and when.</div></div>
-        {canEdit && tab !== "removed" && <button className="btn primary" onClick={() => setEdit({ title: "", text: "", client_id: "" })}>New template</button>}</div>
-      <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["in_use", "Templates"], ["removed", "Removed"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="row between"><div><h1>Note templates</h1><div className="sub">{fixDept ? "Text your team inserts into the desk comment with one click (Insert a template), for every client or one." : "Text billers insert into RCA / findings (and posters / submitters into the desk comment) with one click, for every client or one."} Keep them short and fill in the blanks after inserting. Open a template to see who changed it and when.</div></div>
+        {canEdit && tab !== "removed" && <button className="btn primary" onClick={() => setEdit({ title: "", text: "", client_id: "", dept: forD || "ar" })}>New template</button>}</div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" style={{ alignSelf: "flex-start" }}>{[["in_use", "Templates"], ["removed", "Removed"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {!fixDept && <div className="seg2" style={{ alignSelf: "flex-start" }} aria-label="Who the templates are for">{[["", "All"], ...Object.entries(TPL_FOR)].map(([k, l]) => <button key={k} type="button" className={forD === k ? "on" : ""} onClick={() => setForD(k)}>{l}</button>)}</div>}</div>
       {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>{tab === "removed" ? "No template has been removed." : "No templates yet." + (canEdit ? " Add the notes your team types most often." : "")}</Empty></div> :
-        <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Title</th><th>Text</th><th>Client</th><th>{tab === "removed" ? "Removed" : "Changed"}</th><th /></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><td className="b"><button type="button" className="btn link sm" style={{ padding: 0, fontWeight: 600, textAlign: "left" }} title="Who added and changed it, and when" onClick={() => setOpen(r.id)}>{r.title}</button></td><td className="small" style={{ maxWidth: 520, whiteSpace: "pre-wrap" }}>{r.text}</td><td className="small">{r.client_name || "every client"}</td><td className="small">{who(r)}</td>
+        <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Title</th><th>Text</th><th>For</th><th>Client</th><th>{tab === "removed" ? "Removed" : "Changed"}</th><th /></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id}><td className="b"><button type="button" className="btn link sm" style={{ padding: 0, fontWeight: 600, textAlign: "left" }} title="Who added and changed it, and when" onClick={() => setOpen(r.id)}>{r.title}</button></td><td className="small" style={{ maxWidth: 520, whiteSpace: "pre-wrap" }}>{r.text}</td><td className="small">{TPL_FOR[r.dept || "ar"]}</td><td className="small">{r.client_name || "every client"}</td><td className="small">{who(r)}</td>
             <td style={{ whiteSpace: "nowrap" }}>{canEdit && (tab === "removed" ? <button className="btn sm" disabled={busy} onClick={() => restore(r)}>Restore</button>
-              : <><button className="btn sm" onClick={() => setEdit({ id: r.id, title: r.title, text: r.text, client_id: r.client_id || "" })}>Edit</button> <button className="btn sm link" style={{ color: "var(--red-ink)" }} disabled={busy} onClick={() => del(r)}>Remove</button></>)}</td></tr>)}</tbody></table></div></div>}
+              : <><button className="btn sm" onClick={() => setEdit({ id: r.id, title: r.title, text: r.text, client_id: r.client_id || "", dept: r.dept || "ar" })}>Edit</button> <button className="btn sm link" style={{ color: "var(--red-ink)" }} disabled={busy} onClick={() => del(r)}>Remove</button></>)}</td></tr>)}</tbody></table></div></div>}
       {open && <TemplateTimeline id={open} onClose={() => setOpen(null)} />}
       {edit && <Modal title={edit.id ? "Edit template" : "New template"} narrow onClose={() => setEdit(null)} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy || edit.title.trim().length < 3 || edit.text.trim().length < 8} onClick={save}>Save</button></>}>
         <div className="stack">
+          {!fixDept && <Field label="For" hint="AR billers insert it into RCA / findings; posters and submitters into the desk comment"><div className="seg2">{Object.entries(TPL_FOR).map(([k, l]) => <button key={k} type="button" className={(edit.dept || "ar") === k ? "on" : ""} onClick={() => setEdit({ ...edit, dept: k })}>{l}</button>)}</div></Field>}
           <Field label="Title" hint="What billers see in the list"><input className="input" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="e.g. Claim in process, call back in 15 days" autoFocus /></Field>
           <Field label="Text" hint="Inserted into RCA / findings; leave blanks like [ref] to fill in"><textarea className="textarea" style={{ minHeight: 110 }} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} placeholder="Called the payer, claim is in process since [date], expected to finalize in [n] days. Ref [ref]." /><TextLimit v={edit.text} max={1500} /></Field>
           <Field label="Client"><Combo value={edit.client_id} onChange={(v) => setEdit({ ...edit, client_id: v })} placeholder="Every client" options={ctx.clients.filter((c) => c.active && c.can_edit !== false).map((c) => ({ id: c.id, label: c.name }))} /></Field>
@@ -11592,7 +11928,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
   );
 }
 const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
-  "pqa.audit": "Audited a posting check", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
+  "pqa.audit": "Audited a posting check", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
@@ -12411,30 +12747,40 @@ function PqaDeck({ meta, kind, setTab, go, onChanged }) {
 function PqaChecks({ meta, onOpen }) {
   const [month, setMonth] = useState(todayISO().slice(0, 7)), [clientId, setClientId] = useState(""), [f, setF] = useState("all"), [openRow, setOpenRow] = useState(null);
   const q = useRpc("pqa.checks", { month, client_id: clientId || undefined }, [month, clientId]), d = q.data, t = (d && d.totals) || {};
-  const rows = ((d && d.rows) || []).filter((r) => (f === "sample" ? r.picked && !(r.audit && r.audit.state === "submitted") : f === "audited" ? r.audit && r.audit.state === "submitted" : f === "off" ? r.match && r.match !== "match" : true));
+  const left = (r) => !(r.audit && r.audit.state === "submitted");
+  const rows = ((d && d.rows) || []).filter((r) => (f === "sample" ? r.suggested && left(r) : f === "set" ? r.in_set : f === "audited" ? !left(r) : f === "off" ? r.match && r.match !== "match" : true));
+  const [tick, setTick] = useState({}), ticked = rows.filter((r) => tick[r.ledger_id + "|" + r.key]);
+  // My audit set (owner, 17 Dec 2026: as AR's): tick checks, keep them in a set, audit them in any order
+  const toSet = async (list, on) => { try { await rpc("pqa.set", { items: list.map((r) => ({ ledger_id: r.ledger_id, key: r.key })), on }); toast(on ? plural(list.length, "check") + " in your audit set." : plural(list.length, "check") + " out of your audit set."); setTick({}); q.reload(); } catch (e) { toast(e.message, "err"); } };
   const download = () => { try {
-    const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Audit", "Auditor"];
-    const body = (d.rows || []).map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return [r.client_name, r.check_no, r.check_date, r.payer, r.pay_type, r.lines, r.in_inv, r.not_inv, r.posted, a ? a.check_amount : "", a ? r.diff : "",
-      a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", a ? a.auditor_name : ""]; });
+    const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Suggested", "Why suggested", "In my audit set", "Audit", "Auditor"];
+    const body = (f === "all" ? d.rows || [] : rows).map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return [r.client_name, r.check_no, r.check_date, r.payer, r.pay_type, r.lines, r.in_inv, r.not_inv, r.posted, a ? a.check_amount : "", a ? r.diff : "",
+      a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", r.suggested ? "Yes" : "", (r.reasons || []).map((x) => x.text).join(" | "), r.in_set ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", a ? a.auditor_name : ""]; });
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Check-wise"); XLSX.writeFile(wb, safeName("Check-wise " + month) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
       <Field label="Month"><input type="month" className="input sm" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
       {meta.clients.length > 0 && <Field label="Client"><select className="input sm" value={clientId} onChange={(e) => setClientId(e.target.value)}><option value="">All my clients</option>{meta.clients.filter((c) => c.posting || c.posting_target).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
-      <div className="seg2">{[["all", "All"], ["sample", "To audit (sample)"], ["audited", "Audited"], ["off", "Not matching"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => setF(k)}>{l}</button>)}</div>
+      <div className="seg2">{[["all", "All"], ["sample", "Suggested to audit" + (t.suggested_left ? " (" + t.suggested_left + ")" : "")], ["set", "My audit set" + (t.in_set ? " (" + t.in_set + ")" : "")], ["audited", "Audited"], ["off", "Not matching"]].map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => { setF(k); setTick({}); }}>{l}</button>)}</div>
       <span style={{ flex: 1 }} /><button className="btn" disabled={!d || !d.rows.length} onClick={download}>Download Excel (check-wise)</button>
     </div>
     <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
     {d && <><div className="grid g4">
       <Kpi label="Checks / EFTs" value={fmtInt(t.checks)} sub={month} tone="accent" /><Kpi label="Posted" value={fmtMoney(t.posted, 2)} sub="sum of Paid on their lines" />
-      <Kpi label="Audited" value={t.audited + " of " + t.checks} sub={"sample " + t.sample + " · " + t.sample_left + " left"} /><Kpi label="Audited checks not matching" value={fmtInt(t.not_matching)} tone={t.not_matching ? "bad" : undefined} sub="check amount against posted" /></div>
-      <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Check / EFT #</th><th>Check date</th><th>Client</th><th>Payer</th><th>Type</th><th className="r">Check amount</th><th className="r">Posted</th><th className="r">Difference</th><th className="r">Lines</th><th className="r">In / not in inventory</th><th>Posted by</th><th>Match</th><th>Audit</th><th></th></tr></thead>
+      <Kpi label="Audited" value={t.audited + " of " + t.checks} sub={"suggested " + (t.suggested || 0) + " · " + (t.suggested_left || 0) + " left" + (t.by_error ? " · " + t.by_error + " like a past error" : "")} /><Kpi label="Audited checks not matching" value={fmtInt(t.not_matching)} tone={t.not_matching ? "bad" : undefined} sub="check amount against posted" /></div>
+      {ticked.length > 0 && <div className="card tight row" style={{ gap: 8, alignItems: "center" }}><b className="small">{plural(ticked.length, "check")} ticked</b>
+        <button className="btn sm primary" onClick={() => toSet(ticked, true)}>Add to my audit set</button>{ticked.some((r) => r.in_set) && <button className="btn sm" onClick={() => toSet(ticked.filter((r) => r.in_set), false)}>Take out of my audit set</button>}
+        <button className="btn sm link" onClick={() => setTick({})}>Clear</button></div>}
+      <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all" checked={rows.length > 0 && rows.filter((r) => r.can_audit).every((r) => tick[r.ledger_id + "|" + r.key])} onChange={(e) => setTick(e.target.checked ? Object.fromEntries(rows.filter((r) => r.can_audit).map((r) => [r.ledger_id + "|" + r.key, true])) : {})} /></th><th>Check / EFT #</th><th>Check date</th><th>Client</th><th>Payer</th><th>Type</th><th className="r">Check amount</th><th className="r">Posted</th><th className="r">Difference</th><th className="r">Lines</th><th className="r">In / not in inventory</th><th>Posted by</th><th>Match</th><th>Audit</th><th></th></tr></thead>
         <tbody>{rows.map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null, k = r.ledger_id + "|" + r.key;
-          return <tr key={k}><td><b className="mono">{r.check_no}</b>{r.picked && !a ? <span className="badge amber" style={{ marginLeft: 6 }} title={"Sampling " + r.sample_pct + "% of checks, as AR's stages"}>sample</span> : null}</td><td className="small">{fmtDate(r.check_date)}</td><td className="small">{r.client_name}</td><td className="small">{r.payer}</td><td className="small">{r.pay_type}</td>
+          return <tr key={k}><td>{r.can_audit && <input type="checkbox" aria-label={"Tick " + r.check_no} checked={!!tick[k]} onChange={(e) => setTick((x) => ({ ...x, [k]: e.target.checked }))} />}</td>
+            <td><b className="mono">{r.check_no}</b>{r.in_set && <span className="badge blue" style={{ marginLeft: 6 }} title="In your audit set">my set</span>}
+              {!a && (r.reasons || []).map((x, i) => <span key={i} className={"badge " + (x.kind === "error" ? "red" : "amber")} style={{ marginLeft: 6 }} title={x.text}>{x.kind === "error" ? "like a past error" : "sample"}</span>)}
+              {!a && (r.reasons || []).length > 0 && <div className="tiny muted" style={{ maxWidth: 280 }}>{r.reasons.map((x) => x.text).join(" · ")}</div>}</td><td className="small">{fmtDate(r.check_date)}</td><td className="small">{r.client_name}</td><td className="small">{r.payer}</td><td className="small">{r.pay_type}</td>
             <td className="num">{a ? fmtMoney(a.check_amount, 2) : "–"}</td><td className="num">{fmtMoney(r.posted, 2)}</td><td className="num">{a ? fmtMoney(r.diff, 2) : "–"}</td><td className="num">{r.lines}</td><td className="num">{r.in_inv} / {r.not_inv}</td><td className="small">{r.posters.join(", ")}</td>
             <td>{pqaMatchUi(r)}</td><td>{a ? <span className={"badge " + (a.errors ? "red" : "green")}>{a.errors ? plural(a.errors, "error") : "No error"}</span> : r.audit ? <span className="badge amber">Draft</span> : <span className="badge gray">Not audited</span>}</td>
             <td><button className={"btn sm" + (a || !r.can_audit ? " link" : "")} onClick={() => onOpen(r)}>{a || !r.can_audit ? "Open" : "Audit check"}</button></td></tr>; })}
-          {!rows.length && <tr><td colSpan={14}><Empty>{d.rows.length ? "No check in this filter." : "No check on the posting ledgers of this month."}</Empty></td></tr>}</tbody></table></div>
+          {!rows.length && <tr><td colSpan={15}><Empty>{f === "set" ? "Your audit set is empty: tick checks and press Add to my audit set." : d.rows.length ? "No check in this filter." : "No check on the posting ledgers of this month."}</Empty></td></tr>}</tbody></table></div>
         <div className="tiny muted mt8">One row is one check or EFT: Brahmastra groups the ledger's patient rows by Check / EFT #. Posted is the sum of Paid on its lines. The check amount and the match show once the auditor types the true check amount in the audit.{d.no_check ? " " + plural(d.no_check, "ledger row") + " with no Check / EFT # are not on this list." : ""} The same list is the Check-wise sheet of the Posting ledger.</div></div></>}
   </div>;
 }
@@ -15608,7 +15954,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
         <div className="table-wrap"><table className="t"><thead><tr>{qSort.Th("due", "Due")}{qSort.Th("claim_no", "Claim #")}{qSort.Th("patient", "Patient")}{qSort.Th("payer", "Payer")}{qSort.Th("provider", "Provider")}{qSort.Th("cpt", "CPT")}{qSort.Th("dos", "DOS")}{qSort.Th("age_days", "Age", "r")}{qSort.Th("balance", "Balance", "r")}{qSort.Th("tier", "Tier")}{qSort.Th("file_status", "File status")}{qSort.Th("saag", "SAAG")}{qSort.Th("bucket", "Bucket")}{qSort.Th("follow_up_on", "Follow-up")}{qSort.Th("state", "State")}</tr></thead>
           <tbody>{shownRows.map((r) => (
             <tr key={r.id} className={"click " + workTone(r)} onClick={() => open(r.id)}>
-              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.qa_rework ? <span className="badge red" style={{ marginRight: 4 }} title="QA found errors: open it to see what needs fixing">↺ QA rework</span> : null}{r.returned ? <span className="badge amber" style={{ marginRight: 4 }} title="Your team lead returned it to you: open it to read why and what to do">↩ Returned</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
+              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.qa_rework ? <span className="badge red" style={{ marginRight: 4 }} title="QA found errors: open it to see what needs fixing">↺ QA rework</span> : null}{r.returned ? <span className={"badge " + (r.return_fix_by && r.return_fix_by < Date.now() ? "red" : "amber")} style={{ marginRight: 4 }} title={"Your team lead returned it to you: open it to read why and what to do" + (r.return_fix_by ? ". Fix by " + fmtWhen(r.return_fix_by) : "")}>↩ Returned{r.return_fix_by ? (r.return_fix_by < Date.now() ? " · late" : " · fix by " + fmtWhen(r.return_fix_by)) : ""}</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
               <td><TierBadge tier={r.tier} /></td><td className="small">{r.file_status}{r.file_sub_status ? <div className="tiny muted">{r.file_sub_status}</div> : null}</td>
               <td className="small"><SaagCell r={r} /></td>
               <td>{r.last_bucket ? <span className={"badge " + (r.last_bucket === "Closed" ? "green" : "teal")}>{r.last_bucket}</span> : ""}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td>
@@ -15847,7 +16193,8 @@ function App() {
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
   const body = !ctx.loaded ? <Spinner label="Loading…" />
-    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
+    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} />
+      : me.role === "user" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PosterDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
     : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
     // the Reports pages (AR team leads and up); an old Dashboard link to a tab opens the page that holds it now
     : view === "dashboard" && dashTab(nav.params) === "inventory" ? <LivePage {...props} page="portfolio" />

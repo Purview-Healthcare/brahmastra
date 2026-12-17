@@ -1,4 +1,4 @@
-/* Suite 167 (owner, 17 Dec 2026, 2.179.0): everyone on a client's RACI but R audits it. Accountable (each desk's team lead and
+/* Suite 167 (owner, 17 Dec 2026, 2.180.0): everyone on a client's RACI but R audits it. Accountable (each desk's team lead and
    backups, and who is saved as A), Consulted and Informed get the Audit tab on that client, even from outside its project.
    Responsible only (the billers) do not. QA people stay as they were. Nobody audits their own work. Made-up people only. */
 import fs from "fs"; import path from "path";

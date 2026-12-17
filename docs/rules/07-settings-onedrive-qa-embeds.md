@@ -128,7 +128,7 @@ what they need.
 - **Who audits:** the client's **QA people** (client card › Quality › QA people, from Purview Shastra; a team lead or above
   sets them; they get the client), and the client's team leads and SMEs. They see every claim the client's billers worked.
   Nobody audits their own work. The admin sees every client.
-- **Everyone on the client's RACI but R audits it (owner, 17 Dec 2026, 2.179.0):** Accountable (each desk's team lead and
+- **Everyone on the client's RACI but R audits it (owner, 17 Dec 2026, 2.180.0):** Accountable (each desk's team lead and
   backups on the profile, and who is saved as A on the RACI tab), Consulted and Informed, even a person outside the client's
   project, and a Posting / Submission lead too (their menu shows **AR audit**). Responsible only (the billers, the desk people)
   audits only as a QA person. Any person picked as a QA person, a biller too, audits the client (owner, 17 Dec 2026). Auditing
