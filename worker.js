@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.175.0";
+const VERSION = "2.176.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9455,7 +9455,7 @@ async function pqaRisk(env, emps) {
   const rows = await all(env, `SELECT x.poster_emp, x.poster_name, x.cats_json, x.submitted_at, r.data_json FROM pqa_lines x LEFT JOIN ledger_rows r ON r.ledger_id = x.ledger_id AND r.rid = x.rid
     WHERE x.status = 'Error' AND x.submitted_at >= ? AND upper(x.poster_emp) IN ${IN_LIST} ORDER BY x.submitted_at DESC LIMIT 2000`, Date.now() - 30 * 86400000, listArg(emps));
   for (const x of rows) { const e = String(x.poster_emp).toUpperCase(); if (!out.has(e)) out.set(e, []);
-    out.get(e).push({ emp: e, name: x.poster_name || e, payer: xlStr(jsonObj(x.data_json).Payer), day: istISO(x.submitted_at), cats: [...new Set(jsonListAny(x.cats_json).filter((c) => c.mark === "Yes").map((c) => c.name))].slice(0, 3).join(", ") || "Error" }); }
+    out.get(e).push({ emp: e, name: x.poster_name || e, payer: xlStr(jsonObj(x.data_json).Payer), day: istISO(x.submitted_at), cats: [...new Set(jsonListAny(x.cats_json).filter((c) => c.mark === "Yes").map((c) => c.name))].slice(0, 3).join(", ") }); }
   return out;
 }
 /* one ledger's rows as posted lines */
@@ -16004,7 +16004,7 @@ const OPS = {
         diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over", reasons, hit, in_set: mySet.has(c.ledger_id + "|" + c.key) }; });
     const capBy = new Map();
     for (const r of [...rows].sort((a, b) => b.posted - a.posted)) { if (!r.hit) continue; const k = r.hit.emp; const n = capBy.get(k) || 0;
-      if (n < PQA_RISK_CAP || r.reasons.length) { r.reasons.push({ kind: "error", text: `Same payer (${r.payer}) as a posting error on ${r.hit.name}'s line: "${r.hit.cats}" on ${r.hit.day}` }); if (!r.picked) capBy.set(k, n + 1); } }
+      if (n < PQA_RISK_CAP || r.reasons.length) { r.reasons.push({ kind: "error", text: `Same payer (${r.payer}) as ${r.hit.name}'s posting error on ${r.hit.day}${r.hit.cats ? " (" + r.hit.cats + ")" : ""}` }); if (!r.picked) capBy.set(k, n + 1); } }
     for (const r of rows) { delete r.hit; delete r.emps_; r.suggested = r.can_audit && r.reasons.length > 0; }
     rows.sort((a, b) => (b.check_date || "").localeCompare(a.check_date || "") || a.check_no.localeCompare(b.check_no));
     const done = rows.filter((r) => r.audit && r.audit.state === "submitted"), left = (r) => !(r.audit && r.audit.state === "submitted");
