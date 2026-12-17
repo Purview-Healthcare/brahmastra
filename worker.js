@@ -359,6 +359,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pqa_audits (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, client_id TEXT NOT NULL, check_key TEXT NOT NULL, check_no TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT '',
      check_date TEXT NOT NULL DEFAULT '', check_amount REAL, posted REAL NOT NULL DEFAULT 0, n_lines INTEGER NOT NULL DEFAULT 0, remarks TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'draft',
      auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, submitted_at INTEGER, UNIQUE (ledger_id, check_key))`,
+  `CREATE TABLE IF NOT EXISTS pqa_set (user_id TEXT NOT NULL, ledger_id TEXT NOT NULL, check_key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, ledger_id, check_key))`,
   `CREATE TABLE IF NOT EXISTS pqa_lines (id TEXT PRIMARY KEY, audit_id TEXT NOT NULL, ledger_id TEXT NOT NULL, client_id TEXT NOT NULL, rid TEXT NOT NULL, check_no TEXT NOT NULL DEFAULT '', claim_id TEXT,
      claim_no TEXT NOT NULL DEFAULT '', poster_id TEXT NOT NULL DEFAULT '', poster_emp TEXT NOT NULL DEFAULT '', poster_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'No Error',
      cats_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', submitted_at INTEGER, auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', work_day TEXT NOT NULL DEFAULT '', paid REAL,
@@ -9447,6 +9448,16 @@ async function pqaLedgers(env, user, month, clientId) {
     month, ...(clientId ? [clientId] : []));
   return lgs.map((l) => ({ ...l, auditor: pqaAuditor(user, l.client_id) }));
 }
+/* posting errors found on these posters' lines in the last 30 days, with the payer of the line (newest first), by Emp ID */
+const PQA_RISK_CAP = 3;
+async function pqaRisk(env, emps) {
+  const out = new Map(); if (!emps.length) return out;
+  const rows = await all(env, `SELECT x.poster_emp, x.poster_name, x.cats_json, x.submitted_at, r.data_json FROM pqa_lines x LEFT JOIN ledger_rows r ON r.ledger_id = x.ledger_id AND r.rid = x.rid
+    WHERE x.status = 'Error' AND x.submitted_at >= ? AND upper(x.poster_emp) IN ${IN_LIST} ORDER BY x.submitted_at DESC LIMIT 2000`, Date.now() - 30 * 86400000, listArg(emps));
+  for (const x of rows) { const e = String(x.poster_emp).toUpperCase(); if (!out.has(e)) out.set(e, []);
+    out.get(e).push({ emp: e, name: x.poster_name || e, payer: xlStr(jsonObj(x.data_json).Payer), day: istISO(x.submitted_at), cats: [...new Set(jsonListAny(x.cats_json).filter((c) => c.mark === "Yes").map((c) => c.name))].slice(0, 3).join(", ") || "Error" }); }
+  return out;
+}
 /* one ledger's rows as posted lines */
 function pqaLine(r) {
   const d = jsonObj(r.data_json), n = (h) => { const v = xlNum(d[h]); return v == null || Number.isNaN(v) ? 0 : v; };
@@ -15980,12 +15991,37 @@ const OPS = {
     const { checks } = await pqaGroup(env, lgs, lines), ids = lgs.map((l) => l.id);
     const audits = ids.length ? await all(env, `SELECT a.*, (SELECT COUNT(*) FROM pqa_lines x WHERE x.audit_id = a.id AND x.status = 'Error') AS errs FROM pqa_audits a WHERE a.ledger_id IN ${IN_LIST}`, listArg(ids)) : [];
     const aBy = new Map(audits.map((a) => [a.ledger_id + "|" + a.check_key, a]));
+    // Suggested (owner, 17 Dec 2026: AR's suggested sample for posting): the sampling share (AR's stages), and a check with the same
+    // payer as a posting error found on one of its posters' lines in the last 30 days (at most PQA_RISK_CAP such checks a poster,
+    // the biggest first). My audit set: the checks this auditor ticked, kept until they untick them.
+    const risk = await pqaRisk(env, [...new Set(checks.flatMap((c) => c.emps))]);
+    const mySet = new Set((await all(env, "SELECT ledger_id, check_key FROM pqa_set WHERE user_id = ?", user.id)).map((x) => x.ledger_id + "|" + x.check_key));
     const rows = checks.map((c) => { const a = aBy.get(c.ledger_id + "|" + c.key), done = a && a.state === "submitted", diff = done ? pqaMoney(c.posted - a.check_amount) : null;
-      return { ...c, emps: undefined, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at } : null,
-        diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over" }; }).sort((a, b) => (b.check_date || "").localeCompare(a.check_date || "") || a.check_no.localeCompare(b.check_no));
-    const done = rows.filter((r) => r.audit && r.audit.state === "submitted");
-    return { month, rows, no_check: lines.filter((l) => !l.key).length, totals: { checks: rows.length, posted: pqaMoney(rows.reduce((s, r) => s + r.posted, 0)), audited: done.length,
-      sample: rows.filter((r) => r.picked).length, sample_left: rows.filter((r) => r.picked && !(r.audit && r.audit.state === "submitted")).length, not_matching: done.filter((r) => r.match !== "match").length } };
+      const reasons = c.picked ? [{ kind: "stage", text: `Sampling: ${c.sample_pct}% of this poster's checks (AR's stages)` }] : [];
+      const hit = !done && c.payer ? c.emps.map((e) => (risk.get(e) || []).find((x) => x.payer && x.payer.toLowerCase() === c.payer.toLowerCase())).find(Boolean) : null;
+      return { ...c, emps: undefined, emps_: c.emps, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at } : null,
+        diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over", reasons, hit, in_set: mySet.has(c.ledger_id + "|" + c.key) }; });
+    const capBy = new Map();
+    for (const r of [...rows].sort((a, b) => b.posted - a.posted)) { if (!r.hit) continue; const k = r.hit.emp; const n = capBy.get(k) || 0;
+      if (n < PQA_RISK_CAP || r.reasons.length) { r.reasons.push({ kind: "error", text: `Same payer (${r.payer}) as a posting error on ${r.hit.name}'s line: "${r.hit.cats}" on ${r.hit.day}` }); if (!r.picked) capBy.set(k, n + 1); } }
+    for (const r of rows) { delete r.hit; delete r.emps_; r.suggested = r.can_audit && r.reasons.length > 0; }
+    rows.sort((a, b) => (b.check_date || "").localeCompare(a.check_date || "") || a.check_no.localeCompare(b.check_no));
+    const done = rows.filter((r) => r.audit && r.audit.state === "submitted"), left = (r) => !(r.audit && r.audit.state === "submitted");
+    return { month, rows, no_check: lines.filter((l) => !l.key).length, risk_cap: PQA_RISK_CAP, totals: { checks: rows.length, posted: pqaMoney(rows.reduce((s, r) => s + r.posted, 0)), audited: done.length,
+      sample: rows.filter((r) => r.picked).length, sample_left: rows.filter((r) => r.picked && left(r)).length, not_matching: done.filter((r) => r.match !== "match").length,
+      suggested: rows.filter((r) => r.suggested).length, suggested_left: rows.filter((r) => r.suggested && left(r)).length, by_error: rows.filter((r) => !r.picked && r.reasons.some((x) => x.kind === "error")).length,
+      in_set: rows.filter((r) => r.in_set).length, set_left: rows.filter((r) => r.in_set && left(r)).length } };
+  },
+  /* My audit set: tick or untick checks (one or many) */
+  "pqa.set": async ({ env, user, payload }) => {
+    const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 500).map((x) => ({ ledger_id: str(x && x.ledger_id, 60), key: pqaKey(x && x.key) })).filter((x) => x.ledger_id && x.key);
+    if (!items.length) throw bad("Tick a check.");
+    const lgs = new Map((await all(env, `SELECT id, client_id FROM ledgers WHERE kind = 'posting' AND id IN ${IN_LIST}`, listArg([...new Set(items.map((x) => x.ledger_id))]))).map((l) => [l.id, l]));
+    for (const x of items) { const l = lgs.get(x.ledger_id); if (!l) throw bad("Ledger not found."); if (!pqaAuditor(user, l.client_id)) throw denied("Only an auditor of this client keeps an audit set."); }
+    const on = payload.on !== false, now = Date.now();
+    await batchAll(env, items.map((x) => on ? env.DB.prepare("INSERT OR IGNORE INTO pqa_set (user_id, ledger_id, check_key, at) VALUES (?,?,?,?)").bind(user.id, x.ledger_id, x.key, now)
+      : env.DB.prepare("DELETE FROM pqa_set WHERE user_id = ? AND ledger_id = ? AND check_key = ?").bind(user.id, x.ledger_id, x.key)));
+    return { ok: true, n: items.length, on };
   },
   /* one check: its lines and the audit so far */
   "pqa.check": async ({ env, user, payload }) => {

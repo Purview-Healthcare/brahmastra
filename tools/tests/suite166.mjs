@@ -294,6 +294,22 @@ S("Posting on the day summary and the Monday digest");
   } else ok("a digest span exists", false, sp);
 }
 
+S("Posting audit: suggested checks and my audit set");
+{
+  let ck = await AD("pqa.checks", { month: OCT, client_id: sun.id });
+  const asha = ck.rows.filter((r) => r.posters.includes("Asha Testperson")), bina = ck.rows.filter((r) => r.posters.includes("Bina Testperson"));
+  ok("Asha's checks are suggested: same payer as the error found on her line", asha.length >= 2 && asha.every((r) => r.suggested && r.reasons.some((x) => x.kind === "error" && /Same payer \(Test Payer\)/.test(x.text) && /Payment Application/.test(x.text))), asha.map((r) => r.reasons));
+  ok("Bina's are not, unless the sampling picked them", bina.every((r) => !r.reasons.some((x) => x.kind === "error") && r.suggested === r.picked), bina.map((r) => [r.picked, r.reasons]));
+  ok("the totals count the suggested checks", ck.totals.suggested === ck.rows.filter((r) => r.suggested).length && ck.totals.by_error >= 1, ck.totals);
+  r = await T(() => AD("pqa.set", { items: asha.map((x) => ({ ledger_id: x.ledger_id, key: x.key })) })); ok("Asha's checks go into my audit set", r.ok && r.r.n === asha.length, r);
+  ck = await AD("pqa.checks", { month: OCT, client_id: sun.id });
+  ok("they show as in my set", ck.totals.in_set === asha.length && ck.rows.filter((x) => x.in_set).length === asha.length, ck.totals);
+  ok("my set is mine only", (await PAM("pqa.checks", { month: OCT, client_id: sun.id }).catch(() => ({ totals: { in_set: 0 } }))).totals.in_set === 0);
+  r = await T(() => ASHA("pqa.set", { items: [{ ledger_id: asha[0].ledger_id, key: asha[0].key }] })); ok("a poster keeps no audit set", !r.ok && r.status === 403, r);
+  r = await T(() => AD("pqa.set", { items: [{ ledger_id: asha[0].ledger_id, key: asha[0].key }], on: false }));
+  ok("one taken out", r.ok && (await AD("pqa.checks", { month: OCT, client_id: sun.id })).totals.in_set === asha.length - 1, r);
+}
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) { for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name); process.exit(1); }
