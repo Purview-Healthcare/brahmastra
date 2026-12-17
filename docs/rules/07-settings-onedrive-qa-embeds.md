@@ -4,7 +4,7 @@ Everyone opens **Settings** from their name (top right): the theme (Light, Navy 
 Shastra, or Match my computer), the text size, their password, signing out on every other device, their roster
 profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
 The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
-**Sarthi size (owner, 17 Dec 2026, server 2.176.0 / page 2.192.0):** under Appearance, a slider and a number box set how
+**Sarthi size (owner, 17 Dec 2026, server 2.178.0 / page 2.193.0):** under Appearance, a slider and a number box set how
 big the Sarthi bot is, 80 to 150 pixels (140 to start). It is saved to the account with the theme (`prefs.bot`), and the
 bot changes size at once. The "Ask Sarthi" box stays the same size.
 Money, numbers and dates are always written US style ($146,376 · Nov 11, 2026 · Wed, Nov 11 · 9:30 AM), whatever

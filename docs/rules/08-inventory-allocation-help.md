@@ -375,7 +375,7 @@ there** opens the page and rings the button on it. If a button is not on screen 
 seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
 suite163, shell.)
 
-**The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px; 2.192.0 owner: 140px to start, and each person sets 80 to 150 px in Settings › Appearance › Sarthi size (saved to their account); the "Ask Sarthi" box stays the same size; was a 54px square head):** a 140px floating egg bot from the owner's picture:
+**The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px; 2.193.0 owner: 140px to start, and each person sets 80 to 150 px in Settings › Appearance › Sarthi size (saved to their account); the "Ask Sarthi" box stays the same size; was a 54px square head):** a 140px floating egg bot from the owner's picture:
 white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. **Face cycle (owner, 17 Dec 2026, page 2.191.0):** one 58 second loop, the hands always move with
 the face: wave hello, wink with a thumbs up, thinking (eyes up, hand on chin, "..." dots), smirk with a hand on the chin,
 shy blush (hands on cheeks), happy (both hands up), flying kiss (wink, pucker, blows a kiss, two hearts fly), surprised
