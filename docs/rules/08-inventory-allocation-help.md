@@ -375,10 +375,15 @@ there** opens the page and rings the button on it. If a button is not on screen 
 seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
 suite163, shell.)
 
-**The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
-head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
-head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
-2 times when the page opens (not with "reduce motion"). (Check: suite78.)
+**The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px, to be easy to see on a desktop; was a 54px square head):** a 76px floating egg bot from the owner's picture:
+white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. **Face cycle (owner, 17 Dec 2026, page 2.191.0):** one 58 second loop, the hands always move with
+the face: wave hello, wink with a thumbs up, thinking (eyes up, hand on chin, "..." dots), smirk with a hand on the chin,
+shy blush (hands on cheeks), happy (both hands up), flying kiss (wink, pucker, blows a kiss, two hearts fly), surprised
+(round eyes, "O" mouth, a jump), heart eyes, celebrate (star eyes, big smile, confetti, hands up), namaste (palms
+together, a small bow), tongue out with a wave, yawn and stretch, then sleepy Zzz. Owner removed: looking left and
+right, and the eye roll. Salute and peek-a-boo were shown and not wanted. Glow colors follow the theme:
+Light = cyan and teal, Navy = mint and sky, Gold = gold. He floats all the time and bounces 2 times when the page opens;
+with "reduce motion" nothing moves. (Check: suite78.)
 
 Every signed-in page has a round bot button, bottom left (so it does not cover the Feedback tab), with a label beside it:
 **Ask me anything** about workflow, or how to set anything up (2.129.0; on a phone just "Ask me anything"). The label sits on
