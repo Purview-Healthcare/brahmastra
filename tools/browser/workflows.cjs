@@ -248,7 +248,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     }
     await open("#/sla"); await t(3500);
     ok("the SLA tab is one embedded app: Drishti's tabs with SLA scorecard and Monday digest beside them", (await p.locator(".ws-tabs button").allInnerTexts()).map((x) => x.trim()).slice(-2).join("|") === "SLA scorecard|Monday digest" && (await p.locator(".rh-iframe").count()) === 1, await p.locator(".ws-tabs button").allInnerTexts());
-    ok("Reports › SLA: SLA and Client 360 report, SLA open from an SLA link", (await p.locator(".dash-subtabs button").allInnerTexts()).map((x) => x.trim()).join("|") === "SLA|Client 360 report" && /on/.test(await p.locator('.dash-subtabs button:has-text("SLA")').getAttribute("class")));
+    ok("Reports › SLA has no inner tabs; Client 360 report is a sub tab beside Sasha's Third Eye", (await p.locator(".dash-subtabs button").count()) === 0 && (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report" && /on/.test(await p.locator('.rep-nav button:has-text("SLA")').getAttribute("class")));
     await as("sasha"); await open("#/live"); await t(2500);
     const later = p.locator('button:has-text("Later")'); if (await later.count()) { await later.first().click(); await t(500); }
     ok("the VP gets the team lead filter", /team lead/i.test(await p.locator(".dash-filters").innerText()));
@@ -305,7 +305,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/client"); await t(2000);
     ok("Client 360 has no Client report tab and no digest card; a button goes to Reports › Clients' report", !(await p.locator(".c3-tabs").count()) && !/Monday digest email/.test(await p.innerText(".main")) && (await p.locator(".main button.c3-report").count()) === 1 && /Open Client 360 report/.test(await p.innerText(".main")));
     await p.locator(".main button.c3-report").click(); await t(4000);
-    ok("it opens Reports › Clients › Client 360 report for that client", /#\/dashboard/.test(p.url()) && /on/.test(await p.locator('.dash-subtabs button:has-text("Client 360 report")').getAttribute("class")) && /Sunrise/.test(await p.locator(".dash-client").innerText()), { url: p.url() });
+    ok("it opens Reports › Client 360 report for that client", /#\/dashboard/.test(p.url()) && /on/.test(await p.locator('.rep-nav button:has-text("Client 360 report")').getAttribute("class")) && /Sunrise/.test(await p.locator(".dash-client").innerText()), { url: p.url() });
     const setupText = await p.innerText(".crx-setup").catch(() => "");
     ok("the report starts with the data and the dates", /New client report/.test(setupText) && /EV production\.xlsx/.test(setupText) && /Dates/.test(setupText), setupText.slice(0, 200));
     await p.locator(".crx-create").click(); await t(3000);
