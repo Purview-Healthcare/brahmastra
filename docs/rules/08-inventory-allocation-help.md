@@ -183,6 +183,13 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
 - At Submission by mistake counts neither Need to submit nor Need to Resubmit.
 - Add them to the SAAG workbook too, so the next `build-saag.ps1` run keeps them. (Check: suite120.)
 
+## Unable to Get Status: Need to allow some time (owner, 17 Dec 2026, page 2.199.0)
+
+- Unable to Get Status takes a 4th action, **Need to allow some time**, on every sub-status (CLAIM INQUIRY SENT, Labour Fund,
+  NO STATUS AVAILABLE/LEFT VOICEMAIL, Patient Not found, Required portal Login, TPA, PTAN Issue).
+- Same as under Claim In Process: Pending-Collectible Insurance, bucket Payer, stays with the AR biller, 15-day follow-up. No desk.
+- Add it to the SAAG workbook too, so the next `build-saag.ps1` run keeps it. (Check: suite111.)
+
 ## Assign on upload (owner, 14 Dec 2026, 2.147.0 / page 2.161.0)
 
 - An inventory column **Assign To Emp ID** (also Assign To, Assigned To, Assignee, Allocate To) is found by itself; a plain Emp ID
