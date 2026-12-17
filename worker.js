@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.183.0";
+const VERSION = "2.184.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1055,7 +1055,8 @@ async function qaStages(env, ids, today) {
 }
 /* work entries of these clients on one IST day */
 const qaEntriesSql = () => `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
-    c.client_id, c.claim_no, c.payer, c.balance, c.dos FROM notes n JOIN claims c ON c.id = n.claim_id
+    c.client_id, c.claim_no, c.payer, c.balance, c.dos, c.patient, c.provider, c.account_no, c.location_id, (SELECT lo.name FROM locations lo WHERE lo.id = c.location_id) AS location
+  FROM notes n JOIN claims c ON c.id = n.claim_id
   WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST}`;
 /* sampling picks for a past day: each biller's target share (the lower end) of their entries, picked the same way every time */
 async function qaEnsurePicks(env, clientIds, today) {
@@ -10257,12 +10258,19 @@ const OPS = {
       if (pay) return `Same payer (${e.payer}) as an error found on their work: ${errText(pay)}`;
       return "";
     };
+    // follow-ups on each claim (owner, 17 Dec 2026: filter 3+, 5+ or a number): every work entry by billers, as Needs attention › 3+ follow-ups
+    const fuN = new Map(), cids = [...new Set(ents.map((e) => e.claim_id))];
+    for (const part of chunks(cids, 400)) for (const x of await all(env, `SELECT n.claim_id, COUNT(*) AS n FROM notes n JOIN users bu ON bu.id = n.user_id AND bu.role = 'user'
+      WHERE n.kind = 'work' AND n.claim_id IN ${IN_LIST} GROUP BY n.claim_id`, listArg(part))) fuN.set(x.claim_id, x.n);
     const rows = ents.map((e) => {
       const a = auds.get(e.note_id), done = !!(a && a.state === "submitted"), day = istISO(e.worked_at), st = stages.get(e.biller_id) || { label: QA_STAGES.prod_exp[0], min: 5, max: 10 };
       const stagePick = day === today ? live.has(e.note_id) : picks.get(e.note_id) === 1;
       const reasons = []; if (stagePick) reasons.push({ kind: "stage", text: `Sampling: ${st.label} needs ${st.min}${st.max !== st.min ? "-" + st.max : ""}% of their work audited${day === today ? " (today so far)" : ""}` });
       return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name, payer: e.payer, balance: e.balance,
         saag: saagOf(e), worked_at: e.worked_at, day, own: e.biller_id === user.id, risk: done ? "" : riskOf(e), reasons,
+        // for the filters (owner, 17 Dec 2026): patient, provider, location, account and the SAAG parts
+        patient: e.patient || "", provider: e.provider || "", account_no: e.account_no || "", location_id: e.location_id || "", location: e.location || "", dos: e.dos || "",
+        status_s: e.status || "", sub_status: e.sub_status || "", action: e.action || "", follow_ups: fuN.get(e.claim_id) || 0,
         audit: a ? { state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal } : null, status: qaStatusOf(a) };
     });
     // error-based picks: at most QA_RISK_CAP a biller a day, highest balance first; the rest keep the reason as a hint

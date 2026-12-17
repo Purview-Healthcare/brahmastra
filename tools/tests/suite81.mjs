@@ -157,7 +157,7 @@ S("The page and the README");
   ok("page: the desk has the Ledger board instead of the Type a claim button", !/✍ Type a claim/.test(src) && /\["ledger", "📒 Ledger"\]/.test(src));
   ok("page: audit label for typing", /"desk\.typeClaim": "Typed a claim by hand"/.test(src));
   ok("README: Files and Type a claim", /\*\*Files, and Type a claim \(2\.124\.0\)\.\*\*/.test(readme));
-  ok("versions", /const VERSION = "2\.1(?:2[4-9]|3\d|[4-9]\d)\.[0-9]+"/.test(w) && /const APP_VERSION = "2\.1(?:3[89]|[4-9]\d)\.[0-9]+"/.test(src));
+  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:2[4-9]|3\d|[4-9]\d))\.[0-9]+"/.test(w) && /const APP_VERSION = "2\.(?:2\d\d|1(?:3[89]|[4-9]\d))\.[0-9]+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

@@ -185,7 +185,7 @@ S("The page: the ledger console");
   ok("submission boxes: Submitted, Not submitted yet, MBC / Office responsibility, Needs fixing", ["\"Submitted\"", "Not submitted yet", "MBC responsibility", "Office responsibility"].every((s) => src.includes(s)));
   ok("every box and bar is a filter (month, charge back, submitted, payment status, responsibility, claim kind)", /pstat: "", resp: "", ckind: "", month: "", cb: "", sub: ""/.test(src) && /ledgerMonth\(r, posting\) === f\.month|f\.month/.test(src) && /ledgerIsCb/.test(src) && /ledgerIsSubmitted/.test(src));
   ok("console styles", /\.ledger-console\{/.test(html) && /\.lc-kpis\{/.test(html) && /\.lc-bar\.neg i\{/.test(html));
-  ok("versions", /const VERSION = "2\.1(?:7[3-9]|[89]\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.1(?:8[6-9]|9\d)\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:7[3-9]|[89]\d))\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:8[6-9]|9\d))\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);
