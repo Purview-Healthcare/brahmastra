@@ -300,4 +300,4 @@ them. With no team lead set, it goes to the CC people.
 - **Daily task reminder (10:00 IST):** To the supervisor (their own tasks), CC the Consulted and Informed of the clients in
   their tasks (the VP when no client is in it).
 
-\n- **The client at a glance (owner, 17 Dec 2026, 2.179.0).** The 08:30 IST (Posting, Submission, Rejections) and 18:30 IST (AR) reminder emails open with one line for the client: `<Client> today: AR pending N · Payment posting N · Submission N`, with "(x past TAT)" where something is late. Submission includes Rejections. EV is not in it. Times, people and the lists below are unchanged. (Check: suite28.)\n
+\n- **The client at a glance (owner, 17 Dec 2026, 2.180.0).** The 08:30 IST (Posting, Submission, Rejections) and 18:30 IST (AR) reminder emails open with one line for the client: `<Client> today: AR pending N · Payment posting N · Submission N`, with "(x past TAT)" where something is late. Submission includes Rejections. EV is not in it. Times, people and the lists below are unchanged. (Check: suite28.)\n
