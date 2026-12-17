@@ -253,6 +253,30 @@ S("Return to poster (error / no error)");
   r = await T(() => ARUN("pqa.returnLine", { ledger_id: "lg-sun", rid: "r1", kind: "update", reason: "new eob came in", todo: "post the new amounts" })); ok("an AR biller cannot return posting lines", !r.ok && r.status === 403, r);
 }
 
+S("A poster's coaching card");
+{
+  const cc = await PIA("pteam.coach", { user_id: U("Asha Testperson").id });
+  ok("the card: last 30 days, target, posted, returns (1 error, 1 new update)", cc.person.name === "Asha Testperson" && cc.target === 4000 && cc.days.length >= 1 && cc.returns.error === 1 && cc.returns.update === 1, cc);
+  r = await T(() => PIA("pteam.coachNote", { user_id: U("Asha Testperson").id, kind: "concern", text: "Charge backs posted on the wrong line twice" })); ok("a 1:1 note is added", r.ok, r);
+  const cc2 = await PIA("pteam.coach", { user_id: U("Asha Testperson").id });
+  ok("it shows on the card, newest first", cc2.notes.length === 1 && cc2.notes[0].kind === "concern" && cc2.notes[0].mine, cc2.notes);
+  r = await T(() => ASHA("pteam.coach", { user_id: U("Asha Testperson").id })); ok("the poster never sees their card", !r.ok && r.status === 403, r);
+  r = await T(() => PIA("pteam.coach", { user_id: U("Arun Testperson").id })); ok("not for an AR biller", !r.ok, r);
+  r = await T(() => PAM("pteam.coachNote", { remove: cc2.notes[0].id })); ok("only the writer removes a note", !r.ok && r.status === 403, r);
+  r = await T(() => PIA("pteam.coachNote", { remove: cc2.notes[0].id })); ok("the writer removes it", r.ok && (await PIA("pteam.coach", { user_id: U("Asha Testperson").id })).notes.length === 0, r);
+}
+
+S("Note templates for posters");
+{
+  r = await T(() => PIA("templates.save", { title: "Paid in full", text: "Posted [amount] from check [check #], paid in full, nothing left." })); ok("the posting team lead adds a template", r.ok, r);
+  r = await T(() => PIA("templates.save", { title: "AR one", text: "Called the payer, claim in process.", dept: "ar" })); ok("but not an AR one", !r.ok && r.status === 403, r);
+  r = await T(() => AD("templates.save", { title: "Called payer", text: "Called the payer, claim in process, call back in 15 days.", dept: "ar" })); ok("the admin adds an AR one", r.ok, r);
+  const pl = await ASHA("templates.list", { dept: "posting" }), al = await ARUN("templates.list", { dept: "ar" });
+  ok("posters get the posting ones, AR billers the AR ones", pl.rows.length === 1 && pl.rows[0].title === "Paid in full" && pl.rows[0].dept === "posting" && al.rows.every((x) => x.dept === "ar") && al.rows.some((x) => x.title === "Called payer"), [pl.rows, al.rows.map((x) => x.title)]);
+  const arT = al.rows.find((x) => x.title === "Called payer");
+  r = await T(() => PIA("templates.delete", { id: arT.id })); ok("the posting team lead cannot remove an AR template", !r.ok && r.status === 403, r);
+}
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) { for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name); process.exit(1); }

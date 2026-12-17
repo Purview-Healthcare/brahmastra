@@ -483,7 +483,7 @@ const EXTRA_COLUMNS = {
     ["biller_id", "TEXT"], ["from_dept", "TEXT NOT NULL DEFAULT ''"], ["desk_state", "TEXT NOT NULL DEFAULT ''"]],
   settings: [["updated_at", "INTEGER"]],
   // a removed note template is kept (Removed, with who removed it and when) and can be restored
-  note_templates: [["removed_at", "INTEGER"], ["removed_by", "TEXT"], ["removed_by_name", "TEXT NOT NULL DEFAULT ''"]],
+  note_templates: [["removed_at", "INTEGER"], ["removed_by", "TEXT"], ["removed_by_name", "TEXT NOT NULL DEFAULT ''"], ["dept", "TEXT NOT NULL DEFAULT 'ar'"]],
 };
 const DESIGNATIONS = ["Biller", "Sr Biller", "SME", "TL", "Sr TL", "Assistant Manager", "Manager", "Sr Manager"];
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -3682,6 +3682,7 @@ const TYPED_MAX = {
   "pteam.setTarget": { reason: [300, "The reason"] },
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
+  "pteam.coachNote": { text: [2000, "The note"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
   "tasks.create": { title: [160, "The task name"] },
@@ -8100,7 +8101,19 @@ async function pteamOwnTargets(env) {
   }
   return out;
 }
+const TPL_DEPTS = ["ar", "posting", "submission"];
+/* a desk team lead (posting or submission) manages their own desk's templates only */
+function tplDeptOr(user, t) { const dk = deskOf(user); if (dk && dk !== "both" && (t.dept || "ar") !== dk) throw denied("A " + dk + " team lead changes " + dk + " templates only."); }
 const PTEAM_DENY = "Posting Team status is for the Payment posting team and its team leads.";
+/* the poster a posting team lead (or a manager above, or the admin) may coach; never yourself */
+async function pteamCoachWho(env, user, id0) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const id = str(id0, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+  if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+  if (id === user.id) throw denied("Your own coaching card is for your team lead.");
+  if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
+  return who;
+}
 async function pteamStatus(env, user, payload) {
   const lead = pstackMay(user), self = !lead && pstackOn(user);
   if (!lead && !self) throw denied(PTEAM_DENY);
@@ -11247,6 +11260,38 @@ const OPS = {
     await audit(env, user, "team.note", null, who.name + ": " + [start ? "start " + start : "", end ? "end " + end : "", comment ? "comment: " + comment : ""].filter(Boolean).join(" · "));
     return { ok: true };
   },
+  /* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): the last 30 days, $ posted a day against the
+     target, lines, quality, returns, desk claims sent back to AR, and the team lead's 1:1 notes (never shown to the poster). */
+  "pteam.coach": async ({ env, user, payload }) => {
+    const who = await pteamCoachWho(env, user, payload.user_id), today = istISO(Date.now()), from = addDays(today, -29);
+    const st = await pteamStatus(env, user, { from, to: today }), r = st.rows.find((x) => x.id === who.id);
+    if (!r) throw bad("No figures for this poster in the last 30 days.");
+    const rets = await all(env, "SELECT kind, COUNT(*) AS n FROM pqa_returns WHERE poster_id = ? AND at >= ? GROUP BY kind", who.id, istDayStart(from));
+    const cn = await all(env, "SELECT id, at, kind, text, by_name, by_id FROM coach_notes WHERE user_id = ? ORDER BY at DESC LIMIT 40", who.id);
+    const workDays = r.days.filter((d) => d.amount > 0), l = who.reports_to ? await one(env, "SELECT name FROM users WHERE id = ?", who.reports_to) : null;
+    return { person: { id: who.id, name: who.name, designation: who.designation || "", shift: who.shift || "", reports_to_name: l ? l.name : "", emp_id: who.emp_id || "" },
+      from, to: today, target: r.target, target_own: r.target_own, days: r.days, posted: r.posted, lines: r.lines, attain: r.attain,
+      avg_per_day: workDays.length ? pqaMoney(workDays.reduce((a, d) => a + d.amount, 0) / workDays.length) : 0, worked_days: workDays.length,
+      quality: r.quality, audited: r.audited, errors: r.errors, rework_open: r.rework_open, completed: r.completed, handled: r.handled, within_tat: r.within_tat, to_ar: r.to_ar, open_now: r.open_now, past_now: r.past_now,
+      escalations: r.esc_n, present: r.present, al: r.al, lwp: r.lwp, late: r.late, on_floor_min: r.on_floor_min, floor_needed_min: r.floor_needed_min,
+      returns: { error: (rets.find((x) => x.kind === "error") || {}).n || 0, update: (rets.find((x) => x.kind === "update") || {}).n || 0 },
+      notes: cn.map((n) => ({ ...n, mine: n.by_id === user.id })) };
+  },
+  "pteam.coachNote": async ({ env, user, payload }) => {
+    if (payload.remove) {
+      const n = await one(env, "SELECT * FROM coach_notes WHERE id = ?", str(payload.remove, 60));
+      if (!n) throw bad("That note is no longer there.");
+      await pteamCoachWho(env, user, n.user_id);
+      if (n.by_id !== user.id && !user.is_admin) throw denied("Only the person who wrote it can remove it.");
+      await run(env, "DELETE FROM coach_notes WHERE id = ?", n.id);
+      return { ok: true };
+    }
+    const who = await pteamCoachWho(env, user, payload.user_id);
+    const kind = ["one_to_one", "praise", "concern", "goal"].includes(payload.kind) ? payload.kind : "one_to_one", text = str(payload.text, 2000).trim();
+    if (!commentOk(text)) throw bad("Write what was discussed or agreed, a few words at least.");
+    await run(env, "INSERT INTO coach_notes (id, user_id, at, kind, text, by_id, by_name) VALUES (?,?,?,?,?,?,?)", uuid(), who.id, Date.now(), kind, text, user.id, user.name || "");
+    return { ok: true };
+  },
   /* A value typed on the posting stack: PKT, Team player (with a reason), and Quality only when none of the person's lines was
      audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
      value takes it back. Kept in pstack_typed, apart from AR's typed values. */
@@ -11596,14 +11641,16 @@ const OPS = {
     await run(env, "DELETE FROM coach_notes WHERE id = ?", n.id);
     return { ok: true };
   },
-  /* Note templates, written by team leads, inserted by billers into RCA / findings. */
+  /* Note templates, written by team leads, inserted by billers into RCA / findings (and by posters / submitters into the desk comment). */
   "templates.list": async ({ env, user, payload }) => {
     const cid = payload.client_id ? str(payload.client_id, 60) : "";
     // removed: the templates removed (kept, with who removed them and when, to restore); otherwise the ones in use
     const removed = payload.removed === true;
+    // dept (owner, 17 Dec 2026: note templates for posters too): ar (RCA / findings), posting or submission (the desk comment)
+    const dept = TPL_DEPTS.includes(payload.dept) ? payload.dept : "";
     const rows = await all(env, `SELECT t.*, c.name AS client_name, (SELECT COUNT(*) FROM note_template_log g WHERE g.template_id = t.id) AS changes FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id
-      WHERE (t.client_id IS NULL${cid ? " OR t.client_id = ?" : " OR 1 = 1"}) AND t.removed_at IS ${removed ? "NOT NULL" : "NULL"} ORDER BY ${removed ? "t.removed_at DESC" : "t.title"}`, ...(cid ? [cid] : []));
-    return { rows: rows.filter((r) => !r.client_id || inScope(user, r.client_id)).map((r) => ({ id: r.id, client_id: r.client_id, client_name: r.client_name || "", title: r.title, text: r.text, by_name: r.by_name, at: r.at,
+      WHERE (t.client_id IS NULL${cid ? " OR t.client_id = ?" : " OR 1 = 1"}) AND t.removed_at IS ${removed ? "NOT NULL" : "NULL"}${dept ? " AND COALESCE(t.dept, 'ar') = ?" : ""} ORDER BY ${removed ? "t.removed_at DESC" : "t.title"}`, ...(cid ? [cid] : []), ...(dept ? [dept] : []));
+    return { rows: rows.filter((r) => !r.client_id || inScope(user, r.client_id)).map((r) => ({ id: r.id, client_id: r.client_id, client_name: r.client_name || "", title: r.title, text: r.text, by_name: r.by_name, at: r.at, dept: r.dept || "ar",
       logged: r.changes > 0, removed_at: r.removed_at || null, removed_by_name: r.removed_by_name || "" })) };
   },
   "templates.save": async ({ env, user, payload }) => {
@@ -11612,6 +11659,8 @@ const OPS = {
     if (cid) editableOr(user, cid);
     const title = str(payload.title, 80).trim(), text = str(payload.text, 1500).trim();
     if (title.length < 3 || text.length < 8) throw bad("Give the template a short title and the text, a few words at least.");
+    const dk = deskOf(user), dept = TPL_DEPTS.includes(payload.dept) ? payload.dept : dk && dk !== "both" ? dk : "ar";
+    if (dk && dk !== "both" && dept !== dk) throw denied("A " + dk + " team lead writes " + dk + " templates.");
     const id = payload.id ? str(payload.id, 60) : uuid();
     // Changing a template that is already there needs edit access to the client it belongs to now, as removing it does.
     const ex = payload.id ? await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", id) : null;
@@ -11620,10 +11669,11 @@ const OPS = {
     // A template for every client is used by every team: only someone who may change every client moves it to one client.
     if (ex && !ex.client_id && cid && editScope(user) != null) throw denied("This template is for every client, so other teams use it too. To have one for your client, add a new template.");
     // the owner: any team lead may change any template, and every change shows who made it (the template's timeline, the audit trail)
-    if (ex && ex.title === title && ex.text === text && (ex.client_id || null) === cid) return { ok: true, id };
+    if (ex && dk && dk !== "both" && (ex.dept || "ar") !== dk) throw denied("A " + dk + " team lead changes " + dk + " templates only.");
+    if (ex && ex.title === title && ex.text === text && (ex.client_id || null) === cid && (ex.dept || "ar") === dept) return { ok: true, id };
     const now = Date.now(), cname = cid ? ((await one(env, "SELECT name FROM clients WHERE id = ?", cid)) || {}).name || "" : "";
-    await batchAll(env, [env.DB.prepare(`INSERT INTO note_templates (id, client_id, title, text, by_id, by_name, at) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, title = excluded.title, text = excluded.text, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at`).bind(id, cid, title, text, user.id, user.name || "", now),
+    await batchAll(env, [env.DB.prepare(`INSERT INTO note_templates (id, client_id, title, text, by_id, by_name, at, dept) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, title = excluded.title, text = excluded.text, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at, dept = excluded.dept`).bind(id, cid, title, text, user.id, user.name || "", now, dept),
       templateLog(env, user, id, ex ? "edited" : "created", ex ? templateSnap(ex) : {}, { title, text, client_id: cid, client: cname }, now)]);
     await audit(env, user, ex ? "template.edit" : "template.add", cid || (ex && ex.client_id) || null, title + " (" + (cname || "every client") + ")" + (ex && ex.title !== title ? ", was: " + ex.title : ""));
     return { ok: true, id };
@@ -11634,6 +11684,7 @@ const OPS = {
     const t = await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", str(payload.id, 60));
     if (!t || t.removed_at) return { ok: true };
     if (t.client_id) editableOr(user, t.client_id);
+    tplDeptOr(user, t);
     const now = Date.now();
     const res = await batchAll(env, [env.DB.prepare("UPDATE note_templates SET removed_at = ?, removed_by = ?, removed_by_name = ? WHERE id = ? AND removed_at IS NULL RETURNING id").bind(now, user.id, user.name || "", t.id)]);
     if (((res[0] && res[0].results) || []).length) {
@@ -11647,6 +11698,7 @@ const OPS = {
     const t = await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", str(payload.id, 60));
     if (!t) throw bad("That template was not found.");
     if (t.client_id) editableOr(user, t.client_id);
+    tplDeptOr(user, t);
     if (!t.removed_at) return { ok: true };
     const now = Date.now();
     const res = await batchAll(env, [env.DB.prepare("UPDATE note_templates SET removed_at = NULL, removed_by = NULL, removed_by_name = '', by_id = ?, by_name = ?, at = ? WHERE id = ? AND removed_at IS NOT NULL RETURNING id").bind(user.id, user.name || "", now, t.id)]);

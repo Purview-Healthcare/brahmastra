@@ -2555,7 +2555,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // RACI first, in front of SLA
   // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
   if (desk && me.role === "supervisor") return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"],
-    { g: "Work", items: [["deskqa", "Posting audit"], ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["clients", "Clients & locations"], ...inbox] }];
+    { g: "Work", items: [["deskqa", "Posting audit"], ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }];
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
   if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
@@ -4341,12 +4341,48 @@ function PostingLeadDashboard(props) {
   );
 }
 /* ---------- Posting Floor now (server pteam.live): who is in, working or idle, posted today, the desk; Out today and Share out ---------- */
+/* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): last 30 days, $ posted a day against the target,
+   quality, returns, desk claims sent back to AR, and the team lead's 1:1 notes (never shown to the poster). */
+function PosterCoach({ userId, onClose }) {
+  const q = useRpc("pteam.coach", { user_id: userId }, [userId]);
+  const [n, setN] = useState({ kind: "one_to_one", text: "" });
+  const [busy, setBusy] = useState(false);
+  const d = q.data;
+  const add = async () => { setBusy(true); try { await rpc("pteam.coachNote", { user_id: userId, ...n }); setN({ kind: n.kind, text: "" }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const del = async (x) => { setBusy(true); try { await rpc("pteam.coachNote", { remove: x.id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const slots = useMemo(() => { if (!d) return []; const by = new Map(d.days.map((x) => [x.day, x])); return Array.from({ length: 30 }, (_, i) => { const day = addDaysISO(d.to, i - 29); return by.get(day) || { day, amount: 0, lines: 0 }; }); }, [d]);
+  const tg = d && d.target, maxDay = d ? Math.max(1, tg || 0, ...d.days.map((x) => x.amount)) : 1;
+  return (
+    <Modal title={d ? "Coaching · " + d.person.name : "Coaching"} sub={d ? [d.person.designation, d.person.emp_id, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, tg != null ? "target " + fmtMoney(tg) + " a day" + (d.target_own ? " (own)" : "") : "no target"].filter(Boolean).join(" · ") : ""} wide onClose={onClose}>
+      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+        <div className="c3-kpis">
+          <Kpi tone="accent" label="$ posted a day" value={fmtMoney(d.avg_per_day)} sub={"on " + plural(d.worked_days, "day") + " posted" + (tg != null ? " · target " + fmtMoney(tg) : "")} />
+          <Kpi label="Posted · 30 days" value={fmtMoney(d.posted)} sub={plural(d.lines, "line") + (d.attain != null ? " · " + d.attain + "% of target" : "")} />
+          <Kpi label="Quality" value={d.quality == null ? "–" : d.quality + "%"} sub={d.audited ? plural(d.errors, "error") + " in " + plural(d.audited, "line") + " audited" + (d.rework_open ? " · " + d.rework_open + " rework open" : "") : "nothing audited"} />
+          <Kpi label="Returned" value={<span className={d.returns.error ? "amber-ink" : ""}>{d.returns.error + d.returns.update}</span>} sub={d.returns.error + " with error · " + d.returns.update + " new update"} />
+          <Kpi label="Desk" value={d.completed} sub={"completed · " + d.to_ar + " sent to AR" + (d.within_tat != null ? " · " + d.within_tat + "% in TAT" : "") + (d.past_now ? " · " + d.past_now + " past due now" : "")} />
+          <Kpi label="Attendance" value={d.present} sub={"days present" + (d.al ? " · " + d.al + " leave" : "") + (d.late ? " · " + d.late + " late" : "") + (d.escalations ? " · " + plural(d.escalations, "escalation") : "")} />
+        </div>
+        <div className="card tight"><div className="b small mb">$ posted a day, last 30 days</div>
+          {d.days.length ? <div className="coach-days">{slots.map((x) => <div key={x.day} title={fmtDate(x.day) + ": " + fmtMoney(x.amount) + " · " + plural(x.lines, "line")}><i style={{ height: (x.amount ? Math.max(2, x.amount / maxDay * 100) : 0) + "%", background: tg == null ? "var(--teal)" : x.amount >= tg ? "var(--teal)" : x.amount >= tg * 0.8 ? "#E8A13C" : "#C94F4F" }} /></div>)}
+            {tg != null && <span className="coach-target" style={{ bottom: tg / maxDay * 100 + "%" }} title={"target " + fmtMoney(tg)} />}</div> : <Empty>Nothing posted in the last 30 days.</Empty>}</div>
+        <div className="card tight"><div className="row between"><div className="b small">1:1 notes</div><span className="tiny muted">seen by team leads and up, never by the poster</span></div>
+          <div className="row mt8" style={{ gap: 6, flexWrap: "wrap" }}><div className="seg2">{COACH_KIND.map(([k, l]) => <button key={k} className={n.kind === k ? "on" : ""} onClick={() => setN({ ...n, kind: k })}>{l}</button>)}</div></div>
+          <div className="row mt8" style={{ gap: 6 }}><textarea className="textarea" style={{ minHeight: 54, flex: 1 }} value={n.text} onChange={(e) => setN({ ...n, text: e.target.value })} placeholder="What was discussed, agreed or worth keeping in mind" />
+            <button className="btn primary" disabled={busy || n.text.trim().length < 8} onClick={add}>Add</button></div>
+          <TextLimit v={n.text} max={2000} />
+          {d.notes.map((x) => <div key={x.id} className="c3-log mt8"><b>{(COACH_KIND.find(([k]) => k === x.kind) || ["", x.kind])[1]} · {fmtWhen(x.at)} · {x.by_name}{x.mine && <button className="btn link sm" style={{ padding: "0 4px" }} disabled={busy} onClick={() => del(x)}>remove</button>}</b><div>{x.text}</div></div>)}
+          {!d.notes.length && <div className="tiny muted mt8">No notes yet.</div>}</div>
+      </div>}
+    </Modal>
+  );
+}
 function PostFloorNow({ me }) {
   const [leadId, setLeadId] = useState("");
   const q = useRpc("pteam.live", { lead_id: leadId || undefined }, [leadId]);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(t); }, [leadId]);
   const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
-  const [share, setShare] = useState(null), [outOf, setOutOf] = useState(null), [busy, setBusy] = useState(false);
+  const [share, setShare] = useState(null), [outOf, setOutOf] = useState(null), [busy, setBusy] = useState(false), [coach, setCoach] = useState(null);
   const groups = groupByLead(rows, true);
   const openShare = async (r) => { setShare({ r, plan: null, reason: r.out ? r.out.reason || "out today" : "out today", mark: !r.out }); try { const plan = await rpc("pteam.share", { user_id: r.id, dry: true }); setShare((x) => x && { ...x, plan }); } catch (e) { toast(e.message, "err"); setShare(null); } };
   const doShare = async () => { setBusy(true); try { const x = await rpc("pteam.share", { user_id: share.r.id, reason: share.reason, mark_out: share.mark }); toast(plural(x.moved, "claim") + " shared out from " + share.r.name + "."); setShare(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
@@ -4371,7 +4407,7 @@ function PostFloorNow({ me }) {
           <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
             <tr className="tlrow"><td colSpan={7}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
             {g.rows.map((r) => <tr key={r.id}>
-              <td><span className="child">•</span><b>{r.name}</b>{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
+              <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r.id)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
               <td>{shCell(r)}</td>
               <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : null}</td>
               <td className="small">{ago(r.last_at)}</td>
@@ -4386,6 +4422,7 @@ function PostFloorNow({ me }) {
       {outOf && <Modal title={"Out today · " + outOf.r.name} narrow onClose={() => setOutOf(null)} footer={<><button className="btn" onClick={() => setOutOf(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => doOut(outOf.r, true, outOf.reason)}>Mark out</button></>}>
         <Field label="Why (optional)"><input className="input" maxLength={120} value={outOf.reason} onChange={(e) => setOutOf({ ...outOf, reason: e.target.value })} placeholder="Sick, half day, client call..." /></Field>
         <div className="small muted mt8">No target for them today. Their open desk claims stay with them until you press Share out.</div></Modal>}
+      {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
       {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the posters of each client who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
         footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
         {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
@@ -4419,7 +4456,7 @@ function PostTeamStatus({ ctx, me, go }) {
   const q = useRpc("pteam.status", { from: span && span[0], to: span && span[1], client_id: clientId || undefined, lead_id: leadId || undefined },
     [clientId, leadId, span && span[0], span && span[1]], !!(span && span[0]));
   const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
-  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null);
+  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null);
   const word = rangeText(range).toLowerCase(), groups = groupByLead(rows, d && !d.self);
   const sg = (d && d.suggestions) || { today: [], week: [], good: [] };
   const saveNote = async () => { setBusy(true); try { await rpc("pteam.saveNote", { user_id: edit.r.id, start_date: edit.start || "", end_date: edit.end || "", comment: edit.comment || "" }); toast("Saved for " + edit.r.name + "."); setEdit(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
@@ -4449,7 +4486,8 @@ function PostTeamStatus({ ctx, me, go }) {
   const maxDay = Math.max(1, ...((d && d.by_day) || []).map((x) => x.amount));
   const Row = ({ r }) => <tr>
     <td>{d.self ? <b>{r.name}</b> : <><span className="child">•</span><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => setOpen(r)} title={"Day by day for " + r.name}>{r.name}</button></>}
-      {r.emp_id ? <div className="tiny muted mono">{r.emp_id}</div> : <div className="tiny red-ink">No Emp ID</div>}</td>
+      {r.emp_id ? <div className="tiny muted mono">{r.emp_id}</div> : <div className="tiny red-ink">No Emp ID</div>}
+      {r.can_act && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setCoach(r.id)} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
     <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}{r.left_on ? <div className="tiny muted">left {fmtDate(r.left_on)}</div> : null}</td>
     <td><span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span></td>
     <td className="num">{r.target == null ? <span className="tiny amber-ink" title={r.target_missing.length ? "No posting target for " + r.target_missing.join(", ") : "Nothing posted yet"}>{r.target_missing.length ? "Not set" : "–"}</span> : fmtMoney(r.target)}
@@ -4528,6 +4566,7 @@ function PostTeamStatus({ ctx, me, go }) {
             <Field label="End"><input className="input" type="date" value={edit.end || ""} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field></div>
           <Field label="Comment"><textarea className="input" rows={3} maxLength={500} value={edit.comment || ""} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
         </div></Modal>}
+      {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
       {tgt && <Modal title={"Target · " + tgt.r.name} sub="$ posted a day. Empty goes back to the client's target. A reason is needed; every change is kept." narrow onClose={() => setTgt(null)}
         footer={<><button className="btn" onClick={() => setTgt(null)}>Cancel</button><button className="btn primary" disabled={busy || String(tgt.reason || "").trim().length < 4} onClick={saveTgt}>Save</button></>}>
         <div className="stack">
@@ -8968,6 +9007,14 @@ function PostingBalanceRule({ h, p, setP }) {
       {rule.why && <div className="tiny red-ink">{rule.why}</div>}
     </div>);
 }
+/* the desk's note templates (owner, 17 Dec 2026: posters get AR's note templates): pick one and it is added to the comment */
+function DeskTplPick({ dept, clientId, onPick }) {
+  const q = useRpc("templates.list", { client_id: clientId || undefined, dept }, [clientId, dept], !!dept);
+  const rows = (q.data && q.data.rows) || [];
+  if (!rows.length) return null;
+  return <select className="select mt8" style={{ maxWidth: 320 }} value="" aria-label="Insert a template" onChange={(e) => { const t = rows.find((x) => x.id === e.target.value); if (t) onPick(t.text); }}>
+    <option value="">Insert a template…</option>{rows.map((t) => <option key={t.id} value={t.id}>{t.title}{t.client_name ? " · " + t.client_name : ""}</option>)}</select>;
+}
 function HandoffCloseModal({ act, onClose, onDone }) {
   const { h, outcome } = act;
   // bulk (owner, 16 Dec 2026): the same box for every ticked claim; each claim is saved on its own (the server's own checks each time)
@@ -9063,7 +9110,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           {outcome === "other" && <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Waiting for the clearinghouse to come back up" autoFocus /></Field>}
           {outcome !== "resume" && outcome !== "pending" && outcome !== "inprocess" && outcome !== "other" && <Field label={outcome === "back" ? "What is needed from AR" : "What is needed from the client"}><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>}
           <Field label={outcome === "resume" || outcome === "inprocess" ? "Comment (optional)" : "Comment"} hint={outcome === "resume" || outcome === "inprocess" ? "" : "At least a few words"}><textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} autoFocus={outcome !== "other"}
-            placeholder={outcome === "back" ? "What AR should do or fix before sending it again." : outcome === "client" ? "What is needed from the client, so the team lead can send it." : outcome === "pending" || outcome === "other" ? "Where it stands, e.g. posted 2 of 3 lines, waiting for the batch to close." : outcome === "inprocess" ? "Optional: what you are doing now." : "What the client sent or said."} /><TextLimit v={note} max={2000} /></Field>
+            placeholder={outcome === "back" ? "What AR should do or fix before sending it again." : outcome === "client" ? "What is needed from the client, so the team lead can send it." : outcome === "pending" || outcome === "other" ? "Where it stands, e.g. posted 2 of 3 lines, waiting for the batch to close." : outcome === "inprocess" ? "Optional: what you are doing now." : "What the client sent or said."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <div className="tiny muted">{help}</div>
           <ErrorBox error={err} />
         </div>
@@ -9078,7 +9125,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           <Field label="Accepted on"><input className="input" type="date" value={p.date} max={todayISO()} onChange={(e) => setP({ ...p, date: e.target.value })} /></Field>
           <Field label="Payer claim # / reference (optional)"><input className="input mono" value={p.ref} onChange={(e) => setP({ ...p, ref: e.target.value })} autoFocus /></Field>
         </div> : <Field label="Rejection code (what was wrong)"><Combo value={reason} onChange={setReason} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
-        <Field label={outcome === "complete" ? "Note (optional)" : "What was rejected"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outcome === "complete" ? "" : "Rejection message, what must be corrected before resubmitting."} /><TextLimit v={note} max={2000} /></Field>
+        <Field label={outcome === "complete" ? "Note (optional)" : "What was rejected"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outcome === "complete" ? "" : "Rejection message, what must be corrected before resubmitting."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
         {outcome === "complete" && <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY.subcheck} />}
         <div className="tiny muted">{outcome === "complete" ? "The claim shows Submission accepted; the biller still follows up on payment after 15 days." : "The claim goes to the Rejections person on the client's profile (Submission when there is none) to correct and resubmit within the client's TAT, and the client's team lead is told in the bell to email the client."}</div>
         <ErrorBox error={err} />
@@ -9105,7 +9152,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           {posting && !(calcOff && !h.can_assign) && <PostingBalanceRule h={h} p={p} setP={setP} />}
           {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
           {h.dept === "submission" && <SubmissionFileFields p={p} setP={setP} />}
-          <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /></Field>
+          <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY[h.dept] || PROOF_WHY.submission} />
           <div className="tiny muted">{posting && calcOff && !h.can_assign ? "The claim does not close: it goes to the posting supervisor with your amounts and comment. They post it, or send it on." : posting ? "The claim shows Payment posted and closes for AR; posting QA audits it later." : "The claim goes back to the biller with a 15-day follow-up, and a recheck (accepted or rejected?) opens " + (h.recheck_hours || 48) + " working hours from now (the client's recheck time)."}</div>
         </>
@@ -10322,7 +10369,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
-  const tpl = useRpc("templates.list", { client_id: claim.client_id }, [claim.client_id], !!claim.client_id);
+  const tpl = useRpc("templates.list", { client_id: claim.client_id, dept: "ar" }, [claim.client_id], !!claim.client_id);
   // only combinations still in the SAAG list (an old or renamed one would leave the boxes half filled)
   const sugRows = ((sug.data && sug.data.rows) || []).filter((x) => saagActions(x.status, x.sub_status).some((y) => y.action === x.action));
   const pickSug = (x) => {
@@ -11381,9 +11428,13 @@ function CoachDrawer({ userId, onClose }) {
 /* Note templates: team leads write them, billers insert them into RCA / findings. Any team lead and up may change or remove any
    template; each one shows who changed it last and opens its timeline, and a removed one stays under Removed, where it can be
    restored (the owner: anyone can edit, and the timeline shows who did). */
+const TPL_FOR = { ar: "AR billers", posting: "Posters", submission: "Submission" };
 function TemplatesView({ ctx, me }) {
   const [tab, setTab] = useState("in_use");
-  const q = useRpc("templates.list", tab === "removed" ? { removed: true } : {}, [tab]);
+  // a desk team lead (posting / submission) sees and writes their desk's templates; others pick who a template is for
+  const dk = deskOf(me), fixDept = dk && dk !== "both" ? dk : "";
+  const [forD, setForD] = useState(fixDept);
+  const q = useRpc("templates.list", { ...(tab === "removed" ? { removed: true } : {}), ...(forD ? { dept: forD } : {}) }, [tab, forD]);
   const [edit, setEdit] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -11396,16 +11447,18 @@ function TemplatesView({ ctx, me }) {
   return (
     <div className="stack">
       <div className="row between"><div><h1>Note templates</h1><div className="sub">Text billers insert into RCA / findings with one click, for every client or one. Keep them short and fill in the blanks after inserting. Open a template to see who changed it and when.</div></div>
-        {canEdit && tab !== "removed" && <button className="btn primary" onClick={() => setEdit({ title: "", text: "", client_id: "" })}>New template</button>}</div>
-      <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["in_use", "Templates"], ["removed", "Removed"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {canEdit && tab !== "removed" && <button className="btn primary" onClick={() => setEdit({ title: "", text: "", client_id: "", dept: forD || "ar" })}>New template</button>}</div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" style={{ alignSelf: "flex-start" }}>{[["in_use", "Templates"], ["removed", "Removed"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {!fixDept && <div className="seg2" style={{ alignSelf: "flex-start" }} aria-label="Who the templates are for">{[["", "All"], ...Object.entries(TPL_FOR)].map(([k, l]) => <button key={k} type="button" className={forD === k ? "on" : ""} onClick={() => setForD(k)}>{l}</button>)}</div>}</div>
       {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>{tab === "removed" ? "No template has been removed." : "No templates yet." + (canEdit ? " Add the notes your team types most often." : "")}</Empty></div> :
-        <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Title</th><th>Text</th><th>Client</th><th>{tab === "removed" ? "Removed" : "Changed"}</th><th /></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><td className="b"><button type="button" className="btn link sm" style={{ padding: 0, fontWeight: 600, textAlign: "left" }} title="Who added and changed it, and when" onClick={() => setOpen(r.id)}>{r.title}</button></td><td className="small" style={{ maxWidth: 520, whiteSpace: "pre-wrap" }}>{r.text}</td><td className="small">{r.client_name || "every client"}</td><td className="small">{who(r)}</td>
+        <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Title</th><th>Text</th><th>For</th><th>Client</th><th>{tab === "removed" ? "Removed" : "Changed"}</th><th /></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id}><td className="b"><button type="button" className="btn link sm" style={{ padding: 0, fontWeight: 600, textAlign: "left" }} title="Who added and changed it, and when" onClick={() => setOpen(r.id)}>{r.title}</button></td><td className="small" style={{ maxWidth: 520, whiteSpace: "pre-wrap" }}>{r.text}</td><td className="small">{TPL_FOR[r.dept || "ar"]}</td><td className="small">{r.client_name || "every client"}</td><td className="small">{who(r)}</td>
             <td style={{ whiteSpace: "nowrap" }}>{canEdit && (tab === "removed" ? <button className="btn sm" disabled={busy} onClick={() => restore(r)}>Restore</button>
-              : <><button className="btn sm" onClick={() => setEdit({ id: r.id, title: r.title, text: r.text, client_id: r.client_id || "" })}>Edit</button> <button className="btn sm link" style={{ color: "var(--red-ink)" }} disabled={busy} onClick={() => del(r)}>Remove</button></>)}</td></tr>)}</tbody></table></div></div>}
+              : <><button className="btn sm" onClick={() => setEdit({ id: r.id, title: r.title, text: r.text, client_id: r.client_id || "", dept: r.dept || "ar" })}>Edit</button> <button className="btn sm link" style={{ color: "var(--red-ink)" }} disabled={busy} onClick={() => del(r)}>Remove</button></>)}</td></tr>)}</tbody></table></div></div>}
       {open && <TemplateTimeline id={open} onClose={() => setOpen(null)} />}
       {edit && <Modal title={edit.id ? "Edit template" : "New template"} narrow onClose={() => setEdit(null)} footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy || edit.title.trim().length < 3 || edit.text.trim().length < 8} onClick={save}>Save</button></>}>
         <div className="stack">
+          {!fixDept && <Field label="For" hint="AR billers insert it into RCA / findings; posters and submitters into the desk comment"><div className="seg2">{Object.entries(TPL_FOR).map(([k, l]) => <button key={k} type="button" className={(edit.dept || "ar") === k ? "on" : ""} onClick={() => setEdit({ ...edit, dept: k })}>{l}</button>)}</div></Field>}
           <Field label="Title" hint="What billers see in the list"><input className="input" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="e.g. Claim in process, call back in 15 days" autoFocus /></Field>
           <Field label="Text" hint="Inserted into RCA / findings; leave blanks like [ref] to fill in"><textarea className="textarea" style={{ minHeight: 110 }} value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} placeholder="Called the payer, claim is in process since [date], expected to finalize in [n] days. Ref [ref]." /><TextLimit v={edit.text} max={1500} /></Field>
           <Field label="Client"><Combo value={edit.client_id} onChange={(v) => setEdit({ ...edit, client_id: v })} placeholder="Every client" options={ctx.clients.filter((c) => c.active && c.can_edit !== false).map((c) => ({ id: c.id, label: c.name }))} /></Field>
