@@ -9565,6 +9565,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
   const picked = rows0.filter((r) => sel.has(r.rid));
+  const [ret, setRet] = useState(null);
   const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Paid", "Next step", "Reason", posting ? "Payment type" : "Submission status", "Code", "Brahmastra result", "Problem", "In AR inventory", "By", "Assigned to", "Supervisor", "AR / TL answer"],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, "Paid"), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.result, r.problem,
       r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
@@ -9672,7 +9673,8 @@ function LedgerBoard({ ctx, me, kinds }) {
                 <input className="input sm" placeholder="Your comment" value={(acts[r.rid] && acts[r.rid].c) || ""} onChange={(e) => setAct(r, "c", e.target.value)} maxLength={1000} aria-label={"Comment for row " + r.row_no} /></div>}</td>}
               <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
-              <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}</td>
+              <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}
+                {posting && rq.data && rq.data.can_return && r.emp_id && !r.gone && <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setRet(r)} title="Return this line to the poster: error (counts on quality) or a new update">↩ Return to poster</button></div>}</td>
               <td className="small" style={{ maxWidth: 220 }}>{r.as_name ? <>{r.as_name} {r.as_done ? <span className="badge green">Done</span> : r.as_due && r.as_due < Date.now() ? <span className="badge red">Late</span> : <span className="badge amber">Open</span>}
                 {r.as_back > 0 && !r.as_done && <span className="badge red" title="Marked done, but the sheet still had the problem">came back</span>}
                 <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
@@ -9685,10 +9687,40 @@ function LedgerBoard({ ctx, me, kinds }) {
       {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
       {many && <LedgerDecideModal lg={lg} rows={picked.filter((r) => actOf(r)).map((r) => ({ rid: r.rid, row: r.row_no, claim: r.claim_no, decision: actOf(r), poster: ledgerPosterSays(r), comment: ((acts[r.rid] && acts[r.rid].c) || "").trim() }))}
         onClose={() => setMany(false)} onDone={() => { setMany(false); setSel(new Set()); setActs({}); rq.reload(); lq.reload(); }} />}
+      {ret && <PostReturnModal lg={lg} r={ret} onClose={() => setRet(null)} onDone={() => { setRet(null); rq.reload(); }} />}
       {asg && <LedgerAssignModal lg={lg} rows={picked} team={team} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
       {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
       {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
     </div>);
+}
+/* Return to poster (owner, 17 Dec 2026: AR's Return to biller for posting): error (picked from the posting audit's categories, counts
+   on the poster's quality, rework) or no error (a new update); why, what to do, fix by. Server: pqa.returnLine. */
+function PostReturnModal({ lg, r, onClose, onDone }) {
+  const cq = useRpc("pqa.check", { ledger_id: lg.id, key: ledgerD(r, "Check / EFT #") || "" }, [lg.id, r.rid]);
+  const hq = useRpc("pqa.returns", { ledger_id: lg.id, rid: r.rid }, [lg.id, r.rid]);
+  const cats = (cq.data && cq.data.cats) || [];
+  const [kind, setKind] = useState(""), [errs, setErrs] = useState({}), [reason, setReason] = useState(""), [todo, setTodo] = useState(""), [due, setDue] = useState("today"), [busy, setBusy] = useState(false);
+  const dueAt = () => { const d = new Date(); if (due === "none") return 0; if (due === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime(); } if (due === "2h") return Date.now() + 2 * 3600000; d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d.getTime() : Date.now() + 2 * 3600000; };
+  const picked = Object.entries(errs).filter(([, v]) => v && v.on);
+  const ready = kind && reason.trim().length >= 8 && todo.trim().length >= 8 && (kind !== "error" || (picked.length && picked.every(([, v]) => String(v.note || "").trim().length >= 8)));
+  const go = async () => { setBusy(true); try { const x = await rpc("pqa.returnLine", { ledger_id: lg.id, rid: r.rid, kind, reason, todo, due_at: dueAt(), cats: picked.map(([key, v]) => ({ key, note: v.note })) });
+    toast("Returned to " + x.poster + (x.n > 1 ? " (return " + x.n + ")" : "") + "."); onDone(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const prev = (hq.data && hq.data.rows) || [];
+  return <Modal title={"Return to poster · row " + r.row_no} sub={(r.emp_name || r.emp_id) + " · check " + (ledgerD(r, "Check / EFT #") || "–") + (r.claim_no ? " · " + r.claim_no : "") + (prev.length ? " · returned " + plural(prev.length, "time") + " before" : "")} onClose={busy ? undefined : onClose}
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>Return to {r.emp_name || "the poster"}</button></>}>
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className={"btn" + (kind === "error" ? " primary" : "")} onClick={() => setKind("error")}>Error</button>
+        <button type="button" className={"btn" + (kind === "update" ? " primary" : "")} onClick={() => setKind("update")}>No error (a new update)</button></div>
+      <div className="tiny muted">{kind === "error" ? "Saved as a posting audit line on this poster: their quality goes down and they must fix it (or rebut to you within 48 working hours)." : kind === "update" ? "A new EOB, a client answer...: no score change." : "Pick one."}</div>
+      {kind === "error" && <div className="stack" style={{ gap: 6, maxHeight: 280, overflow: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }}>
+        {cats.map((c) => { const v = errs[c.key] || {}; return <div key={c.key}><label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={!!v.on} onChange={(e) => setErrs({ ...errs, [c.key]: { ...v, on: e.target.checked } })} /> {c.name}</label>
+          {v.on && <input className="input sm" style={{ marginLeft: 22, maxWidth: 420 }} placeholder="What is wrong (needed)" maxLength={1000} value={v.note || ""} onChange={(e) => setErrs({ ...errs, [c.key]: { ...v, note: e.target.value } })} />}</div>; })}</div>}
+      <Field label="Why it is returned"><input className="input" maxLength={600} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What you found" /></Field>
+      <Field label="What the poster must do now"><input className="input" maxLength={600} value={todo} onChange={(e) => setTodo(e.target.value)} placeholder="Fix the adjustment, post the secondary..." /></Field>
+      <Field label="Fix by"><select className="input" value={due} onChange={(e) => setDue(e.target.value)} style={{ maxWidth: 220 }}><option value="today">Today, 6 PM</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow, 6 PM</option><option value="none">No time</option></select></Field>
+      {prev.length > 0 && <div><div className="hub-l b small mb">Returned before</div>{prev.map((x, i) => <div key={i} className="small">{x.kind === "error" ? <span className="badge red">Error</span> : <span className="badge gray">No error</span>} {x.reason} <span className="tiny muted">· {x.by}, {fmtWhen(x.at)}</span></div>)}</div>}
+    </div></Modal>;
 }
 /* give flagged rows to someone: each to who worked it (the Emp ID in the sheet) or all to one person, a note, a time */
 function LedgerAssignModal({ lg, rows, team, onClose, onDone }) {

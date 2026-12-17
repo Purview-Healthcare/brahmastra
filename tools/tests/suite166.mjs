@@ -220,6 +220,39 @@ ok("out today: no target today on Team status", row("Asha Testperson").expected_
 r = await T(() => PIA("pteam.setOut", { user_id: U("Asha Testperson").id, out: false })); lv = await PIA("pteam.live", {});
 ok("In after all takes the mark off", r.ok && lr("Asha Testperson").status !== "out");
 
+S("Return to poster (error / no error)");
+{
+  const ret = (who, x) => T(() => who("pqa.returnLine", { ledger_id: "lg-sun", rid: "r1", reason: "Paid went on the wrong line", todo: "Move the payment to line 2 and re-check", ...x }));
+  ok("the ledger board offers Return to poster to the admin, not to Asha", (await AD("ledger.rows", { id: "lg-sun" })).can_return === true && !(await T(() => ASHA("ledger.rows", { id: "lg-sun" }))).r?.can_return);
+  r = await ret(ASHA, { kind: "update" }); ok("a poster cannot return lines", !r.ok && r.status === 403, r);
+  r = await ret(PIA, { kind: "" }); ok("must say error or no error", !r.ok && /error/.test(r.e), r);
+  r = await ret(PIA, { kind: "error", cats: [] }); ok("an error needs at least one error picked", !r.ok && /at least one/.test(r.e), r);
+  r = await ret(PIA, { kind: "error", cats: [{ key: "payment_application", note: "" }] }); ok("each error needs a note", !r.ok && /Payment Application/.test(r.e), r);
+  r = await ret(PIA, { kind: "error", reason: "" }); ok("a why is needed", !r.ok && /why/i.test(r.e), r);
+  const before = (await rows("SELECT COUNT(*) AS n FROM pqa_lines WHERE poster_id = ? AND status = 'Error'", U("Asha Testperson").id))[0].n;
+  const due = Date.now() + 86400000;
+  r = await ret(PIA, { kind: "error", cats: [{ key: "payment_application", note: "Paid on line 1, belongs on line 2" }], due_at: due });
+  ok("Pia returns Asha's line with an error", r.ok && r.r.n === 1 && r.r.kind === "error" && r.r.poster === "Asha Testperson", r);
+  const pl = await rows("SELECT * FROM pqa_lines WHERE audit_id LIKE 'ret:%'");
+  ok("it is saved as an error on Asha's posting quality", pl.length === 1 && pl[0].status === "Error" && pl[0].poster_id === U("Asha Testperson").id && /Payment Application/.test(pl[0].cats_json) && /Supervisor return/.test(pl[0].note)
+    && (await rows("SELECT COUNT(*) AS n FROM pqa_lines WHERE poster_id = ? AND status = 'Error'", U("Asha Testperson").id))[0].n === before + 1, pl);
+  const mine = await ASHA("pqa.mine", {});
+  ok("Asha sees it in My quality and may rebut it", mine.rows.some((x) => /Supervisor return/.test(x.note || "") && x.can_rebut), mine.rows.map((x) => [x.status, x.note]));
+  let la = await rows("SELECT * FROM ledger_assign WHERE ledger_id = 'lg-sun' AND rid = 'r1'");
+  ok("the line is on Asha's Assigned to me with the why, the to do and the fix-by", la.length === 1 && la[0].user_id === U("Asha Testperson").id && /Returned with error: Paid went on the wrong line · To do: Move/.test(la[0].note) && la[0].due_at === due && la[0].done_at === null, la);
+  ok("Asha got a bell", (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE user_id = ? AND text LIKE '%returned your line of check%error, it counts%'", U("Asha Testperson").id))[0].n === 1);
+  r = await ret(PIA, { kind: "update", reason: "Client sent a new EOB", todo: "Post the new EOB amounts" });
+  ok("a second return, no error (new update)", r.ok && r.r.n === 2 && r.r.kind === "update", r);
+  la = await rows("SELECT * FROM ledger_assign WHERE ledger_id = 'lg-sun' AND rid = 'r1'");
+  ok("no error: no new quality line, the to do says 2nd return", (await rows("SELECT COUNT(*) AS n FROM pqa_lines WHERE audit_id LIKE 'ret:%'"))[0].n === 1 && /Returned \(no error, new update\) \(2nd return\): Client sent/.test(la[0].note), la[0].note);
+  const h = await PIA("pqa.returns", { ledger_id: "lg-sun", rid: "r1" });
+  ok("the history lists both returns, newest first", h.rows.length === 2 && h.rows[0].kind === "update" && h.rows[1].kind === "error" && h.rows[1].cats[0].name === "Payment Application" && h.rows[1].by === "Pia Postlead", h.rows);
+  ok("Asha may read her own line's returns", (await ASHA("pqa.returns", { ledger_id: "lg-sun", rid: "r1" })).rows.length === 2);
+  r = await T(() => BINA("pqa.returns", { ledger_id: "lg-sun", rid: "r1" })); ok("Bina may not", !r.ok && r.status === 403, r);
+  ok("each return is in the audit trail", (await rows("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'pqa.return'"))[0].n === 2);
+  r = await T(() => ARUN("pqa.returnLine", { ledger_id: "lg-sun", rid: "r1", kind: "update", reason: "new eob came in", todo: "post the new amounts" })); ok("an AR biller cannot return posting lines", !r.ok && r.status === 403, r);
+}
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) { for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name); process.exit(1); }

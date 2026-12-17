@@ -291,6 +291,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pteam_targets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, target REAL NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
      by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_pteam_targets ON pteam_targets (user_id, at)`,
+  // Return to poster (owner, 17 Dec 2026): every return of a posting ledger line, error or no error
+  `CREATE TABLE IF NOT EXISTS pqa_returns (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, client_id TEXT NOT NULL, poster_id TEXT NOT NULL, kind TEXT NOT NULL,
+     reason TEXT NOT NULL DEFAULT '', todo TEXT NOT NULL DEFAULT '', cats_json TEXT NOT NULL DEFAULT '[]', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_pqa_returns ON pqa_returns (ledger_id, rid)`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -3676,6 +3680,7 @@ const TYPED_MAX = {
   "stack.save": { note: [200, "The reason"] },
   "pstack.save": { note: [200, "The reason"] },
   "pteam.setTarget": { reason: [300, "The reason"] },
+  "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
@@ -15960,6 +15965,65 @@ const OPS = {
     }
     return { id, state: submit ? "submitted" : "draft", posted, diff, errors: errs.length, lines: lines.length };
   },
+  /* Return to poster (owner, 17 Dec 2026: posting gets AR's Return to biller). The posting supervisor (or a team lead, or the admin)
+     returns any posting ledger line to the poster who worked it, any number of times, saying which it is. Error: the errors picked
+     from the posting audit's categories, each with a note; it is saved as a posting audit line (category Supervisor return) on that
+     poster's line, so their quality goes down, and the line needs rework (Fixed it, or a rebuttal within 48 working hours to the
+     supervisor). No error: a new update came (a new EOB, a client answer); no score change. Both: a why and a to do, a fix-by time,
+     the line on the poster's Assigned to me, a bell, and a line on the claim's timeline when the claim is in AR. */
+  "pqa.returnLine": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ? AND l.kind = 'posting'", str(payload.ledger_id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const RET_DENY = "The posting supervisor of this client (or the poster's team lead) returns lines to posters.";
+    if (!pqaAuditor(user, lg.client_id) && !pstackMay(user)) throw denied(RET_DENY);
+    writableOr(user, lg.client_id);
+    const line = (await pqaLines(env, [lg.id])).find((l) => l.rid === str(payload.rid, 80));
+    if (!line) throw bad("That line is not on the ledger.");
+    if (!line.emp) throw bad("This line has no Emp ID, so there is no poster to return it to.");
+    const poster = (await pqaPeople(env, [line.emp])).get(line.emp);
+    if (!poster) throw bad(`Emp ID ${line.emp} is not in Brahmastra.`);
+    if (!pqaAuditor(user, lg.client_id) && !(await stackMine(env, user)).has(poster.id)) throw denied(RET_DENY);
+    const kind = payload.kind === "error" ? "error" : payload.kind === "update" ? "update" : "";
+    if (!kind) throw bad("Say if it is an error or a new update (no error).");
+    const reason = str(payload.reason, 600).trim(), todo = str(payload.todo, 600).trim();
+    if (!commentOk(reason)) throw bad("Say why it is returned, a few words at least.");
+    if (!commentOk(todo)) throw bad("Say what the poster must do now, a few words at least.");
+    const catBy = new Map(PQA_CATS.map((c) => [c.key, c])), cats = [];
+    if (kind === "error") {
+      if (poster.id === user.id) throw denied("You cannot return your own posting as an error.");
+      for (const c of Array.isArray(payload.cats) ? payload.cats.slice(0, 20) : []) { const k = catBy.get(str(c && c.key, 60)); if (!k || cats.some((y) => y.key === k.key)) continue;
+        const note = str(c.note, 1000).trim(); if (!commentOk(note)) throw bad(`Write what is wrong on ${k.name}, a few words at least.`); cats.push({ key: k.key, name: k.name, mark: "Yes", note }); }
+      if (!cats.length) throw bad("Pick at least one error.");
+    }
+    const now = Date.now(), n = ((await one(env, "SELECT COUNT(*) AS n FROM pqa_returns WHERE ledger_id = ? AND rid = ?", lg.id, line.rid)) || {}).n + 1;
+    const due = num(payload.due_at, 0) > now ? Math.round(num(payload.due_at, 0)) : null;
+    const nth = n === 1 ? "" : n === 2 ? " (2nd return)" : n === 3 ? " (3rd return)" : ` (${n}th return)`;
+    await run(env, "INSERT INTO pqa_returns (id, ledger_id, rid, client_id, poster_id, kind, reason, todo, cats_json, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      uuid(), lg.id, line.rid, lg.client_id, poster.id, kind, reason, todo, JSON.stringify(cats), user.id, user.name || "", now);
+    if (kind === "error") await run(env, `INSERT INTO pqa_lines (id, audit_id, ledger_id, client_id, rid, check_no, claim_id, claim_no, poster_id, poster_emp, poster_name, status, cats_json, note, submitted_at, auditor_id, auditor_name, work_day, paid)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,'Error',?,?,?,?,?,?,?)`, uuid(), "ret:" + uuid(), lg.id, lg.client_id, line.rid, line.check_no, line.claim_id, line.claim_no, poster.id, line.emp, poster.name,
+      JSON.stringify(cats), "Supervisor return: " + reason + " · To do: " + todo, now, user.id, user.name || "", line.work_day, line.paid);
+    const note = (kind === "error" ? "Returned with error" : "Returned (no error, new update)") + nth + ": " + reason + " · To do: " + todo;
+    await run(env, `INSERT INTO ledger_assign (ledger_id, rid, client_id, user_id, user_name, note, due_at, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(ledger_id, rid) DO UPDATE SET user_id = excluded.user_id, user_name = excluded.user_name, note = excluded.note, due_at = excluded.due_at, by_id = excluded.by_id,
+      by_name = excluded.by_name, at = excluded.at, done_at = NULL, done_note = '', back_n = 0, rechecked = 0, late_told = 0`, lg.id, line.rid, lg.client_id, poster.id, poster.name, note.slice(0, 600), due, user.id, user.name || "", now);
+    if (line.claim_id) await claimEvent(env, line.claim_id, user, "pqa_return", "Returned to poster " + poster.name + nth + (kind === "error" ? " · Error: " + cats.map((c) => c.name).join(", ") : " · No error"),
+      { check_no: line.check_no, kind, reason, todo, n, errors: cats.map((c) => ({ name: c.name, note: c.note })) }).run();
+    await pqaNotice(env, poster.id, `${user.name} returned your line of check ${line.check_no || "(no check #)"}${line.claim_no ? " (" + line.claim_no + ")" : ""}${nth}: ${kind === "error" ? "error, it counts on your quality" : "no error, a new update"}. To do: ${todo}`, lg.client_id);
+    await audit(env, user, "pqa.return", lg.client_id, `Return to poster ${poster.name}${nth}: ${kind === "error" ? "error (" + cats.map((c) => c.name).join(", ") + ")" : "no error"} · check ${line.check_no} · ${reason}`.slice(0, 500));
+    return { ok: true, n, kind, poster: poster.name };
+  },
+  /* the returns of a line (newest first), for the ledger board and the poster */
+  "pqa.returns": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND kind = 'posting'", str(payload.ledger_id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const rows = await all(env, "SELECT * FROM pqa_returns WHERE ledger_id = ? AND rid = ? ORDER BY at DESC, rowid DESC", lg.id, str(payload.rid, 80));
+    if (!pqaAuditor(user, lg.client_id) && !rows.every((r) => r.poster_id === user.id)) {
+      const mine = pstackMay(user) ? await stackMine(env, user) : new Set();
+      if (!rows.every((r) => mine.has(r.poster_id))) throw denied("Not yours to read.");
+    }
+    return { rows: rows.map((r) => ({ kind: r.kind, reason: r.reason, todo: r.todo, cats: jsonListAny(r.cats_json), by: r.by_name, at: r.at })) };
+  },
   /* My quality (a poster or a submitter): today's production against the target, this month's quality, and my error lines */
   "pqa.mine": async ({ env, user }) => {
     const emp = String(user.emp_id || "").toUpperCase(), today = isoToday(), month = today.slice(0, 7), [m0, m1] = qaMonthRange(month);
@@ -16171,7 +16235,7 @@ const OPS = {
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
     return { ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, title: lg.title, mode: lg.mode, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
-      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind),
+      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
