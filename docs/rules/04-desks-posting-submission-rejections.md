@@ -224,3 +224,46 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   Claim # / account (contains), Assigned to (or nobody); More filters: Location, AR status (SAAG), AR action, Sent by, Balance
   from / to. The pick lists come with page 1 (deskFacets: values in the list before the filters, with counts). Test: suite160.
 - **Emp ID from names (owner, 17 Dec 2026, 2.177.0 / page 2.192.0).** Everything is tracked by Emp ID, not by name. A past ledger that has the biller's name in Comment ("By: name", the REC history) is fixed by the admin with **Names to Emp IDs** on the ledger (client card > Ledgers; Would do ledgers only). It first shows a preview, then Fill now: each name is matched to one person of that desk in Brahmastra's people list (Shastra, kept current), the Emp ID is written, "By: name" is taken out of Comment and other comment text stays. A name with no match, or shared by two people, is left as it is and listed. (Check: suite83.)
+
+## Posting team performance and the AR gaps closed (owner, 17 Dec 2026, 2.179.0 / page 2.194.0)
+
+Owner: "Fix all, in posting want a performance report exactly like AR users and TLs dashboard for poster TL and users".
+
+- **Team status for posting** (Dashboard of a posting team lead or manager; the admin: Reports > AR / Payment posting > Team status).
+  One row a poster, under their team lead: $ target a day, $ posted (up to yesterday, or today when the dates are today),
+  lines, attainment, desk work (completed, sent to AR, within TAT, open now, past due now), posting audit quality, Shastra
+  floor time, breaks over, attendance, escalations, the team lead's comment, and suggestions to copy for 1:1s. CSV.
+- **My performance**: a poster's own row and their $ posted by day (a tab of their own).
+- **A poster's own target**: the team lead (or a manager above) sets $ a day for one poster, with a reason; 0 goes back to the
+  client's target. Every change is kept. Team status and the posting stack use it.
+- **Floor now** (posting team leads): each poster working / idle / out / not started, their open desk claims and past due,
+  claims nobody has been given yet. **Out today** with a reason. **Share out**: an absent poster's open desk claims go to the
+  client's posters who are in today, the same number each, the oldest due first; each claim's history and each receiver
+  gets a line.
+- **Return to poster** (posting ledger, By column): the posting supervisor (or the poster's team lead) returns any line,
+  any number of times. **Error**: errors picked from the 20 posting audit categories, each with a note; saved as a posting
+  audit error line (Supervisor return), so the poster's quality goes down and the line needs rework (Fixed it, or a
+  rebuttal). **No error**: a new update came; no score change. Both need a why and a to do, have a fix-by time, put the
+  line on the poster's Assigned to me, send a bell, and add a line to the claim's timeline when the claim is in AR. The
+  board shows every earlier return of the line.
+- **Coaching card** (name on Floor now, or "Coaching card" on Team status): last 30 days, $ posted a day against the target,
+  quality, returns, desk work, attendance, and 1:1 notes (1:1, praise, concern, goal). Never shown to the poster.
+- **Note templates for posters**: Manage > Note templates has "For: AR billers / Posters / Submission". A posting or
+  submission team lead writes and changes only their own desk's. Posters pick one with "Insert a template" under the
+  desk comment box. AR billers see only AR templates in RCA / findings.
+- **Day summary email**: a Payment posting table (each poster's $ posted today against their target, lines, achieved, this
+  month's posting quality) and "Posting x%" in the subject, for a client with posting.
+- **Monday digest**: posting quality under each client's quality, the week's $ posted in the text, and a line under Needs
+  your attention when posting quality is under 98%.
+- **Posting audit, check-wise**: **Suggested to audit** = the sampling share (AR's stages) plus checks with the same payer as a
+  posting error found on one of the check's posters in the last 30 days (at most 3 a poster, the biggest first), each with
+  why. **My audit set**: tick checks and add them; kept until taken out. The Excel download has Suggested, Why and In my set.
+- **AR: Fix by on Return to biller**: today 6 PM (default), in 2 hours, tomorrow 6 PM, or no time. The biller sees it on the
+  claim and on My day (red "late" once past), and in the notice.
+- **Ledger line history (owner, 17 Dec 2026, server 2.179.0 / page 2.194.0)**: "History" under the row number on the ledger
+  board, also for a line with no AR claim. Two tabs like AR's claim history. **Operations**: read from the ledger, supervisor
+  decisions, given to fix (to whom, fix by, note), marked done, came back, returned to the poster, sent to AR and what AR did.
+  **Audit**: posting audits of the line (errors with notes), fixed, accepted, rebuttal and its verdict. Who opens the ledger
+  sees it; on posting also the line's poster and their team lead. Steps before 2.179.0 show from the row's last saved state.
+- **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
+  posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).

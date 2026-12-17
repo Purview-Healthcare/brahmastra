@@ -72,6 +72,10 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
   Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 5
   have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
+- **Posting QA sheet (owner, 17 Dec 2026, server 2.179.0):** a client with Payment posting also gets **QA › QA Posting**. Each
+  month Brahmastra makes "QA - <Client> - Posting - <Mon YYYY>.xlsx" there and writes the posting audits into it every hour
+  (sheets Posting audit and Check-wise, the same as the Posting audit download). The first 5 days of a month it also finishes last
+  month's file. The client card has an Open folder link for QA Posting. Submission QA comes later.
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
