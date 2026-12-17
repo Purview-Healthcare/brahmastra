@@ -104,6 +104,21 @@ S("Rules");
   ok("the rules say it", /## Return to biller/.test(rules) && /any number of times/.test(rules) && /what the biller must do now/.test(rules));
 }
 
+S("Fix by (owner, 17 Dec 2026: AR gets Posting's rework time)");
+{
+  const [id] = await give("Arun Agent", 1), due = Date.now() + 3 * 3600000;
+  const r = await TI("attention.returnToBiller", { kind: "update", id, reason: "Payer said the claim was reprocessed", todo: "Check the new EOB and save an entry", today: todayIso, due_at: due });
+  ok("the return keeps the fix-by time", r.fix_by === due, r);
+  const g = await AR("claims.get", { id });
+  ok("the biller sees Fix by on the claim", g.claim.returned && g.claim.returned.fix_by === due, g.claim.returned);
+  const ql = (await AR("queue.list", { today: todayIso })).rows.find((x) => x.id === id);
+  ok("and on My day", ql && ql.returned === 1 && ql.return_fix_by === due, ql && [ql.returned, ql.return_fix_by]);
+  const nt = await rows("SELECT text FROM user_notices WHERE user_id = ? ORDER BY at DESC", U("Arun Agent").id);
+  ok("the notice says fix by", /Fix by /.test(nt[0].text), nt[0]);
+  const r2 = await TI("attention.returnToBiller", { kind: "update", id, reason: "Payer said the claim was reprocessed", todo: "Check the new EOB and save an entry", today: todayIso, due_at: Date.now() - 1000 });
+  ok("a time already past is left out", r2.fix_by === null, r2);
+}
+
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
 if (fails.length) { console.log("FAILED:"); fails.forEach((f) => console.log(" - [" + f.section + "] " + f.name)); process.exit(1); }

@@ -15,7 +15,7 @@ const feed = [
   P({ emp_id: "A1", name: "Arun Agent", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
   P({ emp_id: "A2", name: "Bela Agent", project: "Lakeview Dental Group", reports_to: "Leo Lead", email: "bela@purview-healthcare.com" })];
 // ---- a small fake of Microsoft Graph: folders, files, sharing links and one worksheet per workbook ----
-const OD = { items: new Map(), seq: 0, fail: false, rows: new Map() };
+const OD = { items: new Map(), seq: 0, fail: false, rows: new Map(), sheets: new Map() };
 const OWNER_ROOT = "root";
 const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it); if (kind === "file") OD.rows.set(id, []); return it; };
 const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
@@ -35,7 +35,11 @@ const graph = async (url, init) => {
   if (m === "POST" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
   if (m === "PUT" && (r = path.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); return J(out(mk(r[2], r[1], "file")), 201); }
   if (m === "GET" && (r = path.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
-  if (m === "GET" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) return J({ value: [{ id: "s1", name: "Sheet1" }] });
+  // sheets added by name (the Posting QA tracker, 17 Dec 2026): OD.sheets item -> [{ id, name, rows }]
+  if (m === "POST" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/add$/))) { const b = JSON.parse(init.body), list = OD.sheets.get(r[1]) || []; const sh = { id: "w" + (list.length + 1), name: b.name, rows: [] }; list.push(sh); OD.sheets.set(r[1], list); return J(sh); }
+  if (m === "POST" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/(w\d+)\/range\(.*\)\/clear$/))) { const sh = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); if (sh) sh.rows = []; return J({}); }
+  if (m === "PATCH" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/(w\d+)\/range/))) { const sh = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); sh.rows.push(...JSON.parse(init.body).values); return J({}); }
+  if (m === "GET" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) return J({ value: [{ id: "s1", name: "Sheet1" }, ...(OD.sheets.get(r[1]) || []).map((x) => ({ id: x.id, name: x.name }))] });
   if (m === "GET" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/s1\/usedRange/))) { const rows = OD.rows.get(r[1]) || []; return J({ rowCount: Math.max(1, rows.length), address: "Sheet1!A1:Z" + Math.max(1, rows.length), values: rows.length ? rows : [[""]] }); }
   if (m === "PATCH" && (r = path.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/s1\/range/))) { const b = JSON.parse(init.body); OD.rows.get(r[1]).push(...b.values); return J({}); }
   return J({ error: "fake graph: no route " + m + " " + path }, 404);
@@ -63,7 +67,7 @@ const SA = await firstIn("Sasha Vice", "sasha@purview-healthcare.com"), JO = awa
 const cl = (await A("clients.list")).clients; const sun = cl.find((c) => /Sunrise/.test(c.name)), lake = cl.find((c) => /Lakeview/.test(c.name));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const folder = (clientName) => { const root = child("root", "Brahmastra Clients"); const f = root && child(root.id, clientName); const prod = f && child(f.id, "Production");
-  return { root, f, inv: f && child(f.id, "Inventory"), prod, ar: prod && child(prod.id, "AR"), posting: prod && child(prod.id, "Payment posting"), submission: prod && child(prod.id, "Submission"), rejection: prod && child(prod.id, "Rejections"), qa: f && child(f.id, "QA"), qa_ar: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA AR"), qa_ev: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA EV") }; };
+  return { root, f, inv: f && child(f.id, "Inventory"), prod, ar: prod && child(prod.id, "AR"), posting: prod && child(prod.id, "Payment posting"), submission: prod && child(prod.id, "Submission"), rejection: prod && child(prod.id, "Rejections"), qa: f && child(f.id, "QA"), qa_ar: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA AR"), qa_ev: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA EV"), qa_posting: f && child(f.id, "QA") && child(child(f.id, "QA").id, "QA Posting") }; };
 const runJob = async (at) => { const real = Date.now; if (at) Date.now = () => at; try { const ps = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, { ...rig.backend.env, ...rig.liveEnv, DB: rig.backend.env.DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); } finally { Date.now = real; } };
 
 S("Every existing client gets its folders");
@@ -75,7 +79,7 @@ for (const c of cl.filter((x) => x.active)) {
 }
 const s1 = (await TI("clients.list")).clients.find((c) => c.id === sun.id);
 ok("the client card gets Purview-wide links to the folders, one per scope", /share\//.test(s1.od.link) && /share\//.test(s1.od.inventory) && ["ar", "posting", "submission", "rejection"].every((k) => /share\//.test(s1.od.scopes[k].link) && s1.od.scopes[k].path.endsWith("Production › " + { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" }[k])) && s1.od.status.ok, s1.od);
-ok("every client gets a QA folder with QA AR and QA EV (owner, 16 Dec 2026, 2.162.0)", cl.filter((x) => x.active).every((c) => { const f = folder(c.name); return f.qa && f.qa_ar && f.qa_ev; }));
+ok("every client gets a QA folder with QA AR and QA EV (owner, 16 Dec 2026, 2.162.0)", cl.filter((x) => x.active).every((c) => { const f = folder(c.name); return f.qa && f.qa_ar && f.qa_ev && f.qa_posting; }));
 ok("the client card gets the QA links", /share\//.test(s1.od.scopes.qa.link) && /share\//.test(s1.od.scopes.qa_ar.link) && s1.od.scopes.qa_ev.path.endsWith("QA › QA EV"), s1.od.scopes);
 { const sc = JSON.parse((await DB.prepare("SELECT scope_json AS j FROM clients WHERE id = ?").bind(sun.id).first()).j || "[]"), files = [...OD.items.values()].filter((x) => x.kind === "file").map((x) => pathOf(x.id));
   const want = (sc.length ? sc : ["ar"]).filter((k) => ["ar", "posting", "submission", "rejection"].includes(k)).map((k) => ({ ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections" }[k]));
@@ -99,7 +103,7 @@ ok("its folders are there straight away, QA too", !!folder("Dr Testwell").prod &
 r = await T(async () => AR("clients.setupFolders", { client_id: sun.id }));
 ok("billers cannot make folders", !r.ok, r);
 r = await T(async () => A("clients.setupFolders", {}));
-ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 12, [r.r, OD.items.size]);
+ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 13, [r.r, OD.items.size]);   // 13: QA Posting too (17 Dec 2026)
 
 { const e = await T(async () => A("clients.save", { name: "Smile EV", profile: { scope: ["ev"], targets: { ev: 25 }, resp: { ev: { lead: adminId } } } }));
   const ev = e.ok && (await A("clients.list")).clients.find((c) => c.name === "Smile EV");
@@ -161,6 +165,24 @@ const pf = folder(sun.name).posting && [...OD.items.values()].find((x) => x.pare
 const prow = pf ? OD.rows.get(pf.id) : [];
 ok("the posting is a row in the client's Payment posting file", r.ok && pf && /^Payment posting Production - Sunrise Eye Care - /.test(pf.name) && prow.length === 2 && prow[0].includes("Check / EFT #") && prow[0].includes("Allowed") && prow[1].includes("CHK-5521") && prow[1].includes("Posted") && prow[1].includes(145.25), [r.ok, pf && pf.name, prow]);
 ok("not in the AR file", !OD.rows.get(f1.id).some((x) => x.includes("CHK-5521")));
+
+S("The Posting QA tracker in QA › QA Posting (owner, 17 Dec 2026)");
+{
+  await sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, created_at) VALUES ('lg-pq', ?, 'posting', '2026-11', 'November', 'live', ?)", sun.id, Date.now());
+  await sql("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, emp_id, emp_name, next_step, status, first_at, updated_at, work_day) VALUES ('lg-pq','r1',3,?,'PT-9','Made Up Poster','Posted - closed','closed',?,?,'2026-11-24')",
+    JSON.stringify({ "Check / EFT #": "CHK 555", Payer: "Test Payer", "Patient name": "Test Patient 01", Paid: 120 }), Date.now(), Date.now());
+  await sql("INSERT INTO pqa_lines (id, audit_id, ledger_id, client_id, rid, check_no, poster_emp, poster_name, status, cats_json, submitted_at, auditor_name) VALUES ('pq1','au-pq','lg-pq',?,'r1','CHK 555','PT-9','Made Up Poster','Error',?,?,'Tina Lead')",
+    sun.id, JSON.stringify([{ key: "adjustment", name: "Adjustment", mark: "Yes", note: "wrong CO code" }]), Date.now() - 3600000);
+  await runJob();
+  const f = folder(sun.name), file = f.qa_posting && [...OD.items.values()].find((x) => x.parent === f.qa_posting.id && x.kind === "file");
+  ok("the month's Posting QA tracker is made in QA › QA Posting", file && /^QA - Sunrise Eye Care - Posting - Nov 2026\.xlsx$/.test(file.name), file && file.name);
+  const sh = file && (OD.sheets.get(file.id) || []).find((x) => x.name === "Posting audit");
+  ok("its Posting audit sheet has the audited line, in the Posting QA tracker's layout", sh && sh.rows[0][0] === "Sl No" && sh.rows.some((r) => r.includes("Made Up Poster") && r.includes("Error") && r.includes("Yes")), sh && sh.rows.slice(0, 2));
+  const n1 = OD.items.size; await runJob();
+  ok("nothing is made twice", OD.items.size === n1);
+  const qt = await DB.prepare("SELECT * FROM qa_trackers WHERE scope = 'posting'").all();
+  ok("kept as the client's posting tracker (the AR quality reads only AR trackers)", qt.results.length === 1 && qt.results[0].audits === 1, qt.results);
+}
 
 const fails = results.filter((x) => !x.pass);
 console.log("\n==== " + (results.length - fails.length) + " passed, " + fails.length + " failed of " + results.length);

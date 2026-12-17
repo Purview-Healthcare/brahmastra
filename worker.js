@@ -286,6 +286,19 @@ const SCHEMA = [
      by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (subject_id, month, field))`,
   `CREATE TABLE IF NOT EXISTS pstack_locks (month TEXT NOT NULL, scope TEXT NOT NULL, rows_json TEXT NOT NULL DEFAULT '{}', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (month, scope))`,
+  /* A poster's own daily $ target (owner, 17 Dec 2026: posting gets what AR has: a team lead can set one person's target, with a
+     reason). Every change is a row (the latest wins); an empty target (0) goes back to the client's target. */
+  `CREATE TABLE IF NOT EXISTS pteam_targets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, target REAL NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
+     by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_pteam_targets ON pteam_targets (user_id, at)`,
+  // Return to poster (owner, 17 Dec 2026): every return of a posting ledger line, error or no error
+  `CREATE TABLE IF NOT EXISTS pqa_returns (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, client_id TEXT NOT NULL, poster_id TEXT NOT NULL, kind TEXT NOT NULL,
+     reason TEXT NOT NULL DEFAULT '', todo TEXT NOT NULL DEFAULT '', cats_json TEXT NOT NULL DEFAULT '[]', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_pqa_returns ON pqa_returns (ledger_id, rid)`,
+  // 2.179.0: what happened to a ledger line (supervisor decisions, rows given to someone, Done), so a line with no AR claim has a history too
+  `CREATE TABLE IF NOT EXISTS ledger_events (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+     by_name TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}')`,
+  `CREATE INDEX IF NOT EXISTS idx_ledger_events ON ledger_events (ledger_id, rid, at)`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -350,6 +363,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pqa_audits (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, client_id TEXT NOT NULL, check_key TEXT NOT NULL, check_no TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT '',
      check_date TEXT NOT NULL DEFAULT '', check_amount REAL, posted REAL NOT NULL DEFAULT 0, n_lines INTEGER NOT NULL DEFAULT 0, remarks TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'draft',
      auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, submitted_at INTEGER, UNIQUE (ledger_id, check_key))`,
+  `CREATE TABLE IF NOT EXISTS pqa_set (user_id TEXT NOT NULL, ledger_id TEXT NOT NULL, check_key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, ledger_id, check_key))`,
   `CREATE TABLE IF NOT EXISTS pqa_lines (id TEXT PRIMARY KEY, audit_id TEXT NOT NULL, ledger_id TEXT NOT NULL, client_id TEXT NOT NULL, rid TEXT NOT NULL, check_no TEXT NOT NULL DEFAULT '', claim_id TEXT,
      claim_no TEXT NOT NULL DEFAULT '', poster_id TEXT NOT NULL DEFAULT '', poster_emp TEXT NOT NULL DEFAULT '', poster_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'No Error',
      cats_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', submitted_at INTEGER, auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', work_day TEXT NOT NULL DEFAULT '', paid REAL,
@@ -474,7 +488,7 @@ const EXTRA_COLUMNS = {
     ["biller_id", "TEXT"], ["from_dept", "TEXT NOT NULL DEFAULT ''"], ["desk_state", "TEXT NOT NULL DEFAULT ''"]],
   settings: [["updated_at", "INTEGER"]],
   // a removed note template is kept (Removed, with who removed it and when) and can be restored
-  note_templates: [["removed_at", "INTEGER"], ["removed_by", "TEXT"], ["removed_by_name", "TEXT NOT NULL DEFAULT ''"]],
+  note_templates: [["removed_at", "INTEGER"], ["removed_by", "TEXT"], ["removed_by_name", "TEXT NOT NULL DEFAULT ''"], ["dept", "TEXT NOT NULL DEFAULT 'ar'"]],
 };
 const DESIGNATIONS = ["Biller", "Sr Biller", "SME", "TL", "Sr TL", "Assistant Manager", "Manager", "Sr Manager"];
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -893,7 +907,7 @@ async function qaCron(env, { makeMax = 8, readMax = 20 } = {}) {
   }
   try { await qaWrite(env, tok); } catch (e) { console.log("QA write: " + (e && e.message)); }
   const months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
-  for (const qt of await all(env, `SELECT * FROM qa_trackers WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY read_at LIMIT ?`, ...months, now - QA_READ_MS, readMax)) {
+  for (const qt of await all(env, `SELECT * FROM qa_trackers WHERE scope = 'ar' AND item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY read_at LIMIT ?`, ...months, now - QA_READ_MS, readMax)) {
     try { await qaRead(env, qt, tok); read++; } catch (e) { console.log("QA read: " + (e && e.message)); }
   }
   return { made, read };
@@ -1173,7 +1187,7 @@ const SCOPE_FOLDER = { ar: "AR", posting: "Payment posting", submission: "Submis
    Submission QA come later: add them here (qa_posting: "QA Payment posting", qa_submission: "QA Submission"). Kept in od_prod_json. */
 const QA_ROOT = "QA";
 const EV_ROOT = "Eligibility Verification";
-const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV" };
+const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV", qa_posting: "QA Posting" };   // owner, 17 Dec 2026: one QA folder, a sheet folder per scope
 const DEPT_SCOPE = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection" };
 const DESK_HEADER = ["Sr. No", "Date", "Department", "Done by", "Client", "Location", "Claim #", "Account #", "Patient", "Payer", "DOS", "Balance", "Action", "Proof date",
   "Check / reference", "Amount", "Reason / code", "Comment", "Sent by (AR)", "Sent at", "Within TAT"];   // the client's own TAT (the hand-off's due time), not always 24 hours
@@ -3675,6 +3689,10 @@ const TYPED_MAX = {
   "tasks.hold": { note: [500, "The note"] },
   "stack.save": { note: [200, "The reason"] },
   "pstack.save": { note: [200, "The reason"] },
+  "pteam.setTarget": { reason: [300, "The reason"] },
+  "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
+  "pteam.saveNote": { comment: [500, "The comment"] },
+  "pteam.coachNote": { text: [2000, "The note"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
   "tasks.create": { title: [160, "The task name"] },
@@ -5141,6 +5159,10 @@ async function digestData(env, ids, wk) {
   for (const p of await all(env, `SELECT c.client_id, n.user_name AS name, SUM(n.kind = 'work') AS work, SUM(n.kind = 'skip') AS skips FROM notes n JOIN claims c ON c.id = n.claim_id
       WHERE c.client_id IN ${IN} AND n.kind IN ('work', 'skip') AND n.created_at BETWEEN ? AND ? GROUP BY c.client_id, n.user_id ORDER BY c.client_id, work DESC`, L, from, to)) { const xs = team.get(p.client_id); if (xs.length < 12) xs.push({ name: p.name, work: p.work, skips: p.skips }); }
   const raised = byClient(await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE client_id IN ${IN} AND escalated_at BETWEEN ? AND ? GROUP BY client_id`, L, from, to));
+  // Payment posting (owner, 17 Dec 2026): the month's posting audit quality and the week's $ posted on the ledger, beside AR's
+  const [pm0, pm1] = qaMonthRange(today.slice(0, 7)), pqaBy = new Map(ids.map((id) => [id, []]));
+  for (const a of await all(env, `SELECT client_id, status, fixed_at, rb_state FROM pqa_lines WHERE client_id IN ${IN} AND submitted_at >= ? AND submitted_at < ?`, L, pm0, pm1)) pqaBy.get(a.client_id).push(a);
+  const postedWk = new Map(); for (const x of await pqaProduction(env, "posting", istISO(from), istISO(to - 1), ids)) postedWk.set(x.client_id, pqaMoney((postedWk.get(x.client_id) || 0) + x.amount));
   const ds = ids.map((id) => {
     const c = cs.get(id), a = ar.get(id) || { bal: 0, n: 0, o90n: null, balp: 0, o90p: 0, o120: 0 }, ws = waiting.get(id), e = esc.get(id) || { n: 0, late: 0 };
     const m = missed.get(id) || { ar: 0, posting: 0, submission: 0 }, mon = month.get(id), sla = slaAll.get(id), slaRow = sla.latest, slaPrev = sla.prev;
@@ -5169,6 +5191,7 @@ async function digestData(env, ids, wk) {
       waiting: { n: ws.length, balance: ws.reduce((t, w) => t + (w.balance || 0), 0), oldest }, tfl, denials: reasons.get(id),
       monthend: { month: mon, done: steps.filter((x) => x.done).length, total: steps.length, late: steps.filter((x) => !x.done && x.due < today).map((x) => x.label) },
       qa: qaM.get(id) ? { state: qaM.get(id).state, score: qaM.get(id).score, audits: qaM.get(id).audits, fatal: qaM.get(id).fatal } : null,
+      posting: (() => { const f = pqaFig(pqaBy.get(id)), pw = postedWk.get(id) || 0; return f.audited || pw ? { score: f.score, audits: f.audited, errors: f.errors, rework_open: f.rework_open, posted_week: pw } : null; })(),
     };
   });
   return { ds, ov };
@@ -5202,6 +5225,7 @@ function digestRollup(ds) {
     if (d.monthend.late.length) attention.push(["amber", d.client.name, `month-end for ${monthName(d.monthend.month)} past due: ${d.monthend.late.join(", ")}`]);
     const m = d.missed.ar + d.missed.posting + d.missed.submission;
     if (m && !d.reasons.some((r) => /missed/.test(r.text))) attention.push(["amber", d.client.name, `${m} missed task${m > 1 ? "s" : ""}`]);
+    if (d.posting && d.posting.score != null && d.posting.score < 0.98) attention.push([d.posting.score < 0.95 ? "red" : "amber", d.client.name, `posting quality ${Math.round(d.posting.score * 1000) / 10}% this month (${d.posting.errors} of ${d.posting.audits} lines wrong)` + (d.posting.rework_open ? `, ${d.posting.rework_open} rework open` : "")]);
   }
   attention.sort((a, b) => (a[0] === "red" ? 0 : 1) - (b[0] === "red" ? 0 : 1));
   const good = [];
@@ -5253,7 +5277,7 @@ function spanEmail(span, wk, ds, appUrl, extra = {}) {
     const ppl = [d.tls.length ? (d.tls.length > 1 ? "TLs " : "TL ") + d.tls.join(", ") : "", d.smes.length ? (d.smes.length > 1 ? "SMEs " : "SME ") + d.smes.join(", ") : ""].filter(Boolean).join(" · ");
     const sla = d.card ? tag(`${d.card.score}%${d.card.delta ? (d.card.delta > 0 ? " ▲" : " ▼") + Math.abs(d.card.delta) : ""}`, BAND_LOOK[d.card.band]) : `<span style="color:#627079">no month scored</span>`;
     const esc = d.esc ? tag((d.esc.n ? `${d.esc.n} ext · ${d.esc.open ? d.esc.open + " open" : "closed"}` : "0 ext") + ` · ${d.esc.internal || 0} int`, BAND_LOOK[d.esc.n ? "miss" : "ok"]) : "–";
-    return `<tr>${cell(`<b>${htmlEsc(d.client.name)}</b>${ppl ? `<div style="color:#627079;font-size:11px">${htmlEsc(ppl)}</div>` : ""}`)}${cell(sla, "center")}${cell(esc, "center")}${cell(d.wfm ? `${fteTxt(d.wfm.billable)} / ${fteTxt(d.wfm.assigned_fte)}` : "–", "center")}${cell(d.ar.over90_pct + "%", "right", d.ar.over90_pct > d.ar.target ? ";color:#BA2340" : "")}${cell(qaCellHtml(d.qa, tag), "center")}</tr>`;
+    return `<tr>${cell(`<b>${htmlEsc(d.client.name)}</b>${ppl ? `<div style="color:#627079;font-size:11px">${htmlEsc(ppl)}</div>` : ""}`)}${cell(sla, "center")}${cell(esc, "center")}${cell(d.wfm ? `${fteTxt(d.wfm.billable)} / ${fteTxt(d.wfm.assigned_fte)}` : "–", "center")}${cell(d.ar.over90_pct + "%", "right", d.ar.over90_pct > d.ar.target ? ";color:#BA2340" : "")}${cell(qaCellHtml(d.qa, tag) + (d.posting && d.posting.score != null ? `<div style="font-size:11px;color:${d.posting.score >= 0.98 ? "#127A4D" : "#BA2340"};margin-top:3px">Posting ${Math.round(d.posting.score * 1000) / 10}%</div>` : ""), "center")}</tr>`;
   };
   const hcell = (x, align) => `<td align="${align || "left"}" style="padding:6px 4px;border-bottom:2px solid #DFE4EA;color:#627079;font-size:11px"><b>${x}</b></td>`;
   const sec = (t) => `<tr><td style="padding:14px 22px 4px"><div style="font-size:11px;letter-spacing:1px;color:#627079;font-weight:bold">${t}</div></td></tr>`;
@@ -5284,7 +5308,7 @@ ${link ? `<tr><td style="padding:16px 22px 4px"><table role="presentation" cellp
     `Manager name: ${extra.manager ? extra.manager.name : "No manager"} · Designation: ${extra.manager ? extra.manager.designation : "-"} · Period: week of ${weekTxt}`,
     ...(wf.length ? [`Total team: Billable FTE: ${fteTxt(wsum("billable"))} · Assign FTE: ${fteTxt(wsum("assigned_fte"))}`] : []),
     `AR ${dMoney(R.ar)}, over 90 ${R.pct}% (target ${R.target}%)` + (R.sla_avg != null ? `, average SLA ${R.sla_avg}%` : "") + (R.esc ? `, escalations ${R.esc.n} external (target ${ESC_SLA_TARGET}) and ${R.esc.internal || 0} internal` : ""), ...(extra.drStale ? [drStaleText(extra.drStale)] : []), "", "Client by client:",
-    ...order.map((d) => `- ${d.client.name}: SLA ${d.card ? d.card.score + "% (" + BAND_LOOK[d.card.band][0].toLowerCase() + ")" : "(no month scored in Drishti)"}` + (d.esc ? `, escalations ${d.esc.n} external and ${d.esc.internal || 0} internal` : "") + (d.wfm ? `, Billable FTE ${fteTxt(d.wfm.billable)}, Assign FTE ${fteTxt(d.wfm.assigned_fte)}` : "") + `, over 90 ${d.ar.over90_pct}%, quality ${qaShown(d.qa)}`),
+    ...order.map((d) => `- ${d.client.name}: SLA ${d.card ? d.card.score + "% (" + BAND_LOOK[d.card.band][0].toLowerCase() + ")" : "(no month scored in Drishti)"}` + (d.esc ? `, escalations ${d.esc.n} external and ${d.esc.internal || 0} internal` : "") + (d.wfm ? `, Billable FTE ${fteTxt(d.wfm.billable)}, Assign FTE ${fteTxt(d.wfm.assigned_fte)}` : "") + `, over 90 ${d.ar.over90_pct}%, quality ${qaShown(d.qa)}` + (d.posting ? `, posting quality ${d.posting.score == null ? "not audited" : Math.round(d.posting.score * 1000) / 10 + "%"} (${d.posting.audits} lines), posted ${dMoney(d.posting.posted_week)} this week` : "")),
     ...(ds.some((d) => d.tat) ? ["", "TAT last week (working hours, Monday to Friday):", ...TAT_PARTS.filter(([k]) => R.tat[k]).map(([k, label]) => `- ${label}: ${R.tat[k].pct}% (${R.tat[k].met} of ${R.tat[k].due})`),
       ...order.filter((d) => d.tat).map((d) => `- ${d.client.name}: ${tatLine(d.tat)}`)] : []),
     "", "Needs your attention:", ...(R.attention.length ? R.attention.slice(0, 5).map(([, c, x]) => `- ${c}: ${x}`) : ["- Nothing needs you."]), "",
@@ -6745,16 +6769,36 @@ async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
       team: { total_incl: ti, total_excl: tx, target: tt, achieved_incl: tt ? Math.round(ti / tt * 100) : null, achieved_excl: tt ? Math.round(tx / tt * 100) : null, qa_score: qAll.length ? pct1(qAll.reduce((a, b) => a + b, 0) / qAll.length) : null, qa_audits: qAll.length },
       appointments: allToday.length, verified: todays.length - left.length, left: left.length, urgent_left: left.filter((r) => r.urgent).length, issues: allToday.filter((r) => r.issue).length, statuses: stat };
   }
+  // Payment posting (owner, 17 Dec 2026: posting quality on the day summary): each poster's $ posted today (India day) against
+  // their target (their own, else the client's), lines, and this month's posting audit quality
+  if (sc.includes("posting") || await one(env, "SELECT 1 AS x FROM ledgers WHERE client_id = ? AND kind = 'posting' AND active = 1 LIMIT 1", clientId)) out.posting = await dayPosting(env, c, now);
   const raci = raciRow !== undefined ? raciRow : ((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.find((r) => r.client_id === clientId) || null);
   out.people = await dayPeople(env, c, raci);
   out.subject = daySubject(out);
   return out;
 }
+async function dayPosting(env, c, now) {
+  const day = istISO(now), month = day.slice(0, 7), [m0, m1] = qaMonthRange(month), tgt = deskTargetOf(c.targets_json, "posting"), own = await pteamOwnTargets(env);
+  const prod = await pqaProduction(env, "posting", day, day, [c.id]), monthProd = await pqaProduction(env, "posting", month + "-01", day, [c.id]);
+  const au = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state FROM pqa_lines WHERE client_id = ? AND submitted_at >= ? AND submitted_at < ?", c.id, m0, m1);
+  const emps = [...new Set([...prod, ...monthProd].map((x) => x.emp))], people = await pqaPeople(env, emps);
+  const posters = emps.map((emp) => {
+    const u = people.get(emp), x = prod.find((y) => y.emp === emp) || { amount: 0, lines: 0 }, o = u ? own.get(u.id) : null, t = o ? o.target : tgt;
+    const f = pqaFig(au.filter((a) => (u && a.poster_id === u.id) || String(a.poster_emp || "").toUpperCase() === emp));
+    return { emp, user_id: u ? u.id : "", name: u ? u.name : (monthProd.find((y) => y.emp === emp) || {}).name || emp, target: t, own_target: !!o, posted: x.amount, lines: x.lines,
+      achieved: t ? Math.round(x.amount / t * 100) : null, qa_score: f.score == null ? null : pct1(f.score * 100), qa_audits: f.audited, qa_errors: f.errors, qa_met: f.score == null ? null : f.score * 100 >= DAY_QA_TARGET };
+  }).filter((p) => p.posted > 0 || p.lines > 0 || p.qa_audits > 0).sort((a, b) => a.name.localeCompare(b.name));
+  const tf = pqaFig(au), active = posters.filter((p) => p.lines > 0), tT = active.reduce((a, p) => a + (p.target || 0), 0), tP = pqaMoney(posters.reduce((a, p) => a + p.posted, 0));
+  return { day, posters, team: { target: tT, posted: tP, lines: posters.reduce((a, p) => a + p.lines, 0), achieved: tT ? Math.round(tP / tT * 100) : null,
+    qa_target: DAY_QA_TARGET, qa_score: tf.score == null ? null : pct1(tf.score * 100), qa_audits: tf.audited, qa_errors: tf.errors, rework_open: tf.rework_open } };
+}
+const usd = (v) => "$" + Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 function daySubject(s) {
   const parts = [s.client.name, (s.ar && s.ev ? "AR & EV" : s.ev ? "EV" : "AR") + " day summary", s.day_label];
   const q = (v) => (v == null ? "QA in process" : "QA " + v + "%");
   if (s.ar) parts.push((s.ev ? "AR production " : "Production ") + (s.ar.team.achieved == null ? "–" : s.ar.team.achieved + "%"), q(s.ar.team.qa_score));
   if (s.ev) parts.push((s.ar ? "EV production " : "Production ") + (s.ev.team.achieved_excl == null ? "–" : s.ev.team.achieved_excl + "% excl. RV"), (s.ar ? "EV " : "") + q(s.ev.team.qa_score));
+  if (s.posting && (s.posting.team.lines || s.posting.team.qa_audits)) parts.push("Posting " + (s.posting.team.achieved == null ? usd(s.posting.team.posted) : s.posting.team.achieved + "%") + (s.posting.team.qa_score == null ? "" : ", QA " + s.posting.team.qa_score + "%"));
   return parts.join(" · ");
 }
 function dayHtml(s, appUrl) {
@@ -6783,6 +6827,14 @@ function dayHtml(s, appUrl) {
           `<span style="color:${col(v.achieved_excl == null ? null : v.achieved_excl >= 100)}">${fmt(v.achieved_excl)}%</span>`, `<span style="color:${col(v.qa_met)}">${v.qa_score == null ? "–" : v.qa_score + "%"}</span>`])),
           tr(["<b>Team</b>", ...e.forms.map((f) => "<b>" + e.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0) + "</b>"), "<b>" + e.team.total_incl + "</b>", "", "<b>" + e.team.total_excl + "</b>", "", "<b>" + e.team.target + "</b>", fmt(e.team.achieved_incl) + "%", "<b>" + fmt(e.team.achieved_excl) + "%</b>", e.team.qa_score == null ? "–" : e.team.qa_score + "%"])]);
   }
+  if (s.posting) {
+    const pp = s.posting;
+    b += h("Payment posting: each poster's $ posted today and quality this month") + tbl(["Poster", "Target a day", "Posted today", "Lines", "Achieved", "QA (month)"],
+      [...pp.posters.map((x) => tr([htmlEsc(x.name), x.target == null ? "–" : usd(x.target), usd(x.posted), fmt(x.lines), `<span style="color:${col(x.achieved == null ? null : x.achieved >= 100)}">${fmt(x.achieved)}%</span>`,
+        `<span style="color:${col(x.qa_met)}">${x.qa_score == null ? "–" : x.qa_score + "%"}</span>` + (x.qa_audits ? ` <span style="color:#627079">(${x.qa_errors} of ${x.qa_audits} lines wrong)</span>` : "")])),
+        tr(["<b>Team</b>", "<b>" + usd(pp.team.target) + "</b>", "<b>" + usd(pp.team.posted) + "</b>", "<b>" + pp.team.lines + "</b>", "<b>" + fmt(pp.team.achieved) + "%</b>", "<b>" + (pp.team.qa_score == null ? "–" : pp.team.qa_score + "%") + "</b>"])]) +
+      (pp.posters.length ? "" : `<p style="font-size:13px;margin:6px 0 0">Nothing posted on the ledger today.</p>`) + (pp.team.rework_open ? `<p style="font-size:13px;margin:6px 0 0">Posting rework open: ${pp.team.rework_open}</p>` : "");
+  }
   const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?tab=day&client_id=" + encodeURIComponent(s.client.id) : "";
   return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:760px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${htmlEsc(s.client.name)} · day summary</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(s.day_label)} · from Brahmastra</div></div>
@@ -6792,6 +6844,7 @@ function dayText(s) {
   const L = [s.subject, ""];
   for (const x of s.attention.cats) L.push(`${x.label}: start ${x.start == null ? "–" : x.start}, now ${x.end}`);
   if (s.ar) { L.push("", "AR billers:"); for (const x of s.ar.billers) L.push(`${x.name}: ${x.production} of ${x.target} (${x.achieved == null ? "–" : x.achieved + "%"}), QA ${x.qa_score == null ? "in process" : x.qa_score + "%"} (target ${x.qa_target}%)`); }
+  if (s.posting) { L.push("", "Posters:"); for (const x of s.posting.posters) L.push(`${x.name}: ${usd(x.posted)} of ${x.target == null ? "no target" : usd(x.target)} (${x.achieved == null ? "–" : x.achieved + "%"}), ${x.lines} lines, QA ${x.qa_score == null ? "–" : x.qa_score + "%"}`); }
   if (s.ev) { L.push("", "EV verifiers:"); for (const v of s.ev.verifiers) L.push(`${v.name}: incl. RV ${v.total_incl} (avg ${v.avg_incl}), excl. RV ${v.total_excl} (avg ${v.avg_excl}), target ${v.target}, QA ${v.qa_score == null ? "–" : v.qa_score + "%"}`); }
   return L.join("\n");
 }
@@ -8051,13 +8104,15 @@ async function pstackLive(env, month, today, skip, opt) {
   const audits = await all(env, "SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
   const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
   const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
-  const R = STACK_RULES, P = PSTACK_RULES;
+  const R = STACK_RULES, P = PSTACK_RULES, ptOwn = await pteamOwnTargets(env);
   out.rows = base.rows.map((b) => {
     const emp = String(b.emp_id || "").toUpperCase(), mine = emp ? prod.filter((x) => x.emp === emp) : [];
     const by = mine.map((x) => { const c = cls.get(x.client_id) || {}; return { client_id: x.client_id, name: c.name || "", amount: x.amount, lines: x.lines, days: x.days, target: deskTargetOf(c.targets_json, "posting") }; })
       .sort((a, c) => a.name.localeCompare(c.name));
-    const achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0)), missing = by.filter((x) => x.target == null).map((x) => x.name), days = by.reduce((s, x) => s + x.days, 0);
-    const target = by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
+    const ownT = ptOwn.get(b.id) || null, days = by.reduce((s, x) => s + x.days, 0), achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0));
+    // the person's own target (set by their team lead, owner 17 Dec 2026) wins over the clients' targets
+    const missing = ownT ? [] : by.filter((x) => x.target == null).map((x) => x.name);
+    const target = ownT ? ownT.target : by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
     const expected = clientId ? (target != null && days > 0 ? pqaMoney(target * days) : null) : target != null && b.present > 0 ? pqaMoney(target * b.present) : null, pct = expected > 0 ? achieved / expected : null;
     const own = audits.filter((a) => a.poster_id === b.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(clientId ? own.filter((a) => a.client_id === clientId) : own);
     // the typed quality stands in only when none of the person's lines was audited in the month, on any client
@@ -8073,6 +8128,229 @@ async function pstackLive(env, month, today, skip, opt) {
   if (clientId) out.rows = out.rows.filter((r) => r.clients.length > 0);
   out.tls = await pstackTls(env, month, out.rows, today, span);
   return out;
+}
+/* ---- Payment posting Team status (owner, 17 Dec 2026: "in posting want a performance report exactly like AR users and TLs
+   dashboard for poster TL and users") ----
+   AR's Team status, for the posting floor: one row a poster under their team lead, for the dates picked. Posted: the Paid on the
+   posting ledgers by their Emp ID (pqaProduction), against their daily $ target (their own, set by the team lead, else the
+   clients' targets weighted by the days posted on each) on the days present. As on AR's Team status, attainment counts the days up
+   to yesterday when the dates have any; Today counts today. Lines posted, the desk's hand-offs (posted, within TAT, sent back to
+   AR, open and past TAT now), the posting audit's quality on lines audited in the dates, Purview Shastra's attendance (AL, LWP,
+   late logins), time on floor, idle and breaks + idle over an hour, our-error escalations named on them, and the team lead's
+   comment. Suggestions (do today, this week, keep going) are built from the same figures. Who: the admin and a Payment posting
+   team lead (their own posters); a poster sees only their own row (My performance). */
+async function pteamOwnTargets(env) {
+  const out = new Map();
+  for (const x of await all(env, "SELECT user_id, target, reason, by_name, at FROM pteam_targets ORDER BY at, id")) {
+    if (x.target > 0) out.set(x.user_id, { target: x.target, reason: x.reason || "", by: x.by_name || "", at: x.at }); else out.delete(x.user_id);
+  }
+  return out;
+}
+const TPL_DEPTS = ["ar", "posting", "submission"];
+/* a desk team lead (posting or submission) manages their own desk's templates only */
+function tplDeptOr(user, t) { const dk = deskOf(user); if (dk && dk !== "both" && (t.dept || "ar") !== dk) throw denied("A " + dk + " team lead changes " + dk + " templates only."); }
+const PTEAM_DENY = "Posting Team status is for the Payment posting team and its team leads.";
+/* the poster a posting team lead (or a manager above, or the admin) may coach; never yourself */
+async function pteamCoachWho(env, user, id0) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const id = str(id0, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+  if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+  if (id === user.id) throw denied("Your own coaching card is for your team lead.");
+  if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
+  return who;
+}
+async function pteamStatus(env, user, payload) {
+  const lead = pstackMay(user), self = !lead && pstackOn(user);
+  if (!lead && !self) throw denied(PTEAM_DENY);
+  const now = Date.now(), today = istISO(now), yday = addDays(today, -1);
+  const from = isoDate(payload.from) || today.slice(0, 7) + "-01", to0 = isoDate(payload.to) || today, to = to0 > today ? today : to0;
+  if (from > to) throw bad("The first date comes after the second.");
+  if (addDays(from, 92) <= to) throw bad("Pick at most 92 days.");
+  const clientId = payload.client_id ? str(payload.client_id, 60) : "";
+  if (clientId && !(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", clientId))) throw bad("Pick a client.");
+  const span = lead ? await pstackSpan(env, user) : new Set([user.id]);
+  const leadId = lead && payload.lead_id ? str(payload.lead_id, 60) : "";
+  const users = await all(env, "SELECT * FROM users"), byId = new Map(users.map((u) => [u.id, u]));
+  let people = users.filter((u) => pstackOn(u) && span.has(u.id) && stackOn(u, from, to));
+  const leadsAll = [...new Set(people.map((u) => u.reports_to).filter(Boolean))].map((id) => byId.get(id)).filter(Boolean)
+    .map((l) => ({ id: l.id, name: l.name, n: people.filter((u) => u.reports_to === l.id).length })).sort((a, b) => a.name.localeCompare(b.name));
+  if (leadId) people = people.filter((u) => u.reports_to === leadId);
+  const done = from <= yday, dTo = to < yday ? to : yday, basis = done ? "done" : "today";
+  const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [c.id, c]));
+  const cIds = clientId ? [clientId] : null;
+  const prodDone = done ? await pqaProduction(env, "posting", from, dTo, cIds) : [], prodToday = to >= today ? await pqaProduction(env, "posting", today, today, cIds) : [];
+  // Paid by day, for the chart (the team's and each person's)
+  const dayRows = await all(env, `SELECT UPPER(r.emp_id) AS emp, r.work_day AS day, r.data_json FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+    WHERE r.gone = 0 AND l.kind = 'posting' AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND r.emp_id <> ''${clientId ? " AND l.client_id = ?" : ""}`, from, to, ...(clientId ? [clientId] : []));
+  const byDay = new Map(); for (const r of dayRows) { const k = r.emp + "|" + r.day, v = xlNum(jsonObj(r.data_json).Paid); const x = byDay.get(k) || { amount: 0, lines: 0 }; x.lines++; x.amount = pqaMoney(x.amount + (v == null || Number.isNaN(v) ? 0 : v)); byDay.set(k, x); }
+  const own = await pteamOwnTargets(env);
+  let fl; try { fl = await shastraFloor(env, from, to, today, IST_MIN); } catch (e) { fl = { state: "error", error: str(e && e.message, 200), byUser: new Map() }; }
+  const ids = people.map((u) => u.id), ida = listArg(ids.length ? ids : [""]);
+  const fromMs = istDayStart(from), toMs = istDayEnd(to);
+  const cw = clientId ? " AND h.client_id = ?" : "", ca = clientId ? [clientId] : [];
+  const desk = await all(env, `SELECT COALESCE(h.done_by, h.assigned_to) AS user_id,
+      SUM(CASE WHEN h.status = 'complete' AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS completed,
+      SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS handled,
+      SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at BETWEEN ? AND ? AND h.done_at <= h.due_at THEN 1 ELSE 0 END) AS met,
+      SUM(CASE WHEN h.status IN ('assistance','back') AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS to_ar,
+      SUM(CASE WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 0 END) AS open_now,
+      SUM(CASE WHEN h.status IN ('pending','assigned','client') AND h.due_at < ? AND NOT EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= ?) THEN 1 ELSE 0 END) AS past_now
+    FROM handoffs h WHERE h.dept = 'posting' AND COALESCE(h.done_by, h.assigned_to) IN ${IN_LIST}${cw} GROUP BY 1`,
+    fromMs, toMs, fromMs, toMs, fromMs, toMs, fromMs, toMs, now, today, ida, ...ca);
+  const deskBy = new Map(desk.map((x) => [x.user_id, x]));
+  const audits = await all(env, `SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at BETWEEN ? AND ?${clientId ? " AND client_id = ?" : ""}`, fromMs, toMs, ...ca);
+  const escs = await all(env, `SELECT e.id, e.error_by_id AS user_id, e.sr, e.client_id, cl.name AS client_name, e.kind, e.dept, e.day, e.error_dow, e.status FROM escalations e LEFT JOIN clients cl ON cl.id = e.client_id
+    WHERE e.is_error = 'Y' AND e.error_by_id IN ${IN_LIST} AND e.day BETWEEN ? AND ?${clientId ? " AND e.client_id = ?" : ""} ORDER BY e.day DESC`, ida, from, to, ...ca);
+  const notes = new Map((await all(env, `SELECT * FROM team_notes WHERE user_id IN ${IN_LIST}`, ida)).map((x) => [x.user_id, x]));
+  const mine = lead ? await stackMine(env, user) : new Set(), outToday = to >= today ? await pteamOutToday(env, ids, today) : new Map();
+  const prodOf = (list, emp) => list.filter((x) => x.emp === emp).map((x) => { const c = cls.get(x.client_id) || {}; return { ...x, name: c.name || "", target: deskTargetOf(c.targets_json, "posting") }; });
+  const rows = people.map((u) => {
+    const emp = String(u.emp_id || "").toUpperCase(), doj = isoDate(u.doj), gone = leftOn(u), fd = fl.byUser ? fl.byUser.get(u.id) : null;
+    const pd = emp ? prodOf(prodDone, emp) : [], pt = emp ? prodOf(prodToday, emp) : [], all2 = [...pd, ...pt];
+    const o = own.get(u.id) || null, missing = o ? [] : [...new Set(all2.filter((x) => x.target == null).map((x) => x.name))];
+    const dDays = pd.reduce((a, x) => a + x.days, 0), aDays = all2.reduce((a, x) => a + x.days, 0);
+    const wavg = (list, n) => (n && !list.some((x) => x.target == null) ? Math.round(list.reduce((a, x) => a + x.target * x.days, 0) / n * 100) / 100 : null);
+    const target = o ? o.target : missing.length ? null : wavg(dDays ? pd : all2, dDays || aDays);
+    let working = 0, al = 0, lwp = 0, late = 0, brkOver = 0, on = 0, idle = 0, brk = 0, seen = 0, wDone = 0, alDone = 0, todayIn = null;
+    for (let d = doj && doj > from ? doj : from; d <= (gone && gone < to ? gone : to); d = addDays(d, 1)) {
+      const wd = isWorkDay(d), x = fd && fd.get(d); if (wd) { working++; if (d < today) wDone++; }
+      if (!x) continue; seen++;
+      const k = stackDay(x.status); if (wd && k.al) { al += k.al; if (d < today) alDone += k.al; } if (wd && k.lwp) { lwp += k.lwp; if (d < today) alDone += k.lwp; } if (k.late) late++;
+      if (d === today) todayIn = !(k.al >= 1 || k.lwp >= 1);
+      const bk = x.break_min || 0, il = x.idle_min || 0; if (bk + il > STACK_BREAK_LIMIT_MIN) brkOver++;
+      on += x.tof_min || 0; idle += il; brk += bk;
+    }
+    const presentDone = Math.max(0, wDone - alDone), present = Math.max(0, working - al - lwp);
+    const postedDone = pqaMoney(pd.reduce((a, x) => a + x.amount, 0)), postedToday = pqaMoney(pt.reduce((a, x) => a + x.amount, 0));
+    const expDone = target != null ? pqaMoney(target * presentDone) : null, expToday = target != null && to >= today && todayIn !== false && !outToday.has(u.id) && isWorkDay(today) ? target : null;
+    const attain = basis === "done" ? (expDone > 0 ? Math.round(postedDone / expDone * 1000) / 10 : null) : expToday > 0 ? Math.round(postedToday / expToday * 1000) / 10 : null;
+    const dk = deskBy.get(u.id) || {};
+    const au = audits.filter((a) => a.poster_id === u.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(au);
+    const es = escs.filter((e) => e.user_id === u.id).map((e) => ({ id: e.id, sr: e.sr, client_id: e.client_id, client_name: e.client_name || "", kind: escKind(e), dept: e.dept, day: e.day, dow: e.error_dow || "", status: e.status === "resolved" ? "Closed" : "Open" }));
+    const nt = notes.get(u.id), l = u.reports_to ? byId.get(u.reports_to) : null;
+    const days = []; for (let d = from; d <= to; d = addDays(d, 1)) { const x = emp ? byDay.get(emp + "|" + d) : null; if (x) days.push({ day: d, amount: x.amount, lines: x.lines }); }
+    return { id: u.id, name: u.name, emp_id: u.emp_id || "", no_emp: !emp, doj: u.doj || "", left_on: gone, status: String(u.roster_status || "").trim() || "Production",
+      lead_id: l ? l.id : "", lead_name: l ? l.name : "",
+      target, target_own: o, target_missing: missing, posted: pqaMoney(postedDone + postedToday), posted_done: postedDone, posted_today: postedToday,
+      lines: all2.reduce((a, x) => a + x.lines, 0), expected_done: expDone, expected_today: expToday, attain, attain_basis: basis,
+      clients: [...new Set(all2.map((x) => x.name))].filter(Boolean),
+      completed: dk.completed || 0, handled: dk.handled || 0, within_tat: dk.handled ? Math.round((dk.met || 0) / dk.handled * 1000) / 10 : null, to_ar: dk.to_ar || 0, open_now: dk.open_now || 0, past_now: dk.past_now || 0,
+      quality: fig.score, audited: fig.audited, errors: fig.errors, rework_open: fig.rework_open, rebuttals: fig.rebuttals,
+      working, present, al, lwp, late, brk_over: brkOver, on_floor_min: seen ? on : null, idle_min: seen ? idle : null, break_min: seen ? brk : null, floor_needed_min: present * 480,
+      escalations: es, esc_n: es.length, comment: nt ? nt.comment : "", start_date: nt ? nt.start_date : "", end_date: nt ? nt.end_date : "", note_by: nt ? nt.by_name : "", note_at: nt ? nt.at : null,
+      can_act: lead && mine.has(u.id), days };
+  }).sort((a, b) => (a.lead_name || "~").localeCompare(b.lead_name || "~") || a.name.localeCompare(b.name));
+  // suggestions: what we see and what to do, urgent first (as AR's Team status)
+  const sg = { today: [], week: [], good: [] }, $ = (n) => "$" + pqaMoney(n).toLocaleString("en-US");
+  for (const r of rows) {
+    const who = { user_id: r.id, who: r.name, lead: r.lead_name };
+    if (r.no_emp) sg.today.push({ ...who, seen: "No Emp ID in Purview Shastra", do: "Add it in Shastra: their ledger rows cannot be counted without it." });
+    if (r.past_now) sg.today.push({ ...who, seen: plural5(r.past_now, "claim", "claims") + " past the TAT on their desk now", do: "Clear them today, or put them on hold with Can't close yet." });
+    if (r.target_missing.length) sg.today.push({ ...who, seen: "No posting target for " + r.target_missing.join(", "), do: "Set the client's Payment posting target, or this person's own target." });
+    if (r.attain != null && r.attain < 85) sg.today.push({ ...who, seen: "Posted " + $(r.attain_basis === "done" ? r.posted_done : r.posted_today) + " of " + $(r.attain_basis === "done" ? r.expected_done : r.expected_today) + " (" + r.attain + "%)", do: "Sit with them: what is slowing the posting (EOBs, ledger rows to fix, open hand-offs)?" });
+    if (r.quality != null && r.quality < 0.98) sg.week.push({ ...who, seen: "Quality " + Math.round(r.quality * 1000) / 10 + "% on " + plural5(r.audited, "line", "lines") + " audited", do: "Go through the errors with them" + (r.rework_open ? "; " + plural5(r.rework_open, "line", "lines") + " still to fix." : ".") });
+    if (r.to_ar >= 5) sg.week.push({ ...who, seen: plural5(r.to_ar, "claim", "claims") + " sent back to AR", do: "Check the reasons: is AR sending them without what posting needs?" });
+    if (r.brk_over >= 2) sg.week.push({ ...who, seen: "Breaks + idle over an hour on " + plural5(r.brk_over, "day", "days"), do: "Talk about breaks; they count on the stack." });
+    if (r.late >= 2) sg.week.push({ ...who, seen: "Late on " + plural5(r.late, "day", "days"), do: "Talk about the login time; it counts on the stack." });
+    if (r.esc_n) sg.week.push({ ...who, seen: plural5(r.esc_n, "escalation", "escalations") + " as our error", do: "Go through the root cause with them." });
+    if (r.attain != null && r.attain >= 100 && (r.quality == null || r.quality >= 0.98) && !r.past_now) sg.good.push({ ...who, seen: r.attain + "% of target" + (r.quality != null ? ", quality " + Math.round(r.quality * 1000) / 10 + "%" : ""), do: "Say well done." });
+  }
+  const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const att = rows.filter((r) => r.attain != null), eSum = att.reduce((a, r) => a + ((basis === "done" ? r.expected_done : r.expected_today) || 0), 0), pSum = att.reduce((a, r) => a + (basis === "done" ? r.posted_done : r.posted_today), 0);
+  const au = audits.filter((a) => rows.some((r) => a.poster_id === r.id || (r.emp_id && String(a.poster_emp || "").toUpperCase() === String(r.emp_id).toUpperCase()))), tq = pqaFig(au);
+  const handled = sum("handled");
+  const totals = { people: rows.length, leads: new Set(rows.map((r) => r.lead_id).filter(Boolean)).size, posted: pqaMoney(sum("posted")), posted_today: pqaMoney(sum("posted_today")), lines: sum("lines"),
+    attain: eSum > 0 ? Math.round(pSum / eSum * 1000) / 10 : null, attain_basis: basis, posted_basis: pqaMoney(pSum), expected_basis: pqaMoney(eSum),
+    completed: sum("completed"), within_tat: handled ? Math.round(rows.reduce((a, r) => a + (r.within_tat == null ? 0 : r.within_tat * r.handled / 100), 0) / handled * 1000) / 10 : null,
+    to_ar: sum("to_ar"), open_now: sum("open_now"), past_now: sum("past_now"), quality: tq.score, audited: tq.audited, errors: tq.errors, rework_open: tq.rework_open,
+    on_floor_min: rows.some((r) => r.on_floor_min != null) ? sum("on_floor_min") : null, idle_min: rows.some((r) => r.idle_min != null) ? sum("idle_min") : null, break_min: rows.some((r) => r.break_min != null) ? sum("break_min") : null,
+    floor_needed_min: sum("floor_needed_min"), brk_over: sum("brk_over"), late: sum("late"), esc: sum("esc_n") };
+  const teamDays = []; for (let d = from; d <= to; d = addDays(d, 1)) { let a = 0, n = 0; for (const r of rows) { const x = r.days.find((y) => y.day === d); if (x) { a += x.amount; n += x.lines; } } if (a || n) teamDays.push({ day: d, amount: pqaMoney(a), lines: n }); }
+  return { from, to, today, basis, self, lead, rows, totals, suggestions: sg, by_day: teamDays, leads: lead ? leadsAll : [], can_pick_lead: lead && leadsAll.length > 1,
+    floor_source: fl.state, floor_error: fl.error || "", clients: lead ? await pstackClients(env, user, span, from, to) : [], quality_goal: PSTACK_QUALITY_GOAL };
+}
+/* ---- Posting floor now (owner, 17 Dec 2026: posters were not on Live status) ----
+   The posting team lead's live floor: each poster with their Purview Shastra status now, what they posted today against the day's
+   target, the claims on their desk (open, past the TAT), and when Brahmastra last saw them work (a ledger row first read, or a desk
+   hand-off closed). Idle: in Shastra, no work seen in 30 minutes. Out today: a mark by the team lead, or Shastra has them out.
+   Share out: an absent poster's open desk claims go equally to the posters of each client's posting team who are in today. */
+async function pteamOutToday(env, ids, today) {
+  return new Map((await all(env, `SELECT user_id, reason, by_name FROM attendance WHERE status = 'out' AND day = ? AND user_id IN ${IN_LIST}`, today, listArg(ids.length ? ids : [""]))).map((x) => [x.user_id, x]));
+}
+async function pteamLive(env, user, payload) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const now = Date.now(), today = istISO(now);
+  const base = await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id });
+  const ids = base.rows.map((r) => r.id), ida = listArg(ids.length ? ids : [""]);
+  const users = new Map((await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, ida)).map((u) => [u.id, u]));
+  const live = await shastraLive(env), outs = await pteamOutToday(env, ids, today);
+  const [d0] = [istDayStart(today)];
+  const lastDesk = new Map((await all(env, `SELECT done_by AS user_id, MAX(done_at) AS at FROM handoffs WHERE dept = 'posting' AND done_at >= ? AND done_by IN ${IN_LIST} GROUP BY done_by`, d0, ida)).map((x) => [x.user_id, x.at]));
+  const lastRow = new Map((await all(env, `SELECT UPPER(r.emp_id) AS emp, MAX(r.first_at) AS at FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'posting' AND r.gone = 0 AND r.work_day = ? GROUP BY UPPER(r.emp_id)`, today)).map((x) => [x.emp, x.at]));
+  const rows = base.rows.map((r) => {
+    const u = users.get(r.id) || {}, sh = live.state === "ok" ? liveState(live.byUser.get(r.id), u, now) : null, o = outs.get(r.id);
+    const last = Math.max(lastDesk.get(r.id) || 0, (r.emp_id && lastRow.get(String(r.emp_id).toUpperCase())) || 0) || null;
+    const inNow = !!(sh && ["present", "late"].includes(sh.state));
+    let status = "not_started";
+    if (o || (sh && sh.off && !r.posted_today)) status = "out";
+    else if (last && now - last <= 30 * 60000) status = "working";
+    else if (inNow && (!last || now - last > 30 * 60000) && sh.in_at && now - sh.in_at > 30 * 60000) status = "idle";
+    else if (last) status = "working";
+    return { id: r.id, name: r.name, emp_id: r.emp_id, lead_id: r.lead_id, lead_name: r.lead_name, can_act: r.can_act, status, shastra: sh, out: o ? { reason: o.reason, by: o.by_name } : null,
+      last_at: last, idle_min: last ? Math.floor((now - last) / 60000) : null, posted_today: r.posted_today, lines_today: r.lines, target: r.target, attain: r.attain,
+      open_now: r.open_now, past_now: r.past_now };
+  });
+  // claims sent to the desk that nobody has been given yet, by client (the viewer's clients)
+  const scope = user.scope && user.scope.length ? user.scope : null;
+  const waiting = await all(env, `SELECT h.client_id, cl.name AS client_name, COUNT(*) AS n, SUM(CASE WHEN h.due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id
+    WHERE h.dept = 'posting' AND h.status = 'pending'${scope ? ` AND h.client_id IN ${IN_LIST}` : ""} GROUP BY h.client_id ORDER BY n DESC`, now, ...(scope ? [listArg(scope)] : []));
+  const n = (k) => rows.filter((r) => r.status === k).length;
+  return { at: now, today, rows, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), posted_today: base.totals.posted_today, attain: base.totals.attain,
+    open_now: base.totals.open_now, past_now: base.totals.past_now }, waiting, shastra: live.state, leads: base.leads, can_pick_lead: base.can_pick_lead };
+}
+/* The plan (dry) or the move: each open desk claim of the absent poster (given to them, not yet done) goes to the posters of that
+   claim's client who are in today (not marked out, not out in Shastra), the same number each, the one with the fewest first,
+   the oldest due first. A client with nobody else in keeps its claims with the person, and says so. */
+async function pteamShare(env, user, payload) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+  if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+  if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
+  const now = Date.now(), today = istISO(now);
+  const hs = await all(env, `SELECT h.*, cl.name AS client_name FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id WHERE h.dept = 'posting' AND h.status = 'assigned' AND h.assigned_to = ? ORDER BY h.due_at, h.rowid`, id);
+  const users = await all(env, "SELECT * FROM users"), team = await deskTeam(env), live = await shastraLive(env);
+  const posters = users.filter((u) => u.active && pstackOn(u) && u.id !== id);
+  const outs = await pteamOutToday(env, posters.map((u) => u.id), today);
+  const isIn = (u) => !outs.has(u.id) && !(live.state === "ok" && (liveState(live.byUser.get(u.id), u, now) || {}).off);
+  const load = new Map((await all(env, "SELECT assigned_to, COUNT(*) AS n FROM handoffs WHERE dept = 'posting' AND status = 'assigned' GROUP BY assigned_to")).map((x) => [x.assigned_to, x.n]));
+  const byClient = new Map(); for (const h of hs) { if (!byClient.has(h.client_id)) byClient.set(h.client_id, []); byClient.get(h.client_id).push(h); }
+  const moves = [], kept = [];
+  for (const [cid, list] of byClient) {
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", cid);
+    if (!user.is_admin && !canEditClient(user, cid)) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "not one of your clients to change" }); continue; }
+    const ids = new Set(deskTeamIds(cl, "posting", users)); for (const m of team) if (onDeskFor(m, "posting", cid)) ids.add(m.id);
+    const cands = posters.filter((u) => ids.has(u.id) && isIn(u));
+    if (!cands.length) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "nobody else on this client's posting team is in today" }); continue; }
+    const got = new Map(cands.map((u) => [u.id, 0]));
+    for (const h of list) {
+      const to = cands.slice().sort((a, b) => got.get(a.id) - got.get(b.id) || (load.get(a.id) || 0) - (load.get(b.id) || 0) || a.name.localeCompare(b.name))[0];
+      got.set(to.id, got.get(to.id) + 1); load.set(to.id, (load.get(to.id) || 0) + 1);
+      moves.push({ id: h.id, claim_id: h.claim_id, client_id: cid, client_name: h.client_name || "", to_id: to.id, to_name: to.name, assigned_at: h.assigned_at });
+    }
+  }
+  const plan = { person: who.name, open: hs.length, moves: moves.length, to: Object.values(moves.reduce((a, m) => { (a[m.to_id] = a[m.to_id] || { id: m.to_id, name: m.to_name, n: 0 }).n++; return a; }, {})), kept };
+  if (payload.dry) return { dry: true, ...plan };
+  const reason = str(payload.reason, 200).trim() || "out today";
+  let done = 0;
+  for (const m of moves) {
+    const r = await run(env, "UPDATE handoffs SET assigned_to = ?, assigned_at = ? WHERE id = ? AND status = 'assigned' AND assigned_to = ?", m.to_id, now, m.id, id);
+    if (!changesOf(r)) continue; done++;
+    await claimEvent(env, m.claim_id, user, "handoff_assigned", m.to_name + " (shared out from " + who.name + ": " + reason + ")", { dept: "posting", from: id }).run();
+  }
+  for (const t of plan.to) await ledgerNotice(env, t.id, plural5(t.n, "posting claim", "posting claims") + " shared to you from " + who.name + " (" + reason + ") by " + (user.name || "your team lead") + ".", null);
+  if (payload.mark_out) await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`, id, today, reason, user.name || "", now);
+  await audit(env, user, "pteam.share", null, who.name + ": " + done + " posting claim(s) shared out (" + reason + ")");
+  return { ok: true, ...plan, moved: done };
 }
 /* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
 function pstackTeam(rows) {
@@ -9111,6 +9389,11 @@ async function ledgerReviewOf(env, c) {
   return { review: r && ledgerReviewLive(c, r) ? { ...r, label: LEDGER_REVIEW_UI[r.kind] || r.kind } : null, last: r && !ledgerReviewLive(c, r) ? r : null,
     rows, lines, paid_total: r2(rows.filter((x) => x.kind === "posting").reduce((a, x) => a + (x.paid != null && !Number.isNaN(x.paid) ? x.paid : 0), 0)), keep_reasons: LEDGER_KEEP_REASONS };
 }
+/* one step in a ledger line's history (2.179.0), as a statement for a batch */
+function ledgerEventStmt(env, ledgerId, rid, kind, text, byName, data, at) {
+  return env.DB.prepare("INSERT INTO ledger_events (id, ledger_id, rid, at, kind, text, by_name, data_json) VALUES (?,?,?,?,?,?,?,?)")
+    .bind(uuid(), ledgerId, String(rid), at || Date.now(), kind, String(text || "").slice(0, 1000), String(byName || "").slice(0, 120), JSON.stringify(data || {}));
+}
 async function ledgerNotice(env, userId, text, clientId) {
   if (userId) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), "handoffs", clientId || null, "ledger");
 }
@@ -9179,6 +9462,16 @@ async function pqaLedgers(env, user, month, clientId) {
   const lgs = await all(env, `SELECT l.*, c.name AS client_name, c.targets_json FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.kind = 'posting' AND l.active = 1 AND l.month = ?${clientId ? " AND l.client_id = ?" : ""} ORDER BY c.name`,
     month, ...(clientId ? [clientId] : []));
   return lgs.map((l) => ({ ...l, auditor: pqaAuditor(user, l.client_id) }));
+}
+/* posting errors found on these posters' lines in the last 30 days, with the payer of the line (newest first), by Emp ID */
+const PQA_RISK_CAP = 3;
+async function pqaRisk(env, emps) {
+  const out = new Map(); if (!emps.length) return out;
+  const rows = await all(env, `SELECT x.poster_emp, x.poster_name, x.cats_json, x.submitted_at, r.data_json FROM pqa_lines x LEFT JOIN ledger_rows r ON r.ledger_id = x.ledger_id AND r.rid = x.rid
+    WHERE x.status = 'Error' AND x.submitted_at >= ? AND upper(x.poster_emp) IN ${IN_LIST} ORDER BY x.submitted_at DESC LIMIT 2000`, Date.now() - 30 * 86400000, listArg(emps));
+  for (const x of rows) { const e = String(x.poster_emp).toUpperCase(); if (!out.has(e)) out.set(e, []);
+    out.get(e).push({ emp: e, name: x.poster_name || e, payer: xlStr(jsonObj(x.data_json).Payer), day: istISO(x.submitted_at), cats: [...new Set(jsonListAny(x.cats_json).filter((c) => c.mark === "Yes").map((c) => c.name))].slice(0, 3).join(", ") }); }
+  return out;
 }
 /* one ledger's rows as posted lines */
 function pqaLine(r) {
@@ -9254,25 +9547,34 @@ const deskTargetOf = (targetsJson, kind) => { const t = Number(jsonObj(targetsJs
 /* write the two Brahmastra sheets of a posting ledger's workbook: Check-wise (one row a check) and Posting audit (the QA tracker's
    layout, one row an audited line). Only when what they show changed. */
 async function pqaWriteBook(env, tok, lg) {
-  const lines = await pqaLines(env, [lg.id]); if (!lines.length) return 0;
-  const { checks, people } = await pqaGroup(env, [lg], lines);
-  const audits = await all(env, "SELECT * FROM pqa_audits WHERE ledger_id = ? AND state = 'submitted'", lg.id), aBy = new Map(audits.map((a) => [a.check_key, a]));
-  const al = await all(env, "SELECT * FROM pqa_lines WHERE ledger_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at, check_no", lg.id), lBy = new Map(lines.map((l) => [l.rid, l]));
+  const tb = await pqaBookTables(env, [lg]); if (!tb) return 0;
+  return pqaWriteSheets(env, tok, ledgerBase(lg), "pqa_book:" + lg.id, tb);
+}
+/* the two posting audit tables (Check-wise and Posting audit, the Posting QA tracker's layout) of some posting ledgers of one client */
+async function pqaBookTables(env, lgs) {
+  const ids = lgs.map((l) => l.id), lines = await pqaLines(env, ids); if (!lines.length) return null;
+  const lg = lgs[0];
+  const { checks } = await pqaGroup(env, lgs, lines);
+  const audits = await all(env, `SELECT * FROM pqa_audits WHERE ledger_id IN ${IN_LIST} AND state = 'submitted'`, listArg(ids)), aBy = new Map(audits.map((a) => [a.ledger_id + "|" + a.check_key, a]));
+  const al = await all(env, `SELECT * FROM pqa_lines WHERE ledger_id IN ${IN_LIST} AND submitted_at IS NOT NULL ORDER BY submitted_at, check_no`, listArg(ids)), lBy = new Map(lines.map((l) => [l.ledger_id + "|" + l.rid, l]));
   const us = (ms) => (ms ? istISO(ms).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : ""), usd = (iso) => (iso ? iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : "");
   const t1 = [["Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "Audit", "Auditor", "Audited on"],
-    ...checks.map((c) => { const a = aBy.get(c.key), diff = a ? pqaMoney(c.posted - a.check_amount) : "", errs = a ? al.filter((x) => x.audit_id === a.id && x.status === "Error").length : 0;
+    ...checks.map((c) => { const a = aBy.get(c.ledger_id + "|" + c.key), diff = a ? pqaMoney(c.posted - a.check_amount) : "", errs = a ? al.filter((x) => x.audit_id === a.id && x.status === "Error").length : 0;
       return [c.check_no, usd(c.check_date), c.payer, c.pay_type, c.lines, c.in_inv, c.not_inv, c.posted, a ? a.check_amount : "", diff, a ? (diff === 0 ? "Matches" : diff < 0 ? "Short" : "Over") : "", c.posters.join(", "),
         a ? (errs ? "Error" : "No error") : "Not audited", a ? a.auditor_name : "", a ? us(a.submitted_at) : ""]; })];
   const t2 = [["Sl No", "Project Name", "Client Name", "Check Number", "Insurance Name", "Payment Type", "Patient Name", "DOS", "Total Amount", "DOW", "Emp ID", "User Name", "DOA", "Auditor", "Audit Status", "Remarks",
     ...PQA_CATS.map((c) => c.name), "Final Score %", "Error Count", "Rework Date", "Rework Status", "Rebuttal Raised By", "Rebuttal Raised Date", "Rebuttal Reason", "QA Decision", "Closure Date"],
-    ...al.map((a, i) => { const l = lBy.get(a.rid) || {}, cats = jsonListAny(a.cats_json), mark = new Map(cats.map((c) => [c.key, c.mark])), n = cats.filter((c) => c.mark === "Yes").length;
+    ...al.map((a, i) => { const l = lBy.get(a.ledger_id + "|" + a.rid) || {}, cats = jsonListAny(a.cats_json), mark = new Map(cats.map((c) => [c.key, c.mark])), n = cats.filter((c) => c.mark === "Yes").length;
       return [i + 1, "Payment posting", lg.client_name || "", a.check_no, l.payer || "", l.pay_type || "", l.patient || "", usd(l.dos), l.paid == null ? "" : l.paid, usd(l.work_day), a.poster_emp, a.poster_name,
         us(a.submitted_at), a.auditor_name, a.status, [a.note, ...cats.filter((c) => c.note).map((c) => c.name + ": " + c.note)].filter(Boolean).join(" | ").slice(0, 900),
         ...PQA_CATS.map((c) => mark.get(c.key) || "No"), n ? 0 : 1, n, us(a.fixed_at), a.status !== "Error" ? "Not Required" : a.fixed_at ? "Done" : "Pending",
         a.rb_state ? a.poster_name : "", us(a.rb_at), a.rb_reason || "", a.rb_state === "agreed" ? "Agree" : a.rb_state === "disagreed" ? "Disagree" : a.rb_state ? "Pending" : "Not Required", us(a.rb_verdict_at)]; })];
-  const hash = await sha256Hex(JSON.stringify([t1, t2])), key = "pqa_book:" + lg.id;
+  return { t1, t2, checks: checks.length };
+}
+async function pqaWriteSheets(env, tok, base, key, { t1, t2, checks }) {
+  const hash = await sha256Hex(JSON.stringify([t1, t2]));
   if ((await getSetting(env, key, "")) === hash) return 0;
-  const base = ledgerBase(lg), list = ((await graphCall(tok, "GET", base + "/worksheets?$select=id,name")) || {}).value || [];
+  const list = ((await graphCall(tok, "GET", base + "/worksheets?$select=id,name")) || {}).value || [];
   for (const [name, t] of [[PQA_SHEETS.checks, t1], [PQA_SHEETS.audit, t2]]) {
     let sh = list.find((x) => String(x.name).toLowerCase() === name.toLowerCase());
     if (!sh) sh = await graphCall(tok, "POST", base + "/worksheets/add", { name });
@@ -9282,7 +9584,54 @@ async function pqaWriteBook(env, tok, lg) {
     for (let s = 0; s < t.length; s += 500) { const part = t.slice(s, s + 500); await writeRange(tok, ws + `/range(address='A${s + 1}:${last}${s + part.length}')`, part); }
   }
   await setSetting(env, key, hash);
-  return checks.length;
+  return checks;
+}
+/* The Posting QA tracker (owner, 17 Dec 2026: "posting QA sheet in OneDrive, one folder QA, a scope's QA sheets in it"):
+   Brahmastra Clients / <Client> / QA / QA Posting / QA - <Client> - Posting - <Month>.xlsx, one a client a month, with the
+   Posting audit sheet (the Posting QA tracker's layout, every audited line of the month's posting ledgers) and Check-wise.
+   Brahmastra writes it from the posting audit (hourly, only when something changed); nobody types in it. */
+const PQA_TRACKER_TPL_B64 = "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";
+async function pqaTrackerMake(env, tok, clientId, month) {
+  const have = await one(env, "SELECT * FROM qa_trackers WHERE client_id = ? AND scope = 'posting' AND month = ?", clientId, month);
+  if (have && have.item_id) return have;
+  const c = await one(env, "SELECT id, name, od_name FROM clients WHERE id = ?", clientId); if (!c) throw bad("Unknown client.");
+  const name = odFileName("QA -", c.name, "- Posting - " + monthLabel(month)) + ".xlsx", parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_posting, name];
+  const at = "/users/" + encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT) + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
+  let it = null;
+  try { it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl"); }
+  catch (e) {
+    if (!/\(404/.test(String(e.message))) throw e;
+    const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content?@microsoft.graph.conflictBehavior=fail", { method: "PUT",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(PQA_TRACKER_TPL_B64) });
+    if (r.ok) it = await r.json();
+    else if (r.status === 409) it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl");
+    else throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
+  }
+  const drive = (it.parentReference && it.parentReference.driveId) || "", link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = parts.join(" › "), id = have ? have.id : uuid();
+  if (have) await run(env, "UPDATE qa_trackers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
+  else await run(env, `INSERT INTO qa_trackers (id, client_id, scope, month, drive_id, item_id, name, path, web_url, created_at, created_by_name) VALUES (?,?,'posting',?,?,?,?,?,?,?,?)`,
+    id, c.id, month, drive, it.id, it.name, path, link, Date.now(), "Brahmastra");
+  return one(env, "SELECT * FROM qa_trackers WHERE id = ?", id);
+}
+/* the hourly job: for each client with a live posting ledger this month (and last month in its first 5 days), make the month's
+   Posting QA tracker and write it when the audit changed (a few clients a run) */
+async function pqaTrackerCron(env, { max = 6 } = {}) {
+  if (!env.MS_CLIENT_SECRET) return { written: 0 };
+  const now = Date.now(), month = istISO(now).slice(0, 7), months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
+  const lgs = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.kind = 'posting' AND l.active = 1 AND l.month IN (${months.map(() => "?").join(",")}) ORDER BY c.name`, ...months);
+  const groups = new Map(); for (const l of lgs) { const k = l.client_id + "|" + l.month; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  let tok = null, written = 0, n = 0;
+  for (const [k, g] of groups) {
+    if (n >= max) break;
+    try {
+      const [cid, m] = k.split("|"), tb = await pqaBookTables(env, g); if (!tb || tb.t2.length < 2) continue;
+      n++; tok = tok || await graphAppToken(env);
+      const qt = await pqaTrackerMake(env, tok, cid, m);
+      if (await pqaWriteSheets(env, tok, ledgerBase(qt), "pqa_tracker:" + qt.id, tb)) written++;
+      await run(env, "UPDATE qa_trackers SET read_at = ?, audits = ?, read_error = '' WHERE id = ?", Date.now(), tb.t2.length - 1, qt.id);
+    } catch (e) { console.log("Posting QA tracker: " + (e && e.message)); }
+  }
+  return { written };
 }
 /* a poster's own audited line (by their account, or their Emp ID on the line) */
 async function pqaMineLine(env, user, id) {
@@ -10973,6 +11322,93 @@ const OPS = {
     const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
     return { desk: "posting", a: slim(a), b: slim(b), lines: pstackLines(), manager: mgr, client_id: clientId };
   },
+  /* Posting floor now (see pteamLive), Out today and Share out (see pteamShare). */
+  "pteam.live": async ({ env, user, payload }) => pteamLive(env, user, payload),
+  "pteam.share": async ({ env, user, payload }) => pteamShare(env, user, payload),
+  "pteam.setOut": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
+    const day = istISO(Date.now());
+    if (payload.out === false) await run(env, "DELETE FROM attendance WHERE user_id = ? AND day = ?", id, day);
+    else await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`,
+      id, day, str(payload.reason, 120).trim(), user.name || "", Date.now());
+    return { ok: true, day };
+  },
+  /* Posting Team status (see pteamStatus): a Payment posting team lead's posters, or a poster's own row. */
+  "pteam.status": async ({ env, user, payload }) => pteamStatus(env, user, payload),
+  /* A poster's own daily $ target (owner, 17 Dec 2026): by their own team lead or a manager above them (or the admin), never
+     their own; a reason is needed; 0 or empty goes back to the client's target. Kept with who and when; the stack uses it too. */
+  "pteam.setTarget": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (id === user.id) throw denied("Nobody sets their own target.");
+    if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("Only their own team lead, or a manager above them, can set it.");
+    const t = payload.target === "" || payload.target == null ? 0 : Number(payload.target);
+    if (!Number.isFinite(t) || t < 0 || t > 1000000) throw bad("Type the target in $ a day (0 goes back to the client's target).");
+    const reason = str(payload.reason, 300).trim();
+    if (reason.length < 4) throw bad("Say why (a few words).");
+    const before = (await pteamOwnTargets(env)).get(id);
+    await run(env, "INSERT INTO pteam_targets (user_id, target, reason, by_id, by_name, at) VALUES (?,?,?,?,?,?)", id, pqaMoney(t), reason, user.id, user.name || "", Date.now());
+    await audit(env, user, "pteam.target", null, who.name + ": $ a day " + (before ? before.target : "client's") + " → " + (t > 0 ? pqaMoney(t) : "client's") + ': "' + reason + '"');
+    return { ok: true, target: t > 0 ? pqaMoney(t) : null };
+  },
+  /* A poster's target history (newest first): for the team lead and the person. */
+  "pteam.targetLog": async ({ env, user, payload }) => {
+    const id = str(payload.user_id, 60);
+    if (!(id === user.id || (pstackMay(user) && (user.is_admin || (await pstackSpan(env, user)).has(id))))) throw denied(PTEAM_DENY);
+    return { rows: await all(env, "SELECT target, reason, by_name, at FROM pteam_targets WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 50", id) };
+  },
+  /* The team lead's start, end and comment on a poster (the same note AR's Team status keeps), by their team lead or above. */
+  "pteam.saveNote": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
+    const start = payload.start_date ? isoDate(payload.start_date) : "", end = payload.end_date ? isoDate(payload.end_date) : "";
+    if (payload.start_date && !start) throw bad("The start date is not a date.");
+    if (payload.end_date && !end) throw bad("The end date is not a date.");
+    if (start && end && end < start) throw bad("The end date is before the start date.");
+    const comment = str(payload.comment, 500).trim();
+    await run(env, `INSERT INTO team_notes (user_id, start_date, end_date, comment, by_name, at) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET start_date = excluded.start_date, end_date = excluded.end_date, comment = excluded.comment, by_name = excluded.by_name, at = excluded.at`, id, start, end, comment, user.name || "", Date.now());
+    await audit(env, user, "team.note", null, who.name + ": " + [start ? "start " + start : "", end ? "end " + end : "", comment ? "comment: " + comment : ""].filter(Boolean).join(" · "));
+    return { ok: true };
+  },
+  /* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): the last 30 days, $ posted a day against the
+     target, lines, quality, returns, desk claims sent back to AR, and the team lead's 1:1 notes (never shown to the poster). */
+  "pteam.coach": async ({ env, user, payload }) => {
+    const who = await pteamCoachWho(env, user, payload.user_id), today = istISO(Date.now()), from = addDays(today, -29);
+    const st = await pteamStatus(env, user, { from, to: today }), r = st.rows.find((x) => x.id === who.id);
+    if (!r) throw bad("No figures for this poster in the last 30 days.");
+    const rets = await all(env, "SELECT kind, COUNT(*) AS n FROM pqa_returns WHERE poster_id = ? AND at >= ? GROUP BY kind", who.id, istDayStart(from));
+    const cn = await all(env, "SELECT id, at, kind, text, by_name, by_id FROM coach_notes WHERE user_id = ? ORDER BY at DESC LIMIT 40", who.id);
+    const workDays = r.days.filter((d) => d.amount > 0), l = who.reports_to ? await one(env, "SELECT name FROM users WHERE id = ?", who.reports_to) : null;
+    return { person: { id: who.id, name: who.name, designation: who.designation || "", shift: who.shift || "", reports_to_name: l ? l.name : "", emp_id: who.emp_id || "" },
+      from, to: today, target: r.target, target_own: r.target_own, days: r.days, posted: r.posted, lines: r.lines, attain: r.attain,
+      avg_per_day: workDays.length ? pqaMoney(workDays.reduce((a, d) => a + d.amount, 0) / workDays.length) : 0, worked_days: workDays.length,
+      quality: r.quality, audited: r.audited, errors: r.errors, rework_open: r.rework_open, completed: r.completed, handled: r.handled, within_tat: r.within_tat, to_ar: r.to_ar, open_now: r.open_now, past_now: r.past_now,
+      escalations: r.esc_n, present: r.present, al: r.al, lwp: r.lwp, late: r.late, on_floor_min: r.on_floor_min, floor_needed_min: r.floor_needed_min,
+      returns: { error: (rets.find((x) => x.kind === "error") || {}).n || 0, update: (rets.find((x) => x.kind === "update") || {}).n || 0 },
+      notes: cn.map((n) => ({ ...n, mine: n.by_id === user.id })) };
+  },
+  "pteam.coachNote": async ({ env, user, payload }) => {
+    if (payload.remove) {
+      const n = await one(env, "SELECT * FROM coach_notes WHERE id = ?", str(payload.remove, 60));
+      if (!n) throw bad("That note is no longer there.");
+      await pteamCoachWho(env, user, n.user_id);
+      if (n.by_id !== user.id && !user.is_admin) throw denied("Only the person who wrote it can remove it.");
+      await run(env, "DELETE FROM coach_notes WHERE id = ?", n.id);
+      return { ok: true };
+    }
+    const who = await pteamCoachWho(env, user, payload.user_id);
+    const kind = ["one_to_one", "praise", "concern", "goal"].includes(payload.kind) ? payload.kind : "one_to_one", text = str(payload.text, 2000).trim();
+    if (!commentOk(text)) throw bad("Write what was discussed or agreed, a few words at least.");
+    await run(env, "INSERT INTO coach_notes (id, user_id, at, kind, text, by_id, by_name) VALUES (?,?,?,?,?,?,?)", uuid(), who.id, Date.now(), kind, text, user.id, user.name || "");
+    return { ok: true };
+  },
   /* A value typed on the posting stack: PKT, Team player (with a reason), and Quality only when none of the person's lines was
      audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
      value takes it back. Kept in pstack_typed, apart from AR's typed values. */
@@ -11322,14 +11758,16 @@ const OPS = {
     await run(env, "DELETE FROM coach_notes WHERE id = ?", n.id);
     return { ok: true };
   },
-  /* Note templates, written by team leads, inserted by billers into RCA / findings. */
+  /* Note templates, written by team leads, inserted by billers into RCA / findings (and by posters / submitters into the desk comment). */
   "templates.list": async ({ env, user, payload }) => {
     const cid = payload.client_id ? str(payload.client_id, 60) : "";
     // removed: the templates removed (kept, with who removed them and when, to restore); otherwise the ones in use
     const removed = payload.removed === true;
+    // dept (owner, 17 Dec 2026: note templates for posters too): ar (RCA / findings), posting or submission (the desk comment)
+    const dept = TPL_DEPTS.includes(payload.dept) ? payload.dept : "";
     const rows = await all(env, `SELECT t.*, c.name AS client_name, (SELECT COUNT(*) FROM note_template_log g WHERE g.template_id = t.id) AS changes FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id
-      WHERE (t.client_id IS NULL${cid ? " OR t.client_id = ?" : " OR 1 = 1"}) AND t.removed_at IS ${removed ? "NOT NULL" : "NULL"} ORDER BY ${removed ? "t.removed_at DESC" : "t.title"}`, ...(cid ? [cid] : []));
-    return { rows: rows.filter((r) => !r.client_id || inScope(user, r.client_id)).map((r) => ({ id: r.id, client_id: r.client_id, client_name: r.client_name || "", title: r.title, text: r.text, by_name: r.by_name, at: r.at,
+      WHERE (t.client_id IS NULL${cid ? " OR t.client_id = ?" : " OR 1 = 1"}) AND t.removed_at IS ${removed ? "NOT NULL" : "NULL"}${dept ? " AND COALESCE(t.dept, 'ar') = ?" : ""} ORDER BY ${removed ? "t.removed_at DESC" : "t.title"}`, ...(cid ? [cid] : []), ...(dept ? [dept] : []));
+    return { rows: rows.filter((r) => !r.client_id || inScope(user, r.client_id)).map((r) => ({ id: r.id, client_id: r.client_id, client_name: r.client_name || "", title: r.title, text: r.text, by_name: r.by_name, at: r.at, dept: r.dept || "ar",
       logged: r.changes > 0, removed_at: r.removed_at || null, removed_by_name: r.removed_by_name || "" })) };
   },
   "templates.save": async ({ env, user, payload }) => {
@@ -11338,6 +11776,8 @@ const OPS = {
     if (cid) editableOr(user, cid);
     const title = str(payload.title, 80).trim(), text = str(payload.text, 1500).trim();
     if (title.length < 3 || text.length < 8) throw bad("Give the template a short title and the text, a few words at least.");
+    const dk = deskOf(user), dept = TPL_DEPTS.includes(payload.dept) ? payload.dept : dk && dk !== "both" ? dk : "ar";
+    if (dk && dk !== "both" && dept !== dk) throw denied("A " + dk + " team lead writes " + dk + " templates.");
     const id = payload.id ? str(payload.id, 60) : uuid();
     // Changing a template that is already there needs edit access to the client it belongs to now, as removing it does.
     const ex = payload.id ? await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", id) : null;
@@ -11346,10 +11786,11 @@ const OPS = {
     // A template for every client is used by every team: only someone who may change every client moves it to one client.
     if (ex && !ex.client_id && cid && editScope(user) != null) throw denied("This template is for every client, so other teams use it too. To have one for your client, add a new template.");
     // the owner: any team lead may change any template, and every change shows who made it (the template's timeline, the audit trail)
-    if (ex && ex.title === title && ex.text === text && (ex.client_id || null) === cid) return { ok: true, id };
+    if (ex && dk && dk !== "both" && (ex.dept || "ar") !== dk) throw denied("A " + dk + " team lead changes " + dk + " templates only.");
+    if (ex && ex.title === title && ex.text === text && (ex.client_id || null) === cid && (ex.dept || "ar") === dept) return { ok: true, id };
     const now = Date.now(), cname = cid ? ((await one(env, "SELECT name FROM clients WHERE id = ?", cid)) || {}).name || "" : "";
-    await batchAll(env, [env.DB.prepare(`INSERT INTO note_templates (id, client_id, title, text, by_id, by_name, at) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, title = excluded.title, text = excluded.text, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at`).bind(id, cid, title, text, user.id, user.name || "", now),
+    await batchAll(env, [env.DB.prepare(`INSERT INTO note_templates (id, client_id, title, text, by_id, by_name, at, dept) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, title = excluded.title, text = excluded.text, by_id = excluded.by_id, by_name = excluded.by_name, at = excluded.at, dept = excluded.dept`).bind(id, cid, title, text, user.id, user.name || "", now, dept),
       templateLog(env, user, id, ex ? "edited" : "created", ex ? templateSnap(ex) : {}, { title, text, client_id: cid, client: cname }, now)]);
     await audit(env, user, ex ? "template.edit" : "template.add", cid || (ex && ex.client_id) || null, title + " (" + (cname || "every client") + ")" + (ex && ex.title !== title ? ", was: " + ex.title : ""));
     return { ok: true, id };
@@ -11360,6 +11801,7 @@ const OPS = {
     const t = await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", str(payload.id, 60));
     if (!t || t.removed_at) return { ok: true };
     if (t.client_id) editableOr(user, t.client_id);
+    tplDeptOr(user, t);
     const now = Date.now();
     const res = await batchAll(env, [env.DB.prepare("UPDATE note_templates SET removed_at = ?, removed_by = ?, removed_by_name = ? WHERE id = ? AND removed_at IS NULL RETURNING id").bind(now, user.id, user.name || "", t.id)]);
     if (((res[0] && res[0].results) || []).length) {
@@ -11373,6 +11815,7 @@ const OPS = {
     const t = await one(env, "SELECT t.*, c.name AS client_name FROM note_templates t LEFT JOIN clients c ON c.id = t.client_id WHERE t.id = ?", str(payload.id, 60));
     if (!t) throw bad("That template was not found.");
     if (t.client_id) editableOr(user, t.client_id);
+    tplDeptOr(user, t);
     if (!t.removed_at) return { ok: true };
     const now = Date.now();
     const res = await batchAll(env, [env.DB.prepare("UPDATE note_templates SET removed_at = NULL, removed_by = NULL, removed_by_name = '', by_id = ?, by_name = ?, at = ? WHERE id = ? AND removed_at IS NOT NULL RETURNING id").bind(user.id, user.name || "", now, t.id)]);
@@ -14008,6 +14451,7 @@ const OPS = {
         CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
           AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned,
+        (SELECT json_extract(rf.data_json, '$.fix_by') FROM claim_events rf WHERE rf.claim_id = c.id AND rf.kind = 'returned_to_biller' ORDER BY rf.at DESC LIMIT 1) AS return_fix_by,
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.biller_id = c.assigned_to
           AND NOT EXISTS (SELECT 1 FROM notes qn WHERE qn.claim_id = c.id AND qn.kind = 'work' AND qn.user_id = qa.biller_id AND qn.created_at > qa.submitted_at)) THEN 1 ELSE 0 END AS qa_rework
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
@@ -15619,12 +16063,37 @@ const OPS = {
     const { checks } = await pqaGroup(env, lgs, lines), ids = lgs.map((l) => l.id);
     const audits = ids.length ? await all(env, `SELECT a.*, (SELECT COUNT(*) FROM pqa_lines x WHERE x.audit_id = a.id AND x.status = 'Error') AS errs FROM pqa_audits a WHERE a.ledger_id IN ${IN_LIST}`, listArg(ids)) : [];
     const aBy = new Map(audits.map((a) => [a.ledger_id + "|" + a.check_key, a]));
+    // Suggested (owner, 17 Dec 2026: AR's suggested sample for posting): the sampling share (AR's stages), and a check with the same
+    // payer as a posting error found on one of its posters' lines in the last 30 days (at most PQA_RISK_CAP such checks a poster,
+    // the biggest first). My audit set: the checks this auditor ticked, kept until they untick them.
+    const risk = await pqaRisk(env, [...new Set(checks.flatMap((c) => c.emps))]);
+    const mySet = new Set((await all(env, "SELECT ledger_id, check_key FROM pqa_set WHERE user_id = ?", user.id)).map((x) => x.ledger_id + "|" + x.check_key));
     const rows = checks.map((c) => { const a = aBy.get(c.ledger_id + "|" + c.key), done = a && a.state === "submitted", diff = done ? pqaMoney(c.posted - a.check_amount) : null;
-      return { ...c, emps: undefined, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at } : null,
-        diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over" }; }).sort((a, b) => (b.check_date || "").localeCompare(a.check_date || "") || a.check_no.localeCompare(b.check_no));
-    const done = rows.filter((r) => r.audit && r.audit.state === "submitted");
-    return { month, rows, no_check: lines.filter((l) => !l.key).length, totals: { checks: rows.length, posted: pqaMoney(rows.reduce((s, r) => s + r.posted, 0)), audited: done.length,
-      sample: rows.filter((r) => r.picked).length, sample_left: rows.filter((r) => r.picked && !(r.audit && r.audit.state === "submitted")).length, not_matching: done.filter((r) => r.match !== "match").length } };
+      const reasons = c.picked ? [{ kind: "stage", text: `Sampling: ${c.sample_pct}% of this poster's checks (AR's stages)` }] : [];
+      const hit = !done && c.payer ? c.emps.map((e) => (risk.get(e) || []).find((x) => x.payer && x.payer.toLowerCase() === c.payer.toLowerCase())).find(Boolean) : null;
+      return { ...c, emps: undefined, emps_: c.emps, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at } : null,
+        diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over", reasons, hit, in_set: mySet.has(c.ledger_id + "|" + c.key) }; });
+    const capBy = new Map();
+    for (const r of [...rows].sort((a, b) => b.posted - a.posted)) { if (!r.hit) continue; const k = r.hit.emp; const n = capBy.get(k) || 0;
+      if (n < PQA_RISK_CAP || r.reasons.length) { r.reasons.push({ kind: "error", text: `Same payer (${r.payer}) as ${r.hit.name}'s posting error on ${r.hit.day}${r.hit.cats ? " (" + r.hit.cats + ")" : ""}` }); if (!r.picked) capBy.set(k, n + 1); } }
+    for (const r of rows) { delete r.hit; delete r.emps_; r.suggested = r.can_audit && r.reasons.length > 0; }
+    rows.sort((a, b) => (b.check_date || "").localeCompare(a.check_date || "") || a.check_no.localeCompare(b.check_no));
+    const done = rows.filter((r) => r.audit && r.audit.state === "submitted"), left = (r) => !(r.audit && r.audit.state === "submitted");
+    return { month, rows, no_check: lines.filter((l) => !l.key).length, risk_cap: PQA_RISK_CAP, totals: { checks: rows.length, posted: pqaMoney(rows.reduce((s, r) => s + r.posted, 0)), audited: done.length,
+      sample: rows.filter((r) => r.picked).length, sample_left: rows.filter((r) => r.picked && left(r)).length, not_matching: done.filter((r) => r.match !== "match").length,
+      suggested: rows.filter((r) => r.suggested).length, suggested_left: rows.filter((r) => r.suggested && left(r)).length, by_error: rows.filter((r) => !r.picked && r.reasons.some((x) => x.kind === "error")).length,
+      in_set: rows.filter((r) => r.in_set).length, set_left: rows.filter((r) => r.in_set && left(r)).length } };
+  },
+  /* My audit set: tick or untick checks (one or many) */
+  "pqa.set": async ({ env, user, payload }) => {
+    const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 500).map((x) => ({ ledger_id: str(x && x.ledger_id, 60), key: pqaKey(x && x.key) })).filter((x) => x.ledger_id && x.key);
+    if (!items.length) throw bad("Tick a check.");
+    const lgs = new Map((await all(env, `SELECT id, client_id FROM ledgers WHERE kind = 'posting' AND id IN ${IN_LIST}`, listArg([...new Set(items.map((x) => x.ledger_id))]))).map((l) => [l.id, l]));
+    for (const x of items) { const l = lgs.get(x.ledger_id); if (!l) throw bad("Ledger not found."); if (!pqaAuditor(user, l.client_id)) throw denied("Only an auditor of this client keeps an audit set."); }
+    const on = payload.on !== false, now = Date.now();
+    await batchAll(env, items.map((x) => on ? env.DB.prepare("INSERT OR IGNORE INTO pqa_set (user_id, ledger_id, check_key, at) VALUES (?,?,?,?)").bind(user.id, x.ledger_id, x.key, now)
+      : env.DB.prepare("DELETE FROM pqa_set WHERE user_id = ? AND ledger_id = ? AND check_key = ?").bind(user.id, x.ledger_id, x.key)));
+    return { ok: true, n: items.length, on };
   },
   /* one check: its lines and the audit so far */
   "pqa.check": async ({ env, user, payload }) => {
@@ -15690,6 +16159,116 @@ const OPS = {
       await audit(env, user, "pqa.audit", lg.client_id, `Posting audit · check ${lines[0].check_no} · ${lines.length} line${lines.length === 1 ? "" : "s"} · ${errs.length} error${errs.length === 1 ? "" : "s"} · ${diff === 0 ? "amount matches" : diff < 0 ? "short $" + Math.abs(diff).toFixed(2) : "over $" + diff.toFixed(2)}`);
     }
     return { id, state: submit ? "submitted" : "draft", posted, diff, errors: errs.length, lines: lines.length };
+  },
+  /* Return to poster (owner, 17 Dec 2026: posting gets AR's Return to biller). The posting supervisor (or a team lead, or the admin)
+     returns any posting ledger line to the poster who worked it, any number of times, saying which it is. Error: the errors picked
+     from the posting audit's categories, each with a note; it is saved as a posting audit line (category Supervisor return) on that
+     poster's line, so their quality goes down, and the line needs rework (Fixed it, or a rebuttal within 48 working hours to the
+     supervisor). No error: a new update came (a new EOB, a client answer); no score change. Both: a why and a to do, a fix-by time,
+     the line on the poster's Assigned to me, a bell, and a line on the claim's timeline when the claim is in AR. */
+  "pqa.returnLine": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ? AND l.kind = 'posting'", str(payload.ledger_id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const RET_DENY = "The posting supervisor of this client (or the poster's team lead) returns lines to posters.";
+    if (!pqaAuditor(user, lg.client_id) && !pstackMay(user)) throw denied(RET_DENY);
+    writableOr(user, lg.client_id);
+    const line = (await pqaLines(env, [lg.id])).find((l) => l.rid === str(payload.rid, 80));
+    if (!line) throw bad("That line is not on the ledger.");
+    if (!line.emp) throw bad("This line has no Emp ID, so there is no poster to return it to.");
+    const poster = (await pqaPeople(env, [line.emp])).get(line.emp);
+    if (!poster) throw bad(`Emp ID ${line.emp} is not in Brahmastra.`);
+    if (!pqaAuditor(user, lg.client_id) && !(await stackMine(env, user)).has(poster.id)) throw denied(RET_DENY);
+    const kind = payload.kind === "error" ? "error" : payload.kind === "update" ? "update" : "";
+    if (!kind) throw bad("Say if it is an error or a new update (no error).");
+    const reason = str(payload.reason, 600).trim(), todo = str(payload.todo, 600).trim();
+    if (!commentOk(reason)) throw bad("Say why it is returned, a few words at least.");
+    if (!commentOk(todo)) throw bad("Say what the poster must do now, a few words at least.");
+    const catBy = new Map(PQA_CATS.map((c) => [c.key, c])), cats = [];
+    if (kind === "error") {
+      if (poster.id === user.id) throw denied("You cannot return your own posting as an error.");
+      for (const c of Array.isArray(payload.cats) ? payload.cats.slice(0, 20) : []) { const k = catBy.get(str(c && c.key, 60)); if (!k || cats.some((y) => y.key === k.key)) continue;
+        const note = str(c.note, 1000).trim(); if (!commentOk(note)) throw bad(`Write what is wrong on ${k.name}, a few words at least.`); cats.push({ key: k.key, name: k.name, mark: "Yes", note }); }
+      if (!cats.length) throw bad("Pick at least one error.");
+    }
+    const now = Date.now(), n = ((await one(env, "SELECT COUNT(*) AS n FROM pqa_returns WHERE ledger_id = ? AND rid = ?", lg.id, line.rid)) || {}).n + 1;
+    const due = num(payload.due_at, 0) > now ? Math.round(num(payload.due_at, 0)) : null;
+    const nth = n === 1 ? "" : n === 2 ? " (2nd return)" : n === 3 ? " (3rd return)" : ` (${n}th return)`;
+    await run(env, "INSERT INTO pqa_returns (id, ledger_id, rid, client_id, poster_id, kind, reason, todo, cats_json, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      uuid(), lg.id, line.rid, lg.client_id, poster.id, kind, reason, todo, JSON.stringify(cats), user.id, user.name || "", now);
+    if (kind === "error") await run(env, `INSERT INTO pqa_lines (id, audit_id, ledger_id, client_id, rid, check_no, claim_id, claim_no, poster_id, poster_emp, poster_name, status, cats_json, note, submitted_at, auditor_id, auditor_name, work_day, paid)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,'Error',?,?,?,?,?,?,?)`, uuid(), "ret:" + uuid(), lg.id, lg.client_id, line.rid, line.check_no, line.claim_id, line.claim_no, poster.id, line.emp, poster.name,
+      JSON.stringify(cats), "Supervisor return: " + reason + " · To do: " + todo, now, user.id, user.name || "", line.work_day, line.paid);
+    const note = (kind === "error" ? "Returned with error" : "Returned (no error, new update)") + nth + ": " + reason + " · To do: " + todo;
+    await run(env, `INSERT INTO ledger_assign (ledger_id, rid, client_id, user_id, user_name, note, due_at, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(ledger_id, rid) DO UPDATE SET user_id = excluded.user_id, user_name = excluded.user_name, note = excluded.note, due_at = excluded.due_at, by_id = excluded.by_id,
+      by_name = excluded.by_name, at = excluded.at, done_at = NULL, done_note = '', back_n = 0, rechecked = 0, late_told = 0`, lg.id, line.rid, lg.client_id, poster.id, poster.name, note.slice(0, 600), due, user.id, user.name || "", now);
+    if (line.claim_id) await claimEvent(env, line.claim_id, user, "pqa_return", "Returned to poster " + poster.name + nth + (kind === "error" ? " · Error: " + cats.map((c) => c.name).join(", ") : " · No error"),
+      { check_no: line.check_no, kind, reason, todo, n, errors: cats.map((c) => ({ name: c.name, note: c.note })) }).run();
+    await pqaNotice(env, poster.id, `${user.name} returned your line of check ${line.check_no || "(no check #)"}${line.claim_no ? " (" + line.claim_no + ")" : ""}${nth}: ${kind === "error" ? "error, it counts on your quality" : "no error, a new update"}. To do: ${todo}`, lg.client_id);
+    await audit(env, user, "pqa.return", lg.client_id, `Return to poster ${poster.name}${nth}: ${kind === "error" ? "error (" + cats.map((c) => c.name).join(", ") + ")" : "no error"} · check ${line.check_no} · ${reason}`.slice(0, 500));
+    return { ok: true, n, kind, poster: poster.name };
+  },
+  /* 2.179.0 (owner, 17 Dec 2026): the history of one ledger line, also when it has no AR claim. Operations: read from the sheet,
+     supervisor decisions, given to someone / done, returned to the poster, what AR did. Audit: posting audits of the line, rebuttals. */
+  "ledger.lineHistory": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const rid = str(payload.rid, 80);
+    const r = await one(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    // who opens the ledger, and on posting also the poster of the line and their team lead (as for Return to poster)
+    if (!ledgerKindsFor(user, lg.client_id).includes(lg.kind)) {
+      const emp = String((r && r.emp_id) || "").trim().toUpperCase(), me = String(user.emp_id || "").trim().toUpperCase();
+      let ok = lg.kind === "posting" && (pqaAuditor(user, lg.client_id) || (emp && emp === me));
+      if (!ok && lg.kind === "posting" && emp && pstackMay(user)) { const p = (await pqaPeople(env, [emp])).get(emp); ok = !!p && (await stackMine(env, user)).has(p.id); }
+      if (!ok) throw denied("That ledger is not one you can open.");
+    }
+    if (!r) throw bad("That line is not on the ledger.");
+    const d = jsonObj(r.data_json), ops = [], aud = [];
+    const jarr = (s) => { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const ev = (list, at, kind, title, text, by) => { if (at) list.push({ at, kind, title, text: text || "", by: by || "" }); };
+    ev(ops, r.first_at, "read", "Read from the ledger", `Row ${r.row_no}${r.next_step ? " · Next step: " + r.next_step : ""}${xlStr(d.Reason) ? " · " + xlStr(d.Reason) : ""}${r.work_day ? " · worked " + r.work_day : ""}`,
+      r.emp_name || r.emp_id);
+    const evs = await all(env, "SELECT * FROM ledger_events WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid);
+    const TITLE = { decide: "Supervisor decision", assign: "Given to fix", done: "Marked done" };
+    for (const e of evs) ev(ops, e.at, e.kind, TITLE[e.kind] || e.kind, e.text, e.by_name);
+    // before 2.179.0 nothing was logged: show the row's last decision and assignment from the row itself
+    if (r.sup_dec && r.acted_at && !evs.some((e) => e.kind === "decide")) ev(ops, r.acted_at, "decide", "Supervisor decision", `${r.sup_dec}${r.sup_note ? ": " + r.sup_note : ""}`, r.sup_name);
+    const as = await one(env, "SELECT * FROM ledger_assign WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    if (as && !evs.some((e) => e.kind === "assign" && e.at === as.at)) ev(ops, as.at, "assign", "Given to fix", `Given to ${as.user_name}${as.due_at ? " · fix by " + istWhen(as.due_at) : ""}: ${as.note}`, as.by_name);
+    if (as && as.done_at && !evs.some((e) => e.kind === "done" && Math.abs(e.at - as.done_at) < 5000)) ev(ops, as.done_at, "done", "Marked done", as.done_note, as.user_name);
+    if (as && as.back_n > 0 && !as.done_at) ev(ops, as.at, "back", "Came back", `Marked done, but the sheet still had the problem (${as.back_n}×)`, "Brahmastra");
+    for (const x of await all(env, "SELECT * FROM pqa_returns WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid)) {
+      const cats = jarr(x.cats_json);
+      ev(ops, x.at, "return", x.kind === "error" ? "Returned to poster: error" : "Returned to poster: no error (new update)",
+        `${x.reason} · To do: ${x.todo}${cats.length ? " · " + cats.map((c) => c.name + (c.note ? ": " + c.note : "")).join("; ") : ""}`, x.by_name);
+    }
+    const lr = await one(env, "SELECT * FROM ledger_reviews WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    if (lr) { ev(ops, lr.at, "ar", "Sent to AR", [lr.reason, lr.note].filter(Boolean).join(" · "), lr.by_name);
+      if (lr.cleared_at) ev(ops, lr.cleared_at, "ar", "AR: " + (lr.cleared_how || "done"), lr.cleared_note, lr.cleared_name); }
+    for (const l of await all(env, "SELECT l.*, a.check_no AS a_check FROM pqa_lines l LEFT JOIN pqa_audits a ON a.id = l.audit_id WHERE l.ledger_id = ? AND l.rid = ? AND l.audit_id NOT LIKE 'ret:%' ORDER BY l.submitted_at", lg.id, rid)) {
+      const cats = jarr(l.cats_json).filter((c) => c.mark === "Yes");
+      if (l.submitted_at) ev(aud, l.submitted_at, "audit", "Posting audit: " + l.status, `Check ${l.check_no || l.a_check || "–"}${cats.length ? " · " + cats.map((c) => c.name + (c.note ? ": " + c.note : "")).join("; ") : ""}${l.note ? " · " + l.note : ""}`, l.auditor_name);
+      else ev(aud, Date.now(), "draft", "Posting audit: in progress", `Check ${l.check_no || "–"}`, l.auditor_name);
+      if (l.fixed_at) ev(aud, l.fixed_at, "fixed", "Poster fixed it", l.fixed_note, l.poster_name);
+      if (l.accepted_at) ev(aud, l.accepted_at, "accepted", "Poster accepted the error", "", l.poster_name);
+      if (l.rb_at) ev(aud, l.rb_at, "rebuttal", "Poster disagreed (rebuttal)", l.rb_reason, l.poster_name);
+      if (l.rb_verdict_at) ev(aud, l.rb_verdict_at, "verdict", "Rebuttal: " + (l.rb_state || "decided"), l.rb_note, l.rb_by_name);
+    }
+    const sort = (a) => a.sort((x, y) => y.at - x.at);
+    return { line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
+        paid: xlNum(d.Paid), status: r.status, result: r.result, emp: r.emp_name || r.emp_id, gone: !!r.gone },
+      ledger: { id: lg.id, kind: lg.kind, title: lg.title, client_name: lg.client_name }, ops: sort(ops), audit: sort(aud) };
+  },
+  /* the returns of a line (newest first), for the ledger board and the poster */
+  "pqa.returns": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND kind = 'posting'", str(payload.ledger_id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const rows = await all(env, "SELECT * FROM pqa_returns WHERE ledger_id = ? AND rid = ? ORDER BY at DESC, rowid DESC", lg.id, str(payload.rid, 80));
+    if (!pqaAuditor(user, lg.client_id) && !rows.every((r) => r.poster_id === user.id)) {
+      const mine = pstackMay(user) ? await stackMine(env, user) : new Set();
+      if (!rows.every((r) => mine.has(r.poster_id))) throw denied("Not yours to read.");
+    }
+    return { rows: rows.map((r) => ({ kind: r.kind, reason: r.reason, todo: r.todo, cats: jsonListAny(r.cats_json), by: r.by_name, at: r.at })) };
   },
   /* My quality (a poster or a submitter): today's production against the target, this month's quality, and my error lines */
   "pqa.mine": async ({ env, user }) => {
@@ -15961,7 +16540,7 @@ const OPS = {
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
     return { ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, title: lg.title, mode: lg.mode, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
-      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind),
+      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
@@ -16017,8 +16596,9 @@ const OPS = {
     }
     if (quiet.length) {
       const now = Date.now();
-      await batchAll(env, quiet.map((q) => env.DB.prepare("UPDATE ledger_rows SET status = 'decided', result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
-        .bind(q.result, "app:" + uuid().slice(0, 8), now, user.name, now, "Close - with comment", str(q.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, q.r.rid)), 40);
+      await batchAll(env, quiet.flatMap((q) => [env.DB.prepare("UPDATE ledger_rows SET status = 'decided', result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
+        .bind(q.result, "app:" + uuid().slice(0, 8), now, user.name, now, "Close - with comment", str(q.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, q.r.rid),
+        ledgerEventStmt(env, lg.id, q.r.rid, "decide", "Supervisor: Close, no help needed (not in AR): " + q.comment, user.name, { decision: "Close - with comment" }, now)]), 40);
       out.done += quiet.length;
       if (!todo.length) { await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id); await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: closed ${quiet.length} rows not in AR`); }
     }
@@ -16031,6 +16611,7 @@ const OPS = {
         out.done++;
         stmts.push(env.DB.prepare("UPDATE ledger_rows SET status = ?, result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, claim_id = COALESCE(?, claim_id), updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
           .bind(a.x.status, str(a.x.result, 300), a.key, now, user.name, a.x.claimId, now, a.dec, str(a.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, a.x.rid));
+        stmts.push(ledgerEventStmt(env, lg.id, a.x.rid, "decide", `Supervisor: ${a.dec === "Close - with comment" ? "Close, no help needed" : a.dec}: ${a.comment}${a.x.result ? " · " + a.x.result : ""}`, user.name, { decision: a.dec }, now));
       }
       if (stmts.length) await batchAll(env, stmts, 40);
       // the purple columns catch up at the next sync (the row's version did not change, so it is not acted on again)
@@ -16062,6 +16643,7 @@ const OPS = {
       stmts.push(env.DB.prepare(`INSERT INTO ledger_assign (ledger_id, rid, client_id, user_id, user_name, note, due_at, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(ledger_id, rid) DO UPDATE SET user_id = excluded.user_id, user_name = excluded.user_name, note = excluded.note, due_at = excluded.due_at, by_id = excluded.by_id,
           by_name = excluded.by_name, at = excluded.at, done_at = NULL, done_note = '', back_n = 0, rechecked = 0, late_told = 0`).bind(lg.id, r.rid, lg.client_id, u.id, u.name, note, due, user.id, user.name, now));
+      stmts.push(ledgerEventStmt(env, lg.id, r.rid, "assign", `Given to ${u.name}${due ? " · fix by " + istWhen(due) : ""}: ${note}`, user.name, { to: u.name, due }, now));
       if (!per.has(u.id)) per.set(u.id, { u, rows: [] }); per.get(u.id).rows.push(r); out.done++;
     }
     if (stmts.length) await batchAll(env, stmts, 40);
@@ -16097,6 +16679,7 @@ const OPS = {
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
     await run(env, "UPDATE ledger_assign SET done_at = ?, done_note = ?, rechecked = 0 WHERE ledger_id = ? AND rid = ?", Date.now(), note, a.ledger_id, a.rid);
+    await ledgerEventStmt(env, a.ledger_id, a.rid, "done", "Marked done: " + note, user.name, { for: a.user_name }).run();
     // read the ledger again soon, so the check after Done sees the fixed sheet
     await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", a.ledger_id);
     for (const id of new Set([a.by_id, ...(await ledgerDeskLeads(env, a.client_id, a.kind))].filter((x) => x && x !== user.id)))
@@ -17028,6 +17611,8 @@ const OPS = {
     }
     const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
     const n = ((prev && prev.n) || 0) + 1;
+    // fix by (owner, 17 Dec 2026: AR gets Posting's rework time): optional, in the next 30 days
+    const fixBy = num(payload.due_at, 0) > now && num(payload.due_at, 0) <= now + 30 * 86400000 ? Math.round(num(payload.due_at, 0)) : null;
     const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
     const stmts = [], reopened = !atDesk && ["closed", "excluded", "completed"].includes(c.state);
     if (atDesk) {
@@ -17038,7 +17623,7 @@ const OPS = {
           state_reason = ?, follow_up_on = ?, skipped_at = NULL, first_up = 1, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, "Returned to the biller by " + user.name, today, now, c.id));
     }
     const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
-    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
+    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then}${fixBy ? " Fix by " + istWhen(fixBy) + "." : ""} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
     let sc = null;
     if (entry) {
       sc = qaScoreOf(qaErrs);
@@ -17049,11 +17634,11 @@ const OPS = {
         .bind(JSON.stringify(qaErrs), sc.fatal, sc.major, sc.nonfatal, sc.deduction, sc.score, reason, todo, now, user.id, user.name, aid, entry.key, c.id, c.client_id, b.id, b.name, entry.created_at, now, now));
       stmts.push(claimEvent(env, c.id, user, "qa_audit", `QA audit · Error · Score ${qaPct(sc.score)} (supervisor return)`, qaTimelineData({ score: sc.score, qa_status: "Error", audit_type: "Data Audit", deduction: sc.deduction, qa_note: reason, suggestion: todo, rework: 1 }, qaErrs)));
     }
-    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind,
+    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind, fix_by: fixBy,
       errors: qaErrs.map((e) => ({ name: e.name, crit: e.crit, note: e.note })), score: sc ? sc.score : null, deduction: sc ? sc.deduction : null }));
     await env.DB.batch(stmts);
     await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n}, ${kind === "error" ? "error, score " + qaPct(sc.score) : "no error, new update"})`);
-    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "", kind, score: sc ? sc.score : null };
+    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "", kind, score: sc ? sc.score : null, fix_by: fixBy };
   },
   /* Return to biller in bulk (owner, 16 Dec 2026, 2.161.0): the same Error / No error, notes (and errors) on many claims; each
      goes to the biller who last worked it (or one biller picked for all). Each claim is checked on its own: the ones that
@@ -17508,7 +18093,7 @@ async function claimBundle(env, user, c, opts = {}) {
   // the latest Return to biller still waiting (no entry saved on the claim since): shown on top of the claim with the note
   const rt = await one(env, "SELECT at, user_name, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller' ORDER BY at DESC LIMIT 1", c.id);
   const rtn = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id), returns_count = (rtn && rtn.n) || 0;
-  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
+  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", fix_by: d.fix_by || null, errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
   const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
   // a QA rework still to do (2.161.0): the latest submitted audit with an error, until its biller saves an entry after it
   const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 ORDER BY submitted_at DESC LIMIT 1", c.id);
@@ -17553,7 +18138,7 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
         try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
@@ -17575,7 +18160,7 @@ const WORKER = {
       try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
       // the QA trackers: this month's file for every client, and a read of the ones due (hourly, not the Monday digest run)
-      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } try { const r = await pqaTrackerCron(env); if (r.written) console.log(`Posting QA trackers: ${r.written} written`); } catch (e) { console.log("Posting QA trackers: " + (e && e.message)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // appointment sheets made ahead (2.150.0): next month's daily sheets from the plan's make day, next year's yearly sheet in December
