@@ -7190,6 +7190,16 @@ function DaySummaryView({ me, clientId }) {
             <td>{b.qa_met == null ? <span className="muted">–</span> : <span className={"badge " + dayTone(b.qa_met)}>{b.qa_met ? "Met" : pct1ui(b.qa_gap) + " below"}</span>}</td></tr>)}
             <tr className="tot"><td><b>Team</b></td><td className="r"><b>{fmtInt(s.ar.team.target)}</b></td><td className="r"><b>{fmtInt(s.ar.team.production)}</b></td><td><b>{dayPct(s.ar.team.achieved)}</b></td><td className="r">{s.ar.team.qa_target}%</td><td className="r"><b>{s.ar.team.qa_score == null ? "QA in process" : s.ar.team.qa_score + "%"}</b></td><td></td></tr></tbody></table></div>
         <div className="tiny muted mt8">* the biller's own target (set on the client card, with a reason).</div></div>}
+      {s.posting && <div className="card tight"><b>Payment posting: each poster's $ posted today and quality</b> <span className="tiny muted">posted on the ledger today (India day) · quality this month (posting audit)</span>
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Poster</th><th className="r">Target a day</th><th className="r">Posted today</th><th className="r">Lines</th><th>Achieved</th><th className="r">Quality</th></tr></thead>
+          <tbody>{s.posting.posters.map((b) => <tr key={b.emp}><td>{b.name}</td><td className="r">{b.target == null ? <span className="muted">no target</span> : fmtMoney(b.target)}{b.own_target ? <span className="tiny muted" title="Their own target"> *</span> : null}</td>
+            <td className="r">{fmtMoney(b.posted)}</td><td className="r">{fmtInt(b.lines)}</td>
+            <td><span className={"badge " + (b.achieved == null ? "gray" : b.achieved >= 100 ? "green" : b.achieved >= 80 ? "amber" : "red")}>{dayPct(b.achieved)}</span></td>
+            <td className="r">{b.qa_score == null ? <span className="muted">–</span> : <span className={"badge " + dayTone(b.qa_met)}>{b.qa_score}%</span>}{b.qa_audits ? <div className="tiny muted">{b.qa_errors} of {plural(b.qa_audits, "line")} wrong</div> : null}</td></tr>)}
+            {!s.posting.posters.length && <tr><td colSpan={6}><Empty>Nothing posted on the ledger today.</Empty></td></tr>}
+            {s.posting.posters.length > 0 && <tr className="tot"><td><b>Team</b></td><td className="r"><b>{fmtMoney(s.posting.team.target)}</b></td><td className="r"><b>{fmtMoney(s.posting.team.posted)}</b></td><td className="r"><b>{fmtInt(s.posting.team.lines)}</b></td>
+              <td><b>{dayPct(s.posting.team.achieved)}</b></td><td className="r"><b>{s.posting.team.qa_score == null ? "–" : s.posting.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
+        <div className="tiny muted mt8">* the poster's own target (set by their team lead on Team status).{s.posting.team.rework_open ? " Posting rework open: " + s.posting.team.rework_open + "." : ""}</div></div>}
       {s.ar && <div className="grid g2">
         <div className="card tight"><b>Claims worked by status</b> <span className="tiny muted">AR, {plural(s.ar.worked, "claim")}</span>
           <div className="table-wrap mt8"><table className="t"><thead><tr><th>Status</th><th className="r">Claims</th><th className="r">Share</th></tr></thead>

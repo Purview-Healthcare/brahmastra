@@ -5149,6 +5149,10 @@ async function digestData(env, ids, wk) {
   for (const p of await all(env, `SELECT c.client_id, n.user_name AS name, SUM(n.kind = 'work') AS work, SUM(n.kind = 'skip') AS skips FROM notes n JOIN claims c ON c.id = n.claim_id
       WHERE c.client_id IN ${IN} AND n.kind IN ('work', 'skip') AND n.created_at BETWEEN ? AND ? GROUP BY c.client_id, n.user_id ORDER BY c.client_id, work DESC`, L, from, to)) { const xs = team.get(p.client_id); if (xs.length < 12) xs.push({ name: p.name, work: p.work, skips: p.skips }); }
   const raised = byClient(await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE client_id IN ${IN} AND escalated_at BETWEEN ? AND ? GROUP BY client_id`, L, from, to));
+  // Payment posting (owner, 17 Dec 2026): the month's posting audit quality and the week's $ posted on the ledger, beside AR's
+  const [pm0, pm1] = qaMonthRange(today.slice(0, 7)), pqaBy = new Map(ids.map((id) => [id, []]));
+  for (const a of await all(env, `SELECT client_id, status, fixed_at, rb_state FROM pqa_lines WHERE client_id IN ${IN} AND submitted_at >= ? AND submitted_at < ?`, L, pm0, pm1)) pqaBy.get(a.client_id).push(a);
+  const postedWk = new Map(); for (const x of await pqaProduction(env, "posting", istISO(from), istISO(to - 1), ids)) postedWk.set(x.client_id, pqaMoney((postedWk.get(x.client_id) || 0) + x.amount));
   const ds = ids.map((id) => {
     const c = cs.get(id), a = ar.get(id) || { bal: 0, n: 0, o90n: null, balp: 0, o90p: 0, o120: 0 }, ws = waiting.get(id), e = esc.get(id) || { n: 0, late: 0 };
     const m = missed.get(id) || { ar: 0, posting: 0, submission: 0 }, mon = month.get(id), sla = slaAll.get(id), slaRow = sla.latest, slaPrev = sla.prev;
@@ -5177,6 +5181,7 @@ async function digestData(env, ids, wk) {
       waiting: { n: ws.length, balance: ws.reduce((t, w) => t + (w.balance || 0), 0), oldest }, tfl, denials: reasons.get(id),
       monthend: { month: mon, done: steps.filter((x) => x.done).length, total: steps.length, late: steps.filter((x) => !x.done && x.due < today).map((x) => x.label) },
       qa: qaM.get(id) ? { state: qaM.get(id).state, score: qaM.get(id).score, audits: qaM.get(id).audits, fatal: qaM.get(id).fatal } : null,
+      posting: (() => { const f = pqaFig(pqaBy.get(id)), pw = postedWk.get(id) || 0; return f.audited || pw ? { score: f.score, audits: f.audited, errors: f.errors, rework_open: f.rework_open, posted_week: pw } : null; })(),
     };
   });
   return { ds, ov };
@@ -5210,6 +5215,7 @@ function digestRollup(ds) {
     if (d.monthend.late.length) attention.push(["amber", d.client.name, `month-end for ${monthName(d.monthend.month)} past due: ${d.monthend.late.join(", ")}`]);
     const m = d.missed.ar + d.missed.posting + d.missed.submission;
     if (m && !d.reasons.some((r) => /missed/.test(r.text))) attention.push(["amber", d.client.name, `${m} missed task${m > 1 ? "s" : ""}`]);
+    if (d.posting && d.posting.score != null && d.posting.score < 0.98) attention.push([d.posting.score < 0.95 ? "red" : "amber", d.client.name, `posting quality ${Math.round(d.posting.score * 1000) / 10}% this month (${d.posting.errors} of ${d.posting.audits} lines wrong)` + (d.posting.rework_open ? `, ${d.posting.rework_open} rework open` : "")]);
   }
   attention.sort((a, b) => (a[0] === "red" ? 0 : 1) - (b[0] === "red" ? 0 : 1));
   const good = [];
@@ -5261,7 +5267,7 @@ function spanEmail(span, wk, ds, appUrl, extra = {}) {
     const ppl = [d.tls.length ? (d.tls.length > 1 ? "TLs " : "TL ") + d.tls.join(", ") : "", d.smes.length ? (d.smes.length > 1 ? "SMEs " : "SME ") + d.smes.join(", ") : ""].filter(Boolean).join(" · ");
     const sla = d.card ? tag(`${d.card.score}%${d.card.delta ? (d.card.delta > 0 ? " ▲" : " ▼") + Math.abs(d.card.delta) : ""}`, BAND_LOOK[d.card.band]) : `<span style="color:#627079">no month scored</span>`;
     const esc = d.esc ? tag((d.esc.n ? `${d.esc.n} ext · ${d.esc.open ? d.esc.open + " open" : "closed"}` : "0 ext") + ` · ${d.esc.internal || 0} int`, BAND_LOOK[d.esc.n ? "miss" : "ok"]) : "–";
-    return `<tr>${cell(`<b>${htmlEsc(d.client.name)}</b>${ppl ? `<div style="color:#627079;font-size:11px">${htmlEsc(ppl)}</div>` : ""}`)}${cell(sla, "center")}${cell(esc, "center")}${cell(d.wfm ? `${fteTxt(d.wfm.billable)} / ${fteTxt(d.wfm.assigned_fte)}` : "–", "center")}${cell(d.ar.over90_pct + "%", "right", d.ar.over90_pct > d.ar.target ? ";color:#BA2340" : "")}${cell(qaCellHtml(d.qa, tag), "center")}</tr>`;
+    return `<tr>${cell(`<b>${htmlEsc(d.client.name)}</b>${ppl ? `<div style="color:#627079;font-size:11px">${htmlEsc(ppl)}</div>` : ""}`)}${cell(sla, "center")}${cell(esc, "center")}${cell(d.wfm ? `${fteTxt(d.wfm.billable)} / ${fteTxt(d.wfm.assigned_fte)}` : "–", "center")}${cell(d.ar.over90_pct + "%", "right", d.ar.over90_pct > d.ar.target ? ";color:#BA2340" : "")}${cell(qaCellHtml(d.qa, tag) + (d.posting && d.posting.score != null ? `<div style="font-size:11px;color:${d.posting.score >= 0.98 ? "#127A4D" : "#BA2340"};margin-top:3px">Posting ${Math.round(d.posting.score * 1000) / 10}%</div>` : ""), "center")}</tr>`;
   };
   const hcell = (x, align) => `<td align="${align || "left"}" style="padding:6px 4px;border-bottom:2px solid #DFE4EA;color:#627079;font-size:11px"><b>${x}</b></td>`;
   const sec = (t) => `<tr><td style="padding:14px 22px 4px"><div style="font-size:11px;letter-spacing:1px;color:#627079;font-weight:bold">${t}</div></td></tr>`;
@@ -5292,7 +5298,7 @@ ${link ? `<tr><td style="padding:16px 22px 4px"><table role="presentation" cellp
     `Manager name: ${extra.manager ? extra.manager.name : "No manager"} · Designation: ${extra.manager ? extra.manager.designation : "-"} · Period: week of ${weekTxt}`,
     ...(wf.length ? [`Total team: Billable FTE: ${fteTxt(wsum("billable"))} · Assign FTE: ${fteTxt(wsum("assigned_fte"))}`] : []),
     `AR ${dMoney(R.ar)}, over 90 ${R.pct}% (target ${R.target}%)` + (R.sla_avg != null ? `, average SLA ${R.sla_avg}%` : "") + (R.esc ? `, escalations ${R.esc.n} external (target ${ESC_SLA_TARGET}) and ${R.esc.internal || 0} internal` : ""), ...(extra.drStale ? [drStaleText(extra.drStale)] : []), "", "Client by client:",
-    ...order.map((d) => `- ${d.client.name}: SLA ${d.card ? d.card.score + "% (" + BAND_LOOK[d.card.band][0].toLowerCase() + ")" : "(no month scored in Drishti)"}` + (d.esc ? `, escalations ${d.esc.n} external and ${d.esc.internal || 0} internal` : "") + (d.wfm ? `, Billable FTE ${fteTxt(d.wfm.billable)}, Assign FTE ${fteTxt(d.wfm.assigned_fte)}` : "") + `, over 90 ${d.ar.over90_pct}%, quality ${qaShown(d.qa)}`),
+    ...order.map((d) => `- ${d.client.name}: SLA ${d.card ? d.card.score + "% (" + BAND_LOOK[d.card.band][0].toLowerCase() + ")" : "(no month scored in Drishti)"}` + (d.esc ? `, escalations ${d.esc.n} external and ${d.esc.internal || 0} internal` : "") + (d.wfm ? `, Billable FTE ${fteTxt(d.wfm.billable)}, Assign FTE ${fteTxt(d.wfm.assigned_fte)}` : "") + `, over 90 ${d.ar.over90_pct}%, quality ${qaShown(d.qa)}` + (d.posting ? `, posting quality ${d.posting.score == null ? "not audited" : Math.round(d.posting.score * 1000) / 10 + "%"} (${d.posting.audits} lines), posted ${dMoney(d.posting.posted_week)} this week` : "")),
     ...(ds.some((d) => d.tat) ? ["", "TAT last week (working hours, Monday to Friday):", ...TAT_PARTS.filter(([k]) => R.tat[k]).map(([k, label]) => `- ${label}: ${R.tat[k].pct}% (${R.tat[k].met} of ${R.tat[k].due})`),
       ...order.filter((d) => d.tat).map((d) => `- ${d.client.name}: ${tatLine(d.tat)}`)] : []),
     "", "Needs your attention:", ...(R.attention.length ? R.attention.slice(0, 5).map(([, c, x]) => `- ${c}: ${x}`) : ["- Nothing needs you."]), "",
@@ -6753,16 +6759,36 @@ async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
       team: { total_incl: ti, total_excl: tx, target: tt, achieved_incl: tt ? Math.round(ti / tt * 100) : null, achieved_excl: tt ? Math.round(tx / tt * 100) : null, qa_score: qAll.length ? pct1(qAll.reduce((a, b) => a + b, 0) / qAll.length) : null, qa_audits: qAll.length },
       appointments: allToday.length, verified: todays.length - left.length, left: left.length, urgent_left: left.filter((r) => r.urgent).length, issues: allToday.filter((r) => r.issue).length, statuses: stat };
   }
+  // Payment posting (owner, 17 Dec 2026: posting quality on the day summary): each poster's $ posted today (India day) against
+  // their target (their own, else the client's), lines, and this month's posting audit quality
+  if (sc.includes("posting") || await one(env, "SELECT 1 AS x FROM ledgers WHERE client_id = ? AND kind = 'posting' AND active = 1 LIMIT 1", clientId)) out.posting = await dayPosting(env, c, now);
   const raci = raciRow !== undefined ? raciRow : ((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.find((r) => r.client_id === clientId) || null);
   out.people = await dayPeople(env, c, raci);
   out.subject = daySubject(out);
   return out;
 }
+async function dayPosting(env, c, now) {
+  const day = istISO(now), month = day.slice(0, 7), [m0, m1] = qaMonthRange(month), tgt = deskTargetOf(c.targets_json, "posting"), own = await pteamOwnTargets(env);
+  const prod = await pqaProduction(env, "posting", day, day, [c.id]), monthProd = await pqaProduction(env, "posting", month + "-01", day, [c.id]);
+  const au = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state FROM pqa_lines WHERE client_id = ? AND submitted_at >= ? AND submitted_at < ?", c.id, m0, m1);
+  const emps = [...new Set([...prod, ...monthProd].map((x) => x.emp))], people = await pqaPeople(env, emps);
+  const posters = emps.map((emp) => {
+    const u = people.get(emp), x = prod.find((y) => y.emp === emp) || { amount: 0, lines: 0 }, o = u ? own.get(u.id) : null, t = o ? o.target : tgt;
+    const f = pqaFig(au.filter((a) => (u && a.poster_id === u.id) || String(a.poster_emp || "").toUpperCase() === emp));
+    return { emp, user_id: u ? u.id : "", name: u ? u.name : (monthProd.find((y) => y.emp === emp) || {}).name || emp, target: t, own_target: !!o, posted: x.amount, lines: x.lines,
+      achieved: t ? Math.round(x.amount / t * 100) : null, qa_score: f.score == null ? null : pct1(f.score * 100), qa_audits: f.audited, qa_errors: f.errors, qa_met: f.score == null ? null : f.score * 100 >= DAY_QA_TARGET };
+  }).filter((p) => p.posted > 0 || p.lines > 0 || p.qa_audits > 0).sort((a, b) => a.name.localeCompare(b.name));
+  const tf = pqaFig(au), active = posters.filter((p) => p.lines > 0), tT = active.reduce((a, p) => a + (p.target || 0), 0), tP = pqaMoney(posters.reduce((a, p) => a + p.posted, 0));
+  return { day, posters, team: { target: tT, posted: tP, lines: posters.reduce((a, p) => a + p.lines, 0), achieved: tT ? Math.round(tP / tT * 100) : null,
+    qa_target: DAY_QA_TARGET, qa_score: tf.score == null ? null : pct1(tf.score * 100), qa_audits: tf.audited, qa_errors: tf.errors, rework_open: tf.rework_open } };
+}
+const usd = (v) => "$" + Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 function daySubject(s) {
   const parts = [s.client.name, (s.ar && s.ev ? "AR & EV" : s.ev ? "EV" : "AR") + " day summary", s.day_label];
   const q = (v) => (v == null ? "QA in process" : "QA " + v + "%");
   if (s.ar) parts.push((s.ev ? "AR production " : "Production ") + (s.ar.team.achieved == null ? "–" : s.ar.team.achieved + "%"), q(s.ar.team.qa_score));
   if (s.ev) parts.push((s.ar ? "EV production " : "Production ") + (s.ev.team.achieved_excl == null ? "–" : s.ev.team.achieved_excl + "% excl. RV"), (s.ar ? "EV " : "") + q(s.ev.team.qa_score));
+  if (s.posting && (s.posting.team.lines || s.posting.team.qa_audits)) parts.push("Posting " + (s.posting.team.achieved == null ? usd(s.posting.team.posted) : s.posting.team.achieved + "%") + (s.posting.team.qa_score == null ? "" : ", QA " + s.posting.team.qa_score + "%"));
   return parts.join(" · ");
 }
 function dayHtml(s, appUrl) {
@@ -6791,6 +6817,14 @@ function dayHtml(s, appUrl) {
           `<span style="color:${col(v.achieved_excl == null ? null : v.achieved_excl >= 100)}">${fmt(v.achieved_excl)}%</span>`, `<span style="color:${col(v.qa_met)}">${v.qa_score == null ? "–" : v.qa_score + "%"}</span>`])),
           tr(["<b>Team</b>", ...e.forms.map((f) => "<b>" + e.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0) + "</b>"), "<b>" + e.team.total_incl + "</b>", "", "<b>" + e.team.total_excl + "</b>", "", "<b>" + e.team.target + "</b>", fmt(e.team.achieved_incl) + "%", "<b>" + fmt(e.team.achieved_excl) + "%</b>", e.team.qa_score == null ? "–" : e.team.qa_score + "%"])]);
   }
+  if (s.posting) {
+    const pp = s.posting;
+    b += h("Payment posting: each poster's $ posted today and quality this month") + tbl(["Poster", "Target a day", "Posted today", "Lines", "Achieved", "QA (month)"],
+      [...pp.posters.map((x) => tr([htmlEsc(x.name), x.target == null ? "–" : usd(x.target), usd(x.posted), fmt(x.lines), `<span style="color:${col(x.achieved == null ? null : x.achieved >= 100)}">${fmt(x.achieved)}%</span>`,
+        `<span style="color:${col(x.qa_met)}">${x.qa_score == null ? "–" : x.qa_score + "%"}</span>` + (x.qa_audits ? ` <span style="color:#627079">(${x.qa_errors} of ${x.qa_audits} lines wrong)</span>` : "")])),
+        tr(["<b>Team</b>", "<b>" + usd(pp.team.target) + "</b>", "<b>" + usd(pp.team.posted) + "</b>", "<b>" + pp.team.lines + "</b>", "<b>" + fmt(pp.team.achieved) + "%</b>", "<b>" + (pp.team.qa_score == null ? "–" : pp.team.qa_score + "%") + "</b>"])]) +
+      (pp.posters.length ? "" : `<p style="font-size:13px;margin:6px 0 0">Nothing posted on the ledger today.</p>`) + (pp.team.rework_open ? `<p style="font-size:13px;margin:6px 0 0">Posting rework open: ${pp.team.rework_open}</p>` : "");
+  }
   const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?tab=day&client_id=" + encodeURIComponent(s.client.id) : "";
   return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:760px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${htmlEsc(s.client.name)} · day summary</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(s.day_label)} · from Brahmastra</div></div>
@@ -6800,6 +6834,7 @@ function dayText(s) {
   const L = [s.subject, ""];
   for (const x of s.attention.cats) L.push(`${x.label}: start ${x.start == null ? "–" : x.start}, now ${x.end}`);
   if (s.ar) { L.push("", "AR billers:"); for (const x of s.ar.billers) L.push(`${x.name}: ${x.production} of ${x.target} (${x.achieved == null ? "–" : x.achieved + "%"}), QA ${x.qa_score == null ? "in process" : x.qa_score + "%"} (target ${x.qa_target}%)`); }
+  if (s.posting) { L.push("", "Posters:"); for (const x of s.posting.posters) L.push(`${x.name}: ${usd(x.posted)} of ${x.target == null ? "no target" : usd(x.target)} (${x.achieved == null ? "–" : x.achieved + "%"}), ${x.lines} lines, QA ${x.qa_score == null ? "–" : x.qa_score + "%"}`); }
   if (s.ev) { L.push("", "EV verifiers:"); for (const v of s.ev.verifiers) L.push(`${v.name}: incl. RV ${v.total_incl} (avg ${v.avg_incl}), excl. RV ${v.total_excl} (avg ${v.avg_excl}), target ${v.target}, QA ${v.qa_score == null ? "–" : v.qa_score + "%"}`); }
   return L.join("\n");
 }

@@ -277,6 +277,23 @@ S("Note templates for posters");
   r = await T(() => PIA("templates.delete", { id: arT.id })); ok("the posting team lead cannot remove an AR template", !r.ok && r.status === 403, r);
 }
 
+S("Posting on the day summary and the Monday digest");
+{
+  const ds = await AD("daysum.get", { client_id: sun.id });
+  const a = ds.posting && ds.posting.posters.find((x) => x.name === "Asha Testperson");
+  ok("the day summary has Payment posting: Asha posted $5,000 today of $4,000 (125%)", a && a.posted === 5000 && a.target === 4000 && a.achieved === 125, ds.posting);
+  ok("with this month's posting quality (the return's error counts)", a && a.qa_audits >= 1 && a.qa_score != null, a);
+  ok("the subject names posting", /Posting /.test(ds.subject), ds.subject);
+  const pv = await AD("daysum.preview", { client_id: sun.id });
+  ok("the email has the posting table", /Payment posting: each poster/.test(pv.html) && /Asha Testperson/.test(pv.html));
+  const sp = await AD("digest.spans", {});
+  const key = (sp.spans || sp.rows || []).map((x) => x.key).find(Boolean);
+  if (key) {
+    const dg = await T(() => AD("digest.preview", { span: key }));
+    ok("the Monday digest shows posting quality per client", dg.ok && /posting quality/.test(dg.r.text || ""), dg.ok ? (dg.r.text || "").slice(0, 600) : dg);
+  } else ok("a digest span exists", false, sp);
+}
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) { for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name); process.exit(1); }
