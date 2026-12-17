@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.180.0";
+const VERSION = "2.181.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -2587,6 +2587,11 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
   const th = "text-align:left;font-size:11px;letter-spacing:.05em;color:#627079;padding:6px;border-bottom:1px solid #dfe4ea;text-transform:uppercase";
   const td = "padding:7px 6px;border-bottom:1px solid #f0f2f5;font-size:13px;vertical-align:top";
   const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/dashboard?tab=inventory" : "";
+  // the client at a glance (owner, 17 Dec 2026): AR pending, Payment posting and Submission across the client, on both emails (EV is not in it)
+  const glance = clients.filter((c) => onClient(u, c.id) && board.get(c.id)).map((c) => { const t = board.get(c.id), bit = (label, n, late) => `${label} ${n}${late ? " (" + late + " past TAT)" : ""}`;
+    return { name: c.name, line: [bit("AR pending", t.attn.n, t.attn.late), bit("Payment posting", t.desks.posting.n, t.desks.posting.late), bit("Submission", t.desks.submission.n + t.desks.rejection.n, t.desks.submission.late + t.desks.rejection.late)].join(" · ") }; });
+  const glanceHtml = glance.map((x) => `<div style="background:#f3f7fa;border:1px solid #dfe4ea;border-radius:8px;padding:9px 12px;margin:0 0 10px;font-size:13px"><b>${htmlEsc(x.name)} today:</b> ${htmlEsc(x.line)}</div>`).join("");
+  const glanceText = glance.map((x) => `${x.name} today: ${x.line}`).join("\n");
   // the evening AR mail also gives each of the person's clients' quality this month, from the QA trackers (2.128.0), and yesterday's audits
   const yday = istISO(now - 86400000), qaRows = kind === "ar" && qa ? clients.filter((c) => onClient(u, c.id) && qa.get(c.id)).map((c) => ({ c, q: qa.get(c.id), y: (qa.get(c.id).by_day || {})[yday] })) : [];
   const qaY = (y) => plural5(y.audits, "audit", "audits") + (y.fatal ? ", " + y.fatal + " fatal" : "");
@@ -2596,7 +2601,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
   const html = `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:640px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${n} ${n === 1 ? "task is" : "tasks are"} past ${n === 1 ? "its" : "their"} TAT</div>
 <div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(TAT_MAIL[kind].title)}${clients.length === 1 ? " · " + htmlEsc(clients[0].name) : ""} · every working day until they are closed.</div></div>
-<div style="padding:16px 22px">` + groups.map((g) => `<div style="font-weight:700;font-size:13px;margin-top:10px">${htmlEsc(g.c.name)} · ${htmlEsc(g.label)} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}</div>
+<div style="padding:16px 22px">` + glanceHtml + groups.map((g) => `<div style="font-weight:700;font-size:13px;margin-top:10px">${htmlEsc(g.c.name)} · ${htmlEsc(g.label)} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}</div>
 <table style="width:100%;border-collapse:collapse;margin:6px 0 10px"><tr><th style="${th}">Claim #</th><th style="${th}">${kind === "desks" ? "Sent" : "What"}</th><th style="${th}">Waiting</th>${kind === "desks" ? `<th style="${th}">With</th>` : ""}</tr>` +
     g.xs.map((x) => `<tr><td style="${td};white-space:nowrap">${htmlEsc(x.claim_no || "–")}</td><td style="${td}">${htmlEsc(who(x))}</td><td style="${td};color:#ba2340;white-space:nowrap"><b>${x.waited_h} h</b> (${x.over_h} h over${g.tat == null ? ", TAT " + x.tat + " h" : ""})</td>${kind === "desks" ? `<td style="${td}">${htmlEsc(x.with || "–")}</td>` : ""}</tr>`).join("") + "</table>").join("") +
     (tks.length ? `<div style="font-weight:700;font-size:13px;margin-top:10px">Team tasks you gave · past the TAT</div>
@@ -2605,7 +2610,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
     qaHtml +
     (link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open Brahmastra</a></p>` : "") +
     `<p style="font-size:12px;color:#627079;margin-top:14px">Working hours: Monday to Friday, Shastra holidays left out. Claim numbers only: no patient details and no note text. To the team lead accountable for the desk; copied to their backups and the client's consulted and informed (the RACI tab).</p></div></div>`;
-  const text = `${n} ${n === 1 ? "task is" : "tasks are"} past TAT (${TAT_MAIL[kind].title}).\n\n` + groups.map((g) => `${g.c.name} · ${g.label} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}\n` + g.xs.map((x) => `  ${x.claim_no || "–"} · ${who(x)} · waiting ${x.waited_h} h (${x.over_h} h over${g.tat == null ? ", TAT " + x.tat + " h" : ""})${x.with ? " · with " + x.with : ""}`).join("\n")).join("\n\n")
+  const text = `${n} ${n === 1 ? "task is" : "tasks are"} past TAT (${TAT_MAIL[kind].title}).\n` + (glanceText ? glanceText + "\n" : "") + `\n` + groups.map((g) => `${g.c.name} · ${g.label} · ${g.tat != null ? "TAT " + g.tat + " working hour" + (g.tat === 1 ? "" : "s") : "each claim's own TAT"}\n` + g.xs.map((x) => `  ${x.claim_no || "–"} · ${who(x)} · waiting ${x.waited_h} h (${x.over_h} h over${g.tat == null ? ", TAT " + x.tat + " h" : ""})${x.with ? " · with " + x.with : ""}`).join("\n")).join("\n\n")
     + (tks.length ? (groups.length ? "\n\n" : "") + "Team tasks you gave · past the TAT\n" + tks.map((x) => `  ${x.client_name} · ${x.scope} · ${x.done} of ${x.count} done · due ${fmtAt(x.due_at)} (${x.over_h} h over) · with ${x.with}`).join("\n") : "")
     + (qaRows.length ? "\n\nQuality this month (QA tracker)\n" + qaRows.map((x) => `  ${x.c.name}: ${qaShown(x.q)}${x.q.fatal ? " (" + x.q.fatal + " fatal)" : ""}${x.y ? ", yesterday " + qaY(x.y) : ""}`).join("\n") : "")
     + (link ? "\n\nOpen Brahmastra: " + link : "") + "\n\nWorking hours: Monday to Friday.";
