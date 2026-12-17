@@ -375,7 +375,7 @@ there** opens the page and rings the button on it. If a button is not on screen 
 seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
 suite163, shell.)
 
-**The button (owner, 17 Dec 2026, page 2.189.0; was a 54px square head):** a 56px floating egg bot from the owner's picture:
+**The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px, to be easy to see on a desktop; was a 54px square head):** a 76px floating egg bot from the owner's picture:
 white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. The face keeps the same
 24 second cycle of expressions (blink, look left / right, wink, look around, smirk, blush, happy eyes, tongue out, sleepy Zzz),
 and the hands move with each face: wave hello, point the way he looks, thumbs-up wink, hand on chin for the smirk, hands on
