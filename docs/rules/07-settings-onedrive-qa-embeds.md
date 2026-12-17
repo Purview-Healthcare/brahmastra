@@ -154,6 +154,13 @@ what they need.
   or payer as an error an auditor found on that biller's work in the last 30 days, up to 3 a biller a day, highest balance first;
   the rest show it as a hint). A "Why this sample" table per biller (stage, worked, by target, by past errors, errors in 30 days).
   Plans: All claims, Suggested sample, Stage target only. Counts: audited, rework to do, rework done, rebuttal waiting.
+- **Audit › Claims filters (owner, 17 Dec 2026, server 2.184.0 / page 2.200.0):** above the claim list: Payer, Patient (name has),
+  Claim # / account, SAAG status, Sub-status, Action (each list narrows to the one picked before), Follow-ups (Any, 3+, 5+ or Custom:
+  a number typed; the count is every work entry by billers on the claim, as Needs attention › 3+ follow-ups), Why suggested (Any,
+  Suggested, Target, Past error, Hint only, Not suggested); More filters: Provider, Location, Balance from / to. They work in every plan
+  (All claims, Suggested sample, Stage target only), and the count, tick all and "Add N per biller" follow them. The list gains
+  Patient and Follow-ups columns. qaa.claims rows carry patient, provider, account_no, location, status_s / sub_status / action and
+  follow_ups; the page filters (auFilterRow). Test: suite169.
 - **My audit set:** tick claims (or "Add N per biller", suggested first) into the auditor's set (kept on that computer). It shows in
   the set: audited, no error, with errors, rework to do / done, rebuttal waiting, the **error categories** (claims and billers) and
   each biller; each claim with its errors and notes and QA note. **Download** = Excel (Summary, Claims with every note, Errors one
