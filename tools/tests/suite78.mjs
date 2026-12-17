@@ -22,6 +22,12 @@ const bad = T.filter((t) => !t.t || !t.who || !t.k || !Array.isArray(t.s) || t.s
 ok("every topic has a title, who, keywords, 2 to 6 steps and the users it is for", !bad.length, bad.map((t) => t.id));
 ok("the popular lists name real topics, for each kind of user", ["b", "l", "d", "dl"].every((g) => POP[g] && POP[g].length >= 5 && POP[g].every((id) => T.some((t) => t.id === id))), POP);
 
+S("Sarthi size (Settings, 2.192.0)");
+const hs = vm.runInContext("helpSize", app);
+ok("size is 140 when not set or out of range, else the number", hs({}) === 140 && hs({ bot: "79" }) === 140 && hs({ bot: "151" }) === 140 && hs({ bot: "x" }) === 140 && hs({ bot: "80" }) === 80 && hs({ bot: "150" }) === 150 && hs({ bot: "112" }) === 112);
+ok("Settings › Appearance has a Sarthi size slider and number box, 80 to 150", src.includes('aria-label="Sarthi size in pixels"') && src.includes('aria-label="Sarthi size, pixels"') && src.includes("Sarthi size</div>"));
+ok("saving the setting tells the bot at once", src.includes('window.dispatchEvent(new Event("brahmastra:prefs"))') && src.includes('window.addEventListener("brahmastra:prefs"'));
+
 S("Take me there opens real pages");
 // the pages the app renders (the view switch in App), and the old names it still opens
 const body = src.slice(src.indexOf("const body = !ctx.loaded"), src.indexOf(": <QueueView {...props} />;"));
@@ -59,8 +65,8 @@ ok("no em dash in the topics or the panel", !/—/.test(JSON.stringify(T)) && !/
 ok("the feedback screenshot leaves the help bot out", /ignoreElements[^\n]*help-bot/.test(src));
 ok("hidden when printing", /@media print\{\.help-bot\{display:none/.test(css));
 ok("2.189.0 (owner): a floating egg bot: dark visor, round dome eyes, jets under the legs, hands that move with the face; glow colors follow the theme; still with reduce motion", /sbFloat/.test(src.match(/const BOT_FACE_SVG = .*/)[0]) && /sbArmL/.test(src.match(/const BOT_FACE_SVG = .*/)[0]) && /sbFlame/.test(src.match(/const BOT_FACE_SVG = .*/)[0]) && /--bot-g1:#22CAE4/.test(css) && /\[data-theme="navy"\]\{--bot-g1:#2FD9B3/.test(css) && /\[data-theme="gold"\]\{--bot-g1:#D4AF37/.test(css) && /@keyframes sx_armR\{/.test(css) && ["sxKiss","sxStar","sxOEye","sxHeartEye","sxYawn","sxThinkM","sxPalms","sxConfW"].every((c) => src.match(/const BOT_FACE_SVG = .*/)[0].includes(c)) && !/bfEyes/.test(css) && /prefers-reduced-motion: reduce\)\{\.help-fab,\.sbFloat[^}]*\.sxKH2\{animation:none/.test(css));
-// owner, 17 Dec 2026 (2.189.0): the square head became a floating egg bot; 2.190.0: bigger, 76px
-ok("76px floating bot, dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:76px;height:76px;/.test(css) && /const HELP_SIZE = 76/.test(src) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Ask Sarthi for help"'));
+// owner, 17 Dec 2026 (2.189.0): the square head became a floating egg bot; 2.190.0: bigger, 76px; 2.192.0: 140px
+ok("floating bot 140px to start, 80 to 150 from Settings (2.192.0), dragged with pointer events, spot kept in this browser", /\.help-fab\{[^}]*width:140px;height:140px;/.test(css) && /const HELP_SIZE_DEF = 140, HELP_SIZE_MIN = 80, HELP_SIZE_MAX = 150;/.test(src) && block.includes("useState(() => helpSize(readPrefs()))") && block.includes("width: HELP_SIZE, height: HELP_SIZE") && /\.help-fab \.bf-face svg\{width:100%;height:100%\}/.test(css) && block.includes("onPointerDown") && block.includes("localStorage.setItem(HELP_POS_KEY") && block.includes('aria-label="Ask Sarthi for help"'));
 ok("2.179: a bot face in the circle and an 'Ask Sarthi' label beside it", block.includes('className={"help-bot help-lbl"') && block.includes("<b>Ask Sarthi</b>") && block.includes("your charioteer through Brahmastra") && block.includes('className="bf-face"') && /\.bf-face\{/.test(css));
 ok("2.129: the label hides while the panel is open, is not a second tab stop, and opens the panel", block.includes("{!open && <button") && block.includes('tabIndex={-1} aria-hidden="true" onClick={() => setOpen(true)}'));
 ok("2.129: the label sits on the side with more room, short on a phone", block.includes("const lblRight =") && block.includes('(phone ? " short" : "")') && /\.help-lbl\{position:fixed/.test(css) && /\.help-lbl\.short/.test(css));

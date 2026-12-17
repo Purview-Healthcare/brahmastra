@@ -48,6 +48,8 @@ S("Settings: theme, text size, sessions, password");
 let r = await T(async () => A("auth.savePrefs", { theme: "navy", text: "large" }));
 ok("save theme navy + large text", r.ok && r.r.prefs.theme === "navy" && r.r.prefs.text === "large", r);
 r = await T(async () => A("auth.savePrefs", { theme: "purple" })); ok("unknown theme refused", !r.ok, r);
+r = await T(async () => A("auth.savePrefs", { bot: "120" })); ok("Sarthi size 120 saved, theme kept", r.ok && r.r.prefs.bot === "120" && r.r.prefs.theme === "navy", r);
+for (const v of ["79", "151", "abc", 120]) { r = await T(async () => A("auth.savePrefs", { bot: v })); ok("Sarthi size " + JSON.stringify(v) + " refused (80 to 150, as text)", !r.ok, r); }
 ok("prefs come back on auth.me", (await A("auth.me")).user.prefs.theme === "navy");
 const adm2 = await login("supervisor@purview-healthcare.com", "brahmastra-demo");
 ok("second device counted", (await A("auth.sessions")).others >= 1);
