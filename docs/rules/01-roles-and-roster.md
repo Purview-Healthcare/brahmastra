@@ -79,3 +79,4 @@ posting, Submission and Rejections: the person, backup 1 and backup 2 all see th
 and may assign, close and open its claims, whichever of them the hand-off itself names.
 Whatever the Shastra designation (2.182.0, owner, 17 Dec 2026): a Payment posting, Submission or EV person set as AR
 person or backup gets the AR team lead's view too, and keeps their own desk's hand-offs.
+The same for a team lead or SME (an "Acting SME" too) of a desk or EV set as AR person or backup (2.185.0, owner, 17 Dec 2026).
