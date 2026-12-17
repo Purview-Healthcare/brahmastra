@@ -149,7 +149,7 @@ S("Would do: every row judged, nothing changes in AR");
   ok("row 8 (paid, not in Brahmastra): Recorded only", /^Recorded only/.test(cell("posting", 8, "Brahmastra result")));
   ok("row 9: To check (poster)", cell("posting", 9, "Brahmastra result") === "To check (poster)");
   ok("row 10 (posted date in the future): Kept open, Posted date is in the future", /Posted date is in the future/.test(cell("posting", 10, "Problem")));
-  ok("names come from Shastra by Emp ID", cell("posting", 3, "Posted by (name)") === "Paul Poster" && cell("posting", 7, "Posted by (name)") === "");
+  ok("the sheet carries Emp ID only: the name columns stay empty (owner, 17 Dec 2026)", cell("posting", 3, "Posted by (name)") === "" && cell("posting", 3, "Supervisor (name)") === "" && cell("posting", 3, "Posted by (Emp ID)") !== "");
   ok("every row got a Row ID and a Synced on", [3, 4, 5, 6, 7, 8, 9, 10].every((n) => /^R[0-9A-F]{9}$/.test(cell("posting", n, "Row ID")) && / IST$/.test(cell("posting", n, "Synced on"))));
   const after = await Promise.all(pool.map((c) => claim(c.id)));
   ok("nothing changed in AR (state, balance, notes)", after.every((c, i) => c.state === before[i].state && c.balance === before[i].balance && c.updated_at === before[i].updated_at));
@@ -210,7 +210,7 @@ S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Superv
   const d4 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 4, "Row ID"), decision: "Close - with comment", comment: "Small balance written off by the client, made-up" }] });
   later(); await U.P1.as("ledger.sync", { id: LP.id });
   const k2 = await claim(c2.id);
-  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
   ok("Brahmastra writes the decision, comment and Emp ID into the locked Supervisor columns", cell("posting", 4, "Supervisor decision") === "Close - with comment" && /written off/.test(cell("posting", 4, "Supervisor comment")) && cell("posting", 4, "Supervisor Emp ID") === "S1",
     [cell("posting", 4, "Supervisor decision"), cell("posting", 4, "Supervisor comment"), cell("posting", 4, "Supervisor Emp ID")]);
   ok("row 5 (As the poster said, client): the sheet says Send to client", cell("posting", 5, "Supervisor decision") === "Send to client" && cell("posting", 5, "Supervisor Emp ID") === "S1", cell("posting", 5, "Supervisor decision"));

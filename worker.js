@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.175.0";
+const VERSION = "2.176.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8917,7 +8917,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (supV[2]) supV[2] = supV[2].toUpperCase();
     const supName = (p && p.sup_dec && p.sup_name) || (supV[2] ? (users.get(supV[2]) || {}).name || "" : (p && p.sup_name) || "");
     x.supV = supV;
-    const vals6 = [x.result, x.problem, empName, supName, ans];
+    // the two name columns stay in the file (so older files still sync) but are kept empty: everything is tracked by Emp ID (owner, 17 Dec 2026)
+    const vals6 = [x.result, x.problem, "", "", ans];
     const same = vals6.every((v, k) => xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid && supV.every((v, k) => xlStr(v) === xlStr(x.oldSup[k]));
     outBack.push({ row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, same });
     counts[x.status] = (counts[x.status] || 0) + 1;
