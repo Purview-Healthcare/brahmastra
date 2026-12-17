@@ -2408,7 +2408,7 @@ function SarthiGuide({ guide, onEnd }) {
   );
 }
 const HELP_POS_KEY = "brahmastra2:helpbot";
-const HELP_SIZE = 76, HELP_EDGE = 12, HELP_ANT = 0; // 2.190.0 (owner): a 76px floating bot, bigger so it is easy to see on a desktop (2.189.0 was 56px)
+const HELP_SIZE = 100, HELP_EDGE = 12, HELP_ANT = 0; // 2.190.0 (owner): a 76px floating bot, bigger so it is easy to see on a desktop (2.189.0 was 56px)
 function helpPosLoad() { try { const p = JSON.parse(localStorage.getItem(HELP_POS_KEY) || "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null; } catch (e) { return null; } }
 function helpPosSave(p) { try { localStorage.setItem(HELP_POS_KEY, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })); } catch (e) {} }
 function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
@@ -2455,7 +2455,7 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
         style={lblRight ? { left: at.x + HELP_SIZE + 10, top: at.y + HELP_SIZE / 2 } : { right: win[0] - at.x + 10, top: at.y + HELP_SIZE / 2 }}>
         <b>Ask Sarthi</b>{!phone && <span>your charioteer through Brahmastra</span>}
       </button>}
-      <button type="button" ref={btn} className={"help-bot help-fab" + (open ? " on" : "")} style={{ left: at.x, top: at.y }} aria-label="Ask Sarthi for help" aria-expanded={open} aria-haspopup="dialog"
+      <button type="button" ref={btn} className={"help-bot help-fab" + (open ? " on" : "")} style={{ left: at.x, top: at.y, width: HELP_SIZE, height: HELP_SIZE }} aria-label="Ask Sarthi for help" aria-expanded={open} aria-haspopup="dialog"
         title="Ask Sarthi, your charioteer through Brahmastra (drag to move)" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click} onKeyDown={keys}>
         <span className="bf-face" aria-hidden="true" dangerouslySetInnerHTML={{ __html: BOT_FACE_SVG }} />
       </button>
