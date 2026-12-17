@@ -220,7 +220,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
     // owner, 15 Dec 2026 (page 2.166.0): Live its own tab; Reports one tab, nothing twice. Owner, 16 Dec 2026 (page 2.180.0): no Compare tab, the compare is on People - Stack Rank
     ok("Reports › People - Stack Rank opens on the Stack report (Compare with off)", (await p.locator(".stk-card").count()) === 1 && !(await p.locator(".stk-compare").count()) && /Compare with/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    ok("Reports: three sub tabs (People - Stack Rank, SLA, Sasha's Third Eye)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye", await p.locator(".rep-nav button").allInnerTexts());
+    ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Client 360 report)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report", await p.locator(".rep-nav button").allInnerTexts());
     ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
     ok("the bar: Work, Claims, Audit, Live, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
     await p.locator('.stk-cmp-seg button:has-text("Last month")').click(); await t(4000);
