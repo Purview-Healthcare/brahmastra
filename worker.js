@@ -8139,7 +8139,7 @@ async function pteamStatus(env, user, payload) {
   const escs = await all(env, `SELECT e.id, e.error_by_id AS user_id, e.sr, e.client_id, cl.name AS client_name, e.kind, e.dept, e.day, e.error_dow, e.status FROM escalations e LEFT JOIN clients cl ON cl.id = e.client_id
     WHERE e.is_error = 'Y' AND e.error_by_id IN ${IN_LIST} AND e.day BETWEEN ? AND ?${clientId ? " AND e.client_id = ?" : ""} ORDER BY e.day DESC`, ida, from, to, ...ca);
   const notes = new Map((await all(env, `SELECT * FROM team_notes WHERE user_id IN ${IN_LIST}`, ida)).map((x) => [x.user_id, x]));
-  const mine = lead ? await stackMine(env, user) : new Set();
+  const mine = lead ? await stackMine(env, user) : new Set(), outToday = to >= today ? await pteamOutToday(env, ids, today) : new Map();
   const prodOf = (list, emp) => list.filter((x) => x.emp === emp).map((x) => { const c = cls.get(x.client_id) || {}; return { ...x, name: c.name || "", target: deskTargetOf(c.targets_json, "posting") }; });
   const rows = people.map((u) => {
     const emp = String(u.emp_id || "").toUpperCase(), doj = isoDate(u.doj), gone = leftOn(u), fd = fl.byUser ? fl.byUser.get(u.id) : null;
@@ -8159,7 +8159,7 @@ async function pteamStatus(env, user, payload) {
     }
     const presentDone = Math.max(0, wDone - alDone), present = Math.max(0, working - al - lwp);
     const postedDone = pqaMoney(pd.reduce((a, x) => a + x.amount, 0)), postedToday = pqaMoney(pt.reduce((a, x) => a + x.amount, 0));
-    const expDone = target != null ? pqaMoney(target * presentDone) : null, expToday = target != null && to >= today && todayIn !== false && isWorkDay(today) ? target : null;
+    const expDone = target != null ? pqaMoney(target * presentDone) : null, expToday = target != null && to >= today && todayIn !== false && !outToday.has(u.id) && isWorkDay(today) ? target : null;
     const attain = basis === "done" ? (expDone > 0 ? Math.round(postedDone / expDone * 1000) / 10 : null) : expToday > 0 ? Math.round(postedToday / expToday * 1000) / 10 : null;
     const dk = deskBy.get(u.id) || {};
     const au = audits.filter((a) => a.poster_id === u.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(au);
@@ -8205,6 +8205,89 @@ async function pteamStatus(env, user, payload) {
   const teamDays = []; for (let d = from; d <= to; d = addDays(d, 1)) { let a = 0, n = 0; for (const r of rows) { const x = r.days.find((y) => y.day === d); if (x) { a += x.amount; n += x.lines; } } if (a || n) teamDays.push({ day: d, amount: pqaMoney(a), lines: n }); }
   return { from, to, today, basis, self, lead, rows, totals, suggestions: sg, by_day: teamDays, leads: lead ? leadsAll : [], can_pick_lead: lead && leadsAll.length > 1,
     floor_source: fl.state, floor_error: fl.error || "", clients: lead ? await pstackClients(env, user, span, from, to) : [], quality_goal: PSTACK_QUALITY_GOAL };
+}
+/* ---- Posting floor now (owner, 17 Dec 2026: posters were not on Live status) ----
+   The posting team lead's live floor: each poster with their Purview Shastra status now, what they posted today against the day's
+   target, the claims on their desk (open, past the TAT), and when Brahmastra last saw them work (a ledger row first read, or a desk
+   hand-off closed). Idle: in Shastra, no work seen in 30 minutes. Out today: a mark by the team lead, or Shastra has them out.
+   Share out: an absent poster's open desk claims go equally to the posters of each client's posting team who are in today. */
+async function pteamOutToday(env, ids, today) {
+  return new Map((await all(env, `SELECT user_id, reason, by_name FROM attendance WHERE status = 'out' AND day = ? AND user_id IN ${IN_LIST}`, today, listArg(ids.length ? ids : [""]))).map((x) => [x.user_id, x]));
+}
+async function pteamLive(env, user, payload) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const now = Date.now(), today = istISO(now);
+  const base = await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id });
+  const ids = base.rows.map((r) => r.id), ida = listArg(ids.length ? ids : [""]);
+  const users = new Map((await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, ida)).map((u) => [u.id, u]));
+  const live = await shastraLive(env), outs = await pteamOutToday(env, ids, today);
+  const [d0] = [istDayStart(today)];
+  const lastDesk = new Map((await all(env, `SELECT done_by AS user_id, MAX(done_at) AS at FROM handoffs WHERE dept = 'posting' AND done_at >= ? AND done_by IN ${IN_LIST} GROUP BY done_by`, d0, ida)).map((x) => [x.user_id, x.at]));
+  const lastRow = new Map((await all(env, `SELECT UPPER(r.emp_id) AS emp, MAX(r.first_at) AS at FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'posting' AND r.gone = 0 AND r.work_day = ? GROUP BY UPPER(r.emp_id)`, today)).map((x) => [x.emp, x.at]));
+  const rows = base.rows.map((r) => {
+    const u = users.get(r.id) || {}, sh = live.state === "ok" ? liveState(live.byUser.get(r.id), u, now) : null, o = outs.get(r.id);
+    const last = Math.max(lastDesk.get(r.id) || 0, (r.emp_id && lastRow.get(String(r.emp_id).toUpperCase())) || 0) || null;
+    const inNow = !!(sh && ["present", "late"].includes(sh.state));
+    let status = "not_started";
+    if (o || (sh && sh.off && !r.posted_today)) status = "out";
+    else if (last && now - last <= 30 * 60000) status = "working";
+    else if (inNow && (!last || now - last > 30 * 60000) && sh.in_at && now - sh.in_at > 30 * 60000) status = "idle";
+    else if (last) status = "working";
+    return { id: r.id, name: r.name, emp_id: r.emp_id, lead_id: r.lead_id, lead_name: r.lead_name, can_act: r.can_act, status, shastra: sh, out: o ? { reason: o.reason, by: o.by_name } : null,
+      last_at: last, idle_min: last ? Math.floor((now - last) / 60000) : null, posted_today: r.posted_today, lines_today: r.lines, target: r.target, attain: r.attain,
+      open_now: r.open_now, past_now: r.past_now };
+  });
+  // claims sent to the desk that nobody has been given yet, by client (the viewer's clients)
+  const scope = user.scope && user.scope.length ? user.scope : null;
+  const waiting = await all(env, `SELECT h.client_id, cl.name AS client_name, COUNT(*) AS n, SUM(CASE WHEN h.due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id
+    WHERE h.dept = 'posting' AND h.status = 'pending'${scope ? ` AND h.client_id IN ${IN_LIST}` : ""} GROUP BY h.client_id ORDER BY n DESC`, now, ...(scope ? [listArg(scope)] : []));
+  const n = (k) => rows.filter((r) => r.status === k).length;
+  return { at: now, today, rows, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), posted_today: base.totals.posted_today, attain: base.totals.attain,
+    open_now: base.totals.open_now, past_now: base.totals.past_now }, waiting, shastra: live.state, leads: base.leads, can_pick_lead: base.can_pick_lead };
+}
+/* The plan (dry) or the move: each open desk claim of the absent poster (given to them, not yet done) goes to the posters of that
+   claim's client who are in today (not marked out, not out in Shastra), the same number each, the one with the fewest first,
+   the oldest due first. A client with nobody else in keeps its claims with the person, and says so. */
+async function pteamShare(env, user, payload) {
+  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+  if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+  if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
+  const now = Date.now(), today = istISO(now);
+  const hs = await all(env, `SELECT h.*, cl.name AS client_name FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id WHERE h.dept = 'posting' AND h.status = 'assigned' AND h.assigned_to = ? ORDER BY h.due_at, h.rowid`, id);
+  const users = await all(env, "SELECT * FROM users"), team = await deskTeam(env), live = await shastraLive(env);
+  const posters = users.filter((u) => u.active && pstackOn(u) && u.id !== id);
+  const outs = await pteamOutToday(env, posters.map((u) => u.id), today);
+  const isIn = (u) => !outs.has(u.id) && !(live.state === "ok" && (liveState(live.byUser.get(u.id), u, now) || {}).off);
+  const load = new Map((await all(env, "SELECT assigned_to, COUNT(*) AS n FROM handoffs WHERE dept = 'posting' AND status = 'assigned' GROUP BY assigned_to")).map((x) => [x.assigned_to, x.n]));
+  const byClient = new Map(); for (const h of hs) { if (!byClient.has(h.client_id)) byClient.set(h.client_id, []); byClient.get(h.client_id).push(h); }
+  const moves = [], kept = [];
+  for (const [cid, list] of byClient) {
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", cid);
+    if (!user.is_admin && !canEditClient(user, cid)) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "not one of your clients to change" }); continue; }
+    const ids = new Set(deskTeamIds(cl, "posting", users)); for (const m of team) if (onDeskFor(m, "posting", cid)) ids.add(m.id);
+    const cands = posters.filter((u) => ids.has(u.id) && isIn(u));
+    if (!cands.length) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "nobody else on this client's posting team is in today" }); continue; }
+    const got = new Map(cands.map((u) => [u.id, 0]));
+    for (const h of list) {
+      const to = cands.slice().sort((a, b) => got.get(a.id) - got.get(b.id) || (load.get(a.id) || 0) - (load.get(b.id) || 0) || a.name.localeCompare(b.name))[0];
+      got.set(to.id, got.get(to.id) + 1); load.set(to.id, (load.get(to.id) || 0) + 1);
+      moves.push({ id: h.id, claim_id: h.claim_id, client_id: cid, client_name: h.client_name || "", to_id: to.id, to_name: to.name, assigned_at: h.assigned_at });
+    }
+  }
+  const plan = { person: who.name, open: hs.length, moves: moves.length, to: Object.values(moves.reduce((a, m) => { (a[m.to_id] = a[m.to_id] || { id: m.to_id, name: m.to_name, n: 0 }).n++; return a; }, {})), kept };
+  if (payload.dry) return { dry: true, ...plan };
+  const reason = str(payload.reason, 200).trim() || "out today";
+  let done = 0;
+  for (const m of moves) {
+    const r = await run(env, "UPDATE handoffs SET assigned_to = ?, assigned_at = ? WHERE id = ? AND status = 'assigned' AND assigned_to = ?", m.to_id, now, m.id, id);
+    if (!changesOf(r)) continue; done++;
+    await claimEvent(env, m.claim_id, user, "handoff_assigned", m.to_name + " (shared out from " + who.name + ": " + reason + ")", { dept: "posting", from: id }).run();
+  }
+  for (const t of plan.to) await ledgerNotice(env, t.id, plural5(t.n, "posting claim", "posting claims") + " shared to you from " + who.name + " (" + reason + ") by " + (user.name || "your team lead") + ".", null);
+  if (payload.mark_out) await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`, id, today, reason, user.name || "", now);
+  await audit(env, user, "pteam.share", null, who.name + ": " + done + " posting claim(s) shared out (" + reason + ")");
+  return { ok: true, ...plan, moved: done };
 }
 /* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
 function pstackTeam(rows) {
@@ -11103,6 +11186,20 @@ const OPS = {
         s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
     const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
     return { desk: "posting", a: slim(a), b: slim(b), lines: pstackLines(), manager: mgr, client_id: clientId };
+  },
+  /* Posting floor now (see pteamLive), Out today and Share out (see pteamShare). */
+  "pteam.live": async ({ env, user, payload }) => pteamLive(env, user, payload),
+  "pteam.share": async ({ env, user, payload }) => pteamShare(env, user, payload),
+  "pteam.setOut": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
+    const day = istISO(Date.now());
+    if (payload.out === false) await run(env, "DELETE FROM attendance WHERE user_id = ? AND day = ?", id, day);
+    else await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`,
+      id, day, str(payload.reason, 120).trim(), user.name || "", Date.now());
+    return { ok: true, day };
   },
   /* Posting Team status (see pteamStatus): a Payment posting team lead's posters, or a poster's own row. */
   "pteam.status": async ({ env, user, payload }) => pteamStatus(env, user, payload),

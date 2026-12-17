@@ -4325,7 +4325,7 @@ function PostingPeople(props) {
 }
 /* The Payment posting team lead's Dashboard (owner, 17 Dec 2026: "exactly like AR users and TLs dashboard"): Team status (each
    poster for the dates picked), People - Stack Rank (their posters' stack) and the desk dashboard. */
-const PLEAD_TABS = [["team", "Team status"], ["stack", "People - Stack Rank"], ["desk", "Desk dashboard"]];
+const PLEAD_TABS = [["team", "Team status"], ["floor", "Floor now"], ["stack", "People - Stack Rank"], ["desk", "Desk dashboard"]];
 function PostingLeadDashboard(props) {
   const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
   useEffect(() => { navKeep({ tab }); }, [tab]);
@@ -4334,8 +4334,67 @@ function PostingLeadDashboard(props) {
       <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></>
+        : tab === "floor" ? <><div><h1>Floor now</h1><div className="sub">Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><PostFloorNow {...props} /></>
         : tab === "team" ? <><div><h1>Team status</h1><div className="sub">Each poster for the dates picked: $ posted against target, the desk, quality, time on floor, and what to do next.</div></div><PostTeamStatus {...props} /></>
         : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* ---------- Posting Floor now (server pteam.live): who is in, working or idle, posted today, the desk; Out today and Share out ---------- */
+function PostFloorNow({ me }) {
+  const [leadId, setLeadId] = useState("");
+  const q = useRpc("pteam.live", { lead_id: leadId || undefined }, [leadId]);
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(t); }, [leadId]);
+  const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
+  const [share, setShare] = useState(null), [outOf, setOutOf] = useState(null), [busy, setBusy] = useState(false);
+  const groups = groupByLead(rows, true);
+  const openShare = async (r) => { setShare({ r, plan: null, reason: r.out ? r.out.reason || "out today" : "out today", mark: !r.out }); try { const plan = await rpc("pteam.share", { user_id: r.id, dry: true }); setShare((x) => x && { ...x, plan }); } catch (e) { toast(e.message, "err"); setShare(null); } };
+  const doShare = async () => { setBusy(true); try { const x = await rpc("pteam.share", { user_id: share.r.id, reason: share.reason, mark_out: share.mark }); toast(plural(x.moved, "claim") + " shared out from " + share.r.name + "."); setShare(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const doOut = async (r, out, reason) => { setBusy(true); try { await rpc("pteam.setOut", { user_id: r.id, out, reason: reason || "" }); toast(out ? r.name + " marked out today." : r.name + " is in today."); setOutOf(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const ago = (ms) => { if (!ms) return "–"; const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " m ago"; };
+  return (
+    <div className="stack">
+      {d && d.can_pick_lead && <div className="row" style={{ gap: 10 }}><div style={{ minWidth: 220 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div></div>}
+      <ErrorBox error={q.error} />
+      {!d && !q.error ? <Spinner label="Loading…" /> : d && <>
+        {d.shastra !== "ok" && <div className="small muted">{SH_OFF_NOTE[d.shastra] || "Purview Shastra status shows once its live feed answers."}</div>}
+        <div className="grid dash-k6">
+          <Kpi tone="accent" label="Posters" value={fmtInt(t.people)} sub={fmtInt(t.working) + " working · " + fmtInt(t.idle) + " idle"} />
+          <Kpi label="Idle" value={<span className={t.idle ? "red-ink" : ""}>{fmtInt(t.idle)}</span>} sub="in Shastra, no work seen in 30 min" tone={t.idle ? "bad" : undefined} />
+          <Kpi label="Out today" value={fmtInt(t.out)} sub={fmtInt(t.not_started) + " not started yet"} />
+          <Kpi label="Posted today" value={fmtMoney(t.posted_today)} sub={t.attain == null ? "no target to count against" : t.attain + "% of today's target"} />
+          <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " past TAT"} tone={t.past_now ? "bad" : undefined} />
+          <Kpi label="Not given to anyone" value={fmtInt(d.waiting.reduce((a, w) => a + w.n, 0))} sub={d.waiting.length ? d.waiting.map((w) => w.client_name + " " + w.n).join(" · ") : "every claim has a poster"} tone={d.waiting.some((w) => w.past) ? "warn" : undefined} />
+        </div>
+        <div className="card"><div className="table-wrap"><table className="t ts">
+          <thead><tr><th>Team lead / poster</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">Posted today</th><th className="num">On desk</th><th></th></tr></thead>
+          <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
+            <tr className="tlrow"><td colSpan={7}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
+            {g.rows.map((r) => <tr key={r.id}>
+              <td><span className="child">•</span><b>{r.name}</b>{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
+              <td>{shCell(r)}</td>
+              <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : null}</td>
+              <td className="small">{ago(r.last_at)}</td>
+              <td className="num">{fmtMoney(r.posted_today)}<div className="tiny muted">{r.target == null ? "" : r.attain == null ? "target " + fmtMoney(r.target) : r.attain + "% of " + fmtMoney(r.target)}</div></td>
+              <td className="num">{fmtInt(r.open_now)}{r.past_now ? <div><span className="badge red">{r.past_now} past</span></div> : null}</td>
+              <td className="r nowrap">{r.can_act && <>{r.status === "out" && r.out ? <button className="btn sm" disabled={busy} onClick={() => doOut(r, false)}>In after all</button> : <button className="btn sm" disabled={busy} onClick={() => setOutOf({ r, reason: "" })}>Out today</button>}
+                {r.open_now > 0 && <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => openShare(r)} title="Give their open desk claims to the posters who are in">Share out</button>}</>}</td>
+            </tr>)}
+          </React.Fragment>)}</tbody></table></div>
+          <div className="tiny muted mt8"><b>Last work seen:</b> a ledger row Brahmastra first read under the person's Emp ID today, or a desk claim they closed. <b>Idle:</b> in Purview Shastra for over 30 minutes and no work seen in the last 30 minutes.</div></div>
+      </>}
+      {outOf && <Modal title={"Out today · " + outOf.r.name} narrow onClose={() => setOutOf(null)} footer={<><button className="btn" onClick={() => setOutOf(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => doOut(outOf.r, true, outOf.reason)}>Mark out</button></>}>
+        <Field label="Why (optional)"><input className="input" maxLength={120} value={outOf.reason} onChange={(e) => setOutOf({ ...outOf, reason: e.target.value })} placeholder="Sick, half day, client call..." /></Field>
+        <div className="small muted mt8">No target for them today. Their open desk claims stay with them until you press Share out.</div></Modal>}
+      {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the posters of each client who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
+        footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
+        {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
+          <div className="small">{plural(share.plan.open, "open claim")} with {share.r.name}.</div>
+          {share.plan.to.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Goes to</th><th className="num">Claims</th></tr></thead><tbody>{share.plan.to.map((x) => <tr key={x.id}><td>{x.name}</td><td className="num">{x.n}</td></tr>)}</tbody></table></div>}
+          {share.plan.kept.map((k) => <div key={k.client_id} className="alert warn small">{k.client_name}: {plural(k.n, "claim")} stay with {share.r.name}, {k.why}.</div>)}
+          <Field label="Why"><input className="input" maxLength={200} value={share.reason} onChange={(e) => setShare({ ...share, reason: e.target.value })} /></Field>
+          {!share.r.out && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={share.mark} onChange={(e) => setShare({ ...share, mark: e.target.checked })} /> Also mark {share.r.name} out today</label>}
+        </div>}</Modal>}
     </div>
   );
 }

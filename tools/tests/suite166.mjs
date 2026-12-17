@@ -189,6 +189,37 @@ ok("it shows on the row", row("Asha Testperson").comment === "Coaching on charge
 r = await T(() => ASHA("pteam.saveNote", { user_id: U("Asha Testperson").id, comment: "me" })); ok("a poster cannot write it", !r.ok && r.status === 403, r);
 r = await T(() => PIA("pteam.saveNote", { user_id: U("Arun Testperson").id, comment: "x" })); ok("nor the posting lead on an AR biller", !r.ok, r);
 
+S("Posting floor now, Out today and Share out");
+{
+  const cl = await rows("SELECT id FROM claims WHERE client_id = ? LIMIT 6", sun.id), at = Date.now();
+  for (let i = 0; i < 4; i++) await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, due_at, assigned_to, assigned_at) VALUES (?,?,?,'posting','assigned',?,?,?,?,?)",
+    "ho-a" + i, cl[i].id, sun.id, at - 3600000, "Arun Testperson", i === 0 ? at - 600000 : at + 86400000 * (i + 1), U("Asha Testperson").id, at - 3000000);
+  await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, due_at) VALUES ('ho-w1',?,?,'posting','pending',?,?,?)", cl[4].id, sun.id, at - 3600000, "Arun Testperson", at + 86400000);
+}
+let lv = await PIA("pteam.live", {});
+const lr = (n) => lv.rows.find((r) => r.name === n);
+ok("the floor lists the four posters with what is on their desk", lv.rows.length === 4 && lr("Asha Testperson").open_now === 4 && lr("Asha Testperson").past_now === 1, lv.rows.map((r) => [r.name, r.open_now, r.past_now]));
+ok("Asha posted today ($5,000 at 15:00): she counts as working", lr("Asha Testperson").posted_today === 5000 && ["working", "not_started"].includes(lr("Asha Testperson").status), lr("Asha Testperson"));
+ok("claims nobody has been given yet are listed by client", lv.waiting.some((w) => w.client_id === sun.id && w.n === 1), lv.waiting);
+r = await T(() => ASHA("pteam.live", {})); ok("a poster cannot open the floor", !r.ok && r.status === 403, r);
+r = await T(() => TE("pteam.share", { user_id: U("Asha Testperson").id, dry: true })); ok("nor an AR team lead share out a poster's work", !r.ok && r.status === 403, r);
+let plan = await PIA("pteam.share", { user_id: U("Asha Testperson").id, dry: true });
+ok("the plan: Asha's 4 claims to the 3 others in today, the same number each (2, 1, 1)", plan.dry && plan.open === 4 && plan.moves === 4 && plan.to.length === 3 && plan.to.map((x) => x.n).sort().join() === "1,1,2", plan);
+ok("a dry run moves nothing", (await rows("SELECT COUNT(*) AS n FROM handoffs WHERE assigned_to = ? AND status = 'assigned'", U("Asha Testperson").id))[0].n === 4);
+r = await T(() => PIA("pteam.setOut", { user_id: U("Dev Testperson").id, reason: "sick" })); ok("the team lead marks Dev out today", r.ok, r);
+r = await T(() => PIA("pteam.share", { user_id: U("Asha Testperson").id, reason: "half day", mark_out: true }));
+ok("shared out to Bina and Chand only (Dev is out), 2 each", r.ok && r.r.moved === 4 && r.r.to.length === 2 && r.r.to.every((x) => x.n === 2) && !r.r.to.some((x) => x.name === "Dev Testperson"), r);
+ok("the claims moved, each with a line on its history, and each receiver got a notice",
+  (await rows("SELECT COUNT(*) AS n FROM handoffs WHERE assigned_to = ? AND status = 'assigned'", U("Asha Testperson").id))[0].n === 0
+  && (await rows("SELECT COUNT(*) AS n FROM claim_events WHERE kind = 'handoff_assigned' AND text LIKE '%shared out from Asha Testperson%'"))[0].n === 4
+  && (await rows("SELECT COUNT(*) AS n FROM user_notices WHERE text LIKE '%shared to you from Asha Testperson%'"))[0].n === 2);
+lv = await PIA("pteam.live", {});
+ok("the floor shows Asha and Dev out today, with the reason", lr("Asha Testperson").status === "out" && lr("Asha Testperson").out.reason === "half day" && lr("Dev Testperson").status === "out" && lv.totals.out === 2, lv.rows.map((x) => [x.name, x.status]));
+v = await PIA("pteam.status", { from: D(11, 12), to: D(11, 12) });
+ok("out today: no target today on Team status", row("Asha Testperson").expected_today === null && row("Asha Testperson").attain === null, row("Asha Testperson"));
+r = await T(() => PIA("pteam.setOut", { user_id: U("Asha Testperson").id, out: false })); lv = await PIA("pteam.live", {});
+ok("In after all takes the mark off", r.ok && lr("Asha Testperson").status !== "out");
+
 const failed = results.filter((x) => !x.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
 if (failed.length) { for (const f of failed) console.log("FAILED: [" + f.section + "] " + f.name); process.exit(1); }
