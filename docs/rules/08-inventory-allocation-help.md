@@ -136,9 +136,9 @@ second refreshes what the first added.
   sees them; only the admin changes them (audit "saag.fileMap"). A word with no match is kept as typed.
 - The client's own words stay on the claim's file row (raw) for the record. Whether a claim is closed as paid is decided
   from the file's own words, as before.
-- **Write-off approval, bill-patient approval and portal access** get a proper SAAG line (one in the matrix) and go to the
-  team lead: **Needs attention › From the file: TL takes care** (with a CSV). A claim leaves the list once a biller saves an
-  entry on it, or it closes. Portal access is Unable to Get Status › Required portal Login › Need Portal Access (2.144.0).
+- **Write-off approval, bill-patient approval and portal access** get a proper SAAG line (one in the matrix) on upload. The
+  old **Needs attention › From the file: TL takes care** list is gone (owner, 17 Dec 2026, page
+  2.201.0): it is no longer shown in Needs attention. Portal access is Unable to Get Status › Required portal Login › Need Portal Access (2.144.0).
 - **Staff names** typed many ways in client files are one person: capitals and spaces are matched without a line ("KRISHNA"
   is Krishna); other spellings by the admin's lines on the same screen ("Krishna T" is Krishna).
 - **Chargebacks** in the posting ledger (Paid below 0, or the payment type or comment says chargeback, take-back or
