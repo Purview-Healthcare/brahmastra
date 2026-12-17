@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.178.0";
+const VERSION = "2.179.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -989,14 +989,26 @@ const qaDayStart = (day) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +da
 const qaMonthRange = (month) => [qaDayStart(month + "-01"), qaDayStart((month.slice(5) === "12" ? (+month.slice(0, 4) + 1) + "-01" : month.slice(0, 5) + String(+month.slice(5) + 1).padStart(2, "0")) + "-01")];
 /* the clients this person audits: its QA people, and its team leads and SMEs (their scope); the admin and every-project people all */
 async function qaClientsOf(env, user) {
-  const cls = await all(env, "SELECT id, name, qa_people_json, qa_leads, qa_smes, qa_target FROM clients WHERE active = 1 ORDER BY name");
+  const deskCols = RACI_DESKS.flatMap(([k]) => [k + "_lead", k + "_backup", k + "_backup2"]).join(", ");
+  const cls = await all(env, `SELECT id, name, qa_people_json, qa_leads, qa_smes, qa_target, ${deskCols} FROM clients WHERE active = 1 ORDER BY name`);
   const out = (c) => ({ id: c.id, name: c.name, target: c.qa_target == null ? QA_PASS : c.qa_target });
   if (user.is_admin || user.access_all) return cls.map(out);
+  // RACI: everyone on a client's RACI but R audits it (owner, 17 Dec 2026, 2.179.0): Accountable (each desk's team lead and
+  // backups, and who is saved as A), Consulted and Informed. Responsible (the billers, the desk people) audit only as QA people.
+  const raciOn = await qaRaciClients(env, user, cls);
   // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
-  // a Payment posting / Submission team lead audits nothing in AR (and so reads no AR claim through the Audit tab, 2.142.0)
-  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id)).map(out);
+  // a Payment posting / Submission person audits AR only as a QA person or from the RACI (2.142.0; owner 17 Dec 2026)
+  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id)).map(out);
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
-  return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
+  return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
+}
+/* the clients where this person is on the RACI as Accountable, Consulted or Informed (never only Responsible) */
+async function qaRaciClients(env, user, cls) {
+  const on = new Set(), id = String(user.id);
+  for (const c of cls) if (RACI_DESKS.some(([k]) => [c[k + "_lead"], c[k + "_backup"], c[k + "_backup2"]].some((x) => x != null && String(x) === id))) on.add(c.id);
+  const has = (v) => jsonList(v).some((p) => p && String(p.id != null ? p.id : p) === id);
+  for (const r of await all(env, "SELECT client_id, a_json, c_json, i_json FROM raci")) if (has(r.a_json) || has(r.c_json) || has(r.i_json)) on.add(r.client_id);
+  return on;
 }
 async function qaAuditorOn(env, user, clientId) { if (!(await qaClientsOf(env, user)).some((c) => c.id === clientId)) throw denied("You do not audit this client: ask the team lead to add you as its QA person."); }
 const qaFresher = (doj, today) => { const d = isoDate(doj); if (!d) return false; return (Date.parse(today + "T00:00:00Z") - Date.parse(d + "T00:00:00Z")) / 86400000 < QA_FRESHER_MONTHS * 30.4; };
@@ -7318,7 +7330,12 @@ async function handoffRole(env, user, claimId) {
 }
 /* an auditor of the client (its QA people, team leads, SMEs: the Audit tab) may read its claims to audit them, read only (2.142.0):
    the claim, its timeline and the patient's other claims; never work them */
-async function qaReads(env, user, clientId) { return !!clientId && (await qaClientsOf(env, user)).some((x) => x.id === clientId); }
+async function qaReads(env, user, clientId, payload) {
+  // a desk person (Posting / Submission, an auditor from the RACI since 17 Dec 2026) reads AR claims only from the audit window
+  // (payload.audit): their desk screens, Claims and search keep the desk's rule (claims given to AR leave their sight)
+  if (deskOf(user) && !(payload && payload.audit)) return false;
+  return !!clientId && (await qaClientsOf(env, user)).some((x) => x.id === clientId);
+}
 async function canSeeClaim(env, user, c) {
   const dd = deskDepts(user);
   if (dd) {
@@ -7366,7 +7383,7 @@ async function postedLockAt(env, c) {
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
    Not for Payment posting and Submission people: a share does not take them past their desk. */
 const viewShareOf = (user, c) => !!c && !deskOf(user) && viewOnlyOf(user, c.client_id);
-async function canReadClaim(env, user, c) { return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id)); }
+async function canReadClaim(env, user, c, payload) { return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id, payload)); }
 
 /* --------------------------------------------------------- the ops */
 /* ---- how a claim is recognised across uploads ----
@@ -9486,8 +9503,10 @@ const OPS = {
   },
   "auth.logout": async ({ env, token }) => { if (token) await run(env, "DELETE FROM sessions WHERE token = ?", token); return { ok: true }; },
   // with the coming Shastra holidays, so the work form's follow-up date skips them before saving too (the server always does)
-  "auth.me": async ({ user }) => { const from = istISO(Date.now() - 86400000);
-    return { user: { ...user, scope_view_only: undefined, resp_clients: [...(user.resp_clients || [])] }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
+  "auth.me": async ({ env, user }) => { const from = istISO(Date.now() - 86400000);
+    // qa_auditor: audits AR on some client (QA person, team lead / SME, or on its RACI but R): the Audit tab for desk people too
+    const qaAuditor = env && env.DB && !evOnly(user) ? (await qaClientsOf(env, user)).length > 0 : false;
+    return { user: { ...user, scope_view_only: undefined, resp_clients: [...(user.resp_clients || [])], qa_auditor: qaAuditor }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
   "auth.deleteMyAccount": async ({ env, user, payload }) => {
     throw denied("Accounts are removed by the admin only.");
     if (str(payload.confirm, 200).trim().toLowerCase() !== String(user.email || "").toLowerCase()) throw bad("Type your email address exactly to confirm.");
@@ -13358,14 +13377,15 @@ const OPS = {
   "claims.byPatient": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, client_id, account_no, patient, assigned_to, last_worked_by FROM claims WHERE id = ?", str(payload.id, 60));
     if (!c) throw bad("Claim not found.");
-    if (user.role === "supervisor" && !inScope(user, c.client_id)) throw outOfScope();
+    const qaRd = await qaReads(env, user, c.client_id, payload);
+    if (user.role === "supervisor" && !inScope(user, c.client_id) && !qaRd) throw outOfScope();
     // Everyone else, and desk people (team leads too), only from a claim they may open themselves (as claims.get).
-    const dk = deskOf(user) && !(user.resp_clients && user.resp_clients.has(c.client_id));
-    if ((user.role !== "supervisor" || deskOf(user)) && !(await canSeeClaim(env, user, c)) && !(await qaReads(env, user, c.client_id))) throw denied("This claim is not in your queue.");
+    const dk = deskOf(user) && !(user.resp_clients && user.resp_clients.has(c.client_id)) && !qaRd;
+    if ((user.role !== "supervisor" || deskOf(user)) && !(await canSeeClaim(env, user, c)) && !qaRd) throw denied("This claim is not in your queue.");
     const rows = await all(env, `SELECT c.id, c.claim_no, c.account_no, c.patient, c.dos, c.cpt, c.payer, c.provider, c.balance, c.age_days, c.tier, c.state, c.assigned_to, u.name AS assigned_name, c.priority, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_bucket, c.last_note, c.last_worked_on, c.file_status, c.file_sub_status, l.name AS location_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN locations l ON l.id = c.location_id
-      WHERE c.client_id = ? AND ${samePatientSql("c.")}${dk ? deskSql(user, "c.id") : ""}${deskGivenAwaySql(user, "c.id")} ORDER BY c.state IN ('open','assigned','in_progress','completed') DESC, c.priority DESC LIMIT 200`,
+      WHERE c.client_id = ? AND ${samePatientSql("c.")}${dk ? deskSql(user, "c.id") : ""}${qaRd && deskOf(user) ? "" : deskGivenAwaySql(user, "c.id")} ORDER BY c.state IN ('open','assigned','in_progress','completed') DESC, c.priority DESC LIMIT 200`,
       c.client_id, ...samePatientArgs(c));
     return { patient: c.patient, account_no: c.account_no, rows: rows.map((r) => ({ ...r, mine: r.assigned_to === user.id })) };
   },
@@ -13380,7 +13400,7 @@ const OPS = {
   "claims.get": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
-    const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c), qa = !see && !share && (await qaReads(env, user, c.client_id));
+    const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c), qa = !see && !share && (await qaReads(env, user, c.client_id, payload));
     if (!see && !share && !qa && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
     // who opened which claim, in the audit trail (QA, needs approval): the claim's id only, no patient detail
     await audit(env, user, "claim.view", c.client_id, c.id);
@@ -13392,7 +13412,7 @@ const OPS = {
   "claims.timeline": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
-    if (!(await canReadClaim(env, user, c))) throw denied("This claim is not in your queue.");
+    if (!(await canReadClaim(env, user, c, payload))) throw denied("This claim is not in your queue.");
     await audit(env, user, "claim.history", c.client_id, c.id);
     const [notes, files, events] = await Promise.all([
       all(env, "SELECT * FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 300", c.id),
@@ -14145,7 +14165,7 @@ const OPS = {
     const a = await one(env, "SELECT * FROM attachments WHERE id = ?", payload.id);
     if (!a) throw bad("This file is no longer attached.");
     const c = await one(env, "SELECT id, client_id, assigned_to, last_worked_by, state, handoff_status FROM claims WHERE id = ?", a.claim_id);
-    if (!c || !(await canReadClaim(env, user, c))) throw denied("This claim is not in your queue.");
+    if (!c || !(await canReadClaim(env, user, c, payload))) throw denied("This claim is not in your queue.");
     const parts = await all(env, "SELECT data FROM attachment_parts WHERE attachment_id = ? ORDER BY seq", a.source_id || a.id);
     await audit(env, user, "file.open", c.client_id, a.id);
     return { name: a.name, type: a.type, size: a.size, data: parts.map((p) => p.data).join("") };
@@ -17640,7 +17660,8 @@ async function handleRequest(request, env, ctx) {
             else { user.role = "user"; user.acting_lead = false; }
           }
           // Matching a roster project to a client is how a client comes into scope, so that one call is exempt.
-          if (user.scope && user.role === "supervisor" && payload.client_id && op !== "projects.map" && !user.scope.includes(String(payload.client_id))) throw outOfScope();
+          if (user.scope && user.role === "supervisor" && payload.client_id && op !== "projects.map" && !user.scope.includes(String(payload.client_id))
+            && !(/^qaa\./.test(op) && await qaReads(env, user, String(payload.client_id)))) throw outOfScope();   // the Audit tab: an auditor from the RACI (17 Dec 2026)
           // Changing a client's data needs edit access; a view-only share is not enough.
           if (user.scope_view_only && user.scope_view_only.size && payload.client_id && EDIT_OPS.test(op) && user.scope_view_only.has(String(payload.client_id))) throw viewOnly();
         }
