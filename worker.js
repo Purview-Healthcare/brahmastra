@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.181.0";
+const VERSION = "2.182.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1889,7 +1889,11 @@ const FOLLOWUPS3_SQL = `SELECT n.claim_id, COUNT(*) AS n, MAX(n.created_at) AS l
 /* Claims at Submission by mistake go back to AR (2.143.0 by the team lead; 2.145.0 by themselves every hour, the owner: "if claims
    showing need to follow up are with Submission, send them back to AR"). Each lands in Needs attention › Sent back by Submission. */
 const MISROUTED_REASON = "Sent to Submission by mistake (not Need to submit / Need to Resubmit)";
-const MISROUTED_SQL = "h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')";
+/* A hand-off a person put on the desk on purpose is never "by mistake" (owner, 17 Dec 2026: a claim the admin sent to Submission
+   with Review › Back to the department came straight back as Sent back by Submission): the supervisor review (from_dept 'review')
+   and a rejected recheck sent to Submission to resubmit (from_dept 'subcheck'). The saag_action texts cover hand-offs made before. */
+const DESK_ON_PURPOSE_SQL = "COALESCE(h.from_dept, '') NOT IN ('review', 'subcheck') AND COALESCE(h.saag_action, '') <> 'Returned after supervisor review' AND COALESCE(h.saag_action, '') NOT LIKE 'Rejected: %'";
+const MISROUTED_SQL = `h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '') AND ${DESK_ON_PURPOSE_SQL}`;
 async function misroutedBack(env, user, rows, note) {
   const now = Date.now(), reason = MISROUTED_REASON, due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
   for (const r of rows) {
@@ -1929,7 +1933,7 @@ const NN_HAS_NOTES = `EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_i
 // a file on the claim, or (Claim Paid Without EOB, owner 16 Dec 2026) the AR entry that sent it carries the typed remittance in place of the EOB
 const NN_HAS_FILE = `(EXISTS (SELECT 1 FROM attachments a WHERE a.claim_id = h.claim_id) OR COALESCE((SELECT CASE WHEN json_valid(n.fields_json) THEN json_extract(n.fields_json, '$.remit.mode') END
     FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at <= h.created_at + 120000 ORDER BY n.created_at DESC LIMIT 1), '') = 'no_eob')`;
-const NN_SQL = `h.status IN ('pending','assigned') AND ((h.dept = 'submission' AND NOT ${NN_HAS_NOTES}) OR (h.dept = 'posting' AND (NOT ${NN_HAS_NOTES} OR NOT ${NN_HAS_FILE})))`;
+const NN_SQL = `h.status IN ('pending','assigned') AND ${DESK_ON_PURPOSE_SQL} AND ((h.dept = 'submission' AND NOT ${NN_HAS_NOTES}) OR (h.dept = 'posting' AND (NOT ${NN_HAS_NOTES} OR NOT ${NN_HAS_FILE})))`;
 const nnMissing = (r) => [!r.has_notes && "AR notes", r.dept === "posting" && !r.has_file && "EOB"].filter(Boolean).join(" and ");
 async function noNotesAutoReturn(env) {
   const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, ${NN_HAS_NOTES} AS has_notes, ${NN_HAS_FILE} AS has_file FROM handoffs h WHERE ${NN_SQL} ORDER BY h.created_at LIMIT 500`);
@@ -15358,7 +15362,7 @@ const OPS = {
       const toRej = !!rej, toSub = !!sub;
       if (toRej || toSub) {
         const due = addWorkingHours(now, tatHours(cl, "submission")), nd = toRej ? "rejection" : "submission", to = rej || sub;
-        stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?)`)
+        stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'subcheck')`)
           .bind(uuid(), c.id, h.client_id, nd, now, user.id, user.name, "Rejected: " + reason, due, to.lead, to.backup, note, h.biller_id || c.assigned_to || c.last_worked_by || null));
         // the owner's rule: the client's team lead(s) are told as well, to email the client about the repeat rejection (the claim
         // number only); the line opens the client's claims
@@ -15672,7 +15676,7 @@ const OPS = {
     const cid = str(payload.client_id, 60);
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.saag_action, h.created_at, h.created_by_name, c.claim_no, c.payer, c.balance, c.last_status_code, c.last_sub_status, c.last_action_code,
         cl.name AS client_name FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id
-      WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')${cid ? " AND h.client_id = ?" : ""}${scopeSql(user, "h.client_id")}
+      WHERE ${MISROUTED_SQL}${cid ? " AND h.client_id = ?" : ""}${scopeSql(user, "h.client_id")}
       ORDER BY h.created_at LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
     return { rows };
   },
@@ -17451,7 +17455,7 @@ const OPS = {
     // 3+ follow-ups, still open: a highlight only (not part of n: nothing waits on the team lead)
     const ft = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${FILE_TL_WHERE}${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user));
     // at Submission by mistake (2.143.0): sent by an entry that was not Need to Resubmit
-    const mr = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '')${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
+    const mr = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM handoffs h WHERE ${MISROUTED_SQL}${one1("h.client_id")}${scopeSql(user, "h.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     const f3 = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id WHERE 1 = 1${one1("c.client_id")}${scopeSql(user, "c.client_id")}`, ...cargs, ...scopeArgs(user)) : null;
     // team tasks this person sees: open ones for the tab; past the TAT or someone asking for help count on the badge
     let tk = { open: 0, late: 0, help: 0 };
@@ -17529,7 +17533,8 @@ const OPS = {
       if (await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", c.id, dept)) throw bad(`It is already open with ${DEPT_LABEL[dept]}.`);
       const due = addWorkingHours(now, tatHours(cl, dept));
       const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
-      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?)`)
+      // from_dept 'review': the desk's auto returns (by mistake, no notes) leave it alone, the team lead sent it on purpose
+      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'review')`)
         .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null));
       stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', first_up = 0 WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], c.id));
       stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${DEPT_LABEL[dept]}: ${next}`.slice(0, 300), "handoffs", c.client_id));

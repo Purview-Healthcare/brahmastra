@@ -212,6 +212,10 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
 - Claims at Submission by mistake (the AR entry was a follow-up or anything but Need to Resubmit) **go back to AR by themselves**
   every hour: Sent back by Submission, reason "Sent to Submission by mistake", by Brahmastra; the client's team leads get one bell
   line with the count. No separate list (owner, 16 Dec 2026, 2.171.0): when a team lead opens Needs attention they move at once, and show only in Sent back to AR › By Submission.
+- **A claim sent to a desk on purpose stays there** (owner, 17 Dec 2026, 2.182.0): Review › Back to the department (admin or team
+  lead) and a rejected recheck sent to Submission to resubmit are never "by mistake" and never "no notes / no EOB". Before, the
+  review's hand-off (action "Returned after supervisor review") came straight back as Sent back by Submission the moment a team
+  lead opened Needs attention. Marked from_dept 'review' / 'subcheck' (older ones by their words). (Check: suite168.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
