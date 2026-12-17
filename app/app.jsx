@@ -2557,7 +2557,8 @@ const navFor = (me, ho, fb, at, tk) => {
   if (desk && me.role === "supervisor") return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"],
     { g: "Work", items: [["deskqa", "Posting audit"], ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"]] }, { g: "Manage", items: [["team", "Team"], ["clients", "Clients & locations"], ...inbox] }];
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
-  if (desk) return [["handoffs", DESK[desk].tab], ...mt, ["history", "My work"], ["deskqa", "My quality"], ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
+  // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...respNav, ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
     const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
@@ -4310,18 +4311,172 @@ function StackDeskSwitch(props) {
     <div className="stack">
       <div className="seg2" role="radiogroup" aria-label="Which team's stack" style={{ alignSelf: "flex-start" }}>{[["ar", "AR"], ["posting", "Payment posting"]].map(([k, l]) =>
         <button key={k} type="button" role="radio" aria-checked={which === k} className={which === k ? "on" : ""} onClick={() => setWhich(k)}>{l}</button>)}</div>
-      {which === "posting" ? <PostStackTab me={props.me} /> : <StackReportTab {...props} />}
+      {which === "posting" ? <PostingPeople {...props} /> : <StackReportTab {...props} />}
     </div>
   );
 }
-/* The Payment posting team lead's Dashboard: the desk dashboard, and People - Stack Rank (their posters' stack). */
+/* The admin's Payment posting people: the stack, or Team status. */
+function PostingPeople(props) {
+  const [v, setV] = useState("stack");
+  return (<div className="stack">
+    <div className="seg2" role="tablist" aria-label="Payment posting" style={{ alignSelf: "flex-start" }}>{[["stack", "Stack"], ["team", "Team status"]].map(([k, l]) =>
+      <button key={k} type="button" role="tab" aria-selected={v === k} className={v === k ? "on" : ""} onClick={() => setV(k)}>{l}</button>)}</div>
+    {v === "team" ? <PostTeamStatus {...props} /> : <PostStackTab me={props.me} />}</div>);
+}
+/* The Payment posting team lead's Dashboard (owner, 17 Dec 2026: "exactly like AR users and TLs dashboard"): Team status (each
+   poster for the dates picked), People - Stack Rank (their posters' stack) and the desk dashboard. */
+const PLEAD_TABS = [["team", "Team status"], ["stack", "People - Stack Rank"], ["desk", "Desk dashboard"]];
 function PostingLeadDashboard(props) {
-  const [tab, setTab] = useState("desk");
+  const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
+  useEffect(() => { navKeep({ tab }); }, [tab]);
   return (
     <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["desk", "Desk dashboard"], ["stack", "People - Stack Rank"]].map(([k, l]) =>
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></> : <DeskDashboard {...props} />}
+      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></>
+        : tab === "team" ? <><div><h1>Team status</h1><div className="sub">Each poster for the dates picked: $ posted against target, the desk, quality, time on floor, and what to do next.</div></div><PostTeamStatus {...props} /></>
+        : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* A poster's Dashboard: My performance (their own row of Posting Team status) and the desk dashboard. */
+function PosterDashboard(props) {
+  const [tab, setTab] = useState("me");
+  return (
+    <div className="stack">
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /></> : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* ---------- Posting Team status (server pteam.status): AR's Team status for the posting floor ---------- */
+const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
+const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
+function PostTeamStatus({ ctx, me, go }) {
+  const [clientId, setClientId] = useState(""), [leadId, setLeadId] = useState("");
+  const [range, setRange] = useState(() => newRange("month"));
+  const span = rangeSpan(range);
+  const q = useRpc("pteam.status", { from: span && span[0], to: span && span[1], client_id: clientId || undefined, lead_id: leadId || undefined },
+    [clientId, leadId, span && span[0], span && span[1]], !!(span && span[0]));
+  const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
+  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null);
+  const word = rangeText(range).toLowerCase(), groups = groupByLead(rows, d && !d.self);
+  const sg = (d && d.suggestions) || { today: [], week: [], good: [] };
+  const saveNote = async () => { setBusy(true); try { await rpc("pteam.saveNote", { user_id: edit.r.id, start_date: edit.start || "", end_date: edit.end || "", comment: edit.comment || "" }); toast("Saved for " + edit.r.name + "."); setEdit(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const saveTgt = async () => { setBusy(true); try { await rpc("pteam.setTarget", { user_id: tgt.r.id, target: tgt.value === "" ? 0 : Number(tgt.value), reason: tgt.reason || "" }); toast("Target saved for " + tgt.r.name + "."); setTgt(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const logQ = useRpc("pteam.targetLog", { user_id: tgt && tgt.r.id }, [tgt && tgt.r.id], !!tgt);
+  const copy = async () => {
+    const block = (title, list) => list.length ? title + "\n" + list.map((x) => "- " + x.who + (x.lead ? " (" + x.lead + ")" : "") + ": " + x.seen + ". " + x.do).join("\n") : "";
+    const text = ["Posting team status, " + word, block("Do today", sg.today), block("This week", sg.week), block("Keep going", sg.good)].filter(Boolean).join("\n\n");
+    try { await navigator.clipboard.writeText(text); toast("Copied: paste it into your 1:1 notes."); } catch (e) { toast("Could not copy here; select the text instead.", "err"); }
+  };
+  const csv = () => {
+    const cols = [["Team lead", (r) => r.lead_name], ["Poster", (r) => r.name], ["Emp ID", (r) => r.emp_id], ["DOJ", (r) => r.doj], ["Status", (r) => r.status], ["$ target a day", (r) => r.target == null ? "" : r.target],
+      ["Own target", (r) => (r.target_own ? "Yes" : "")], ["Posted $", (r) => r.posted], ["Lines", (r) => r.lines], ["Attainment %", (r) => r.attain == null ? "" : r.attain], ["Attainment counted on", (r) => (r.attain_basis === "done" ? "days up to yesterday" : "today")],
+      ["Posted on the desk", (r) => r.completed], ["Within TAT %", (r) => r.within_tat == null ? "" : r.within_tat], ["Sent back to AR", (r) => r.to_ar], ["Open now", (r) => r.open_now], ["Past TAT now", (r) => r.past_now],
+      ["Quality %", (r) => pctQ(r.quality) == null ? "" : pctQ(r.quality)], ["Lines audited", (r) => r.audited], ["Errors", (r) => r.errors], ["Rework open", (r) => r.rework_open],
+      ["Working days", (r) => r.working], ["Present", (r) => r.present], ["AL", (r) => r.al], ["LWP", (r) => r.lwp], ["Late logins", (r) => r.late], ["Days breaks + idle over 1 h", (r) => r.brk_over],
+      ["On floor (h)", (r) => r.on_floor_min == null ? "" : Math.round(r.on_floor_min / 6) / 10], ["Idle (h)", (r) => r.idle_min == null ? "" : Math.round(r.idle_min / 6) / 10], ["Breaks (h)", (r) => r.break_min == null ? "" : Math.round(r.break_min / 6) / 10],
+      ["Escalations (our error)", (r) => r.esc_n], ["Comment", (r) => r.comment]];
+    downloadText(toCSV(rows, cols.map(([label, get]) => ({ label, get }))), "Posting team status " + (span ? span[0] + " to " + span[1] : "") + ".csv");
+  };
+  const Sugg = ({ tone, title, list }) => { const people = []; for (const x of list) { let pp = people.find((y) => y.user_id === x.user_id); if (!pp) { pp = { user_id: x.user_id, who: x.who, lead: x.lead, items: [] }; people.push(pp); } pp.items.push(x); }
+    return <div><div className={"sg-h " + tone}>{title} · {people.length}</div>
+      {people.length ? <ul className="sg-list">{people.map((x) => <li key={x.user_id} className="sg"><span className={"sgdot " + tone} /><div>
+        <div><b>{x.who}</b>{x.lead ? <span className="tiny muted"> · {x.lead}</span> : null}</div>
+        {x.items.map((it, i) => <div key={i} className={i ? "mt8" : ""}><div className="small muted">{it.seen}</div><div className="sgdo">→ {it.do}</div></div>)}</div></li>)}</ul> : <div className="small muted" style={{ padding: "4px 10px" }}>Nothing here.</div>}</div>; };
+  const basisTxt = (r) => r.attain_basis === "done" ? fmtMoney(r.posted_done) + " of " + fmtMoney(r.expected_done) + " to yesterday" : fmtMoney(r.posted_today) + " of " + fmtMoney(r.expected_today) + " today";
+  const maxDay = Math.max(1, ...((d && d.by_day) || []).map((x) => x.amount));
+  const Row = ({ r }) => <tr>
+    <td>{d.self ? <b>{r.name}</b> : <><span className="child">•</span><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => setOpen(r)} title={"Day by day for " + r.name}>{r.name}</button></>}
+      {r.emp_id ? <div className="tiny muted mono">{r.emp_id}</div> : <div className="tiny red-ink">No Emp ID</div>}</td>
+    <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}{r.left_on ? <div className="tiny muted">left {fmtDate(r.left_on)}</div> : null}</td>
+    <td><span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span></td>
+    <td className="num">{r.target == null ? <span className="tiny amber-ink" title={r.target_missing.length ? "No posting target for " + r.target_missing.join(", ") : "Nothing posted yet"}>{r.target_missing.length ? "Not set" : "–"}</span> : fmtMoney(r.target)}
+      {r.target_own ? <div className="tiny muted" title={"Set by " + r.target_own.by + ": " + r.target_own.reason}>own target</div> : null}
+      {r.can_act ? <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setTgt({ r, value: r.target_own ? String(r.target_own.target) : "", reason: "" })}>change</button></div> : null}</td>
+    <td className="num"><b>{fmtMoney(r.posted)}</b><div className="tiny muted">{plural(r.lines, "line")}</div></td>
+    <td className="num">{attainStamp(r.attain)}<div className="tiny muted">{r.attain == null ? "" : basisTxt(r)}</div></td>
+    <td className="num">{fmtInt(r.completed)}<div className="tiny muted">{r.within_tat == null ? "" : r.within_tat + "% within TAT"}</div></td>
+    <td className="num">{r.past_now ? <span className="badge red">{r.past_now} past</span> : null}{r.open_now ? <div className="tiny muted">{r.open_now} open</div> : !r.past_now ? <span className="muted">–</span> : null}</td>
+    <td className="num">{r.to_ar ? fmtInt(r.to_ar) : <span className="muted">–</span>}</td>
+    <td className="num">{qStamp(r.quality, d.quality_goal)}<div className="tiny muted">{r.audited ? plural(r.audited, "line") + (r.errors ? " · " + plural(r.errors, "error") : "") : "not audited"}{r.rework_open ? " · " + r.rework_open + " to fix" : ""}</div></td>
+    <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div></td>
+    <td className="num">{r.break_min == null ? <span className="muted">–</span> : fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? <div className="tiny amber-ink">{plural(r.brk_over, "day")} over 1 h</div> : null}</td>
+    <td className="num">{[r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ") || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} days in</div></td>
+    <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
+    <td>{!r.can_act ? (r.comment ? <span className="small clamp3" title={r.comment}>{r.comment}</span> : <span className="muted">–</span>)
+      : <button type="button" className="btn sm note-btn" title={r.comment || "Add a start, end or comment"} onClick={() => setEdit({ r, start: r.start_date, end: r.end_date, comment: r.comment })}>{r.comment ? <span className="clamp3">{r.comment}</span> : "+ Note"}</button>}</td>
+  </tr>;
+  return (
+    <div className="stack">
+      <div className="row dash-filters" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
+        {d && !d.self && <div style={{ minWidth: 220 }}><Field label="Client"><Combo value={clientId} onChange={setClientId} placeholder="All clients" options={(d.clients || []).map((c) => ({ id: c.id, label: c.name }))} /></Field></div>}
+        {d && d.can_pick_lead && <div style={{ minWidth: 210 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div>}
+        <DateRange value={range} onChange={setRange} />
+      </div>
+      <ErrorBox error={q.error} />
+      {!d && !q.error ? <Spinner label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>{d.self ? "Nothing for you in these dates yet." : "No posters here for this selection."}</Empty></div> : d && <>
+        {d.floor_source !== "ok" && <div className="small muted">On floor, breaks and attendance come from Purview Shastra{d.floor_error ? " (it did not answer just now: " + d.floor_error + ")" : ""}.</div>}
+        <div className="grid dash-k6">
+          <Kpi tone="accent" label={d.self ? "Posted" : "Posters"} value={d.self ? fmtMoney(t.posted) : fmtInt(t.people)} sub={d.self ? plural(t.lines, "line") + " · " + word : plural(t.leads, "team lead")} />
+          {!d.self && <Kpi label="Posted" value={fmtMoney(t.posted)} sub={plural(t.lines, "line") + (t.posted_today ? " · " + fmtMoney(t.posted_today) + " today" : "")} />}
+          <Kpi label="Attainment" value={t.attain == null ? "–" : t.attain + "%"} sub={t.attain == null ? "no target to count against" : fmtMoney(t.posted_basis) + " of " + fmtMoney(t.expected_basis) + (t.attain_basis === "done" ? " up to yesterday" : " today")} tone={t.attain != null && t.attain < 90 ? "warn" : undefined} />
+          <Kpi label="Quality" value={t.quality == null ? "–" : pctQ(t.quality) + "%"} sub={t.audited ? plural(t.audited, "line") + " audited · " + plural(t.errors, "error") + (t.rework_open ? " · " + t.rework_open + " to fix" : "") : "nothing audited in these dates"} tone={t.quality != null && t.quality < d.quality_goal ? "warn" : undefined} />
+          <Kpi label="Desk" value={fmtInt(t.completed)} sub={"posted" + (t.within_tat == null ? "" : " · " + t.within_tat + "% within TAT") + " · " + fmtInt(t.open_now) + " open, " + fmtInt(t.past_now) + " past TAT · " + fmtInt(t.to_ar) + " back to AR"} tone={t.past_now ? "bad" : undefined} />
+          <Kpi label="On floor" value={fmtHM(t.on_floor_min)} sub={"of " + fmtHM(t.floor_needed_min) + " needed · " + (t.brk_over ? plural(t.brk_over, "day") + " breaks over 1 h" : "breaks fine")} />
+        </div>
+        <div className="card">
+          <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "My row" : "Team status by team lead"}</div>
+            <div className="row" style={{ gap: 6 }}>{!d.self && groups.length > 1 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button>
+              <button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}
+              <button className="btn sm" onClick={csv}>⬇ CSV</button></div></div>
+          <div className="table-wrap mt8"><table className="t ts">
+            <thead><tr><th>{d.self ? "Poster" : "Team lead / poster"}</th><th>DOJ</th><th>Status</th><th className="num" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target</th><th className="num">Posted</th><th className="num">Attainment</th>
+              <th className="num" title="Claims the person completed on the desk, and the share within TAT">Desk</th><th className="num">Past TAT</th><th className="num">Back to AR</th><th className="num">Quality</th><th className="num">On floor</th><th className="num">Breaks + idle</th><th className="num">Attendance</th><th className="num" title="Escalations as our error">Esc.</th><th>Comment</th></tr></thead>
+            <tbody>{groups.map((g) => { const isOpen = !closed[g.key || "none"], gr = g.rows;
+              const gp = gr.reduce((a, r) => a + r.posted, 0), ge = gr.filter((r) => r.attain != null), gx = ge.reduce((a, r) => a + ((r.attain_basis === "done" ? r.expected_done : r.expected_today) || 0), 0), gb = ge.reduce((a, r) => a + (r.attain_basis === "done" ? r.posted_done : r.posted_today), 0);
+              return <React.Fragment key={g.key || "none"}>
+                {!d.self && <tr className="tlrow click" onClick={() => setClosed((c) => ({ ...c, [g.key || "none"]: isOpen }))}><td><span className="caret">{isOpen ? "▾" : "▸"}</span> <b>{g.name}</b></td>
+                  <td colSpan={3} className="small muted">{plural(gr.length, "poster")}</td><td className="num"><b>{fmtMoney(gp)}</b></td><td className="num">{attainStamp(gx > 0 ? Math.round(gb / gx * 1000) / 10 : null)}</td>
+                  <td className="num">{fmtInt(gr.reduce((a, r) => a + r.completed, 0))}</td><td className="num">{gr.some((r) => r.past_now) ? <span className="badge red">{gr.reduce((a, r) => a + r.past_now, 0)} past</span> : <span className="muted">–</span>}</td>
+                  <td className="num">{fmtInt(gr.reduce((a, r) => a + r.to_ar, 0))}</td><td className="num">{(() => { const n = gr.reduce((a, r) => a + r.audited, 0), e = gr.reduce((a, r) => a + r.errors, 0); return qStamp(n ? (n - e) / n : null, d.quality_goal); })()}</td>
+                  <td className="num">{gr.some((r) => r.on_floor_min != null) ? fmtHM(gr.reduce((a, r) => a + (r.on_floor_min || 0), 0)) : <span className="muted">–</span>}</td><td colSpan={4}></td></tr>}
+                {(isOpen || d.self) && gr.map((r) => <Row key={r.id} r={r} />)}
+              </React.Fragment>; })}</tbody></table></div>
+          <div className="tiny muted mt8"><b>Posted</b> is the Paid on the posting ledgers under the person's Emp ID. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target a day times the days present in Purview Shastra. <b>Quality</b> is the posting audit: clean lines ÷ audited lines, pass {pctQ(d.quality_goal)}%.</div>
+        </div>
+        <div className="grid g2-1">
+          <div className="card"><h3>Posted by day</h3><div className="small muted mb">{d.self ? "Your" : "The team's"} Paid on the ledgers, {word}</div>
+            {d.by_day.length ? <div className="stack" style={{ gap: 6 }}>{d.by_day.map((x) => <div key={x.day} className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+              <span className="small" style={{ width: 86 }}>{fmtDate(x.day)}</span>
+              <div style={{ flex: 1 }}><div className="bar" style={{ height: 8 }}><i style={{ width: (100 * x.amount) / maxDay + "%" }} /></div></div>
+              <span className="small num" style={{ width: 130, textAlign: "right" }}>{fmtMoney(x.amount)} · {plural(x.lines, "line")}</span></div>)}</div> : <Empty>Nothing posted in these dates.</Empty>}</div>
+          <div className="card"><div className="row between"><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "What to work on" : "Suggestions"} · {word}</div>{!d.self && <button className="btn sm" onClick={copy}>⬇ Copy for my 1:1s</button>}</div>
+            <div className="stack mt8" style={{ gap: 10 }}><Sugg tone="red" title="Do today" list={sg.today} /><Sugg tone="amber" title="This week" list={sg.week} /><Sugg tone="green" title="Keep going" list={sg.good} /></div></div>
+        </div>
+      </>}
+      {open && <Modal title={open.name} sub={"Posted by day, " + word} narrow onClose={() => setOpen(null)}>
+        {open.days.length ? <div className="table-wrap"><table className="t"><thead><tr><th>Day</th><th className="num">Posted</th><th className="num">Lines</th></tr></thead>
+          <tbody>{open.days.map((x) => <tr key={x.day}><td>{fmtDate(x.day)}</td><td className="num">{fmtMoney(x.amount, 2)}</td><td className="num">{x.lines}</td></tr>)}</tbody></table></div> : <Empty>Nothing posted in these dates.</Empty>}
+        {open.clients.length ? <div className="small muted mt8">Clients: {open.clients.join(", ")}</div> : null}
+      </Modal>}
+      {edit && <Modal title={edit.r.name} sub="Start, end and comment: every lead who sees this person sees them." narrow onClose={() => setEdit(null)}
+        footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={saveNote}>Save</button></>}>
+        <div className="stack">
+          <div className="grid g2"><Field label="Start (training, OJT or a plan)"><input className="input" type="date" value={edit.start || ""} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
+            <Field label="End"><input className="input" type="date" value={edit.end || ""} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field></div>
+          <Field label="Comment"><textarea className="input" rows={3} maxLength={500} value={edit.comment || ""} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
+        </div></Modal>}
+      {tgt && <Modal title={"Target · " + tgt.r.name} sub="$ posted a day. Empty goes back to the client's target. A reason is needed; every change is kept." narrow onClose={() => setTgt(null)}
+        footer={<><button className="btn" onClick={() => setTgt(null)}>Cancel</button><button className="btn primary" disabled={busy || String(tgt.reason || "").trim().length < 4} onClick={saveTgt}>Save</button></>}>
+        <div className="stack">
+          <Field label="$ a day" hint={"Now: " + (tgt.r.target == null ? "not set" : fmtMoney(tgt.r.target)) + (tgt.r.target_own ? " (own target)" : " (the client's)")}><input className="input" type="number" min="0" step="1" value={tgt.value} onChange={(e) => setTgt({ ...tgt, value: e.target.value })} placeholder="Client's target" /></Field>
+          <Field label="Why"><input className="input" maxLength={300} value={tgt.reason} onChange={(e) => setTgt({ ...tgt, reason: e.target.value })} placeholder="New joiner, senior poster, a harder client..." /></Field>
+          {logQ.data && logQ.data.rows.length > 0 && <div><div className="hub-l b small mb">History</div><div className="stack" style={{ gap: 4 }}>{logQ.data.rows.map((x, i) => <div key={i} className="small">
+            <b>{x.target > 0 ? fmtMoney(x.target) : "client's target"}</b> · {x.reason} <span className="tiny muted">· {x.by_name}, {fmtWhen(x.at)}</span></div>)}</div></div>}
+        </div></Modal>}
     </div>
   );
 }
@@ -15805,7 +15960,8 @@ function App() {
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
   const body = !ctx.loaded ? <Spinner label="Loading…" />
-    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
+    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} />
+      : me.role === "user" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PosterDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
     : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
     // the Reports pages (AR team leads and up); an old Dashboard link to a tab opens the page that holds it now
     : view === "dashboard" && dashTab(nav.params) === "inventory" ? <LivePage {...props} page="portfolio" />

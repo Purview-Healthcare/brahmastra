@@ -286,6 +286,11 @@ const SCHEMA = [
      by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (subject_id, month, field))`,
   `CREATE TABLE IF NOT EXISTS pstack_locks (month TEXT NOT NULL, scope TEXT NOT NULL, rows_json TEXT NOT NULL DEFAULT '{}', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (month, scope))`,
+  /* A poster's own daily $ target (owner, 17 Dec 2026: posting gets what AR has: a team lead can set one person's target, with a
+     reason). Every change is a row (the latest wins); an empty target (0) goes back to the client's target. */
+  `CREATE TABLE IF NOT EXISTS pteam_targets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, target REAL NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
+     by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_pteam_targets ON pteam_targets (user_id, at)`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -3670,6 +3675,8 @@ const TYPED_MAX = {
   "tasks.hold": { note: [500, "The note"] },
   "stack.save": { note: [200, "The reason"] },
   "pstack.save": { note: [200, "The reason"] },
+  "pteam.setTarget": { reason: [300, "The reason"] },
+  "pteam.saveNote": { comment: [500, "The comment"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
   "tasks.create": { title: [160, "The task name"] },
@@ -8046,13 +8053,15 @@ async function pstackLive(env, month, today, skip, opt) {
   const audits = await all(env, "SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
   const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
   const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
-  const R = STACK_RULES, P = PSTACK_RULES;
+  const R = STACK_RULES, P = PSTACK_RULES, ptOwn = await pteamOwnTargets(env);
   out.rows = base.rows.map((b) => {
     const emp = String(b.emp_id || "").toUpperCase(), mine = emp ? prod.filter((x) => x.emp === emp) : [];
     const by = mine.map((x) => { const c = cls.get(x.client_id) || {}; return { client_id: x.client_id, name: c.name || "", amount: x.amount, lines: x.lines, days: x.days, target: deskTargetOf(c.targets_json, "posting") }; })
       .sort((a, c) => a.name.localeCompare(c.name));
-    const achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0)), missing = by.filter((x) => x.target == null).map((x) => x.name), days = by.reduce((s, x) => s + x.days, 0);
-    const target = by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
+    const ownT = ptOwn.get(b.id) || null, days = by.reduce((s, x) => s + x.days, 0), achieved = pqaMoney(by.reduce((s, x) => s + x.amount, 0));
+    // the person's own target (set by their team lead, owner 17 Dec 2026) wins over the clients' targets
+    const missing = ownT ? [] : by.filter((x) => x.target == null).map((x) => x.name);
+    const target = ownT ? ownT.target : by.length && !missing.length && days ? Math.round(by.reduce((s, x) => s + x.target * x.days, 0) / days * 100) / 100 : null;
     const expected = clientId ? (target != null && days > 0 ? pqaMoney(target * days) : null) : target != null && b.present > 0 ? pqaMoney(target * b.present) : null, pct = expected > 0 ? achieved / expected : null;
     const own = audits.filter((a) => a.poster_id === b.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(clientId ? own.filter((a) => a.client_id === clientId) : own);
     // the typed quality stands in only when none of the person's lines was audited in the month, on any client
@@ -8068,6 +8077,134 @@ async function pstackLive(env, month, today, skip, opt) {
   if (clientId) out.rows = out.rows.filter((r) => r.clients.length > 0);
   out.tls = await pstackTls(env, month, out.rows, today, span);
   return out;
+}
+/* ---- Payment posting Team status (owner, 17 Dec 2026: "in posting want a performance report exactly like AR users and TLs
+   dashboard for poster TL and users") ----
+   AR's Team status, for the posting floor: one row a poster under their team lead, for the dates picked. Posted: the Paid on the
+   posting ledgers by their Emp ID (pqaProduction), against their daily $ target (their own, set by the team lead, else the
+   clients' targets weighted by the days posted on each) on the days present. As on AR's Team status, attainment counts the days up
+   to yesterday when the dates have any; Today counts today. Lines posted, the desk's hand-offs (posted, within TAT, sent back to
+   AR, open and past TAT now), the posting audit's quality on lines audited in the dates, Purview Shastra's attendance (AL, LWP,
+   late logins), time on floor, idle and breaks + idle over an hour, our-error escalations named on them, and the team lead's
+   comment. Suggestions (do today, this week, keep going) are built from the same figures. Who: the admin and a Payment posting
+   team lead (their own posters); a poster sees only their own row (My performance). */
+async function pteamOwnTargets(env) {
+  const out = new Map();
+  for (const x of await all(env, "SELECT user_id, target, reason, by_name, at FROM pteam_targets ORDER BY at, id")) {
+    if (x.target > 0) out.set(x.user_id, { target: x.target, reason: x.reason || "", by: x.by_name || "", at: x.at }); else out.delete(x.user_id);
+  }
+  return out;
+}
+const PTEAM_DENY = "Posting Team status is for the Payment posting team and its team leads.";
+async function pteamStatus(env, user, payload) {
+  const lead = pstackMay(user), self = !lead && pstackOn(user);
+  if (!lead && !self) throw denied(PTEAM_DENY);
+  const now = Date.now(), today = istISO(now), yday = addDays(today, -1);
+  const from = isoDate(payload.from) || today.slice(0, 7) + "-01", to0 = isoDate(payload.to) || today, to = to0 > today ? today : to0;
+  if (from > to) throw bad("The first date comes after the second.");
+  if (addDays(from, 92) <= to) throw bad("Pick at most 92 days.");
+  const clientId = payload.client_id ? str(payload.client_id, 60) : "";
+  if (clientId && !(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", clientId))) throw bad("Pick a client.");
+  const span = lead ? await pstackSpan(env, user) : new Set([user.id]);
+  const leadId = lead && payload.lead_id ? str(payload.lead_id, 60) : "";
+  const users = await all(env, "SELECT * FROM users"), byId = new Map(users.map((u) => [u.id, u]));
+  let people = users.filter((u) => pstackOn(u) && span.has(u.id) && stackOn(u, from, to));
+  const leadsAll = [...new Set(people.map((u) => u.reports_to).filter(Boolean))].map((id) => byId.get(id)).filter(Boolean)
+    .map((l) => ({ id: l.id, name: l.name, n: people.filter((u) => u.reports_to === l.id).length })).sort((a, b) => a.name.localeCompare(b.name));
+  if (leadId) people = people.filter((u) => u.reports_to === leadId);
+  const done = from <= yday, dTo = to < yday ? to : yday, basis = done ? "done" : "today";
+  const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [c.id, c]));
+  const cIds = clientId ? [clientId] : null;
+  const prodDone = done ? await pqaProduction(env, "posting", from, dTo, cIds) : [], prodToday = to >= today ? await pqaProduction(env, "posting", today, today, cIds) : [];
+  // Paid by day, for the chart (the team's and each person's)
+  const dayRows = await all(env, `SELECT UPPER(r.emp_id) AS emp, r.work_day AS day, r.data_json FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+    WHERE r.gone = 0 AND l.kind = 'posting' AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND r.emp_id <> ''${clientId ? " AND l.client_id = ?" : ""}`, from, to, ...(clientId ? [clientId] : []));
+  const byDay = new Map(); for (const r of dayRows) { const k = r.emp + "|" + r.day, v = xlNum(jsonObj(r.data_json).Paid); const x = byDay.get(k) || { amount: 0, lines: 0 }; x.lines++; x.amount = pqaMoney(x.amount + (v == null || Number.isNaN(v) ? 0 : v)); byDay.set(k, x); }
+  const own = await pteamOwnTargets(env);
+  let fl; try { fl = await shastraFloor(env, from, to, today, IST_MIN); } catch (e) { fl = { state: "error", error: str(e && e.message, 200), byUser: new Map() }; }
+  const ids = people.map((u) => u.id), ida = listArg(ids.length ? ids : [""]);
+  const fromMs = istDayStart(from), toMs = istDayEnd(to);
+  const cw = clientId ? " AND h.client_id = ?" : "", ca = clientId ? [clientId] : [];
+  const desk = await all(env, `SELECT COALESCE(h.done_by, h.assigned_to) AS user_id,
+      SUM(CASE WHEN h.status = 'complete' AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS completed,
+      SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS handled,
+      SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at BETWEEN ? AND ? AND h.done_at <= h.due_at THEN 1 ELSE 0 END) AS met,
+      SUM(CASE WHEN h.status IN ('assistance','back') AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS to_ar,
+      SUM(CASE WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 0 END) AS open_now,
+      SUM(CASE WHEN h.status IN ('pending','assigned','client') AND h.due_at < ? AND NOT EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= ?) THEN 1 ELSE 0 END) AS past_now
+    FROM handoffs h WHERE h.dept = 'posting' AND COALESCE(h.done_by, h.assigned_to) IN ${IN_LIST}${cw} GROUP BY 1`,
+    fromMs, toMs, fromMs, toMs, fromMs, toMs, fromMs, toMs, now, today, ida, ...ca);
+  const deskBy = new Map(desk.map((x) => [x.user_id, x]));
+  const audits = await all(env, `SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at BETWEEN ? AND ?${clientId ? " AND client_id = ?" : ""}`, fromMs, toMs, ...ca);
+  const escs = await all(env, `SELECT e.id, e.error_by_id AS user_id, e.sr, e.client_id, cl.name AS client_name, e.kind, e.dept, e.day, e.error_dow, e.status FROM escalations e LEFT JOIN clients cl ON cl.id = e.client_id
+    WHERE e.is_error = 'Y' AND e.error_by_id IN ${IN_LIST} AND e.day BETWEEN ? AND ?${clientId ? " AND e.client_id = ?" : ""} ORDER BY e.day DESC`, ida, from, to, ...ca);
+  const notes = new Map((await all(env, `SELECT * FROM team_notes WHERE user_id IN ${IN_LIST}`, ida)).map((x) => [x.user_id, x]));
+  const mine = lead ? await stackMine(env, user) : new Set();
+  const prodOf = (list, emp) => list.filter((x) => x.emp === emp).map((x) => { const c = cls.get(x.client_id) || {}; return { ...x, name: c.name || "", target: deskTargetOf(c.targets_json, "posting") }; });
+  const rows = people.map((u) => {
+    const emp = String(u.emp_id || "").toUpperCase(), doj = isoDate(u.doj), gone = leftOn(u), fd = fl.byUser ? fl.byUser.get(u.id) : null;
+    const pd = emp ? prodOf(prodDone, emp) : [], pt = emp ? prodOf(prodToday, emp) : [], all2 = [...pd, ...pt];
+    const o = own.get(u.id) || null, missing = o ? [] : [...new Set(all2.filter((x) => x.target == null).map((x) => x.name))];
+    const dDays = pd.reduce((a, x) => a + x.days, 0), aDays = all2.reduce((a, x) => a + x.days, 0);
+    const wavg = (list, n) => (n && !list.some((x) => x.target == null) ? Math.round(list.reduce((a, x) => a + x.target * x.days, 0) / n * 100) / 100 : null);
+    const target = o ? o.target : missing.length ? null : wavg(dDays ? pd : all2, dDays || aDays);
+    let working = 0, al = 0, lwp = 0, late = 0, brkOver = 0, on = 0, idle = 0, brk = 0, seen = 0, wDone = 0, alDone = 0, todayIn = null;
+    for (let d = doj && doj > from ? doj : from; d <= (gone && gone < to ? gone : to); d = addDays(d, 1)) {
+      const wd = isWorkDay(d), x = fd && fd.get(d); if (wd) { working++; if (d < today) wDone++; }
+      if (!x) continue; seen++;
+      const k = stackDay(x.status); if (wd && k.al) { al += k.al; if (d < today) alDone += k.al; } if (wd && k.lwp) { lwp += k.lwp; if (d < today) alDone += k.lwp; } if (k.late) late++;
+      if (d === today) todayIn = !(k.al >= 1 || k.lwp >= 1);
+      const bk = x.break_min || 0, il = x.idle_min || 0; if (bk + il > STACK_BREAK_LIMIT_MIN) brkOver++;
+      on += x.tof_min || 0; idle += il; brk += bk;
+    }
+    const presentDone = Math.max(0, wDone - alDone), present = Math.max(0, working - al - lwp);
+    const postedDone = pqaMoney(pd.reduce((a, x) => a + x.amount, 0)), postedToday = pqaMoney(pt.reduce((a, x) => a + x.amount, 0));
+    const expDone = target != null ? pqaMoney(target * presentDone) : null, expToday = target != null && to >= today && todayIn !== false && isWorkDay(today) ? target : null;
+    const attain = basis === "done" ? (expDone > 0 ? Math.round(postedDone / expDone * 1000) / 10 : null) : expToday > 0 ? Math.round(postedToday / expToday * 1000) / 10 : null;
+    const dk = deskBy.get(u.id) || {};
+    const au = audits.filter((a) => a.poster_id === u.id || (emp && String(a.poster_emp || "").toUpperCase() === emp)), fig = pqaFig(au);
+    const es = escs.filter((e) => e.user_id === u.id).map((e) => ({ id: e.id, sr: e.sr, client_id: e.client_id, client_name: e.client_name || "", kind: escKind(e), dept: e.dept, day: e.day, dow: e.error_dow || "", status: e.status === "resolved" ? "Closed" : "Open" }));
+    const nt = notes.get(u.id), l = u.reports_to ? byId.get(u.reports_to) : null;
+    const days = []; for (let d = from; d <= to; d = addDays(d, 1)) { const x = emp ? byDay.get(emp + "|" + d) : null; if (x) days.push({ day: d, amount: x.amount, lines: x.lines }); }
+    return { id: u.id, name: u.name, emp_id: u.emp_id || "", no_emp: !emp, doj: u.doj || "", left_on: gone, status: String(u.roster_status || "").trim() || "Production",
+      lead_id: l ? l.id : "", lead_name: l ? l.name : "",
+      target, target_own: o, target_missing: missing, posted: pqaMoney(postedDone + postedToday), posted_done: postedDone, posted_today: postedToday,
+      lines: all2.reduce((a, x) => a + x.lines, 0), expected_done: expDone, expected_today: expToday, attain, attain_basis: basis,
+      clients: [...new Set(all2.map((x) => x.name))].filter(Boolean),
+      completed: dk.completed || 0, handled: dk.handled || 0, within_tat: dk.handled ? Math.round((dk.met || 0) / dk.handled * 1000) / 10 : null, to_ar: dk.to_ar || 0, open_now: dk.open_now || 0, past_now: dk.past_now || 0,
+      quality: fig.score, audited: fig.audited, errors: fig.errors, rework_open: fig.rework_open, rebuttals: fig.rebuttals,
+      working, present, al, lwp, late, brk_over: brkOver, on_floor_min: seen ? on : null, idle_min: seen ? idle : null, break_min: seen ? brk : null, floor_needed_min: present * 480,
+      escalations: es, esc_n: es.length, comment: nt ? nt.comment : "", start_date: nt ? nt.start_date : "", end_date: nt ? nt.end_date : "", note_by: nt ? nt.by_name : "", note_at: nt ? nt.at : null,
+      can_act: lead && mine.has(u.id), days };
+  }).sort((a, b) => (a.lead_name || "~").localeCompare(b.lead_name || "~") || a.name.localeCompare(b.name));
+  // suggestions: what we see and what to do, urgent first (as AR's Team status)
+  const sg = { today: [], week: [], good: [] }, $ = (n) => "$" + pqaMoney(n).toLocaleString("en-US");
+  for (const r of rows) {
+    const who = { user_id: r.id, who: r.name, lead: r.lead_name };
+    if (r.no_emp) sg.today.push({ ...who, seen: "No Emp ID in Purview Shastra", do: "Add it in Shastra: their ledger rows cannot be counted without it." });
+    if (r.past_now) sg.today.push({ ...who, seen: plural5(r.past_now, "claim", "claims") + " past the TAT on their desk now", do: "Clear them today, or put them on hold with Can't close yet." });
+    if (r.target_missing.length) sg.today.push({ ...who, seen: "No posting target for " + r.target_missing.join(", "), do: "Set the client's Payment posting target, or this person's own target." });
+    if (r.attain != null && r.attain < 85) sg.today.push({ ...who, seen: "Posted " + $(r.attain_basis === "done" ? r.posted_done : r.posted_today) + " of " + $(r.attain_basis === "done" ? r.expected_done : r.expected_today) + " (" + r.attain + "%)", do: "Sit with them: what is slowing the posting (EOBs, ledger rows to fix, open hand-offs)?" });
+    if (r.quality != null && r.quality < 0.98) sg.week.push({ ...who, seen: "Quality " + Math.round(r.quality * 1000) / 10 + "% on " + plural5(r.audited, "line", "lines") + " audited", do: "Go through the errors with them" + (r.rework_open ? "; " + plural5(r.rework_open, "line", "lines") + " still to fix." : ".") });
+    if (r.to_ar >= 5) sg.week.push({ ...who, seen: plural5(r.to_ar, "claim", "claims") + " sent back to AR", do: "Check the reasons: is AR sending them without what posting needs?" });
+    if (r.brk_over >= 2) sg.week.push({ ...who, seen: "Breaks + idle over an hour on " + plural5(r.brk_over, "day", "days"), do: "Talk about breaks; they count on the stack." });
+    if (r.late >= 2) sg.week.push({ ...who, seen: "Late on " + plural5(r.late, "day", "days"), do: "Talk about the login time; it counts on the stack." });
+    if (r.esc_n) sg.week.push({ ...who, seen: plural5(r.esc_n, "escalation", "escalations") + " as our error", do: "Go through the root cause with them." });
+    if (r.attain != null && r.attain >= 100 && (r.quality == null || r.quality >= 0.98) && !r.past_now) sg.good.push({ ...who, seen: r.attain + "% of target" + (r.quality != null ? ", quality " + Math.round(r.quality * 1000) / 10 + "%" : ""), do: "Say well done." });
+  }
+  const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const att = rows.filter((r) => r.attain != null), eSum = att.reduce((a, r) => a + ((basis === "done" ? r.expected_done : r.expected_today) || 0), 0), pSum = att.reduce((a, r) => a + (basis === "done" ? r.posted_done : r.posted_today), 0);
+  const au = audits.filter((a) => rows.some((r) => a.poster_id === r.id || (r.emp_id && String(a.poster_emp || "").toUpperCase() === String(r.emp_id).toUpperCase()))), tq = pqaFig(au);
+  const handled = sum("handled");
+  const totals = { people: rows.length, leads: new Set(rows.map((r) => r.lead_id).filter(Boolean)).size, posted: pqaMoney(sum("posted")), posted_today: pqaMoney(sum("posted_today")), lines: sum("lines"),
+    attain: eSum > 0 ? Math.round(pSum / eSum * 1000) / 10 : null, attain_basis: basis, posted_basis: pqaMoney(pSum), expected_basis: pqaMoney(eSum),
+    completed: sum("completed"), within_tat: handled ? Math.round(rows.reduce((a, r) => a + (r.within_tat == null ? 0 : r.within_tat * r.handled / 100), 0) / handled * 1000) / 10 : null,
+    to_ar: sum("to_ar"), open_now: sum("open_now"), past_now: sum("past_now"), quality: tq.score, audited: tq.audited, errors: tq.errors, rework_open: tq.rework_open,
+    on_floor_min: rows.some((r) => r.on_floor_min != null) ? sum("on_floor_min") : null, idle_min: rows.some((r) => r.idle_min != null) ? sum("idle_min") : null, break_min: rows.some((r) => r.break_min != null) ? sum("break_min") : null,
+    floor_needed_min: sum("floor_needed_min"), brk_over: sum("brk_over"), late: sum("late"), esc: sum("esc_n") };
+  const teamDays = []; for (let d = from; d <= to; d = addDays(d, 1)) { let a = 0, n = 0; for (const r of rows) { const x = r.days.find((y) => y.day === d); if (x) { a += x.amount; n += x.lines; } } if (a || n) teamDays.push({ day: d, amount: pqaMoney(a), lines: n }); }
+  return { from, to, today, basis, self, lead, rows, totals, suggestions: sg, by_day: teamDays, leads: lead ? leadsAll : [], can_pick_lead: lead && leadsAll.length > 1,
+    floor_source: fl.state, floor_error: fl.error || "", clients: lead ? await pstackClients(env, user, span, from, to) : [], quality_goal: PSTACK_QUALITY_GOAL };
 }
 /* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
 function pstackTeam(rows) {
@@ -10966,6 +11103,47 @@ const OPS = {
         s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
     const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
     return { desk: "posting", a: slim(a), b: slim(b), lines: pstackLines(), manager: mgr, client_id: clientId };
+  },
+  /* Posting Team status (see pteamStatus): a Payment posting team lead's posters, or a poster's own row. */
+  "pteam.status": async ({ env, user, payload }) => pteamStatus(env, user, payload),
+  /* A poster's own daily $ target (owner, 17 Dec 2026): by their own team lead or a manager above them (or the admin), never
+     their own; a reason is needed; 0 or empty goes back to the client's target. Kept with who and when; the stack uses it too. */
+  "pteam.setTarget": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (id === user.id) throw denied("Nobody sets their own target.");
+    if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("Only their own team lead, or a manager above them, can set it.");
+    const t = payload.target === "" || payload.target == null ? 0 : Number(payload.target);
+    if (!Number.isFinite(t) || t < 0 || t > 1000000) throw bad("Type the target in $ a day (0 goes back to the client's target).");
+    const reason = str(payload.reason, 300).trim();
+    if (reason.length < 4) throw bad("Say why (a few words).");
+    const before = (await pteamOwnTargets(env)).get(id);
+    await run(env, "INSERT INTO pteam_targets (user_id, target, reason, by_id, by_name, at) VALUES (?,?,?,?,?,?)", id, pqaMoney(t), reason, user.id, user.name || "", Date.now());
+    await audit(env, user, "pteam.target", null, who.name + ": $ a day " + (before ? before.target : "client's") + " → " + (t > 0 ? pqaMoney(t) : "client's") + ': "' + reason + '"');
+    return { ok: true, target: t > 0 ? pqaMoney(t) : null };
+  },
+  /* A poster's target history (newest first): for the team lead and the person. */
+  "pteam.targetLog": async ({ env, user, payload }) => {
+    const id = str(payload.user_id, 60);
+    if (!(id === user.id || (pstackMay(user) && (user.is_admin || (await pstackSpan(env, user)).has(id))))) throw denied(PTEAM_DENY);
+    return { rows: await all(env, "SELECT target, reason, by_name, at FROM pteam_targets WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 50", id) };
+  },
+  /* The team lead's start, end and comment on a poster (the same note AR's Team status keeps), by their team lead or above. */
+  "pteam.saveNote": async ({ env, user, payload }) => {
+    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+    if (!who || !pstackOn(who)) throw bad("Pick a poster.");
+    if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
+    const start = payload.start_date ? isoDate(payload.start_date) : "", end = payload.end_date ? isoDate(payload.end_date) : "";
+    if (payload.start_date && !start) throw bad("The start date is not a date.");
+    if (payload.end_date && !end) throw bad("The end date is not a date.");
+    if (start && end && end < start) throw bad("The end date is before the start date.");
+    const comment = str(payload.comment, 500).trim();
+    await run(env, `INSERT INTO team_notes (user_id, start_date, end_date, comment, by_name, at) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET start_date = excluded.start_date, end_date = excluded.end_date, comment = excluded.comment, by_name = excluded.by_name, at = excluded.at`, id, start, end, comment, user.name || "", Date.now());
+    await audit(env, user, "team.note", null, who.name + ": " + [start ? "start " + start : "", end ? "end " + end : "", comment ? "comment: " + comment : ""].filter(Boolean).join(" · "));
+    return { ok: true };
   },
   /* A value typed on the posting stack: PKT, Team player (with a reason), and Quality only when none of the person's lines was
      audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
