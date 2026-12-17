@@ -2408,7 +2408,7 @@ function SarthiGuide({ guide, onEnd }) {
   );
 }
 const HELP_POS_KEY = "brahmastra2:helpbot";
-const HELP_SIZE = 100, HELP_EDGE = 12, HELP_ANT = 0; // 2.190.0 (owner): a 76px floating bot, bigger so it is easy to see on a desktop (2.189.0 was 56px)
+const HELP_SIZE = 140, HELP_EDGE = 12, HELP_ANT = 0; // 2.190.0 (owner): a 76px floating bot, bigger so it is easy to see on a desktop (2.189.0 was 56px)
 function helpPosLoad() { try { const p = JSON.parse(localStorage.getItem(HELP_POS_KEY) || "null"); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null; } catch (e) { return null; } }
 function helpPosSave(p) { try { localStorage.setItem(HELP_POS_KEY, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) })); } catch (e) {} }
 function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
