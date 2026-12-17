@@ -1,4 +1,4 @@
-/* Suite 168 (owner, 17 Dec 2026, 2.182.0): a claim the admin or a team lead sends to a desk on purpose stays there. Review › Back
+/* Suite 168 (owner, 17 Dec 2026, 2.183.0): a claim the admin or a team lead sends to a desk on purpose stays there. Review › Back
    to the department and a rejected recheck sent to Submission are never "by mistake" or "no notes". Made-up people and claims only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -125,7 +125,7 @@ await part("A rejected recheck sent to Submission stays there", async () => {
   await sql("UPDATE handoffs SET status = 'complete' WHERE claim_id = ? AND id <> ? AND status IN ('pending','assigned')", id, hid);
   await call(TI, "attention.count", {}); await hourly();
   ok("still open at Submission", ["pending", "assigned"].includes((await hos(id)).find((x) => x.id === hid).status));
-  // an older one (made before 2.182.0, no from_dept) is read by its words
+  // an older one (made before 2.183.0, no from_dept) is read by its words
   await sql("UPDATE handoffs SET from_dept = '' WHERE id = ?", hid);
   await call(TI, "attention.count", {}); await hourly();
   ok("an older one with no mark also stays", ["pending", "assigned"].includes((await hos(id)).find((x) => x.id === hid).status));
