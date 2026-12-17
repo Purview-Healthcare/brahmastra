@@ -376,10 +376,12 @@ seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with
 suite163, shell.)
 
 **The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px, to be easy to see on a desktop; was a 54px square head):** a 76px floating egg bot from the owner's picture:
-white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. The face keeps the same
-24 second cycle of expressions (blink, look left / right, wink, look around, smirk, blush, happy eyes, tongue out, sleepy Zzz),
-and the hands move with each face: wave hello, point the way he looks, thumbs-up wink, hand on chin for the smirk, hands on
-cheeks when shy, both hands up when happy, a wave with the tongue out, arms droop when sleepy. Glow colors follow the theme:
+white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. **Face cycle (owner, 17 Dec 2026, page 2.191.0):** one 58 second loop, the hands always move with
+the face: wave hello, wink with a thumbs up, thinking (eyes up, hand on chin, "..." dots), smirk with a hand on the chin,
+shy blush (hands on cheeks), happy (both hands up), flying kiss (wink, pucker, blows a kiss, two hearts fly), surprised
+(round eyes, "O" mouth, a jump), heart eyes, celebrate (star eyes, big smile, confetti, hands up), namaste (palms
+together, a small bow), tongue out with a wave, yawn and stretch, then sleepy Zzz. Owner removed: looking left and
+right, and the eye roll. Salute and peek-a-boo were shown and not wanted. Glow colors follow the theme:
 Light = cyan and teal, Navy = mint and sky, Gold = gold. He floats all the time and bounces 2 times when the page opens;
 with "reduce motion" nothing moves. (Check: suite78.)
 
