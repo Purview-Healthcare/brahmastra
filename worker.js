@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.178.0";
+const VERSION = "2.179.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3746,7 +3746,7 @@ const publicUser = (u) => u && ({ id: u.id, email: u.email, name: u.name, first_
   roster_status: u.roster_status || "", exit_date: u.exit_date || "", reports_to: u.reports_to || null, reports_to_name: u.reports_to_name || "", projects: jsonList(u.projects_json),
   scope_projects: jsonList(u.scope_projects_json), access_all: !!u.access_all, email_missing: !!u.email_missing, shift: u.shift || "", city: u.city || "", doj: u.doj || "", prefs: userPrefs(u.prefs_json) });
 // Settings a person picks for themselves (theme, text size); unknown keys are dropped.
-const PREF_KEYS = { theme: ["light", "navy", "gold", "auto"], text: ["normal", "large"], digest: ["on", "off"] };
+const PREF_KEYS = { theme: ["light", "navy", "gold", "auto"], text: ["normal", "large"], digest: ["on", "off"], bot: Array.from({ length: 71 }, (_, i) => String(80 + i)) };   // bot: Sarthi size in px, 80 to 150 (2.178.0)
 function userPrefs(j) { let o = {}; try { o = JSON.parse(j || "{}") || {}; } catch (e) { o = {}; } const out = {}; for (const k in PREF_KEYS) if (PREF_KEYS[k].includes(o[k])) out[k] = o[k]; return out; }
 
 // D1 refuses undefined as a value (D1_TYPE_ERROR, a 500): a value left out of a call is NULL, so a missing id finds nothing
