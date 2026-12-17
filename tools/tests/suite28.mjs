@@ -146,6 +146,7 @@ ok("Tina's has Sunrise only, Leo's Lakeview only", !tinaMail.html.includes(lpool
 ok("the 08:30 email is Posting, Submission and Rejections", /Payment posting, Submission and Rejections/.test(tinaMail.subject), tinaMail.subject);
 const n9 = mails.length;
 await runJob(IST(2026, 11, 9, 8, 47), "17 * * * *");
+ok("both emails open with the client at a glance: AR pending, Payment posting, Submission; no EV (owner, 17 Dec 2026)", /Sunrise Eye Care today:/.test(sunMail.html) && /AR pending \d+/.test(sunMail.html) && /Payment posting \d+/.test(sunMail.html) && /Submission \d+/.test(sunMail.html) && !/\bEV\b/.test(sunMail.html.replace(/<[^>]*>/g, " ").match(/today:[^<]*/)[0]) && /Sunrise Eye Care today:/.test(sunMail.text), (sunMail.text || "").slice(0, 200));
 ok("the hourly run at 08:47 does not send it again", mails.length === n9, mails.length);
 await runJob(IST(2026, 11, 9, 18, 29), "17 * * * *");
 ok("18:29: no AR reminder yet", !mails.slice(n9).some((m) => /Needs attention \(AR\)/.test(m.subject)));
@@ -153,6 +154,7 @@ await runJob(IST(2026, 11, 9, 18, 30));
 const ar19 = mails.slice(n9).filter((m) => /past TAT/.test(m.subject));
 ok("18:30: the AR reminder, one for Sunrise To Tina", ar19.length === 1 && ar19.every((m) => /Needs attention \(AR\)/.test(m.subject)) && ar19[0].to === "tina@purview-healthcare.com", mails.slice(n9).map((m) => [m.subject, m.to]));
 ok("only to people with an AR item past TAT (Sunrise)", ar19.every((m) => m.to !== "leo@purview-healthcare.com"));
+ok("the 18:30 AR email has the same line", /Sunrise Eye Care today: AR pending/.test(ar19[0].html) && /Payment posting \d+/.test(ar19[0].text), ar19[0].text.slice(0, 160));
 const n19 = mails.length;
 await runJob(IST(2026, 11, 14, 8, 30), "17 * * * *");
 ok("Saturday: no reminders", mails.length === n19);
