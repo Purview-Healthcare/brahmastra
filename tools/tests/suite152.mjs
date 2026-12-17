@@ -92,6 +92,36 @@ S("Payment posting backup 2 has the person's access to the desk");
   ok("she opens its claim", r.ok, r);
 }
 
+S("Whatever the Shastra designation (owner, 17 Dec 2026)");
+{
+  // a Payment posting person set as AR backup gets the team lead's view, as a biller backup does
+  await sql("UPDATE clients SET ar_backup2 = ? WHERE id = ?", U("Pete Poster").id, sun.id);
+  const PE = await firstIn("Pete Poster");
+  const me = (await PE("auth.me")).user;
+  ok("a Posting person as AR backup 2: team lead view on the client", me.acting_lead === true && me.role === "supervisor" && me.lead_clients.includes(sun.id), me);
+  let r = await T(() => PE("attention.count", { client_id: sun.id }));
+  ok("Needs attention opens for them", r.ok, r);
+  r = await T(() => PE("claims.list", { client_id: sun.id, page_size: 5 }));
+  ok("the client's claims open for them", r.ok, r);
+  const free = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 80 })).rows.filter((c) => !c.assigned_to)[0];
+  r = await T(() => PE("alloc.apply", { client_id: sun.id, assignments: [{ id: free.id, user_id: U("Bela Agent").id }] }));
+  ok("they allocate the client's claims", r.ok, r);
+  r = await T(() => PE("handoffs.list", { dept: "posting" }));
+  ok("their own desk queue still opens", r.ok, r);
+  await sql("UPDATE clients SET ar_backup2 = NULL WHERE id = ?", sun.id);
+  ok("taken off: back to their desk only", (await PE("auth.me")).user.role === "user");
+  // an AR biller set as Submission backup works the Submission desk like its person
+  await A("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Tina Lead").id, backup: U("Bela Agent").id });
+  const SAAG_SUB = { status: "Claim Not On File", sub_status: "Never Filed", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" };
+  const one = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 80 })).rows.filter((c) => !c.assigned_to)[0];
+  await A("alloc.apply", { client_id: sun.id, assignments: [{ id: one.id, user_id: U("Arun Agent").id }] });
+  await AR("queue.open", { id: one.id });
+  await AR("queue.complete", { id: one.id, saag: SAAG_SUB, note: { source: "Portal", findings: "Resubmit with the right member ID, made-up" }, desk: true });
+  const h = await row1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission'", one.id);
+  const row = ((await BE("handoffs.list", { dept: "submission" })).rows || []).find((x) => h && x.id === h.id);
+  ok("an AR biller as Submission backup sees the hand-off and may assign and close it", !!row && row.can_assign && row.can_close, row);
+}
+
 S("Docs and versions");
 {
   ok("docs", /backup[^\n]*same access as the lead/i.test(readme));
