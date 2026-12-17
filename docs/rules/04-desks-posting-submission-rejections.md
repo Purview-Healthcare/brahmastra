@@ -37,7 +37,7 @@ A claim AR closed itself (not posted) stays with its own people.
 **Past TAT, inside the tabs (no separate page).** Each tab shows its own reminders: **Posting & submission** has
 cards for Open, Past TAT, On hold, Done, Within TAT and Waiting on client (a card filters the list; the client
 filter and the dates narrow the cards too), and **Needs attention** has one client filter for all its lists, its tab
-counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Claims past their TAT are at the
+counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Every Needs attention list has **Download CSV** (the rows shown, filters on; owner, 17 Dec 2026). Claims past their TAT are at the
 top of each list; one on hold goes after the rest and is no longer counted or shown in red as past the TAT (the Needs attention list's own past-48-hours flag and count included). **Hide claims waiting on the client** takes those out of Open and of the Past
 TAT count. A team lead with edit access to the client clicks **Can't close yet** on a row past its TAT (why, and the
 expected close date, up to 30 days): no reminders for it until that date, then it is back, marked as past the

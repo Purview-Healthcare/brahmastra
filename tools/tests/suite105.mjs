@@ -105,12 +105,13 @@ ok("a plain payment is no chargeback", L("NX-9007").chargeback === null, L("NX-9
 S("The page, the rules and the version");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
-ok("Needs attention has From the file: TL takes care", /\["file", "From the file: TL takes care"\]/.test(src) && /function FileTLView\(/.test(src));
+ok("Needs attention no longer has From the file: TL takes care (owner, 17 Dec 2026)", !/From the file: TL takes care/.test(src) && !/function FileTLView\(/.test(src));
+ok("every Needs attention list has Download CSV (owner, 17 Dec 2026)", ["named-biller-cant-take-it.csv", "3-follow-ups-still-open.csv", "flagged-by-billers.csv", "sent-back-by-", "client-requests-to-send.csv"].every((n) => src.includes(n)) && (src.match(/<AttnCsv /g) || []).length === 4);
 ok("Manage › SAAG reference has File labels", /function FileLabelsCard\(/.test(src) && /<FileLabelsCard me=\{me\} \/>/.test(src));
 ok("the ledger shows Chargeback with the SAAG", /Chargeback<\/span>/.test(src) && /Biller's SAAG/.test(src));
 ok("the upload screen says how many were read as SAAG", /read as SAAG \(Manage › SAAG reference › File labels\)/.test(src));
 ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d)\.\d+"/.test(W));
-ok("the rules say it", /File labels to SAAG/.test(rules) && /From the file: TL takes care/.test(rules) && /Chargeback/.test(rules));
+ok("the rules say it", /File labels to SAAG/.test(rules) && /write-off approval, bill-patient approval and portal access/i.test(rules) && /Chargeback/.test(rules));
 
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
