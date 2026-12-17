@@ -77,3 +77,5 @@ on a claim opened by itself (open it, work it though it is another biller's, its
 files, the ledger review), not only on pages that name the client; on another client's claim they stay a biller. Payment
 posting, Submission and Rejections: the person, backup 1 and backup 2 all see the desk's whole queue for the client, its count,
 and may assign, close and open its claims, whichever of them the hand-off itself names.
+Whatever the Shastra designation (2.182.0, owner, 17 Dec 2026): a Payment posting, Submission or EV person set as AR
+person or backup gets the AR team lead's view too, and keeps their own desk's hand-offs.

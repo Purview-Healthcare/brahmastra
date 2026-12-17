@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.181.0";
+const VERSION = "2.182.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -4936,10 +4936,14 @@ async function userFromToken(env, token, key) {
    while signed in (Needs attention, inventory and allocation, giving out claims, everything a team lead does), and keeps My day
    and My work for their own claims. Shastra and the users table still say biller, so allocation still gives them claims. */
 async function actingLead(env, u) {
-  if (!u || u.role !== "user" || u.is_admin || deskOf(u) || evOnly(u)) return u;
+  if (!u || u.role !== "user" || u.is_admin) return u;
   const rows = await all(env, "SELECT id FROM clients WHERE active = 1 AND ar_mode = 'person' AND (ar_lead = ? OR ar_backup = ? OR ar_backup2 = ?)", u.id, u.id, u.id);
   if (!rows.length) return u;
-  return { ...u, role: "supervisor", acting_lead: true, lead_clients: rows.map((r) => r.id) };
+  // 2.182.0 (owner, 17 Dec 2026: "whoever is backup gets all the TL's access, whatever the designation in Shastra"): a Payment
+  // posting, Submission or EV person set as AR person or backup gets it too. For the session they count as on AR as well, so the
+  // desk-only and EV-only limits do not hide the AR team lead's pages from them (their desk's hand-offs stay theirs).
+  const ar = deskOf(u) || evOnly(u) ? { departments_also: [u.departments_also, "AR"].filter(Boolean).join(", "), desk_also: deskOf(u) || "ev" } : {};
+  return { ...u, ...ar, role: "supervisor", acting_lead: true, lead_clients: rows.map((r) => r.id) };
 }
 /* 2.157.0 (owner, 15 Dec 2026: "whatever access the lead has, the backup has"): a call made on one claim, entry, file, hand-off or
    escalation (claims.get, queue.open, notes.update, handoffs.close...) sends its id, not the client. For an acting lead the
