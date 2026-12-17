@@ -14380,6 +14380,7 @@ const OPS = {
         CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
           AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned,
+        (SELECT json_extract(rf.data_json, '$.fix_by') FROM claim_events rf WHERE rf.claim_id = c.id AND rf.kind = 'returned_to_biller' ORDER BY rf.at DESC LIMIT 1) AS return_fix_by,
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.biller_id = c.assigned_to
           AND NOT EXISTS (SELECT 1 FROM notes qn WHERE qn.claim_id = c.id AND qn.kind = 'work' AND qn.user_id = qa.biller_id AND qn.created_at > qa.submitted_at)) THEN 1 ELSE 0 END AS qa_rework
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
@@ -17425,6 +17426,8 @@ const OPS = {
     }
     const prev = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id);
     const n = ((prev && prev.n) || 0) + 1;
+    // fix by (owner, 17 Dec 2026: AR gets Posting's rework time): optional, in the next 30 days
+    const fixBy = num(payload.due_at, 0) > now && num(payload.due_at, 0) <= now + 30 * 86400000 ? Math.round(num(payload.due_at, 0)) : null;
     const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
     const stmts = [], reopened = !atDesk && ["closed", "excluded", "completed"].includes(c.state);
     if (atDesk) {
@@ -17435,7 +17438,7 @@ const OPS = {
           state_reason = ?, follow_up_on = ?, skipped_at = NULL, first_up = 1, updated_at = ? WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, "Returned to the biller by " + user.name, today, now, c.id));
     }
     const then = atDesk ? ` It is with ${DEPT_LABEL[atDesk.dept]} now and comes to your list when they finish.` : " First on your list.";
-    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
+    stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), b.id, now, `${user.name} returned claim ${cno} to you.${then}${fixBy ? " Fix by " + istWhen(fixBy) + "." : ""} Why: ${reason} To do: ${todo}`.slice(0, 300), "queue", c.client_id));
     let sc = null;
     if (entry) {
       sc = qaScoreOf(qaErrs);
@@ -17446,11 +17449,11 @@ const OPS = {
         .bind(JSON.stringify(qaErrs), sc.fatal, sc.major, sc.nonfatal, sc.deduction, sc.score, reason, todo, now, user.id, user.name, aid, entry.key, c.id, c.client_id, b.id, b.name, entry.created_at, now, now));
       stmts.push(claimEvent(env, c.id, user, "qa_audit", `QA audit · Error · Score ${qaPct(sc.score)} (supervisor return)`, qaTimelineData({ score: sc.score, qa_status: "Error", audit_type: "Data Audit", deduction: sc.deduction, qa_note: reason, suggestion: todo, rework: 1 }, qaErrs)));
     }
-    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind,
+    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind, fix_by: fixBy,
       errors: qaErrs.map((e) => ({ name: e.name, crit: e.crit, note: e.note })), score: sc ? sc.score : null, deduction: sc ? sc.deduction : null }));
     await env.DB.batch(stmts);
     await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n}, ${kind === "error" ? "error, score " + qaPct(sc.score) : "no error, new update"})`);
-    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "", kind, score: sc ? sc.score : null };
+    return { ok: true, to: b.name, n, reopened, waits: atDesk ? DEPT_LABEL[atDesk.dept] : "", kind, score: sc ? sc.score : null, fix_by: fixBy };
   },
   /* Return to biller in bulk (owner, 16 Dec 2026, 2.161.0): the same Error / No error, notes (and errors) on many claims; each
      goes to the biller who last worked it (or one biller picked for all). Each claim is checked on its own: the ones that
@@ -17905,7 +17908,7 @@ async function claimBundle(env, user, c, opts = {}) {
   // the latest Return to biller still waiting (no entry saved on the claim since): shown on top of the claim with the note
   const rt = await one(env, "SELECT at, user_name, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller' ORDER BY at DESC LIMIT 1", c.id);
   const rtn = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id), returns_count = (rtn && rtn.n) || 0;
-  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
+  const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", fix_by: d.fix_by || null, errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
   const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
   // a QA rework still to do (2.161.0): the latest submitted audit with an error, until its biller saves an entry after it
   const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 ORDER BY submitted_at DESC LIMIT 1", c.id);

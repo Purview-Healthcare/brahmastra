@@ -8240,6 +8240,9 @@ function ReviewModal({ row, people, onClose, onDone }) {
     </Modal>
   );
 }
+/* Fix by (owner, 17 Dec 2026): the rework time on a Return to biller / to poster: today 6 PM, in 2 hours, tomorrow 6 PM, or none */
+const fixByAt = (due) => { const d = new Date(); if (due === "none") return 0; if (due === "tomorrow") { d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); return d.getTime(); } if (due === "2h") return Date.now() + 2 * 3600000; d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d.getTime() : Date.now() + 2 * 3600000; };
+const FixBySelect = ({ value, onChange }) => <select className="input" value={value} onChange={(e) => onChange(e.target.value)} style={{ maxWidth: 220 }}><option value="today">Today, 6 PM</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow, 6 PM</option><option value="none">No time</option></select>;
 /* Return to biller (owner, 15 Dec 2026): any claim, any number of times. The reason and what to do are both needed; the biller
    gets it first on their list with a notice, and the note shows on the claim and its timeline. */
 function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
@@ -8251,7 +8254,7 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
   // 2.175.0: the biller's error (a QA audit with those errors: their score goes down) or no error (a new update came)
   const eq = useRpc("attention.returnErrors", {}, []);
   const errList = (eq.data && eq.data.errors) || [];
-  const [f, setF] = useState({ user_id: "", reason: "", todo: "", kind: "", errs: [] });
+  const [f, setF] = useState({ user_id: "", reason: "", todo: "", kind: "", errs: [], due: "today" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const to = f.user_id || dflt;
@@ -8262,10 +8265,10 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
   const ok = (many || !!to) && words(f.reason) && words(f.todo) && (f.kind === "update" || (f.kind === "error" && picked.length > 0 && picked.every((e) => words(e.note || ""))));
   const go = async () => {
     setBusy(true); setErr(null);
-    try { if (many) { const r = await rpc("attention.returnToBillerBulk", { ids, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+    try { if (many) { const r = await rpc("attention.returnToBillerBulk", { ids, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO(), due_at: fixByAt(f.due) || undefined });
         if (r.failed.length) { setErr(`Returned ${plural(r.returned, "claim")}. Not returned: ` + r.failed.map((x) => (x.claim_no || "a claim") + " (" + x.why + ")").join("; ")); toast("Returned " + plural(r.returned, "claim") + "; " + r.failed.length + " not returned.", r.returned ? undefined : "err"); setBusy(false); return; }
         toast("Returned " + plural(r.returned, "claim") + (f.kind === "error" ? " as errors (QA score goes down)" : " (no error, new update)") + ": each first on its biller's list."); onDone(); setBusy(false); return; }
-      const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO() });
+      const r = await rpc("attention.returnToBiller", { id: c.id, user_id: to, reason: f.reason, todo: f.todo, kind: f.kind, errors: f.kind === "error" ? f.errs : [], today: todayISO(), due_at: fixByAt(f.due) || undefined });
       toast("Returned to " + r.to + (r.kind === "error" ? " as an error (QA score " + qaPctUi(r.score) + ")" : " (no error, new update)") + (r.waits ? ". It is with " + r.waits + " now and comes to their list when " + r.waits + " finishes." : ": first on their list, with your note.")); onDone(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
@@ -8295,6 +8298,7 @@ function ReturnToBillerModal({ c, atDesk, onClose, onDone, ids }) {
         </div>}
         <Field label="1. Why are you returning it? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder={f.kind === "update" ? "e.g. The client sent a new EOB: 92250 is now denied" : "e.g. Wrong action: the claim was closed as paid, but only 1 of 3 CPTs is paid"} /><TextLimit v={f.reason} max={1000} /></Field>
         <Field label="2. What must the biller do now? (required)"><textarea className="textarea" style={{ minHeight: 64 }} value={f.todo} onChange={(e) => set("todo", e.target.value)} placeholder="e.g. Call the payer for the 2 unpaid CPTs, get the denial reason and save a new entry" /><TextLimit v={f.todo} max={2000} /></Field>
+        <Field label="3. Fix by" hint="The biller sees it on the claim and on My day; past it, the claim shows late.">{<FixBySelect value={f.due} onChange={(v) => set("due", v)} />}</Field>
         {many ? <div className="tiny muted">Each claim goes first on its biller's list with a notice (closed ones open again). A claim Posting closed, or with no AR biller, is listed back with the reason and not returned.</div> : <div className="tiny muted">{atDesk ? "It is with " + (DEPT_NAME[atDesk.dept] || "a desk") + " now: it stays there and comes to the biller's list when the desk finishes." : ["closed", "excluded", "completed"].includes(c.state) ? "It is opened again and goes first on the biller's list, with a notice." : "It goes first on the biller's list, with a notice."} Your note shows on top of the claim until the biller saves an entry, and stays on the timeline.{n ? " This will be return number " + (n + 1) + "." : ""}</div>}
         <ErrorBox error={err} />
       </div>
@@ -8458,6 +8462,7 @@ function ReturnedBox({ c }) {
     <div className="small" style={{ marginBottom: 4 }}>{r.kind === "error" ? <span className="badge red">Error · QA score {qaPctUi(r.score)}</span> : r.kind === "update" ? <span className="badge blue">No error · new update</span> : null}</div>
     {r.kind === "error" && r.errors && r.errors.length ? <div className="small" style={{ marginBottom: 4 }}><b>Needs fixing:</b><NeedsFixList errors={r.errors} /></div> : null}
     <div className="small"><b>Why:</b> {r.reason}</div><div className="small" style={{ marginTop: 4 }}><b>What to do:</b> {r.todo}</div>
+    {r.fix_by ? <div className="small" style={{ marginTop: 4 }}><b>Fix by:</b> {fmtWhen(r.fix_by)}{r.fix_by < Date.now() ? <span className="badge red" style={{ marginLeft: 6 }}>late</span> : null}</div> : null}
     <div className="tiny muted" style={{ marginTop: 6 }}>Work it again and save an entry: this note then moves to the claim's timeline only.</div></div>;
 }
 /* Earlier work (owner, 15 Dec 2026): a claim worked before Brahmastra went live shows its old comments from the inventory first
@@ -15885,7 +15890,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
         <div className="table-wrap"><table className="t"><thead><tr>{qSort.Th("due", "Due")}{qSort.Th("claim_no", "Claim #")}{qSort.Th("patient", "Patient")}{qSort.Th("payer", "Payer")}{qSort.Th("provider", "Provider")}{qSort.Th("cpt", "CPT")}{qSort.Th("dos", "DOS")}{qSort.Th("age_days", "Age", "r")}{qSort.Th("balance", "Balance", "r")}{qSort.Th("tier", "Tier")}{qSort.Th("file_status", "File status")}{qSort.Th("saag", "SAAG")}{qSort.Th("bucket", "Bucket")}{qSort.Th("follow_up_on", "Follow-up")}{qSort.Th("state", "State")}</tr></thead>
           <tbody>{shownRows.map((r) => (
             <tr key={r.id} className={"click " + workTone(r)} onClick={() => open(r.id)}>
-              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.qa_rework ? <span className="badge red" style={{ marginRight: 4 }} title="QA found errors: open it to see what needs fixing">↺ QA rework</span> : null}{r.returned ? <span className="badge amber" style={{ marginRight: 4 }} title="Your team lead returned it to you: open it to read why and what to do">↩ Returned</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
+              <td title={"Priority " + r.priority + (r.priority_reason ? " · " + r.priority_reason : "")}>{dueOf[r.id] ? <span className={"badge " + (dueOf[r.id].days === 0 ? "red" : dueOf[r.id].days === 1 ? "amber" : dueOf[r.id].days < 0 ? "green" : "")}>{dueOf[r.id].label}</span> : ""}</td><td className="mono small">{r.urgent ? <span className="badge red" style={{ marginRight: 4 }} title={"Urgent" + (r.urgent_by_name ? " · from " + r.urgent_by_name : "") + ": work it first"}>Urgent</span> : null}{r.qa_rework ? <span className="badge red" style={{ marginRight: 4 }} title="QA found errors: open it to see what needs fixing">↺ QA rework</span> : null}{r.returned ? <span className={"badge " + (r.return_fix_by && r.return_fix_by < Date.now() ? "red" : "amber")} style={{ marginRight: 4 }} title={"Your team lead returned it to you: open it to read why and what to do" + (r.return_fix_by ? ". Fix by " + fmtWhen(r.return_fix_by) : "")}>↩ Returned{r.return_fix_by ? (r.return_fix_by < Date.now() ? " · late" : " · fix by " + fmtWhen(r.return_fix_by)) : ""}</span> : null}{r.claim_no || "–"}</td><td><button className="btn link sm" style={{ padding: 0, fontWeight: 600 }} title="All claims of this patient" onClick={(e) => { e.stopPropagation(); setPatientOf(r.id); }}>{r.patient}</button><div className="tiny muted">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</div></td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="mono small">{r.cpt}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
               <td><TierBadge tier={r.tier} /></td><td className="small">{r.file_status}{r.file_sub_status ? <div className="tiny muted">{r.file_sub_status}</div> : null}</td>
               <td className="small"><SaagCell r={r} /></td>
               <td>{r.last_bucket ? <span className={"badge " + (r.last_bucket === "Closed" ? "green" : "teal")}>{r.last_bucket}</span> : ""}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td>
