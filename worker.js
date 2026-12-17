@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.176.0";
+const VERSION = "2.177.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -295,6 +295,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pqa_returns (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, client_id TEXT NOT NULL, poster_id TEXT NOT NULL, kind TEXT NOT NULL,
      reason TEXT NOT NULL DEFAULT '', todo TEXT NOT NULL DEFAULT '', cats_json TEXT NOT NULL DEFAULT '[]', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_pqa_returns ON pqa_returns (ledger_id, rid)`,
+  // 2.177.0: what happened to a ledger line (supervisor decisions, rows given to someone, Done), so a line with no AR claim has a history too
+  `CREATE TABLE IF NOT EXISTS ledger_events (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+     by_name TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}')`,
+  `CREATE INDEX IF NOT EXISTS idx_ledger_events ON ledger_events (ledger_id, rid, at)`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -903,7 +907,7 @@ async function qaCron(env, { makeMax = 8, readMax = 20 } = {}) {
   }
   try { await qaWrite(env, tok); } catch (e) { console.log("QA write: " + (e && e.message)); }
   const months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
-  for (const qt of await all(env, `SELECT * FROM qa_trackers WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY read_at LIMIT ?`, ...months, now - QA_READ_MS, readMax)) {
+  for (const qt of await all(env, `SELECT * FROM qa_trackers WHERE scope = 'ar' AND item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY read_at LIMIT ?`, ...months, now - QA_READ_MS, readMax)) {
     try { await qaRead(env, qt, tok); read++; } catch (e) { console.log("QA read: " + (e && e.message)); }
   }
   return { made, read };
@@ -1183,7 +1187,7 @@ const SCOPE_FOLDER = { ar: "AR", posting: "Payment posting", submission: "Submis
    Submission QA come later: add them here (qa_posting: "QA Payment posting", qa_submission: "QA Submission"). Kept in od_prod_json. */
 const QA_ROOT = "QA";
 const EV_ROOT = "Eligibility Verification";
-const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV" };
+const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV", qa_posting: "QA Posting" };   // owner, 17 Dec 2026: one QA folder, a sheet folder per scope
 const DEPT_SCOPE = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection" };
 const DESK_HEADER = ["Sr. No", "Date", "Department", "Done by", "Client", "Location", "Claim #", "Account #", "Patient", "Payer", "DOS", "Balance", "Action", "Proof date",
   "Check / reference", "Amount", "Reason / code", "Comment", "Sent by (AR)", "Sent at", "Within TAT"];   // the client's own TAT (the hand-off's due time), not always 24 hours
@@ -9379,6 +9383,11 @@ async function ledgerReviewOf(env, c) {
   return { review: r && ledgerReviewLive(c, r) ? { ...r, label: LEDGER_REVIEW_UI[r.kind] || r.kind } : null, last: r && !ledgerReviewLive(c, r) ? r : null,
     rows, lines, paid_total: r2(rows.filter((x) => x.kind === "posting").reduce((a, x) => a + (x.paid != null && !Number.isNaN(x.paid) ? x.paid : 0), 0)), keep_reasons: LEDGER_KEEP_REASONS };
 }
+/* one step in a ledger line's history (2.177.0), as a statement for a batch */
+function ledgerEventStmt(env, ledgerId, rid, kind, text, byName, data, at) {
+  return env.DB.prepare("INSERT INTO ledger_events (id, ledger_id, rid, at, kind, text, by_name, data_json) VALUES (?,?,?,?,?,?,?,?)")
+    .bind(uuid(), ledgerId, String(rid), at || Date.now(), kind, String(text || "").slice(0, 1000), String(byName || "").slice(0, 120), JSON.stringify(data || {}));
+}
 async function ledgerNotice(env, userId, text, clientId) {
   if (userId) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), "handoffs", clientId || null, "ledger");
 }
@@ -9532,25 +9541,34 @@ const deskTargetOf = (targetsJson, kind) => { const t = Number(jsonObj(targetsJs
 /* write the two Brahmastra sheets of a posting ledger's workbook: Check-wise (one row a check) and Posting audit (the QA tracker's
    layout, one row an audited line). Only when what they show changed. */
 async function pqaWriteBook(env, tok, lg) {
-  const lines = await pqaLines(env, [lg.id]); if (!lines.length) return 0;
-  const { checks, people } = await pqaGroup(env, [lg], lines);
-  const audits = await all(env, "SELECT * FROM pqa_audits WHERE ledger_id = ? AND state = 'submitted'", lg.id), aBy = new Map(audits.map((a) => [a.check_key, a]));
-  const al = await all(env, "SELECT * FROM pqa_lines WHERE ledger_id = ? AND submitted_at IS NOT NULL ORDER BY submitted_at, check_no", lg.id), lBy = new Map(lines.map((l) => [l.rid, l]));
+  const tb = await pqaBookTables(env, [lg]); if (!tb) return 0;
+  return pqaWriteSheets(env, tok, ledgerBase(lg), "pqa_book:" + lg.id, tb);
+}
+/* the two posting audit tables (Check-wise and Posting audit, the Posting QA tracker's layout) of some posting ledgers of one client */
+async function pqaBookTables(env, lgs) {
+  const ids = lgs.map((l) => l.id), lines = await pqaLines(env, ids); if (!lines.length) return null;
+  const lg = lgs[0];
+  const { checks } = await pqaGroup(env, lgs, lines);
+  const audits = await all(env, `SELECT * FROM pqa_audits WHERE ledger_id IN ${IN_LIST} AND state = 'submitted'`, listArg(ids)), aBy = new Map(audits.map((a) => [a.ledger_id + "|" + a.check_key, a]));
+  const al = await all(env, `SELECT * FROM pqa_lines WHERE ledger_id IN ${IN_LIST} AND submitted_at IS NOT NULL ORDER BY submitted_at, check_no`, listArg(ids)), lBy = new Map(lines.map((l) => [l.ledger_id + "|" + l.rid, l]));
   const us = (ms) => (ms ? istISO(ms).replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : ""), usd = (iso) => (iso ? iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : "");
   const t1 = [["Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "Audit", "Auditor", "Audited on"],
-    ...checks.map((c) => { const a = aBy.get(c.key), diff = a ? pqaMoney(c.posted - a.check_amount) : "", errs = a ? al.filter((x) => x.audit_id === a.id && x.status === "Error").length : 0;
+    ...checks.map((c) => { const a = aBy.get(c.ledger_id + "|" + c.key), diff = a ? pqaMoney(c.posted - a.check_amount) : "", errs = a ? al.filter((x) => x.audit_id === a.id && x.status === "Error").length : 0;
       return [c.check_no, usd(c.check_date), c.payer, c.pay_type, c.lines, c.in_inv, c.not_inv, c.posted, a ? a.check_amount : "", diff, a ? (diff === 0 ? "Matches" : diff < 0 ? "Short" : "Over") : "", c.posters.join(", "),
         a ? (errs ? "Error" : "No error") : "Not audited", a ? a.auditor_name : "", a ? us(a.submitted_at) : ""]; })];
   const t2 = [["Sl No", "Project Name", "Client Name", "Check Number", "Insurance Name", "Payment Type", "Patient Name", "DOS", "Total Amount", "DOW", "Emp ID", "User Name", "DOA", "Auditor", "Audit Status", "Remarks",
     ...PQA_CATS.map((c) => c.name), "Final Score %", "Error Count", "Rework Date", "Rework Status", "Rebuttal Raised By", "Rebuttal Raised Date", "Rebuttal Reason", "QA Decision", "Closure Date"],
-    ...al.map((a, i) => { const l = lBy.get(a.rid) || {}, cats = jsonListAny(a.cats_json), mark = new Map(cats.map((c) => [c.key, c.mark])), n = cats.filter((c) => c.mark === "Yes").length;
+    ...al.map((a, i) => { const l = lBy.get(a.ledger_id + "|" + a.rid) || {}, cats = jsonListAny(a.cats_json), mark = new Map(cats.map((c) => [c.key, c.mark])), n = cats.filter((c) => c.mark === "Yes").length;
       return [i + 1, "Payment posting", lg.client_name || "", a.check_no, l.payer || "", l.pay_type || "", l.patient || "", usd(l.dos), l.paid == null ? "" : l.paid, usd(l.work_day), a.poster_emp, a.poster_name,
         us(a.submitted_at), a.auditor_name, a.status, [a.note, ...cats.filter((c) => c.note).map((c) => c.name + ": " + c.note)].filter(Boolean).join(" | ").slice(0, 900),
         ...PQA_CATS.map((c) => mark.get(c.key) || "No"), n ? 0 : 1, n, us(a.fixed_at), a.status !== "Error" ? "Not Required" : a.fixed_at ? "Done" : "Pending",
         a.rb_state ? a.poster_name : "", us(a.rb_at), a.rb_reason || "", a.rb_state === "agreed" ? "Agree" : a.rb_state === "disagreed" ? "Disagree" : a.rb_state ? "Pending" : "Not Required", us(a.rb_verdict_at)]; })];
-  const hash = await sha256Hex(JSON.stringify([t1, t2])), key = "pqa_book:" + lg.id;
+  return { t1, t2, checks: checks.length };
+}
+async function pqaWriteSheets(env, tok, base, key, { t1, t2, checks }) {
+  const hash = await sha256Hex(JSON.stringify([t1, t2]));
   if ((await getSetting(env, key, "")) === hash) return 0;
-  const base = ledgerBase(lg), list = ((await graphCall(tok, "GET", base + "/worksheets?$select=id,name")) || {}).value || [];
+  const list = ((await graphCall(tok, "GET", base + "/worksheets?$select=id,name")) || {}).value || [];
   for (const [name, t] of [[PQA_SHEETS.checks, t1], [PQA_SHEETS.audit, t2]]) {
     let sh = list.find((x) => String(x.name).toLowerCase() === name.toLowerCase());
     if (!sh) sh = await graphCall(tok, "POST", base + "/worksheets/add", { name });
@@ -9560,7 +9578,54 @@ async function pqaWriteBook(env, tok, lg) {
     for (let s = 0; s < t.length; s += 500) { const part = t.slice(s, s + 500); await writeRange(tok, ws + `/range(address='A${s + 1}:${last}${s + part.length}')`, part); }
   }
   await setSetting(env, key, hash);
-  return checks.length;
+  return checks;
+}
+/* The Posting QA tracker (owner, 17 Dec 2026: "posting QA sheet in OneDrive, one folder QA, a scope's QA sheets in it"):
+   Brahmastra Clients / <Client> / QA / QA Posting / QA - <Client> - Posting - <Month>.xlsx, one a client a month, with the
+   Posting audit sheet (the Posting QA tracker's layout, every audited line of the month's posting ledgers) and Check-wise.
+   Brahmastra writes it from the posting audit (hourly, only when something changed); nobody types in it. */
+const PQA_TRACKER_TPL_B64 = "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";
+async function pqaTrackerMake(env, tok, clientId, month) {
+  const have = await one(env, "SELECT * FROM qa_trackers WHERE client_id = ? AND scope = 'posting' AND month = ?", clientId, month);
+  if (have && have.item_id) return have;
+  const c = await one(env, "SELECT id, name, od_name FROM clients WHERE id = ?", clientId); if (!c) throw bad("Unknown client.");
+  const name = odFileName("QA -", c.name, "- Posting - " + monthLabel(month)) + ".xlsx", parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_posting, name];
+  const at = "/users/" + encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT) + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
+  let it = null;
+  try { it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl"); }
+  catch (e) {
+    if (!/\(404/.test(String(e.message))) throw e;
+    const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content?@microsoft.graph.conflictBehavior=fail", { method: "PUT",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(PQA_TRACKER_TPL_B64) });
+    if (r.ok) it = await r.json();
+    else if (r.status === 409) it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl");
+    else throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
+  }
+  const drive = (it.parentReference && it.parentReference.driveId) || "", link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = parts.join(" › "), id = have ? have.id : uuid();
+  if (have) await run(env, "UPDATE qa_trackers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
+  else await run(env, `INSERT INTO qa_trackers (id, client_id, scope, month, drive_id, item_id, name, path, web_url, created_at, created_by_name) VALUES (?,?,'posting',?,?,?,?,?,?,?,?)`,
+    id, c.id, month, drive, it.id, it.name, path, link, Date.now(), "Brahmastra");
+  return one(env, "SELECT * FROM qa_trackers WHERE id = ?", id);
+}
+/* the hourly job: for each client with a live posting ledger this month (and last month in its first 5 days), make the month's
+   Posting QA tracker and write it when the audit changed (a few clients a run) */
+async function pqaTrackerCron(env, { max = 6 } = {}) {
+  if (!env.MS_CLIENT_SECRET) return { written: 0 };
+  const now = Date.now(), month = istISO(now).slice(0, 7), months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
+  const lgs = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.kind = 'posting' AND l.active = 1 AND l.month IN (${months.map(() => "?").join(",")}) ORDER BY c.name`, ...months);
+  const groups = new Map(); for (const l of lgs) { const k = l.client_id + "|" + l.month; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
+  let tok = null, written = 0, n = 0;
+  for (const [k, g] of groups) {
+    if (n >= max) break;
+    try {
+      const [cid, m] = k.split("|"), tb = await pqaBookTables(env, g); if (!tb || tb.t2.length < 2) continue;
+      n++; tok = tok || await graphAppToken(env);
+      const qt = await pqaTrackerMake(env, tok, cid, m);
+      if (await pqaWriteSheets(env, tok, ledgerBase(qt), "pqa_tracker:" + qt.id, tb)) written++;
+      await run(env, "UPDATE qa_trackers SET read_at = ?, audits = ?, read_error = '' WHERE id = ?", Date.now(), tb.t2.length - 1, qt.id);
+    } catch (e) { console.log("Posting QA tracker: " + (e && e.message)); }
+  }
+  return { written };
 }
 /* a poster's own audited line (by their account, or their Emp ID on the line) */
 async function pqaMineLine(env, user, id) {
@@ -16137,6 +16202,57 @@ const OPS = {
     await audit(env, user, "pqa.return", lg.client_id, `Return to poster ${poster.name}${nth}: ${kind === "error" ? "error (" + cats.map((c) => c.name).join(", ") + ")" : "no error"} · check ${line.check_no} · ${reason}`.slice(0, 500));
     return { ok: true, n, kind, poster: poster.name };
   },
+  /* 2.177.0 (owner, 17 Dec 2026): the history of one ledger line, also when it has no AR claim. Operations: read from the sheet,
+     supervisor decisions, given to someone / done, returned to the poster, what AR did. Audit: posting audits of the line, rebuttals. */
+  "ledger.lineHistory": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
+    if (!lg) throw bad("Ledger not found.");
+    const rid = str(payload.rid, 80);
+    const r = await one(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    // who opens the ledger, and on posting also the poster of the line and their team lead (as for Return to poster)
+    if (!ledgerKindsFor(user, lg.client_id).includes(lg.kind)) {
+      const emp = String((r && r.emp_id) || "").trim().toUpperCase(), me = String(user.emp_id || "").trim().toUpperCase();
+      let ok = lg.kind === "posting" && (pqaAuditor(user, lg.client_id) || (emp && emp === me));
+      if (!ok && lg.kind === "posting" && emp && pstackMay(user)) { const p = (await pqaPeople(env, [emp])).get(emp); ok = !!p && (await stackMine(env, user)).has(p.id); }
+      if (!ok) throw denied("That ledger is not one you can open.");
+    }
+    if (!r) throw bad("That line is not on the ledger.");
+    const d = jsonObj(r.data_json), ops = [], aud = [];
+    const jarr = (s) => { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+    const ev = (list, at, kind, title, text, by) => { if (at) list.push({ at, kind, title, text: text || "", by: by || "" }); };
+    ev(ops, r.first_at, "read", "Read from the ledger", `Row ${r.row_no}${r.next_step ? " · Next step: " + r.next_step : ""}${xlStr(d.Reason) ? " · " + xlStr(d.Reason) : ""}${r.work_day ? " · worked " + r.work_day : ""}`,
+      r.emp_name || r.emp_id);
+    const evs = await all(env, "SELECT * FROM ledger_events WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid);
+    const TITLE = { decide: "Supervisor decision", assign: "Given to fix", done: "Marked done" };
+    for (const e of evs) ev(ops, e.at, e.kind, TITLE[e.kind] || e.kind, e.text, e.by_name);
+    // before 2.177.0 nothing was logged: show the row's last decision and assignment from the row itself
+    if (r.sup_dec && r.acted_at && !evs.some((e) => e.kind === "decide")) ev(ops, r.acted_at, "decide", "Supervisor decision", `${r.sup_dec}${r.sup_note ? ": " + r.sup_note : ""}`, r.sup_name);
+    const as = await one(env, "SELECT * FROM ledger_assign WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    if (as && !evs.some((e) => e.kind === "assign" && e.at === as.at)) ev(ops, as.at, "assign", "Given to fix", `Given to ${as.user_name}${as.due_at ? " · fix by " + istWhen(as.due_at) : ""}: ${as.note}`, as.by_name);
+    if (as && as.done_at && !evs.some((e) => e.kind === "done" && Math.abs(e.at - as.done_at) < 5000)) ev(ops, as.done_at, "done", "Marked done", as.done_note, as.user_name);
+    if (as && as.back_n > 0 && !as.done_at) ev(ops, as.at, "back", "Came back", `Marked done, but the sheet still had the problem (${as.back_n}×)`, "Brahmastra");
+    for (const x of await all(env, "SELECT * FROM pqa_returns WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid)) {
+      const cats = jarr(x.cats_json);
+      ev(ops, x.at, "return", x.kind === "error" ? "Returned to poster: error" : "Returned to poster: no error (new update)",
+        `${x.reason} · To do: ${x.todo}${cats.length ? " · " + cats.map((c) => c.name + (c.note ? ": " + c.note : "")).join("; ") : ""}`, x.by_name);
+    }
+    const lr = await one(env, "SELECT * FROM ledger_reviews WHERE ledger_id = ? AND rid = ?", lg.id, rid);
+    if (lr) { ev(ops, lr.at, "ar", "Sent to AR", [lr.reason, lr.note].filter(Boolean).join(" · "), lr.by_name);
+      if (lr.cleared_at) ev(ops, lr.cleared_at, "ar", "AR: " + (lr.cleared_how || "done"), lr.cleared_note, lr.cleared_name); }
+    for (const l of await all(env, "SELECT l.*, a.check_no AS a_check FROM pqa_lines l LEFT JOIN pqa_audits a ON a.id = l.audit_id WHERE l.ledger_id = ? AND l.rid = ? AND l.audit_id NOT LIKE 'ret:%' ORDER BY l.submitted_at", lg.id, rid)) {
+      const cats = jarr(l.cats_json).filter((c) => c.mark === "Yes");
+      if (l.submitted_at) ev(aud, l.submitted_at, "audit", "Posting audit: " + l.status, `Check ${l.check_no || l.a_check || "–"}${cats.length ? " · " + cats.map((c) => c.name + (c.note ? ": " + c.note : "")).join("; ") : ""}${l.note ? " · " + l.note : ""}`, l.auditor_name);
+      else ev(aud, Date.now(), "draft", "Posting audit: in progress", `Check ${l.check_no || "–"}`, l.auditor_name);
+      if (l.fixed_at) ev(aud, l.fixed_at, "fixed", "Poster fixed it", l.fixed_note, l.poster_name);
+      if (l.accepted_at) ev(aud, l.accepted_at, "accepted", "Poster accepted the error", "", l.poster_name);
+      if (l.rb_at) ev(aud, l.rb_at, "rebuttal", "Poster disagreed (rebuttal)", l.rb_reason, l.poster_name);
+      if (l.rb_verdict_at) ev(aud, l.rb_verdict_at, "verdict", "Rebuttal: " + (l.rb_state || "decided"), l.rb_note, l.rb_by_name);
+    }
+    const sort = (a) => a.sort((x, y) => y.at - x.at);
+    return { line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
+        paid: xlNum(d.Paid), status: r.status, result: r.result, emp: r.emp_name || r.emp_id, gone: !!r.gone },
+      ledger: { id: lg.id, kind: lg.kind, title: lg.title, client_name: lg.client_name }, ops: sort(ops), audit: sort(aud) };
+  },
   /* the returns of a line (newest first), for the ledger board and the poster */
   "pqa.returns": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND kind = 'posting'", str(payload.ledger_id, 60));
@@ -16415,8 +16531,9 @@ const OPS = {
     }
     if (quiet.length) {
       const now = Date.now();
-      await batchAll(env, quiet.map((q) => env.DB.prepare("UPDATE ledger_rows SET status = 'decided', result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
-        .bind(q.result, "app:" + uuid().slice(0, 8), now, user.name, now, "Close - with comment", str(q.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, q.r.rid)), 40);
+      await batchAll(env, quiet.flatMap((q) => [env.DB.prepare("UPDATE ledger_rows SET status = 'decided', result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
+        .bind(q.result, "app:" + uuid().slice(0, 8), now, user.name, now, "Close - with comment", str(q.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, q.r.rid),
+        ledgerEventStmt(env, lg.id, q.r.rid, "decide", "Supervisor: Close, no help needed (not in AR): " + q.comment, user.name, { decision: "Close - with comment" }, now)]), 40);
       out.done += quiet.length;
       if (!todo.length) { await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id); await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: closed ${quiet.length} rows not in AR`); }
     }
@@ -16429,6 +16546,7 @@ const OPS = {
         out.done++;
         stmts.push(env.DB.prepare("UPDATE ledger_rows SET status = ?, result = ?, problem = '', acted_hash = ?, acted_at = ?, sup_name = ?, claim_id = COALESCE(?, claim_id), updated_at = ?, sup_dec = ?, sup_note = ?, sup_emp = ? WHERE ledger_id = ? AND rid = ?")
           .bind(a.x.status, str(a.x.result, 300), a.key, now, user.name, a.x.claimId, now, a.dec, str(a.comment, 1000), str(user.emp_id || "", 40).toUpperCase(), lg.id, a.x.rid));
+        stmts.push(ledgerEventStmt(env, lg.id, a.x.rid, "decide", `Supervisor: ${a.dec === "Close - with comment" ? "Close, no help needed" : a.dec}: ${a.comment}${a.x.result ? " · " + a.x.result : ""}`, user.name, { decision: a.dec }, now));
       }
       if (stmts.length) await batchAll(env, stmts, 40);
       // the purple columns catch up at the next sync (the row's version did not change, so it is not acted on again)
@@ -16460,6 +16578,7 @@ const OPS = {
       stmts.push(env.DB.prepare(`INSERT INTO ledger_assign (ledger_id, rid, client_id, user_id, user_name, note, due_at, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(ledger_id, rid) DO UPDATE SET user_id = excluded.user_id, user_name = excluded.user_name, note = excluded.note, due_at = excluded.due_at, by_id = excluded.by_id,
           by_name = excluded.by_name, at = excluded.at, done_at = NULL, done_note = '', back_n = 0, rechecked = 0, late_told = 0`).bind(lg.id, r.rid, lg.client_id, u.id, u.name, note, due, user.id, user.name, now));
+      stmts.push(ledgerEventStmt(env, lg.id, r.rid, "assign", `Given to ${u.name}${due ? " · fix by " + istWhen(due) : ""}: ${note}`, user.name, { to: u.name, due }, now));
       if (!per.has(u.id)) per.set(u.id, { u, rows: [] }); per.get(u.id).rows.push(r); out.done++;
     }
     if (stmts.length) await batchAll(env, stmts, 40);
@@ -16495,6 +16614,7 @@ const OPS = {
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
     await run(env, "UPDATE ledger_assign SET done_at = ?, done_note = ?, rechecked = 0 WHERE ledger_id = ? AND rid = ?", Date.now(), note, a.ledger_id, a.rid);
+    await ledgerEventStmt(env, a.ledger_id, a.rid, "done", "Marked done: " + note, user.name, { for: a.user_name }).run();
     // read the ledger again soon, so the check after Done sees the fixed sheet
     await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", a.ledger_id);
     for (const id of new Set([a.by_id, ...(await ledgerDeskLeads(env, a.client_id, a.kind))].filter((x) => x && x !== user.id)))
@@ -17953,7 +18073,7 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
         try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
@@ -17975,7 +18095,7 @@ const WORKER = {
       try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
       try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
       // the QA trackers: this month's file for every client, and a read of the ones due (hourly, not the Monday digest run)
-      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } try { const r = await pqaTrackerCron(env); if (r.written) console.log(`Posting QA trackers: ${r.written} written`); } catch (e) { console.log("Posting QA trackers: " + (e && e.message)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
       if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // appointment sheets made ahead (2.150.0): next month's daily sheets from the plan's make day, next year's yearly sheet in December

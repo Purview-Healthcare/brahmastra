@@ -253,6 +253,26 @@ S("Return to poster (error / no error)");
   r = await T(() => ARUN("pqa.returnLine", { ledger_id: "lg-sun", rid: "r1", kind: "update", reason: "new eob came in", todo: "post the new amounts" })); ok("an AR biller cannot return posting lines", !r.ok && r.status === 403, r);
 }
 
+S("Ledger line history (no AR claim needed)");
+{
+  await sql("UPDATE ledger_rows SET status = 'check', problem = 'Paid does not match the check' WHERE ledger_id = 'lg-sun' AND rid = 'r1'");
+  r = await T(() => AD("ledger.assign", { id: "lg-sun", rids: ["r1"], note: "Fix the paid amount on this line", user_id: U("Asha Testperson").id })); ok("the admin gives the line to Asha", r.ok && r.r.done === 1, r);
+  r = await T(() => ASHA("ledger.assignDone", { id: "lg-sun", rid: "r1", note: "Paid amount fixed in the sheet" })); ok("Asha marks it done", r.ok, r);
+  await sql("INSERT INTO pqa_lines (id, audit_id, ledger_id, client_id, rid, check_no, poster_id, poster_emp, poster_name, status, cats_json, submitted_at, auditor_name) VALUES ('pl-h','au-h','lg-sun',?,'r1','CHK 1',?,'PT-1','Asha Testperson','Error',?,?,'Pia Postlead')",
+    sun.id, U("Asha Testperson").id, JSON.stringify([{ key: "payment_application", name: "Payment Application", mark: "Yes", note: "wrong line" }]), Date.now());
+  const hh = await PIA("ledger.lineHistory", { id: "lg-sun", rid: "r1" });
+  const kinds = hh.ops.map((e) => e.kind);
+  ok("the line has no AR claim and still has a history", hh.line.claim_id === null && hh.line.row_no > 0, hh.line);
+  ok("Operations: read, both returns, given to fix, done", kinds.includes("read") && kinds.filter((k) => k === "return").length === 2 && kinds.includes("assign") && kinds.includes("done"), kinds);
+  ok("newest first", hh.ops.every((e, i) => !i || hh.ops[i - 1].at >= e.at), hh.ops.map((e) => e.at));
+  ok("given to and done say who and what", hh.ops.some((e) => e.kind === "assign" && /Given to Asha Testperson: Fix the paid/.test(e.text)) && hh.ops.some((e) => e.kind === "done" && /Paid amount fixed/.test(e.text) && e.by === "Asha Testperson"), hh.ops);
+  ok("Audit: the posting audit with its error, returns not counted twice", hh.audit.length === 1 && hh.audit[0].kind === "audit" && /Payment Application: wrong line/.test(hh.audit[0].text), hh.audit);
+  ok("the steps are saved as ledger events", (await rows("SELECT COUNT(*) AS n FROM ledger_events WHERE ledger_id = 'lg-sun' AND rid = 'r1'"))[0].n === 2);
+  r = await T(() => ASHA("ledger.lineHistory", { id: "lg-sun", rid: "r1" })); ok("Asha, the poster of the line, may open it", r.ok && r.r.ops.length === hh.ops.length, r);
+  r = await T(() => PIA("ledger.lineHistory", { id: "lg-sun", rid: "nope" })); ok("an unknown line is refused", !r.ok, r);
+  await sql("DELETE FROM pqa_lines WHERE id = 'pl-h'");
+}
+
 S("A poster's coaching card");
 {
   const cc = await PIA("pteam.coach", { user_id: U("Asha Testperson").id });

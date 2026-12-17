@@ -259,3 +259,10 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
   why. **My audit set**: tick checks and add them; kept until taken out. The Excel download has Suggested, Why and In my set.
 - **AR: Fix by on Return to biller**: today 6 PM (default), in 2 hours, tomorrow 6 PM, or no time. The biller sees it on the
   claim and on My day (red "late" once past), and in the notice.
+- **Ledger line history (owner, 17 Dec 2026, server 2.177.0 / page 2.192.0)**: "History" under the row number on the ledger
+  board, also for a line with no AR claim. Two tabs like AR's claim history. **Operations**: read from the ledger, supervisor
+  decisions, given to fix (to whom, fix by, note), marked done, came back, returned to the poster, sent to AR and what AR did.
+  **Audit**: posting audits of the line (errors with notes), fixed, accepted, rebuttal and its verdict. Who opens the ledger
+  sees it; on posting also the line's poster and their team lead. Steps before 2.177.0 show from the row's last saved state.
+- **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
+  posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).
