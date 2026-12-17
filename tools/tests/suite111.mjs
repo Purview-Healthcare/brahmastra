@@ -19,10 +19,11 @@ S("Q1: Claim In Process keeps its 4 sub-statuses");
 ok("Recently Billed, Recently processed, Under review, Pending for Additional Info", same(subsOf("Claim In Process"), ["Recently Billed", "Recently processed", "Under review", "Pending for Additional Info"]), subsOf("Claim In Process"));
 
 S("Q2: Unable to Get Status");
-const UT = "Unable to Get Status", UT3 = ["Need Client Assistance", "Need Supervisor Assistance", "Need Portal Access"];
+const UT = "Unable to Get Status", UT3 = ["Need Client Assistance", "Need Supervisor Assistance", "Need Portal Access", "Need to allow some time"];
 ok("all 7 sub-statuses stay", same(subsOf(UT), ["CLAIM INQUIRY SENT", "Labour Fund", "NO STATUS AVAILABLE/LEFT VOICEMAIL", "Patient Not found", "Required portal Login", "TPA", "PTAN Issue"]), subsOf(UT));
-ok("every sub-status takes only the 3 actions", subsOf(UT).every((u) => same(actsOf(UT, u), UT3)), subsOf(UT).map((u) => [u, actsOf(UT, u)]));
+ok("every sub-status takes only the 4 actions (Need to allow some time added by the owner, 17 Dec 2026)", subsOf(UT).every((u) => same(actsOf(UT, u), UT3)), subsOf(UT).map((u) => [u, actsOf(UT, u)]));
 ok("Client and Portal are Pending-Client Assistance; Supervisor is Pending-Purview internal review", effOf(UT, "TPA", UT3[0]) === "Pending-Client Assistance" && effOf(UT, "TPA", UT3[2]) === "Pending-Client Assistance" && effOf(UT, "TPA", UT3[1]) === "Pending-Purview internal review");
+ok("Need to allow some time is Pending-Collectible Insurance (bucket Payer, stays with AR) on every sub-status", subsOf(UT).every((u) => effOf(UT, u, UT3[3]) === "Pending-Collectible Insurance"), subsOf(UT).map((u) => [u, effOf(UT, u, UT3[3])]));
 
 S("Q3, Q5, Q7, Q10: sub-statuses that take only their own actions");
 for (const st of ["Claim Denied", "Claim Rejected"]) {
