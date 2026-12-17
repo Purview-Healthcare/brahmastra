@@ -71,6 +71,21 @@ ok("Quinn, Informed, audits Sunrise", await audits(QO));
 ok("Ravi, taken off the RACI, no longer does", !(await audits(RA)));
 ok("and Ravi's Sunrise calls are out of scope again", !!(await err(RA("qaa.claims", { client_id: sun.id }))));
 
+S("A biller the supervisor picks as QA person audits (owner, 17 Dec 2026)");
+{
+  const BE = await firstIn("Bela Agent");
+  ok("Bela (a biller, R on Sunrise) does not audit before", !(await audits(BE)));
+  await TI("clients.saveQa", { client_id: sun.id, people: [U("Bela Agent").id] });
+  ok("picked as QA person, Bela audits Sunrise", await audits(BE));
+  ok("her Audit tab shows the auditor screens", (await BE("qaa.me")).auditor === true);
+  await AR("queue.open", { id: pool[1].id }); await AR("queue.complete", { id: pool[1].id, saag: SAAG_FU, note: { source: "Portal", findings: "Made-up note: still in process" }, followup_days: 7 });
+  const nid2 = (await row1("SELECT id FROM notes WHERE claim_id = ? AND kind = 'work' ORDER BY created_at DESC LIMIT 1", pool[1].id)).id;
+  ok("Bela opens Arun's claim read only to audit it", !(await err(BE("claims.get", { id: pool[1].id, audit: 1 }))));
+  ok("Bela submits the audit", !(await err(BE("qaa.save", { note_id: nid2, errors: [], qa_note: "Made-up: all fine", submit: true }))), await err(BE("qaa.save", { note_id: nid2, errors: [], qa_note: "Made-up: all fine", submit: true })));
+  ok("saved with Bela as auditor", (await row1("SELECT auditor_id FROM qa_audits WHERE note_id = ?", nid2)).auditor_id === U("Bela Agent").id);
+  ok("Bela cannot work Arun's claim", !!(await err(BE("queue.open", { id: pool[1].id }))));
+}
+
 S("Nobody audits their own work; Responsible stays out");
 await TI("raci.save", { client_id: sun.id, r: [U("Arun Agent").id], a: [U("Tina Lead").id, U("Arun Agent").id], c: [], i: [] });
 ok("a biller saved as A too audits (A wins over R)", await audits(AR));

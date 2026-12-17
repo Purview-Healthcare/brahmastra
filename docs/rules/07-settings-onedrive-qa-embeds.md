@@ -131,7 +131,8 @@ what they need.
 - **Everyone on the client's RACI but R audits it (owner, 17 Dec 2026, 2.179.0):** Accountable (each desk's team lead and
   backups on the profile, and who is saved as A on the RACI tab), Consulted and Informed, even a person outside the client's
   project, and a Posting / Submission lead too (their menu shows **AR audit**). Responsible only (the billers, the desk people)
-  audits only as a QA person. Auditing reads the claims; it never lets them work them.
+  audits only as a QA person. Any person picked as a QA person, a biller too, audits the client (owner, 17 Dec 2026). Auditing
+  reads the claims; it never lets them work them.
 - **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
   bills gets it too). **No Reports sub tab** (owner, 16 Dec 2026): the Dashboard and its download do that job (Reports › Sasha's
   Third Eye still shows the reports).
