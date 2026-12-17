@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.177.0";
+const VERSION = "2.179.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -295,7 +295,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pqa_returns (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, client_id TEXT NOT NULL, poster_id TEXT NOT NULL, kind TEXT NOT NULL,
      reason TEXT NOT NULL DEFAULT '', todo TEXT NOT NULL DEFAULT '', cats_json TEXT NOT NULL DEFAULT '[]', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_pqa_returns ON pqa_returns (ledger_id, rid)`,
-  // 2.177.0: what happened to a ledger line (supervisor decisions, rows given to someone, Done), so a line with no AR claim has a history too
+  // 2.179.0: what happened to a ledger line (supervisor decisions, rows given to someone, Done), so a line with no AR claim has a history too
   `CREATE TABLE IF NOT EXISTS ledger_events (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
      by_name TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}')`,
   `CREATE INDEX IF NOT EXISTS idx_ledger_events ON ledger_events (ledger_id, rid, at)`,
@@ -3759,7 +3759,7 @@ const publicUser = (u) => u && ({ id: u.id, email: u.email, name: u.name, first_
   roster_status: u.roster_status || "", exit_date: u.exit_date || "", reports_to: u.reports_to || null, reports_to_name: u.reports_to_name || "", projects: jsonList(u.projects_json),
   scope_projects: jsonList(u.scope_projects_json), access_all: !!u.access_all, email_missing: !!u.email_missing, shift: u.shift || "", city: u.city || "", doj: u.doj || "", prefs: userPrefs(u.prefs_json) });
 // Settings a person picks for themselves (theme, text size); unknown keys are dropped.
-const PREF_KEYS = { theme: ["light", "navy", "gold", "auto"], text: ["normal", "large"], digest: ["on", "off"] };
+const PREF_KEYS = { theme: ["light", "navy", "gold", "auto"], text: ["normal", "large"], digest: ["on", "off"], bot: Array.from({ length: 71 }, (_, i) => String(80 + i)) };   // bot: Sarthi size in px, 80 to 150 (2.178.0)
 function userPrefs(j) { let o = {}; try { o = JSON.parse(j || "{}") || {}; } catch (e) { o = {}; } const out = {}; for (const k in PREF_KEYS) if (PREF_KEYS[k].includes(o[k])) out[k] = o[k]; return out; }
 
 // D1 refuses undefined as a value (D1_TYPE_ERROR, a 500): a value left out of a call is NULL, so a missing id finds nothing
@@ -9195,7 +9195,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (supV[2]) supV[2] = supV[2].toUpperCase();
     const supName = (p && p.sup_dec && p.sup_name) || (supV[2] ? (users.get(supV[2]) || {}).name || "" : (p && p.sup_name) || "");
     x.supV = supV;
-    const vals6 = [x.result, x.problem, empName, supName, ans];
+    // the two name columns stay in the file (so older files still sync) but are kept empty: everything is tracked by Emp ID (owner, 17 Dec 2026)
+    const vals6 = [x.result, x.problem, "", "", ans];
     const same = vals6.every((v, k) => xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid && supV.every((v, k) => xlStr(v) === xlStr(x.oldSup[k]));
     outBack.push({ row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, same });
     counts[x.status] = (counts[x.status] || 0) + 1;
@@ -9383,7 +9384,7 @@ async function ledgerReviewOf(env, c) {
   return { review: r && ledgerReviewLive(c, r) ? { ...r, label: LEDGER_REVIEW_UI[r.kind] || r.kind } : null, last: r && !ledgerReviewLive(c, r) ? r : null,
     rows, lines, paid_total: r2(rows.filter((x) => x.kind === "posting").reduce((a, x) => a + (x.paid != null && !Number.isNaN(x.paid) ? x.paid : 0), 0)), keep_reasons: LEDGER_KEEP_REASONS };
 }
-/* one step in a ledger line's history (2.177.0), as a statement for a batch */
+/* one step in a ledger line's history (2.179.0), as a statement for a batch */
 function ledgerEventStmt(env, ledgerId, rid, kind, text, byName, data, at) {
   return env.DB.prepare("INSERT INTO ledger_events (id, ledger_id, rid, at, kind, text, by_name, data_json) VALUES (?,?,?,?,?,?,?,?)")
     .bind(uuid(), ledgerId, String(rid), at || Date.now(), kind, String(text || "").slice(0, 1000), String(byName || "").slice(0, 120), JSON.stringify(data || {}));
@@ -16202,7 +16203,7 @@ const OPS = {
     await audit(env, user, "pqa.return", lg.client_id, `Return to poster ${poster.name}${nth}: ${kind === "error" ? "error (" + cats.map((c) => c.name).join(", ") + ")" : "no error"} · check ${line.check_no} · ${reason}`.slice(0, 500));
     return { ok: true, n, kind, poster: poster.name };
   },
-  /* 2.177.0 (owner, 17 Dec 2026): the history of one ledger line, also when it has no AR claim. Operations: read from the sheet,
+  /* 2.179.0 (owner, 17 Dec 2026): the history of one ledger line, also when it has no AR claim. Operations: read from the sheet,
      supervisor decisions, given to someone / done, returned to the poster, what AR did. Audit: posting audits of the line, rebuttals. */
   "ledger.lineHistory": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
@@ -16225,7 +16226,7 @@ const OPS = {
     const evs = await all(env, "SELECT * FROM ledger_events WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid);
     const TITLE = { decide: "Supervisor decision", assign: "Given to fix", done: "Marked done" };
     for (const e of evs) ev(ops, e.at, e.kind, TITLE[e.kind] || e.kind, e.text, e.by_name);
-    // before 2.177.0 nothing was logged: show the row's last decision and assignment from the row itself
+    // before 2.179.0 nothing was logged: show the row's last decision and assignment from the row itself
     if (r.sup_dec && r.acted_at && !evs.some((e) => e.kind === "decide")) ev(ops, r.acted_at, "decide", "Supervisor decision", `${r.sup_dec}${r.sup_note ? ": " + r.sup_note : ""}`, r.sup_name);
     const as = await one(env, "SELECT * FROM ledger_assign WHERE ledger_id = ? AND rid = ?", lg.id, rid);
     if (as && !evs.some((e) => e.kind === "assign" && e.at === as.at)) ev(ops, as.at, "assign", "Given to fix", `Given to ${as.user_name}${as.due_at ? " · fix by " + istWhen(as.due_at) : ""}: ${as.note}`, as.by_name);
@@ -16450,6 +16451,65 @@ const OPS = {
     await audit(env, user, "ledger.reset", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: read again from the sheet. ${note}`);
     const res = await ledgerSync(env, { ...lg, sync_json: "{}" }, { by: user, manual: true });
     return { id: lg.id, ...res };
+  },
+  /* The admin fills the Emp ID column of a Would do ledger from names typed in Comment ("By: <name>", as the past-ledger import wrote them
+     before 17 Dec 2026): the name is matched to one person of the ledger's desk in Shastra's list (the people Brahmastra keeps), the Emp ID is
+     written, and the "By: name" text is taken out of Comment. Names that match nobody, or more than one person, are left as they are and
+     listed. dry: nothing is written, only the counts and the names. A Live ledger is refused (a changed row would be acted on again). */
+  "ledger.fillEmp": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied();
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (lg.mode !== "would") throw bad("Only a Would do ledger: Brahmastra acts on Live rows, and a changed row would be acted on again. Set it to Would do first.");
+    const dry = !!payload.dry, t = Date.now();
+    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg.id, t - LEDGER_LOCK_MS))) throw bad("The ledger is syncing now: try again in a minute.");
+    try {
+      const tok = await graphAppToken(env), base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
+      const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+      const vals = (used && used.values) || [];
+      const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1;
+      const hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v))));
+      if (hi < 0 || (m0 && m0[1] !== "A")) throw new ApiError(409, "The Ledger sheet's header row is missing or its first column was deleted.");
+      const heads = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, ""));
+      const empH = ledgerCols(lg.kind).find((c) => c.g === "who" && /Emp ID/.test(c.h)).h, ci = heads.indexOf("Comment"), ei = heads.indexOf(empH);
+      if (ci < 0 || ei < 0) throw new ApiError(409, "The Ledger sheet has no Comment or " + empH + " column.");
+      const desk = lg.kind === "posting" ? "posting" : "submission", norm = (x) => String(x || "").toLowerCase().replace(/[^a-z ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+      const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map(publicUser)
+        .filter((u) => rowDepts({ department: u.department, departments_also: u.departments_also }).some((d) => d.toLowerCase() === desk)).map((u) => ({ id: u.emp_id.toUpperCase(), words: norm(u.name), full: norm(u.name).join(" ") }));
+      const find = (name) => { const w = norm(name); if (!w.length) return null;
+        const hits = people.filter((p) => w.every((x) => p.words.includes(x)));
+        const exact = hits.filter((p) => p.full === w.join(" "));
+        return exact.length === 1 ? exact[0] : hits.length === 1 ? hits[0] : { amb: hits.length > 1 }; };
+      const cache = new Map(), miss = new Map();
+      let rows = 0, filled = 0, stripped = 0, unmatched = 0;
+      const cOut = [], eOut = []; let changed = false;
+      for (let i = hi + 1; i < vals.length; i++) {
+        const r = vals[i], com = xlStr(r[ci]), emp = xlStr(r[ei]); let nc = com, ne = emp;
+        const parts = com.split(/\s*\|\s*/), bi = parts.findIndex((x) => /^By:\s*\S/.test(x));
+        if (bi >= 0) {
+          rows++;
+          const name = parts[bi].replace(/^By:\s*/, "").trim();
+          if (!cache.has(name.toLowerCase())) cache.set(name.toLowerCase(), find(name));
+          const m = cache.get(name.toLowerCase());
+          if (emp || (m && m.id)) { if (!emp) { ne = m.id; filled++; } parts.splice(bi, 1); nc = parts.join(" | "); stripped++; }
+          else { unmatched++; miss.set(name, (miss.get(name) || 0) + 1); }
+        }
+        if (nc !== com || ne !== emp) changed = true;
+        cOut.push([nc]); eOut.push([ne]);
+      }
+      const unlisted = [...miss].map(([name, rows1]) => ({ name, rows: rows1, why: (cache.get(name.toLowerCase()) || {}).amb ? "more than one person" : "nobody in Shastra's list" }));
+      if (!dry && changed) {
+        await ledgerProtect(tok, base, false);
+        try {
+          for (const [ix, out] of [[ci, cOut], [ei, eOut]]) for (let s0 = 0; s0 < out.length; s0 += 1000) {
+            const part = out.slice(s0, s0 + 1000), r0 = top + hi + 1 + s0, L1 = colLetter(ix + 1);
+            await writeRange(tok, base + `/range(address='${L1}${r0}:${L1}${r0 + part.length - 1}')`, part);
+          }
+        } finally { await ledgerProtect(tok, base, true); }
+        await audit(env, user, "ledger.fillEmp", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${filled} Emp IDs filled from names, "By: name" taken out of Comment on ${stripped} rows, ${unmatched} rows left (no single match).`);
+      }
+      return { id: lg.id, dry, rows, filled, stripped, unmatched, unlisted: unlisted.slice(0, 50), wrote: !dry && changed };
+    } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
   },
   /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
   "ledger.setMode": async ({ env, user, payload }) => {

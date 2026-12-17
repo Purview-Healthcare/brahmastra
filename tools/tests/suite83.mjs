@@ -149,7 +149,7 @@ S("Would do: every row judged, nothing changes in AR");
   ok("row 8 (paid, not in Brahmastra): Recorded only", /^Recorded only/.test(cell("posting", 8, "Brahmastra result")));
   ok("row 9: To check (poster)", cell("posting", 9, "Brahmastra result") === "To check (poster)");
   ok("row 10 (posted date in the future): Kept open, Posted date is in the future", /Posted date is in the future/.test(cell("posting", 10, "Problem")));
-  ok("names come from Shastra by Emp ID", cell("posting", 3, "Posted by (name)") === "Paul Poster" && cell("posting", 7, "Posted by (name)") === "");
+  ok("the sheet carries Emp ID only: the name columns stay empty (owner, 17 Dec 2026)", cell("posting", 3, "Posted by (name)") === "" && cell("posting", 3, "Supervisor (name)") === "" && cell("posting", 3, "Posted by (Emp ID)") !== "");
   ok("every row got a Row ID and a Synced on", [3, 4, 5, 6, 7, 8, 9, 10].every((n) => /^R[0-9A-F]{9}$/.test(cell("posting", n, "Row ID")) && / IST$/.test(cell("posting", n, "Synced on"))));
   const after = await Promise.all(pool.map((c) => claim(c.id)));
   ok("nothing changed in AR (state, balance, notes)", after.every((c, i) => c.state === before[i].state && c.balance === before[i].balance && c.updated_at === before[i].updated_at));
@@ -210,7 +210,7 @@ S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Superv
   const d4 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 4, "Row ID"), decision: "Close - with comment", comment: "Small balance written off by the client, made-up" }] });
   later(); await U.P1.as("ledger.sync", { id: LP.id });
   const k2 = await claim(c2.id);
-  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "Sara Supervisor", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
   ok("Brahmastra writes the decision, comment and Emp ID into the locked Supervisor columns", cell("posting", 4, "Supervisor decision") === "Close - with comment" && /written off/.test(cell("posting", 4, "Supervisor comment")) && cell("posting", 4, "Supervisor Emp ID") === "S1",
     [cell("posting", 4, "Supervisor decision"), cell("posting", 4, "Supervisor comment"), cell("posting", 4, "Supervisor Emp ID")]);
   ok("row 5 (As the poster said, client): the sheet says Send to client", cell("posting", 5, "Supervisor decision") === "Send to client" && cell("posting", 5, "Supervisor Emp ID") === "S1", cell("posting", 5, "Supervisor decision"));
@@ -312,12 +312,34 @@ S("One sync of a ledger at a time (2.125.1); the admin reads a Would do ledger a
   ok("read again: Brahmastra keeps exactly the sheet's rows, with the sheet's Row IDs", r.ok && after.length === 7 && after.every((x) => !x.gone && sheetRids.includes(x.rid)), [r.ok, after.length, sheetRids.length]);
 }
 
+S("Emp ID from names (2.177.0, owner, 17 Dec 2026: everything is tracked by Emp ID)");
+{
+  const H = (await rows("SELECT * FROM ledgers WHERE kind = 'posting' AND history = 1"))[0];
+  const book = OD.books.get(H.item_id), L = LAYOUT.posting, cc = L.find((c) => c.h === "Comment").col - 1, ec = L.find((c) => c.h === "Posted by (Emp ID)").col - 1;
+  const sh = book.sheets.Ledger, set = (rowNo, com, emp) => { const a = sh[rowNo - 1]; a[cc] = com; a[ec] = emp; };
+  set(3, "By: Paul", ""); set(4, "Called payer | By: Paul Poster", ""); set(5, "By: Nobody Known", ""); set(6, "Plain note only", ""); set(7, "By: Paul", "P1");
+  let r = await T(() => U.P1.as("ledger.fillEmp", { id: H.id, dry: true }));
+  ok("only the admin", !r.ok && r.status === 403, r);
+  r = await A("ledger.fillEmp", { id: H.id, dry: true });
+  ok("preview: 4 rows have a name, 2 Emp IDs to fill, 1 left (nobody in Shastra's list), nothing written", r.dry && r.rows === 4 && r.filled === 2 && r.unmatched === 1 && r.unlisted.length === 1 && r.unlisted[0].why === "nobody in Shastra's list"
+    && sh[2][cc] === "By: Paul" && sh[2][ec] === "", r);
+  r = await A("ledger.fillEmp", { id: H.id });
+  ok("filled: the Emp ID is written and 'By: name' is taken out; other comment text stays; the unmatched name stays", r.ok !== false && r.wrote && sh[2][ec] === "P1" && sh[2][cc] === "" && sh[3][ec] === "P1" && sh[3][cc] === "Called payer"
+    && sh[4][ec] === "" && sh[4][cc] === "By: Nobody Known" && sh[5][cc] === "Plain note only" && sh[6][ec] === "P1" && sh[6][cc] === "", [sh[2][cc], sh[2][ec], sh[3][cc], sh[3][ec], sh[6][cc]]);
+  ok("the sheet is protected again", book.protected === true);
+  r = await A("ledger.fillEmp", { id: H.id });
+  ok("a second press changes nothing (the unmatched name only)", !r.wrote && r.filled === 0 && r.unmatched === 1, r);
+  r = await T(() => A("ledger.fillEmp", { id: LP.id }));
+  ok("a Live ledger is refused", !r.ok && r.status === 400 && /Would do/.test(r.e), r);
+}
+
 S("The page, the README, the versions");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
   ok("desk: the Ledger board with filters, rows picked at once, the row and claim counts on top (owner, 16 Dec 2026) and a Ledger type picker", /function LedgerBoard\(/.test(src) && !/ledger-side/.test(src) && /className="ledger-counts mt8"/.test(src) && /<span className="l">Rows<\/span>/.test(src) && /<span className="l">Claims<\/span>/.test(src) && /aria-label="Ledger type"/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /optsOf\(\(r\) => r\.next_step\)/.test(src) && /rpc\("ledger\.decide"/.test(src));
+  ok("client card: the admin's Names to Emp IDs button on a Would do ledger, with a preview before Fill now (2.177.0)", /function LedgerFillEmpModal\(/.test(src) && /rpc\("ledger\.fillEmp"/.test(src) && /Names to Emp IDs/.test(src) && /Fill now/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
   ok("versions", /const VERSION = "2\.1(?:2[5-9]|3\d|[4-9]\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.1(?:39|[4-9]\d)\.\d+"/.test(src));
