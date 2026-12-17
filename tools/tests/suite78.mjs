@@ -22,6 +22,9 @@ const bad = T.filter((t) => !t.t || !t.who || !t.k || !Array.isArray(t.s) || t.s
 ok("every topic has a title, who, keywords, 2 to 6 steps and the users it is for", !bad.length, bad.map((t) => t.id));
 ok("the popular lists name real topics, for each kind of user", ["b", "l", "d", "dl"].every((g) => POP[g] && POP[g].length >= 5 && POP[g].every((id) => T.some((t) => t.id === id))), POP);
 
+S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
+ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
+
 S("Sarthi size (Settings, 2.193.0)");
 const hs = vm.runInContext("helpSize", app);
 ok("size is 140 when not set or out of range, else the number", hs({}) === 140 && hs({ bot: "79" }) === 140 && hs({ bot: "151" }) === 140 && hs({ bot: "x" }) === 140 && hs({ bot: "80" }) === 80 && hs({ bot: "150" }) === 150 && hs({ bot: "112" }) === 112);
