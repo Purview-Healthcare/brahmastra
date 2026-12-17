@@ -154,7 +154,7 @@ await runJob(IST(2026, 11, 9, 18, 30));
 const ar19 = mails.slice(n9).filter((m) => /past TAT/.test(m.subject));
 ok("18:30: the AR reminder, one for Sunrise To Tina", ar19.length === 1 && ar19.every((m) => /Needs attention \(AR\)/.test(m.subject)) && ar19[0].to === "tina@purview-healthcare.com", mails.slice(n9).map((m) => [m.subject, m.to]));
 ok("only to people with an AR item past TAT (Sunrise)", ar19.every((m) => m.to !== "leo@purview-healthcare.com"));
-ok("the 18:30 AR email has the same line", /Sunrise Eye Care today: AR pending/.test(ar19[0].html) && /Payment posting \d+/.test(ar19[0].text), ar19[0].text.slice(0, 160));
+ok("the 18:30 AR email has the same line", /Sunrise Eye Care today: AR pending/.test(ar19[0].html.replace(/<[^>]*>/g, "")) && /Sunrise Eye Care today: AR pending \d+.*Payment posting \d+.*Submission \d+/.test(ar19[0].text), ar19[0].text.slice(0, 160));
 const n19 = mails.length;
 await runJob(IST(2026, 11, 14, 8, 30), "17 * * * *");
 ok("Saturday: no reminders", mails.length === n19);
