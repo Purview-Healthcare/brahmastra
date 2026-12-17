@@ -375,10 +375,13 @@ there** opens the page and rings the button on it. If a button is not on screen 
 seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
 suite163, shell.)
 
-**The button (owner, 14 Dec 2026, 2.158.0; 2.159.0 a bit smaller):** a 54px square bot head with an antenna (no hexagon); the face fills the
-head so the expressions are easy to see. Its colors follow the theme: Light = teal head, dark face, dark ring; Navy = white
-head, navy face, mint ring; Gold = gold head, black face, cream ring. The antenna light glows slowly, and the head bounces
-2 times when the page opens (not with "reduce motion"). (Check: suite78.)
+**The button (owner, 17 Dec 2026, page 2.189.0; was a 54px square head):** a 56px floating egg bot from the owner's picture:
+white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. The face keeps the same
+24 second cycle of expressions (blink, look left / right, wink, look around, smirk, blush, happy eyes, tongue out, sleepy Zzz),
+and the hands move with each face: wave hello, point the way he looks, thumbs-up wink, hand on chin for the smirk, hands on
+cheeks when shy, both hands up when happy, a wave with the tongue out, arms droop when sleepy. Glow colors follow the theme:
+Light = cyan and teal, Navy = mint and sky, Gold = gold. He floats all the time and bounces 2 times when the page opens;
+with "reduce motion" nothing moves. (Check: suite78.)
 
 Every signed-in page has a round bot button, bottom left (so it does not cover the Feedback tab), with a label beside it:
 **Ask me anything** about workflow, or how to set anything up (2.129.0; on a phone just "Ask me anything"). The label sits on
