@@ -258,6 +258,28 @@ S("Deleted rows, rows from AR, the minute schedule");
   ok("wrangler.toml has the minute schedule", /crons = \["\* \* \* \* \*"/.test(toml));
 }
 
+S("New submissions, Would do (2.196.0): a Fresh claim that is not in Brahmastra");
+const NS = (no, o = {}) => ({ "Claim # / Invoice": no, "Patient name": "Testpatient, Newsub " + no.replace(/\d/g, (d) => "abcdefghij"[d]), DOS: serial("2026-12-01"), Location: "Downtown", Payer: "Aetna", Billed: 250, "Submission date": day, "Submission type": "Fresh claim", Mode: "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up", "Submitted by (Emp ID)": "U1", "Date worked": day, ...o });
+const newClaims = async (no) => rows("SELECT * FROM claims WHERE client_id = ? AND claim_no = ?", cl.id, no);
+{
+  put("submission", 3, {}); put("submission", 4, {});   // rows 3 and 4 are typed in the next section: empty rows, as Excel gives them
+  put("submission", 5, NS("NEW-9001", { "Account # / MRN": "MRN-77", CPT: "92014", "Payer ID": "60054", "Follow up after (days)": 20 }));
+  put("submission", 6, NS("NEW-9002", { "Submission type": "Corrected claim" }));
+  put("submission", 7, NS("NEW-9003", { Payer: "" }));
+  put("submission", 8, NS("NEW-9004"));
+  put("submission", 9, NS("NEW-9004"));
+  put("submission", 10, NS("NEW-9001", { "Submission date": serial("2026-12-07") }));
+  put("submission", 11, NS("NEW-9005", { Location: "Nowhere Clinic" }));
+  put("submission", 12, NS("", { "Patient name": "Testpatient, Nonumber" }));
+  later(); await U.U1.as("ledger.sync", { id: LS.id });
+  ok("Would do: the row says the claim would be added to AR as submitted", cell("submission", 5, "Brahmastra result") === "Would do: add to AR as submitted, AR follow up" && !cell("submission", 5, "Problem"), [cell("submission", 5, "Brahmastra result"), cell("submission", 5, "Problem")]);
+  ok("Would do: nothing is added to AR", (await rows("SELECT id FROM claims WHERE client_id = ? AND claim_no LIKE 'NEW-900%'", cl.id)).length === 0);
+  ok("a type that is not Fresh claim is kept open: only a Fresh claim is added by itself", cell("submission", 6, "Brahmastra result") === "Kept open" && /only a Fresh claim is added by itself\. Pick Need AR assistance/.test(cell("submission", 6, "Problem")), [cell("submission", 6, "Brahmastra result"), cell("submission", 6, "Problem")]);
+  ok("a new claim without its Payer is kept open, with what is missing", cell("submission", 7, "Brahmastra result") === "Kept open" && /A new claim needs Payer/.test(cell("submission", 7, "Problem")), cell("submission", 7, "Problem"));
+  ok("the same new claim twice on one day: the second row is kept open", /^Would do: add to AR/.test(cell("submission", 8, "Brahmastra result")) && cell("submission", 9, "Brahmastra result") === "Kept open" && /already submitted on this day in another row/.test(cell("submission", 9, "Problem")), [cell("submission", 8, "Brahmastra result"), cell("submission", 9, "Problem")]);
+  ok("a Location that is not the client's is kept open", cell("submission", 11, "Brahmastra result") === "Kept open" && /Location "Nowhere Clinic" is not one of the client's/.test(cell("submission", 11, "Problem")), cell("submission", 11, "Problem"));
+}
+
 S("Submission ledger");
 {
   const s1 = pool[10], s2 = pool[11];
@@ -268,6 +290,51 @@ S("Submission ledger");
   const k = await claim(s1.id);
   ok("Submitted - AR follow up with every check passing: marked submitted with its follow-up", k.handoff_status === "submitted" && k.follow_up_on >= "2026-12-28" && /^Submitted: AR follow up on/.test(cell("submission", 3, "Brahmastra result")), [k.handoff_status, k.follow_up_on, cell("submission", 3, "Brahmastra result")]);
   ok("a submission date before the DOS keeps it open with the problem, and its claim is not marked submitted", cell("submission", 4, "Brahmastra result") === "Kept open" && /Submission date is before the DOS/.test(cell("submission", 4, "Problem")) && (await claim(s2.id)).handoff_status !== "submitted", [cell("submission", 4, "Brahmastra result"), cell("submission", 4, "Problem")]);
+}
+
+S("New submissions, Live (2.196.0, owner 18 Dec 2026): added to AR as submitted, with the follow-up");
+{
+  const n1 = await newClaims("NEW-9001"), k = n1[0] || {};
+  const loc = (await rows("SELECT id FROM locations WHERE client_id = ? AND name = 'Downtown'", cl.id))[0];
+  ok("the new claim is in AR once: submitted, Worked on nobody's list, Pending-Collectible Insurance (Payer)", n1.length === 1 && k.state === "completed" && k.handoff_status === "submitted" && !k.assigned_to && k.last_effective === "Pending-Collectible Insurance" && k.last_bucket === "Payer" && k.match_key === "claim:new-9001",
+    [n1.length, k.state, k.handoff_status, k.assigned_to, k.last_effective, k.match_key]);
+  ok("with what the row said: patient, DOS, payer, account #, CPT, billed (the balance too), the location, no upload", k.patient === "Testpatient, Newsub NEW-jaab" && k.dos === "2026-12-01" && k.payer === "Aetna" && k.account_no === "MRN-77" && k.cpt === "92014" && k.billed === 250 && k.balance === 250
+    && k.location_id === loc.id && !k.batch_id && !k.first_batch_id && k.inventory_kind === "fresh" && !k.worked_before, [k.patient, k.dos, k.payer, k.account_no, k.cpt, k.billed, k.balance, k.location_id]);
+  ok("its follow-up is the days in the row (20) from today, on a working day; a second row of the same claim marked it again, not added twice", k.follow_up_on >= "2026-12-24" && k.follow_up_on <= "2027-01-05" && /^Submitted: added to AR, follow up on/.test(cell("submission", 5, "Brahmastra result")) && /^Submitted: AR follow up on/.test(cell("submission", 10, "Brahmastra result")),
+    [k.follow_up_on, cell("submission", 5, "Brahmastra result"), cell("submission", 10, "Brahmastra result")]);
+  const notes = await rows("SELECT comment, user_name FROM notes WHERE claim_id = ? ORDER BY created_at", k.id), ev = await rows("SELECT kind, text, user_name FROM claim_events WHERE claim_id = ? ORDER BY at", k.id);
+  ok("the claim's history and note say it came from the Submission ledger, by who submitted it", ev.some((e) => e.kind === "ledger" && /^Added to AR from the Submission ledger \(new claim\): submitted, follow up/.test(e.text) && e.user_name === "Uma Submitter") && notes.some((n) => /New claim, added to AR as submitted\. Submitted 12\/08\/2026 \(Fresh claim, Electronic\)/.test(n.comment)), [ev, notes]);
+  const tl = await A("claims.timeline", { id: k.id });
+  const first = (tl.items || tl.timeline || tl.events || []).find((i) => i.kind === "loaded");
+  ok("the claim's timeline: added to AR by Submission (not in the inventory file)", first && first.data.no_file && first.data.from_desk === "submission", first);
+  ok("the kept-open rows added nothing: not a Fresh claim, no payer, a wrong location", (await newClaims("NEW-9002")).length === 0 && (await newClaims("NEW-9003")).length === 0 && (await newClaims("NEW-9005")).length === 0);
+  ok("the same new claim twice on a day: added once", (await newClaims("NEW-9004")).length === 1 && cell("submission", 9, "Brahmastra result") === "Kept open");
+  const nn = await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient, Nonumber'", cl.id);
+  ok("a new claim without a number gets Brahmastra's own (BR-...), found again by patient and DOS", nn.length === 1 && /^BR-/.test(nn[0].claim_no) && /^fp:/.test(nn[0].match_key) && nn[0].handoff_status === "submitted", nn.map((x) => [x.claim_no, x.match_key]));
+  const el = await A("claims.eligible", { client_id: cl.id, today: "2026-12-10" });
+  ok("it is not in the pool before its follow-up date", !el.claims.some((c) => c.id === k.id));
+  const el2 = await A("claims.eligible", { client_id: cl.id, today: k.follow_up_on, scored: true }), mine = el2.claims.find((c) => c.id === k.id);
+  ok("on its follow-up date it joins the pool as AR follow-up after submission", mine && /AR follow-up after submission due/.test(mine.priority_reason), mine && mine.priority_reason);
+  const lst = await A("claims.list", { client_id: cl.id, state: "completed", page_size: 300 }), got = await A("claims.get", { id: k.id });
+  const st = await T(() => A("claims.stats", { client_id: cl.id })), inv = await T(() => A("inventory.status", { client_id: cl.id }));
+  ok("the screens read it: the Claims list (Worked), the claim itself, the stats and Inventory status", lst.rows.some((c) => c.id === k.id) && got.claim.id === k.id && got.claim.handoff_status === "submitted" && st.ok !== false && inv.ok !== false, [lst.rows.length, st.ok === false && st, inv.ok === false && inv]);
+  const nNotes = notes.length;
+  later(); await U.U1.as("ledger.sync", { id: LS.id });
+  ok("the next sync adds nothing again", (await newClaims("NEW-9001")).length === 1 && (await rows("SELECT id FROM notes WHERE claim_id = ?", k.id)).length === nNotes && /^Submitted: added to AR, follow up on/.test(cell("submission", 5, "Brahmastra result")), cell("submission", 5, "Brahmastra result"));
+  ok("the Ledger board's row carries the new claim", (await rows("SELECT claim_id, status FROM ledger_rows WHERE ledger_id = ? AND claim_no = 'NEW-9001' ORDER BY row_no", LS.id)).every((r) => r.claim_id === k.id && r.status === "submitted"));
+  // fixed in the sheet: the row is read again and the claim is added
+  put("submission", 7, { Payer: "VSP" }); later(); await U.U1.as("ledger.sync", { id: LS.id });
+  const n3 = await newClaims("NEW-9003");
+  ok("a kept-open row fixed in the sheet (the Payer typed): the claim is added on the next sync", n3.length === 1 && n3[0].payer === "VSP" && n3[0].handoff_status === "submitted" && /^Submitted: added to AR/.test(cell("submission", 7, "Brahmastra result")) && !cell("submission", 7, "Problem"), [n3.length, cell("submission", 7, "Brahmastra result"), cell("submission", 7, "Problem")]);
+  // a past ledger adds no claims
+  const r = await A("ledger.import", { client_id: cl.id, kind: "submission", title: "Jan to Nov 2026", key: "hist-sub-2026", rows: [
+    { "Claim # / Invoice": "OLD-7001", "Patient name": "Testpatient, Oldsub", DOS: "2026-03-04", Location: "Downtown", Payer: "VSP", Billed: 120, "Submission date": "03/20/2026", "Submission type": "Fresh claim", Mode: "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up" }] });
+  later(); await A("ledger.sync", { id: r.id });
+  await A("ledger.setMode", { id: r.id, mode: "live", note: "Past ledger turned Live, made-up" }); later(); await A("ledger.sync", { id: r.id });
+  const hb = OD.books.get((await rows("SELECT item_id FROM ledgers WHERE id = ?", r.id))[0].item_id), hc = (h) => hb.sheets.Ledger[2][LAYOUT.submission.find((c) => c.h === h).col - 1];
+  ok("a past (imported) Submission ledger adds no claims, even Live: kept open, pick Need AR assistance", hc("Brahmastra result") === "Kept open" && hc("Problem") === "Claim not in Brahmastra: pick Need AR assistance to add it" && (await newClaims("OLD-7001")).length === 0, [hc("Brahmastra result"), hc("Problem")]);
+  const audit = await rows("SELECT detail FROM audit_log WHERE action = 'ledger.act' AND detail LIKE '%new claim%' ORDER BY at DESC LIMIT 5");
+  ok("the audit log counts the new claims", audit.some((a) => /new claims? added to AR as submitted/.test(a.detail)), audit);
 }
 
 S("The admin's import of past ledgers (the REC trial)");
