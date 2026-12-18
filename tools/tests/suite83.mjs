@@ -258,7 +258,7 @@ S("Deleted rows, rows from AR, the minute schedule");
   ok("wrangler.toml has the minute schedule", /crons = \["\* \* \* \* \*"/.test(toml));
 }
 
-S("New submissions, Would do (2.191.0): a Fresh claim that is not in Brahmastra");
+S("New submissions, Would do (2.192.0): a Fresh claim that is not in Brahmastra");
 const NS = (no, o = {}) => ({ "Claim # / Invoice": no, "Patient name": "Testpatient, Newsub " + no.replace(/\d/g, (d) => "abcdefghij"[d]), DOS: serial("2026-12-01"), Location: "Downtown", Payer: "Aetna", Billed: 250, "Submission date": day, "Submission type": "Fresh claim", Mode: "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up", "Submitted by (Emp ID)": "U1", "Date worked": day, ...o });
 const newClaims = async (no) => rows("SELECT * FROM claims WHERE client_id = ? AND claim_no = ?", cl.id, no);
 {
@@ -292,7 +292,7 @@ S("Submission ledger");
   ok("a submission date before the DOS keeps it open with the problem, and its claim is not marked submitted", cell("submission", 4, "Brahmastra result") === "Kept open" && /Submission date is before the DOS/.test(cell("submission", 4, "Problem")) && (await claim(s2.id)).handoff_status !== "submitted", [cell("submission", 4, "Brahmastra result"), cell("submission", 4, "Problem")]);
 }
 
-S("New submissions, Live (2.191.0, owner 18 Dec 2026): added to AR as submitted, with the follow-up");
+S("New submissions, Live (2.192.0, owner 18 Dec 2026): added to AR as submitted, with the follow-up");
 {
   const n1 = await newClaims("NEW-9001"), k = n1[0] || {};
   const loc = (await rows("SELECT id FROM locations WHERE client_id = ? AND name = 'Downtown'", cl.id))[0];

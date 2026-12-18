@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.191.0";
+const VERSION = "2.192.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6151,6 +6151,17 @@ async function evFileLinks(env, client_id) {
   }
   return out;
 }
+/* "Costa - Great Falls" on the QA sheet is client Costa; "Alpha" is Alpha Dental; "Dr Vontela" is Dr Vontela. Words like dr,
+   dental and clinic do not count on their own. */
+const EV_CLIENT_FILLER = new Set(["dr", "dental", "clinic", "care", "the", "and", "of", "pc", "llc", "inc", "dds"]);
+function evSameClient(typed, name) {
+  const a = evKey(typed), b = evKey(name);
+  if (!a || !b) return false;
+  if (a === b || (" " + a + " ").includes(" " + b + " ") || (" " + b + " ").includes(" " + a + " ")) return true;
+  const words = (x) => x.split(" ").filter((w) => w.length > 2 && !EV_CLIENT_FILLER.has(w));
+  const wb = new Set(words(b));
+  return words(a).some((w) => wb.has(w));
+}
 async function evSaveRows(env, user, payload, kind) {
   evCanEdit(user);
   const cls = await evClients(env, user);
@@ -6167,12 +6178,15 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
   if (payload.replace !== false) await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ? AND sheet = ?`, client_id, file, sheet);
   const { byEmp, byName } = await evPeople(env);
   const fallbackMonth = evMonth(payload.month);
+  // a QA row for another dental client (the one QA sheet for every dental client) is not this client's: left out
+  const cname = kind === "qa" && list.some((r) => r && r.client) ? ((await one(env, "SELECT name FROM clients WHERE id = ?", client_id)) || {}).name || "" : "";
   const seen = new Set((await all(env, `SELECT day, emp_id, verifier, patient, form_type FROM dentalev_rows WHERE client_id = ? AND month = ? AND issue = ''`, client_id, fallbackMonth))
     .map((r) => (r.emp_id || evKey(r.verifier)) + "|" + r.day + "|" + evKey(r.patient) + "|" + evKey(r.form_type)));
   const now = Date.now(), by = savedBy || "";
   const stmts = []; const counts = { kept: 0, flagged: 0, no_date: 0, no_emp: 0, not_in_shastra: 0, dup: 0 };
   let span = null;
   for (const r of list) {
+    if (cname && r.client && !evSameClient(r.client, cname)) { counts.other_client = (counts.other_client || 0) + 1; continue; }
     const day = isoDate(r.day || r.date || "");
     const emp = str(r.emp_id, 40).trim().toUpperCase();
     const typed = str(r.verifier, 120).trim();
@@ -6244,6 +6258,11 @@ const EV_QA_COLS = [
   ["patient", ["full name", "patient name", "pt name", "patient", "name"]],
   ["score", ["score", "quality score", "qa score", "accuracy", "accuracy percentage", "percentage", "marks"]],
   ["result", ["result", "pass fail", "audit result", "outcome", "status"]],
+  // one QA sheet for every dental client (owner, 18 Dec 2026): the Client column says whose row it is. Fatal and non fatal
+  // counts are matched before "error" so their columns are not taken as the error.
+  ["client", ["client", "client name", "practice name"]],
+  ["nonfatal", ["non fatal error", "non fatal errors", "non fatal"]],
+  ["fatal", ["fatal error", "fatal errors", "fatal"]],
   ["error", ["error", "error type", "error category", "error description", "error parameter", "parameter"]],
   ["comments", ["comments", "comment", "remarks", "feedback", "notes", "note", "description"]],
 ];
@@ -6281,11 +6300,28 @@ function evRowsFromValues(values, kind) {
   if (!map) return null;
   const t = (r, k, n) => (map[k] != null ? evCell(r[map[k]]) : "").slice(0, n);
   const rows = [];
+  /* The dental QA sheet (owner, 18 Dec 2026) marks each check with 0 or 1. Those columns are the errors: a row's error is the
+     names of the checks marked 1. A column counts as a check when every filled cell under it is 0 or 1. */
+  const checks = [];
+  if (kind === "qa") {
+    const head = values[hi] || [], body = values.slice(hi + 1), taken = new Set(Object.values(map));
+    head.forEach((h, i) => {
+      const n = evNormHead(h);
+      if (!n || taken.has(i) || /fatal|total|error|dpo|score|month|year|sr no|^no$/.test(n)) return;
+      let filled = 0, ok = true;
+      for (const r of body) { const v = Array.isArray(r) ? r[i] : ""; if (v === "" || v == null) continue; filled++; if (!(v === 0 || v === 1 || v === "0" || v === "1")) { ok = false; break; } }
+      if (ok && filled) checks.push({ i, name: evCell(h).slice(0, 80) });
+    });
+  }
   for (const r of values.slice(hi + 1)) {
     if (!Array.isArray(r) || r.every((v) => v === "" || v == null)) continue;
     const day = xlIso(map.day != null ? r[map.day] : "") || "", emp_id = t(r, "emp_id", 40), verifier = t(r, "verifier", 120);
+    const failed = checks.filter((c) => String(r[c.i]) === "1").map((c) => c.name);
+    const cnt = (k) => (map[k] != null && r[map[k]] !== "" && r[map[k]] != null && Number.isFinite(Number(r[map[k]])) ? Number(r[map[k]]) : null);
     rows.push(kind === "qa"
-      ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60), error: t(r, "error", 300), comments: t(r, "comments", 1000) }
+      ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60),
+          error: checks.length ? failed.join("; ").slice(0, 300) : t(r, "error", 300), comments: t(r, "comments", 1000), client: t(r, "client", 120),
+          extra: checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : undefined }
       : { day, emp_id, verifier, patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
           location: t(r, "location", 120), mins: evMinsOf(map.mins != null ? r[map.mins] : ""), urgent: evUrgentOf(map.urgent != null ? r[map.urgent] : "", t(r, "form_type", 60) + " " + t(r, "status", 60)) });
   }
@@ -9050,7 +9086,7 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      // 2.191.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // 2.192.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
@@ -9386,7 +9422,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
-  // new submissions (2.191.0): the claims already stored under their keys (one read), and the client's locations by name
+  // new submissions (2.192.0): the claims already stored under their keys (one read), and the client's locations by name
   const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
   let nAdded = 0;
   if (newKeys.length) {
@@ -18404,6 +18440,61 @@ const OPS = {
     if (loc) { q += " AND location = ?"; args.push(loc); }
     q += " ORDER BY day, verifier, patient LIMIT 5000";
     return { rows: await all(env, q, ...args), links: await evFileLinks(env, client_id) };
+  },
+
+  /* Audit › Dental EV (owner, 18 Dec 2026): every dental verifier on one screen, across the dental clients (or one), with their
+     production and their QA for the month. Someone with production and no audit has NO quality score: the row says "QA not done"
+     and is never shown as 0%. Team leads and the admin only. */
+  "dentalev.board": async ({ env, user, payload }) => {
+    if (user.role !== "supervisor" && !user.is_admin) throw denied("A team lead or the admin sees the dental quality board.");
+    const month = evMonth(payload.month);
+    const mine = new Set((await evClients(env, user)).map((c) => String(c.id)));
+    const dental = (await all(env, "SELECT id, name, scope_json FROM clients WHERE active = 1 ORDER BY name"))
+      .filter((c) => mine.has(String(c.id)) && jsonList(c.scope_json).includes("ev")).map((c) => ({ id: c.id, name: c.name }));
+    const pick = str(payload.client_id, 60);
+    if (pick && !dental.some((c) => String(c.id) === pick)) throw outOfScope();
+    const ids = pick ? [pick] : dental.map((c) => c.id), cname = new Map(dental.map((c) => [String(c.id), c.name]));
+    const out = { month, clients: dental, client_id: pick, people: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0 }, errors: [] };
+    if (!ids.length) return out;
+    const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST} GROUP BY client_id, emp_id, verifier`, month, listArg(ids));
+    const qa = await all(env, `SELECT client_id, emp_id, verifier, score, error, row_json FROM dentalev_qa WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST}`, month, listArg(ids));
+    const us = await all(env, "SELECT id, emp_id, name, role, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
+    const byEmp = new Map(), byName = new Map();
+    for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
+    const people = new Map();
+    const P = (u, emp, name) => {
+      const k = u ? "u:" + u.id : "e:" + (String(emp || "").toUpperCase() || evKey(name));
+      if (!people.has(k)) people.set(k, { key: k, user_id: u ? u.id : null, name: (u && u.name) || name || emp || "", emp_id: (u && u.emp_id) || emp || "", in_shastra: !!u,
+        status: (u && u.roster_status) || "", team: (u && u.reports_to_name) || "", clients: {}, prod: 0, urgent: 0, audits: 0, scored: 0, sum: 0, low95: 0, fatal: 0, nonfatal: 0, errs: {} });
+      return people.get(k);
+    };
+    const who = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
+    // every verifier on the EV team is listed, even before their first row of the month
+    for (const u of us) if (isEvUser(u) && u.role !== "supervisor") P(u);
+    for (const r of prod) { const p = P(who(r), r.emp_id, r.verifier), n = num(r.n, 0), cn = cname.get(String(r.client_id)) || "";
+      p.prod += n; p.urgent += num(r.urgent, 0); p.clients[cn] = (p.clients[cn] || 0) + n; }
+    const errs = new Map();
+    for (const q of qa) { const p = P(who(q), q.emp_id, q.verifier); p.audits++;
+      if (q.score != null) { p.scored++; p.sum += num(q.score, 0); if (num(q.score, 0) < 95) p.low95++; }
+      let x = {}; try { x = JSON.parse(q.row_json || "{}") || {}; } catch (e) { x = {}; }
+      p.fatal += num(x.fatal, 0); p.nonfatal += num(x.nonfatal, 0);
+      for (const e of String(q.error || "").split(";").map((v) => v.trim()).filter(Boolean)) { p.errs[e] = (p.errs[e] || 0) + 1; errs.set(e, (errs.get(e) || 0) + 1); }
+      const cn = cname.get(String(q.client_id)) || ""; if (cn && !(cn in p.clients)) p.clients[cn] = 0; }
+    let scored = 0, sum = 0;
+    out.people = [...people.values()].map((p) => {
+      scored += p.scored; sum += p.sum;
+      const top = Object.entries(p.errs).sort((a, b) => b[1] - a[1])[0];
+      const state = p.audits ? "ok" : p.prod ? "noqa" : "none";
+      return { key: p.key, name: p.name, emp_id: p.emp_id, in_shastra: p.in_shastra, status: p.status, team: p.team,
+        clients: Object.entries(p.clients).filter(([n]) => n).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+        prod: p.prod, urgent: p.urgent, audits: p.audits, sample: p.prod ? Math.round((p.audits / p.prod) * 1000) / 1000 : null,
+        qa: p.scored ? round2(p.sum / p.scored) : null, low95: p.low95, fatal: p.fatal, nonfatal: p.nonfatal,
+        top_error: top ? { name: top[0], count: top[1] } : null, state };
+    }).sort((a, b) => ({ noqa: 0, ok: 1, none: 2 }[a.state] - { noqa: 0, ok: 1, none: 2 }[b.state]) || b.prod - a.prod || a.name.localeCompare(b.name));
+    out.kpis = { prod: out.people.reduce((a, p) => a + p.prod, 0), audits: out.people.reduce((a, p) => a + p.audits, 0),
+      qa: scored ? round2(sum / scored) : null, noqa: out.people.filter((p) => p.state === "noqa").length, people: out.people.length };
+    out.errors = [...errs.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 10);
+    return out;
   },
 
   "dentalev.qaRows": async ({ env, user, payload }) => {
