@@ -137,6 +137,7 @@ comment from AR".
 
 - **Ledger claim to AR: reopen and details (owner, 16 Dec 2026, 2.171.0).** When the posting supervisor sends a ledger row to AR or the client, the AR team lead gives it to a biller (Needs attention › Sent back to AR › Review). Not in inventory: added. In inventory: status Sent back by Payment Posting (a biller who has it gets it first). A claim Posting already closed (posted) opens again for the AR team lead ("Reopened by the Payment Posting supervisor"; its older entries and files stay locked); only the supervisor's ledger decision does this, desk.toAR from a person still skips it. The note carries the posting details (Check / EFT, date, payment type, Paid, Allowed, Adjustment, Patient resp, Posted date, Balance left, code) or the submission details, the poster's note and the supervisor's comment. (Check: suite158.)
 - **NAEC columns and the ledger console (owner, 16 Dec 2026, 2.173.0 / page 2.186.0).** Posting: Payment type adds Charge back; a new Payment status column (Posted / Resolved) right after Balance left. Submission: new Responsibility (MBC responsibility / Office responsibility / Medicare crossover / Voucher claim) and Claim kind (Exam / Glasses / Contact lens / Voucher) after Status. A value not in its list is a problem in the row. A charge back (Paid below 0) on Posted - closed says "A charge back leaves a balance: pick Posted - balance left". The new columns are optional: an older OneDrive file without them still syncs, Brahmastra writes its columns by the file's own header, and empty new columns never change a row's version. The Ledger board shows a console on top (Hide / Show console). Posting: Payments posted, Charge backs, Net posted, Posted, Resolved, net by month, top carriers (net), quick picks. Submission: Submitted, Not submitted yet, MBC / Office responsibility, Needs fixing, rows by submission month, top carriers, claim kind split, Medicare crossover / Voucher counts. Every box, bar and carrier is a filter (click again to clear). Month = Posted date (else Check / EFT date) for posting, Submission date for submission, else the day worked. (Check: suite162.)
+- **Remove a past ledger (owner, NAEC, 18 Dec 2026, 2.187.0 / page 2.202.0).** On the client card, the admin can Remove a past ledger (an import) that is in Would do mode, with a note, so a wrong import can be imported again. It leaves the list, the sync and the console; nothing in AR changes; its rows and its OneDrive file stay; the same title can be used again. A month's ledger and a Live ledger cannot be removed. (Check: suite171.)
 
 **Ledger page and AR (2.133.0).**
 - **Posting never closes an AR claim** (owner rule), whatever the claim's AR state. This is for the ledger only: the posting desk (Payment posting completing a claim on its page) still closes it as posted (owner, 9 Dec 2026: "no for desk"). A "Posted - closed" row (or the supervisor's Close) marks the claim "Posted · pending AR review to close": it stays open in AR (an In process or closed claim goes back to open), the posting hand-off ends, and the claim gets a note and a history line. The row says "Posted: AR to review and close". A second posted row for the same claim is "Already with AR to close" and does nothing.
@@ -202,7 +203,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   listed those claims, but with no buttons a claim could not move (a team lead saw "Can't close yet" and nothing else). Routing
   is unchanged: a rejected claim still goes to the Rejections person first. (Check: suite170.)
 
-## EV is one more "send to" (owner, 18 Dec 2026, 2.187.0)
+## EV is one more "send to" (owner, 18 Dec 2026, 2.188.0)
 - Payment posting, Submission and Rejections: More ▾ › **Need assistance from EV**, with the usual comment (the claim's notes have
   the details). The client's EV person (EV on the profile, else its backup) gets it in a list "Claims from AR / Submission" on the
   EV page, with a bell line. The desk's step stays open as **With EV** (the TAT keeps running) and can't be sent to EV twice.
@@ -212,7 +213,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   on their list today; a desk that still had it closes its step as "EV: needs AR"), Submission or Posting (a new step for that
   desk, or its open step goes on). Another desk is refused while one still has the claim. Back on a desk it shows **EV answered**
   with EV's note. EV's note goes on the claim's timeline.
-- Someone only on EV opens only claims sent to EV; the desk lists never show EV's steps. (Check: suite171.)
+- Someone only on EV opens only claims sent to EV; the desk lists never show EV's steps. (Check: suite172.)
 
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 

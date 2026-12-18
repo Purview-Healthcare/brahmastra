@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.187.0";
+const VERSION = "2.188.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1336,7 +1336,7 @@ function handoffFilter(user, payload) {
   }
   const desk = user.is_admin ? null : userDesk(user);
   // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
-  // EV's claim checks (dept 'ev', 2.187.0) are their own list: someone only on EV sees only those, and the desk lists never show them
+  // EV's claim checks (dept 'ev', 2.188.0) are their own list: someone only on EV sees only those, and the desk lists never show them
   const dept = evOnly(user) ? "ev" : payload.dept === "ev" ? "ev" : ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
   // The Submission chip also shows the follow-up checks after submitting and the rejections.
   let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : " AND h.dept <> 'ev'")
@@ -3697,6 +3697,7 @@ const TYPED_MAX = {
   "ledger.reviewKeep": { note: [600, "The note"] },
   "ledger.setMode": { note: [600, "The note"] },
   "ledger.reset": { note: [600, "The note"] },
+  "ledger.remove": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -7467,7 +7468,7 @@ async function postedLockAt(env, c) {
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
    Not for Payment posting and Submission people: a share does not take them past their desk. */
 const viewShareOf = (user, c) => !!c && !deskOf(user) && viewOnlyOf(user, c.client_id);
-/* Someone only on EV reads a claim only when it was sent to EV (2.187.0), on a client they are on: never the client's other claims. */
+/* Someone only on EV reads a claim only when it was sent to EV (2.188.0), on a client they are on: never the client's other claims. */
 const evReads = async (env, user, c) => inScope(user, c.client_id) && !!(await one(env, "SELECT 1 AS x FROM handoffs WHERE claim_id = ? AND dept = 'ev' LIMIT 1", c.id));
 async function canReadClaim(env, user, c, payload) { if (evOnly(user)) return evReads(env, user, c); return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id, payload)); }
 
@@ -7681,7 +7682,7 @@ const userDepts = (user) => rowDepts({ department: user && user.department, depa
 const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
-// EV's claim checks (2.187.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
+// EV's claim checks (2.188.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
 const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
@@ -7703,7 +7704,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset)$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -15179,7 +15180,7 @@ const OPS = {
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
     const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev' LIMIT 1", user.id, user.id, user.id);
-    // EV's claim checks (2.187.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
+    // EV's claim checks (2.188.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
     // (asked only of EV people and anyone set on a client's EV: the open EV steps by their status index, few at any time)
     const evn = !(isEvUser(user) || [...dset].some((k) => k.endsWith("|ev"))) ? null : await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE dept = 'ev' AND status IN ('pending','assigned') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?
         OR (client_id || '|ev') IN (SELECT value FROM json_each(?))) AND claim_id IN (SELECT id FROM claims)`, user.id, user.id, user.id, JSON.stringify([...dset]));
@@ -15271,7 +15272,7 @@ const OPS = {
     // went: where a rejected recheck went (rejection, submission, biller, or kept: the claim was already closed and stays so)
     // pool: the claim came back to AR but its biller no longer works the client, so it went to the pool (backToPool, QA3-02)
     let guard = null, listed = false, went = "", pool = null, post = null;
-    // EV's claim checks (owner, 18 Dec 2026, 2.187.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
+    // EV's claim checks (owner, 18 Dec 2026, 2.188.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
     // desk); EV answers with a normal note and sends it back: to whoever sent it (default), the AR biller, Submission or Posting.
     if (h.dept === "ev" && !["complete", "pending", "inprocess", "other"].includes(outcome)) throw bad("Pick Done (send it back), in process, pending or other.");
     if (outcome === "ev" && !["posting", "submission", "rejection"].includes(h.dept)) throw bad("Only Payment posting, Submission or Rejections send a claim to EV.");
@@ -16648,6 +16649,20 @@ const OPS = {
     } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
   },
   /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
+  /* 2.187.0 (owner, NAEC, 18 Dec 2026): the admin removes a past ledger (an import) that went wrong, so it can be imported again.
+     Past ledgers in Would do mode only: nothing in AR came from them. The ledger is switched off (no list, no sync, no console);
+     its rows and its OneDrive file stay, and its title can be used again. */
+  "ledger.remove": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (!lg.history) throw bad("Only a past ledger (an import) can be removed. A month's ledger stays.");
+    if (lg.mode === "live") throw bad("A Live ledger cannot be removed: set it to Would do first.");
+    const note = str(payload.note, 600).trim();
+    if (!commentOk(note)) throw bad("Write why, a few words at least.");
+    await run(env, "UPDATE ledgers SET active = 0, month = ? WHERE id = ?", (lg.month + "-removed-" + Date.now()).slice(0, 80), lg.id);
+    await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Would do). The OneDrive file stays. ${note}`);
+    return { id: lg.id, removed: true };
+  },
   "ledger.setMode": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
@@ -17632,7 +17647,7 @@ const OPS = {
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", "kept closed", { why, reviewed, findings, next, origin, kept: true }));
       to = "kept closed";
     } else if (route === "dept") {
-      // EV too (owner, 18 Dec 2026, 2.187.0): EV checks the eligibility and sends the claim back to the biller with its note
+      // EV too (owner, 18 Dec 2026, 2.188.0): EV checks the eligibility and sends the claim back to the biller with its note
       const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
       if (!dept) throw bad("Pick the department to send it back to.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);
