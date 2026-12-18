@@ -6542,6 +6542,7 @@ function SaagCell({ r }) {
     {r.last_note ? <div className="tiny saag-note" title={r.last_note}>{r.last_note}</div> : null}</div>;
 }
 function ClaimsView({ ctx, params, me, initialTab }) {
+  const [revFile, setRevFile] = useState(false);
   const p = params || {};
   const [tab, setTab] = useState(initialTab === "entries" || p.tab === "entries" ? "entries" : "claims");
   const [f, setF] = useState({ client_id: p.clientId || "", location_id: p.locationId || "", state: p.state != null ? p.state : "", tier: p.tier || "", bucket: p.bucket || "", status_class: p.status_class || "", inventory_kind: p.inventory_kind || "", assigned_to: p.assigned_to || "", q: p.payer || "", provider: "", cpt: "", min_balance: "", max_balance: "", saag_status: p.saag_status || "", saag_bucket: p.saag_bucket || "", follow_up_due: !!p.follow_up_due, overdue: !!p.overdue, escalated: !!p.escalated, min_age: p.min_age || "", turning90: p.turning90 || "", stage: INV_STAGES.some(([k]) => k === p.stage) ? p.stage : "", sort: p.sort || "priority", dir: p.dir || "desc", page: 1, page_size: 50 });
@@ -6588,6 +6589,8 @@ function ClaimsView({ ctx, params, me, initialTab }) {
     <div className="stack">
       <div className="row between"><div><h1>Claims</h1><div className="sub">{deskOf(me, null) ? "The claims billers and AR team leads sent to " + DESK[deskOf(me, null)].tab + " through their SAAG action." : tab === "entries" ? "Every entry the team wrote, with the claim it belongs to, for any dates. The CSV is the Production layout." : "Every claim on file, with filters, bulk actions and export. The CSV is the Production layout the team keeps."}</div></div>
         <div className="row" style={{ gap: 8 }}>{!deskOf(me, null) && <><AllocationLogicButton /><button className="btn" onClick={() => setPrioLog(true)} title="Every priority change with its reason">Priority changes</button></>}
+          {!deskOf(me, null) && me.role === "supervisor" && <button className="btn" onClick={() => setRevFile(true)} title="A team lead's answered sheet: exclude closed claims, add missing ones">Apply a review file</button>}
+          {revFile && <ReviewFileBox ctx={ctx} onClose={() => setRevFile(false)} onDone={() => q && q.reload && q.reload()} />}
           {tab === "claims" && <><button className="btn" onClick={exportProduction} disabled={busy || !rows.length} title="One row per claim with its last entry, in the Production Conso columns">Download CSV</button><button className="btn link sm" onClick={exportCSV} disabled={busy || !rows.length} title="Brahmastra's own columns: priority, tier, state, assigned to, the SAAG fields">Brahmastra columns</button></>}</div></div>
       {!deskOf(me, null) && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["claims", "Claims"], ["entries", "Entries"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>}
       {tab === "entries" && !deskOf(me, null) ? <ReportsView ctx={ctx} embedded /> : <>
@@ -9314,6 +9317,77 @@ function SubUploadBox({ ctx, onClose, onDone }) {
       </tbody></table></div></>}
   </Modal>;
 }
+/* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. The page reads it, finds the column
+   with the answers (Additional Comment, Decision...), and each answer gets Exclude (closed, not in the inventory), Add to AR (in
+   the inventory, not in Brahmastra yet) or Skip. Preview first (claims.reviewFile, apply false), then Apply. */
+const RV_COLS = { claim_no: ["claim id(s)", "claim id", "claim no", "claim #", "claimid", "claim number"], patient: ["patient name", "patient", "trim"], dos: ["dos", "service date", "servicedate", "date of service"],
+  payer: ["insurance", "carrier", "payer", "carriername"], balance: ["charges", "total charges", "balance", "insreceivable", "billed"], location: ["location", "office"] };
+const rvDefault = (v) => /clos|remov|exclud|paid|not handl/i.test(v) ? "exclude" : /add|in inventory|missed/i.test(v) ? "add" : "";
+function rvRead(sheets) {
+  const norm = (x) => String(x == null ? "" : x).toLowerCase().replace(/\s+/g, " ").trim();
+  for (const sh of sheets) for (let hi = 0; hi < Math.min(15, sh.rows.length); hi++) {
+    const head = sh.rows[hi].map(norm), col = {};
+    for (const [k, names] of Object.entries(RV_COLS)) { const i = names.map((n) => head.indexOf(n)).find((i) => i >= 0); if (i != null && i >= 0) col[k] = i; }
+    if (col.claim_no == null && (col.patient == null || col.dos == null)) continue;
+    const body = sh.rows.slice(hi + 1).map((r, j) => ({ r, n: hi + j + 2 })).filter((x) => x.r.some((c) => String(c).trim() !== ""));
+    // the answer columns: few different words, text, filled on most rows
+    const answer = sh.rows[hi].map((h, i) => ({ i, h: String(h).trim(), vals: new Set(body.map((x) => String(x.r[i] == null ? "" : x.r[i]).trim()).filter(Boolean)) }))
+      .filter((c) => c.h && c.vals.size >= 1 && c.vals.size <= 30 && [...c.vals].some((v) => /[a-z]{3}/i.test(v)) && !Object.values(col).includes(c.i));
+    const guess = answer.filter((c) => /addit|addition|decision|answer|action|comment/i.test(c.h) && [...c.vals].some((v) => rvDefault(v))).pop() || answer.filter((c) => [...c.vals].some((v) => rvDefault(v))).pop() || answer[answer.length - 1];
+    return { sheet: sh.name, col, head: sh.rows[hi], body, answer, guess: guess ? guess.i : null };
+  }
+  return null;
+}
+function ReviewFileBox({ ctx, onClose, onDone }) {
+  const [clientId, setClientId] = useState(""), [file, setFile] = useState(null), [by, setBy] = useState(null), [pick, setPick] = useState({}), [reason, setReason] = useState("Closed by the previous supervisor, not in the client's inventory");
+  const [pv, setPv] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  const val = (x, k) => (file.col[k] == null ? "" : x.r[file.col[k]]);
+  const rowsOut = () => file.body.map((x) => { const a = String(x.r[by] == null ? "" : x.r[by]).trim(); const raw = {}; file.head.forEach((h, i) => { if (String(h).trim() && x.r[i] !== "" && x.r[i] != null) raw[String(h).trim()] = x.r[i] instanceof Date ? isoOf(x.r[i]) : String(x.r[i]); });
+    return { row: x.n, do: pick[a] || "", claim_no: String(val(x, "claim_no")).trim(), patient: String(val(x, "patient")).trim(), dos: parseDateAny(val(x, "dos")), payer: String(val(x, "payer")).trim(), balance: val(x, "balance") === "" ? "" : String(val(x, "balance")), location: String(val(x, "location")).trim(), raw }; });
+  const run = async (apply) => {
+    setBusy(true);
+    try {
+      const all = { rows: [], counts: {} };
+      for (const part of chunksUI(rowsOut(), 500)) { const r = await rpc("claims.reviewFile", { client_id: clientId, rows: part, apply, reason, today: todayISO() }); all.rows.push(...r.rows); for (const [k, v] of Object.entries(r.counts)) all.counts[k] = (all.counts[k] || 0) + v; }
+      if (apply) { setRes(all); toast(plural(all.counts.excluded || 0, "claim") + " excluded, " + plural(all.counts.add || 0, "claim") + " added."); onDone && onDone(); } else setPv(all);
+    } catch (e) { toast(e.message, "err"); }
+    setBusy(false);
+  };
+  const onFile = async (f) => {
+    if (!f) return; setPv(null); setRes(null);
+    try { const got = rvRead(readWorkbook(await f.arrayBuffer(), f.name)); if (!got || !got.body.length) { toast("No claims found: the file needs a claim # column (or patient and DOS).", "err"); return; }
+      setFile({ name: f.name, ...got }); setBy(got.guess); const c = got.answer.find((a) => a.i === got.guess); setPick(c ? Object.fromEntries([...c.vals].map((v) => [v, rvDefault(v)])) : {}); }
+    catch (e) { toast("Could not read the file: " + e.message, "err"); }
+  };
+  const ans = file && file.answer.find((a) => a.i === by);
+  const counts = (v) => file.body.filter((x) => String(x.r[by] == null ? "" : x.r[by]).trim() === v).length;
+  const shown = res || pv, c = shown && shown.counts;
+  return <Modal wide title="Apply a review file" sub="A team lead's answered sheet: each answer excludes the claims (closed, not in the inventory) or adds them to AR (in the inventory, not in Brahmastra yet). You see the preview first." onClose={onClose}
+    footer={<><button className="btn" onClick={onClose}>{res ? "Close" : "Cancel"}</button>{!res && <button className="btn primary" disabled={busy || !pv || !(pv.counts.exclude || pv.counts.add)} onClick={() => run(true)}>{pv ? `Apply: exclude ${fmtInt(pv.counts.exclude || 0)}, add ${fmtInt(pv.counts.add || 0)}` : "Apply"}</button>}</>}>
+    <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}><div style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={(v) => { setClientId(v); setPv(null); setRes(null); }} /></div>
+      <button className="btn" onClick={() => inputRef.current && inputRef.current.click()}>{file ? "Pick another file" : "Pick the file"}</button>
+      <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
+      {file && <span className="small muted">{file.name} · {file.sheet} · {plural(file.body.length, "row")}</span>}</div>
+    {file && <div className="card tight mt8">
+      <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}><b>Answers are in the column</b>
+        <select className="input sm" value={by == null ? "" : by} onChange={(e) => { const i = Number(e.target.value); setBy(i); const a = file.answer.find((x) => x.i === i); setPick(a ? Object.fromEntries([...a.vals].map((v) => [v, rvDefault(v)])) : {}); setPv(null); }}>
+          {file.answer.map((a) => <option key={a.i} value={a.i}>{a.h}</option>)}</select></div>
+      {ans && <table className="t mt8"><thead><tr><th>Answer in the file</th><th className="num">Rows</th><th>Do</th></tr></thead><tbody>
+        {[...ans.vals].map((v) => <tr key={v}><td>{v}</td><td className="num">{fmtInt(counts(v))}</td><td><div className="seg2">{[["exclude", "Exclude"], ["add", "Add to AR"], ["", "Skip"]].map(([k, l]) =>
+          <button key={k} type="button" className={(pick[v] || "") === k ? "on" : ""} onClick={() => { setPick({ ...pick, [v]: k }); setPv(null); }}>{l}</button>)}</div></td></tr>)}</tbody></table>}
+      <div className="row mt8" style={{ gap: 8, alignItems: "center" }}><span className="small">Reason on the excluded claims:</span><input className="input sm" style={{ flex: 1 }} value={reason} onChange={(e) => { setReason(e.target.value); setPv(null); }} /></div>
+      <div className="mt8"><button className="btn sm" disabled={busy || !clientId} onClick={() => run(false)}>{busy ? "Checking…" : "Show the preview"}</button>{!clientId && <span className="small muted"> pick the client first</span>}</div></div>}
+    {shown && <>
+      <div className="grid g4 mt8"><Kpi label={res ? "Excluded" : "Will be excluded"} value={fmtInt(res ? c.excluded || 0 : c.exclude || 0)} tone="accent" /><Kpi label={res ? "Added to AR" : "Will be added to AR"} value={fmtInt(c.add || 0)} tone="good" />
+        <Kpi label="Nothing to do" value={fmtInt(c.none || 0)} sub="not in Brahmastra, or already in / closed" /><Kpi label="Skipped" value={fmtInt(c.skipped || 0)} sub="no action, twice, or no claim #" /></div>
+      {res && c.kept > 0 && <div className="alert warn mt8">{plural(c.kept, "claim")} stayed as they are: with Payment posting, Submission or Rejections now, or closed by Posting.</div>}
+      <div className="table-wrap mt8" style={{ maxHeight: 340 }}><table className="t"><thead><tr><th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Do</th><th>Brahmastra</th></tr></thead><tbody>
+        {shown.rows.map((x) => <tr key={x.row} className={x.result === "skip" || x.result === "none" ? "muted" : ""}><td>{x.row}</td><td className="mono small">{x.claim_no || "–"}</td><td>{x.patient}</td><td className="small">{fmtDate(x.dos)}</td>
+          <td>{x.do === "exclude" ? "Exclude" : x.do === "add" ? "Add to AR" : "–"}</td><td className="small">{x.result === "exclude" ? <span className="badge amber">{x.why}</span> : x.result === "add" ? <span className="badge green">{x.why}</span> : <span className="muted">{x.why}</span>}</td></tr>)}
+      </tbody></table></div></>}
+  </Modal>;
+}
 /* ---- Ledgers (2.125.0 / page 2.139.0) ----
    A client's monthly Posting and Submission ledgers in OneDrive (Brahmastra makes them; the team types there, Brahmastra reads
    them every 2 minutes). On the client card: the file paths with Open in OneDrive and Copy path. On the desk: the Ledger board,
@@ -12034,7 +12108,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.subRoutes": "Set the Submission routing", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",

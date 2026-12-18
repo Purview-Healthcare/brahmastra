@@ -16931,6 +16931,66 @@ const OPS = {
     await batchAll(env, st);
     return { ok: true, to: r.to || null, to_name: r.name || "", why: r.why };
   },
+  /* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. Each row says what to do: "exclude"
+     (closed by the client or an earlier supervisor, not in the inventory: the claim is excluded with the reason) or "add" (in the
+     client's inventory but not in Brahmastra yet: added as a fresh open claim, to the pool). Rows are found by claim # (or patient
+     and DOS). apply false: the preview only. The admin or a team lead who can edit the client. Up to 500 rows a call. */
+  "claims.reviewFile": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    if (!(user.is_admin || (leadFor(user, cl.id) && !isSME(user)))) throw denied("The admin or the client's team lead applies a review file.");
+    editableOr(user, cl.id);
+    const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 500) : [];
+    if (!rows.length) throw bad("The file has no rows to apply.");
+    const reason = str(payload.reason, 200).trim() || "Closed per review file: not in the client's inventory";
+    const apply = payload.apply === true, now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ?", cl.id), locOf = (n) => { const k = normText(n); const l = k && locs.find((x) => normText(x.name) === k); return l ? l.id : null; };
+    const seen = new Set(), out = [], toExclude = [], adds = [];
+    for (let i = 0; i < rows.length; i++) {
+      const x = rows[i] || {}, row = Math.round(num(x.row, i + 2)), what = x.do === "exclude" ? "exclude" : x.do === "add" ? "add" : "";
+      const claim_no = str(x.claim_no, 80).trim(), patient = str(x.patient, 160).trim(), dos = isoDate(x.dos);
+      const base = { row, claim_no, patient, dos, do: what };
+      if (!what) { out.push({ ...base, result: "skip", why: "No action picked for this row" }); continue; }
+      const fp = fpKeyOf(patient, dos), key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : fp ? "fp:" + fp : "";
+      if (!key) { out.push({ ...base, result: "skip", why: "No claim number (or patient and date of service)" }); continue; }
+      if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
+      seen.add(key);
+      const alt = claim_no ? altKeyOf(claim_no) : "";
+      const ex = await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
+        || (alt ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+        || (fp ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
+      if (what === "exclude") {
+        if (!ex) { out.push({ ...base, result: "none", why: "Not in Brahmastra: nothing to exclude, it stays out" }); continue; }
+        if (ex.state === "excluded" || ex.state === "closed") { out.push({ ...base, result: "none", why: "Already " + ex.state, claim_id: ex.id }); continue; }
+        out.push({ ...base, result: "exclude", why: "Found: will be excluded", claim_id: ex.id }); toExclude.push(ex.id);
+      } else {
+        if (ex) { out.push({ ...base, result: "none", why: `Already in Brahmastra (${ex.state})`, claim_id: ex.id }); continue; }
+        out.push({ ...base, result: "add", why: "Not in Brahmastra: will be added, open, to the pool" });
+        const billed = x.balance == null || x.balance === "" ? NaN : Number(String(x.balance).replace(/[$,\s]/g, ""));
+        const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
+        const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
+          Source: "Review file", "Added by": user.name || "", "Added on": today };
+        const cid = uuid();
+        adds.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), patient, str(x.payer, 160).trim(), dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
+      }
+    }
+    const counts = { rows: rows.length, exclude: toExclude.length, add: adds.length, none: out.filter((o) => o.result === "none").length, skipped: out.filter((o) => o.result === "skip").length };
+    if (!apply) return { preview: true, rows: out, counts };
+    if (adds.length && !cl.active) throw bad(clientOffMsg(cl.name, "nothing was added"));
+    let excluded = 0, kept = 0;
+    if (toExclude.length) { const r = await OPS["claims.setState"]({ env, user, payload: { ids: toExclude, state: "excluded", reason } }); excluded = r.changed; kept = (r.at_desk || 0) + (r.posted || 0); }
+    if (adds.length) {
+      const st = adds.map((a) => env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
+          billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
+          inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, last_note)
+        VALUES (?,?,?,NULL,NULL,?,?,'',?,?,?,'','',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'','open','',?,?,?,?,?,'Added from a review file')`).bind(...a.bind));
+      for (const a of adds) st.push(claimEvent(env, a.cid, user, "typed", "Review file", { added: true, file: true }));
+      await batchAll(env, st, 40);
+    }
+    await audit(env, user, "claims.reviewFile", cl.id, `Review file: ${excluded} excluded (${reason})${kept ? `, ${kept} left as they are (with a desk, or posted)` : ""}, ${adds.length} added to the pool, ${counts.none} nothing to do, ${counts.skipped} skipped`);
+    return { ok: true, rows: out, counts: { ...counts, excluded, kept } };
+  },
   "desk.typeClaim": async ({ env, user, payload, ctx }) => {
     const cl = await one(env, "SELECT id, name, code, active FROM clients WHERE id = ?", str(payload.client_id, 60));
     if (!cl) throw bad("Unknown client.");

@@ -172,11 +172,36 @@ await part("Upload new submission claims", async () => {
   ok("the same file again: skipped (already in)", again.counts.new === 0 && again.counts.skipped === 1);
 });
 
+await part("Apply a review file (exclude closed, add missing)", async () => {
+  const free = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 300 })).rows.filter((c) => !c.assigned_to).slice(0, 2);
+  const c0 = await claim(free[0].id), c1 = await claim(free[1].id), atDesk = await claim(ids[0]);
+  const file = [
+    { row: 2, do: "exclude", claim_no: c0.claim_no, patient: c0.patient, dos: c0.dos },
+    { row: 3, do: "exclude", claim_no: "", patient: c1.patient, dos: c1.dos },
+    { row: 4, do: "exclude", claim_no: "RV-NOT-THERE-1", patient: "Test Nobody", dos: "2026-02-01" },
+    { row: 5, do: "add", claim_no: "RV-77001", patient: "Test Patient Added", dos: "2026-03-23", payer: "Medicare", balance: "140" },
+    { row: 6, do: "add", claim_no: c0.claim_no, patient: c0.patient, dos: c0.dos },
+    { row: 7, do: "", claim_no: "RV-77002", patient: "Test Skip", dos: "2026-03-01" },
+    { row: 8, do: "exclude", claim_no: atDesk.claim_no, patient: atDesk.patient, dos: atDesk.dos }];
+  const no = await T(() => AR("claims.reviewFile", { client_id: sun.id, rows: file }));
+  ok("a biller cannot apply a review file", !no.ok, no);
+  const pv = await TI("claims.reviewFile", { client_id: sun.id, rows: file });
+  ok("preview: 3 to exclude (claim #, patient + DOS, one at a desk), 1 to add, 1 not in Brahmastra, 2 skipped (twice, no action)", pv.counts.exclude === 3 && pv.counts.add === 1 && pv.counts.none === 1 && pv.counts.skipped === 2, pv.counts);
+  ok("preview changes nothing", (await claim(c0.id)).state === c0.state && !(await row1("SELECT id FROM claims WHERE claim_no = 'RV-77001'")));
+  const r = await TI("claims.reviewFile", { client_id: sun.id, rows: file, apply: true, reason: "Closed by the previous supervisor, not in the inventory" });
+  const a0 = await claim(c0.id), a1 = await claim(c1.id), ad = await claim(atDesk.id);
+  ok("excluded with the reason (claim # and patient + DOS)", a0.state === "excluded" && a1.state === "excluded" && /previous supervisor/.test(a0.state_reason), [a0.state, a1.state, a0.state_reason]);
+  ok("a claim with the Submission desk stays as it is", ad.state === atDesk.state && r.counts.kept === 1, { st: ad.state, kept: r.counts.kept });
+  const nw = await row1("SELECT * FROM claims WHERE claim_no = 'RV-77001' AND client_id = ?", sun.id);
+  ok("the missing one is added, open, in the pool", nw && nw.state === "open" && !nw.assigned_to && nw.payer === "Medicare" && JSON.parse(nw.raw_json).Source === "Review file", nw && { st: nw.state, a: nw.assigned_to });
+  ok("counts after: 2 excluded, 1 added", r.counts.excluded === 2 && r.counts.add === 1, r.counts);
+});
+
 S("The page and the rules");
 {
   const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8"), WK = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("page: routing box, upload, Type picker, history line", /SubRoutesBox/.test(src) && /SubUploadBox/.test(src) && /handoffs\.setType/.test(src) && /handoff_routed/.test(src));
+  ok("page: routing box, upload, Type picker, history line", /SubRoutesBox/.test(src) && /SubUploadBox/.test(src) && /handoffs\.setType/.test(src) && /handoff_routed/.test(src) && /ReviewFileBox/.test(src) && /claims\.reviewFile/.test(src));
   ok("server: routing only for Submission (not Rejections)", /dept === "submission" && mode === "person" && lead \? subRoutesOf\(cl\)/.test(WK));
   ok("the rules say it", /## Submission routing/.test(rules));
 }
