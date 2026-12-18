@@ -203,6 +203,18 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   listed those claims, but with no buttons a claim could not move (a team lead saw "Can't close yet" and nothing else). Routing
   is unchanged: a rejected claim still goes to the Rejections person first. (Check: suite170.)
 
+## EV is one more "send to" (owner, 18 Dec 2026, 2.189.0)
+- Payment posting, Submission and Rejections: More ▾ › **Need assistance from EV**, with the usual comment (the claim's notes have
+  the details). The client's EV person (EV on the profile, else its backup) gets it in a list "Claims from AR / Submission" on the
+  EV page, with a bell line. The desk's step stays open as **With EV** (the TAT keeps running) and can't be sent to EV twice.
+- AR: Needs attention › Review › Back to the department › **EV** (when the client has an EV person and no desk has the claim).
+  The claim waits With EV.
+- EV: Open claim (read only: notes and history) and **Done ▾** with a note: back to who sent it (default), the AR biller (first
+  on their list today; a desk that still had it closes its step as "EV: needs AR"), Submission or Posting (a new step for that
+  desk, or its open step goes on). Another desk is refused while one still has the claim. Back on a desk it shows **EV answered**
+  with EV's note. EV's note goes on the claim's timeline.
+- Someone only on EV opens only claims sent to EV; the desk lists never show EV's steps. (Check: suite172.)
+
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 
 - Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
@@ -275,7 +287,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 - **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
   posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).
 
-## Submission routing (owner, 17 Dec 2026, server 2.188.0 / page 2.204.0)
+## Submission routing (owner, 17 Dec 2026, server 2.190.0 / page 2.205.0)
 
 Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, except Meridian. All Meridian claims to Avinash. For both submission and AR resubmission." Type column (next to Insurance in the inventory file) says Vision or Medical. Vision payers: VSP, March Vision, Davis Vision, Spectera, Superior Vision. Medical: Medicare, Medicaid, Public Aid, All Kids, Avesis, Optum Health, Humana, UHC, Aetna, Meridian and every other payer. BCBS can be either: always the Type column.
 
@@ -287,7 +299,7 @@ Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, excep
 - A routed person switched off: the Submission person (and backup) have it, and the row says why.
 (Check: suite170.)
 
-## Apply a review file (owner, 18 Dec 2026, server 2.188.0 / page 2.204.0)
+## Apply a review file (owner, 18 Dec 2026, server 2.190.0 / page 2.205.0)
 
 Owner (REC TL review): the accounts the previous supervisor closed and took out of the AR inventory, and the 2025 accounts already paid and closed, are excluded; Roselle is no longer handled; an account now in the client's inventory is added at once ("do not need to wait for another inventory").
 - Claims page, **Apply a review file** (admin or the client's team lead; `claims.reviewFile`). Pick the client and the answered sheet. The page finds the claim # (or patient + DOS) columns and the answers column (Additional Comment, Decision, Answer...). Each answer gets **Exclude**, **Add to AR** or **Skip** (a guess first: closed / removed / paid = Exclude, added / in inventory = Add).
