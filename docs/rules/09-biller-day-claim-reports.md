@@ -108,7 +108,11 @@ A team lead or account manager can return any claim to an AR biller from the cla
 Return to biller**), any number of times, while the audit is still being built. Two notes are required: **why** it is
 returned and **what the biller must do now**. The claim goes first on the biller's list (opened again when it was closed,
 completed or excluded) with a notice. A claim still with Posting, Submission or Rejections stays at the desk and comes to the
-biller when the desk finishes. A claim Posting closed is read only and cannot be returned. The note shows on top of the claim
+biller when the desk finishes. A claim Posting closed can be returned too (owner, 18 Dec 2026, 2.186.0 / page 2.203.0; before, it was refused): it
+opens again, and its entries and files from before stay locked, as after a take-back upload. **Where is the error?** is asked on
+every return: **AR** (the biller fixes it, as above; Posting's record stays as it is), **Payment posting** or **Submission** (it
+opens again on that desk as a pending hand-off with the client's TAT and the note, sent on purpose so the desk's auto returns leave
+it alone; no biller is picked and no AR QA score changes). The claim's timeline shows "Returned to Payment Posting" and so on. The note shows on top of the claim
 until a biller saves an entry, and stays on the claim's timeline ("Returned to ..., 2nd return" and so on). Only AR team leads,
 account managers and up can do it; billers and desk people cannot. Checks: tools/tests/suite153.mjs.
 

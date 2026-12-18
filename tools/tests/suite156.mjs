@@ -127,9 +127,9 @@ S("Return to biller in bulk");
 {
   const two = await give("Bela Agent", 2);
   for (const id of two) { await BE("queue.open", { id }); await BE("queue.complete", { id, saag: SAAG_CLOSE, note }); }
-  const posted = ids[2]; // Posting closed above: cannot be returned
-  const r = await TI("attention.returnToBillerBulk", { ids: [...two, posted], kind: "error", errors: ERRS, reason: "Closed as paid but the payer shows open lines", todo: "Recheck the portal and save a new entry", today: todayIso });
-  ok("2 returned, the Posting closed one is listed with why", r.returned === 2 && r.failed.length === 1 && r.failed[0].id === posted && /read only/.test(r.failed[0].why), r);
+  // a claim Posting closed can be returned since 2.186.0 (owner, 18 Dec 2026): suite171 covers it
+  const r = await TI("attention.returnToBillerBulk", { ids: two, kind: "error", errors: ERRS, reason: "Closed as paid but the payer shows open lines", todo: "Recheck the portal and save a new entry", today: todayIso });
+  ok("2 returned", r.returned === 2 && r.failed.length === 0, r);
   const cs = await Promise.all(two.map(claim));
   ok("each went back to its own biller (Bela), first on the list", cs.every((c) => c.assigned_to === U("Bela Agent").id && c.state === "assigned" && c.first_up === 1));
   ok("each got its own error audit", (await rows("SELECT claim_id FROM qa_audits WHERE category = 'Supervisor return' AND biller_id = ?", U("Bela Agent").id)).length === 2);

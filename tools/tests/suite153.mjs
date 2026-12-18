@@ -94,8 +94,9 @@ S("Who can get it, and claims Posting closed");
 {
   ok("a desk person cannot be picked", !!(await err(TI("attention.returnToBiller", { kind: "update", id: ids[1], user_id: U("Pia Poster").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }))));
   await sql("UPDATE claims SET state = 'closed', state_reason = 'Posted - closed by Payment Posting', handoff_status = 'posted' WHERE id = ?", ids[2]);
-  const e = await err(TI("attention.returnToBiller", { kind: "update", id: ids[2], user_id: U("Arun Agent").id, reason: "Wrong action picked on it", todo: "Call the payer again today" }));
-  ok("a claim Posting closed is read only: it cannot be returned", /read only/.test(e), e);
+  // since 2.186.0 (owner, 18 Dec 2026) a claim Posting closed can be returned: it opens again (suite171 has the rest)
+  const r = await TI("attention.returnToBiller", { kind: "update", id: ids[2], user_id: U("Arun Agent").id, reason: "Wrong action picked on it", todo: "Call the payer again today" });
+  ok("a claim Posting closed can be returned: it opens again on the biller's list", r.reopened && (await claim(ids[2])).state === "assigned", r);
 }
 
 S("Rules");
