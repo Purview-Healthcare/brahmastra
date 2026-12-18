@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.189.0";
+const VERSION = "2.190.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -456,7 +456,9 @@ const EXTRA_COLUMNS = {
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
     ["logo", "TEXT NOT NULL DEFAULT ''"],
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
-    ["posting_tat_hours", "INTEGER"], ["submission_tat_hours", "INTEGER"], ["subcheck_hours", "INTEGER"]],
+    ["posting_tat_hours", "INTEGER"], ["submission_tat_hours", "INTEGER"], ["subcheck_hours", "INTEGER"],
+    // Submission routing (owner, 17 Dec 2026, REC): which submission user gets each claim, by payer and the file's Type column
+    ["sub_routes_json", "TEXT NOT NULL DEFAULT ''"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
     // finished is 0 from an upload's first part until its last part is in (an upload stopped half way stays 0); part_at: its latest part
     ["finished", "INTEGER NOT NULL DEFAULT 1"], ["part_at", "INTEGER"]],
@@ -474,7 +476,8 @@ const EXTRA_COLUMNS = {
     // when Shastra sends no exit date.
     ["off_at", "INTEGER"]],
   sessions: [["via", "TEXT NOT NULL DEFAULT 'password'"]],
-  handoffs: [["available_at", "INTEGER"], ["paused_at", "INTEGER"], ["client_answered_at", "INTEGER"],
+  // route_why / route_type: why Submission routing gave it to that person (owner, 17 Dec 2026)
+  handoffs: [["route_why", "TEXT NOT NULL DEFAULT ''"], ["route_type", "TEXT NOT NULL DEFAULT ''"], ["available_at", "INTEGER"], ["paused_at", "INTEGER"], ["client_answered_at", "INTEGER"],
     // Payment posting amounts that do not add up, sent by the poster to the posting supervisor (owner, 16 Dec 2026): JSON
     // {by, by_name, at, note, issue, proof}; the supervisor approves the amounts and posts it, or sends it on
     ["sup_review", "TEXT NOT NULL DEFAULT ''"],
@@ -4971,7 +4974,7 @@ async function actingLead(env, u) {
    work and edit any biller's claim and entry, as the team lead does), and on other clients' claims they stay a biller. */
 const ACTING_ID_OPS = {
   claims: /^(claims\.(get|timeline|tips|byPatient)|queue\.(open|complete|skip)|notes\.add|attachments\.add|attention\.(answer|review|reviewPeople)|ledger\.(reviewClose|reviewKeep))$/,
-  notes: /^notes\.update$/, attachments: /^attachments\.(get|delete)$/, handoffs: /^(handoffs\.(assign|close)|attention\.clientSent)$/, escalations: /^escalations\.reason$/,
+  notes: /^notes\.update$/, attachments: /^attachments\.(get|delete)$/, handoffs: /^(handoffs\.(assign|close|setType)|attention\.clientSent)$/, escalations: /^escalations\.reason$/,
 };
 async function actingClientOf(env, op, payload) {
   const id = payload && (typeof payload.claim_id === "string" ? payload.claim_id : typeof payload.id === "string" ? payload.id : "");
@@ -7145,6 +7148,47 @@ async function deskPeople(env, cl, dept) {
   if (!live.length) return null;
   return { lead: live[0], backup: live[1] || null };
 }
+/* ---- Submission routing (owner, 17 Dec 2026, REC: "Vision to Shreshta, Medical to Pratik except Meridian, Meridian to Avinash",
+   for new submission claims and AR resubmissions). Set on the client profile (clients.subRoutes), kept in clients.sub_routes_json:
+   { on, vision, medical, payers: [{ match, to }], vision_list, either_list }. First rule that fits wins:
+   1 a payer rule (the payer name holds its words: Meridian), 2 the file's Type column (Vision / Medical), 3 Type empty: a payer
+   that can be either (BCBS) is held for the Submission person to pick the Type, 4 Type empty: the Vision payer list, else Medical.
+   Only the Submission desk (not Rejections, not AR). A person switched off: the desk's own person and backup, as before. */
+const SUB_VISION_LIST = ["VSP", "March Vision", "Davis Vision", "Spectera", "Superior Vision"];
+const SUB_EITHER_LIST = ["BCBS", "Blue Cross", "Blue Shield", "Anthem", "Empire"];
+const subWords = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const subHas = (payer, name) => { const n = subWords(name); return !!n && (" " + subWords(payer) + " ").includes(" " + n + " "); };
+function subRoutesOf(cl) {
+  const r = jsonObj(cl && cl.sub_routes_json);
+  const list = (v, d) => (Array.isArray(v) ? v : d).map((x) => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 60);
+  return { on: !!r.on, vision: r.vision || null, medical: r.medical || null,
+    payers: (Array.isArray(r.payers) ? r.payers : []).map((x) => ({ match: String((x && x.match) || "").trim().slice(0, 60), to: (x && x.to) || null })).filter((x) => x.match && x.to).slice(0, 20),
+    vision_list: list(r.vision_list, SUB_VISION_LIST), either_list: list(r.either_list, SUB_EITHER_LIST) };
+}
+// the claim's Vision / Medical from the file's Type column ("" when empty or neither)
+const subTypeOf = (raw) => { const t = subWords(rawPick(raw && typeof raw === "object" ? raw : jsonObj(raw), "Type", "Claim Type", "Insurance Type", "Vision/Medical", "Medical/Vision")); return /vision/.test(t) ? "Vision" : /medical/.test(t) ? "Medical" : ""; };
+/* Who a claim goes to: { to, why, type, hold }. to null with hold: the Submission person picks the Type; to null without hold:
+   no rule fits (routing off, or nobody set for it), the desk's own person as before. */
+function subRouteFor(rt, claim, typeIn) {
+  if (!rt || !rt.on) return { to: null, why: "", type: "", hold: false };
+  const payer = [claim.payer, claim.carrier, claim.plan].filter(Boolean).join(" ");
+  const type = typeIn || subTypeOf(claim.raw_json);
+  const p = rt.payers.find((x) => subHas(payer, x.match));
+  if (p) return { to: p.to, why: `Payer ${p.match}`, type, hold: false };
+  if (type) { const to = type === "Vision" ? rt.vision : rt.medical; return { to, why: "Type " + type, type, hold: false }; }
+  const either = rt.either_list.find((n) => subHas(payer, n));
+  if (either) return { to: null, why: `${either}: Type needed, the Submission person picks it`, type: "", hold: true };
+  const vis = rt.vision_list.find((n) => subHas(payer, n));
+  if (vis) return { to: rt.vision, why: `Vision payer (${vis})`, type: "Vision", hold: false };
+  return { to: rt.medical, why: "Medical payer (not on the Vision list)", type: "Medical", hold: false };
+}
+/* The routed person when they can take it (active), else null (the desk's own person, as before). */
+async function subRouteLive(env, rt, claim, typeIn) {
+  const r = subRouteFor(rt, claim, typeIn);
+  if (!r.to) return r;
+  const u = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", r.to);
+  return u ? { ...r, name: u.name } : { ...r, to: null, why: r.why + ": that person is switched off, so the Submission person has it" };
+}
 /* The desk an entry's SAAG action sends a claim to: Need to Post / Posting Correction to Payment posting, a resubmission or a
    paper claim to Submission (a rejected claim to the client's Rejections person first, when one is set), with the client's
    profile and the person set there (null when nobody active is set). dept is "" for an action that goes to no desk. */
@@ -7159,19 +7203,27 @@ async function entryDesk(env, clientId, saag) {
    set on the client, and the claim is In process for AR (off the biller's list, no follow-up) until the desk is done; or a line
    in the history that nobody does it for this client. A claim already open with that desk keeps the hand-off it has.
    billerId: the AR biller of the claim (whose entry sent it). */
-async function sendToDesk(env, user, clientId, saag, targets, now, billerId, ledgerRecs = null) {
+async function sendToDesk(env, user, clientId, saag, targets, now, billerId, ledgerRecs = null, opt = {}) {
   const { dept, cl, people } = await entryDesk(env, clientId, saag);
   if (!dept) return null;
   const mode = cl ? cl[dept + "_mode"] : "";
   const lead = people ? people.lead : null;
-  const hs = [];
+  const hs = [], routed = [];
+  // Submission routing (owner, 17 Dec 2026): the Submission desk only (a rejected claim at Rejections is not routed)
+  const rt = dept === "submission" && mode === "person" && lead ? subRoutesOf(cl) : null;
   for (const t of targets) {
     if (mode === "person" && lead) {
       const open = await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", t.id, dept);
       if (open) continue;
       const due = addWorkingHours(now, tatHours(cl, dept));
-      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?)`)
-        .bind(uuid(), t.id, clientId, dept, now, user.id, user.name, saag.action, due, lead, people.backup, billerId || user.id));
+      const c = rt && rt.on ? await one(env, "SELECT payer, carrier, plan, raw_json FROM claims WHERE id = ?", t.id) : null;
+      const r = c ? await subRouteLive(env, rt, c, opt.type && opt.type.get ? opt.type.get(t.id) || "" : "") : { to: null, why: "", type: "", hold: false };
+      const biller = opt.noBiller ? null : billerId || user.id, hid = uuid();
+      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id,
+          assigned_to, assigned_at, route_why, route_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(hid, t.id, clientId, dept, r.to ? "assigned" : "pending", now, user.id, user.name, saag.action, due, lead, people.backup, biller,
+          r.to || null, r.to ? now : null, r.why || "", r.type || ""));
+      if (r.why) { hs.push(claimEvent(env, t.id, user, "handoff_routed", r.to ? r.name : "Submission person", { dept, why: r.why, type: r.type, hold: r.hold })); routed.push({ claim_id: t.id, to: r.to, name: r.name || "", why: r.why, hold: r.hold }); }
       // In process for AR while the department works it: off the biller's list, no follow-up, until it is done or sent back.
       hs.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '' WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], t.id));
       hs.push(claimEvent(env, t.id, user, "handoff_sent", DEPT_LABEL[dept], { dept, due_at: due }));
@@ -7181,7 +7233,9 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
   if (mode === "person" && lead) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
-  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
+  // one routed person for all of them: their name is the one the biller is told (a single claim, the usual entry)
+  const one1 = routed.length && routed.every((x) => x.to && x.to === routed[0].to) ? routed[0].name : "";
+  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: one1 || leadName || "", routed };
 }
 /* Open hand-offs of someone who is switched off: they go to the backup, or to whoever the client's profile now names. */
 async function rerouteHandoffs(env, userId, clientId = null) {
@@ -16884,6 +16938,171 @@ const OPS = {
        in it: sent to AR, as Send claims to AR does (the team lead confirms it or gives it to a biller); a claim Posting already closed
          (posted) stays as it is
      Posting with a balance left needs the reason (the same list and rule as a posting on the desk). */
+  /* Submission routing on the client profile (owner, 17 Dec 2026, REC). Read: the rules, the default payer lists and who can be
+     picked (active people). Save (payload.rules): the admin or a team lead who can edit the client. */
+  "clients.subRoutes": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, sub_routes_json, submission_mode, submission_lead FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Unknown client.");
+    if (!inScope(user, c.id)) throw outOfScope();
+    const people = await all(env, "SELECT id, name, emp_id FROM users WHERE active = 1 ORDER BY name");
+    if (payload.rules) {
+      if (!(user.is_admin || (user.role === "supervisor" && !isSME(user)))) throw denied("A team lead or above sets the Submission routing.");
+      editableOr(user, c.id);
+      const ids = new Set(people.map((u) => u.id)), pick = (v, what) => { const id = str(v, 60); if (!id) return null; if (!ids.has(id)) throw bad(`Pick an active person for ${what}.`); return id; };
+      const r = payload.rules, list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,\n]/)).map((x) => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 60);
+      const out = { on: !!r.on, vision: pick(r.vision, "Vision"), medical: pick(r.medical, "Medical"),
+        payers: (Array.isArray(r.payers) ? r.payers : []).slice(0, 20).map((x) => ({ match: String((x && x.match) || "").trim().slice(0, 60), to: pick(x && x.to, "the payer rule") })).filter((x) => x.match && x.to),
+        vision_list: list(r.vision_list), either_list: list(r.either_list) };
+      if (out.on && !out.vision && !out.medical && !out.payers.length) throw bad("Pick who gets Vision and Medical claims before switching routing on.");
+      await run(env, "UPDATE clients SET sub_routes_json = ? WHERE id = ?", JSON.stringify(out), c.id);
+      const nm = new Map(people.map((u) => [u.id, u.name]));
+      await audit(env, user, "client.subRoutes", c.id, `Submission routing ${out.on ? "on" : "off"}: ${out.payers.map((x) => x.match + " to " + nm.get(x.to)).concat(out.vision ? ["Vision to " + nm.get(out.vision)] : [], out.medical ? ["Medical to " + nm.get(out.medical)] : []).join(", ") || "nobody set"}`);
+    }
+    const cur = await one(env, "SELECT sub_routes_json FROM clients WHERE id = ?", c.id);
+    return { rules: subRoutesOf(cur), defaults: { vision_list: SUB_VISION_LIST, either_list: SUB_EITHER_LIST }, people,
+      desk_set: c.submission_mode === "person" && !!c.submission_lead, can_edit: !!(user.is_admin || (user.role === "supervisor" && !isSME(user) && canEditClient(user, c.id))) };
+  },
+  /* Upload new submission claims (owner, 17 Dec 2026, REC): the client's new submission file, read by the page (claim #, patient,
+     DOS, insurance, plan, Type, balance, location). Claims not in Brahmastra yet are added and go to the Submission desk, each to
+     the person the client's routing names (subRouteFor). A claim already in Brahmastra is left as it is (AR sends it with its own
+     entry). apply false: only the preview. Up to 500 rows a call (the page sends the file in parts). */
+  "desk.subUpload": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    if (!(user.is_admin || leadFor(user, cl.id) || deskSetOn(cl, "submission").includes(user.id))) throw denied("The client's Submission person, backups or team lead upload new submission claims.");
+    writableOr(user, cl.id);
+    if (!cl.active) throw bad(clientOffMsg(cl.name, "nothing was uploaded"));
+    const people = await deskPeople(env, cl, "submission");
+    if (!people) throw bad(`${cl.name} has no active Submission person on its profile. Set one first (Clients & locations, Who does Submission).`);
+    const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 500) : [];
+    if (!rows.length) throw bad("The file has no rows.");
+    const rt = subRoutesOf(cl), apply = payload.apply === true, now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ?", cl.id), locOf = (n) => { const k = normText(n); const l = k && locs.find((x) => normText(x.name) === k); return l ? l.id : null; };
+    const names = new Map((await all(env, "SELECT id, name FROM users WHERE active = 1")).map((u) => [u.id, u.name]));
+    const seen = new Set(), out = [], add = [], typeMap = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const x = rows[i] || {}, row = Math.round(num(x.row, i + 2));
+      const claim_no = str(x.claim_no, 80).trim(), patient = str(x.patient, 160).trim(), dos = isoDate(x.dos), payer = str(x.payer, 160).trim(), plan = str(x.plan, 160).trim();
+      const type0 = subWords(str(x.type, 40)), type = /vision/.test(type0) ? "Vision" : /medical/.test(type0) ? "Medical" : "";
+      const base = { row, claim_no, patient, payer, plan, type_file: str(x.type, 40).trim() };
+      const fp = fpKeyOf(patient, dos), key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : fp ? "fp:" + fp : "";
+      if (!key) { out.push({ ...base, result: "skip", why: "No claim number (or patient and date of service)" }); continue; }
+      if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
+      seen.add(key);
+      const alt = claim_no ? altKeyOf(claim_no) : "";
+      const ex = await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
+        || (alt ? await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null);
+      if (ex) { out.push({ ...base, result: "skip", why: "Already in Brahmastra: left as it is (AR sends it to Submission with its own entry)", claim_id: ex.id }); continue; }
+      const rawT = { Type: type || str(x.type, 40).trim() };
+      const r = subRouteFor(rt, { payer, plan, carrier: "", raw_json: rawT }, type);
+      const to = r.to && names.has(r.to) ? r.to : null;
+      out.push({ ...base, result: "new", to: to || null, to_name: to ? names.get(to) : "", why: r.why || "Routing is off: the Submission person", hold: r.hold, type: r.type });
+      if (apply) {
+        const billed = x.balance == null || x.balance === "" ? null : Number(String(x.balance).replace(/[$,\s]/g, ""));
+        const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
+        const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
+          Type: rawT.Type, Source: "Submission file", "Uploaded by": user.name || "", "Uploaded on": today };
+        const cid = uuid();
+        add.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), str(x.account_no, 80).trim(), patient, payer, plan, dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
+        if (type) typeMap.set(cid, type);
+      }
+    }
+    const counts = { rows: rows.length, new: out.filter((o) => o.result === "new").length, skipped: out.filter((o) => o.result === "skip").length, held: out.filter((o) => o.result === "new" && !o.to).length, per: {} };
+    for (const o of out) if (o.result === "new" && o.to) counts.per[o.to_name] = (counts.per[o.to_name] || 0) + 1;
+    if (!apply) return { preview: true, rows: out, counts, routing_on: rt.on };
+    const st = add.map((a) => env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, plan, dos, cpt, provider,
+        billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
+        inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
+      VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,'','',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'','open','',?,?,?,?,?,'','New submission claim (file)')`).bind(...a.bind));
+    for (const a of add) st.push(claimEvent(env, a.cid, user, "typed", "Submission", { dept: "submission", added: true, file: true }));
+    if (st.length) await batchAll(env, st, 40);
+    let sent = null;
+    if (add.length) sent = await sendToDesk(env, user, cl.id, { action: "Need to submit", status: "", sub_status: "" }, add.map((a) => ({ id: a.cid })), now, null, null, { noBiller: true, type: typeMap });
+    await audit(env, user, "desk.subUpload", cl.id, `New submission claims: ${counts.new} added to the Submission desk (${Object.entries(counts.per).map(([n, k]) => n + " " + k).join(", ") || "the Submission person"}${counts.held ? `, ${counts.held} held for the Submission person` : ""}), ${counts.skipped} skipped`);
+    return { ok: true, rows: out, counts, routed: sent ? sent.routed.length : 0 };
+  },
+  /* A Submission hand-off held for its Type (BCBS with an empty Type column): the Submission person picks Vision or Medical; the
+     claim's Type is saved and the routing gives it to that person at once. */
+  "handoffs.setType": async ({ env, user, payload }) => {
+    const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", str(payload.id, 60));
+    if (!h || h.dept !== "submission") throw bad("That Submission hand-off was not found.");
+    if (!["pending", "assigned"].includes(h.status)) throw bad("This hand-off is already closed.");
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
+    if (!(user.is_admin || h.lead_id === user.id || h.backup_id === user.id || deskSetOn(cl, "submission").includes(user.id) || leadFor(user, h.client_id))) throw denied("The Submission person or the team lead picks the Type.");
+    writableOr(user, h.client_id);
+    const type = payload.type === "Vision" ? "Vision" : payload.type === "Medical" ? "Medical" : "";
+    if (!type) throw bad("Pick Vision or Medical.");
+    const c = await one(env, "SELECT id, payer, carrier, plan, raw_json FROM claims WHERE id = ?", h.claim_id);
+    const raw = jsonObj(c.raw_json); raw.Type = type;
+    const r = await subRouteLive(env, subRoutesOf(cl), { ...c, raw_json: raw }, type), now = Date.now();
+    const st = [env.DB.prepare("UPDATE claims SET raw_json = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(raw), now, c.id)];
+    if (r.to) st.push(env.DB.prepare("UPDATE handoffs SET status = 'assigned', assigned_to = ?, assigned_at = ?, route_why = ?, route_type = ? WHERE id = ? AND status IN ('pending','assigned')").bind(r.to, now, r.why + " (picked by " + user.name + ")", type, h.id));
+    else st.push(env.DB.prepare("UPDATE handoffs SET route_why = ?, route_type = ? WHERE id = ?").bind(r.why || "Type " + type, type, h.id));
+    st.push(claimEvent(env, c.id, user, "handoff_routed", r.to ? r.name : "Submission person", { dept: "submission", why: (r.why || "Type " + type) + " (Type picked by " + user.name + ")", type, hold: false }));
+    await batchAll(env, st);
+    return { ok: true, to: r.to || null, to_name: r.name || "", why: r.why };
+  },
+  /* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. Each row says what to do: "exclude"
+     (closed by the client or an earlier supervisor, not in the inventory: the claim is excluded with the reason) or "add" (in the
+     client's inventory but not in Brahmastra yet: added as a fresh open claim, to the pool). Rows are found by claim # (or patient
+     and DOS). apply false: the preview only. The admin or a team lead who can edit the client. Up to 500 rows a call. */
+  "claims.reviewFile": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl) throw bad("Unknown client.");
+    if (!(user.is_admin || (leadFor(user, cl.id) && !isSME(user)))) throw denied("The admin or the client's team lead applies a review file.");
+    editableOr(user, cl.id);
+    const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 500) : [];
+    if (!rows.length) throw bad("The file has no rows to apply.");
+    const reason = str(payload.reason, 200).trim() || "Closed per review file: not in the client's inventory";
+    const apply = payload.apply === true, now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ?", cl.id), locOf = (n) => { const k = normText(n); const l = k && locs.find((x) => normText(x.name) === k); return l ? l.id : null; };
+    const seen = new Set(), out = [], toExclude = [], adds = [];
+    for (let i = 0; i < rows.length; i++) {
+      const x = rows[i] || {}, row = Math.round(num(x.row, i + 2)), what = x.do === "exclude" ? "exclude" : x.do === "add" ? "add" : "";
+      const claim_no = str(x.claim_no, 80).trim(), patient = str(x.patient, 160).trim(), dos = isoDate(x.dos);
+      const base = { row, claim_no, patient, dos, do: what };
+      if (!what) { out.push({ ...base, result: "skip", why: "No action picked for this row" }); continue; }
+      const fp = fpKeyOf(patient, dos), key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : fp ? "fp:" + fp : "";
+      if (!key) { out.push({ ...base, result: "skip", why: "No claim number (or patient and date of service)" }); continue; }
+      if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
+      seen.add(key);
+      const alt = claim_no ? altKeyOf(claim_no) : "";
+      const ex = await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
+        || (alt ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+        || (fp ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
+      if (what === "exclude") {
+        if (!ex) { out.push({ ...base, result: "none", why: "Not in Brahmastra: nothing to exclude, it stays out" }); continue; }
+        if (ex.state === "excluded" || ex.state === "closed") { out.push({ ...base, result: "none", why: "Already " + ex.state, claim_id: ex.id }); continue; }
+        out.push({ ...base, result: "exclude", why: apply ? "Found: excluded" : "Found: will be excluded", claim_id: ex.id }); toExclude.push(ex.id);
+      } else {
+        if (ex) { out.push({ ...base, result: "none", why: `Already in Brahmastra (${ex.state})`, claim_id: ex.id }); continue; }
+        out.push({ ...base, result: "add", why: apply ? "Not in Brahmastra: added, open, to the pool" : "Not in Brahmastra: will be added, open, to the pool" });
+        const billed = x.balance == null || x.balance === "" ? NaN : Number(String(x.balance).replace(/[$,\s]/g, ""));
+        const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
+        const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
+          Source: "Review file", "Added by": user.name || "", "Added on": today };
+        const cid = uuid();
+        adds.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), patient, str(x.payer, 160).trim(), dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
+      }
+    }
+    const counts = { rows: rows.length, exclude: toExclude.length, add: adds.length, none: out.filter((o) => o.result === "none").length, skipped: out.filter((o) => o.result === "skip").length };
+    if (!apply) return { preview: true, rows: out, counts };
+    if (adds.length && !cl.active) throw bad(clientOffMsg(cl.name, "nothing was added"));
+    let excluded = 0, kept = 0;
+    if (toExclude.length) { const r = await OPS["claims.setState"]({ env, user, payload: { ids: toExclude, state: "excluded", reason } }); excluded = r.changed; kept = (r.at_desk || 0) + (r.posted || 0); }
+    if (adds.length) {
+      const st = adds.map((a) => env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
+          billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
+          inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, last_note)
+        VALUES (?,?,?,NULL,NULL,?,?,'',?,?,?,'','',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'','open','',?,?,?,?,?,'Added from a review file')`).bind(...a.bind));
+      for (const a of adds) st.push(claimEvent(env, a.cid, user, "typed", "Review file", { added: true, file: true }));
+      await batchAll(env, st, 40);
+    }
+    await audit(env, user, "claims.reviewFile", cl.id, `Review file: ${excluded} excluded (${reason})${kept ? `, ${kept} left as they are (with a desk, or posted)` : ""}, ${adds.length} added to the pool, ${counts.none} nothing to do, ${counts.skipped} skipped`);
+    return { ok: true, rows: out, counts: { ...counts, excluded, kept } };
+  },
   "desk.typeClaim": async ({ env, user, payload, ctx }) => {
     const cl = await one(env, "SELECT id, name, code, active FROM clients WHERE id = ?", str(payload.client_id, 60));
     if (!cl) throw bad("Unknown client.");
