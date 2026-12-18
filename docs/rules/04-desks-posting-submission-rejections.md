@@ -196,6 +196,12 @@ for Rejections or Submission, a Needs attention answer that sends it back) whose
 the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
 claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).
 
+## Submission runs its Rejections too (owner, 18 Dec 2026, 2.186.0)
+- The client's Submission person and backups act on its Rejections claims too (assign, Completed, Need assistance from AR, client,
+  Can't close yet), as the Rejections person and backups do. Rejections is part of the Submission team: the Submission tab already
+  listed those claims, but with no buttons a claim could not move (a team lead saw "Can't close yet" and nothing else). Routing
+  is unchanged: a rejected claim still goes to the Rejections person first. (Check: suite170.)
+
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 
 - Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
@@ -268,7 +274,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 - **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
   posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).
 
-## Submission routing (owner, 17 Dec 2026, server 2.185.0 / page 2.202.0)
+## Submission routing (owner, 17 Dec 2026, server 2.187.0 / page 2.204.0)
 
 Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, except Meridian. All Meridian claims to Avinash. For both submission and AR resubmission." Type column (next to Insurance in the inventory file) says Vision or Medical. Vision payers: VSP, March Vision, Davis Vision, Spectera, Superior Vision. Medical: Medicare, Medicaid, Public Aid, All Kids, Avesis, Optum Health, Humana, UHC, Aetna, Meridian and every other payer. BCBS can be either: always the Type column.
 
@@ -280,7 +286,7 @@ Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, excep
 - A routed person switched off: the Submission person (and backup) have it, and the row says why.
 (Check: suite170.)
 
-## Apply a review file (owner, 18 Dec 2026, server 2.185.0 / page 2.202.0)
+## Apply a review file (owner, 18 Dec 2026, server 2.187.0 / page 2.204.0)
 
 Owner (REC TL review): the accounts the previous supervisor closed and took out of the AR inventory, and the 2025 accounts already paid and closed, are excluded; Roselle is no longer handled; an account now in the client's inventory is added at once ("do not need to wait for another inventory").
 - Claims page, **Apply a review file** (admin or the client's team lead; `claims.reviewFile`). Pick the client and the answered sheet. The page finds the claim # (or patient + DOS) columns and the answers column (Additional Comment, Decision, Answer...). Each answer gets **Exclude**, **Add to AR** or **Skip** (a guess first: closed / removed / paid = Exclude, added / in inventory = Add).
