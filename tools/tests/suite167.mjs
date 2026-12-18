@@ -86,6 +86,19 @@ S("A biller the supervisor picks as QA person audits (owner, 17 Dec 2026)");
   ok("Bela cannot work Arun's claim", !!(await err(BE("queue.open", { id: pool[1].id }))));
 }
 
+S("Every desk team lead audits their clients, named on the profile or not (owner, 18 Dec 2026)");
+{
+  // Pia is a Payment posting team lead in Sunrise's project; take her off the profile and the RACI: she still audits
+  await A("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode: "person", lead: U("Mona Manager").id, backup: null });
+  await TI("raci.save", { client_id: sun.id, r: [U("Arun Agent").id], a: [U("Tina Lead").id], c: [], i: [] });
+  const me = (await PI("auth.me")).user;
+  ok("Pia is a desk team lead (supervisor on Posting)", me.role === "supervisor", me.role);
+  ok("not on the profile, she still audits Sunrise", await audits(PI));
+  ok("auth.me shows the Audit tab", me.qa_auditor === true);
+    const page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("the desk team lead's bar has Audit as its own tab", /\["claims", "Claims"\], \.\.\.\(me\.qa_auditor \? \[\["qaaudit", "Audit"\]\]/.test(page));
+}
+
 S("Nobody audits their own work; Responsible stays out");
 await TI("raci.save", { client_id: sun.id, r: [U("Arun Agent").id], a: [U("Tina Lead").id, U("Arun Agent").id], c: [], i: [] });
 ok("a biller saved as A too audits (A wins over R)", await audits(AR));
