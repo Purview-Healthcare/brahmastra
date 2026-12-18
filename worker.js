@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.188.0";
+const VERSION = "2.189.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1011,9 +1011,11 @@ async function qaClientsOf(env, user) {
   // backups, and who is saved as A), Consulted and Informed. Responsible (the billers, the desk people) audit only as QA people.
   const raciOn = await qaRaciClients(env, user, cls);
   // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
-  // a Payment posting / Submission person audits AR only as a QA person or from the RACI (2.142.0; owner 17 Dec 2026)
-  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id)).map(out);
+  // a Payment posting / Submission person audits AR as a QA person or from the RACI (2.142.0; owner 17 Dec 2026); a desk team
+  // lead (a supervisor) audits every client in their scope like an AR team lead (owner, 18 Dec 2026: "all the supervisors ...
+  // does the audit"; Snehal, the Payment posting TL, had no Audit option: she was not set on the clients' profiles)
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
+  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (lead && inScope(user, c.id) && c.qa_leads !== 0)).map(out);
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
 /* the clients where this person is on the RACI as Accountable, Consulted or Informed (never only Responsible) */
@@ -1336,7 +1338,7 @@ function handoffFilter(user, payload) {
   }
   const desk = user.is_admin ? null : userDesk(user);
   // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
-  // EV's claim checks (dept 'ev', 2.188.0) are their own list: someone only on EV sees only those, and the desk lists never show them
+  // EV's claim checks (dept 'ev', 2.189.0) are their own list: someone only on EV sees only those, and the desk lists never show them
   const dept = evOnly(user) ? "ev" : payload.dept === "ev" ? "ev" : ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
   // The Submission chip also shows the follow-up checks after submitting and the rejections.
   let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : " AND h.dept <> 'ev'")
@@ -7468,7 +7470,7 @@ async function postedLockAt(env, c) {
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
    Not for Payment posting and Submission people: a share does not take them past their desk. */
 const viewShareOf = (user, c) => !!c && !deskOf(user) && viewOnlyOf(user, c.client_id);
-/* Someone only on EV reads a claim only when it was sent to EV (2.188.0), on a client they are on: never the client's other claims. */
+/* Someone only on EV reads a claim only when it was sent to EV (2.189.0), on a client they are on: never the client's other claims. */
 const evReads = async (env, user, c) => inScope(user, c.client_id) && !!(await one(env, "SELECT 1 AS x FROM handoffs WHERE claim_id = ? AND dept = 'ev' LIMIT 1", c.id));
 async function canReadClaim(env, user, c, payload) { if (evOnly(user)) return evReads(env, user, c); return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id, payload)); }
 
@@ -7682,7 +7684,7 @@ const userDepts = (user) => rowDepts({ department: user && user.department, depa
 const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
-// EV's claim checks (2.188.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
+// EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
 const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
@@ -15180,7 +15182,7 @@ const OPS = {
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
     const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev' LIMIT 1", user.id, user.id, user.id);
-    // EV's claim checks (2.188.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
+    // EV's claim checks (2.189.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
     // (asked only of EV people and anyone set on a client's EV: the open EV steps by their status index, few at any time)
     const evn = !(isEvUser(user) || [...dset].some((k) => k.endsWith("|ev"))) ? null : await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE dept = 'ev' AND status IN ('pending','assigned') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?
         OR (client_id || '|ev') IN (SELECT value FROM json_each(?))) AND claim_id IN (SELECT id FROM claims)`, user.id, user.id, user.id, JSON.stringify([...dset]));
@@ -15272,7 +15274,7 @@ const OPS = {
     // went: where a rejected recheck went (rejection, submission, biller, or kept: the claim was already closed and stays so)
     // pool: the claim came back to AR but its biller no longer works the client, so it went to the pool (backToPool, QA3-02)
     let guard = null, listed = false, went = "", pool = null, post = null;
-    // EV's claim checks (owner, 18 Dec 2026, 2.188.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
+    // EV's claim checks (owner, 18 Dec 2026, 2.189.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
     // desk); EV answers with a normal note and sends it back: to whoever sent it (default), the AR biller, Submission or Posting.
     if (h.dept === "ev" && !["complete", "pending", "inprocess", "other"].includes(outcome)) throw bad("Pick Done (send it back), in process, pending or other.");
     if (outcome === "ev" && !["posting", "submission", "rejection"].includes(h.dept)) throw bad("Only Payment posting, Submission or Rejections send a claim to EV.");
@@ -17647,7 +17649,7 @@ const OPS = {
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", "kept closed", { why, reviewed, findings, next, origin, kept: true }));
       to = "kept closed";
     } else if (route === "dept") {
-      // EV too (owner, 18 Dec 2026, 2.188.0): EV checks the eligibility and sends the claim back to the biller with its note
+      // EV too (owner, 18 Dec 2026, 2.189.0): EV checks the eligibility and sends the claim back to the biller with its note
       const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
       if (!dept) throw bad("Pick the department to send it back to.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);

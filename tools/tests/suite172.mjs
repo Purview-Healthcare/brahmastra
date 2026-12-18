@@ -1,4 +1,4 @@
-/* Suite 172 (owner, 18 Dec 2026, 2.188.0): EV as one more "send to". A desk asks EV (More > Need assistance from EV), a team
+/* Suite 172 (owner, 18 Dec 2026, 2.189.0): EV as one more "send to". A desk asks EV (More > Need assistance from EV), a team
    lead's review sends a claim to EV, and EV's Done sends it back: to who sent it, the AR biller, Submission or Posting.
    Made-up people and claims only. */
 import { makeRig } from "./rig.mjs";
@@ -160,7 +160,7 @@ S("The code and the rules");
 {
   const W = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("version 2.188.0 or later", /const VERSION = "2\.(18[89]|19\d)\.\d+"/.test(W));
+  ok("version 2.189.0 or later", /const VERSION = "2\.(189|19\d)\.\d+"/.test(W));
   ok("the rules say it", /Need assistance from EV/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

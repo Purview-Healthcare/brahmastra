@@ -203,7 +203,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   listed those claims, but with no buttons a claim could not move (a team lead saw "Can't close yet" and nothing else). Routing
   is unchanged: a rejected claim still goes to the Rejections person first. (Check: suite170.)
 
-## EV is one more "send to" (owner, 18 Dec 2026, 2.188.0)
+## EV is one more "send to" (owner, 18 Dec 2026, 2.189.0)
 - Payment posting, Submission and Rejections: More ▾ › **Need assistance from EV**, with the usual comment (the claim's notes have
   the details). The client's EV person (EV on the profile, else its backup) gets it in a list "Claims from AR / Submission" on the
   EV page, with a bell line. The desk's step stays open as **With EV** (the TAT keeps running) and can't be sent to EV twice.
