@@ -296,7 +296,8 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
   ok("Payment posting's Assistance from AR tab and the filter: the same claims, the same count", JSON.stringify(tPia) === JSON.stringify(fPost) && tPia.length === 1, { tab: tPia, filter: fPost });
   const tQuin = await tabClaims(QU, { dept: "submission" }), tRex = await tabClaims(RX, { dept: "rejection" });
   const fSub = ids(await TI("claims.list", { handoff_status: "assist:submission", page_size: 500 })), fRej = ids(await TI("claims.list", { handoff_status: "assist:rejection", page_size: 500 }));
-  ok("Submission's tab and assist:submission agree; Rejections' tab and assist:rejection agree", JSON.stringify(tQuin) === JSON.stringify(fSub) && JSON.stringify(tRex) === JSON.stringify(fRej), { tQuin, fSub, tRex, fRej });
+  // 2.186.0 (owner, 18 Dec 2026): the Submission person runs the client's Rejections too, so Quin's tab holds both
+  ok("Submission's tab = assist:submission + assist:rejection; Rejections' tab and assist:rejection agree", JSON.stringify(tQuin) === JSON.stringify([...new Set([...fSub, ...fRej])].sort()) && JSON.stringify(tRex) === JSON.stringify(fRej), { tQuin, fSub, tRex, fRej });
   const tAll = await tabClaims(A, {}), fAll = await A("claims.list", { handoff_status: "assist:any", page_size: 500 });
   ok("the admin's tab over every desk and client, Any desk on Claims and the tags: one count (" + tAll.length + ")", JSON.stringify(tAll) === JSON.stringify(ids(fAll)) && fAll.total === tAll.length
     && tAll.length === (await tagged(sun, /needs assistance from AR$/)).length + (await tagged(lake, /needs assistance from AR$/)).length, { tab: tAll.length, filter: fAll.total });

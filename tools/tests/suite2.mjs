@@ -91,7 +91,9 @@ const rl = await RI("handoffs.list", {}); const rj = rl.rows.find((h) => h.claim
 ok("rejection lands with Rina", rj && rj.dept === "rejection", rl.rows.map((h) => h.dept));
 cl2 = await claim(c2); ok("AR sees In process · Rejections", cl2.state === "in_process" && cl2.handoff_status === "with_rejection", [cl2.state, cl2.handoff_status]);
 await toSub(c4, "Claim Rejected");
-const rl2 = await RI("handoffs.list", {}); ok("biller's Claim Rejected + Need to Resubmit goes to Rina, not Mark", rl2.rows.some((h) => h.claim_id === c4.id && h.dept === "rejection") && !(await MK("handoffs.list", {})).rows.some((h) => h.claim_id === c4.id), rl2.rows.map((h) => h.dept));
+const rl2 = await RI("handoffs.list", {}); ok("biller's Claim Rejected + Need to Resubmit goes to Rina (the Rejections desk), not to Submission", rl2.rows.some((h) => h.claim_id === c4.id && h.dept === "rejection") && !(await MK("handoffs.list", {})).rows.some((h) => h.claim_id === c4.id && h.dept !== "rejection"), rl2.rows.map((h) => h.dept));
+// 2.186.0 (owner, 18 Dec 2026): Mark, the client's Submission person, also sees and acts on its Rejections claims
+{ const mr = (await MK("handoffs.list", {})).rows.find((h) => h.claim_id === c4.id); ok("Mark (Submission) sees Rina's Rejections claim with the buttons", !!mr && mr.can_close, mr && mr.dept); }
 await toSub(c5, "Claim Denied");
 const mixed = await RI("handoffs.list", { dept: "submission" }); ok("Rina's list puts rejections first", mixed.rows.length && mixed.rows[0].dept === "rejection", mixed.rows.map((h) => h.dept));
 ok("Mark still gets the non-rejection resubmission", (await MK("handoffs.list", {})).rows.some((h) => h.claim_id === c5.id));
