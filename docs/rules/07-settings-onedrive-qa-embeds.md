@@ -156,6 +156,11 @@ what they need.
   or payer as an error an auditor found on that biller's work in the last 30 days, up to 3 a biller a day, highest balance first;
   the rest show it as a hint). A "Why this sample" table per biller (stage, worked, by target, by past errors, errors in 30 days).
   Plans: All claims, Suggested sample, Stage target only. Counts: audited, rework to do, rework done, rebuttal waiting.
+- **Audit: Download CSV on every list (owner, 18 Dec 2026, page 2.208.0):** the rows shown, with the filters on (as Needs
+  attention). AR audit: Claims (All claims, Suggested sample, Stage target only: every row of the list, not only the 1,000 drawn),
+  Why this sample, My audit set (the tile picked), Dashboard (shown or ticked claims, in the columns picked; the Excel stays),
+  Rebuttals (to re-audit, verdict, decided), Rework, Error list, My quality. Posting audit: Each poster (and Submission
+  production), Check-wise (the filter picked; the Excel stays), Rework, Rebuttals, My audited lines. Admin › Audit trail too.
 - **Audit › Claims filters (owner, 17 Dec 2026, server 2.184.0 / page 2.200.0):** above the claim list: Payer, Patient (name has),
   Claim # / account, SAAG status, Sub-status, Action (each list narrows to the one picked before), Follow-ups (Any, 3+, 5+ or Custom:
   a number typed; the count is every work entry by billers on the claim, as Needs attention › 3+ follow-ups), Why suggested (Any,
