@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.191.0";
+const VERSION = "2.192.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7554,7 +7554,7 @@ async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (
    files it had were locked when Posting closed it, and stay locked: the time of the claim's latest such reopening, or 0. */
 async function postedLockAt(env, c) {
   if (!c || !c.id) return 0;
-  const r = await one(env, "SELECT MAX(at) AS at FROM claim_events WHERE claim_id = ? AND kind IN ('refreshed', 'handoff_back') AND data_json LIKE ?", c.id, '%"posted_closed":true%');
+  const r = await one(env, "SELECT MAX(at) AS at FROM claim_events WHERE claim_id = ? AND kind IN ('refreshed', 'handoff_back', 'returned_to_biller') AND data_json LIKE ?", c.id, '%"posted_closed":true%');
   return (r && r.at) || 0;
 }
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
@@ -17981,7 +17981,8 @@ const OPS = {
     if (!commentOk(todo)) throw bad("Write what the biller must do now, a few words at least.");
     // owner, 16 Dec 2026 (2.161.0): every return says whether it is the biller's error (a QA audit with those errors, so the
     // biller's score goes down, and rework) or no error (a new update came in: no score change)
-    const kind = ["error", "update"].includes(payload.kind) ? payload.kind : "";
+    const where = ["ar", "posting", "submission"].includes(payload.where) ? payload.where : "ar";
+    const kind = where !== "ar" ? "desk" : ["error", "update"].includes(payload.kind) ? payload.kind : "";
     if (!kind) throw bad("Pick whether this is the biller's error or no error (a new update came).");
     let qaErrs = [];
     if (kind === "error") {
@@ -17993,8 +17994,30 @@ const OPS = {
       if (!qaErrs.length) throw bad("Pick the error the biller made (from the QA error list).");
       for (const e of qaErrs) if (!commentOk(e.note)) throw bad(`Write your note on ${e.name}, a few words at least.`);
     }
-    if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only and cannot be returned.");
+    // owner, 18 Dec 2026 (2.192.0): a claim Posting closed can be returned too (before: refused). The supervisor says where the
+    // error is: AR (the biller fixes it; Posting's record stays as it is), Payment posting or Submission (it opens again at that
+    // desk, which fixes it). The entries and files from before stay locked, as after a take-back upload.
+    const wasPosted = postedClosed(c);
     const now = Date.now(), today = isoDate(payload.today) || isoToday(), cno = c.claim_no || c.account_no || "a claim";
+    if (where !== "ar") {
+      const dept = where, cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);
+      const people = await deskPeople(env, cl, dept);
+      if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
+      if (await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", c.id, dept)) throw bad(`It is already open with ${DEPT_LABEL[dept]}.`);
+      const prevD = await one(env, "SELECT COUNT(*) AS n FROM claim_events WHERE claim_id = ? AND kind = 'returned_to_biller'", c.id), nD = ((prevD && prevD.n) || 0) + 1;
+      const due = addWorkingHours(now, tatHours(cl, dept));
+      const hb = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
+      const label = DEPT_LABEL[dept], st = [];
+      // from_dept 'review': sent on purpose, so the desk's auto returns (by mistake, no notes) leave it alone
+      st.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'review')`)
+        .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, "Returned by supervisor: " + label + " error", due, people.lead, people.backup, ("Why: " + reason + " To do: " + todo).slice(0, 2000), c.assigned_to || c.last_worked_by || (hb && hb.biller_id) || null));
+      st.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', first_up = 0, updated_at = ? WHERE id = ?").bind("with_" + dept, IN_PROCESS, "Returned to " + label + " by " + user.name, now, c.id));
+      st.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} returned claim ${cno} to ${label} (${label} error). Why: ${reason} To do: ${todo}`.slice(0, 300), "handoffs", c.client_id));
+      st.push(claimEvent(env, c.id, user, "returned_to_biller", label, { reason, todo, n: nD, from_state: c.state, reopened: wasPosted || ["closed", "excluded", "completed"].includes(c.state), dept, where, kind: "desk", due_at: due, ...(wasPosted ? { posted_closed: true } : {}) }));
+      await env.DB.batch(st);
+      await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${label} (${nD}, ${label} error)`);
+      return { ok: true, to: label, n: nD, reopened: wasPosted, waits: "", kind: "desk", where, score: null, due_at: due };
+    }
     // the biller: the one picked, else whose list it is on, else who last worked it (an AR biller, never a desk person)
     let target = str(payload.user_id, 60);
     if (!target) {
@@ -18040,7 +18063,7 @@ const OPS = {
         .bind(JSON.stringify(qaErrs), sc.fatal, sc.major, sc.nonfatal, sc.deduction, sc.score, reason, todo, now, user.id, user.name, aid, entry.key, c.id, c.client_id, b.id, b.name, entry.created_at, now, now));
       stmts.push(claimEvent(env, c.id, user, "qa_audit", `QA audit · Error · Score ${qaPct(sc.score)} (supervisor return)`, qaTimelineData({ score: sc.score, qa_status: "Error", audit_type: "Data Audit", deduction: sc.deduction, qa_note: reason, suggestion: todo, rework: 1 }, qaErrs)));
     }
-    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind, fix_by: fixBy,
+    stmts.push(claimEvent(env, c.id, user, "returned_to_biller", b.name, { reason, todo, n, from_state: c.state, reopened, waits: atDesk ? atDesk.dept : "", kind, fix_by: fixBy, where: "ar", ...(wasPosted ? { posted_closed: true } : {}),
       errors: qaErrs.map((e) => ({ name: e.name, crit: e.crit, note: e.note })), score: sc ? sc.score : null, deduction: sc ? sc.deduction : null }));
     await env.DB.batch(stmts);
     await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${b.name} (${n}, ${kind === "error" ? "error, score " + qaPct(sc.score) : "no error, new update"})`);
@@ -18052,7 +18075,7 @@ const OPS = {
   "attention.returnToBillerBulk": async ({ env, user, payload }) => {
     const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 200);
     if (!ids.length) throw bad("Pick the claims to return.");
-    if (!["error", "update"].includes(payload.kind)) throw bad("Pick whether this is the biller's error or no error (a new update came).");
+    if (!["posting", "submission"].includes(payload.where) && !["error", "update"].includes(payload.kind)) throw bad("Pick whether this is the biller's error or no error (a new update came).");
     if (!commentOk(str(payload.reason, 1000).trim())) throw bad("Write why you are returning them, a few words at least.");
     if (!commentOk(str(payload.todo, 2000).trim())) throw bad("Write what the biller must do now, a few words at least.");
     const done = [], failed = [];
