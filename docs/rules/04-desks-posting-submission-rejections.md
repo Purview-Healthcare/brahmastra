@@ -196,6 +196,12 @@ for Rejections or Submission, a Needs attention answer that sends it back) whose
 the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
 claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).
 
+## Submission runs its Rejections too (owner, 18 Dec 2026, 2.186.0)
+- The client's Submission person and backups act on its Rejections claims too (assign, Completed, Need assistance from AR, client,
+  Can't close yet), as the Rejections person and backups do. Rejections is part of the Submission team: the Submission tab already
+  listed those claims, but with no buttons a claim could not move (a team lead saw "Can't close yet" and nothing else). Routing
+  is unchanged: a rejected claim still goes to the Rejections person first. (Check: suite170.)
+
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 
 - Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
