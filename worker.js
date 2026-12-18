@@ -16962,10 +16962,10 @@ const OPS = {
       if (what === "exclude") {
         if (!ex) { out.push({ ...base, result: "none", why: "Not in Brahmastra: nothing to exclude, it stays out" }); continue; }
         if (ex.state === "excluded" || ex.state === "closed") { out.push({ ...base, result: "none", why: "Already " + ex.state, claim_id: ex.id }); continue; }
-        out.push({ ...base, result: "exclude", why: "Found: will be excluded", claim_id: ex.id }); toExclude.push(ex.id);
+        out.push({ ...base, result: "exclude", why: apply ? "Found: excluded" : "Found: will be excluded", claim_id: ex.id }); toExclude.push(ex.id);
       } else {
         if (ex) { out.push({ ...base, result: "none", why: `Already in Brahmastra (${ex.state})`, claim_id: ex.id }); continue; }
-        out.push({ ...base, result: "add", why: "Not in Brahmastra: will be added, open, to the pool" });
+        out.push({ ...base, result: "add", why: apply ? "Not in Brahmastra: added, open, to the pool" : "Not in Brahmastra: will be added, open, to the pool" });
         const billed = x.balance == null || x.balance === "" ? NaN : Number(String(x.balance).replace(/[$,\s]/g, ""));
         const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
         const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;

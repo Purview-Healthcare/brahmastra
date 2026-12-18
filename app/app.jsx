@@ -9322,7 +9322,7 @@ function SubUploadBox({ ctx, onClose, onDone }) {
    the inventory, not in Brahmastra yet) or Skip. Preview first (claims.reviewFile, apply false), then Apply. */
 const RV_COLS = { claim_no: ["claim id(s)", "claim id", "claim no", "claim #", "claimid", "claim number"], patient: ["patient name", "patient", "trim"], dos: ["dos", "service date", "servicedate", "date of service"],
   payer: ["insurance", "carrier", "payer", "carriername"], balance: ["charges", "total charges", "balance", "insreceivable", "billed"], location: ["location", "office"] };
-const rvDefault = (v) => /clos|remov|exclud|paid|not handl/i.test(v) ? "exclude" : /add|in inventory|missed/i.test(v) ? "add" : "";
+const rvDefault = (v) => /clos|remov|exclud|paid|not handl|no longer|roselle/i.test(v) ? "exclude" : /add|in inventory|missed/i.test(v) ? "add" : "";
 function rvRead(sheets) {
   const norm = (x) => String(x == null ? "" : x).toLowerCase().replace(/\s+/g, " ").trim();
   for (const sh of sheets) for (let hi = 0; hi < Math.min(15, sh.rows.length); hi++) {
