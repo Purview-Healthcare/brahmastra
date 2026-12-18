@@ -154,7 +154,7 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   the checks marked 1; Fatal / Non Fatal counts go in row_json. Final Score % is the score.
 - **Urgent requests**: "(Location) Urgent Request - (Month YYYY).xlsx" in the location's month folder, same columns as its
   appointment sheet, so its rows count as production.
-- **The board** (op dentalev.board; Audit › Dental EV, and EV › All dental quality; team leads and the admin only): every
+- **The board** (op dentalev.board; Audit › Dental EV, and EV › Dental QA board; team leads and the admin only): every
   EV verifier (not supervisors), even with no rows, with clients, production, urgent, audited, sample %, QA score (average
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite170.

@@ -106,7 +106,7 @@ else ok("a verifier cannot open the board (server check)", /"dentalev\.board"[\s
 
 S("3. The page");
 ok("Audit has a Dental EV tab for leads and the admin", /\["dental", "Dental EV"\]/.test(src) && /cur === "dental" \? <DentalEvBoard me=\{me\} \/>/.test(src));
-ok("EV view has All dental quality", /\["board", "All dental quality"\]/.test(src) && /tab === "board" \? <DentalEvBoard me=\{me\} \/>/.test(src));
+ok("EV view has Dental QA board", /\["board", "Dental QA board"\]/.test(src) && /tab === "board" \? <DentalEvBoard me=\{me\} \/>/.test(src));
 ok("no audit shows the red flag, not 0%", /QA not done · no quality score/.test(src) && /tr\.dq-noqa td/.test(html) && /\.dq-flag\{/.test(html));
 ok("the page reads the same QA columns (client, fatal, non fatal)", /\["client", "Client"/.test(src) && /\["nonfatal", "Non fatal"/.test(src) && /\["fatal", "Fatal"/.test(src));
 

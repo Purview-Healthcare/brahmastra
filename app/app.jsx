@@ -13344,7 +13344,7 @@ function EvView({ me }) {
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
   const s = sum.data;
   const set = (k, v) => setF((x) => ({ ...x, [k]: x[k] === v ? "" : v }));
-  const TABS = [["prod", "Production"], ["qa", "Quality"], ...(me && (me.role === "supervisor" || me.is_admin) ? [["board", "All dental quality"]] : []), ...(me && me.role === "supervisor" ? [["day", "Day summary"]] : []), ["conso", "Daily & conso"], ["issues", "Data issues" + (s && s.issues.total ? " (" + fmtInt(s.issues.total) + ")" : "")], ["files", "Files & targets"]];
+  const TABS = [["prod", "Production"], ["qa", "Quality"], ...(me && (me.role === "supervisor" || me.is_admin) ? [["board", "Dental QA board"]] : []), ...(me && me.role === "supervisor" ? [["day", "Day summary"]] : []), ["conso", "Daily & conso"], ["issues", "Data issues" + (s && s.issues.total ? " (" + fmtInt(s.issues.total) + ")" : "")], ["files", "Files & targets"]];
   return (
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
