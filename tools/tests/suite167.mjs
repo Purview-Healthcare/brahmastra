@@ -48,9 +48,17 @@ ok("Quinn (biller elsewhere) does not audit Sunrise", !(await audits(QO)));
 ok("Arun (Responsible, the biller) does not audit", !(await audits(AR)));
 ok("Tina (team lead in scope) audits as before", await audits(TI));
 
-S("Accountable: each desk's team lead");
-ok("Pia, the Posting team lead (Accountable on the Posting line), audits Sunrise AR", await audits(PI));
-ok("auth.me tells the page (AR audit tab)", (await PI("auth.me")).user.qa_auditor === true);
+S("A desk team lead audits their own desk, not AR (owner, 18 Dec 2026)");
+const pqaMe = async (T) => await T("pqa.me");
+ok("Pia, the Posting team lead on the profile, does not get AR's audit", !(await audits(PI)));
+ok("auth.me: no AR audit for her", (await PI("auth.me")).user.qa_auditor === false);
+{ const m = await pqaMe(PI); ok("she is the Posting audit's auditor of Sunrise", m.auditor === true && m.clients.some((c) => c.id === sun.id), m); }
+ok("Arun (an AR biller) is no posting auditor", !(await pqaMe(AR)).auditor);
+
+S("A desk person saved on the RACI tab, or picked as QA person, audits AR from the audit window");
+await TI("raci.save", { client_id: sun.id, r: [U("Arun Agent").id], a: [U("Tina Lead").id], c: [U("Pia Poster").id], i: [] });
+ok("Pia saved as Consulted audits Sunrise AR", await audits(PI));
+ok("auth.me tells the page (AR audit under Work)", (await PI("auth.me")).user.qa_auditor === true);
 ok("Pia sees Arun's worked claim in Audit › Claims", ((await PI("qaa.claims", { client_id: sun.id })).rows || []).some((r) => r.note_id === nid || r.claim_id === pool[0].id));
 ok("Pia opens it read only from the audit window", !(await err(PI("claims.get", { id: pool[0].id, audit: 1 }))), await err(PI("claims.get", { id: pool[0].id, audit: 1 })));
 ok("its timeline too", !(await err(PI("claims.timeline", { id: pool[0].id, audit: 1 }))));
@@ -86,17 +94,20 @@ S("A biller the supervisor picks as QA person audits (owner, 17 Dec 2026)");
   ok("Bela cannot work Arun's claim", !!(await err(BE("queue.open", { id: pool[1].id }))));
 }
 
-S("Every desk team lead audits their clients, named on the profile or not (owner, 18 Dec 2026)");
+S("Every Payment posting team lead audits posting on their clients, named on the profile or not (owner, 18 Dec 2026)");
 {
-  // Pia is a Payment posting team lead in Sunrise's project; take her off the profile and the RACI: she still audits
+  // Pia is a Payment posting team lead in Sunrise's project; take her off the profile and the RACI: she still audits posting
   await A("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode: "person", lead: U("Mona Manager").id, backup: null });
   await TI("raci.save", { client_id: sun.id, r: [U("Arun Agent").id], a: [U("Tina Lead").id], c: [], i: [] });
   const me = (await PI("auth.me")).user;
   ok("Pia is a desk team lead (supervisor on Posting)", me.role === "supervisor", me.role);
-  ok("not on the profile, she still audits Sunrise", await audits(PI));
-  ok("auth.me shows the Audit tab", me.qa_auditor === true);
-    const page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-  ok("the desk team lead's bar has Audit as its own tab", /\["claims", "Claims"\], \.\.\.\(me\.qa_auditor \? \[\["qaaudit", "Audit"\]\]/.test(page));
+  const m = await pqaMe(PI);
+  ok("not on the profile, she still audits Sunrise's posting", m.auditor === true && m.clients.some((c) => c.id === sun.id), m);
+  ok("and not AR", !(await audits(PI)) && me.qa_auditor === false);
+  ok("her Posting audit opens (Where it stands)", !(await err(PI("pqa.deck", { kind: "posting" }))), await err(PI("pqa.deck", { kind: "posting" })));
+  ok("and Check-wise", !(await err(PI("pqa.checks", {}))), await err(PI("pqa.checks", {})));
+  const page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("a Payment posting team lead's bar: Audit opens the Posting audit", /\.\.\.\(post \? \[\["deskqa", "Audit"\]\] : \[\]\)/.test(page));
 }
 
 S("Nobody audits their own work; Responsible stays out");

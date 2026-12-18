@@ -130,9 +130,10 @@ what they need.
   Nobody audits their own work. The admin sees every client.
 - **Everyone on the client's RACI but R audits it (owner, 17 Dec 2026, 2.180.0):** Accountable (each desk's team lead and
   backups on the profile, and who is saved as A on the RACI tab), Consulted and Informed, even a person outside the client's
-  project, and a Posting / Submission lead too. **Every desk team lead** (a supervisor on Payment posting, Submission or
-  Rejections) audits every client in their scope, like an AR team lead, even when the client profile names someone else (owner,
-  18 Dec 2026, 2.188.0); their bar shows **Audit** as its own tab (desk people who are not leads: **AR audit** in their menu). Responsible only (the billers, the desk people)
+  project. A **desk person** (Posting / Submission) audits AR only as the client's QA person or when saved as A, C or I on
+  the RACI tab (their menu: **AR audit** under Work). **A Payment posting team lead audits their own team** in the Posting audit
+  (below), not AR: on every client in their scope, named on the profile or not; **Audit** on their bar opens the Posting audit
+  (owner, 18 Dec 2026, 2.193.0). Responsible only (the billers, the desk people)
   audits only as a QA person. Any person picked as a QA person, a biller too, audits the client (owner, 17 Dec 2026). Auditing
   reads the claims; it never lets them work them.
 - **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
