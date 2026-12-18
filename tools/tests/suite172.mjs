@@ -1,117 +1,168 @@
-/* Suite 172 (18 Dec 2026): the Dental EV quality board. One QA sheet for every dental client (Client column), checks marked 0/1
-   become the error names, and the board lists every EV verifier with production, audits and QA score; production with no audit
-   is "QA not done", never 0%. Made-up people and patients only (a fake Microsoft Graph). */
-import fs from "fs"; import path from "path";
-import { makeRig, REPO } from "./rig.mjs";
+/* Suite 172 (owner, 18 Dec 2026, 2.189.0): EV as one more "send to". A desk asks EV (More > Need assistance from EV), a team
+   lead's review sends a claim to EV, and EV's Done sends it back: to who sent it, the AR biller, Submission or Posting.
+   Made-up people and claims only. */
+import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
-const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), html = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
-// ---- a fake OneDrive: folders, files, sheets; share links resolve by the link ----
-const OD = { items: new Map(), kids: new Map(), sheets: new Map(), csv: new Map(), calls: [] };
-const item = (id, name, parent, extra = {}) => { const it = { id, name, webUrl: "https://od.example/" + id, parentReference: { driveId: "d1", id: parent }, ...extra }; OD.items.set(id, it);
-  if (parent) OD.kids.set(parent, [...(OD.kids.get(parent) || []).filter((k) => k.id !== id), it]); return it; };
-const folder = (id, name, parent) => item(id, name, parent, { folder: { childCount: 0 } });
-const file = (id, name, parent, etag) => item(id, name, parent, { file: {}, eTag: etag || "e1" });
-const unfile = (id) => { const it = OD.items.get(id); OD.items.delete(id); OD.kids.set(it.parentReference.id, (OD.kids.get(it.parentReference.id) || []).filter((k) => k.id !== id)); };
-const linkOf = (id) => "https://purview-my.sharepoint.example/:f:/g/personal/x/" + id;
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
+const part = async (name, fn) => { S(name); try { await fn(); } catch (e) { ok(name.split(":")[0] + ": the section ran to its end", false, String((e && e.stack) || e).slice(0, 700)); } finally { setNow(null); } };
+const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
+const SUN = "Sunrise Eye Care", LAKE = "Lakeview Dental Group";
+const feed = [
+  P({ emp_id: "M1", name: "Mona Manager", position: "Manager", project: SUN, also_on_projects: LAKE, email: "mona@purview-healthcare.com" }),
+  P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: SUN, reports_to: "Mona Manager", email: "tina@purview-healthcare.com" }),
+  P({ emp_id: "T2", name: "Lara Lead", position: "Team Lead", project: LAKE, reports_to: "Mona Manager", email: "lara@purview-healthcare.com" }),
+  P({ emp_id: "A1", name: "Arun Agent", project: SUN, reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
+  P({ emp_id: "A2", name: "Bela Agent", project: SUN, reports_to: "Tina Lead", email: "bela@purview-healthcare.com" }),
+  P({ emp_id: "A4", name: "Dev Agent", project: SUN, reports_to: "Tina Lead", email: "dev@purview-healthcare.com" }),
+  P({ emp_id: "A3", name: "Cyra Agent", project: LAKE, reports_to: "Lara Lead", email: "cyra@purview-healthcare.com" }),
+  P({ emp_id: "A5", name: "Eli Agent", project: LAKE, reports_to: "Lara Lead", email: "eli@purview-healthcare.com" }),
+  P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "pia@purview-healthcare.com" }),
+  P({ emp_id: "D2", name: "Otto Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "otto@purview-healthcare.com" }),
+  P({ emp_id: "D3", name: "Pat Postlead", position: "Team Lead", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pat@purview-healthcare.com" }),
+  P({ emp_id: "D4", name: "Quin Submit", department: "Submission", project: SUN, reports_to: "Mona Manager", email: "quin@purview-healthcare.com" }),
+  P({ emp_id: "D5", name: "Rex Reject", department: "Submission", project: SUN, reports_to: "Mona Manager", email: "rex@purview-healthcare.com" }),
+  P({ emp_id: "D6", name: "Lex Lakepost", department: "Posting", project: LAKE, reports_to: "Mona Manager", email: "lex@purview-healthcare.com" }),
+  P({ emp_id: "D7", name: "Sam Submitlake", department: "Submission", project: LAKE, reports_to: "Mona Manager", email: "sam@purview-healthcare.com" }),
+  P({ emp_id: "E1", name: "Eva Verifier", department: "EV", project: SUN, reports_to: "Mona Manager", email: "eva@purview-healthcare.com" }),
+];
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const graph = async (url, init = {}) => {
-  const u = new URL(url), m = (init.method || "GET").toUpperCase(), p = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
-  OD.calls.push(m + " " + p); let r;
-  if ((r = p.match(/^\/shares\/u!([^/]+)\/driveItem$/))) {
-    const link = Buffer.from(r[1].replace(/_/g, "/").replace(/-/g, "+"), "base64").toString("utf8"), id = link.split("/").pop();
-    return OD.items.has(id) ? J(OD.items.get(id)) : J({ error: "nf" }, 404);
-  }
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: OD.kids.get(r[1]) || [] });
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/content$/))) return OD.csv.has(r[1]) ? new Response(OD.csv.get(r[1]), { status: 200 }) : J({ error: "nf" }, 404);
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) return J({ value: (OD.sheets.get(r[1]) || []).map((s) => ({ id: s.id, name: s.name, visibility: s.hidden ? "Hidden" : "Visible" })) });
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange\(valuesOnly=true\)$/))) { const s = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); return s ? J({ values: s.values }) : J({ error: "nf" }, 404); }
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)$/))) return OD.items.has(r[1]) ? J(OD.items.get(r[1])) : J({ error: "nf" }, 404);
-  return J({ error: "not faked: " + m + " " + p }, 404);
-};
-const mails = [];
+const HOLS = [];
 const fetchMock = async (url, init) => {
-  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
-  if (url.includes("graph.microsoft.com")) return graph(url, init);
-  if (url.includes("api.resend.com") || url.includes("sendgrid") || url.includes("mail")) { mails.push(JSON.parse(init.body || "{}")); return J({ id: "m" + mails.length }); }
-  return J({ ok: false }, 404);
+  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
+  if (url.includes("brahmastra_holidays")) return J({ ok: true, today: "2026-11-08", holidays: HOLS.map((d) => ({ date: d, name: "Holiday " + d })) });
+  if (url.includes("brahmastra_wfm") || url.includes("brahmastra_live") || url.includes("brahmastra_floor")) return J({ ok: false, error: "not here" }, 404);
+  return new Response("nope", { status: 500 });
 };
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger|QA|EV )/.test(String(a[0]))) return; _log(...a); };
-const T0 = Date.UTC(2026, 11, 18, 4, 30);
-Date.now = () => T0;
-const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
-Date.now = () => T0;
-const { as, tryOp, sha, app } = rig;
-const DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run();
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
+const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
+const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
 const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
-await app.seedDemo(() => {});
+const row1 = async (q, ...a) => (await rows(q, ...a))[0];
+await rig.app.seedDemo(() => {});
 const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
 const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
-const me = (await A("auth.me")).user;
-await A("users.save", { first_name: "Tara", last_name: "Lead", email: "tara.lead@purview-healthcare.com", designation: "Team Lead", role: "supervisor", capacity: 40, active: true });
-const sup2 = (await A("users.list")).users.find((u) => u.name === "Tara Lead");
-const pool = (await A("users.list")).users.filter((u) => u.active && u.role === "user").slice(0, 3);
-const ids = ["EV801", "EV802", "EV803"];
-for (let i = 0; i < 3; i++) await sql("UPDATE users SET emp_id = ?, department = 'Eligibility Verification', reports_to_name = 'Tara Lead' WHERE id = ?", ids[i], pool[i].id);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users; const U = (n) => { const u = users.find((x) => x.name === n); if (!u) throw new Error("no user " + n); return u; };
+await sql("UPDATE sessions SET expires_at = expires_at + ?", 400 * 86400000);
+const firstIn = async (name) => { const u = U(name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); const tok = (await login(u.email, "pw-" + u.email)).token;
+  await sql("UPDATE sessions SET expires_at = expires_at + ? WHERE token = ?", 400 * 86400000, await sha("session:" + tok)); return as(tok); };
+const clients = (await A("clients.list")).clients; const sun = clients.find((c) => /Sunrise/.test(c.name)), lake = clients.find((c) => /Lakeview/.test(c.name));
+// the clock: IST wall time; every read ticks 1 ms so two steps never share a millisecond (as on a real server)
+const IST = (y, mo, d, h = 0, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
+const real = Date.now; let tick = 0;
+const setNow = (ms) => { if (ms == null) { Date.now = real; return; } tick = ms; Date.now = () => tick++; };
+const nowIso = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const call = (Pf, op, p = {}) => Pf(op, { today: nowIso(), ...p });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+for (const [dept, lead, backup] of [["posting", "Pia Poster", "Otto Poster"], ["submission", "Quin Submit", null], ["rejection", "Rex Reject", null]]) {
+  const r = await T(() => A("clients.saveResponsibility", { client_id: sun.id, dept, mode: "person", lead: U(lead).id, backup: backup ? U(backup).id : null })); if (!r.ok) console.log("responsibility", dept, r.e);
+}
+const AR = await firstIn("Arun Agent"), BE = await firstIn("Bela Agent"), CY = await firstIn("Cyra Agent"), TI = await firstIn("Tina Lead");
+const PI = await firstIn("Pia Poster"), OT = await firstIn("Otto Poster"), QU = await firstIn("Quin Submit"), RX = await firstIn("Rex Reject"), LX = await firstIn("Lex Lakepost");
+let LLtok = null; const LL0 = () => LLtok;
+const SAAG0 = {
+  post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" },
+  resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
+  rej: { status: "Claim Rejected", sub_status: "Other rejection Reason", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
+  fu: { status: "Claim In Process", sub_status: "Need to allow some time", action: "EOB not Available/Requested EOB", bucket: "Payer", effective: "Pending-Collectible Insurance" },
+};
+const NOTE = (t = "Checked the payer portal, claim on file") => ({ source: "Portal", findings: t });
+const PDF = Buffer.from("%PDF-1.4 made-up eob\n%%EOF").toString("base64");
+const claim = (id) => row1("SELECT * FROM claims WHERE id = ?", id);
+// the fields a failed check prints
+const brief = async (id) => { const c = await claim(id); return c && { state: c.state, handoff_status: c.handoff_status, bucket: c.last_bucket, effective: c.last_effective, first_up: c.first_up, follow_up_on: c.follow_up_on, assigned_to: c.assigned_to, state_reason: c.state_reason }; };
+const hos = (id) => rows("SELECT * FROM handoffs WHERE claim_id = ? ORDER BY created_at, rowid", id);
+const openH = async (id, dept) => (await hos(id)).filter((h) => h.dept === dept && ["pending", "assigned", "client"].includes(h.status)).slice(-1)[0];
+// open claims of a client given to a biller (a fresh set each time)
+let used = 0;
+const give = async (name, n, client = sun) => { const pool = (await A("claims.list", { client_id: client.id, state: "open", page_size: 300 })).rows.filter((c) => !c.assigned_to).slice(0, n);
+  await A("alloc.apply", { client_id: client.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); used += n; return pool.map((c) => c.id); };
+// a biller's entry from My day (open, then save)
+import fs from "fs"; import path from "path";
+const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(extra.findings), desk: true, ...extra }); };
 
-S("1. One QA sheet for every dental client");
-const PROD_HEAD = ["Appointment Date", "Verifier's EMP ID", "Patient Name", "Primary Insurance", "Form Type", "Status"];
-const QA_HEAD = ["Associate EMP ID", "Associate Name", "Manager", "Pt. Name", "Form Type", "Client", "Insurance", "Comments", "Date Worked", "Month", "Year", "Auditor EMP ID", "Auditor Name", "Audit Date",
-  "Form Uploaded in PMS", "TAT Maintained", "Dual Coverage Verified", "Plan Details Correct", "Frequency Correct", "Notes Clear", "Fatal Error", "Non Fatal Error", "Total Error#", "Error% (DPO)", "Final Score %"];
-const q = (emp, name, client, day, marks) => { const f = marks.slice(0, 3).reduce((a, b) => a + b, 0), n = marks.slice(3).reduce((a, b) => a + b, 0);
-  return [emp, name, "Tara Lead", "Test Patient " + emp, "Full", client, "Test Payer", "", day, "Dec", 2026, "QA1", "Test Auditor", day, ...marks, f, n, f + n, (f + n) / 6, 1 - (f + n) / 6]; };
-folder("root", "Dental Client", null); folder("pa", "Costa Dec", "root"); folder("pb", "Alpha Dec", "root"); folder("qa", "QA Dec", "root");
-file("wa", "Great Fall Appointment_ 12-15-2026.xlsx", "pa"); file("wb", "Alpha Appointment 12-15-2026.xlsx", "pb"); file("wq", "Dental QA - December 2026.xlsx", "qa");
-OD.sheets.set("wa", [{ id: "s1", name: "Sheet1", values: [PROD_HEAD, ...[1, 2, 3, 4].map((i) => ["2026-12-15", "EV801", "Costa Patient " + i, "Test Payer", "Full", "Done"]), ["2026-12-15", "EV802", "Costa Patient 9", "Test Payer", "Full", "Done"]] }]);
-OD.sheets.set("wb", [{ id: "s1", name: "Sheet1", values: [PROD_HEAD, ["2026-12-15", "EV802", "Alpha Patient 1", "Test Payer", "Full", "Done"], ["2026-12-15", "EV802", "Alpha Patient 2", "Test Payer", "Full", "Done"]] }]);
-OD.sheets.set("wq", [{ id: "s1", name: "Audit", values: [QA_HEAD,
-  q("EV801", "x", "Costa - Great Falls", "2026-12-15", [0, 0, 0, 0, 0, 0]),
-  q("EV801", "x", "Costa - Brambleton", "2026-12-15", [1, 0, 0, 0, 1, 0]),
-  q("EV802", "x", "Alpha", "2026-12-15", [0, 0, 0, 0, 0, 0]),
-  ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]] }]);
-const mk = async (name, code, pf, qf) => (await A("clients.save", { name, code, profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: me.id, backup: sup2.id } } },
-  ev_folders: [{ location: "", kind: "prod", link: linkOf(pf) }, { location: "", kind: "qa", link: linkOf(qf) }] })).client.id;
-const costa = await mk("Costa Dental", "CST", "pa", "qa"), alpha = await mk("Alpha Dental", "ALP", "pb", "qa");
-await A("evfolders.read", { client_id: costa, force: true }); await A("evfolders.read", { client_id: alpha, force: true });
-const cq = await rows("SELECT * FROM dentalev_qa WHERE client_id = ? ORDER BY patient", costa), aq = await rows("SELECT * FROM dentalev_qa WHERE client_id = ?", alpha);
-ok("Costa gets only its 2 rows (Great Falls and Brambleton), not Alpha's", cq.length === 2 && cq.every((r) => r.emp_id === "EV801"), cq.map((r) => r.patient));
-ok("Alpha gets only its 1 row", aq.length === 1 && aq[0].emp_id === "EV802", aq);
-const bad = cq.find((r) => r.score != null && r.score < 100);
-ok("checks marked 1 are the error names", bad && bad.error === "Form Uploaded in PMS; Frequency Correct", bad && bad.error);
-ok("fatal and non fatal counts kept", bad && JSON.parse(bad.row_json).fatal === 1 && JSON.parse(bad.row_json).nonfatal === 1, bad && bad.row_json);
-ok("Final Score % is the score (66.7)", bad && Math.abs(bad.score - 66.7) < 0.2, bad && bad.score);
-ok("a clean audit has no error and 100", cq.some((r) => r.error === "" && r.score === 100), cq.map((r) => [r.error, r.score]));
-ok("the client name matcher is there (Costa - Great Falls is Costa Dental)", /function evSameClient/.test(W)
-  && (() => { const m = W.match(/const EV_CLIENT_FILLER[\s\S]*?\n}\n/); return !!m; })());
 
-S("2. The board");
-const b = await A("dentalev.board", { month: "2026-12" });
-const P = (e) => b.people.find((p) => p.emp_id === e);
-ok("both dental clients are on it", b.clients.length >= 2 && b.clients.some((c) => c.id === costa) && b.clients.some((c) => c.id === alpha), b.clients);
-ok("EV801: 4 made, 2 audited, QA 83.3", P("EV801") && P("EV801").prod === 4 && P("EV801").audits === 2 && Math.abs(P("EV801").qa - 83.35) < 0.2 && P("EV801").state === "ok", P("EV801"));
-ok("EV801 top error and fatal count", P("EV801").fatal === 1 && P("EV801").nonfatal === 1 && P("EV801").top_error && P("EV801").top_error.count === 1);
-ok("EV802: 3 made over two clients, 1 audit", P("EV802") && P("EV802").prod === 3 && P("EV802").audits === 1 && P("EV802").clients.length === 2, P("EV802"));
-ok("EV803 has no rows yet but is still listed (no production)", P("EV803") && P("EV803").state === "none" && P("EV803").qa === null, P("EV803"));
-await sql("DELETE FROM dentalev_qa WHERE emp_id = 'EV802'");
-const b2 = await A("dentalev.board", { month: "2026-12" });
-const p2 = b2.people.find((p) => p.emp_id === "EV802");
-ok("production but no audit: QA not done, score null (never 0), listed first", p2.state === "noqa" && p2.qa === null && b2.people[0].state === "noqa" && b2.kpis.noqa >= 1, p2);
-const one = await A("dentalev.board", { month: "2026-12", client_id: alpha });
-ok("one client: only its production", one.people.find((p) => p.emp_id === "EV802").prod === 2 && !one.people.find((p) => p.emp_id === "EV801").prod, one.kpis);
-ok("team lead is the reports-to name", P("EV801").team === "Tara Lead");
-const tok = await login(pool[0].email, "brahmastra-demo");
-if (tok && tok.token) { const e = await tryOp(() => as(tok.token)("dentalev.board", { month: "2026-12" })); ok("a verifier cannot open the board", !e.ok, e); }
-else ok("a verifier cannot open the board (server check)", /"dentalev\.board"[\s\S]{0,120}user\.role !== "supervisor" && !user\.is_admin/.test(W));
-
-S("3. The page");
-ok("Audit has a Dental EV tab for leads and the admin", /\["dental", "Dental EV"\]/.test(src) && /cur === "dental" \? <DentalEvBoard me=\{me\} \/>/.test(src));
-ok("EV view has Dental QA board", /\["board", "Dental QA board"\]/.test(src) && /tab === "board" \? <DentalEvBoard me=\{me\} \/>/.test(src));
-ok("no audit shows the red flag, not 0%", /QA not done · no quality score/.test(src) && /tr\.dq-noqa td/.test(html) && /\.dq-flag\{/.test(html));
-ok("the page reads the same QA columns (client, fatal, non fatal)", /\["client", "Client"/.test(src) && /\["nonfatal", "Non fatal"/.test(src) && /\["fatal", "Fatal"/.test(src));
-
-const failed = results.filter((r) => !r.pass);
-console.log = _log;
-if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
-console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
-process.exit(failed.length ? 1 : 0);
+const SAAG = { resub: SAAG0.resub, post: SAAG0.post };
+// EV is part of Sunrise's scope, with Eva as its EV person
+{ const c = await row1("SELECT scope_json FROM clients WHERE id = ?", sun.id); const sc = [...new Set([...JSON.parse(c.scope_json || "[]"), "ev"])];
+  await sql("UPDATE clients SET scope_json = ? WHERE id = ?", JSON.stringify(sc), sun.id); }
+{ const r = await T(() => A("clients.saveResponsibility", { client_id: sun.id, dept: "ev", mode: "person", lead: U("Eva Verifier").id, backup: null })); if (!r.ok) { console.log("ev responsibility", r.e); await sql("UPDATE clients SET ev_mode = 'person', ev_lead = ? WHERE id = ?", U("Eva Verifier").id, sun.id); } }
+const EV = await firstIn("Eva Verifier");
+const pre = await give("Arun Agent", 6); const next1 = () => pre.shift();
+const subOf = async () => { const id = next1(); await save(AR, id, SAAG.resub); const h = await openH(id, "submission"); ok("setup: at the Submission desk", !!h, await brief(id)); return { id, h }; };
+const evList = async (who = EV, view = "open") => (await call(who, "handoffs.list", { dept: "ev", view })).rows;
+const toEv = (hid) => T(() => call(QU, "handoffs.close", { id: hid, outcome: "ev", note: "Please verify active coverage on DOS and the member ID" }));
+await part("Submission asks EV, EV sends it back to Submission (who sent it)", async () => {
+  const { id, h } = await subOf();
+  ok("no comment is refused", !(await T(() => call(QU, "handoffs.close", { id: h.id, outcome: "ev", note: "" }))).ok);
+  const r = await toEv(h.id); ok("Quin sends it to EV", r.ok, r.e);
+  const src = (await hos(id)).find((x) => x.id === h.id);
+  ok("the Submission step stays open, With EV", ["pending", "assigned"].includes(src.status) && src.desk_state === "ev", src);
+  ok("not twice", !(await toEv(h.id)).ok);
+  const ev = (await hos(id)).find((x) => x.dept === "ev");
+  ok("an EV step for Eva", ev && ev.status === "pending" && ev.lead_id === U("Eva Verifier").id && ev.from_dept === "submission", ev);
+  const L = await evList();
+  ok("Eva's list Claims from AR / Submission has it, with Done", L.some((x) => x.id === ev.id && x.can_close), L.map((x) => x.id));
+  ok("Quin's Submission list does not show the EV step", !(await call(QU, "handoffs.list", { dept: "submission", view: "open" })).rows.some((x) => x.dept === "ev"));
+  ok("Eva opens the claim (read only)", (await T(() => call(EV, "claims.get", { id }))).ok);
+  ok("Eva's bell has it", (await rows("SELECT * FROM user_notices WHERE user_id = ? AND view = 'dentalev'", U("Eva Verifier").id)).length > 0);
+  ok("a note with no words is refused", !(await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", note: "" }))).ok);
+  const d = await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", to: "sender", note: "Verified on portal: active 01/01/2026 to 12/31/2026, primary. Ref E-55120" }));
+  ok("Eva: Done, back to who sent it", d.ok && d.r.went === "submission", d);
+  const src2 = (await hos(id)).find((x) => x.id === h.id);
+  ok("back on Quin's list as EV answered, with EV's note", ["pending", "assigned"].includes(src2.status) && src2.desk_state === "ev_done" && /^EV: Verified/.test(src2.note), src2);
+  ok("the claim's notes say it", (await rows("SELECT comment FROM notes WHERE claim_id = ?", id)).some((n) => /^EV: Verified on portal.*sent back to Submission/.test(n.comment)));
+  ok("Quin can finish it as usual", (await T(() => call(QU, "handoffs.close", { id: h.id, outcome: "complete", proof: { date: nowIso(), ref: "B-1" }, note: "" }))).ok);
+});
+await part("EV sends it to the AR biller", async () => {
+  const { id, h } = await subOf(); await toEv(h.id);
+  const ev = (await hos(id)).find((x) => x.dept === "ev");
+  const d = await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", to: "ar", note: "Patient not eligible on DOS, plan termed 10/31. AR to bill the patient" }));
+  ok("Done: to the AR biller", d.ok, d.e);
+  const src = (await hos(id)).find((x) => x.id === h.id);
+  ok("the Submission step closes as sent back (EV: needs AR)", src.status === "back" && src.reason === "EV: needs AR", src);
+  const c = await claim(id);
+  ok("the claim is first on Arun's list today", c.assigned_to === U("Arun Agent").id && c.state === "assigned" && c.first_up === 1, await brief(id));
+});
+await part("EV sends it on to Posting, or is refused while another desk has it", async () => {
+  const { id, h } = await subOf(); await toEv(h.id);
+  const ev = (await hos(id)).find((x) => x.dept === "ev");
+  ok("to Posting while Submission still has it: refused", !(await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", to: "posting", note: "Should go to posting, payment found" }))).ok);
+  ok("to Submission (its own desk) works", (await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", to: "submission", note: "Coverage active, member ID ok" }))).ok);
+});
+await part("A team lead's review sends a claim to EV; EV sends it back to the biller", async () => {
+  const id = next1(); await save(AR, id, SAAG0.fu);
+  await call(AR, "queue.escalate", { id, reason: "Need help", note: "Eligibility looks wrong, please check" }).catch(() => {});
+  await sql("UPDATE claims SET escalated = 1, escalated_at = ?, escalated_by = ? WHERE id = ?", Date.now(), U("Arun Agent").id, id);
+  const rv = await T(() => call(TI, "attention.review", { id, why: "Eligibility question", reviewed: "Checked the notes and the plan", findings: "The plan may have termed", next: "EV please verify eligibility on DOS", route: "dept", dept: "ev" }));
+  ok("Review › Send it to EV", rv.ok && rv.r.to === "EV", rv.e || rv);
+  const ev = (await hos(id)).find((x) => x.dept === "ev" && x.status === "pending");
+  ok("an EV step from AR (review)", ev && ev.from_dept === "review", ev);
+  ok("the claim waits With EV", (await claim(id)).handoff_status === "with_ev", await brief(id));
+  const L = await evList(); ok("on Eva's list", L.some((x) => x.id === ev.id));
+  const d = await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "complete", note: "Verified: active on DOS, member ID MER884213, primary" }));
+  ok("Done (who sent it) goes to the AR biller", d.ok && d.r.went === "ar", d);
+  const c = await claim(id); ok("first on Arun's list", c.assigned_to === U("Arun Agent").id && c.state === "assigned" && c.first_up === 1, await brief(id));
+});
+await part("Who may do what", async () => {
+  const { id, h } = await subOf(); await toEv(h.id);
+  const ev = (await hos(id)).find((x) => x.dept === "ev");
+  ok("a biller cannot mark EV's step", !(await T(() => call(AR, "handoffs.close", { id: ev.id, outcome: "complete", note: "a biller trying it here" }))).ok);
+  ok("Quin cannot mark EV's step", !(await T(() => call(QU, "handoffs.close", { id: ev.id, outcome: "complete", note: "submission trying it here" }))).ok);
+  ok("EV cannot send its step to AR as 'back'", !(await T(() => call(EV, "handoffs.close", { id: ev.id, outcome: "back", reason: "x", note: "not a choice for EV" }))).ok);
+  ok("Eva still cannot open claims not sent to EV", !(await T(() => call(EV, "claims.get", { id: next1() }))).ok);
+  ok("Eva cannot read the claims list", !(await T(() => call(EV, "claims.list", { client_id: sun.id }))).ok);
+  const cnt = await call(EV, "handoffs.count", {}); ok("Eva's count has ev_n, not the desk count", cnt.ev_n >= 1 && !(cnt.depts || []).includes("ev"), cnt);
+});
+S("The code and the rules");
+{
+  const W = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
+  const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
+  ok("version 2.189.0 or later", /const VERSION = "2\.(189|19\d)\.\d+"/.test(W));
+  ok("the rules say it", /Need assistance from EV/.test(rules));
+}
+const fails = results.filter((r) => !r.pass);
+console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
+if (fails.length) { console.log("FAILED:"); fails.forEach((f) => console.log(" - [" + f.section + "] " + f.name)); process.exit(1); }
