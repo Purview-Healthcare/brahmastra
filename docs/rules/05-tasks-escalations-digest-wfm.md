@@ -288,6 +288,18 @@ most 3 new clients' first count a run. Also on screen: **Needs attention > Day s
   is kept (from, to, who, why) and shows in the change history. EV production targets stay on the EV screen.
 - Emails carry counts and names of staff only, never patient names. Demo mode never sends.
 
+### Turn a client's emails on or off (owner, 18 Dec 2026, 2.194.0 / page 2.210.0)
+
+"Daily emails which we share, give option to turn on and off emails in the client card." Manage › Clients & locations ›
+the client's card › **Emails**: one line per email with **On / Off**: Day summary (11 PM US Eastern), Posting, Submission
+and Rejections past TAT (8:30 AM India), AR past TAT (6:30 PM India), Monday digest. All on by default.
+- **Off:** that email is not sent for that client. Nothing else changes: the screens, counts and lists stay; the day
+  summary still keeps the day's counts (tomorrow's start) and marks the day "Switched off on the client card."
+- Team leads and above on the client switch it (op `clients.setMail`); everyone else sees On / Off only. Every change is
+  in the client's Change history. The card's Day summary tile says "Switched off" when that one is off.
+- Kept in `clients.mails_off_json` (list of keys day, tat_desks, tat_ar, digest). Locations have no emails of their own,
+  so the switch is per client. A person's own Monday digest switch (Settings) stays as it was. Check: suite190.
+
 ### Who gets the emails (owner, 14 Dec 2026, 2.137.0)
 
 Every email Brahmastra sends about a client goes **To the Accountable person** of each desk it is about (the desk's team
