@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.194.0";
+const VERSION = "2.195.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5217,7 +5217,7 @@ async function digestData(env, ids, wk) {
   const raised = byClient(await all(env, `SELECT client_id, COUNT(*) AS n FROM claims WHERE client_id IN ${IN} AND escalated_at BETWEEN ? AND ? GROUP BY client_id`, L, from, to));
   // Payment posting (owner, 17 Dec 2026): the month's posting audit quality and the week's $ posted on the ledger, beside AR's
   const [pm0, pm1] = qaMonthRange(today.slice(0, 7)), pqaBy = new Map(ids.map((id) => [id, []]));
-  for (const a of await all(env, `SELECT client_id, status, fixed_at, rb_state FROM pqa_lines WHERE client_id IN ${IN} AND submitted_at >= ? AND submitted_at < ?`, L, pm0, pm1)) pqaBy.get(a.client_id).push(a);
+  for (const a of await all(env, `SELECT client_id, status, fixed_at, rb_state, cats_json FROM pqa_lines WHERE client_id IN ${IN} AND submitted_at >= ? AND submitted_at < ?`, L, pm0, pm1)) pqaBy.get(a.client_id).push(a);
   const postedWk = new Map(); for (const x of await pqaProduction(env, "posting", istISO(from), istISO(to - 1), ids)) postedWk.set(x.client_id, pqaMoney((postedWk.get(x.client_id) || 0) + x.amount));
   const ds = ids.map((id) => {
     const c = cs.get(id), a = ar.get(id) || { bal: 0, n: 0, o90n: null, balp: 0, o90p: 0, o120: 0 }, ws = waiting.get(id), e = esc.get(id) || { n: 0, late: 0 };
@@ -6873,7 +6873,7 @@ async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
 async function dayPosting(env, c, now) {
   const day = istISO(now), month = day.slice(0, 7), [m0, m1] = qaMonthRange(month), tgt = deskTargetOf(c.targets_json, "posting"), own = await pteamOwnTargets(env);
   const prod = await pqaProduction(env, "posting", day, day, [c.id]), monthProd = await pqaProduction(env, "posting", month + "-01", day, [c.id]);
-  const au = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state FROM pqa_lines WHERE client_id = ? AND submitted_at >= ? AND submitted_at < ?", c.id, m0, m1);
+  const au = await all(env, "SELECT poster_id, poster_emp, status, fixed_at, rb_state, cats_json FROM pqa_lines WHERE client_id = ? AND submitted_at >= ? AND submitted_at < ?", c.id, m0, m1);
   const emps = [...new Set([...prod, ...monthProd].map((x) => x.emp))], people = await pqaPeople(env, emps);
   const posters = emps.map((emp) => {
     const u = people.get(emp), x = prod.find((y) => y.emp === emp) || { amount: 0, lines: 0 }, o = u ? own.get(u.id) : null, t = o ? o.target : tgt;
@@ -7915,7 +7915,7 @@ const PSTACK_RULES = {
 };
 // the total is out of 35 (10 + 10 + 10 + 5); the quality every poster is expected to reach (the sheet's Expected column)
 const PSTACK_OUT_OF = 35, PSTACK_QUALITY_GOAL = 0.98;
-/* One poster's month. x: pct (Paid posted / Expected), quality (clean lines / audited lines), al and lwp (days), late, brk, tp
+/* One poster's month. x: pct (Paid posted / Expected), quality (the average posting audit line score), al and lwp (days), late, brk, tp
    (true for Yes), pkt, tos (average minutes on floor a day; scored, not in the total). */
 function stackPostScore(x) {
   const R = STACK_RULES, P = PSTACK_RULES;
@@ -8194,7 +8194,7 @@ function stackCriteria() {
    department, is Posting. Productivity: Achieved is the Paid they posted on the posting ledgers on the days counted (their Emp ID
    on the rows, pqaProduction), Expected the client's Payment posting target ($ a day a person) times their present days; with
    more than one client the target is the average weighted by the days they posted on each; a client with no target leaves
-   Expected empty (never made up). Quality: the month's posting audit, clean lines ÷ audited lines (typed only when nothing of
+   Expected empty (never made up). Quality: the month's posting audit, the average line score (typed only when nothing of
    theirs was audited). Attendance, late logins, breaks over and time on floor are the AR stack's own figures for the person
    (stackLive: Purview Shastra). PKT and Team player are typed. Typed values and locks are kept in their own tables
    (pstack_typed, pstack_locks), so they never mix with AR's. Who sees it: the admin; a Payment posting team lead, their own
@@ -8259,7 +8259,7 @@ async function pstackLive(env, month, today, skip, opt) {
   const prod = await pqaProduction(env, "posting", base.first, base.through, clientId ? [clientId] : null);
   const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [c.id, c]));
   const [m0, m1] = qaMonthRange(month);
-  const audits = await all(env, "SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
+  const audits = await all(env, "SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state, cats_json FROM pqa_lines WHERE submitted_at >= ? AND submitted_at < ?", m0, m1);
   const typed = new Map((await all(env, "SELECT * FROM pstack_typed WHERE month = ?", month)).map((t) => [t.subject_id + "|" + t.field, t]));
   const T = (id, f) => { const t = typed.get(id + "|" + f); return t ? { v: t.value, note: t.note || "", by: t.by_name || "", at: t.at } : null; };
   const R = STACK_RULES, P = PSTACK_RULES, ptOwn = await pteamOwnTargets(env);
@@ -8356,7 +8356,7 @@ async function pteamStatus(env, user, payload) {
     FROM handoffs h WHERE h.dept = 'posting' AND COALESCE(h.done_by, h.assigned_to) IN ${IN_LIST}${cw} GROUP BY 1`,
     fromMs, toMs, fromMs, toMs, fromMs, toMs, fromMs, toMs, now, today, ida, ...ca);
   const deskBy = new Map(desk.map((x) => [x.user_id, x]));
-  const audits = await all(env, `SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state FROM pqa_lines WHERE submitted_at BETWEEN ? AND ?${clientId ? " AND client_id = ?" : ""}`, fromMs, toMs, ...ca);
+  const audits = await all(env, `SELECT poster_id, poster_emp, client_id, status, fixed_at, rb_state, cats_json FROM pqa_lines WHERE submitted_at BETWEEN ? AND ?${clientId ? " AND client_id = ?" : ""}`, fromMs, toMs, ...ca);
   const escs = await all(env, `SELECT e.id, e.error_by_id AS user_id, e.sr, e.client_id, cl.name AS client_name, e.kind, e.dept, e.day, e.error_dow, e.status FROM escalations e LEFT JOIN clients cl ON cl.id = e.client_id
     WHERE e.is_error = 'Y' AND e.error_by_id IN ${IN_LIST} AND e.day BETWEEN ? AND ?${clientId ? " AND e.client_id = ?" : ""} ORDER BY e.day DESC`, ida, from, to, ...ca);
   const notes = new Map((await all(env, `SELECT * FROM team_notes WHERE user_id IN ${IN_LIST}`, ida)).map((x) => [x.user_id, x]));
@@ -8609,7 +8609,7 @@ function pstackCriteria() {
   const W = (r) => stackBandTexts(r).map((b) => b.text + ": " + b.score).join(" · "), L = (r) => stackBandTexts(r), R = STACK_RULES, P = PSTACK_RULES;
   return [
     { name: "Productivity", max: 10, how: "Achieved / Expected. Achieved is the Paid the person posted on the posting ledgers in the month (their Emp ID on the rows). Expected is the client's Payment posting target ($ a day a person) times the days the person was present. With more than one client, the target is the average by the days posted on each. A client with no target leaves Expected empty.", bands: W(R.prod), list: L(R.prod) },
-    { name: "Quality", max: 10, how: "The month's posting audit: clean lines ÷ audited lines (FYI is clean). Expected is " + STACK_FMT.pct(PSTACK_QUALITY_GOAL) + ". Typed by the team lead only when none of the person's lines was audited.", bands: W(P.qual), list: L(P.qual) },
+    { name: "Quality", max: 10, how: "The month's posting audit: the average line score (each error takes its weight off, a fatal one makes the line 0%; FYI takes nothing off). Expected is " + STACK_FMT.pct(PSTACK_QUALITY_GOAL) + ". Typed by the team lead only when none of the person's lines was audited.", bands: W(P.qual), list: L(P.qual) },
     { name: "Attendance", max: 10, how: "From Purview Shastra, on the working days (Monday to Friday, holidays left out, from the date of joining): approved and sick leave are AL, leave without pay and absent are LWP, a half day 0.5. LWP of half a day or more scores 0; otherwise by AL + LWP.", bands: W(R.leave), list: L(R.leave) },
     { name: "Late login", max: 1, group: "Others", how: "The days Purview Shastra marks the person late.", bands: W(R.count), list: L(R.count) },
     { name: "Breaks over", max: 1, group: "Others", how: "The days the breaks and idle time added up to more than " + STACK_BREAK_LIMIT_MIN + " minutes.", bands: W(R.count), list: L(R.count) },
@@ -9602,12 +9602,30 @@ async function ledgerTeam(env, lg) {
    The posting team audits a whole check / EFT at once: the auditor types the true check amount (from the EOB or the bank), Brahmastra
    adds up Paid on the check's ledger rows, and each line is marked on the 20 error categories of the Posting QA tracker (Yes / No /
    FYI: any Yes makes the line an error). An error is the poster's of that line only: rework (Fixed it), accept, or a rebuttal within
-   48 working hours that the auditor answers. Quality = clean lines ÷ audited lines. Sampling is AR's (the stage's share), on checks.
+   48 working hours that the auditor answers. Quality = the average line score (each Yes takes its weight off, a fatal one makes the line 0%; owner 18 Dec 2026). Sampling is AR's (the stage's share), on checks.
    A line with no claim in the inventory is audited the same; one with a claim also gets a timeline line. Production is the Paid
    posted a day against the client's Payment posting target ($ a day a person); Submission's is claims a day. */
-const PQA_CATS = ["Payment Application", "Payment Reversal", "Adjustment", "Denial Handling", "Patient Responsibility", "Secondary Insurance / COB", "Refraction / Vision", "EOB / ERA Interpretation",
-  "Check / EFT Details", "Invoice / Account", "Duplicate / Previous Payment", "Overpayment / Refund", "Data Entry", "Documentation / Notes", "Task / Follow-up", "Process Compliance",
-  "Balance / Reconciliation", "System / Application", "Timeliness", "Quality Control"].map((name) => ({ key: name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""), name }));
+// owner, 18 Dec 2026: "i am marking error but not showing score deducted. like in ar": each category has a type (Fatal / Major /
+// Non-fatal) and a weight like the AR error list; a line's score = 100% less the weights of its Yes errors, 0% with any fatal one.
+// The admin changes the type and weight (Posting audit › Error list); the 20 names stay the tracker's columns.
+const PQA_CATS = [["Payment Application", "F", 0.08], ["Payment Reversal", "F", 0.08], ["Adjustment", "M", 0.05], ["Denial Handling", "M", 0.05], ["Patient Responsibility", "F", 0.08],
+  ["Secondary Insurance / COB", "M", 0.05], ["Refraction / Vision", "M", 0.04], ["EOB / ERA Interpretation", "M", 0.05], ["Check / EFT Details", "M", 0.05], ["Invoice / Account", "M", 0.04],
+  ["Duplicate / Previous Payment", "F", 0.08], ["Overpayment / Refund", "M", 0.05], ["Data Entry", "M", 0.04], ["Documentation / Notes", "NF", 0.02], ["Task / Follow-up", "NF", 0.02],
+  ["Process Compliance", "M", 0.04], ["Balance / Reconciliation", "M", 0.05], ["System / Application", "NF", 0.02], ["Timeliness", "NF", 0.02], ["Quality Control", "NF", 0.02]]
+  .map(([name, crit, weight]) => ({ key: name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""), name, crit, weight }));
+const PQA_CAT_BY = new Map(PQA_CATS.map((c) => [c.key, c]));
+/* the posting error list as saved by the admin: only the type and weight of the 20 categories change */
+async function pqaCats(env) {
+  const v = await getSetting(env, "pqa_errors", []), saved = new Map((Array.isArray(v) ? v : []).map((x) => [x && x.key, x]));
+  return PQA_CATS.map((c) => { const x = saved.get(c.key), w = Number(x && x.weight);
+    return { ...c, crit: x && ["F", "M", "NF"].includes(x.crit) ? x.crit : c.crit, weight: x && Number.isFinite(w) && w >= 0 && w <= 1 ? Math.round(w * 10000) / 10000 : c.weight }; });
+}
+/* a line's score from its categories (each Yes keeps the type and weight it had when audited; older lines use the defaults) */
+function pqaLineScore(cats) {
+  const errs = (Array.isArray(cats) ? cats : []).filter((c) => c && c.mark === "Yes").map((c) => { const d = PQA_CAT_BY.get(c.key) || {};
+    return { crit: c.crit || d.crit || "M", weight: c.weight != null ? Number(c.weight) : d.weight || 0 }; });
+  return qaScoreOf(errs);
+}
 const PQA_SHEETS = { checks: "Check-wise", audit: "Posting audit" };
 const pqaKey = (s) => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, "");
 const pqaMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -9676,7 +9694,7 @@ async function pqaGroup(env, lgs, lines) {
   return { checks: [...by.values()], people, stages };
 }
 const pqaLineOut = (a) => a && ({ id: a.id, audit_id: a.audit_id, ledger_id: a.ledger_id, client_id: a.client_id, rid: a.rid, check_no: a.check_no, claim_id: a.claim_id, claim_no: a.claim_no, poster_id: a.poster_id,
-  poster_emp: a.poster_emp, poster_name: a.poster_name, status: a.status, cats: jsonListAny(a.cats_json), note: a.note, submitted_at: a.submitted_at, auditor_id: a.auditor_id, auditor_name: a.auditor_name,
+  poster_emp: a.poster_emp, poster_name: a.poster_name, status: a.status, cats: jsonListAny(a.cats_json), score: pqaLineScoreOf(a), note: a.note, submitted_at: a.submitted_at, auditor_id: a.auditor_id, auditor_name: a.auditor_name,
   fixed_at: a.fixed_at, fixed_note: a.fixed_note, accepted_at: a.accepted_at, rb_state: a.rb_state, rb_reason: a.rb_reason, rb_at: a.rb_at, rb_note: a.rb_note, rb_by_name: a.rb_by_name, rb_verdict_at: a.rb_verdict_at,
   before: a.orig_cats_json ? jsonListAny(a.orig_cats_json) : null, client_name: a.client_name, patient: a.patient || "", dos: a.dos || "" });
 /* the patient and DOS of audited lines, read from the ledger rows (never kept twice) */
@@ -9686,10 +9704,14 @@ async function pqaWithRows(env, list) {
   return list.map((a) => { const d = by.get(a.ledger_id + "|" + a.rid) || {}; return { ...a, patient: xlStr(d["Patient name"]), dos: xlIso(d.DOS) || "" }; });
 }
 const PQA_LINE_SQL = `SELECT a.*, cl.name AS client_name FROM pqa_lines a LEFT JOIN clients cl ON cl.id = a.client_id`;
-/* quality of a set of audited lines: clean lines ÷ audited lines (FYI is clean) */
+/* quality of a set of audited lines: the average of the line scores (like AR: each error takes its weight off, a fatal one makes
+   the line 0%; FYI takes nothing off). An error line with no category read counts 0%. */
+const pqaLineScoreOf = (a) => { if (a.status !== "Error") return 1; const cats = a.cats_json != null ? jsonListAny(a.cats_json) : [];
+  return cats.some((c) => c && c.mark === "Yes") ? pqaLineScore(cats).score : 0; };
 function pqaFig(list) {
-  const n = list.length, err = list.filter((a) => a.status === "Error").length;
-  return { audited: n, errors: err, fyi: list.filter((a) => a.status === "FYI").length, score: n ? Math.round((n - err) / n * 10000) / 10000 : null,
+  const n = list.length, err = list.filter((a) => a.status === "Error").length, sum = list.reduce((t, a) => t + pqaLineScoreOf(a), 0);
+  return { audited: n, errors: err, fyi: list.filter((a) => a.status === "FYI").length, score: n ? Math.round(sum / n * 10000) / 10000 : null,
+    fatal: list.filter((a) => a.status === "Error" && a.cats_json != null && pqaLineScore(jsonListAny(a.cats_json)).fatal > 0).length,
     rework_open: list.filter((a) => a.status === "Error" && !a.fixed_at && !["raised"].includes(a.rb_state)).length, rebuttals: list.filter((a) => a.rb_state === "raised").length };
 }
 /* a desk's production: what each person posted (Paid, lines) or submitted (claims) on the days asked, by client */
@@ -9729,7 +9751,7 @@ async function pqaBookTables(env, lgs) {
     ...al.map((a, i) => { const l = lBy.get(a.ledger_id + "|" + a.rid) || {}, cats = jsonListAny(a.cats_json), mark = new Map(cats.map((c) => [c.key, c.mark])), n = cats.filter((c) => c.mark === "Yes").length;
       return [i + 1, "Payment posting", lg.client_name || "", a.check_no, l.payer || "", l.pay_type || "", l.patient || "", usd(l.dos), l.paid == null ? "" : l.paid, usd(l.work_day), a.poster_emp, a.poster_name,
         us(a.submitted_at), a.auditor_name, a.status, [a.note, ...cats.filter((c) => c.note).map((c) => c.name + ": " + c.note)].filter(Boolean).join(" | ").slice(0, 900),
-        ...PQA_CATS.map((c) => mark.get(c.key) || "No"), n ? 0 : 1, n, us(a.fixed_at), a.status !== "Error" ? "Not Required" : a.fixed_at ? "Done" : "Pending",
+        ...PQA_CATS.map((c) => mark.get(c.key) || "No"), pqaLineScoreOf(a), n, us(a.fixed_at), a.status !== "Error" ? "Not Required" : a.fixed_at ? "Done" : "Pending",
         a.rb_state ? a.poster_name : "", us(a.rb_at), a.rb_reason || "", a.rb_state === "agreed" ? "Agree" : a.rb_state === "disagreed" ? "Disagree" : a.rb_state ? "Pending" : "Not Required", us(a.rb_verdict_at)]; })];
   return { t1, t2, checks: checks.length };
 }
@@ -10637,6 +10659,18 @@ const OPS = {
     await setSetting(env, "qa_errors", list);
     await audit(env, user, "qa.errors", null, `Audit error list: ${list.length} errors`);
     return { errors: list };
+  },
+  /* the posting audit's error list (owner, 18 Dec 2026): the admin sets each of the 20 categories' type and weight; audits already
+     done keep theirs */
+  "pqa.saveErrors": async ({ env, user, payload }) => {
+    if (!user.is_admin) throw denied("Only the admin changes the error list.");
+    const inBy = new Map((Array.isArray(payload.errors) ? payload.errors : []).map((x) => [x && x.key, x]));
+    const list = PQA_CATS.map((c) => { const x = inBy.get(c.key) || c, w = Number(x.weight);
+      if (!["F", "M", "NF"].includes(x.crit) || !Number.isFinite(w) || w < 0 || w > 1) throw bad(`Check the type and weight of ${c.name} (a weight is a part of 1: 0.05 = 5%).`);
+      return { key: c.key, crit: x.crit, weight: Math.round(w * 10000) / 10000 }; });
+    await setSetting(env, "pqa_errors", list);
+    await audit(env, user, "pqa.errors", null, "Posting audit error list: types and weights");
+    return { errors: await pqaCats(env) };
   },
   /* the team lead sets a biller's stage: PIP, OJT or Observation (or back to Production); Outlier and fresher are worked out */
   "qaa.setStage": async ({ env, user, payload }) => {
@@ -16317,7 +16351,7 @@ const OPS = {
     const mine = emp ? await one(env, "SELECT SUM(CASE WHEN l.kind = 'posting' THEN 1 ELSE 0 END) AS p, SUM(CASE WHEN l.kind = 'submission' THEN 1 ELSE 0 END) AS s FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE upper(r.emp_id) = ? AND r.gone = 0", emp) : null;
     const audits = cls.filter((c) => pqaAuditor(user, c.id)), subs = cls.filter((c) => ledgerSupervisorOk(user, c.id, "submission"));
     const lead = user.role === "supervisor";
-    return { cats: PQA_CATS, pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: lead && audits.length > 0 && desk !== "submission", sub_lead: lead && subs.length > 0 && desk !== "posting",
+    return { cats: await pqaCats(env), pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: lead && audits.length > 0 && desk !== "submission", sub_lead: lead && subs.length > 0 && desk !== "posting",
       poster: !!(mine && mine.p) || (!lead && (desk === "posting" || desk === "both")), submitter: !!(mine && mine.s) || (!lead && (desk === "submission" || desk === "both")),
       clients: (lead ? cls.filter((c) => pqaAuditor(user, c.id) || ledgerSupervisorOk(user, c.id, "submission")) : []).map((c) => ({ id: c.id, name: c.name, posting: jsonList(c.scope_json).includes("posting"),
         submission: jsonList(c.scope_json).includes("submission"), posting_target: deskTargetOf(c.targets_json, "posting"), submission_target: deskTargetOf(c.targets_json, "submission") })) };
@@ -16379,7 +16413,7 @@ const OPS = {
     if (a && a.state !== "submitted" && !auditor) throw denied("This check is not audited yet.");
     const al = a ? await all(env, "SELECT * FROM pqa_lines WHERE audit_id = ?", a.id) : [], lBy = new Map(al.map((x) => [x.rid, x]));
     const posted = pqaMoney(lines.reduce((s, l) => s + l.paid, 0));
-    return { cats: PQA_CATS, can_audit: auditor, ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, title: lg.title, month: lg.month, web_url: lg.web_url },
+    return { cats: await pqaCats(env), can_audit: auditor, ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, title: lg.title, month: lg.month, web_url: lg.web_url },
       check: { key, check_no: lines[0].check_no, check_date: lines.map((l) => l.check_date).find(Boolean) || "", payer: lines.map((l) => l.payer).find(Boolean) || "", pay_type: lines.map((l) => l.pay_type).find(Boolean) || "", posted },
       audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, remarks: a.remarks, auditor_id: a.auditor_id, auditor_name: a.auditor_name, submitted_at: a.submitted_at, diff: pqaMoney(posted - a.check_amount) } : null,
       lines: lines.map((l) => { const u = people.get(l.emp), x = lBy.get(l.rid); return { ...l, poster_id: u ? u.id : "", poster_name: u ? u.name : l.emp_name || l.emp || "Not named", mine: !!emp && l.emp === emp,
@@ -16398,12 +16432,12 @@ const OPS = {
     if (have && have.state === "submitted") throw bad("This check is already audited. A change goes through a rebuttal.");
     const amt = xlNum(payload.check_amount);
     if (submit && (amt == null || Number.isNaN(amt))) throw bad("Type the true check amount, from the EOB or the bank.");
-    const catBy = new Map(PQA_CATS.map((c) => [c.key, c])), inBy = new Map((Array.isArray(payload.lines) ? payload.lines : []).slice(0, 2000).map((x) => [str(x && x.rid, 80), x]));
+    const catBy = new Map((await pqaCats(env)).map((c) => [c.key, c])), inBy = new Map((Array.isArray(payload.lines) ? payload.lines : []).slice(0, 2000).map((x) => [str(x && x.rid, 80), x]));
     const people = await pqaPeople(env, lines.map((l) => l.emp)), remarks = str(payload.remarks, 2000).trim(), now = Date.now(), id = have ? have.id : uuid(), out = [];
     for (const l of lines) {
       const x = inBy.get(l.rid) || {}, cats = [];
       for (const c of Array.isArray(x.cats) ? x.cats.slice(0, 20) : []) { const k = catBy.get(str(c && c.key, 60)), mark = c && c.mark === "Yes" ? "Yes" : c && c.mark === "FYI" ? "FYI" : "";
-        if (!k || !mark || cats.some((y) => y.key === k.key)) continue; cats.push({ key: k.key, name: k.name, mark, note: str(c.note, 1000).trim() }); }
+        if (!k || !mark || cats.some((y) => y.key === k.key)) continue; cats.push({ key: k.key, name: k.name, mark, note: str(c.note, 1000).trim(), ...(mark === "Yes" ? { crit: k.crit, weight: k.weight } : {}) }); }
       const status = cats.some((c) => c.mark === "Yes") ? "Error" : cats.length ? "FYI" : "No Error";
       if (submit && status === "Error" && l.emp && l.emp === emp) throw denied("One of the error lines is your own posting: another supervisor audits it.");
       if (submit) for (const c of cats) if (c.mark === "Yes" && !commentOk(c.note)) throw bad(`Write what is wrong on ${c.name} (${l.claim_no || "row " + l.row_no}), a few words at least.`);
@@ -16423,13 +16457,14 @@ const OPS = {
     const errs = out.filter((o) => o.status === "Error"), diff = submit ? pqaMoney(posted - amt) : null;
     if (submit) {
       // a line with a claim in the inventory gets the audit on its timeline; the poster of an error line is told (check number only)
-      for (const o of errs) if (o.l.claim_id) await claimEvent(env, o.l.claim_id, user, "pqa_audit", "Posting audit · Error: " + o.cats.filter((c) => c.mark === "Yes").map((c) => c.name).join(", "),
+      for (const o of errs) if (o.l.claim_id) await claimEvent(env, o.l.claim_id, user, "pqa_audit", "Posting audit · Error: " + o.cats.filter((c) => c.mark === "Yes").map((c) => c.name).join(", ") + " · score " + Math.round(pqaLineScore(o.cats).score * 1000) / 10 + "%",
         { check_no: o.l.check_no, poster: o.u ? o.u.name : o.l.emp, errors: o.cats.filter((c) => c.mark === "Yes").map((c) => ({ name: c.name, note: c.note })) }).run();
       const told = new Map(); for (const o of errs) if (o.u) told.set(o.u.id, (told.get(o.u.id) || 0) + 1);
       for (const [uid, n] of told) await pqaNotice(env, uid, `${user.name} audited check ${lines[0].check_no}: ${n} of your line${n === 1 ? " has" : "s have"} an error. Fix ${n === 1 ? "it" : "them"} or rebut within ${QA_REBUT_HOURS} working hours. Posting audit › My quality.`, lg.client_id);
       await audit(env, user, "pqa.audit", lg.client_id, `Posting audit · check ${lines[0].check_no} · ${lines.length} line${lines.length === 1 ? "" : "s"} · ${errs.length} error${errs.length === 1 ? "" : "s"} · ${diff === 0 ? "amount matches" : diff < 0 ? "short $" + Math.abs(diff).toFixed(2) : "over $" + diff.toFixed(2)}`);
     }
-    return { id, state: submit ? "submitted" : "draft", posted, diff, errors: errs.length, lines: lines.length };
+    const sc = out.map((o) => pqaLineScore(o.cats).score);
+    return { id, state: submit ? "submitted" : "draft", posted, diff, errors: errs.length, lines: lines.length, score: sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length * 10000) / 10000 : null };
   },
   /* Return to poster (owner, 17 Dec 2026: posting gets AR's Return to biller). The posting supervisor (or a team lead, or the admin)
      returns any posting ledger line to the poster who worked it, any number of times, saying which it is. Error: the errors picked
@@ -16454,11 +16489,11 @@ const OPS = {
     const reason = str(payload.reason, 600).trim(), todo = str(payload.todo, 600).trim();
     if (!commentOk(reason)) throw bad("Say why it is returned, a few words at least.");
     if (!commentOk(todo)) throw bad("Say what the poster must do now, a few words at least.");
-    const catBy = new Map(PQA_CATS.map((c) => [c.key, c])), cats = [];
+    const catBy = new Map((await pqaCats(env)).map((c) => [c.key, c])), cats = [];
     if (kind === "error") {
       if (poster.id === user.id) throw denied("You cannot return your own posting as an error.");
       for (const c of Array.isArray(payload.cats) ? payload.cats.slice(0, 20) : []) { const k = catBy.get(str(c && c.key, 60)); if (!k || cats.some((y) => y.key === k.key)) continue;
-        const note = str(c.note, 1000).trim(); if (!commentOk(note)) throw bad(`Write what is wrong on ${k.name}, a few words at least.`); cats.push({ key: k.key, name: k.name, mark: "Yes", note }); }
+        const note = str(c.note, 1000).trim(); if (!commentOk(note)) throw bad(`Write what is wrong on ${k.name}, a few words at least.`); cats.push({ key: k.key, name: k.name, mark: "Yes", note, crit: k.crit, weight: k.weight }); }
       if (!cats.length) throw bad("Pick at least one error.");
     }
     const now = Date.now(), n = ((await one(env, "SELECT COUNT(*) AS n FROM pqa_returns WHERE ledger_id = ? AND rid = ?", lg.id, line.rid)) || {}).n + 1;
