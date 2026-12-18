@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.193.0";
+const VERSION = "2.194.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -458,7 +458,9 @@ const EXTRA_COLUMNS = {
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
     ["posting_tat_hours", "INTEGER"], ["submission_tat_hours", "INTEGER"], ["subcheck_hours", "INTEGER"],
     // Submission routing (owner, 17 Dec 2026, REC): which submission user gets each claim, by payer and the file's Type column
-    ["sub_routes_json", "TEXT NOT NULL DEFAULT ''"]],
+    ["sub_routes_json", "TEXT NOT NULL DEFAULT ''"],
+    // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
+    ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
     // finished is 0 from an upload's first part until its last part is in (an upload stopped half way stays 0); part_at: its latest part
     ["finished", "INTEGER NOT NULL DEFAULT 1"], ["part_at", "INTEGER"]],
@@ -2556,6 +2558,18 @@ async function payerTips(env, c, { status, sub_status, action } = {}, now = Date
    Posting, Submission and Rejections at 08:30 IST; AR (Needs attention) at 18:30 IST (owner, 11 Dec 2026, 2.134.2; before 09:00 and
    19:00). A send that fails is tried again on the
    hourly runs for the next 3 hours; nobody gets the same reminder twice in a day. */
+/* The emails Brahmastra sends about a client, each with an on / off switch on the client card (owner, 18 Dec 2026: "daily emails
+   which we share, give option to turn on and off emails in the client card"). All on unless switched off (clients.mails_off_json).
+   Off: the email is not sent for that client; everything else (counts, lists, the screens) stays the same. */
+const MAIL_KINDS = [["day", "Day summary", "every working day by 11 PM US Eastern"], ["tat_desks", "Posting, Submission and Rejections past TAT", "8:30 AM India time"],
+  ["tat_ar", "AR past TAT", "6:30 PM India time"], ["digest", "Monday digest", "Monday morning, India time"]];
+const MAIL_KEYS = MAIL_KINDS.map(([k]) => k);
+const mailsOff = (c) => jsonList(c && c.mails_off_json).filter((k) => MAIL_KEYS.includes(k));
+const mailOn = (c, k) => !mailsOff(c).includes(k);
+async function clientMails(env, cid) {
+  const c = await one(env, "SELECT mails_off_json FROM clients WHERE id = ?", cid);
+  return MAIL_KINDS.map(([key, label, when]) => ({ key, label, when, on: mailOn(c, key) }));
+}
 const TAT_MAIL = { desks: { hour: 8.5, at: "08:30", title: "Payment posting, Submission and Rejections", view: "handoffs" }, ar: { hour: 18.5, at: "18:30", title: "Needs attention (AR)", view: "attention" } };
 function tatMailDue(now) {
   const d = new Date(now + IST_MIN * 60000), dow = d.getUTCDay(), h = d.getUTCHours() + d.getUTCMinutes() / 60;
@@ -2635,7 +2649,8 @@ async function sendTatReminders(env, { now = Date.now(), kind = null } = {}) {
   kind = kind || tatMailDue(now);
   if (!kind) return { kind: null, sent: 0, failed: 0 };
   const day = istISO(now);
-  const clients = await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours FROM clients WHERE active = 1 ORDER BY name");
+  // a client whose email of this kind is switched off on its card is left out (owner, 18 Dec 2026)
+  const clients = (await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours, mails_off_json FROM clients WHERE active = 1 ORDER BY name")).filter((c) => mailOn(c, "tat_" + kind));
   const board = await tatBoard(env, clients.map((c) => c.id), now);
   const qaM = kind === "ar" ? await qaMonth(env, clients.map((c) => c.id), istISO(now).slice(0, 7)) : null;
   // one email per client (owner, 14 Dec 2026, 2.137.0): To the team lead (accountable) of each desk with late items, CC their
@@ -5427,6 +5442,7 @@ async function sendDigests(env, { now = Date.now(), limit = 3, spanKey = null, b
     for (const c0 of s.clients) {
       const key = "client:" + c0.id; if (already.has(key)) continue;
       const c = full.get(c0.id); if (!c) continue;
+      if (!mailOn(c, "digest")) continue;   // switched off on the client card
       const sc = jsonList(c.scope_json), depts = RACI_DESKS.map(([x]) => x).filter((x) => (x === "ar" ? !sc.length || sc.includes("ar") : sc.includes(x)));
       // someone who turned the digest off (Settings) is left out
       const offd = (p) => jsonObj((rctx.byId.get(p.id) || {}).prefs_json).digest === "off";
@@ -6951,7 +6967,7 @@ const dayDue = (now) => { const ny = nyParts(now); return ny.hour >= DAY_SEND_HO
 async function daySendRun(env, { now = Date.now(), max = DAY_SEND_PER_MIN } = {}) {
   const ny = dayDue(now);
   if (!ny) return { sent: 0, failed: 0, done: 0, due: false };
-  const cls = await all(env, `SELECT id FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM day_mails WHERE day = ?) ORDER BY name LIMIT ${Math.max(1, max | 0)}`, ny.day);
+  const cls = await all(env, `SELECT id, mails_off_json FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM day_mails WHERE day = ?) ORDER BY name LIMIT ${Math.max(1, max | 0)}`, ny.day);
   if (!cls.length) return { sent: 0, failed: 0, done: 0, due: true };
   const raci = new Map((await OPS["raci.list"]({ env, user: DAY_SYS, payload: {} })).rows.map((r) => [r.client_id, r]));
   const on = env.EMAIL_PROVIDER && !env.DEMO && (await getSetting(env, "day_summary_enabled", true)) !== false;
@@ -6960,7 +6976,8 @@ async function daySendRun(env, { now = Date.now(), max = DAY_SEND_PER_MIN } = {}
     try {
       const s = await daySummary(env, c.id, { now, raciRow: raci.get(c.id) || null });
       await run(env, "INSERT OR REPLACE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(s.attention.end));
-      const r = on ? await daySend(env, s) : { sent: 0 };
+      // switched off on the client card: the day's counts are still kept (tomorrow's start), no email
+      const r = !mailOn(c, "day") ? { sent: 0, why: "Switched off on the client card." } : on ? await daySend(env, s) : { sent: 0 };
       await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, r.sent || 0, r.why || "");
       done++; if (r.sent) sent++;
     } catch (e) {
@@ -10206,7 +10223,7 @@ const OPS = {
     const people = await all(env, "SELECT id, name, active FROM users");
     const nm = new Map(people.map((u) => [u.id, u.name])), activeIds = new Set(people.filter((u) => u.active).map((u) => u.id));
     return { services: SERVICES, clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
-      scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
+      scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).map((id) => ({ id, name: nm.get(id) || "" })), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
       // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
@@ -16157,7 +16174,31 @@ const OPS = {
     const s = await daySummary(env, cid);
     const sent = await all(env, "SELECT day, at, sent, error FROM day_mails WHERE client_id = ? ORDER BY day DESC LIMIT 7", cid);
     return { ...s, people: { to: s.people.to.map(({ email, ...p }) => ({ ...p, no_email: !email })), cc: s.people.cc.map(({ email, ...p }) => ({ ...p, no_email: !email })) },
-      sent, send_at: "11:00 PM US Eastern (by the 22:17 run), Monday to Friday", can_edit: leadFor(user, cid) };
+      sent, send_at: "11:00 PM US Eastern (by the 22:17 run), Monday to Friday", can_edit: leadFor(user, cid), mails: await clientMails(env, cid) };
+  },
+  /* The client's emails and their on / off switches (client card › Emails). */
+  "clients.mails": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (!inScope(user, cid)) throw outOfScope();
+    return { mails: await clientMails(env, cid), can_edit: leadFor(user, cid) };
+  },
+  /* Switch one of the client's emails on or off (team leads and above on the client). Kept in the change history. */
+  "clients.setMail": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60), kind = str(payload.kind, 20);
+    const k = MAIL_KINDS.find(([x]) => x === kind);
+    if (!k) throw bad("Pick one of the client's emails.");
+    if (typeof payload.on !== "boolean") throw bad("Say on or off.");
+    const c = await one(env, "SELECT id, name, mails_off_json FROM clients WHERE id = ?", cid);
+    if (!c) throw bad("Unknown client.");
+    editableOr(user, cid);
+    if (user.role !== "supervisor") throw denied("Team leads and above switch the client's emails on or off.");
+    const off = mailsOff(c), was = !off.includes(kind);
+    if (was === payload.on) return { ok: true, changed: false, mails: await clientMails(env, cid) };
+    const next = payload.on ? off.filter((x) => x !== kind) : [...off, kind];
+    await run(env, "UPDATE clients SET mails_off_json = ? WHERE id = ?", JSON.stringify(next), cid);
+    await audit(env, user, "client.mails", cid, `${k[1]} email switched ${payload.on ? "on" : "off"}`);
+    return { ok: true, changed: true, mails: await clientMails(env, cid) };
   },
   "daysum.preview": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
