@@ -132,7 +132,7 @@ what they need.
   backups on the profile, and who is saved as A on the RACI tab), Consulted and Informed, even a person outside the client's
   project, and a Posting / Submission lead too. **Every desk team lead** (a supervisor on Payment posting, Submission or
   Rejections) audits every client in their scope, like an AR team lead, even when the client profile names someone else (owner,
-  18 Dec 2026, 2.187.0); their bar shows **Audit** as its own tab (desk people who are not leads: **AR audit** in their menu). Responsible only (the billers, the desk people)
+  18 Dec 2026, 2.188.0); their bar shows **Audit** as its own tab (desk people who are not leads: **AR audit** in their menu). Responsible only (the billers, the desk people)
   audits only as a QA person. Any person picked as a QA person, a biller too, audits the client (owner, 17 Dec 2026). Auditing
   reads the claims; it never lets them work them.
 - **Sub tabs:** Claims (below), Dashboard, Rebuttals, Rework, Error list. A biller gets **My quality** only (an auditor who also
