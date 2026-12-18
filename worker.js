@@ -4941,7 +4941,16 @@ async function userFromToken(env, token, key) {
    while signed in (Needs attention, inventory and allocation, giving out claims, everything a team lead does), and keeps My day
    and My work for their own claims. Shastra and the users table still say biller, so allocation still gives them claims. */
 async function actingLead(env, u) {
-  if (!u || u.role !== "user" || u.is_admin) return u;
+  if (!u || u.is_admin || u.access_all) return u;
+  // 2.185.0 (owner, 17 Dec 2026: an "Acting SME" who is a backup gets the TL's access): a team lead / SME of a desk (Payment
+  // posting, Submission) or of EV who is AR person or backup on a client is on AR too for the session, so the desk-only and EV-only
+  // limits stop hiding the AR team lead's pages; their scope (projects, plus the clients they are set on) is as before.
+  if (u.role === "supervisor") {
+    if (!(deskOf(u) || evOnly(u))) return u;
+    const set = await one(env, "SELECT 1 AS x FROM clients WHERE active = 1 AND ar_mode = 'person' AND ? IN (ar_lead, ar_backup, ar_backup2) LIMIT 1", u.id);
+    return set ? { ...u, departments_also: [u.departments_also, "AR"].filter(Boolean).join(", "), desk_also: deskOf(u) || "ev" } : u;
+  }
+  if (u.role !== "user") return u;
   const rows = await all(env, "SELECT id FROM clients WHERE active = 1 AND ar_mode = 'person' AND (ar_lead = ? OR ar_backup = ? OR ar_backup2 = ?)", u.id, u.id, u.id);
   if (!rows.length) return u;
   // 2.182.0 (owner, 17 Dec 2026: "whoever is backup gets all the TL's access, whatever the designation in Shastra"): a Payment

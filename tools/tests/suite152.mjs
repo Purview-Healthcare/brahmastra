@@ -21,6 +21,8 @@ const feed = [
   P({ emp_id: "A2", name: "Bela Agent", project: SUN, reports_to: "Tina Lead", email: "bela@purview-healthcare.com" }),
   P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pia@purview-healthcare.com" }),
   P({ emp_id: "D2", name: "Pete Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pete@purview-healthcare.com" }),
+  P({ emp_id: "X1", name: "Asha Acting", position: "Acting SME", department: "Submission", project: "Other Clinic", reports_to: "Mona Manager", email: "asha@purview-healthcare.com" }),
+  P({ emp_id: "X2", name: "Omar Acting", position: "Acting SME", project: "Other Clinic", reports_to: "Mona Manager", email: "omar@purview-healthcare.com" }),
   P({ emp_id: "D3", name: "Polly Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "polly@purview-healthcare.com" }),
 ];
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
@@ -120,6 +122,39 @@ S("Whatever the Shastra designation (owner, 17 Dec 2026)");
   const h = await row1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission'", one.id);
   const row = ((await BE("handoffs.list", { dept: "submission" })).rows || []).find((x) => h && x.id === h.id);
   ok("an AR biller as Submission backup sees the hand-off and may assign and close it", !!row && row.can_assign && row.can_close, row);
+}
+
+S("Acting SME as backup (owner, 17 Dec 2026)");
+{
+  const AS = await firstIn("Asha Acting"), OM = await firstIn("Omar Acting");
+  ok("Acting SME counts as SME in Shastra (a team lead role)", U("Asha Acting").role === "supervisor" && U("Omar Acting").role === "supervisor", [U("Asha Acting").role, U("Omar Acting").role]);
+  // AR-side Acting SME of another project, set as AR backup 2 on Sunrise
+  await sql("UPDATE clients SET ar_backup2 = ? WHERE id = ?", U("Omar Acting").id, sun.id);
+  let r = await T(() => OM("attention.count", { client_id: sun.id }));
+  ok("AR Acting SME (other project) as AR backup: Needs attention for the client", r.ok, r);
+  const free = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 80 })).rows.filter((c) => !c.assigned_to);
+  r = await T(() => OM("alloc.apply", { client_id: sun.id, assignments: [{ id: free[0].id, user_id: U("Bela Agent").id }] }));
+  ok("and allocates its claims", r.ok, r);
+  r = await T(() => OM("queue.open", { id: free[0].id }));
+  ok("and works a biller's claim", r.ok, r);
+  // a Submission-department Acting SME set as AR backup 2
+  await sql("UPDATE clients SET ar_backup2 = ? WHERE id = ?", U("Asha Acting").id, sun.id);
+  r = await T(() => AS("attention.count", { client_id: sun.id }));
+  ok("Submission Acting SME as AR backup: Needs attention for the client", r.ok, r);
+  r = await T(() => AS("alloc.apply", { client_id: sun.id, assignments: [{ id: free[1].id, user_id: U("Bela Agent").id }] }));
+  ok("and allocates its claims", r.ok, r);
+  r = await T(() => AS("queue.open", { id: free[1].id }));
+  ok("and works a biller's claim", r.ok, r);
+  r = await T(() => AS("handoffs.list", { dept: "submission" }));
+  ok("their Submission desk still opens", r.ok, r);
+  // and as Posting backup 2: the desk queue
+  await sql("UPDATE clients SET ar_backup2 = NULL WHERE id = ?", sun.id);
+  r = await T(() => AS("attention.count", { client_id: sun.id }));
+  ok("taken off AR: the AR pages are refused again", !r.ok, r);
+  await A("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Tina Lead").id, backup: U("Bela Agent").id, backup2: U("Asha Acting").id });
+  const h = await row1("SELECT id FROM handoffs WHERE client_id = ? AND dept = 'submission' AND status IN ('pending','assigned') LIMIT 1", sun.id);
+  const row = ((await AS("handoffs.list", { dept: "submission" })).rows || []).find((x) => h && x.id === h.id);
+  ok("Acting SME as Submission backup 2 sees the hand-off and may assign and close it", !!row && row.can_assign && row.can_close, row);
 }
 
 S("Docs and versions");
