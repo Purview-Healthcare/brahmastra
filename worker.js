@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.186.0";
+const VERSION = "2.187.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3694,6 +3694,7 @@ const TYPED_MAX = {
   "ledger.reviewKeep": { note: [600, "The note"] },
   "ledger.setMode": { note: [600, "The note"] },
   "ledger.reset": { note: [600, "The note"] },
+  "ledger.remove": { note: [600, "The note"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -7696,7 +7697,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset)$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -16566,6 +16567,20 @@ const OPS = {
     } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
   },
   /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
+  /* 2.187.0 (owner, NAEC, 18 Dec 2026): the admin removes a past ledger (an import) that went wrong, so it can be imported again.
+     Past ledgers in Would do mode only: nothing in AR came from them. The ledger is switched off (no list, no sync, no console);
+     its rows and its OneDrive file stay, and its title can be used again. */
+  "ledger.remove": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (!lg.history) throw bad("Only a past ledger (an import) can be removed. A month's ledger stays.");
+    if (lg.mode === "live") throw bad("A Live ledger cannot be removed: set it to Would do first.");
+    const note = str(payload.note, 600).trim();
+    if (!commentOk(note)) throw bad("Write why, a few words at least.");
+    await run(env, "UPDATE ledgers SET active = 0, month = ? WHERE id = ?", (lg.month + "-removed-" + Date.now()).slice(0, 80), lg.id);
+    await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Would do). The OneDrive file stays. ${note}`);
+    return { id: lg.id, removed: true };
+  },
   "ledger.setMode": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
