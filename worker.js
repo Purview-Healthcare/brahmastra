@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.189.0";
+const VERSION = "2.190.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1298,6 +1298,8 @@ function deskStatusOf(h) {
   const st = { rejected: "Rejected", back: "Need assistance from AR", assistance: "Need assistance from AR", client: "Need assistance from client" }[h.status];
   if (st) return st;
   if (h.desk_state === "pending") return "Pending";
+  if (h.desk_state === "ev") return "With EV";
+  if (h.desk_state === "ev_done") return "EV answered";
   if (h.desk_state === "in_process") return "In process";
   if (h.desk_state === "other") return "Other" + (h.reason ? ": " + h.reason : "");
   return h.status === "assigned" && h.assigned_name ? "Assigned to " + h.assigned_name : "Open";
@@ -1336,9 +1338,10 @@ function handoffFilter(user, payload) {
   }
   const desk = user.is_admin ? null : userDesk(user);
   // a desk person asks only for their own desk's departments (a posting lead never lists Submission's hand-offs)
-  const dept = ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
+  // EV's claim checks (dept 'ev', 2.189.0) are their own list: someone only on EV sees only those, and the desk lists never show them
+  const dept = evOnly(user) ? "ev" : payload.dept === "ev" ? "ev" : ["posting", "submission", "subcheck", "rejection"].includes(payload.dept) && (!desk || DESK_DEPTS[desk].includes(payload.dept)) ? payload.dept : desk && desk !== "both" ? desk : "";
   // The Submission chip also shows the follow-up checks after submitting and the rejections.
-  let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : "")
+  let base = vis + (dept === "submission" ? " AND h.dept IN ('submission','subcheck','rejection')" : dept ? " AND h.dept = ?" : " AND h.dept <> 'ev'")
     // a claim sent back that a team lead then gave to an AR person leaves the desk's Assistance from AR tab (deskGivenAwaySql)
     + (desk ? ` AND NOT (h.status IN ('back','assistance')${deskGivenAwaySql(user, "h.claim_id").replace(/^ AND NOT /, " AND ")})` : ""); const bargs = [...vargs, ...(dept && dept !== "submission" ? [dept] : [])];
   // One client, and the dates a claim was sent to the desk (the day the AR biller saved the entry that sent it)
@@ -1570,12 +1573,12 @@ async function deskProduction(env, user, handoffId, outcome = "") {
   const h = await one(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
       cl.name AS client_name, cl.code AS client_code, l.name AS location_name
     FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE h.id = ?`, handoffId);
-  if (!h) return;
+  if (!h || h.dept === "ev") return;
   const scope = DEPT_SCOPE[h.dept] || "submission", proof = jsonObj(h.proof_json), now = Date.now();
   // the status of the step just taken: In process, Pending and Other leave the hand-off's own status as it was
   const done = { complete: h.dept === "posting" ? "Completed: payment posted" : h.dept === "subcheck" ? "Recheck: accepted" : "Completed: submitted" };
   const action = (outcome && { ...done, rejected: "Rejected", pending: "Pending", inprocess: "In process", other: "Other" + (h.reason ? ": " + h.reason : ""), back: "Need assistance from AR",
-    client: "Need assistance from client", resume: "Client answered (back to open)" }[outcome])
+    ev: "Need assistance from EV", client: "Need assistance from client", resume: "Client answered (back to open)" }[outcome])
     || { ...done, pending: "Pending", back: "Need assistance from AR", client: "Need assistance from client", rejected: "Rejected", assigned: "Client answered (back to open)", pending_open: "Pending" }[h.status] || h.status;
   // the comment of this step: its own reason where the step has one, never an older step's
   const step = outcome || h.status;
@@ -1895,7 +1898,7 @@ const MISROUTED_REASON = "Sent to Submission by mistake (not Need to submit / Ne
 /* A hand-off a person put on the desk on purpose is never "by mistake" (owner, 17 Dec 2026: a claim the admin sent to Submission
    with Review › Back to the department came straight back as Sent back by Submission): the supervisor review (from_dept 'review')
    and a rejected recheck sent to Submission to resubmit (from_dept 'subcheck'). The saag_action texts cover hand-offs made before. */
-const DESK_ON_PURPOSE_SQL = "COALESCE(h.from_dept, '') NOT IN ('review', 'subcheck') AND COALESCE(h.saag_action, '') <> 'Returned after supervisor review' AND COALESCE(h.saag_action, '') NOT LIKE 'Rejected: %'";
+const DESK_ON_PURPOSE_SQL = "COALESCE(h.from_dept, '') NOT IN ('review', 'subcheck', 'ev') AND COALESCE(h.saag_action, '') <> 'Returned after supervisor review' AND COALESCE(h.saag_action, '') NOT LIKE 'Rejected: %'";
 const MISROUTED_SQL = `h.dept = 'submission' AND h.status IN ('pending','assigned') AND COALESCE(h.saag_action, '') NOT IN ('Need to submit', 'Need to Resubmit', '') AND ${DESK_ON_PURPOSE_SQL}`;
 async function misroutedBack(env, user, rows, note) {
   const now = Date.now(), reason = MISROUTED_REASON, due = addWorkingHours(now, ATTN_TAT_HOURS), stmts = [];
@@ -5819,7 +5822,7 @@ async function deskTeam(env) {
   }
   return out;
 }
-const onDeskFor = (m, dept, clientId) => (m.desk === "both" || m.desk === (dept === "posting" ? "posting" : "submission")) && (m.scope == null || (m.scope.includes(clientId) && !m.view.has(clientId)));
+const onDeskFor = (m, dept, clientId) => dept !== "ev" && (m.desk === "both" || m.desk === (dept === "posting" ? "posting" : "submission")) && (m.scope == null || (m.scope.includes(clientId) && !m.view.has(clientId)));
 const projKey = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const inScope = (user, clientId) => !user.scope || user.scope.includes(clientId);
 const canEditClient = (user, clientId) => inScope(user, clientId) && !(user.scope_view_only && user.scope_view_only.has(clientId));
@@ -7110,7 +7113,7 @@ function postingBalanceRule(c, proof, p) {
   proof.post = { reason, action, after, ...(comment ? { comment } : {}) };
   return { after, paid, reason, action, comment, route: action !== "none" };
 }
-const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections" };
+const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections", ev: "EV" };
 /* Who gets a new hand-off for a department of a client: the lead set on the profile, or the backup when the lead is not active.
    null when the department is not done by a person, or nobody set is active. */
 /* Everyone set on a client for a desk: its person, backup 1 and backup 2 (the recheck has its one person). */
@@ -7126,9 +7129,9 @@ async function deskSetFor(env, user) {
   const out = new Set();
   if (!user) return out;
   const u = user.id, rows = await all(env, `SELECT id, posting_mode, posting_lead, posting_backup, posting_backup2, submission_mode, submission_lead, submission_backup,
-      submission_backup2, rejection_mode, rejection_lead, rejection_backup, rejection_backup2, submission_check_person FROM clients
-    WHERE ? IN (posting_lead, posting_backup, posting_backup2, submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2, submission_check_person)`, u);
-  for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
+      submission_backup2, rejection_mode, rejection_lead, rejection_backup, rejection_backup2, submission_check_person, ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients
+    WHERE ? IN (posting_lead, posting_backup, posting_backup2, submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2, submission_check_person, ev_lead, ev_backup, ev_backup2)`, u);
+  for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck", "ev"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
   return out;
 }
 async function deskPeople(env, cl, dept) {
@@ -7228,7 +7231,7 @@ const CLIENT_SENT_HOW = ["Email", "Client portal", "Call", "Fax", "Other"];
 // While a claim is with Payment Posting, Submission or Rejections it is "In process" for AR (not on a biller's list).
 const IN_PROCESS = "in_process";
 // The claim status prefix for each department's outcomes (the follow-up check reports as Submission).
-const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection" };
+const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection", ev: "ev" };
 const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing or wrong information from AR", "Duplicate request", "Other"];
 const CLIENT_REASONS = { posting: ["Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Other"],
   submission: ["Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification", "Other"] };
@@ -7272,6 +7275,7 @@ function deskResponsible(cl, dept, users) {
    Rejections' team too), then the desk's team lead and backups. */
 function deskTeamIds(cl, hdept, users) {
   if (!cl) return [];
+  if (hdept === "ev") return [...new Set([cl.ev_lead, cl.ev_backup, cl.ev_backup2].filter(Boolean))];
   const depts = hdept === "posting" ? ["posting"] : ["submission", "rejection"], out = [];
   for (const d of depts) { for (const id of deskResponsible(cl, d, users).ids) if (!out.includes(id)) out.push(id);
     for (const id of [cl[d + "_lead"], cl[d + "_backup"], cl[d + "_backup2"]]) if (id && !out.includes(id)) out.push(id); }
@@ -7397,7 +7401,7 @@ function addWorkingHours(ms, hours) {
 }
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
-const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection"].filter((d) => r[d + "_mode"] === "person").map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person").map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -7466,7 +7470,9 @@ async function postedLockAt(env, c) {
 /* A view-only share of the claim's client opens its claims to read: the claim, its history, notes and files (README: View only).
    Not for Payment posting and Submission people: a share does not take them past their desk. */
 const viewShareOf = (user, c) => !!c && !deskOf(user) && viewOnlyOf(user, c.client_id);
-async function canReadClaim(env, user, c, payload) { return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id, payload)); }
+/* Someone only on EV reads a claim only when it was sent to EV (2.189.0), on a client they are on: never the client's other claims. */
+const evReads = async (env, user, c) => inScope(user, c.client_id) && !!(await one(env, "SELECT 1 AS x FROM handoffs WHERE claim_id = ? AND dept = 'ev' LIMIT 1", c.id));
+async function canReadClaim(env, user, c, payload) { if (evOnly(user)) return evReads(env, user, c); return viewShareOf(user, c) || (await canViewClaim(env, user, c)) || (await qaReads(env, user, c.client_id, payload)); }
 
 /* --------------------------------------------------------- the ops */
 /* ---- how a claim is recognised across uploads ----
@@ -7678,7 +7684,8 @@ const userDepts = (user) => rowDepts({ department: user && user.department, depa
 const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d));
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
-const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$)/;
+// EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
+const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -8989,7 +8996,7 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      // 2.189.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // 2.190.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
@@ -9325,7 +9332,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
-  // new submissions (2.189.0): the claims already stored under their keys (one read), and the client's locations by name
+  // new submissions (2.190.0): the claims already stored under their keys (one read), and the client's locations by name
   const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
   let nAdded = 0;
   if (newKeys.length) {
@@ -13923,12 +13930,14 @@ const OPS = {
   "claims.get": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT c.*, u.name AS assigned_name, wb.name AS last_worked_name, l.name AS location_name, cl.name AS client_name FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users wb ON wb.id = c.last_worked_by LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE c.id = ?", payload.id);
     if (!c) throw bad("Claim not found.");
+    if (evOnly(user) && !(await evReads(env, user, c))) throw denied("This claim is not in your queue: EV sees the claims sent to EV.");
     const see = await canSeeClaim(env, user, c), share = viewShareOf(user, c), qa = !see && !share && (await qaReads(env, user, c.client_id, payload));
     if (!see && !share && !qa && !postedClosedFor(user, c)) throw denied("This claim is not in your queue.");
     // who opened which claim, in the audit trail (QA, needs approval): the claim's id only, no patient detail
     await audit(env, user, "claim.view", c.client_id, c.id);
     // a view-only share reads it, whatever else the person was on the claim: nothing to work, add or change
-    return claimBundle(env, user, c, { viewOnly: !see || share || qa, viewShare: share });
+    // someone only on EV reads the claim sent to EV (its notes and history), never works it
+    return claimBundle(env, user, c, { viewOnly: !see || share || qa || evOnly(user), viewShare: share });
   },
   /* Everything that happened to one claim, newest first: loads and refreshes, assignments, openings, work entries
      (SAAG, the note fields and what changed), notes, escalations and answers, skips, files and state changes. */
@@ -15070,7 +15079,7 @@ const OPS = {
     const assignees = {};
     if (out.some((r) => r.can_assign && (r.status === "pending" || r.status === "assigned"))) {
       const team = await deskTeam(env), users = await all(env, "SELECT * FROM users"), byId = new Map(users.map((u) => [u.id, u])), cls = new Map();
-      for (const r of out) { const k = r.client_id + "|" + (r.dept === "posting" ? "posting" : "submission");
+      for (const r of out) { const k = r.client_id + "|" + (r.dept === "posting" ? "posting" : r.dept === "ev" ? "ev" : "submission");
         if (!r.can_assign || assignees[k]) continue;
         if (!cls.has(r.client_id)) cls.set(r.client_id, await one(env, "SELECT * FROM clients WHERE id = ?", r.client_id));
         // the desk's Responsible team first (no limit, 2.136.0), then the team lead and backups, then anyone else of the desk on the client
@@ -15205,27 +15214,31 @@ const OPS = {
     // +status: the person's own hand-offs are found by their indexes (lead, backup, given to), not by reading every open one (QA9-08)
     const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
       FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?)
-        AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, user.id, user.id, user.id, nowc);
+        AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, user.id, user.id, user.id, nowc);
     // a desk's backup 2 (or anyone set on it the hand-off does not name) counts the desk's hand-offs of that client too, as its
     // lead does (2.157.0): a second question only for them, so everyone else's stays on their own indexes (QA9-08)
     const dset = await deskSetFor(env, user);
     if (dset.size) {
       const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
         FROM handoffs WHERE +status IN ('pending','assigned','client') AND (client_id || '|' || dept) IN (SELECT value FROM json_each(?)) AND NOT (lead_id IS ? OR backup_id IS ? OR assigned_to IS ?)
-          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...dset]), user.id, user.id, user.id, nowc);
+          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...dset]), user.id, user.id, user.id, nowc);
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
-    const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ? LIMIT 1", user.id, user.id, user.id);
+    const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev' LIMIT 1", user.id, user.id, user.id);
+    // EV's claim checks (2.189.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
+    // (asked only of EV people and anyone set on a client's EV: the open EV steps by their status index, few at any time)
+    const evn = !(isEvUser(user) || [...dset].some((k) => k.endsWith("|ev"))) ? null : await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE dept = 'ev' AND status IN ('pending','assigned') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?
+        OR (client_id || '|ev') IN (SELECT value FROM json_each(?))) AND claim_id IN (SELECT id FROM claims)`, user.id, user.id, user.id, JSON.stringify([...dset]));
     // Which hand-offs this person handles: set on a client (Clients & locations), their department, or given to them
     const set = await one(env, `SELECT SUM(CASE WHEN ? IN (posting_lead, posting_backup, posting_backup2) THEN 1 ELSE 0 END) AS posting,
         SUM(CASE WHEN ? IN (submission_lead, submission_backup, submission_backup2) THEN 1 ELSE 0 END) AS submission, SUM(CASE WHEN submission_check_person = ? THEN 1 ELSE 0 END) AS subcheck,
         SUM(CASE WHEN ? IN (rejection_lead, rejection_backup, rejection_backup2) THEN 1 ELSE 0 END) AS rejection FROM clients WHERE active = 1`,
       user.id, user.id, user.id, user.id);
-    const got = await all(env, "SELECT DISTINCT dept FROM handoffs WHERE lead_id = ? OR backup_id = ? OR assigned_to = ?", user.id, user.id, user.id);
+    const got = await all(env, "SELECT DISTINCT dept FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev'", user.id, user.id, user.id);
     const depts = new Set(got.map((x) => x.dept));
     for (const k of ["posting", "submission", "subcheck", "rejection"]) if (set && set[k]) depts.add(k);
     if (userDesk(user)) DESK_DEPTS[userDesk(user)].forEach((d) => depts.add(d));
-    return { n: (r && r.n) || 0, overdue: (r && r.overdue) || 0, due_soon: (r && r.due_soon) || 0, involved: !!(any || depts.size), depts: [...depts], desk: user.is_admin ? null : userDesk(user) };
+    return { n: (r && r.n) || 0, overdue: (r && r.overdue) || 0, due_soon: (r && r.due_soon) || 0, involved: !!(any || depts.size), depts: [...depts], desk: user.is_admin ? null : userDesk(user), ev_n: (evn && evn.n) || 0 };
   },
   "handoffs.assign": async ({ env, user, payload }) => {
     const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", payload.id);
@@ -15304,7 +15317,76 @@ const OPS = {
     // went: where a rejected recheck went (rejection, submission, biller, or kept: the claim was already closed and stays so)
     // pool: the claim came back to AR but its biller no longer works the client, so it went to the pool (backToPool, QA3-02)
     let guard = null, listed = false, went = "", pool = null, post = null;
-    if (outcome === "complete") {
+    // EV's claim checks (owner, 18 Dec 2026, 2.189.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
+    // desk); EV answers with a normal note and sends it back: to whoever sent it (default), the AR biller, Submission or Posting.
+    if (h.dept === "ev" && !["complete", "pending", "inprocess", "other"].includes(outcome)) throw bad("Pick Done (send it back), in process, pending or other.");
+    if (outcome === "ev" && !["posting", "submission", "rejection"].includes(h.dept)) throw bad("Only Payment posting, Submission or Rejections send a claim to EV.");
+    if (outcome === "ev") {
+      if (h.status === "client") throw bad("It is waiting on the client: mark the client's answer first, then ask EV.");
+      if (h.desk_state === "ev") throw bad("It is already with EV.");
+      if (!commentOk(note)) throw bad("Write what EV should check, a few words at least.");
+      const cl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
+      const people = await deskPeople(env, cl, "ev");
+      if (!people) throw bad("EV has no active responsible person on this client's profile (Clients & locations › the client › Who works each desk). Ask the admin to set one.");
+      if (await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'ev' AND status IN ('pending','assigned')", c.id)) throw bad("This claim is already with EV.");
+      const due = addWorkingHours(now, tatHours(cl, "ev"));
+      guard = env.DB.prepare(`UPDATE handoffs SET note = ?, pending_at = ?, pending_by_name = ?, desk_state = 'ev' WHERE id = ? AND ${STILL}`).bind(note, now, user.name, h.id);
+      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept, proof_json)
+          VALUES (?,?,?,'ev','pending',?,?,?,'Need EV verification',?,?,?,?,?,?,?)`).bind(uuid(), c.id, h.client_id, now, user.id, user.name, due, people.lead, people.backup, note, h.biller_id || c.assigned_to || c.last_worked_by || null, h.dept, JSON.stringify({ src: h.id })));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, `${DEPT_LABEL[h.dept]} needs assistance from EV: ${note}`.slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, user, "handoff_ev", "EV", { dept: h.dept, note, due_at: due }));
+      for (const id of [people.lead, people.backup].filter(Boolean))
+        stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now,
+          `${DEPT_LABEL[h.dept]}: ${user.name} asks EV about claim ${c.claim_no || c.account_no || ""}: ${note}`.slice(0, 300), "dentalev", h.client_id));
+    } else if (h.dept === "ev" && outcome === "complete") {
+      if (!commentOk(note)) throw bad("Write what EV found, a few words at least.");
+      const src0 = jsonObj(h.proof_json).src, src = src0 ? await one(env, "SELECT * FROM handoffs WHERE id = ?", src0) : null;
+      const srcOpen = !!src && ["pending", "assigned", "client"].includes(src.status);
+      let to = ["sender", "ar", "submission", "posting"].includes(payload.to) ? payload.to : "sender";
+      // who sent it: the desk that asked (while it still has the claim), otherwise AR (a team lead's review, or the desk has finished since)
+      if (to === "sender") to = srcOpen ? "desk" : "ar";
+      // a desk's own claim goes back to that desk (Submission covers its Rejections); another desk is refused while one still has it
+      const deskOf2 = (d) => (d === "rejection" ? "submission" : d);
+      if ((to === "submission" || to === "posting") && srcOpen) {
+        if (deskOf2(src.dept) !== to) throw bad(`${DEPT_LABEL[src.dept]} still has this claim: send it back to them, or to the AR biller.`);
+        to = "desk";
+      }
+      const sentTo = to === "desk" ? DEPT_LABEL[src.dept] : to === "ar" ? "AR" : DEPT_LABEL[to];
+      const cno = c.claim_no || c.account_no || "a claim", text = `EV: ${note} · sent back to ${sentTo}`;
+      guard = env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ?, proof_json = ? WHERE id = ? AND ${STILL}`)
+        .bind(now, user.id, user.name, note, JSON.stringify({ src: src0 || null, to }), h.id);
+      if (to === "desk") {
+        // back on the desk's list as it was (the TAT never stopped), with EV's answer as its note
+        stmts.push(env.DB.prepare("UPDATE handoffs SET desk_state = 'ev_done', note = ?, pending_at = ?, pending_by_name = ? WHERE id = ? AND status IN ('pending','assigned','client')").bind(("EV: " + note).slice(0, 2000), now, user.name, src.id));
+        for (const id of [...new Set([src.assigned_to || src.lead_id, src.backup_id].filter(Boolean))])
+          stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, `EV: ${user.name} answered on claim ${cno}: ${note}`.slice(0, 300), "handoffs", h.client_id));
+      } else if (to === "ar") {
+        // to the AR biller's list today, first up (the pool when the biller no longer works the client); a desk that still has it
+        // closes its step as "Need assistance from AR", as if it sent it back itself
+        pool = kept ? null : await backToPool(env, c, user, "came back to AR from EV");
+        const pf = srcOpen ? HO_PREFIX[src.dept] + "_back" : "ev_done";
+        stmts.push(backToAr(pf, ", last_note = ?", !!pool).bind(pf, today, text.slice(0, 600), now, c.id));
+        if (pool) stmts.push(...pool.stmts);
+        if (srcOpen) stmts.push(env.DB.prepare("UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = 'EV: needs AR', note = ?, desk_state = '' WHERE id = ? AND status IN ('pending','assigned','client')").bind(now, user.id, user.name, note, src.id));
+        const bid = h.biller_id || c.assigned_to;
+        if (bid && !pool) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), bid, now, `EV: ${user.name} sent claim ${cno} back to you: ${note}`.slice(0, 300), "queue", h.client_id));
+      } else {
+        // to Submission or Posting: its open step there goes on, or a new one is made for its people
+        const open1 = await one(env, "SELECT * FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", c.id, to);
+        if (open1) stmts.push(env.DB.prepare("UPDATE handoffs SET desk_state = 'ev_done', note = ?, pending_at = ?, pending_by_name = ? WHERE id = ?").bind(("EV: " + note).slice(0, 2000), now, user.name, open1.id));
+        else {
+          const cl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id), people = await deskPeople(env, cl, to);
+          if (!people) throw bad(`${DEPT_LABEL[to]} has no active responsible person on this client's profile. Send it back to the AR biller instead.`);
+          stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,'After EV verification',?,?,?,?,?,'ev')`)
+            .bind(uuid(), c.id, h.client_id, to, now, user.id, user.name, addWorkingHours(now, tatHours(cl, to)), people.lead, people.backup, note, h.biller_id || c.assigned_to || c.last_worked_by || null));
+          stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = CASE WHEN state IN ('closed','excluded') THEN state ELSE ? END, state_reason = CASE WHEN state IN ('closed','excluded') THEN state_reason ELSE ? END, follow_up_on = '', first_up = 0, updated_at = ? WHERE id = ?").bind("with_" + to, IN_PROCESS, "With " + DEPT_LABEL[to], now, c.id));
+          stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `EV: ${user.name} sent claim ${cno} to ${DEPT_LABEL[to]}: ${note}`.slice(0, 300), "handoffs", h.client_id));
+        }
+      }
+      went = to === "desk" ? src.dept : to;
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, text.slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, user, "handoff_done", "EV", { dept: "ev", note, to: sentTo, within_tat: now <= h.due_at }));
+    } else if (outcome === "complete") {
       const p = payload.proof || {};
       // amounts: optional, a number when given (Paid is the "amount posted" the reports add up)
       const amt = (v, label) => { if (v === "" || v == null) return null; const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[$,\s]/g, "")); if (!isFinite(n)) throw bad(label + " is not a number."); return Math.round(n * 100) / 100; };
@@ -15529,7 +15611,7 @@ const OPS = {
     const billerId = sentBy && sentBy !== user.id ? sentBy : null;
     const tellBiller = { complete: h.dept === "posting" ? "posted" : h.dept === "subcheck" ? "confirmed the payer accepted" : "submitted", back: "sent back to you", client: "is waiting on the client for" }[outcome];
     // a claim that stays closed is not sent back to anyone's list, so nobody is told it is
-    if (billerId && tellBiller && h.dept !== "subcheck" && !(outcome === "back" && kept)) {
+    if (billerId && tellBiller && h.dept !== "subcheck" && h.dept !== "ev" && !(outcome === "back" && kept)) {
       const cno = c.claim_no || c.account_no || "a claim";
       const text = outcome === "complete" ? `${user.name} ${tellBiller} claim ${cno} (${DEPT_LABEL[h.dept]} complete)` + (listed ? ". It is first on your list now." : "")
         : outcome === "back" ? `${DEPT_LABEL[h.dept]}: ${user.name} sent claim ${cno} back to ${pool ? "AR" : "you"} (${str(payload.reason, 80).trim()})` + (pool ? `. ${pool.why}, so it went to the pool.` : "")
@@ -15689,7 +15771,7 @@ const OPS = {
   "attention.list": async ({ env, user }) => {
     const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
-        cl.posting_mode, cl.submission_mode, cl.rejection_mode,
+        cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
         (SELECT hb.dept FROM handoffs hb WHERE hb.claim_id = c.id AND hb.status IN ('assistance','back') AND hb.done_at = c.escalated_at LIMIT 1) AS bounced_dept,
         (SELECT COUNT(*) FROM handoffs hr WHERE hr.claim_id = c.id AND hr.status IN ('assistance','back')) AS returns,
@@ -15867,7 +15949,7 @@ const OPS = {
   },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
-        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode,
+        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
@@ -17610,19 +17692,21 @@ const OPS = {
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", "kept closed", { why, reviewed, findings, next, origin, kept: true }));
       to = "kept closed";
     } else if (route === "dept") {
-      const dept = ["posting", "submission", "rejection"].includes(payload.dept) ? payload.dept : "";
+      // EV too (owner, 18 Dec 2026, 2.189.0): EV checks the eligibility and sends the claim back to the biller with its note
+      const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
       if (!dept) throw bad("Pick the department to send it back to.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);
       const people = await deskPeople(env, cl, dept);
       if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
       if (await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", c.id, dept)) throw bad(`It is already open with ${DEPT_LABEL[dept]}.`);
+      if (dept === "ev" && await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client')", c.id)) throw bad("A desk still has this claim: it asks EV from its own list (More › Need assistance from EV).");
       const due = addWorkingHours(now, tatHours(cl, dept));
       const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
       // from_dept 'review': the desk's auto returns (by mistake, no notes) leave it alone, the team lead sent it on purpose
       stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'review')`)
         .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null));
       stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', first_up = 0 WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], c.id));
-      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${DEPT_LABEL[dept]}: ${next}`.slice(0, 300), "handoffs", c.client_id));
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${DEPT_LABEL[dept]}: ${next}`.slice(0, 300), dept === "ev" ? "dentalev" : "handoffs", c.client_id));
       stmts.push(claimEvent(env, c.id, user, "review_to_dept", DEPT_LABEL[dept], { dept, why, reviewed, findings, next, due_at: due, origin }));
       to = DEPT_LABEL[dept];
     } else {
