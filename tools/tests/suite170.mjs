@@ -1,0 +1,37 @@
+/* Suite 170 (owner, 18 Dec 2026, page 2.202.0): Download CSV on every Audit list, the rows shown with the filters on. Page code
+   only (no server change): each list has its button, the claims list writes every filtered row, and objCSV makes a safe CSV. */
+import fs from "fs"; import path from "path";
+import { REPO } from "./rig.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 400))); };
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+const fn = (name) => { const i = src.indexOf("function " + name + "("); if (i < 0) return ""; const j = src.indexOf("\nfunction ", i + 10); return src.slice(i, j < 0 ? undefined : j); };
+
+S("objCSV writes plain objects (same code as the page)");
+const grab = (re) => (src.match(re) || [""])[0];
+const code = [grab(/const csvSafe = [^\n]+/), grab(/function toCSV\(rows, cols\) \{[\s\S]*?\n\}/), grab(/function objCSV\(list\) \{[\s\S]*?\n\}/)].join("\n");
+const F = new Function(code + "\nreturn { objCSV };")();
+const out = F.objCSV([{ "Claim #": "7711", Note: 'say "hi", ok' }, { "Claim #": "=1+1", Extra: "x" }]).split("\r\n");
+ok("header from the keys, in order of first use", out[0] === "Claim #,Note,Extra", out[0]);
+ok("quotes and commas escaped", out[1] === '7711,"say ""hi"", ok",', out[1]);
+ok("a formula is made plain text", out[2] === "'=1+1,,x", out[2]);
+
+S("Every Audit list has its Download CSV");
+const has = (f, re) => re.test(fn(f));
+ok("Audit › Claims: every filtered row (rows, not the 1,000 shown), plan in the file name", has("AuditClaims", /<CsvBtn rows=\{rows\} name=\{"Audit claims - " \+ \(\{ all: "All claims", sug: "Suggested sample", stage: "Stage target only" \}\[f\.plan\]\)/));
+ok("Audit › Claims: Why this sample", has("AuditClaims", /<CsvBtn rows=\{d\.billers\} name=\{"Audit why this sample/));
+ok("My audit set: the rows of the tile picked", has("AuditSetView", /<CsvBtn rows=\{rows\} name="Audit set"/));
+ok("Dashboard: CSV of the same rows as the Excel", has("AuditDash", /download\(true\)/) && has("AuditDash", /if \(asCsv\)/));
+ok("Rebuttals: all three lists", (fn("AuditRebuttals").match(/<CsvBtn rows=\{d\.(tl|qa|done)\}/g) || []).length === 3);
+ok("Rework, Error list, My quality", has("AuditRework", /<CsvBtn rows=\{rows\}/) && has("AuditErrors", /<CsvBtn rows=\{meta\.errors\}/) && has("MyQuality", /<CsvBtn rows=\{d\.rows\}/));
+ok("Posting audit: each poster, check-wise (filter picked), rework / rebuttals, my lines", has("PqaDeck", /<CsvBtn rows=\{d\.posters\}/) && has("PqaChecks", /<CsvBtn rows=\{rows\}/) && has("PqaList", /<CsvBtn rows=\{rows\}/) && has("PqaMine", /<CsvBtn rows=\{d\.rows\}/));
+ok("Audit trail", has("AuditView", /<CsvBtn rows=\{rows\} name="Audit trail"/));
+ok("the Excel downloads stay", /Download shown \(Excel\)|Download \{tick\.size/.test(src) && /Download set \(Excel: claims, errors, notes\)/.test(src) && /Download Excel \(check-wise\)/.test(src));
+ok("page version 2.202.0 or later", /const APP_VERSION = "2\.(20[2-9]|2[1-9]\d)\.\d+"/.test(src));
+const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
+ok("the rules say it", /Audit: Download CSV on every list/.test(rules));
+
+const fails = results.filter((r) => !r.pass);
+console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
+if (fails.length) { console.log("FAILED:"); fails.forEach((f) => console.log(" - [" + f.section + "] " + f.name)); process.exit(1); }
