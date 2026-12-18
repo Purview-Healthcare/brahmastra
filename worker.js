@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.186.0";
+const VERSION = "2.187.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1011,9 +1011,11 @@ async function qaClientsOf(env, user) {
   // backups, and who is saved as A), Consulted and Informed. Responsible (the billers, the desk people) audit only as QA people.
   const raciOn = await qaRaciClients(env, user, cls);
   // a client's team leads and SMEs audit too, unless its profile turns that off (2.140.0)
-  // a Payment posting / Submission person audits AR only as a QA person or from the RACI (2.142.0; owner 17 Dec 2026)
-  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id)).map(out);
+  // a Payment posting / Submission person audits AR as a QA person or from the RACI (2.142.0; owner 17 Dec 2026); a desk team
+  // lead (a supervisor) audits every client in their scope like an AR team lead (owner, 18 Dec 2026: "all the supervisors ...
+  // does the audit"; Snehal, the Payment posting TL, had no Audit option: she was not set on the clients' profiles)
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
+  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (lead && inScope(user, c.id) && c.qa_leads !== 0)).map(out);
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
 /* the clients where this person is on the RACI as Accountable, Consulted or Informed (never only Responsible) */
