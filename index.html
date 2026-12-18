@@ -258,6 +258,8 @@ tr.picked td{background:var(--accent-soft,var(--card2))}
 .ev-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;font-size:12px;background:var(--card);cursor:pointer;color:inherit}
 .ev-pill:hover{background:var(--hover)}
 .ev-pill.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+/* Dental EV quality board (18 Dec 2026): production but no audit is a red row, never 0% */
+.t.dq tr.dq-noqa td{background:var(--red-soft)}.t.dq tr.dq-noqa td:first-child{box-shadow:inset 4px 0 0 var(--red)}.dq-flag{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:3px 10px}.t.dq tr.dq-none td{color:var(--slate)}
 .ev-pill b{font-weight:700}
 .dev-tbar{height:6px;border-radius:4px;background:var(--soft);overflow:hidden;min-width:70px}
 .dev-tbar>i{display:block;height:100%}
@@ -880,4 +882,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=2f21950eb2"></script></body></html>
+<script src="app/app.js?v=62cfe1eb8e"></script></body></html>
