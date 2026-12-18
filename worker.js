@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.193.0";
+const VERSION = "2.194.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1018,13 +1018,15 @@ async function qaClientsOf(env, user) {
   // lead (a supervisor) audits every client in their scope like an AR team lead (owner, 18 Dec 2026: "all the supervisors ...
   // does the audit"; Snehal, the Payment posting TL, had no Audit option: she was not set on the clients' profiles)
   const sme = isSME(user), lead = user.role === "supervisor" && !sme;
-  if (deskOf(user)) return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (lead && inScope(user, c.id) && c.qa_leads !== 0)).map(out);
+  // owner, 18 Dec 2026 (later): a desk team lead audits their own desk (Posting audit), not AR; AR audit for a desk person only as
+  // the client's QA person or when saved as A / C / I on the RACI tab (not from being the desk's lead on the profile)
+  if (deskOf(user)) { const saved = await qaRaciClients(env, user, cls, true); return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || saved.has(c.id)).map(out); }
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
 /* the clients where this person is on the RACI as Accountable, Consulted or Informed (never only Responsible) */
-async function qaRaciClients(env, user, cls) {
+async function qaRaciClients(env, user, cls, savedOnly = false) {
   const on = new Set(), id = String(user.id);
-  for (const c of cls) if (RACI_DESKS.some(([k]) => [c[k + "_lead"], c[k + "_backup"], c[k + "_backup2"]].some((x) => x != null && String(x) === id))) on.add(c.id);
+  if (!savedOnly) for (const c of cls) if (RACI_DESKS.some(([k]) => [c[k + "_lead"], c[k + "_backup"], c[k + "_backup2"]].some((x) => x != null && String(x) === id))) on.add(c.id);
   const has = (v) => jsonList(v).some((p) => p && String(p.id != null ? p.id : p) === id);
   for (const r of await all(env, "SELECT client_id, a_json, c_json, i_json FROM raci")) if (has(r.a_json) || has(r.c_json) || has(r.i_json)) on.add(r.client_id);
   return on;
@@ -9086,7 +9088,7 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      // 2.193.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // 2.194.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
@@ -9422,7 +9424,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
-  // new submissions (2.193.0): the claims already stored under their keys (one read), and the client's locations by name
+  // new submissions (2.194.0): the claims already stored under their keys (one read), and the client's locations by name
   const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
   let nAdded = 0;
   if (newKeys.length) {
@@ -9635,7 +9637,11 @@ const PQA_CATS = ["Payment Application", "Payment Reversal", "Adjustment", "Deni
 const PQA_SHEETS = { checks: "Check-wise", audit: "Posting audit" };
 const pqaKey = (s) => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, "");
 const pqaMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const pqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "posting");
+// the posting audit's auditor: the posting supervisor named on the client (ledgerSupervisorOk), and every Payment posting team
+// lead on the clients in their scope (owner, 18 Dec 2026: "Payment posting TL will complete the audit of payment posting team":
+// Snehal was not named on the profiles and had no posting audit)
+const pqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "posting")
+  || (!!user && user.role === "supervisor" && !isSME(user) && ["posting", "both"].includes(deskOf(user)) && inScope(user, clientId));
 async function pqaNotice(env, userId, text, clientId) {
   if (userId) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), "deskqa", clientId || null, "pqa");
 }
@@ -16606,7 +16612,7 @@ const OPS = {
   "pqa.deck": async ({ env, user, payload }) => {
     const kind = payload.kind === "submission" ? "submission" : "posting", today = isoToday(), month = today.slice(0, 7), period = ["today", "week", "month"].includes(payload.period) ? payload.period : "month";
     const cid = str(payload.client_id, 60);
-    const cls = (await all(env, "SELECT id, name, targets_json, scope_json FROM clients WHERE active = 1 ORDER BY name")).filter((c) => ledgerSupervisorOk(user, c.id, kind) && (!cid || c.id === cid));
+    const cls = (await all(env, "SELECT id, name, targets_json, scope_json FROM clients WHERE active = 1 ORDER BY name")).filter((c) => (kind === "posting" ? pqaAuditor(user, c.id) : ledgerSupervisorOk(user, c.id, kind)) && (!cid || c.id === cid));
     if (user.role !== "supervisor" || !cls.length) throw denied(`The ${kind === "posting" ? "Payment posting" : "Submission"} supervisor of a client opens this.`);
     const ids = cls.map((c) => c.id), from = period === "today" ? today : period === "week" ? istISO(qaDayStart(today) - 6 * 86400000 + 3600000) : month + "-01", f0 = qaDayStart(from);
     const prod = await pqaProduction(env, kind, from, today, ids), day = await pqaProduction(env, kind, today, today, ids);
