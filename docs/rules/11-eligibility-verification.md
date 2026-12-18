@@ -139,7 +139,7 @@ its own default format.
 - Microsoft 365 not set up on the server: the client is still made, and the page says the sheets were not made.
 
 
-## Dental EV quality board and one QA sheet (server 2.190.0, page 2.206.0)
+## Dental EV quality board and one QA sheet (server 2.191.0, page 2.207.0)
 
 Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Costa, Alpha, Dr Vontela), and a quality board.
 

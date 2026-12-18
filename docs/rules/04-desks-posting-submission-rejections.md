@@ -286,3 +286,24 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
   sees it; on posting also the line's poster and their team lead. Steps before 2.179.0 show from the row's last saved state.
 - **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
   posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).
+
+## Submission routing (owner, 17 Dec 2026, server 2.190.0 / page 2.205.0)
+
+Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, except Meridian. All Meridian claims to Avinash. For both submission and AR resubmission." Type column (next to Insurance in the inventory file) says Vision or Medical. Vision payers: VSP, March Vision, Davis Vision, Spectera, Superior Vision. Medical: Medicare, Medicaid, Public Aid, All Kids, Avesis, Optum Health, Humana, UHC, Aetna, Meridian and every other payer. BCBS can be either: always the Type column.
+
+- Set per client on the client card, People and desks, under Who does Submission: **Submission routing** (team lead or above; `clients.subRoutes`, `clients.sub_routes_json`). Off: every claim goes to the Submission person, as before.
+- First rule that fits wins: 1 a payer rule (the payer, carrier or plan name holds its words: Meridian), 2 the Type column (Vision / Medical), 3 Type empty and the payer can be either (BCBS list): held for the Submission person (pending, "Type needed"); they press Vision or Medical on the desk row (`handoffs.setType`) and it goes to that person at once, 4 Type empty: the Vision payer list, every other payer is Medical.
+- Only the Submission desk. AR billers are not routed. A rejected claim still goes to the Rejections person first, not routed.
+- AR resubmissions (Need to Resubmit, Need to submit): the hand-off is given (assigned) to the routed person. Its row says "Routed: why"; the claim history has a "Submission routing" line.
+- **Upload new submission claims** (desk page button; the client's Submission person, backups, team lead, admin; `desk.subUpload`): the page reads the file (claim #, patient, DOS, carrier / insurance, plan, Type, balance, location), shows a preview (who gets each claim, counts per person, held, skipped), then sends. Claims not in Brahmastra are added (Source "Submission file", Type kept) and go to the Submission desk, routed. No AR biller on them: when Submission completes, the claim waits for its follow-up date and then goes to the pool. A claim already in Brahmastra, twice in the file, or with no claim # (nor patient and DOS) is skipped.
+- A routed person switched off: the Submission person (and backup) have it, and the row says why.
+(Check: suite170.)
+
+## Apply a review file (owner, 18 Dec 2026, server 2.190.0 / page 2.205.0)
+
+Owner (REC TL review): the accounts the previous supervisor closed and took out of the AR inventory, and the 2025 accounts already paid and closed, are excluded; Roselle is no longer handled; an account now in the client's inventory is added at once ("do not need to wait for another inventory").
+- Claims page, **Apply a review file** (admin or the client's team lead; `claims.reviewFile`). Pick the client and the answered sheet. The page finds the claim # (or patient + DOS) columns and the answers column (Additional Comment, Decision, Answer...). Each answer gets **Exclude**, **Add to AR** or **Skip** (a guess first: closed / removed / paid = Exclude, added / in inventory = Add).
+- Preview first: how many will be excluded, added, nothing to do (not in Brahmastra, already in, already closed or excluded), skipped (no action, twice, no claim #). Then Apply.
+- Exclude: the claim is excluded with the reason typed (default "Closed by the previous supervisor, not in the client's inventory"), as Exclude on the Claims list does; a claim with a desk now or closed by Posting stays as it is. A row not in Brahmastra stays out.
+- Add to AR: a row not in Brahmastra is added as a fresh open claim (Source "Review file"), to the pool, given out by allocation. A claim already in is left as it is.
+(Check: suite170.)
