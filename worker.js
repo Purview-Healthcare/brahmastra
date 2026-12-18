@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.185.0";
+const VERSION = "2.186.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8982,7 +8982,7 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      // 2.185.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // 2.186.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
@@ -9318,7 +9318,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
-  // new submissions (2.185.0): the claims already stored under their keys (one read), and the client's locations by name
+  // new submissions (2.186.0): the claims already stored under their keys (one read), and the client's locations by name
   const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
   let nAdded = 0;
   if (newKeys.length) {
