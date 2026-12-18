@@ -113,7 +113,7 @@ ok("pqa.me: a poster is a poster, the admin audits", me1.poster === true && me1.
 
 S("The page and the rules");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-ok("one Posting audit page, on the desk menus and the admin's", /view === "deskqa" \? <DeskQaView/.test(src) && (src.match(/\["deskqa", /g) || []).length === 3);
+ok("one Posting audit page, on the desk menus and the admin's", /view === "deskqa" \? <DeskQaView/.test(src) && (src.match(/\["deskqa", /g) || []).length === 4);   // 18 Dec 2026: a posting TL has it as Audit on the bar, a submission TL under Work
 ok("the check-wise list downloads as Excel", /Download Excel \(check-wise\)/.test(src) && /book_append_sheet\(wb, XLSX\.utils\.aoa_to_sheet\(\[head, \.\.\.body\]\), "Check-wise"\)/.test(src));
 ok("the client card shows the two desk targets, highlighted when not set", /<ClientDeskTargets c=\{c\}/.test(src) && /Target not set/.test(src));
 ok("the timeline knows the posting audit lines", /case "pqa_audit": case "pqa_fixed"/.test(src) && /"pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict"\]\)/.test(src));
