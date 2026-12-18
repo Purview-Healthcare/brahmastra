@@ -138,3 +138,23 @@ its own default format.
   sheets".
 - Microsoft 365 not set up on the server: the client is still made, and the page says the sheets were not made.
 
+
+## Dental EV quality board and one QA sheet (server 2.191.0, page 2.207.0)
+
+Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Costa, Alpha, Dr Vontela), and a quality board.
+
+- **The QA sheet** (OneDrive: Dental Client › QA › `{YYYY}` › `{NN}. {Month}` › "Dental QA - (Month YYYY).xlsx"; blank in
+  Dental Client › Blank sheets): Associate EMP ID, Associate Name (auto), Manager (auto), Pt. Name, Form Type (list), **Client
+  (list of dental clients)**, Insurance, Comments, Date Worked, Month/Year (auto), Auditor EMP ID, Auditor Name (auto), Audit
+  Date, 9 checks marked **1 (error) or 0**, then Fatal, Non Fatal, Total, Error% (DPO), Final Score % (formulas, locked).
+  Fatal checks: Form Uploaded in PMS, TAT Maintained, Dual Coverage Verified. Builder: /mnt/project-files/ev-urgent-qa/.
+- **Reading it**: each dental client's QA folder link points at that one month folder. The **Client** column says whose row
+  it is: a client keeps only rows whose Client names it (evSameClient: "Costa - Great Falls" is Costa; words like Dr,
+  Dental, Clinic do not count alone). A column whose filled cells are all 0/1 is a check: the row's error is the names of
+  the checks marked 1; Fatal / Non Fatal counts go in row_json. Final Score % is the score.
+- **Urgent requests**: "(Location) Urgent Request - (Month YYYY).xlsx" in the location's month folder, same columns as its
+  appointment sheet, so its rows count as production.
+- **The board** (op dentalev.board; Audit › Dental EV, and EV › Dental QA board; team leads and the admin only): every
+  EV verifier (not supervisors), even with no rows, with clients, production, urgent, audited, sample %, QA score (average
+  Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
+  **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
