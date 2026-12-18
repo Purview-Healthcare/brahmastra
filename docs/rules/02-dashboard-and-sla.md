@@ -363,7 +363,7 @@ them (the money and the days added up, the percentages averaged).
   posted on more than one client gets the average of those targets, weighted by the days posted on each. If a client
   they posted on has no target, Expected is empty and the row says which client: Brahmastra never makes a target up.
   The lines are AR's: 110.51% and above: 10; 99.51%: 8; 95.51%: 6; 90.51%: 4; 84.51%: 2; less: 0.
-- **Quality (10)**: the month's posting audit, clean lines ÷ audited lines (FYI is clean); the sheet's Expected is 98%.
+- **Quality (10)**: the month's posting audit, the average line score (each error takes its weight off, a fatal one makes the line 0%; FYI takes nothing off); the sheet's Expected is 98%.
   99.51% and above: 10; 94.51%: 8; 92.51%: 6; 89.51%: 4; 84.51%: 2; less: 0 (the top line is 99.51%, not AR's 99%).
   The team lead types it only when none of the person's lines was audited in the month.
 - **Attendance (10)** and **Others (5)** (late login 1, breaks over 1, Team player 1, PKT 2): the same sources, lines

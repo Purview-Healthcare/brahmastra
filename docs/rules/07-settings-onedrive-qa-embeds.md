@@ -224,7 +224,15 @@ admin can too). Nobody audits their own posting.
   needs a few words on what is wrong. FYI cuts no score. An error is the poster's of that line only; the other posters on the
   same check are not cut. A line with no claim in the inventory is audited the same; a line with a claim also gets a line on the
   claim's timeline (Audit side).
-- **Quality** = clean lines ÷ audited lines. Pass 98%.
+- **Score, like AR** (owner, 18 Dec 2026: "i am marking error but not showing score deducted. like in ar"): each of the 20
+  categories has a type (Fatal / Major / Non-fatal) and a weight, shown next to it while marking. A line's score = 100% less the
+  weights of its Yes errors; any fatal error makes the line 0%; FYI takes nothing off. The audit window shows each line's score and
+  the check's score (the average of its lines) live while marking. The type and weight are saved with each error, so audits
+  already done keep their score. The admin changes the types and weights in *Posting audit › Error list* (the 20 names stay, as
+  they are the tracker's columns); team leads see the list. Starting weights (Brahmastra's, until the owner's sheet gives
+  others): Fatal 8%: Payment Application, Payment Reversal, Patient Responsibility, Duplicate / Previous Payment. Non-fatal 2%:
+  Documentation / Notes, Task / Follow-up, System / Application, Timeliness, Quality Control. The rest Major 4-5%.
+- **Quality** = the average line score of the audited lines. Pass 98%. The tracker's Final Score % is the line score.
 - **Sampling** is AR's: the share of the poster's stage (5% for experienced production, up to 100% on PIP), counted on checks.
   The checks in the sample are tagged *sample* and are the same ones every time. There is no "always audit" kind.
 - **Rework**: every error line goes to its poster (a bell line with the check number only). The poster fixes the ledger and
