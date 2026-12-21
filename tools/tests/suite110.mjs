@@ -136,7 +136,7 @@ S("The page and the rules");
   ok("the bucket is locked for routed actions (paper claim: Client)", /disabled=\{!!ROUTED_EFFECTIVE\(saag\.action\)\}/.test(src) && /"Pending-Client Assistance": "Client"/.test(W));
   ok("Needs attention: no At Submission by mistake list (owner, 16 Dec 2026): a team lead's look moves them into Sent back to AR › By Submission", !/At Submission by mistake"\]/.test(src) && !/function MisroutedView\(/.test(src));
   ok("old words still read in client files", /"recentally billed": "Recently Billed"/.test(src));
-  ok("version 2.143.0 or later", /const VERSION = "2\.(14[3-9]|1[5-9]\d)\.\d+"/.test(W));
+  ok("version 2.143.0 or later", /const VERSION = "2\.(?:(14[3-9]|1[5-9]\d)|[2-9]\d\d)\.\d+"/.test(W));
   ok("the rules say it", /## SAAG fix/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

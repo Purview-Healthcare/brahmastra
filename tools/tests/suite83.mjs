@@ -342,7 +342,7 @@ S("The page, the README, the versions");
   ok("client card: the admin's Names to Emp IDs button on a Would do ledger, with a preview before Fill now (2.177.0)", /function LedgerFillEmpModal\(/.test(src) && /rpc\("ledger\.fillEmp"/.test(src) && /Names to Emp IDs/.test(src) && /Fill now/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
   ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
-  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:2[5-9]|3\d|[4-9]\d))\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:39|[4-9]\d))\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.(?:(?:2\d\d|1(?:2[5-9]|3\d|[4-9]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:39|[4-9]\d))\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);
