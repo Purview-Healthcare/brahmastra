@@ -41,6 +41,7 @@ const graph = async (url, init) => {
   const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
   if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
+    const bk = OD.books.get(r[1]); if (!bk || !bk.sheets[r[2]]) return J({ error: { code: "ItemNotFound" } }, 404);
     const rows = sheetOf(r[1], r[2]); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
     const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
     return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
@@ -175,9 +176,45 @@ S("Edit a ledger: point it at another Excel file");
   const r2 = await A("files.set", { client_id: cl.id, key: "ledger:" + LP.id, item_id: back.id });
   const old = (await rows("SELECT * FROM ledgers WHERE id = ?", LP.id))[0], now1 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id));
   ok("once Brahmastra acted on rows, the old file is kept as a past ledger and a new ledger reads the picked file", r2.kept_old && old.history === 1 && /\(old file\)$/.test(old.title) && now1.length === 1 && now1[0].item_id === back.id && now1[0].month === LP.month, { r2, old: [old.history, old.title], now1: now1.map((x) => [x.item_id, x.month]) });
+  // 2.205.0 (owner, REC: "the Excel sheet which I just loaded ... has all the payment posting details"): the production file is read as it is
   const prodF = mk("Payment posting Production - Sunrise - Dec 2026.xlsx", pf.id, "file");
-  const e3 = await T(() => A("files.set", { client_id: cl.id, key: "ledger:" + now1[0].id, item_id: prodF.id }));
-  ok("the production file is refused as a ledger: no Ledger sheet (owner's REC sync error)", /no Ledger sheet/.test(e3.e || "") && /production file/.test(e3.e || ""), e3);
+  const PH = ["Client", "UID", "Date", "Patient", "Invoice", "Insurance", "Location", "CPT", "Billed", "Balance", "Check / EFT #", "Check / EFT date", "Payment type", "Posted date", "Allowed", "Paid", "Adjustment", "EMPID", "Posted by", "Status", "Comment"];
+  const prow = (inv, paid, st) => ["Sunrise", "", "12/01/2026", "Test Patient " + inv, inv, "Made-up Payer", "Main", "99213", 120, 0, "CHK" + inv, "12/02/2026", "Check", "12/03/2026", 100, paid, 20, "E900", "", st, "made-up row"];
+  OD.books.set(prodF.id, { sheets: { "Payment posting": [PH, prow("INV-5001", 100, "Posted - closed"), prow("INV-5002", 0, "Denial"), prow("INV-5001", 100, "Posted - closed")] } });
+  const before = JSON.stringify(OD.books.get(prodF.id));
+  const r3 = await A("files.set", { client_id: cl.id, key: "ledger:" + now1[0].id, item_id: prodF.id });
+  const L3 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id))[0];
+  const lr = await rows("SELECT rid, claim_no, next_step, emp_id FROM ledger_rows WHERE ledger_id = ? ORDER BY row_no", L3.id);
+  ok("the production file (no Ledger sheet) is taken as the ledger and its Payment posting tab is read by column names", r3.sync && r3.sync.ok && r3.sync.rows === 3 && r3.sync.read_only === "Payment posting" && L3.item_id === prodF.id
+    && lr.length === 3 && lr[0].claim_no === "INV-5001" && lr[1].next_step === "Denial" && lr[0].emp_id === "E900", { sync: r3.sync, lr });
+  ok("two same rows get their own ids (#2), and a second sync keeps the same ids", lr[0].rid !== lr[2].rid && /-2$/.test(lr[2].rid), lr.map((x) => x.rid));
+  ok("nothing is written in the production file (no purple columns, no Lists tab)", JSON.stringify(OD.books.get(prodF.id)) === before);
+  const unthrottle = () => DB.prepare("UPDATE ledgers SET last_sync_at = NULL WHERE id = ?").bind(L3.id).run();
+  await unthrottle();
+  const s2 = await A("ledger.sync", { id: L3.id }).catch((e) => ({ e: String(e.message || e) }));
+  const lr2 = await rows("SELECT rid FROM ledger_rows WHERE ledger_id = ? AND gone = 0 ORDER BY row_no", L3.id);
+  ok("sync again: same row ids, nothing gone", s2.results && s2.results[0].ok && !s2.results[0].recent && JSON.stringify(lr2.map((x) => x.rid)) === JSON.stringify(lr.map((x) => x.rid)), { s2, lr2 });
+  await unthrottle();
+  OD.books.set(prodF.id, { sheets: { "Payment posting": [["Totals"], ["x", "y"]] } });
+  const e4 = await A("ledger.sync", { id: L3.id }).catch((e) => ({ e: String(e.message || e) }));
+  ok("a tab with no Claim # / Invoice column: says so, with the first row", /no header row with a Claim # or Invoice column/.test(JSON.stringify(e4)), e4);
+  OD.books.set(prodF.id, { sheets: { "Payment posting": [PH, prow("INV-5001", 100, "Posted - closed")] } });
+}
+
+S("This month's ledger not made yet: Edit > Create new / Select from OneDrive (owner, 21 Dec 2026)");
+{
+  await DB.prepare("UPDATE ledgers SET month = '2026-01' WHERE client_id = ? AND kind = 'posting' AND history = 0").bind(cl.id).run();
+  const pf2 = OD.items.get((await od()).posting.id), own = mk("REC posting my file.xlsx", pf2.id, "file");
+  OD.books.set(own.id, { sheets: { "Payment posting": [["Invoice", "Patient", "Paid", "Status"], ["INV-7001", "Test Patient Z", 10, "Posted - closed"]] } });
+  const r = await A("files.set", { client_id: cl.id, key: "ledgernew:posting", item_id: own.id });
+  const L = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date().toISOString().slice(0, 7)))[0];
+  ok("Select: this month's Posting ledger is made, reading the picked file", L && L.item_id === own.id && r.sync && r.sync.rows === 1, { r, L });
+  await DB.prepare("DELETE FROM ledgers WHERE id = ?").bind(L.id).run();
+  const r2 = await A("files.set", { client_id: cl.id, key: "ledgernew:posting", action: "new" });
+  const L2 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date().toISOString().slice(0, 7)))[0];
+  ok("Create new: this month's Posting ledger is made from the template", L2 && OD.books.get(L2.item_id) && OD.books.get(L2.item_id).sheets.Ledger && r2.path, { r2 });
+  const e = await T(() => A("files.set", { client_id: cl.id, key: "ledgernew:nope", action: "new" }));
+  ok("an unknown kind: refused", /Which ledger/.test(e.e || ""), e);
 }
 
 S("Edit a ledger: Create new ledger (owner, 21 Dec 2026)");

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.204.0";
+const VERSION = "2.205.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9514,6 +9514,60 @@ async function ledgerNoSheetMsg(tok, lg) {
     return `${lg.name || "This file"} has no Ledger sheet (its sheets: ${ws.map((w) => w.name).slice(0, 5).join(", ") || "none"}), so it is not a ledger file${/Production/i.test(lg.name || "") ? " (it is the production file)" : ""}. On the client card > Files, press Edit on this ledger: Create new ledger, or select a ledger file.`;
   } catch (e) { return `OneDrive does not find this ledger's file any more (${lg.path}). On the client card > Files, press Edit on this ledger: Create new ledger, or select the file again.`; }
 }
+/* 2.205.0 (owner, 21 Dec 2026: "the Excel sheet which I just loaded ... has all the payment posting details"): a ledger whose file
+   has no Ledger sheet (the month's production file, e.g. its "Payment posting" tab) is read as it is, by the team's own column names.
+   Brahmastra only reads it: nothing is written back to the file (no purple columns, no Row IDs, no Lists sheet, no rows from AR).
+   Each ledger column takes the first of the file's columns whose name (spaces, case and signs ignored) is one of its names here. */
+const LEDGER_ALIAS = {
+  "Claim # / Invoice": ["claiminvoice", "invoice", "invoiceno", "invoicenumber", "claim", "claimno", "claimnumber", "claimid"],
+  "Account # / MRN": ["accountmrn", "account", "accountno", "accountnumber", "acct", "acctno", "mrn", "patientid", "patientacct"],
+  "Patient name": ["patientname", "patient", "name"],
+  DOS: ["dos", "dateofservice", "servicedate", "dosdate"],
+  Location: ["location", "office", "clinic", "facility"],
+  Payer: ["payer", "insurance", "insurancename", "carrier", "payername", "plan"],
+  CPT: ["cpt", "cptcode", "cpts", "procedure", "procedurecode"],
+  Billed: ["billed", "billedamount", "charges", "charge", "totalcharges", "chargeamount", "amountbilled"],
+  "Check / EFT #": ["checkeft", "checkeftno", "check", "checkno", "checknumber", "eft", "eftno", "eftnumber", "checkeftnumber"],
+  "Check / EFT date": ["checkeftdate", "checkdate", "eftdate", "paymentdate", "depositdate"],
+  "Payment type": ["paymenttype", "paytype", "paymentmode", "paymode", "mode"],
+  "Posted date": ["posteddate", "postingdate", "dateposted"],
+  Allowed: ["allowed", "allowedamount", "allowedamt"],
+  Paid: ["paid", "paidamount", "paidamt", "insurancepaid", "inspaid", "payment", "paymentamount"],
+  Adjustment: ["adjustment", "adjustments", "adj", "adjamount", "adjustmentamount"],
+  "Adjustment code (CARC)": ["adjustmentcodecarc", "adjustmentcode", "adjustmentreason", "adjcode", "carc"],
+  Deductible: ["deductible", "ded"],
+  "Co-insurance": ["coinsurance", "coins"],
+  "Co-pay": ["copay", "copayment"],
+  "Patient resp": ["patientresp", "patientresponsibility", "pr", "ptresp"],
+  "Write-off": ["writeoff", "writeoffamount", "wo"],
+  "Payment status": ["paymentstatus"],
+  "Next step": ["nextstep", "postingstatus", "status", "inventorystatus"],
+  Reason: ["reason", "denialreason"],
+  "Denial code (CARC / RARC)": ["denialcodecarcrarc", "denialcode", "rarc", "remarkcode"],
+  Comment: ["comment", "comments", "remarks", "remark", "notes", "note"],
+  "Posted by (Emp ID)": ["postedbyempid", "empid", "employeeid", "empcode", "postedby"],
+  "Date worked": ["dateworked", "workdate", "workedon", "date", "dow"],
+};
+// the tab to read: "Payment posting" (the production file's posting tab) or the first tab; header row: the row (of the first 15) naming most columns
+async function ledgerReadOnlySheet(tok, lg) {
+  const ws = ((await graphCall(tok, "GET", ledgerBase(lg) + "/worksheets?$select=name")) || {}).value || [];
+  if (!ws.length) return null;
+  const pick = ws.find((w) => /^payment\s*posting$/i.test(w.name)) || (lg.kind === "submission" && ws.find((w) => /^submission$/i.test(w.name))) || ws.find((w) => !/^lists$/i.test(w.name)) || ws[0];
+  return pick.name;
+}
+function ledgerAliasPos(kind, vals) {
+  let best = null;
+  for (let i = 0; i < Math.min(15, vals.length); i++) {
+    const keys = vals[i].map((v) => normKey(xlStr(v).replace(/\s*\*$/, "")));
+    const pos = new Map(), used = new Set();
+    for (const c of ledgerTeamCols(kind)) {
+      if (c.g === "sup") continue;
+      for (const a of LEDGER_ALIAS[c.h] || [normKey(c.h)]) { const j = keys.findIndex((k, jj) => k === a && !used.has(jj)); if (j >= 0) { pos.set(c.h, j); used.add(j); break; } }
+    }
+    if (pos.has("Claim # / Invoice") && (!best || pos.size > best.pos.size)) best = { hi: i, pos, heads: vals[i].map((v) => xlStr(v)) };
+  }
+  return best;
+}
 async function ledgerSync(env, lg0, opt = {}) {
   const t = Date.now();
   if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg0.id, t - LEDGER_LOCK_MS)))
@@ -9527,24 +9581,40 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   if (lg.kind === "fax") return faxSyncOnce(env, lg, opt);
   const now = Date.now(), today = isoToday(), by = opt.by || null;
   const tok = opt.tok || await graphAppToken(env);
-  const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
-  let fromAR = 0; try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + (e && e.message)); }
-  let used;
+  let base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
+  let used, ro = "";
   try { used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values"); }
-  catch (e) { if (/\(404/.test(String(e && e.message))) throw new ApiError(409, await ledgerNoSheetMsg(tok, lg)); throw e; }
+  catch (e) {
+    if (!/\(404/.test(String(e && e.message))) throw e;
+    // 2.205.0: no Ledger sheet: read the file's own tab (the production file), read only
+    let tab = null; try { tab = await ledgerReadOnlySheet(tok, lg); } catch (e2) { /* the file is gone: said below */ }
+    if (!tab) throw new ApiError(409, await ledgerNoSheetMsg(tok, lg));
+    ro = tab; base = ledgerBase(lg) + `/worksheets/${encodeURIComponent(tab)}`;
+    used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+  }
+  let fromAR = 0;
+  if (!ro) { try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + (e && e.message)); }
+    if (fromAR) used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values"); }
   const vals = (used && used.values) || [];
   const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1, left = m0 ? m0[1] : "A";
-  if (left !== "A") throw new ApiError(409, "The Ledger sheet's first column was deleted: put the columns back as the template has them.");
-  const hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v))));
-  if (hi < 0) throw new ApiError(409, "The Ledger sheet's header row (Claim # / Invoice ...) is missing.");
-  const heads = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, ""));
-  const pos = new Map(heads.map((h, i) => [h, i]));
-  const missing = ledgerCols(lg.kind).filter((c) => !c.opt && !pos.has(c.h)).map((c) => c.h);
-  if (missing.length) throw new ApiError(409, "The Ledger sheet is missing columns: " + missing.slice(0, 5).join(", ") + ". Put them back as the template has them.");
-  const back = ledgerBackCols(lg.kind), backIdx = back.map((c) => pos.get(c.h));
-  const firstBack = Math.min(...backIdx), lastBack = Math.max(...backIdx);
-  if (lastBack - firstBack !== back.length - 1) throw new ApiError(409, "The purple columns were moved apart: put them back together as the template has them.");
-  const supIdx = ledgerSupCols(lg.kind).map((c) => pos.get(c.h));
+  let hi, pos, backIdx = [], supIdx = [];
+  if (ro) {
+    const al = ledgerAliasPos(lg.kind, vals);
+    if (!al) throw new ApiError(409, `${lg.name || "This file"}, tab ${ro}: no header row with a Claim # or Invoice column found${vals[0] ? " (first row: " + vals[0].map((v) => xlStr(v)).filter(Boolean).slice(0, 12).join(", ") + ")" : " (the tab is empty)"}.`);
+    hi = al.hi; pos = al.pos;
+  } else {
+    if (left !== "A") throw new ApiError(409, "The Ledger sheet's first column was deleted: put the columns back as the template has them.");
+    hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v))));
+    if (hi < 0) throw new ApiError(409, "The Ledger sheet's header row (Claim # / Invoice ...) is missing.");
+    const heads = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, ""));
+    pos = new Map(heads.map((h, i) => [h, i]));
+    const missing = ledgerCols(lg.kind).filter((c) => !c.opt && !pos.has(c.h)).map((c) => c.h);
+    if (missing.length) throw new ApiError(409, "The Ledger sheet is missing columns: " + missing.slice(0, 5).join(", ") + ". Put them back as the template has them.");
+    const back = ledgerBackCols(lg.kind); backIdx = back.map((c) => pos.get(c.h));
+    const firstBack = Math.min(...backIdx), lastBack = Math.max(...backIdx);
+    if (lastBack - firstBack !== back.length - 1) throw new ApiError(409, "The purple columns were moved apart: put them back together as the template has them.");
+    supIdx = ledgerSupCols(lg.kind).map((c) => pos.get(c.h));
+  }
   const users = new Map(), names = new Map();
   for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> '' OR active = 1")).map(publicUser)) { names.set(u.id, u.name); if (u.emp_id && (u.active || !users.has(u.emp_id.toUpperCase()))) users.set(u.emp_id.toUpperCase(), u); }
   const ix = await ledgerClaimIndex(env, lg.client_id);
@@ -9558,6 +9628,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     for (const c of ledgerCols(lg.kind)) rec[c.h] = r[pos.get(c.h)];
     if (ledgerEmpty(lg.kind, rec)) { blank++; continue; }
     let rid = xlStr(rec["Row ID"]);
+    // 2.205.0: a read-only file has no Row ID column: the row's own claim, check, DOS, CPT and paid name it (the 2nd same row gets #2)
+    if (ro) { const k = (await sha256Hex(["Claim # / Invoice", "Check / EFT #", "DOS", "CPT", "Paid"].map((h) => xlStr(rec[h]).toUpperCase()).join("|"))).slice(0, 10).toUpperCase();
+      let n = 1; while (seen.has("P" + k + (n > 1 ? "-" + n : ""))) n++; rid = "P" + k + (n > 1 ? "-" + n : ""); }
     if (!rid || seen.has(rid)) rid = "R" + uuid().replace(/-/g, "").slice(0, 9).toUpperCase();
     seen.add(rid);
     // the Supervisor columns are Brahmastra's (kept as "" so a row's version is the same as before 2.171.0)
@@ -9645,7 +9718,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   // one write of the Supervisor and purple columns (each run of side-by-side columns in one range), only when something changed;
   // an older file: its Supervisor and Balance left columns are locked once (2.171.0)
   let wrote = 0;
-  const needLock = (lg.locked_v || 0) < LEDGER_LOCK_V, needWrite = outBack.some((o) => !o.same);
+  const needLock = !ro && (lg.locked_v || 0) < LEDGER_LOCK_V, needWrite = !ro && outBack.some((o) => !o.same);
   if (needWrite || needLock) {
     await ledgerProtect(tok, base, false);
     try {
@@ -9670,8 +9743,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
       }
     } finally { await ledgerProtect(tok, base, true); }
   }
-  if (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000)) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
-  const summary = { ok: true, at: now, by: by ? by.name : "Brahmastra", rows: rows.length, from_ar: fromAR, changed, acted: todo.length, waiting: later, wrote, gone: goneRows.length, counts, mode: lg.mode };
+  if (!ro && (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000))) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  const summary = { ok: true, at: now, by: by ? by.name : "Brahmastra", rows: rows.length, from_ar: fromAR, changed, acted: todo.length, waiting: later, wrote, gone: goneRows.length, counts, mode: lg.mode, read_only: ro || undefined };
   await run(env, "UPDATE ledgers SET last_sync_at = ?, last_sync_by = ?, sync_json = ? WHERE id = ?", now, summary.by, JSON.stringify(summary), lg.id);
   return summary;
 }
@@ -17360,7 +17433,23 @@ const OPS = {
   "files.set": async ({ env, user, payload }) => {
     const c = await filesClient(env, user, payload.client_id);
     const key = str(payload.key, 80), value = str(payload.value, 1500).trim(), itemId = str(payload.item_id, 200), make = payload.action === "new";
-    const ledgerId = key.startsWith("ledger:") ? key.slice(7) : "", prodScope = key.startsWith("prod:") ? key.slice(5) : "";
+    let ledgerId = key.startsWith("ledger:") ? key.slice(7) : "";
+    const prodScope = key.startsWith("prod:") ? key.slice(5) : "", newKind = key.startsWith("ledgernew:") ? key.slice(10) : "";
+    // 2.205.0 (owner, 21 Dec 2026: "make this month's Excel sheet ... I wanted one option to load data from OneDrive"): this month's
+    // ledger not made yet: Create new makes it (blank, from the template); Select makes it read the file picked in OneDrive
+    if (newKind) {
+      if (!LEDGER_KINDS_ALL.includes(newKind)) throw bad("Which ledger?");
+      const month = isoToday().slice(0, 7);
+      if (make) { const r = await ledgerMake(env, user, c.id, newKind, month); return { key, path: r.ledger.path, web_url: r.ledger.web_url, made: r.made, id: r.ledger.id }; }
+      const have = await one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", c.id, newKind, month);
+      if (have && have.item_id) ledgerId = have.id;
+      else {
+        const id = have ? have.id : uuid();
+        if (!have) await run(env, `INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES (?,?,?,?,?,'','','','','',?,0,?,?)`,
+          id, c.id, newKind, month, ledgerMonthLabel(month), ((await one(env, "SELECT mode FROM ledgers WHERE client_id = ? AND kind = ? AND history = 0 ORDER BY month DESC LIMIT 1", c.id, newKind)) || {}).mode || "would", Date.now(), user.name || "");
+        ledgerId = id;
+      }
+    }
     if (!ledgerId && !FILES_FOLDERS[key] && !SCOPE_FOLDER[prodScope]) throw bad("Which line?");
     if (make && !ledgerId && !prodScope) throw bad("Only a ledger or a production file is made new here.");
     if (!make && !value && !itemId) throw bad("Type a path, paste a OneDrive link, or pick it from OneDrive.");
@@ -17379,10 +17468,7 @@ const OPS = {
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === lg.item_id) return { key, path: lg.path, same: true };
         if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
-        // a ledger file has the Ledger sheet (the production file does not: its layout is another)
-        const d0 = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
-        let ws = null; try { ws = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(d0)}/items/${encodeURIComponent(it.id)}/workbook/worksheets?$select=name`)) || {}).value || []; } catch (e) { ws = null; }
-        if (ws && !ws.some((w) => w.name === "Ledger")) throw bad(`${it.name} has no Ledger sheet, so it is not a ledger file${/Production/i.test(it.name || "") ? " (it is the production file, another layout)" : ""}. Pick a ledger file, or use Create new ledger.`);
+        // 2.205.0: a file without a Ledger sheet (the production file) is fine too: the sync reads its own tab, read only
       }
       const r = await ledgerUseFile(env, user, tok, c, lg, it, make);
       let sync = null;
