@@ -160,7 +160,7 @@ S("The code and the rules");
 {
   const W = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("version 2.189.0 or later", /const VERSION = "2\.(189|19\d)\.\d+"/.test(W));
+  ok("version 2.189.0 or later", /const VERSION = "2\.(189|19\d|[2-9]\d\d)\.\d+"/.test(W));
   ok("the rules say it", /Need assistance from EV/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

@@ -41,7 +41,7 @@ S("The page");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 ok("Remove on the client card, admin, past ledger, not Live, with a note", /function LedgerRemoveModal\(/.test(src) && /me\.is_admin && l\.history && l\.mode !== "live" && <button className="btn sm danger"/.test(src) && /rpc\("ledger\.remove"/.test(src));
 ok("admin-only op", /ledger\\\.\(import\|setMode\|reset\|remove\)\$/.test(W));
-ok("versions", /const VERSION = "2\.1(?:8[7-9]|9\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:20[2-9]|2[1-9]\d)\.\d+"/.test(src));
+ok("versions", /const VERSION = "2\.(?:1(?:8[7-9]|9\d)|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:20[2-9]|2[1-9]\d)\.\d+"/.test(src));
 
 const failed = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
