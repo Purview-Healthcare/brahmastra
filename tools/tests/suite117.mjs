@@ -149,6 +149,7 @@ S("The page and the rules");
   ok("the upload has one kind, sorted per claim: no Fresh / Previously worked picker", /const kind = "mixed";/.test(src) && !/<option value="worked">Previously worked inventory/.test(src) && /Smart sort/.test(src));
   ok("the FYI on every upload says how it sorts (DOW, comments, follow-up hold, Assign To)", /function SmartSortNote/.test(src) && (src.match(/<SmartSortNote \/>/g) || []).length >= 1 && /not given to anyone until that date/.test(src) && /Date worked \(DOW\)/.test(src));
   ok("the mapping step shows this file's worked and fresh counts, and warns when DOW and comments are not mapped", /Smart sort for this file:/.test(src) && /so every claim will load as <b>fresh<\/b>/.test(src));
+  ok("the mapping step says how rows become claims and claims to work (rows, skipped, joined, saved, not to work, to work)", /function UploadCountsNote/.test(src) && /<UploadCountsNote s=\{built\.summary\} \/>/.test(src) && /joined into a claim already in the file/.test(src) && /This is the number on the Load button/.test(src) && /" to work" : "claims"/.test(src));
   ok("server 2.151.0 or later", /const VERSION = "2\.(15[1-9]|1[6-9]\d|2\d\d)\.\d+"/.test(W));
   ok("the rules say it", /One smart upload/.test(rules));
 }

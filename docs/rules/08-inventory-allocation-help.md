@@ -58,6 +58,11 @@ can move them afterwards on Allocate or Claims.
   - Rows whose status reads paid/closed, or whose balance is zero, close the claim; credit balances and unbilled rows are
     excluded from work. A claim with several lines takes its status from the lines that still owe money: a paid first
     line does not close a claim whose other line still owes $250.
+  - **How the numbers add up** (owner, 21 Dec 2026, REC: "663 shown, sheet has 2193, Claims shows 2145"; page 2.222.0):
+    before Load, the mapping step lists rows in the sheet, rows skipped (blank, total), rows joined into a claim already
+    in the file (same Claim #), = claims in the file (all saved), claims not to work by reason (closed / paid, $0,
+    credit, unbilled), = claims to work (worked / fresh). The Load button says "Load N claims to work". After loading,
+    one line repeats rows = claims saved, to work, closed or left out.
   - The upload screen always shows an FYI box that explains this (nobody was told how it works), and the column step
     shows the file's counts ("N previously worked, M fresh"); with no Date worked and no Comments column mapped it warns
     that every claim will load as fresh.
