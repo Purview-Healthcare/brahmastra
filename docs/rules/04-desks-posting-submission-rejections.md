@@ -313,7 +313,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Add to AR: a row not in Brahmastra is added as a fresh open claim (Source "Review file"), to the pool, given out by allocation. A claim already in is left as it is.
 (Check: suite170.)
 
-## Fax entry ledger (owner, 21 Dec 2026, server 2.201.0 / page 2.217.0)
+## Fax entry ledger (owner, 21 Dec 2026, server 2.202.0 / page 2.218.0)
 - For clients that get claims by fax (REC first). Admin makes it on the client card > Ledgers > Make Fax entry ledger. It sits in the client's Submission OneDrive folder.
 - Data entry types each claim by hand. Entered By = their Emp ID. Insurance is typed (no dropdown). No Assigned to column; no payer routing. Claims go to the client's Submission person like other clients.
 - Brahmastra syncs every 2 minutes. Would do: only checks rows. Live: each good row goes to the Submission desk (same patient + DOS = linked to the claim already there).
