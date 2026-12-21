@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.196.0";
+const VERSION = "2.198.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3797,6 +3797,7 @@ const TYPED_MAX = {
   "ledger.setMode": { note: [600, "The note"] },
   "ledger.reset": { note: [600, "The note"] },
   "ledger.remove": { note: [600, "The note"] },
+  "ledger.edit": { title: [60, "The title"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
   "payers.saveLimit": { note: [300, "The note"] },
   "monthend.set": { note: [300, "The note"] },
@@ -7893,7 +7894,7 @@ const DESK_READ_OPS = /^claims\.(list|stats|summary)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|summary|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
 const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$)/;
-const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
+const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|edit|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
 const SETTINGS_ADMIN_OWN = ["extra_emails", "roster_meta", "feedback_to"];
@@ -16756,6 +16757,9 @@ const OPS = {
     const heads = new Set(ledgerTeamCols(kind).map((c) => c.h)), extra = new Set();
     for (const r of recs) for (const k of Object.keys(r)) if (!heads.has(k)) extra.add(k);
     if (extra.size) throw bad("Not a column of the ledger: " + [...extra].slice(0, 5).join(", "));
+    // 2.198.0: rows added later (Edit > Add rows) go only into a past ledger that is still on, never into a month's ledger
+    const was = await one(env, "SELECT history, active FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", cl.id, kind, key);
+    if (was && payload.append === true && (!was.history || !was.active)) throw bad("Rows are added only to a past ledger (an import).");
     const { ledger, made } = await ledgerMake(env, user, cl.id, kind, key, { history: true, title });
     const tok = await graphAppToken(env);
     const n = recs.length && (payload.append === true || made) ? await ledgerWriteRows(env, tok, ledger, recs) : 0;
@@ -16869,6 +16873,31 @@ const OPS = {
     await run(env, "UPDATE ledgers SET active = 0, month = ? WHERE id = ?", (lg.month + "-removed-" + Date.now()).slice(0, 80), lg.id);
     await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Would do). The OneDrive file stays. ${note}`);
     return { id: lg.id, removed: true };
+  },
+  /* 2.198.0 (owner, 21 Dec 2026: "i want edit or change option in the card"): Edit on a ledger of the client card. The admin or the
+     client's team lead changes its title; Brahmastra renames the OneDrive file to match (the share link stays). Adding rows to a past
+     ledger is ledger.import with the ledger's own key and append (admin). */
+  "ledger.edit": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
+    if (!lg) throw bad("Unknown ledger.");
+    if (!(user.is_admin || (user.role === "supervisor" && !deskOf(user) && canEditClient(user, lg.client_id)))) throw denied("The admin or the client's team lead changes its ledgers.");
+    const title = str(payload.title, 60).replace(/\s+/g, " ").trim();
+    if (title.length < 3) throw bad("Give the ledger a title, 3 letters at least.");
+    if (title === lg.title) return { id: lg.id, title, renamed: false };
+    if (await one(env, "SELECT id FROM ledgers WHERE client_id = ? AND kind = ? AND active = 1 AND id <> ? AND LOWER(title) = LOWER(?)", lg.client_id, lg.kind, lg.id, title))
+      throw bad(`Another ${LEDGER_LABEL[lg.kind]} of this client is already called ${title}.`);
+    let name = lg.name, path = lg.path, renamed = false, file_note = "";
+    if (lg.item_id && lg.drive_id) {
+      try {
+        const c = await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id);
+        const want = odFileName(LEDGER_HEAD[lg.kind], odClientName(c), "- " + title) + ".xlsx";
+        const it = await graphCall(await graphAppToken(env), "PATCH", `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`, { name: want });
+        name = (it && it.name) || want; path = String(lg.path || "").split(" › ").slice(0, -1).concat(name).join(" › "); renamed = true;
+      } catch (e) { file_note = "The OneDrive file kept its name (" + String(e && e.message || e).slice(0, 120) + ")."; }
+    }
+    await run(env, "UPDATE ledgers SET title = ?, name = ?, path = ? WHERE id = ?", title, name, path, lg.id);
+    await audit(env, user, "ledger.edit", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: title changed to ${title}.${renamed ? " OneDrive file: " + name : ""} ${file_note}`.trim());
+    return { id: lg.id, title, name, path, renamed, file_note };
   },
   "ledger.setMode": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
