@@ -1,8 +1,8 @@
-/* Suite 192 (2.199.0 / page 2.215.0): the Fax entry ledger (owner, 21 Dec 2026, REC). Data entry types each fax claim in the month's
-   Fax entry ledger (Entered By = Emp ID); Brahmastra puts each row that has what it needs on the Submission desk (as for every client:
-   no Assigned to, no routing), the Submission person works it in Brahmastra, and Brahmastra writes the status back into the purple
-   columns. Counts by Emp ID on the Submission desk page (ledger.faxBoard). Made-up people and patients only (Testpatient; a fake
-   Microsoft Graph). */
+/* Suite 192 (owner, 21 Dec 2026, 2.197.0): "EOB of denial need to be uploaded ... give option to add path to upload EOB folder like we
+   have for ledger". Every client has a OneDrive folder Production › Payment posting › Denial EOBs (Open in OneDrive / Copy path on the
+   client card and the Ledger board). The posting team saves each denial EOB there with the Claim # in the file name; each ledger sync
+   reads the folder (and the folders in it). A Denial row with no file waits: the supervisor cannot act on it. The note to AR carries the
+   EOB's link. Made-up people, clients and claims only (Testpatient; a fake Microsoft Graph). */
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
@@ -15,11 +15,12 @@ let NOW = atIST("2026-12-09", "10:00");
 const realNow = Date.now; Date.now = () => ++NOW;
 const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
+const TPL = { posting: W.match(/posting: "([A-Za-z0-9+/=]+)"/)[1], submission: W.match(/submission: "([A-Za-z0-9+/=]+)" \}/)[1] };
 
 // ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
 const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
 const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
-  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : /^Fax Entry Ledger/.test(name) ? "fax" : "";
+  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : "";
     OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
   return it; };
 const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
@@ -49,6 +50,7 @@ const graph = async (url, init) => {
     const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
     if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
     (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: [...OD.items.values()].filter((x) => x.parent === r[1]).map((x) => ({ ...out(x), size: 100, lastModifiedDateTime: new Date(Date.now()).toISOString() })) });
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
@@ -56,7 +58,6 @@ const feed = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", projec
   P({ emp_id: "P1", name: "Paul Poster", department: "Posting", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "paul@purview-healthcare.com" }),
   P({ emp_id: "S1", name: "Sara Supervisor", position: "Team Lead", department: "Posting", project: "Sunrise Eye Care", email: "sara@purview-healthcare.com" }),
   P({ emp_id: "B1", name: "Bea Biller", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "bea@purview-healthcare.com" }),
-  P({ emp_id: "D1", name: "Dee Entry", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "dee@purview-healthcare.com" }),
   P({ emp_id: "U1", name: "Uma Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "uma@purview-healthcare.com" })];
 const fetchMock = async (url, init) => {
   if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
@@ -78,118 +79,88 @@ const users = (await A("users.list")).users, U = {};
 for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
 const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
 await DB.prepare("UPDATE clients SET posting_mode = 'person', posting_lead = ?, posting_backup = ?, submission_mode = 'person', submission_lead = ? WHERE id = ?").bind(U.P1.id, U.S1.id, U.U1.id, cl.id).run();
-
+const pool = (await rows("SELECT * FROM claims WHERE client_id = ? AND state IN ('open','assigned') AND claim_no <> '' AND balance > 50 ORDER BY claim_no LIMIT 12", cl.id));
+const amt = (c) => (c.billed != null ? c.billed : c.balance);
 const serial = (iso) => Math.round(Date.parse(iso + "T00:00:00Z") / 86400000) + 25569;
 const bookOf = (kind) => [...OD.books.values()].find((b) => b.kind === kind && b.sheets);
-const put = (rowNo, o) => { const b = bookOf("fax"); const L = LAYOUT.fax; const arr = b.sheets.Ledger[rowNo - 1] || []; for (const [h, v] of Object.entries(o)) { const c = L.find((x) => x.h === h); if (!c) throw new Error("no column " + h); arr[c.col - 1] = v; } b.sheets.Ledger[rowNo - 1] = arr; };
-const cell = (rowNo, h) => { const b = bookOf("fax"); const c = LAYOUT.fax.find((x) => x.h === h); return ((b.sheets.Ledger[rowNo - 1] || [])[c.col - 1]); };
+const put = (kind, rowNo, o) => { const b = bookOf(kind); const L = LAYOUT[kind]; const arr = b.sheets.Ledger[rowNo - 1] || []; for (const [h, v] of Object.entries(o)) { const c = L.find((x) => x.h === h); if (!c) throw new Error("no column " + h); arr[c.col - 1] = v; } b.sheets.Ledger[rowNo - 1] = arr; };
+const cell = (kind, rowNo, h) => { const b = bookOf(kind); const c = LAYOUT[kind].find((x) => x.h === h); return ((b.sheets.Ledger[rowNo - 1] || [])[c.col - 1]); };
 const later = (s = 130) => { NOW += s * 1000; };
-const loc = (await rows("SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name LIMIT 1", cl.id))[0].name;
-const fax = (n, o = {}) => ({ "Entry Date": serial("2026-12-08"), "Fax Date": serial("2026-12-07"), "Entered By (Emp ID)": "D1", "Patient Name": "Testpatient Fax" + n, DOB: serial("1990-03-08"),
-  Insurance: "MERIDIAN", Type: "Medical", DOS: serial("2026-11-1" + (n % 10)), Location: loc, "Total Charges": 245, "File Name": "12.07.2026 01", "Page No.": n, "Auth#": "N/A", "Primary Ins ID#": "45390577" + n, ...o });
-const claimsBefore = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+const minute = async () => { const waits = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+const notices = async (uid) => rows("SELECT * FROM user_notices WHERE user_id = ? AND kind = 'ledger' ORDER BY at", uid);
 
-S("Make the Fax entry ledger");
-const mk1 = await A("ledger.create", { client_id: cl.id, kind: "fax" });
-const LF = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "fax");
-ok("ledger.create kind fax makes one ledger (only the fax one)", mk1.ledgers.length === 1 && mk1.ledgers[0].kind === "fax" && mk1.ledgers[0].made, mk1);
-ok("it is listed as Fax entry ledger, in the Submission folder, Would do", LF && LF.label === "Fax entry ledger" && /Production › Submission › Fax Entry Ledger/.test(LF.path) && LF.mode === "would", LF);
-ok("the file has the fax columns (Entered By, Patient Name, ... Row ID)", bookOf("fax").sheets.Ledger[1].join("|").includes("Entered By (Emp ID) *") && bookOf("fax").sheets.Ledger[1].includes("Row ID"));
-ok("no Assigned to column (owner)", !LAYOUT.fax.some((c) => /assign/i.test(c.h)));
-ok("the Submission person sees it, a poster does not", (await U.U1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax") && !(await U.P1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax"));
-const mk2 = await A("ledger.create", { client_id: cl.id, kind: "fax" });
-ok("asking again keeps the one there", !mk2.ledgers[0].made && mk2.ledgers[0].id === LF.id);
-const plain = await A("ledger.create", { client_id: cl.id });
-ok("Make this month's ledgers still makes Posting and Submission only", plain.ledgers.map((l) => l.kind).join(",") === "posting,submission", plain);
+await A("ledger.create", { client_id: cl.id });
 
-S("Would do: nothing is sent, the rows say what is missing");
-put(3, fax(1)); put(4, fax(2, { DOS: "" })); put(5, fax(3, { Type: "Glasses" })); put(6, fax(4, { "Entered By (Emp ID)": "ZZ9" })); put(7, fax(5, { "File Name": "" }));
-later(); const s1 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
-ok("sync reads 5 rows", s1.ok && s1.rows === 5, s1);
-ok("a good row: Would do: add to the Submission desk", cell(3, "Brahmastra result") === "Would do: add to the Submission desk", cell(3, "Brahmastra result"));
-ok("DOS missing: Needs fixing, not sent", cell(4, "Brahmastra result") === "Needs fixing: not sent" && /DOS missing/.test(cell(4, "Problem")), [cell(4, "Brahmastra result"), cell(4, "Problem")]);
-ok("Type not Vision / Medical: Needs fixing", /Type must be Vision or Medical/.test(cell(5, "Problem")), cell(5, "Problem"));
-ok("an Emp ID not in Shastra: Needs fixing", /Emp ID ZZ9 is not in Shastra/.test(cell(6, "Problem")), cell(6, "Problem"));
-ok("File Name missing is flagged but the row still goes (Would do)", /File Name missing/.test(cell(7, "Problem")) && cell(7, "Brahmastra result") === "Would do: add to the Submission desk", [cell(7, "Problem"), cell(7, "Brahmastra result")]);
-ok("each row has a Row ID and a Synced on", [3, 4, 5, 6, 7].every((r) => /^F[0-9A-F]{9}$/.test(cell(r, "Row ID")) && /IST$/.test(cell(r, "Synced on"))));
-ok("no claim was added in Would do", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === claimsBefore);
-ok("the sheet is protected again after the write", bookOf("fax").protected === true);
+const LP = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "posting");
+const [c1, c2, c3, c4, c5] = pool;
+const day = serial("2026-12-08");
+const base = (c) => ({ "Claim # / Invoice": c.claim_no, "Patient name": c.patient, DOS: c.dos ? serial(c.dos) : "", Location: "Downtown", Payer: c.payer, Billed: amt(c), "Posted by (Emp ID)": "P1", "Date worked": day });
+const denial = (c, code) => ({ ...base(c), "Next step": "Denial", Reason: "Claim denied", "Denial code (CARC / RARC)": code, Comment: "Denied, made-up" });
+put("posting", 3, denial(c3, "CO-50"));
+put("posting", 4, denial(c4, "CO-16"));
+put("posting", 5, { ...base(c5), "Next step": "Need AR assistance", Reason: "Underpayment", Comment: "Paid less, made-up" });
+await A("ledger.setMode", { id: LP.id, mode: "live", note: "Live for the check, made-up" });
+const sync = async () => { later(); await U.P1.as("ledger.sync", { id: LP.id }); };
+const res = async (who = U.S1) => who.as("ledger.rows", { id: LP.id });
+const rowOf = (r, n) => r.rows.find((x) => x.row_no === n);
+const eobF = JSON.parse((await rows("SELECT od_prod_json FROM clients WHERE id = ?", cl.id))[0].od_prod_json).eob;
 
-S("Live: the rows go to the Submission desk as for every client");
-// a routing rule that would give Medical to someone else: the fax claims ignore it (owner: no Assigned to, no routing for this)
-await DB.prepare("UPDATE clients SET sub_routes_json = ? WHERE id = ?").bind(JSON.stringify({ on: true, vision: U.T1.id, medical: U.T1.id, meridian: U.T1.id }), cl.id).run();
-await A("ledger.setMode", { id: LF.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
-later(); const s2 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
-ok("2 rows sent (3 and 7), 3 still to fix", s2.acted === 2 && s2.counts.desk === 2 && s2.counts.problem === 3, s2);
-const k3 = (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax1'", cl.id))[0];
-ok("the claim is made from the row: patient, payer, DOS, charges, location", k3 && k3.payer === "MERIDIAN" && k3.dos === "2026-11-11" && Math.abs(k3.billed - 245) < 0.01 && !!k3.location_id && /^BR-/.test(k3.claim_no), k3);
-const raw3 = JSON.parse(k3.raw_json);
-ok("the fax details are on the claim (DOB, Ins ID, File, Page, Entered By, Source)", raw3.DOB === "03/08/1990" && raw3["Primary Ins ID#"] === "453905771" && raw3["File Name"] === "12.07.2026 01" && raw3["Page No."] === "1" && raw3["Entered By (Emp ID)"] === "D1" && raw3.Source === "Fax entry ledger", raw3);
-const h3 = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission'", k3.id))[0];
-ok("a Submission hand-off for the client's Submission person", h3 && h3.lead_id === U.U1.id && ["pending", "assigned"].includes(h3.status), h3);
-ok("not routed (no Assigned to, no routing rule used)", h3 && !h3.route_why && h3.assigned_to !== U.T1.id, h3 && [h3.route_why, h3.assigned_to]);
-ok("the claim is In process, With Submission", k3.state === "in_process" && k3.handoff_status === "with_submission", [k3.state, k3.handoff_status]);
-const ev3 = await rows("SELECT * FROM claim_events WHERE claim_id = ? ORDER BY at", k3.id);
-ok("the history says who entered it (Dee Entry, Fax entry ledger)", ev3.some((e) => e.kind === "typed" && e.user_name === "Dee Entry" && e.text === "Fax entry ledger"), ev3.map((e) => [e.kind, e.user_name, e.text]));
-ok("the sheet: Sent to the Submission desk, On the Submission desk", cell(3, "Brahmastra result") === "Sent to the Submission desk" && cell(3, "Inventory status") === "On the Submission desk" && (cell(3, "Submission status") || "") === "", [cell(3, "Brahmastra result"), cell(3, "Inventory status")]);
-const subLedger = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "submission");
-const queued = await rows("SELECT COUNT(*) AS n FROM ledger_out WHERE ledger_id = ?", subLedger.id).catch(() => [{ n: 0 }]);
-ok("nothing is queued into the Submission ledger for these claims", queued[0].n === 0, queued);
-later(); const s3 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
-ok("a second sync adds nothing again", s3.acted === 0 && (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ? AND patient LIKE 'Testpatient Fax%'", cl.id))[0].n === 2, s3);
+S("The Denial EOB folder, like the ledger's path");
+{
+  ok("every client gets Production › Payment posting › Denial EOBs in OneDrive", eobF && eobF.id && / › Production › Payment posting › Denial EOBs$/.test(eobF.path) && /^https:/.test(eobF.link), eobF);
+  const r = await res(U.P1);
+  ok("the Ledger board has its path and link (poster too)", r.eob_folder && r.eob_folder.path === eobF.path && r.eob_folder.link === eobF.link, r.eob_folder);
+  const cg = (await A("clients.list")).clients.find((c) => c.id === cl.id);
+  ok("the client card has it (od.scopes.eob)", cg.od && cg.od.scopes && cg.od.scopes.eob && cg.od.scopes.eob.path === eobF.path, cg.od && cg.od.scopes);
+}
 
-S("The Submission person sets the status in Brahmastra: written back to the sheet");
-await U.U1.as("handoffs.close", { id: h3.id, outcome: "complete", proof: { date: "2026-12-09", ref: "BATCH77" }, note: "Sent via clearinghouse, made-up" });
-const k7 = (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax5'", cl.id))[0];
-const h7 = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission'", k7.id))[0];
-await U.U1.as("handoffs.close", { id: h7.id, outcome: "client", reason: "Authorization", note: "Auth expired, asked the office, made-up" });
-later(); await U.U1.as("ledger.sync", { id: LF.id });
-ok("Submitted: status, date, comment, the submitter's Emp ID", cell(3, "Submission status") === "Submitted" && cell(3, "Submission date") === "12/09/2026" && /clearinghouse/.test(cell(3, "Submission comment")) && /BATCH77/.test(cell(3, "Submission comment")) && cell(3, "Submitted by (Emp ID)") === "U1",
-  [cell(3, "Submission status"), cell(3, "Submission date"), cell(3, "Submission comment"), cell(3, "Submitted by (Emp ID)")]);
-ok("Inventory status: Submitted - AR follow up (with the date)", /^Submitted - AR follow up \d\d\/\d\d\/\d{4}$/.test(cell(3, "Inventory status")), cell(3, "Inventory status"));
-ok("the claim went to AR for follow up (as for every client)", (await claim(k3.id)).handoff_status === "submitted");
-ok("Need Client Assistance: status, reason and note, Emp ID", cell(7, "Submission status") === "Need Client Assistance" && /Authorization: Auth expired/.test(cell(7, "Submission comment")) && cell(7, "Submitted by (Emp ID)") === "U1" && cell(7, "Inventory status") === "Pending - Need Client Assistance",
-  [cell(7, "Submission status"), cell(7, "Submission comment"), cell(7, "Submitted by (Emp ID)"), cell(7, "Inventory status")]);
+S("No EOB in the folder: the Denial row waits, the supervisor cannot act");
+{
+  await sync();
+  const r = await res();
+  ok("the Denial rows say the EOB is missing (also in the sheet's result column)", /denial EOB missing/.test(rowOf(r, 3).result) && /denial EOB missing/.test(cell("posting", 3, "Brahmastra result")) && rowOf(r, 3).eob_need === true && !rowOf(r, 3).eobs.length, [rowOf(r, 3).result, cell("posting", 3, "Brahmastra result")]);
+  ok("a row that is not a Denial needs none", rowOf(r, 5).eob_need === false && !/EOB/.test(rowOf(r, 5).result), rowOf(r, 5).result);
+  const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial is right, made-up" }] });
+  ok("the supervisor's action is skipped: save the EOB in the folder", d.done === 0 && /Denial EOB folder with the Claim #/.test(d.skipped[0].why), d);
+}
 
-S("Fix a row in the sheet: sent at the next sync");
-put(4, { DOS: serial("2026-11-20") });
-later(); const s4 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
-ok("row 4 is sent now", s4.acted === 1 && cell(4, "Brahmastra result") === "Sent to the Submission desk" && (cell(4, "Problem") || "") === "", [s4, cell(4, "Brahmastra result"), cell(4, "Problem")]);
-put(8, fax(1));
-later(); await U.U1.as("ledger.sync", { id: LF.id });
-ok("the same patient and DOS again: linked to the claim there, not added twice", cell(8, "Brahmastra result") === "Already in Brahmastra: linked" && (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax1'", cl.id))[0].n === 1, cell(8, "Brahmastra result"));
+S("The poster saves the EOBs: Claim # in the file name, also in a folder inside");
+{
+  mk(c3.claim_no + " CO-50.pdf", eobF.id, "file");
+  const dec = mk("December", eobF.id, "folder");
+  mk("Denial_" + c4.claim_no.toLowerCase() + ".PDF", dec.id, "file");
+  mk("random scan 0001.pdf", eobF.id, "file");
+  await sync();
+  const r = await res();
+  ok("row 3 finds its file", rowOf(r, 3).eobs.length === 1 && rowOf(r, 3).eobs[0].name === c3.claim_no + " CO-50.pdf" && /^https:\/\/od\.example\//.test(rowOf(r, 3).eobs[0].url), rowOf(r, 3).eobs);
+  ok("row 4 finds its file in the folder inside (case does not matter)", rowOf(r, 4).eobs.length === 1, rowOf(r, 4).eobs);
+  ok("the result says the EOB is in the folder", rowOf(r, 3).result === "Supervisor review: denial, EOB in the folder" && cell("posting", 3, "Brahmastra result") === "Supervisor review: denial, EOB in the folder", rowOf(r, 3).result);
+  ok("a file with no Claim # of a Denial row is left alone", !r.rows.some((x) => (x.eobs || []).some((e) => /random/.test(e.name))));
+}
 
-S("Counts by Emp ID on the Submission desk page");
-const fbA = (await A("ledger.faxBoard", {})).ledgers.find((l) => l.id === LF.id);
-const d1 = fbA.by_emp.find((x) => x.emp === "D1"), u1 = fbA.by_emp.find((x) => x.emp === "U1");
-ok("the admin sees everyone: D1 entered 5 rows (row 6 has ZZ9)", fbA.all && d1 && d1.entered === 5 && d1.name === "Dee Entry", fbA.by_emp);
-ok("U1 worked 2: Submitted 1 (row 8 is the same claim: 2), Need Client 1", u1 && u1.submitted === 2 && u1.client === 1, u1);
-ok("rows to fix: 5 and 6, with what to fix", fbA.fix_n === 2 && fbA.fix.map((x) => x.row).join(",") === "5,6" && /Type must be/.test(fbA.fix[0].problem), fbA.fix);
-ok("the ledger link and Live are there", fbA.web_url && fbA.mode === "live");
-const fbD0 = (await U.D1.as("ledger.faxBoard", {})).ledgers.find((l) => l.id === LF.id);
-ok("data entry not on the client's Submission team does not see it", !fbD0, fbD0);
-// "all users are assigned in Brahmastra" (owner): data entry is on the client's Submission team
-await A("clients.saveDeskTeam", { client_id: cl.id, dept: "submission", team: [U.U1.id, U.D1.id] });
-const fbD = (await U.D1.as("ledger.faxBoard", {})).ledgers.find((l) => l.id === LF.id);
-ok("data entry (not a supervisor) sees only their own: D1 counts, their rows to fix", fbD && !fbD.all && fbD.web_url && fbD.by_emp.length === 1 && fbD.by_emp[0].emp === "D1" && fbD.fix.every((x) => x.emp === "D1") && fbD.fix_n === 1, fbD, fbD);
-later(); const sD = await T(() => U.D1.as("ledger.sync", { id: LF.id }));
-ok("data entry on the team can press Sync now", sD.ok && sD.r.results[0].ok && sD.r.results[0].by === "Dee Entry", sD);
-const fbP = (await U.P1.as("ledger.faxBoard", {})).ledgers;
-ok("a poster does not see the fax ledger", !fbP.some((l) => l.id === LF.id));
+S("Now the supervisor acts: the note to AR has the EOB's link");
+{
+  const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial checked, AR to appeal, made-up" }] });
+  ok("done", d.done === 1 && !d.skipped.length, d);
+  const h = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar' ORDER BY created_at DESC LIMIT 1", c3.id))[0];
+  ok("the claim's note: Denial EOB in OneDrive, its name and link", h && new RegExp("Denial EOB in OneDrive: " + c3.claim_no + " CO-50\\.pdf \\(https://od\\.example/").test(h.note), h && h.note);
+}
 
-S("Rows deleted after they were sent: kept, the team leads are told");
-const b = bookOf("fax"); b.sheets.Ledger[7] = [];
-later(); const s5 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
-ok("the sync notes 1 row gone", s5.gone === 1, s5);
-ok("the claim stays", !!(await claim(k3.id)));
+S("A file taken out of the folder: the row waits again");
+{
+  for (const [id, it] of OD.items) if (it.name.startsWith("Denial_")) OD.items.delete(id);
+  await sync();
+  const r = await res();
+  ok("row 4 is missing its EOB again", /denial EOB missing/.test(rowOf(r, 4).result) && !rowOf(r, 4).eobs.length, rowOf(r, 4));
+}
 
-S("Page: the strip and the button");
-const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
-ok("FaxLedgerStrip on the desk page (not for posting)", /function FaxLedgerStrip/.test(APP) && /desk !== "posting" && <FaxLedgerStrip/.test(APP));
-ok("Make Fax entry ledger on the client card", /Make Fax entry ledger/.test(APP) && /kind: "fax"/.test(APP));
-ok("the Fax entry ledger label", /fax: "Fax entry ledger"/.test(APP));
+S("The page");
+{
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("Ledger board: Denial EOB folder ↗, Copy EOB path, the EOB column, the missing chip", /Denial EOB folder ↗/.test(src) && /Copy EOB path/.test(src) && /function LedgerEobCell/.test(src) && /Denial EOB missing: <b>/.test(src));
+  ok("client card: the Denial EOB folder row with Open in OneDrive and Copy path", /what: "Denial EOB folder"/.test(src) && /folder\("eob"/.test(src));
+  ok("no upload in Brahmastra (owner: a folder instead)", !/ledger\.eobAdd/.test(src));
+}
 
-Date.now = realNow;
-const failed = results.filter((r) => !r.pass);
-console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
-process.exit(failed.length ? 1 : 0);
+console.log(`\n==== ${results.filter((x) => x.pass).length} passed, ${results.filter((x) => !x.pass).length} failed of ${results.length}`);
+process.exit(results.every((x) => x.pass) ? 0 : 1);

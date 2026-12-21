@@ -336,7 +336,7 @@ S("Emp ID from names (2.177.0, owner, 17 Dec 2026: everything is tracked by Emp 
 S("The page, the README, the versions");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
-  ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{ledgerQ\} me=\{me\} \/>/.test(src));
+  ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{lq\} me=\{me\} \/>/.test(src) && /<ClientFiles c=\{c\} lq=\{ledgerQ\}/.test(src));   // 2.199.0: under the Files table
   ok("desk: the Ledger board with filters, rows picked at once, the row and claim counts on top (owner, 16 Dec 2026) and a Ledger type picker", /function LedgerBoard\(/.test(src) && !/ledger-side/.test(src) && /className="ledger-counts mt8"/.test(src) && /<span className="l">Rows<\/span>/.test(src) && /<span className="l">Claims<\/span>/.test(src) && /aria-label="Ledger type"/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /optsOf\(\(r\) => r\.next_step\)/.test(src) && /rpc\("ledger\.decide"/.test(src));
   ok("client card: the admin's Names to Emp IDs button on a Would do ledger, with a preview before Fill now (2.177.0)", /function LedgerFillEmpModal\(/.test(src) && /rpc\("ledger\.fillEmp"/.test(src) && /Names to Emp IDs/.test(src) && /Fill now/.test(src));
