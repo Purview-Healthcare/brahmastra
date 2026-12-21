@@ -9686,7 +9686,7 @@ function filesMonthLedger(list, kind) {
   return list.filter((l) => l.kind === kind && !l.history).sort((a, b) => String(b.month).localeCompare(String(a.month)))[0] || null;
 }
 function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
-  const [busy, setBusy] = useState(""), [ed, setEd] = useState(null), [lm, setLm] = useState(null), [imp, setImp] = useState(false);
+  const [busy, setBusy] = useState(""), [ed, setEd] = useState(null), [lm, setLm] = useState(null), [imp, setImp] = useState(false), [allL, setAllL] = useState(false);
   const scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
   const sc = (c.od && c.od.scopes) || {}, odn = (c.od && c.od.name) || c.name, root = CLIENT_ROOT_UI + " › " + odn;
   const canEdit = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
@@ -9726,23 +9726,30 @@ function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
     if (!l) return { id: "lg" + kind, what: label, path: "Not made yet for this month", pathMuted: true, note: canEdit ? "Make it with ⋯ > Make this month's ledgers" : "Brahmastra makes it on the 1st", ledgerKind: kind };
     return { id: "lg" + kind, what: label, badge: l.mode === "live" ? ["green", "Live"] : ["amber", "Would do"], sub: l.title, path: l.path, link: l.web_url, note: ledgerSyncLine(l),
       sync: () => syncLedger(l), syncing: busy === "l" + l.id, edit: { key: "ledger:" + l.id, file: true, hint: "Pick the Excel file of this ledger. Brahmastra reads it from the start." }, ledger: l }; };
+  // a ledger line shows for the scope, or when the client already has such a ledger
+  const hasL = (k) => has(k) || ledgers.some((l) => l.kind === k);
+  if (hasL("submission")) lines.submission.push(ledgerLine("submission", "Submission ledger"));
   if (has("submission")) {
-    lines.submission.push(ledgerLine("submission", "Submission ledger"));
     lines.submission.push({ id: "qa_sub", what: "Submission QA", path: folder("qa_submission", root + " › QA › QA Submission"), link: sc.qa_submission && sc.qa_submission.link, note: "Submission QA sheets go here", edit: { key: "qa_submission", folder: true } });
   }
   if (has("rejection")) lines.submission.push({ id: "rej", what: "Rejection ledger", path: folder("rejection", root + " › Production › Rejections"), link: sc.rejection && sc.rejection.link, note: prodStatus("rejection"), sync: () => flush("rejection"), syncing: busy === "prejection", edit: { key: "rejection", folder: true } });
+  const pl = hasL("posting") ? ledgerLine("posting", "Posting ledger") : {};
+  if (hasL("posting")) lines.posting.push(pl);
   if (has("posting")) {
-    const pl = ledgerLine("posting", "Posting ledger"); lines.posting.push(pl);
     lines.posting.push({ id: "qa_post", what: "Posting QA", path: folder("qa_posting", root + " › QA › QA Posting"), link: sc.qa_posting && sc.qa_posting.link, note: "Brahmastra writes the Posting QA sheet here every hour", edit: { key: "qa_posting", folder: true, hint: "The next month's Posting QA sheet is made in the new folder." } });
     lines.posting.push({ id: "eob", what: "Denial EOB folder", path: folder("eob", root + " › Production › Payment posting › Denial EOBs"), link: sc.eob && sc.eob.link, note: "Read with the Posting ledger. Claim # in each file name",
       sync: pl.ledger ? () => syncLedger(pl.ledger) : null, syncing: pl.syncing, edit: { key: "eob", folder: true } });
   }
   const groups = FILES_GROUPS.filter(([k]) => lines[k].length);
+  const makeBtn = <button className="btn sm link" disabled={!!busy} onClick={() => go("make", async () => { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); })}>Make this month's ledgers</button>;
   const noOd = !(c.od && c.od.link);
   return (
     <div className="od-box mt8 files-box">
       <div className="small row between"><span><b>Files</b> <span className="muted">· one line a file or folder. Edit changes the path: type it, or pick it from OneDrive.</span></span>
-        {c.od && c.od.link && <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Client folder ↗</a>}</div>
+        <span className="row" style={{ gap: 6 }}>{ledgers.length > 0 && <button className="btn sm" aria-expanded={allL} onClick={() => setAllL(!allL)}>{allL ? "Hide all ledgers" : "All ledgers (" + ledgers.length + ")"}</button>}
+          {canEdit && !evOnlyScope(scope) && <details className="more-menu"><summary className="btn sm" aria-label="Ledger steps">Ledger steps ⋯</summary><div className="more-list">{makeBtn}
+            {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
+          {c.od && c.od.link && <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Client folder ↗</a>}</span></div>
       {noOd && <div className="small mt8"><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "The folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "Not made in demo mode (the live app makes them within the hour)." : "The folders are being made (within the hour)."}</span>
         {c.can_edit !== false && <button className="btn sm" disabled={busyFolders} onClick={() => makeFolders(c)}>Make folders now</button>}</div>}
       <div className="table-wrap mt8"><table className="t files-t"><thead><tr><th>What</th><th>Current path in OneDrive</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
@@ -9760,11 +9767,11 @@ function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
                 {x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "title", l: x.ledger })}>{me.is_admin && x.ledger.history ? "Title or add rows" : "Change the title"}</button>}
                 {me.is_admin && x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "mode", l: x.ledger })}>{x.ledger.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}
                 {me.is_admin && x.ledger && x.ledger.mode !== "live" && <button className="btn sm link" onClick={() => setLm({ t: "fill", l: x.ledger })}>Names to Emp IDs</button>}
-                <button className="btn sm link" disabled={!!busy} onClick={() => go("make", async () => { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); })}>Make this month's ledgers</button>
+                {makeBtn}
                 {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
             </td></tr>)}</tbody>)}
       </table></div>
-      {ledgers.length > 0 && <details className="mt8"><summary className="tiny muted" style={{ cursor: "pointer" }}>All ledgers ({ledgers.length}), past ones too</summary><ClientLedgers c={c} lq={lq} me={me} /></details>}
+      {allL && ledgers.length > 0 && <ClientLedgers c={c} lq={lq} me={me} />}
       {ed && <FilesEditModal c={c} x={ed} ev={ev} onClose={() => setEd(null)} onDone={() => { setEd(null); lq.reload(); qq.reload(); if (has("ev")) evQ.reload(); }} />}
       {lm && lm.t === "title" && <LedgerEditModal c={c} l={lm.l} me={me} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
       {lm && lm.t === "mode" && <LedgerModeModal l={lm.l} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
