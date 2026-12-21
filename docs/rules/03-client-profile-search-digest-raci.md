@@ -26,7 +26,7 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
 - **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
   to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
   whole desk, counted on its own) and **Every desk together**.
-- **3+ follow-ups, still open is a Claims filter (owner, 21 Dec 2026, server 2.199.0 / page 2.215.0):** "Remove 3+ follow up claim
+- **3+ follow-ups, still open is a Claims filter (owner, 21 Dec 2026, server 2.200.0 / page 2.216.0):** "Remove 3+ follow up claim
   tab from need attention tab & add this to filter in Claim tab" and "one drop down where they can see claims follow with 3, 4, 5
   and can enter their number". Claims has a Follow-ups box for team leads: Any, 3+, 4+, 5+ follow-ups, still open, or Type a
   number (1 to 99, that many or more). The count is the work entries by billers on the claim; still open means not paid (not

@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.215.0";
+const APP_VERSION = "2.216.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2057,6 +2057,13 @@ const HELP_TOPICS = [
       "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the AR biller confirms every CPT and closes. A claim not in AR is added when it is sent.",
       "Every step shows on the claim's history (timeline). The supervisor decides only here: Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns.",
       "The badge says Would do? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
+  { id: "ledgereob", t: "Save the EOB of a denial (Posting ledger)", k: "eob denial denied upload attach file pdf folder onedrive path ledger posting poster denial eob missing supervisor review",
+    who: "Payment posting people, posting supervisors", f: "d dl l",
+    s: ["Poster: put the Denial row in the Excel ledger as always (Next step Denial, Reason, Denial code).",
+      "Save the EOB in the client's Denial EOB folder in OneDrive (Payment posting › Denial EOBs). Put the Claim # in the file name, for example 7711033 CO-197.pdf. Folders inside it are read too.",
+      "Open it from the Ledger board (Denial EOB folder ↗, Copy EOB path) or the client's card (Ledgers box).",
+      "Brahmastra reads the folder with the ledger every 2 minutes (or press Sync now). The row's EOB column then shows the file.",
+      "Supervisor: a Denial row with no EOB cannot be acted on (red Denial EOB missing). When you send it to AR, the claim's note carries the EOB's link."], to: [["handoffs"]] },
   { id: "ledgergive", t: "Give ledger rows to someone to fix", k: "ledger assign give rows fix emp id done late came back assigned to me filters in ar inventory", who: "Posting and Submission supervisors, the people they give rows to", f: "d dl",
     s: ["On the Ledger board pick To check, Needs fixing or On hold rows and press Assign.", "Give each to who worked it (the Emp ID in the sheet) or all to one person. Write a note and a fix-by time.",
       "The person gets a bell and sees the rows with Assigned to me. They fix the sheet and press Done with what they fixed.", "If the sheet still shows the problem after the next read, the row comes back to them. Late rows tell the supervisor.",
@@ -5456,25 +5463,9 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
             <ResponsibilityRow c={c} dept="subcheck" ctx={ctx} onSaved={reload} me={me} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="rejection" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <AccessRow c={c} ctx={ctx} me={me} onSaved={reload} dir={dir} /></details>
-          {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA tracker</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
-          {!ro && <div className="od-box mt8">
-            <div className="small od-line"><b>OneDrive:</b> {c.od && c.od.link ? <>
-                <span className="muted">Brahmastra Clients › {c.od.name || c.name}</span>
-                <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Open folder</a>
-                {c.od.inventory && <a className="btn sm" href={c.od.inventory} target="_blank" rel="noopener">Inventory</a>}</>
-              : <><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "the folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "not made in demo mode (the live app makes them within the hour)" : "folders are being made (within the hour)"}</span>
-                {c.can_edit !== false && <button className="btn sm" disabled={busy} onClick={() => makeFolders(c)}>Make folders now</button>}</>}</div>
-            {c.od && c.od.scopes && Object.keys(c.od.scopes).length > 0 && <table className="od-files"><tbody>
-              {PROD_SCOPES.filter(([k]) => !(c.scope_of_work || []).length || (c.scope_of_work || []).includes(k)).map(([k, l]) => { const sc = c.od.scopes[k] || {}; const st = wbStatus(k === "ar" ? c.id : c.id + ":" + k); return (
-                <tr key={k}><td className="b">{l} production</td>
-                  <td className="small"><span className="mono">{sc.path || "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › Production › " + PROD_FOLDER[k]}</span>
-                    <div className="tiny muted">this month: {PROD_FOLDER[k]} Production - {c.name} - {new Date().toLocaleString("en-US", { month: "short", timeZone: "Asia/Kolkata" })} {todayISO().slice(0, 4)}.xlsx{st ? (st.ok ? " · last row " + fmtWhen(st.at) : "") : " · no rows yet"}{st && !st.ok ? <span className="red-ink"> · last copy failed: {String(st.error || "").slice(0, 120)}</span> : null}{st && st.waiting ? <span className="amber-ink"> · {plural(st.waiting, "row")} waiting: the hourly job writes {st.waiting === 1 ? "it" : "them"}</span> : null}</div></td>
-                  <td style={{ textAlign: "right" }}>{sc.link && <a className="btn sm" href={sc.link} target="_blank" rel="noopener">Open folder in OneDrive</a>}</td></tr>); })}
-            </tbody></table>}
-            <OdFolderLinks c={c} only={["ev", "qa_ar", "qa_ev", "qa_posting"]} />
-          </div>}
-          {!evOnlyScope(c.scope_of_work) && <ClientLedgers c={c} lq={ledgerQ} me={me} />}
-          {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} />}
+          {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
+          <ClientFiles c={c} lq={ledgerQ} qq={qaQ} me={me} wb={wbStatus} busyFolders={busy} makeFolders={makeFolders} />
+          {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} noFile />}
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <QaPeopleLine c={c} me={me} ctx={ctx} />}</details>}
           {!ro && me.role === "supervisor" && <details className="fold"><summary><b>Emails</b><span className="muted small">{(c.mails_off || []).length ? plural(c.mails_off.length, "email") + " switched off · " : "all on · "}turn each email on or off · day summary preview, send me a test</span></summary>
             <ClientMails c={c} onChange={onMailsChanged} /><ClientDaySummary c={c} me={me} /></details>}
@@ -6568,7 +6559,7 @@ function ClaimCards({ d, card, onPick }) {
     </div>
   );
 }
-/* Claims filter (page 2.215.0, owner: "one drop down where they can see claims follow with 3, 4, 5 and can enter their number"):
+/* Claims filter (page 2.216.0, owner: "one drop down where they can see claims follow with 3, 4, 5 and can enter their number"):
    N follow-ups or more by billers, still open (not paid, not waiting on the client). It took the place of Needs attention's 3+ list. */
 const FU_PICKS = [3, 4, 5];
 function FollowUpsPick({ value, onChange }) {
@@ -7069,7 +7060,7 @@ function HoldModal({ row, reasons, maxDays, onClose, onDone }) {
   );
 }
 /* Needs attention by category (2.127.0): the team lead's claims split by where they came from, each with its count, on the left;
-   Team tasks and Repeat denials keep their own tabs. 3+ follow-ups moved to a Claims filter (page 2.215.0): the claims stay in allocation as they are. */
+   Team tasks and Repeat denials keep their own tabs. 3+ follow-ups moved to a Claims filter (page 2.216.0): the claims stay in allocation as they are. */
 
 /* Named biller can't take it (2.147.0): the list, and the pop-up on the team lead's screen (like the not-logged-in alert). */
 function useTflGive(onDone) {
@@ -9632,7 +9623,7 @@ function aptPreview(e) {
   const fill = (s) => String(s || "").replace(/\{(MM-DD-YYYY|YYYY|YY|NN|MM|M|Month|Mon|DD|D)\}/g, (_, k) => T[k]);
   return [fill(e.folder_pattern), fill(e.file_pattern) || "…"].filter(Boolean).join("/");
 }
-function ClientQa({ c, qq, me }) {
+function ClientQa({ c, qq, me, noFile }) {
   const [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
   const q = ((qq.data && qq.data.clients) || []).find((x) => x.client_id === c.id);
   const dq = useRpc("qa.list", { client_id: c.id }, [c.id, open], open);
@@ -9646,17 +9637,165 @@ function ClientQa({ c, qq, me }) {
     <div className="od-box mt8 qa-box">
       <div className="small row between"><span><b>Quality · QA tracker {label}</b> <QaBadge q={q} /></span>
         <span className="row" style={{ gap: 6 }}>{q.audits > 0 && <button className="btn sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide billers" : "Billers"}</button>}</span></div>
-      {q.path ? <table className="od-files"><tbody><tr>
+      {!noFile && (q.path ? <table className="od-files"><tbody><tr>
           <td className="small"><span className="mono">{q.path}</span><div className="tiny muted">{q.read_at ? "Read " + fmtWhen(q.read_at) : "Not read yet"} · Brahmastra reads it every hour{q.audits ? " · " + plural(q.audits, "audit") + " · " + q.fatal + " fatal · " + q.major + " major · " + q.nonfatal + " non-fatal" + (q.rebuttals_open ? " · " + plural(q.rebuttals_open, "rebuttal") + " open" : "") : ""}</div></td>
           <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
             {safeHref(q.web_url) && <a className="btn sm primary" href={safeHref(q.web_url)} target="_blank" rel="noopener">Open QA tracker ↗</a>}
             <button className="btn sm" onClick={() => copyPath(q.path)}>Copy path</button>
             <button className="btn sm" disabled={busy} onClick={read}>Read now</button></td></tr></tbody></table>
-        : <div className="tiny muted mt8">This month's QA tracker is not made yet. Brahmastra makes it within the hour.{canMake && <> <button className="btn sm" disabled={busy} onClick={make}>Make the QA tracker now</button></>}</div>}
+        : <div className="tiny muted mt8">This month's QA tracker is not made yet. Brahmastra makes it within the hour.{canMake && <> <button className="btn sm" disabled={busy} onClick={make}>Make the QA tracker now</button></>}</div>)}
       {open && (d && d.by_user && d.by_user.length ? <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th className="num">Audits</th><th className="num">Fatal</th><th className="num">Quality</th></tr></thead>
         <tbody>{d.by_user.map((u) => <tr key={u.emp_id || u.name}><td>{u.name}{u.emp_id ? <span className="tiny muted"> · {u.emp_id}</span> : null}</td><td className="num">{u.audits}</td><td className="num">{u.fatal}</td>
           <td className="num"><span className={"badge " + qaTone(u.score)}>{qaPct(u.score)}</span></td></tr>)}</tbody></table></div> : <div className="tiny muted mt8">{dq.loading ? "Loading…" : "No audits yet."}</div>)}
     </div>);
+}
+const CLIENT_ROOT_UI = "Brahmastra Clients";
+/* 2.199.0 Files table (owner, 21 Dec 2026: "current path, then Sync now, next Edit ... for everything", picture approved): one table
+   on the client card, a line a file or folder, by team. AR: inventory, production, QA. EV: production, QA. Submission: ledger, QA,
+   Rejection ledger. Payment posting: ledger, QA, Denial EOB folder. The Posting and Submission ledgers are the production files.
+   Edit: type or paste a path or a OneDrive link, or pick it from OneDrive. Rare ledger steps sit in the ⋯ menu. */
+const FILES_GROUPS = [["ar", "AR"], ["ev", "Eligibility Verification (EV)"], ["submission", "Submission"], ["posting", "Payment posting"]];
+function filesMonthLedger(list, kind) {
+  return list.filter((l) => l.kind === kind && !l.history).sort((a, b) => String(b.month).localeCompare(String(a.month)))[0] || null;
+}
+function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
+  const [busy, setBusy] = useState(""), [ed, setEd] = useState(null), [lm, setLm] = useState(null), [imp, setImp] = useState(false), [allL, setAllL] = useState(false);
+  const scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
+  const sc = (c.od && c.od.scopes) || {}, odn = (c.od && c.od.name) || c.name, root = CLIENT_ROOT_UI + " › " + odn;
+  const canEdit = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
+  const ledgers = ((lq.data && lq.data.ledgers) || []).filter((l) => l.client_id === c.id);
+  const qa = ((qq.data && qq.data.clients) || []).find((x) => x.client_id === c.id);
+  const evQ = useRpc("evfolders.list", { client_id: c.id }, [c.id], has("ev"));
+  const ev = evQ.data, evF = (k) => ev && ev.folders.find((f) => !f.location_id && f.kind === k);
+  const mon = new Date().toLocaleString("en-US", { month: "short", timeZone: "Asia/Kolkata" }) + " " + todayISO().slice(0, 4);
+  const go = async (id, fn) => { setBusy(id); try { await fn(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
+  const syncLedger = (l) => go("l" + l.id, async () => { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {};
+    toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); });
+  const flush = (k) => go("p" + k, async () => { const r = await rpc("files.flush", { client_id: c.id, scope: k });
+    toast(r.failed ? plural(r.failed, "row") + " could not be written yet: the hourly job tries again." : r.written ? "Written: " + plural(r.written, "row") + "." : "Up to date: no rows were waiting.", r.failed ? "err" : "ok"); });
+  const readQa = () => go("qa", async () => { if (!qa || !qa.path) { const r = await rpc("qa.make", { client_id: c.id }); toast(r.made ? "This month's QA tracker is made in OneDrive." : "This month's QA tracker was already there."); }
+    else { const r = await rpc("qa.read", { client_id: c.id }); toast(r.audits ? "Read: " + plural(r.audits, "audit") + ", quality " + r.shown + "." : "Read: no audits typed yet (QA in process)."); } qq.reload(); });
+  const readEv = () => go("ev", async () => { const r = await rpc("evfolders.read", { client_id: c.id, force: true }); const bad = r.folders.filter((x) => x.error);
+    toast(bad.length ? "Read, but " + plural(bad.length, "folder") + " did not open: " + bad[0].error : "Read: " + fmtInt(r.folders.reduce((n, x) => n + (x.rows || 0), 0)) + " rows.", bad.length ? "err" : undefined); evQ.reload(); });
+  const prodStatus = (k) => { const st = wb(k === "ar" ? c.id : c.id + ":" + k);
+    return <>this month: {PROD_FOLDER[k]} Production - {c.name} - {mon}.xlsx{st ? (st.ok ? " · last row " + fmtWhen(st.at) : "") : " · no rows yet"}{st && !st.ok ? <span className="red-ink"> · last copy failed: {String(st.error || "").slice(0, 120)}</span> : null}{st && st.waiting ? <span className="amber-ink"> · {plural(st.waiting, "row")} waiting</span> : null}</>; };
+  const folder = (k, dflt) => (sc[k] && sc[k].path) || dflt;
+  const lines = { ar: [], ev: [], submission: [], posting: [] };
+  if (has("ar")) {
+    lines.ar.push({ id: "inventory", what: "AR inventory", path: folder("inventory", root + " › Inventory"), link: (sc.inventory && sc.inventory.link) || (c.od && c.od.inventory), note: "Inventory files uploaded in Brahmastra are kept here", edit: { key: "inventory", folder: true } });
+    lines.ar.push({ id: "ar", what: "AR production", path: folder("ar", root + " › Production › AR"), link: sc.ar && sc.ar.link, note: prodStatus("ar"), sync: () => flush("ar"), syncing: busy === "par", edit: { key: "ar", folder: true } });
+    if (!evOnlyScope(scope)) lines.ar.push({ id: "qa_ar", what: "AR QA", path: qa && qa.path ? qa.path : folder("qa_ar", root + " › QA › QA AR"), link: qa && qa.web_url ? qa.web_url : sc.qa_ar && sc.qa_ar.link,
+      note: qa && qa.path ? (qa.read_at ? "QA tracker read " + fmtWhen(qa.read_at) : "QA tracker not read yet") + " · read every hour" : "This month's QA tracker is not made yet (Brahmastra makes it within the hour)",
+      sync: canEdit || (qa && qa.path) ? readQa : null, syncLabel: qa && qa.path ? "Sync now" : "Make now", syncing: busy === "qa", edit: { key: "qa_ar", folder: true, hint: "The next month's QA tracker is made in the new folder. This month's stays where it is." } });
+  }
+  if (has("ev")) {
+    const p = evF("prod"), q = evF("qa");
+    lines.ev.push({ id: "evp", what: "EV production", path: p ? p.name : "Not set for " + (ev ? monthLabel(ev.month) : "this month"), pathMuted: !p, link: p && p.web_url, note: p ? (p.read_error ? <span className="red-ink">{p.read_error}</span> : p.read_at ? plural(p.files_n, "sheet") + " · " + fmtInt(p.rows_n) + " rows · read " + fmtWhen(p.read_at) : "not read yet") : "Appointment sheets folder of this month",
+      sync: p || q ? readEv : null, syncing: busy === "ev", edit: { ev: "prod" } });
+    lines.ev.push({ id: "evq", what: "EV QA", path: q ? q.name : folder("qa_ev", root + " › QA › QA EV"), link: q ? q.web_url : sc.qa_ev && sc.qa_ev.link, note: q ? (q.read_at ? plural(q.files_n, "sheet") + " · read " + fmtWhen(q.read_at) : "not read yet") : "QA sheets folder of this month: not set yet",
+      sync: q ? readEv : null, syncing: busy === "ev", edit: { ev: "qa" } });
+  }
+  const ledgerLine = (kind, label) => { const l = filesMonthLedger(ledgers, kind);
+    if (!l) return { id: "lg" + kind, what: label, path: "Not made yet for this month", pathMuted: true, note: canEdit ? "Make it with ⋯ > Make this month's ledgers" : "Brahmastra makes it on the 1st", ledgerKind: kind };
+    return { id: "lg" + kind, what: label, badge: l.mode === "live" ? ["green", "Live"] : ["amber", "Would do"], sub: l.title, path: l.path, link: l.web_url, note: ledgerSyncLine(l),
+      sync: () => syncLedger(l), syncing: busy === "l" + l.id, edit: { key: "ledger:" + l.id, file: true, hint: "Pick the Excel file of this ledger. Brahmastra reads it from the start." }, ledger: l }; };
+  // a ledger line shows for the scope, or when the client already has such a ledger
+  const hasL = (k) => has(k) || ledgers.some((l) => l.kind === k);
+  if (hasL("submission")) lines.submission.push(ledgerLine("submission", "Submission ledger"));
+  if (has("submission")) {
+    lines.submission.push({ id: "qa_sub", what: "Submission QA", path: folder("qa_submission", root + " › QA › QA Submission"), link: sc.qa_submission && sc.qa_submission.link, note: "Submission QA sheets go here", edit: { key: "qa_submission", folder: true } });
+  }
+  if (has("rejection")) lines.submission.push({ id: "rej", what: "Rejection ledger", path: folder("rejection", root + " › Production › Rejections"), link: sc.rejection && sc.rejection.link, note: prodStatus("rejection"), sync: () => flush("rejection"), syncing: busy === "prejection", edit: { key: "rejection", folder: true } });
+  const pl = hasL("posting") ? ledgerLine("posting", "Posting ledger") : {};
+  if (hasL("posting")) lines.posting.push(pl);
+  if (has("posting")) {
+    lines.posting.push({ id: "qa_post", what: "Posting QA", path: folder("qa_posting", root + " › QA › QA Posting"), link: sc.qa_posting && sc.qa_posting.link, note: "Brahmastra writes the Posting QA sheet here every hour", edit: { key: "qa_posting", folder: true, hint: "The next month's Posting QA sheet is made in the new folder." } });
+    lines.posting.push({ id: "eob", what: "Denial EOB folder", path: folder("eob", root + " › Production › Payment posting › Denial EOBs"), link: sc.eob && sc.eob.link, note: "Read with the Posting ledger. Claim # in each file name",
+      sync: pl.ledger ? () => syncLedger(pl.ledger) : null, syncing: pl.syncing, edit: { key: "eob", folder: true } });
+  }
+  const groups = FILES_GROUPS.filter(([k]) => lines[k].length);
+  const makeBtn = <button className="btn sm link" disabled={!!busy} onClick={() => go("make", async () => { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); })}>Make this month's ledgers</button>;
+  const noOd = !(c.od && c.od.link);
+  return (
+    <div className="od-box mt8 files-box">
+      <div className="small row between"><span><b>Files</b> <span className="muted">· one line a file or folder. Edit changes the path: type it, or pick it from OneDrive.</span></span>
+        <span className="row" style={{ gap: 6 }}>{ledgers.length > 0 && <button className="btn sm" aria-expanded={allL} onClick={() => setAllL(!allL)}>{allL ? "Hide all ledgers" : "All ledgers (" + ledgers.length + ")"}</button>}
+          {canEdit && !evOnlyScope(scope) && <details className="more-menu"><summary className="btn sm" aria-label="Ledger steps">Ledger steps ⋯</summary><div className="more-list">{makeBtn}
+            {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
+          {c.od && c.od.link && <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Client folder ↗</a>}</span></div>
+      {noOd && <div className="small mt8"><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "The folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "Not made in demo mode (the live app makes them within the hour)." : "The folders are being made (within the hour)."}</span>
+        {c.can_edit !== false && <button className="btn sm" disabled={busyFolders} onClick={() => makeFolders(c)}>Make folders now</button>}</div>}
+      <div className="table-wrap mt8"><table className="t files-t"><thead><tr><th>What</th><th>Current path in OneDrive</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+        {groups.map(([k, label]) => <tbody key={k}><tr className="files-grp"><td colSpan={4}>{label}</td></tr>
+          {lines[k].map((x) => <tr key={x.id} data-line={x.id}>
+            <td className="b">{x.what}{x.badge && <> <span className={"badge " + x.badge[0]}>{x.badge[1]}</span></>}{x.sub && <div className="tiny muted">{x.sub}</div>}</td>
+            <td className="small"><span className={"mono" + (x.pathMuted ? " muted" : "")}>{x.path}</span></td>
+            <td className="tiny muted">{x.note}</td>
+            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              {safeHref(x.link) && <a className="btn sm" href={safeHref(x.link)} target="_blank" rel="noopener">Open ↗</a>}
+              {x.sync ? <button className="btn sm primary" disabled={!!busy} onClick={x.sync}>{x.syncing ? "Syncing…" : x.syncLabel || "Sync now"}</button>
+                : !x.pathMuted && <button className="btn sm" onClick={() => copyPath(x.path)}>Copy path</button>}
+              {canEdit && x.edit && !noOd && <button className="btn sm" disabled={!!busy} onClick={() => setEd(x)}>Edit</button>}
+              {canEdit && (x.ledger || x.ledgerKind) && <details className="more-menu" style={{ display: "inline-block" }}><summary className="btn sm" aria-label="More ledger steps">⋯</summary><div className="more-list">
+                {x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "title", l: x.ledger })}>{me.is_admin && x.ledger.history ? "Title or add rows" : "Change the title"}</button>}
+                {me.is_admin && x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "mode", l: x.ledger })}>{x.ledger.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}
+                {me.is_admin && x.ledger && x.ledger.mode !== "live" && <button className="btn sm link" onClick={() => setLm({ t: "fill", l: x.ledger })}>Names to Emp IDs</button>}
+                {makeBtn}
+                {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
+            </td></tr>)}</tbody>)}
+      </table></div>
+      {allL && ledgers.length > 0 && <ClientLedgers c={c} lq={lq} me={me} />}
+      {ed && <FilesEditModal c={c} x={ed} ev={ev} onClose={() => setEd(null)} onDone={() => { setEd(null); lq.reload(); qq.reload(); if (has("ev")) evQ.reload(); }} />}
+      {lm && lm.t === "title" && <LedgerEditModal c={c} l={lm.l} me={me} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
+      {lm && lm.t === "mode" && <LedgerModeModal l={lm.l} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
+      {lm && lm.t === "fill" && <LedgerFillEmpModal l={lm.l} onClose={() => setLm(null)} onDone={() => { lq.reload(); }} />}
+      {imp && <LedgerImportModal c={c} onClose={() => setImp(false)} onDone={() => { setImp(false); lq.reload(); }} />}
+    </div>);
+}
+/* Edit one line: type or paste a path or OneDrive link, or pick it from OneDrive (folders, and Excel files for a ledger) */
+function FilesEditModal({ c, x, ev, onClose, onDone }) {
+  const e = x.edit, wantFile = !!e.file;
+  const [tab, setTab] = useState("type"), [val, setVal] = useState(x.pathMuted ? "" : x.path || ""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [at, setAt] = useState(null), [pick, setPick] = useState(null);
+  const bq = useRpc("files.browse", { client_id: c.id, item_id: at || "" }, [c.id, at], tab === "pick");
+  const b = bq.data;
+  const save = async (by) => {
+    setBusy(true); setErr("");
+    try {
+      if (e.ev) {
+        const r = by && by.id ? await rpc("evfolders.save", { client_id: c.id, location_id: "", kind: e.ev, month: ev.month, link: by.web_url, drive_id: by.drive, item_id: by.id })
+          : await rpc("evfolders.save", { client_id: c.id, location_id: "", kind: e.ev, month: ev.month, link: val.trim() });
+        toast("Saved: " + r.folder.name + ".");
+      } else {
+        const r = await rpc("files.set", { client_id: c.id, key: e.key, ...(by && by.id ? { item_id: by.id } : { value: val.trim() }) });
+        toast(r.same ? "That is already its file." : "Saved: " + r.path + (r.sync && r.sync.error ? ". Reading it did not work yet: " + r.sync.error : "."), r.sync && r.sync.error ? "err" : undefined);
+      }
+      onDone();
+    } catch (er) { setErr(er.message); }
+    setBusy(false);
+  };
+  const typeHint = e.ev ? "Paste the OneDrive link of the folder (Share > Copy link)." : wantFile ? "Type the path of the Excel file (Brahmastra Clients › Client › … › file.xlsx), or paste its OneDrive link." : "Type the path (Brahmastra Clients › Client › …), or paste the folder's OneDrive link.";
+  return (
+    <Modal title={"Edit · " + x.what} onClose={onClose} wide>
+      <div className="small"><span className="muted">Now:</span> <span className="mono">{x.path}</span></div>
+      {e.hint && <div className="tiny muted mt8">{e.hint}</div>}
+      <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (tab === "type" ? " primary" : "")} onClick={() => setTab("type")}>Type or paste</button>
+        <button className={"btn sm" + (tab === "pick" ? " primary" : "")} onClick={() => setTab("pick")}>Pick from OneDrive</button></div>
+      {tab === "type" ? <div className="mt8"><input className="input" style={{ width: "100%" }} value={val} onChange={(ev2) => setVal(ev2.target.value)} placeholder={e.ev ? "https://…sharepoint.com/…" : "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › …"} />
+        <div className="tiny muted mt8">{typeHint}</div></div>
+      : <div className="mt8 files-pick">{bq.error ? <ErrorBox error={bq.error} /> : !b ? <Spinner /> : <>
+          <div className="small row" style={{ gap: 6, alignItems: "center" }}>{b.up && <button className="btn sm" onClick={() => { setAt(b.up); setPick(null); }}>↑ Up</button>}<span className="mono">{b.at.path}</span></div>
+          <div className="files-pick-list mt8">{b.kids.filter((k) => k.folder || wantFile).map((k) => <div key={k.id} className={"files-pick-row" + (pick && pick.id === k.id ? " on" : "")}
+            onClick={() => { if (k.folder) { setAt(k.id); setPick(null); } else setPick(k); }}>{k.folder ? "📁 " : "📄 "}{k.name}</div>)}
+            {!b.kids.filter((k) => k.folder || wantFile).length && <div className="tiny muted">Nothing inside.</div>}</div></>}</div>}
+      {err && <ErrorBox error={err} />}
+      <div className="row mt8" style={{ gap: 8, justifyContent: "flex-end" }}>
+        <button className="btn" onClick={onClose}>Cancel</button>
+        {tab === "type" ? <button className="btn primary" disabled={busy || val.trim().length < 3 || val.trim() === x.path} onClick={() => save(null)}>{busy ? "Checking…" : "Check and save"}</button>
+          : wantFile ? <button className="btn primary" disabled={busy || !pick} onClick={() => save(pick)}>{busy ? "Saving…" : pick ? "Use " + pick.name : "Pick the Excel file"}</button>
+          : <button className="btn primary" disabled={busy || !b} onClick={() => save({ id: b.at.id, web_url: b.at.web_url, drive: b.drive })}>{busy ? "Saving…" : "Use this folder"}</button>}
+      </div>
+    </Modal>);
 }
 function ClientLedgers({ c, lq, me }) {
   const [busy, setBusy] = useState(false);
@@ -9836,7 +9975,7 @@ function LedgerModeModal({ l, onClose, onDone }) {
 const LEDGER_AR_UI = { review: ["Posted · pending AR review", "ara"], biller: ["Denial · pending biller review", "arr"], tl: ["With AR team lead", "arb"], open: ["Open in AR", "arx"],
   closed: ["Closed in AR", "arg"], would: ["Would do: AR not changed", "arx"], none: ["Not in AR inventory", "arx"] };
 const LEDGER_F0 = { status: "", next: "", loc: "", who: "", q: "", reason: "", patient: "", payer: "", wfrom: "", wto: "", dfrom: "", dto: "", ptype: "", code: "", bal: "", sup: "", ans: "", prob: "",
-  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "", tab: "", pstat: "", resp: "", ckind: "", month: "", cb: "", sub: "" };
+  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "", tab: "", pstat: "", resp: "", ckind: "", month: "", cb: "", sub: "", eob: "" };
 const ledgerD = (r, k) => { const v = r.data && r.data[k]; return v == null ? "" : String(v).trim(); };
 /* 2.186.0 (owner, NAEC ledgers, 16 Dec 2026): the ledger console. A row's month (posting: Posted date, else Check / EFT date; submission:
    Submission date; else the day worked), a charge back (Paid below 0 or Payment type Charge back), submitted (Status Submitted / Accepted) */
@@ -9895,6 +10034,20 @@ function LedgerConsole({ rows, posting, f, setF }) {
 }
 const ledgerNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v === "" || v == null || Number.isNaN(n) ? null : n; };
 const ledgerCode = (r) => ledgerD(r, "Denial code (CARC / RARC)") || ledgerD(r, "Rejection code");
+/* 2.197.0 (owner, 21 Dec 2026: "give option to add path to upload EOB folder like we have for ledger"): the posting team saves each denial
+   EOB in the client's OneDrive Denial EOB folder (Payment posting › Denial EOBs) with the Claim # in the file name. Each sync reads the
+   folder; a Denial row with no file there waits, and the supervisor cannot act on it. */
+const ledgerEobMissing = (r) => !!r.eob_need && !r.gone && !(r.eobs || []).length && !["decided", "sent", "closed"].includes(r.status);
+function LedgerEobCell({ r }) {
+  const list = r.eobs || [];
+  return <div className="small">
+    {ledgerEobMissing(r) && <><span className="badge red" title="The supervisor cannot act on this denial until its EOB is in the Denial EOB folder">Denial EOB missing</span>
+      <div className="tiny muted mt4">Save it in the Denial EOB folder with {r.claim_no ? <b className="mono">{r.claim_no}</b> : "the Claim #"} in the file name, then Sync now.</div></>}
+    {list.map((e) => <div key={e.id} style={{ minWidth: 0 }}>{safeHref(e.url) ? <a className="small" href={safeHref(e.url)} target="_blank" rel="noopener" title={e.name + (e.size ? " · " + fmtBytes(e.size) : "")}
+      style={{ display: "inline-block", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>📄 {e.name}</a> : <span>📄 {e.name}</span>}</div>)}
+    {!list.length && !ledgerEobMissing(r) && <span className="tiny muted">–</span>}
+  </div>;
+}
 function LedgerBoard({ ctx, me, kinds }) {
   const lq = useRpc("ledger.list", {}, []);
   const all0 = ((lq.data && lq.data.ledgers) || []).filter((l) => kinds.includes(l.kind));
@@ -9928,7 +10081,9 @@ function LedgerBoard({ ctx, me, kinds }) {
     && (!f.sstatus || ledgerD(r, "Status") === f.sstatus) && (!f.stype || ledgerD(r, "Submission type") === f.stype) && (!f.mode || ledgerD(r, "Mode") === f.mode)
     && (!f.ar || (r.ar && r.ar.key) === f.ar) && (!f.asg || (f.asg === "__none" ? !r.as_user : r.as_user === f.asg))
     && (!f.asgst || (r.as_user && (f.asgst === "done" ? !!r.as_done : f.asgst === "late" ? !r.as_done && r.as_due && r.as_due < Date.now() : !r.as_done)))
+    && (!f.eob || (f.eob === "missing" ? ledgerEobMissing(r) : (r.eobs || []).length > 0))
     && (!qn || [r.claim_no, r.patient, r.payer, r.problem, r.result, ledgerD(r, "Check / EFT #"), ledgerD(r, "Comment"), r.answer].some((x) => String(x || "").toLowerCase().includes(qn))));
+  const eobMissing = rows0.filter(ledgerEobMissing).length;
   const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
   const optsOf = (fn) => distinct(rows0.map(fn)).map((x) => [x, x]);
   const claimsOf = (xs) => new Set(xs.map((r) => r.claim_id || "row:" + r.rid)).size;
@@ -9948,7 +10103,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Paid", "Next step", "Reason", posting ? "Payment type" : "Submission status", "Code", "Brahmastra result", "Problem", "In AR inventory", "By", "Assigned to", "Supervisor", "AR / TL answer"],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, "Paid"), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.result, r.problem,
       r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
-  const sup = rq.data && rq.data.supervisor;
+  const sup = rq.data && rq.data.supervisor, eobF = rq.data && rq.data.eob_folder;
   // the filters: [key, label, options] (only values this ledger has); the first ones always show, the rest under More filters
   const sel1 = (k, l, opts, w) => <label key={k} className="ledger-f"><span className="tiny muted">{l}</span><select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={l} style={{ maxWidth: w || 190 }}>
     <option value="">All</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
@@ -9958,7 +10113,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const chipLabels = { status: ["Result", (v) => LEDGER_STATUS_UI[v] || v], next: ["Next step"], loc: ["Location"], who: ["Worked by"], q: ["Search"], reason: ["Reason"], patient: ["Patient"], payer: ["Payer"], ptype: ["Payment type"], code: ["Code"],
     bal: ["Balance left"], sup: ["Supervisor decision", (v) => v === "__none" ? "not decided" : v], ans: ["AR / TL answer", (v) => v === "yes" ? "answered" : "waiting"], prob: ["Has a problem"], sstatus: ["Submission status"], stype: ["Submission type"], mode: ["Mode"],
     ar: ["In AR", (v) => (LEDGER_AR_UI[v] || [v])[0]], asg: ["Assigned to", (v) => v === "__none" ? "nobody" : v === me.id ? "me" : ((rows0.find((r) => r.as_user === v) || {}).as_name || v)], asgst: ["Assignment"], pstat: ["Payment status", (v) => v === "__none" ? "not set" : v], resp: ["Responsibility"], ckind: ["Claim kind", (v) => v === "__none" ? "not set" : v], month: ["Month", (v) => ledgerMonthLabel(v)],
-    cb: ["Charge backs", (v) => v === "yes" ? "only" : "left out"], sub: ["Submission", (v) => v === "yes" ? "submitted" : "not submitted yet"] };
+    cb: ["Charge backs", (v) => v === "yes" ? "only" : "left out"], sub: ["Submission", (v) => v === "yes" ? "submitted" : "not submitted yet"], eob: ["EOB", (v) => v === "missing" ? "denial EOB missing" : "uploaded"] };
   const chips = Object.keys(chipLabels).filter((k) => f[k]).map((k) => [k, chipLabels[k][0] + ": " + (chipLabels[k][1] ? chipLabels[k][1](f[k]) : f[k])]);
   if (f.wfrom || f.wto) chips.push(["w", `Worked ${f.wfrom ? fmtDate(f.wfrom) : "…"} to ${f.wto ? fmtDate(f.wto) : "…"}`]);
   if (f.dfrom || f.dto) chips.push(["d", `DOS ${f.dfrom ? fmtDate(f.dfrom) : "…"} to ${f.dto ? fmtDate(f.dto) : "…"}`]);
@@ -9981,6 +10136,8 @@ function LedgerBoard({ ctx, me, kinds }) {
           {lg && <div className="row" style={{ gap: 6 }}>
             {safeHref(lg.web_url) && <a className="btn primary" href={safeHref(lg.web_url)} target="_blank" rel="noopener" title={lg.path}>Open ledger in OneDrive ↗</a>}
             <button className="btn" onClick={() => copyPath(lg.path)}>Copy path</button>
+            {posting && eobF && safeHref(eobF.link) && <a className="btn" href={safeHref(eobF.link)} target="_blank" rel="noopener" title={"Save denial EOBs here, with the Claim # in the file name: " + eobF.path}>Denial EOB folder ↗</a>}
+            {posting && eobF && <button className="btn" onClick={() => copyPath(eobF.path)} title={eobF.path}>Copy EOB path</button>}
             <button className="btn" disabled={busy} onClick={sync} title="Brahmastra reads the ledger every 2 minutes; this reads it now">⟳ Sync now</button></div>}
         </div>
         {lg && <div className="tiny muted mt8"><span className="mono">{lg.path}</span> · {ledgerSyncLine(lg)}</div>}
@@ -9998,7 +10155,7 @@ function LedgerBoard({ ctx, me, kinds }) {
           <ErrorBox error={rq.error} />
           <div className="ledger-tabs" role="tablist" aria-label="Ledger rows">{LEDGER_TABS.map(([k, l]) => <button key={k || "all"} type="button" role="tab" aria-selected={f.tab === k}
             className={"ledger-tab" + (f.tab === k ? " on" : "") + (k === "fix" ? " fix" : "")} onClick={() => setF({ ...f, tab: k, status: "" })}>{l}<b>{fmtInt(tabCount(k))}</b></button>)}</div>
-          {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.</div>}
+          {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.{posting ? " A Denial row needs its EOB in the Denial EOB folder (Claim # in the file name) before you can act on it." : ""}</div>}
           <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 230 }} aria-label="Search the ledger" /></label>
             {sel1("status", "Brahmastra result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]]))}
@@ -10025,6 +10182,7 @@ function LedgerBoard({ ctx, me, kinds }) {
           <div className="row mt8" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {[["review", "Posted · pending AR review"], ["biller", "Denial · pending biller review"], ["tl", "With AR team lead"], ["none", "Not in AR"]].map(([k, l]) => arCount(k) > 0 &&
               <button key={k} className={"chip-btn " + LEDGER_AR_UI[k][1] + (f.ar === k ? " on" : "")} onClick={() => setF({ ...f, ar: f.ar === k ? "" : k })}>{l}: <b>{arCount(k)}</b></button>)}
+            {posting && eobMissing > 0 && <button className={"chip-btn" + (f.eob === "missing" ? " on" : "")} style={{ borderColor: "var(--red-ink)", background: "var(--red-soft)", color: "var(--red-ink)" }} onClick={() => setF({ ...f, eob: f.eob === "missing" ? "" : "missing" })} title="Denial rows with no EOB in the Denial EOB folder yet: the supervisor cannot act on them">Denial EOB missing: <b>{eobMissing}</b></button>}
             {chips.map(([k, l]) => <span key={k} className="chip">{l}<button className="chip-x" onClick={() => unchip(k)} aria-label={"Remove " + l}>×</button></span>)}
             {chips.length > 0 && <button className="btn sm link" onClick={() => setF(LEDGER_F0)}>Clear all</button>}
           </div>
@@ -10037,7 +10195,7 @@ function LedgerBoard({ ctx, me, kinds }) {
           {rq.loading && !rq.data && <Spinner />}
           <div className="table-wrap mt8"><table className="t"><thead><tr>
             <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title="Pick every kept-open, to-check or on-hold row shown" /></th>
-            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th>{sup && rows.some(pickable) && <th style={{ minWidth: 200 }}>Action (supervisor)</th>}<th>Brahmastra</th><th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
+            <th>Row</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th>{sup && rows.some(pickable) && <th style={{ minWidth: 200 }}>Action (supervisor)</th>}<th>Brahmastra</th>{posting && <th style={{ minWidth: 150 }}>EOB</th>}<th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
             <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
@@ -10051,6 +10209,7 @@ function LedgerBoard({ ctx, me, kinds }) {
                   {LEDGER_ACTS.filter(([v]) => v !== "As the poster said" || r.status === "review").map(([v, l]) => <option key={v} value={v}>{v === "As the poster said" ? "As the poster said: " + (ledgerPosterSays(r) === "Send to client" ? "client" : "AR") : l}</option>)}</select>
                 <input className="input sm" placeholder="Your comment" value={(acts[r.rid] && acts[r.rid].c) || ""} onChange={(e) => setAct(r, "c", e.target.value)} maxLength={1000} aria-label={"Comment for row " + r.row_no} /></div>}</td>}
               <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
+              {posting && <td style={{ maxWidth: 220 }}><LedgerEobCell r={r} /></td>}
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}
                 {posting && rq.data && rq.data.can_return && r.emp_id && !r.gone && <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setRet(r)} title="Return this line to the poster: error (counts on quality) or a new update">↩ Return to poster</button></div>}</td>
@@ -10059,7 +10218,7 @@ function LedgerBoard({ ctx, me, kinds }) {
                 <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
                 {!r.as_done && (r.as_user === me.id || sup) && <button className="btn sm mt4" onClick={() => setDoneRow(r)}>Done…</button>}</> : <span className="tiny muted">–</span>}</td>
               <td className="tiny" style={{ maxWidth: 220 }}>{r.answer}</td></tr>; })}
-              {rq.data && !rows.length && <tr><td colSpan={15}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+              {rq.data && !rows.length && <tr><td colSpan={16}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
           {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
         </div>
       </div>
@@ -10077,7 +10236,7 @@ function LedgerBoard({ ctx, me, kinds }) {
    on the poster's quality, rework) or no error (a new update); why, what to do, fix by. Server: pqa.returnLine. */
 /* 2.179.0 (owner, 17 Dec 2026): a ledger line's history, also with no AR claim. Two tabs like AR's claim history:
    Operations (read, supervisor, given to fix, done, returned, AR) and Audit (posting audits, fixes, rebuttals). Server: ledger.lineHistory. */
-const LLH_TONE = { read: "gray", decide: "blue", assign: "amber", done: "green", back: "red", return: "red", ar: "blue", audit: "purple", draft: "gray", fixed: "green", accepted: "gray", rebuttal: "amber", verdict: "blue" };
+const LLH_TONE = { eob: "blue", read: "gray", decide: "blue", assign: "amber", done: "green", back: "red", return: "red", ar: "blue", audit: "purple", draft: "gray", fixed: "green", accepted: "gray", rebuttal: "amber", verdict: "blue" };
 function LedgerLineHistory({ lg, r, onClose, onClaim }) {
   const q = useRpc("ledger.lineHistory", { id: lg.id, rid: r.rid }, [lg.id, r.rid]);
   const [tab, setTab] = useState("ops");
@@ -12219,7 +12378,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
