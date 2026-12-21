@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.199.0";
+const VERSION = "2.200.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9160,6 +9160,8 @@ function ledgerFind(ix, f) {
   for (const t of tries) if (t && t.length) return t.length === 1 ? { claim: t[0] } : { many: t.length };
   return {};
 }
+/* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
+const ledgerNewKey = (f) => (f.claim_no && /\d/.test(f.claim_no) ? "claim:" + f.claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fpKeyOf(f.patient, f.dos));
 /* a row's team columns, by header, into the fields the checks read */
 function ledgerFields(kind, rec) {
   const g = (h) => rec[h];
@@ -9271,14 +9273,25 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      if (!c && !found.many) P.push("Claim not in Brahmastra: pick Need AR assistance to add it");
+      // 2.200.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
+      // ledger (history) adds no claims.
+      const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
+      if (isNew && !addIt) P.push(ctx.add ? "Claim not in Brahmastra: only a Fresh claim is added by itself. Pick Need AR assistance to add it" : "Claim not in Brahmastra: pick Need AR assistance to add it");
+      if (addIt) {
+        const miss = [!f.patient && "Patient name", !f.dos && !f.dos_raw && "DOS", !f.payer && "Payer", (f.billed == null || (!Number.isNaN(f.billed) && f.billed <= 0)) && "Billed (more than $0)"].filter(Boolean);
+        if (f.dos_raw && !f.dos) P.push("DOS is not a date");
+        if (miss.length) P.push("A new claim needs " + miss.join(", "));
+        if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase())) P.push(`Location "${f.location}" is not one of the client's`);
+        if (f.sub_date && ctx.seenChecks) { const k = "new|" + ledgerNewKey(f) + "|sub|" + f.sub_date; if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push("This claim is already submitted on this day in another row"); else ctx.seenChecks.set(k, f.rid); }
+      }
       if (futureOr(f.sub_date, f.sub_raw, "Submission date") && f.dos && f.sub_date < f.dos) P.push("Submission date is before the DOS");
       if (!f.sub_type) P.push("Pick the Submission type"); if (!f.mode) P.push("Pick the Mode");
       if (!/^(Submitted|Accepted)/.test(f.status)) P.push(f.status ? `Status "${f.status}" is not Submitted or Accepted` : "Pick the Status");
       billedOk();
       if (c && f.sub_date && ctx.seenChecks) { const k = c.id + "|sub|" + f.sub_date; if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push("This claim is already submitted on this day in another row"); else ctx.seenChecks.set(k, f.rid); }
       const days = f.days != null && !Number.isNaN(f.days) && f.days > 0 ? Math.round(f.days) : 15;
-      return done("submitted", `Submitted: AR follow up in ${days} days`, { type: "submitted", days, note: `Submitted ${f.sub_date ? mdy(f.sub_date) : ""} (${f.sub_type || "claim"}, ${f.mode || "mode?"})${f.batch ? ", batch " + f.batch : ""}${f.comment ? ": " + f.comment : ""}` });
+      return done("submitted", addIt ? `Submitted: add to AR, follow up in ${days} days` : `Submitted: AR follow up in ${days} days`, { type: "submitted", days, ...(addIt ? { add: true } : {}), note: `Submitted ${f.sub_date ? mdy(f.sub_date) : ""} (${f.sub_type || "claim"}, ${f.mode || "mode?"})${f.batch ? ", batch " + f.batch : ""}${f.comment ? ": " + f.comment : ""}` });
     }
     if (f.next === "Rejected - fix and resubmit") { needReason("the rejection"); if (!f.code) P.push("Rejection code missing"); return done("check", "To check (rejection)", null); }
     if (f.next === "Submission to check") return done("check", "To check (submission)", null);
@@ -9473,6 +9486,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null };
+  if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   let blank = 0;
   for (let i = hi + 1; i < vals.length; i++) {
     const r = vals[i], rec = {};
@@ -9509,7 +9523,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (!j.act) { if (p && p.acted_hash && p.acted_hash.split(":")[1] === x.hash) { x.status = p.status; x.result = p.result; } continue; }
     const key = j.act.type + ":" + x.hash;
     if (p && p.acted_hash === key) { x.status = p.status; x.result = p.result; x.problem = p.problem; continue; }
-    if (!live) { x.status = "would"; x.result = "Would do: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: "mark submitted, AR follow up" }[j.act.type]; continue; }
+    if (!live) { x.status = "would"; x.result = "Would do: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: j.act.add ? "add to AR as submitted, AR follow up" : "mark submitted, AR follow up" }[j.act.type]; continue; }
     acts.push({ x, act: j.act, key, actor: j.emp || null, claim: j.claim || null });
   }
   const todo = acts.slice(0, LEDGER_ACT_MAX), later = acts.length - todo.length;
@@ -9601,8 +9615,16 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
+  // new submissions (2.200.0): the claims already stored under their keys (one read), and the client's locations by name
+  const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
+  let nAdded = 0;
+  if (newKeys.length) {
+    for (const r of await all(env, "SELECT id, match_key FROM claims WHERE client_id = ? AND match_key IN (SELECT value FROM json_each(?))", lg.client_id, JSON.stringify(newKeys))) newBy.set(r.match_key, r);
+    for (const l of await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)) locBy.set(String(l.name || "").toLowerCase(), l.id);
+  }
   for (const a of todo) {
-    const { x, act } = a, c = a.claim, who = a.actor || sys, line = `${LEDGER_LABEL[lg.kind]} ${lg.title}, row ${x.sheetRow}: `;
+    const { x, act } = a, who = a.actor || sys, line = `${LEDGER_LABEL[lg.kind]} ${lg.title}, row ${x.sheetRow}: `;
+    let c = a.claim;
     x.actedKey = a.key; x.actedAt = now; x.claimId = c ? c.id : null;
     if (act.type === "close") {
       // Posting never closes an AR claim (2.133.0): the AR biller checks every billed CPT was paid (a claim can be split over
@@ -9618,7 +9640,28 @@ async function ledgerAct(env, lg, cl, todo, today) {
       stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted (supervisor, ledger): AR to review and close" : "Posted in the ledger: AR to review and close", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       a.rv = { kind: "posted", paid: act.paid, note: act.note, who };
       x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted, AR to review and close" : "Posted: AR to review and close";
+    } else if (act.type === "submitted" && !c && !(act.add && lg.kind === "submission")) {
+      x.status = "problem"; x.result = "Kept open"; x.problem = "Claim not in Brahmastra: pick Need AR assistance to add it"; x.actedKey = "";
+    } else if (act.type === "submitted" && !c && !newBy.has(ledgerNewKey(x.f))) {
+      // a new submission: stored as an upload stores a claim, already submitted (Worked, on nobody's list): allocation hands it out when
+      // its follow-up is due, as "AR follow-up after submission"
+      const f = x.f, fu = workingDayOnOrAfter(addDays(today, act.days)), key = ledgerNewKey(f), cid = uuid(), fp = fpKeyOf(f.patient, f.dos);
+      const age = f.dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(f.dos + "T00:00:00Z")) / 86400000)) : null;
+      const raw = { "Added by": "Submission ledger", "Ledger": lg.title, "Row": x.sheetRow, "Location": f.location, "Submission date": f.sub_date ? mdy(f.sub_date) : "", "Submission type": f.sub_type, "Mode": f.mode,
+        "Status": f.status, "Payer ID": f.payer_id, "Payer claim # (ICN)": f.icn, "Clearinghouse batch #": f.batch };
+      for (const k of Object.keys(raw)) if (raw[k] == null || raw[k] === "") delete raw[k];
+      stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, billed, balance, age_days, bucket, tier, status_class,
+          inventory_kind, worked_before, follow_up_on, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, last_effective, last_bucket)
+        VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
+        cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
+        f.billed, f.billed, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
+      stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
+      newBy.set(key, { id: cid }); nAdded++;
+      x.claimId = cid; x.status = "submitted"; x.result = `Submitted: added to AR, follow up on ${mdy(fu)}`;
     } else if (act.type === "submitted") {
+      // (a new submission whose claim is stored by now, by an earlier row of this sync or an upload a moment ago: marked like any other)
+      if (!c) { c = newBy.get(ledgerNewKey(x.f)); x.claimId = c.id; }
       const fu = workingDayOnOrAfter(addDays(today, act.days));
       stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', follow_up_on = ?, last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END,
           last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state = 'in_process' THEN 'open' ELSE state END,
@@ -9668,7 +9711,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   // what AR sees on the claim: the review tag (posted / balance / denial / credit / AR assistance) until the biller closes or works it
   const rv = todo.filter((a) => a.rv && a.x.claimId && a.x.status !== "problem");
   if (rv.length) await batchAll(env, rv.map((a) => ledgerReviewStmt(env, lg, a.x, a.rv, now)), 40);
-  await audit(env, null, "ledger.act", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${todo.length} rows acted on`);
+  await audit(env, null, "ledger.act", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${todo.length} rows acted on` + (nAdded ? `, ${nAdded} new ${nAdded === 1 ? "claim" : "claims"} added to AR as submitted` : ""));
 }
 /* what the desk typed, for AR (owner, 16 Dec 2026): the posting or submission details go on the claim's note with the poster's and supervisor's notes */
 function ledgerDetails(kind, f, left) {
@@ -14212,7 +14255,7 @@ const OPS = {
     for (const w of earlierWork(c, events.filter((e) => e.kind === "file_work"))) if (w.legacy) out.push({ at: w.at, kind: "file_work", who: "", text: "", changes: {}, data: w });
     // Claims from before the event log: the first upload and the current assignment still show.
     const batch = c.first_batch_id ? await one(env, "SELECT b.file_name, b.kind, u.name AS by_name FROM batches b LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.id = ?", c.first_batch_id) : null;
-    out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · "), no_file: !c.first_batch_id, from_desk: /_back$/.test(c.handoff_status || "") && !c.first_batch_id ? c.handoff_status.slice(0, -5) : "" } });
+    out.push({ at: c.created_at, kind: "loaded", who: batch ? batch.by_name || "" : "", text: batch ? batch.file_name : "", data: { kind: c.inventory_kind, file_status: [c.file_status, c.file_sub_status].filter(Boolean).join(" · "), no_file: !c.first_batch_id, from_desk: /_back$/.test(c.handoff_status || "") && !c.first_batch_id ? c.handoff_status.slice(0, -5) : !c.first_batch_id && /"Added by":"Submission ledger"/.test(c.raw_json || "") ? "submission" : "" } });
     // the review feedback in the file's comments ("Review found / To do / Send to / Production issues"), shown with the upload it came in
     const rv = reviewParts(c.file_comments);
     if (rv) { const up = events.find((e) => e.kind === "refreshed"); out.push({ at: (up ? up.at : c.created_at) + 1, kind: "review", who: "", text: "", changes: {}, data: rv }); }

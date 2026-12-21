@@ -171,7 +171,7 @@ S("The page and the rules");
   ok("the category and the list", /\["tfl", "Named biller can't take it"\]/.test(src) && /function TflNamedView/.test(src));
   ok("the pop-up: Give all as suggested, Open the list, Remind me in 1 hour", /function TflPopup/.test(src) && /Give all as suggested/.test(src) && /Remind me in 1 hour/.test(src));
   ok("the not-logged-in pop-up: they may not be coming, and their claims near TFL", /They may not be coming today/.test(src) && /near TFL<\/b> \(under \{a\.tflDays\} days\)/.test(src));
-  ok("server 2.147.0 or later", /const VERSION = "2\.(14[7-9]|1[5-9]\d)\.\d+"/.test(W));
+  ok("server 2.147.0 or later", /const VERSION = "2\.(14[7-9]|1[5-9]\d|2\d\d)\.\d+"/.test(W));
   ok("the rules say it", /Assign on upload/.test(rules) && /Named biller can't take it/.test(rules));
 }
 
