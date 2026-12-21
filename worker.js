@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.204.0";
+const VERSION = "2.205.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9514,7 +9514,7 @@ async function ledgerNoSheetMsg(tok, lg) {
     return `${lg.name || "This file"} has no Ledger sheet (its sheets: ${ws.map((w) => w.name).slice(0, 5).join(", ") || "none"}), so it is not a ledger file${/Production/i.test(lg.name || "") ? " (it is the production file)" : ""}. On the client card > Files, press Edit on this ledger: Create new ledger, or select a ledger file.`;
   } catch (e) { return `OneDrive does not find this ledger's file any more (${lg.path}). On the client card > Files, press Edit on this ledger: Create new ledger, or select the file again.`; }
 }
-/* 2.204.0 (owner, 21 Dec 2026: "the Excel sheet which I just loaded ... has all the payment posting details"): a ledger whose file
+/* 2.205.0 (owner, 21 Dec 2026: "the Excel sheet which I just loaded ... has all the payment posting details"): a ledger whose file
    has no Ledger sheet (the month's production file, e.g. its "Payment posting" tab) is read as it is, by the team's own column names.
    Brahmastra only reads it: nothing is written back to the file (no purple columns, no Row IDs, no Lists sheet, no rows from AR).
    Each ledger column takes the first of the file's columns whose name (spaces, case and signs ignored) is one of its names here. */
@@ -9586,7 +9586,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   try { used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values"); }
   catch (e) {
     if (!/\(404/.test(String(e && e.message))) throw e;
-    // 2.204.0: no Ledger sheet: read the file's own tab (the production file), read only
+    // 2.205.0: no Ledger sheet: read the file's own tab (the production file), read only
     let tab = null; try { tab = await ledgerReadOnlySheet(tok, lg); } catch (e2) { /* the file is gone: said below */ }
     if (!tab) throw new ApiError(409, await ledgerNoSheetMsg(tok, lg));
     ro = tab; base = ledgerBase(lg) + `/worksheets/${encodeURIComponent(tab)}`;
@@ -9628,7 +9628,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     for (const c of ledgerCols(lg.kind)) rec[c.h] = r[pos.get(c.h)];
     if (ledgerEmpty(lg.kind, rec)) { blank++; continue; }
     let rid = xlStr(rec["Row ID"]);
-    // 2.204.0: a read-only file has no Row ID column: the row's own claim, check, DOS, CPT and paid name it (the 2nd same row gets #2)
+    // 2.205.0: a read-only file has no Row ID column: the row's own claim, check, DOS, CPT and paid name it (the 2nd same row gets #2)
     if (ro) { const k = (await sha256Hex(["Claim # / Invoice", "Check / EFT #", "DOS", "CPT", "Paid"].map((h) => xlStr(rec[h]).toUpperCase()).join("|"))).slice(0, 10).toUpperCase();
       let n = 1; while (seen.has("P" + k + (n > 1 ? "-" + n : ""))) n++; rid = "P" + k + (n > 1 ? "-" + n : ""); }
     if (!rid || seen.has(rid)) rid = "R" + uuid().replace(/-/g, "").slice(0, 9).toUpperCase();
@@ -17435,7 +17435,7 @@ const OPS = {
     const key = str(payload.key, 80), value = str(payload.value, 1500).trim(), itemId = str(payload.item_id, 200), make = payload.action === "new";
     let ledgerId = key.startsWith("ledger:") ? key.slice(7) : "";
     const prodScope = key.startsWith("prod:") ? key.slice(5) : "", newKind = key.startsWith("ledgernew:") ? key.slice(10) : "";
-    // 2.204.0 (owner, 21 Dec 2026: "make this month's Excel sheet ... I wanted one option to load data from OneDrive"): this month's
+    // 2.205.0 (owner, 21 Dec 2026: "make this month's Excel sheet ... I wanted one option to load data from OneDrive"): this month's
     // ledger not made yet: Create new makes it (blank, from the template); Select makes it read the file picked in OneDrive
     if (newKind) {
       if (!LEDGER_KINDS_ALL.includes(newKind)) throw bad("Which ledger?");
@@ -17468,7 +17468,7 @@ const OPS = {
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === lg.item_id) return { key, path: lg.path, same: true };
         if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
-        // 2.204.0: a file without a Ledger sheet (the production file) is fine too: the sync reads its own tab, read only
+        // 2.205.0: a file without a Ledger sheet (the production file) is fine too: the sync reads its own tab, read only
       }
       const r = await ledgerUseFile(env, user, tok, c, lg, it, make);
       let sync = null;

@@ -176,7 +176,7 @@ S("Edit a ledger: point it at another Excel file");
   const r2 = await A("files.set", { client_id: cl.id, key: "ledger:" + LP.id, item_id: back.id });
   const old = (await rows("SELECT * FROM ledgers WHERE id = ?", LP.id))[0], now1 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id));
   ok("once Brahmastra acted on rows, the old file is kept as a past ledger and a new ledger reads the picked file", r2.kept_old && old.history === 1 && /\(old file\)$/.test(old.title) && now1.length === 1 && now1[0].item_id === back.id && now1[0].month === LP.month, { r2, old: [old.history, old.title], now1: now1.map((x) => [x.item_id, x.month]) });
-  // 2.204.0 (owner, REC: "the Excel sheet which I just loaded ... has all the payment posting details"): the production file is read as it is
+  // 2.205.0 (owner, REC: "the Excel sheet which I just loaded ... has all the payment posting details"): the production file is read as it is
   const prodF = mk("Payment posting Production - Sunrise - Dec 2026.xlsx", pf.id, "file");
   const PH = ["Client", "UID", "Date", "Patient", "Invoice", "Insurance", "Location", "CPT", "Billed", "Balance", "Check / EFT #", "Check / EFT date", "Payment type", "Posted date", "Allowed", "Paid", "Adjustment", "EMPID", "Posted by", "Status", "Comment"];
   const prow = (inv, paid, st) => ["Sunrise", "", "12/01/2026", "Test Patient " + inv, inv, "Made-up Payer", "Main", "99213", 120, 0, "CHK" + inv, "12/02/2026", "Check", "12/03/2026", 100, paid, 20, "E900", "", st, "made-up row"];
