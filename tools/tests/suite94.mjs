@@ -147,7 +147,7 @@ S("Source and docs");
   const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), readme = readmeAll();
   ok("the hourly job sends it", /await sendTaskReminders\(env\)/.test(W) && /const TASK_MAIL_HOUR = 10;/.test(W));
   ok("docs: daily task reminder, CC managers and the VP only, not for EV", /daily task reminder/i.test(readme) && /CC only their managers and the VP/.test(readme) && /Not for EV/.test(readme));
-  ok("versions", /const VERSION = "2\.(?:1(?:3[4-9]|[4-9]\d)|[2-9]\d\d)\.\d+"/.test(W));
+  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:3[4-9]|[4-9]\d))\.\d+"/.test(W));
 }
 
 const failed = results.filter((r) => !r.pass);
