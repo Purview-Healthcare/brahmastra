@@ -11,7 +11,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "pia@purview-healthcare.com" })];
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const PORT = 8774; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
+  const PORT = 8776; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
   const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 }); const p = await ctx.newPage(); await routeCdn(p);
   await p.route("https://qhbgshnqugxqiwdywsas.supabase.co/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, rows: FEED }) }));
@@ -43,7 +43,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   await box.locator('tr[data-line="eob"] button:has-text("Edit")').click(); await t(900);
   await p.locator(".modal").first().screenshot({ path: path.join(OUT, "2-edit-path.png") }).catch(async () => p.screenshot({ path: path.join(OUT, "2-edit-path.png") }));
   await p.keyboard.press("Escape"); await t(400);
-  await box.locator('tr[data-line="lgposting"] summary').click(); await t(500);
+  await box.locator('summary[aria-label="Ledger steps"]').click(); await t(500);
   await box.screenshot({ path: path.join(OUT, "3-ledger-more-menu.png") });
   console.log("errors:", errs.slice(0, 5));
   await b.close(); process.exit(0);
