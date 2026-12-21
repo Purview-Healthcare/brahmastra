@@ -164,7 +164,7 @@ what they need.
   production), Check-wise (the filter picked; the Excel stays), Rework, Rebuttals, My audited lines. Admin › Audit trail too.
 - **Audit › Claims filters (owner, 17 Dec 2026, server 2.184.0 / page 2.200.0):** above the claim list: Payer, Patient (name has),
   Claim # / account, SAAG status, Sub-status, Action (each list narrows to the one picked before), Follow-ups (Any, 3+, 5+ or Custom:
-  a number typed; the count is every work entry by billers on the claim, as Needs attention › 3+ follow-ups), Why suggested (Any,
+  a number typed; the count is every work entry by billers on the claim, as the Claims Follow-ups box), Why suggested (Any,
   Suggested, Target, Past error, Hint only, Not suggested); More filters: Provider, Location, Balance from / to. They work in every plan
   (All claims, Suggested sample, Stage target only), and the count, tick all and "Add N per biller" follow them. The list gains
   Patient and Follow-ups columns. qaa.claims rows carry patient, provider, account_no, location, status_s / sub_status / action and

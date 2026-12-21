@@ -25,10 +25,13 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   the project, else the AR follow-up person's own manager; Informed is the VP (fixed).
 - **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
   to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
-  whole desk, counted on its own), **Every desk together**, and **3+ follow-ups, still open**. That last list is the claims
-  billers followed up on 3 times or more (3 work entries or more by billers) that are not paid (not closed) and not waiting on
-  the client. It is a highlight for the team leads and the backups only: the claims stay in allocation as they are, nothing
-  about them changes, and they do not add to the Needs attention number. It downloads as a CSV.
+  whole desk, counted on its own) and **Every desk together**.
+- **3+ follow-ups, still open is a Claims filter (owner, 21 Dec 2026, server 2.201.0 / page 2.217.0):** "Remove 3+ follow up claim
+  tab from need attention tab & add this to filter in Claim tab" and "one drop down where they can see claims follow with 3, 4, 5
+  and can enter their number". Claims has a Follow-ups box for team leads: Any, 3+, 4+, 5+ follow-ups, still open, or Type a
+  number (1 to 99, that many or more). The count is the work entries by billers on the claim; still open means not paid (not
+  closed) and not waiting on the client. Each listed claim shows its count. It works with every other Claims filter and the CSV.
+  The claims stay in allocation as they are. The day summary email keeps its 3+ follow-ups line.
 - **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
   work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
   take it out of the scope on the profile.
