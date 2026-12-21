@@ -1,7 +1,7 @@
 /* Suite 83 (2.125.0 / page 2.139.0): the ledgers. A client's monthly Payment posting and Submission ledgers made in OneDrive from
    the templates (dropdowns, a hidden Lists sheet the sync fills with the client's locations, payers and Emp IDs from Shastra, locked
    purple columns); the sync reads the Ledger sheet, judges every row with the owner's closing checks, says what it would do in
-   Would do mode and acts only when the admin turns the ledger Live: close the claim, mark it submitted, send it to the AR team lead
+   Test mode and acts only when the admin turns the ledger Live: close the claim, mark it submitted, send it to the AR team lead
    (as Send claims to AR did), or keep it open with the problem written in the row; the supervisor decides kept-open rows in the
    sheet (by Emp ID) or in Brahmastra; deleted rows undo nothing; AR's claims for a desk come in as new rows; the minute schedule.
    Made-up people, clients and claims only (Testpatient; a fake Microsoft Graph). */
@@ -134,13 +134,13 @@ put("posting", 8, { "Claim # / Invoice": "", "Patient name": "Testpatient, Nobod
 put("posting", 9, { ...base(c7), "Next step": "Poster to check", Comment: "check the payer, made-up" });
 put("posting", 10, { ...base(c8), "Check / EFT #": "EFT1010", "Check / EFT date": day, "Payment type": "EFT", "Posted date": serial("2026-12-20"), Paid: amt(c8), "Next step": "Posted - closed" });
 
-S("Would do: every row judged, nothing changes in AR");
+S("Test mode: every row judged, nothing changes in AR");
 {
   const before = await Promise.all(pool.map((c) => claim(c.id)));
   const r = await U.P1.as("ledger.sync", { id: LP.id });
   const s = r.results[0];
   ok("Sync now reads the 8 rows and acts on none", s.ok && s.rows === 8 && s.acted === 0, s);
-  ok("row 3 (all checks pass): Would do: close the claim", cell("posting", 3, "Brahmastra result") === "Would do: close the claim", cell("posting", 3, "Brahmastra result"));
+  ok("row 3 (all checks pass): Test mode: close the claim", cell("posting", 3, "Brahmastra result") === "Test mode: close the claim", cell("posting", 3, "Brahmastra result"));
   ok("row 4 (amounts do not add up): Supervisor review with the balance left written (owner, 16 Dec 2026)", cell("posting", 4, "Brahmastra result") === "Supervisor review: amounts do not add up" && /Balance left is \$\d+\.\d\d, not \$0\.00/.test(cell("posting", 4, "Problem")), [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Problem")]);
   // 2.164.0 (owner): a row the poster sends to AR waits for the posting supervisor first
   ok("row 5 (client assistance with a reason): Supervisor review", cell("posting", 5, "Brahmastra result") === "Supervisor review: poster asks client assistance", cell("posting", 5, "Brahmastra result"));
@@ -258,7 +258,7 @@ S("Deleted rows, rows from AR, the minute schedule");
   ok("wrangler.toml has the minute schedule", /crons = \["\* \* \* \* \*"/.test(toml));
 }
 
-S("New submissions, Would do (2.200.0): a Fresh claim that is not in Brahmastra");
+S("New submissions, Test mode (2.200.0): a Fresh claim that is not in Brahmastra");
 const NS = (no, o = {}) => ({ "Claim # / Invoice": no, "Patient name": "Testpatient, Newsub " + no.replace(/\d/g, (d) => "abcdefghij"[d]), DOS: serial("2026-12-01"), Location: "Downtown", Payer: "Aetna", Billed: 250, "Submission date": day, "Submission type": "Fresh claim", Mode: "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up", "Submitted by (Emp ID)": "U1", "Date worked": day, ...o });
 const newClaims = async (no) => rows("SELECT * FROM claims WHERE client_id = ? AND claim_no = ?", cl.id, no);
 {
@@ -272,11 +272,11 @@ const newClaims = async (no) => rows("SELECT * FROM claims WHERE client_id = ? A
   put("submission", 11, NS("NEW-9005", { Location: "Nowhere Clinic" }));
   put("submission", 12, NS("", { "Patient name": "Testpatient, Nonumber" }));
   later(); await U.U1.as("ledger.sync", { id: LS.id });
-  ok("Would do: the row says the claim would be added to AR as submitted", cell("submission", 5, "Brahmastra result") === "Would do: add to AR as submitted, AR follow up" && !cell("submission", 5, "Problem"), [cell("submission", 5, "Brahmastra result"), cell("submission", 5, "Problem")]);
-  ok("Would do: nothing is added to AR", (await rows("SELECT id FROM claims WHERE client_id = ? AND claim_no LIKE 'NEW-900%'", cl.id)).length === 0);
+  ok("Test mode: the row says the claim would be added to AR as submitted", cell("submission", 5, "Brahmastra result") === "Test mode: add to AR as submitted, AR follow up" && !cell("submission", 5, "Problem"), [cell("submission", 5, "Brahmastra result"), cell("submission", 5, "Problem")]);
+  ok("Test mode: nothing is added to AR", (await rows("SELECT id FROM claims WHERE client_id = ? AND claim_no LIKE 'NEW-900%'", cl.id)).length === 0);
   ok("a type that is not Fresh claim is kept open: only a Fresh claim is added by itself", cell("submission", 6, "Brahmastra result") === "Kept open" && /only a Fresh claim is added by itself\. Pick Need AR assistance/.test(cell("submission", 6, "Problem")), [cell("submission", 6, "Brahmastra result"), cell("submission", 6, "Problem")]);
   ok("a new claim without its Payer is kept open, with what is missing", cell("submission", 7, "Brahmastra result") === "Kept open" && /A new claim needs Payer/.test(cell("submission", 7, "Problem")), cell("submission", 7, "Problem"));
-  ok("the same new claim twice on one day: the second row is kept open", /^Would do: add to AR/.test(cell("submission", 8, "Brahmastra result")) && cell("submission", 9, "Brahmastra result") === "Kept open" && /already submitted on this day in another row/.test(cell("submission", 9, "Problem")), [cell("submission", 8, "Brahmastra result"), cell("submission", 9, "Problem")]);
+  ok("the same new claim twice on one day: the second row is kept open", /^Test mode: add to AR/.test(cell("submission", 8, "Brahmastra result")) && cell("submission", 9, "Brahmastra result") === "Kept open" && /already submitted on this day in another row/.test(cell("submission", 9, "Problem")), [cell("submission", 8, "Brahmastra result"), cell("submission", 9, "Problem")]);
   ok("a Location that is not the client's is kept open", cell("submission", 11, "Brahmastra result") === "Kept open" && /Location "Nowhere Clinic" is not one of the client's/.test(cell("submission", 11, "Problem")), cell("submission", 11, "Problem"));
 }
 
@@ -346,14 +346,14 @@ S("The admin's import of past ledgers (the REC trial)");
   r = await A("ledger.import", { client_id: cl.id, kind: "posting", title: "Jan to Nov 2026", key: "hist-2026", rows: [
     { "Patient name": "Testpatient, Hist", DOS: "2026-03-04", Location: "Downtown", Payer: "VSP", Billed: 120, "Check / EFT #": "H1", "Check / EFT date": "03/20/2026", "Payment type": "Eyefinity", "Posted date": "03/21/2026", Paid: 120, "Next step": "Posted - closed" }] });
   const lg = (await rows("SELECT * FROM ledgers WHERE id = ?", r.id))[0];
-  ok("a past-months ledger: its own file, Would do mode, history", r.made && r.written === 1 && lg.mode === "would" && lg.history === 1 && /Posting Ledger - .* - Jan to Nov 2026\.xlsx$/.test(lg.path), [r, lg.mode]);
+  ok("a past-months ledger: its own file, Test mode, history", r.made && r.written === 1 && lg.mode === "would" && lg.history === 1 && /Posting Ledger - .* - Jan to Nov 2026\.xlsx$/.test(lg.path), [r, lg.mode]);
   const hb = OD.books.get(lg.item_id);
   ok("its rows are written under the header, dates as Excel dates, the formula kept", hb.sheets.Ledger[2][2] === "Testpatient, Hist" && typeof hb.sheets.Ledger[2][3] === "number" && /^=IF\(H3=/.test(hb.sheets.Ledger[2][LAYOUT.posting.find((c) => c.h === "Balance left").col - 1]), hb.sheets.Ledger[2]);
   later(); await A("ledger.sync", { id: r.id });
   ok("past rows need no Emp ID; a paid claim not in Brahmastra is Recorded only", /^Recorded only/.test(hb.sheets.Ledger[2][LAYOUT.posting.find((c) => c.h === "Brahmastra result").col - 1]), hb.sheets.Ledger[2].slice(-7));
 }
 
-S("One sync of a ledger at a time (2.125.1); the admin reads a Would do ledger again");
+S("One sync of a ledger at a time (2.125.1); the admin reads a Test mode ledger again");
 {
   const H = (await rows("SELECT * FROM ledgers WHERE kind = 'posting' AND history = 1"))[0];
   const extra = Array.from({ length: 6 }, (_, i) => ({ "Patient name": "Testpatient, Twin" + i, DOS: "2026-04-0" + (i + 1), Location: "Downtown", Payer: "VSP", Billed: 50, "Check / EFT #": "T" + i, "Check / EFT date": "04/20/2026", "Payment type": "EFT", "Posted date": "04/21/2026", Paid: 50, "Next step": "Posted - closed" }));
@@ -371,7 +371,7 @@ S("One sync of a ledger at a time (2.125.1); the admin reads a Would do ledger a
   r = await T(() => A("ledger.reset", { id: H.id, note: "" }));
   ok("a note is needed", !r.ok && r.status === 400, r);
   r = await T(() => A("ledger.reset", { id: LS.id, note: "Rows were kept twice, made-up" }));
-  ok("a Live ledger is never read again from the start", !r.ok && r.status === 400 && /Would do/.test(r.e), r);
+  ok("a Live ledger is never read again from the start", !r.ok && r.status === 400 && /Test mode/.test(r.e), r);
   await DB.prepare("UPDATE ledger_rows SET gone = 0, rid = rid || 'x' WHERE ledger_id = ? AND row_no = 3").bind(H.id).run();
   r = await A("ledger.reset", { id: H.id, note: "Rows were kept twice, made-up" });
   const after = await rows("SELECT rid, gone FROM ledger_rows WHERE ledger_id = ?", H.id);
@@ -397,7 +397,7 @@ S("Emp ID from names (2.177.0, owner, 17 Dec 2026: everything is tracked by Emp 
   r = await A("ledger.fillEmp", { id: H.id });
   ok("a second press changes nothing (the unmatched name only)", !r.wrote && r.filled === 0 && r.unmatched === 1, r);
   r = await T(() => A("ledger.fillEmp", { id: LP.id }));
-  ok("a Live ledger is refused", !r.ok && r.status === 400 && /Would do/.test(r.e), r);
+  ok("a Live ledger is refused", !r.ok && r.status === 400 && /Test mode/.test(r.e), r);
 }
 
 S("The page, the README, the versions");
@@ -406,9 +406,9 @@ S("The page, the README, the versions");
   ok("client card: Ledgers with Open in OneDrive, Copy path, Sync now; the admin turns it Live with a note", /function ClientLedgers\(/.test(src) && /Open in OneDrive ↗/.test(src) && /Copy path/.test(src) && /rpc\("ledger\.setMode"/.test(src) && /<ClientLedgers c=\{c\} lq=\{lq\} me=\{me\} \/>/.test(src) && /<ClientFiles c=\{c\} lq=\{ledgerQ\}/.test(src));   // 2.199.0: under the Files table
   ok("desk: the Ledger board with filters, rows picked at once, the row and claim counts on top (owner, 16 Dec 2026) and a Ledger type picker", /function LedgerBoard\(/.test(src) && !/ledger-side/.test(src) && /className="ledger-counts mt8"/.test(src) && /<span className="l">Rows<\/span>/.test(src) && /<span className="l">Claims<\/span>/.test(src) && /aria-label="Ledger type"/.test(src)
     && /type="checkbox" checked=\{allOn\}/.test(src) && /optsOf\(\(r\) => r\.next_step\)/.test(src) && /rpc\("ledger\.decide"/.test(src));
-  ok("client card: the admin's Names to Emp IDs button on a Would do ledger, with a preview before Fill now (2.177.0)", /function LedgerFillEmpModal\(/.test(src) && /rpc\("ledger\.fillEmp"/.test(src) && /Names to Emp IDs/.test(src) && /Fill now/.test(src));
+  ok("client card: the admin's Names to Emp IDs button on a Test mode ledger, with a preview before Fill now (2.177.0)", /function LedgerFillEmpModal\(/.test(src) && /rpc\("ledger\.fillEmp"/.test(src) && /Names to Emp IDs/.test(src) && /Fill now/.test(src));
   ok("Type a claim and Send claims to AR are gone from the page", !/✍ Type a claim/.test(src) && !/⤴ Send claims to AR/.test(src) && !/rpc\("desk\.typeClaim"/.test(src) && !/rpc\("desk\.toAR"/.test(src));
-  ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Would do mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
+  ok("README: the ledger rules", /\*\*Ledgers \(2\.125\.0\)\.\*\*/.test(readme) && /Test mode/.test(readme) && /Patient resp = Deductible \+ Co-insurance \+ Co-pay/.test(readme) && /One sync of a ledger runs at a time \(2\.125\.1\)/.test(readme));
   ok("versions", /const VERSION = "2\.(?:(?:2\d\d|1(?:2[5-9]|3\d|[4-9]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:39|[4-9]\d))\.\d+"/.test(src));
 }
 

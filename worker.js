@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.203.0";
+const VERSION = "2.204.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1627,7 +1627,7 @@ async function prodFileKey(env, clientId, ms, scope) {
   return "cp:" + folderId + ":" + (await sha256Hex((odFileName(SCOPE_FOLDER[scope] + " Production -", odClientName(c), "- " + month) + ".xlsx").toLowerCase())).slice(0, 16);
 }
 /* A ledger reads another file (picked, or a new one). Rows Brahmastra already acted on stay with the old file: then the old ledger is
-   kept as a past ledger (Would do, nothing more happens on it) and a new ledger of the same month reads the file. Otherwise the ledger
+   kept as a past ledger (Test mode, nothing more happens on it) and a new ledger of the same month reads the file. Otherwise the ledger
    itself switches and reads the file from the start. */
 async function ledgerUseFile(env, user, tok, c, lg, it, made) {
   const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id, path = odItemPath(it);
@@ -9115,7 +9115,7 @@ function reviewParts(text) {
    Brahmastra never edits the team's columns: it writes only the Supervisor and purple ones (result, problem, names from Shastra by
    Emp ID, the AR / team lead's answer, synced on, its Row ID), so sorting or filtering the sheet keeps each row its own. Balance left
    (a formula) is locked too.
-   A ledger starts in "Would do" mode: every row shows what Brahmastra would do and nothing changes in AR until the admin turns it
+   A ledger starts in "Test mode": every row shows what Brahmastra would do and nothing changes in AR until the admin turns it
    Live (the owner's trial on REC). A deleted row undoes nothing: the team lead hears of it once. */
 const LEDGER_KINDS = ["posting", "submission"];
 // 2.199.0: the Fax entry ledger (REC): its own layout, read by faxSyncOnce; a Submission desk ledger for who sees it
@@ -9135,7 +9135,7 @@ const LEDGER_LOCK_V = 1;
 const ledgerLockCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g === "sup" || c.kind === "formula");
 const r2 = (x) => Math.round(x * 100) / 100;
 const LEDGER_STATUS = { desk: "On the Submission desk", client: "Need Client Assistance", back: "Need AR Assistance", pending: "Pending", closed: "Closed", submitted: "Submitted", sent: "Sent to AR team lead", kept: "Kept open", check: "To check", hold: "On hold", recorded: "Recorded only",
-  would: "Would do", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted", review: "Supervisor review" };
+  would: "Test mode", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted", review: "Supervisor review" };
 /* a cell from the sheet: Excel dates come as serial numbers; a date typed as text (mm/dd/yyyy) is read too */
 const xlIso = (v) => {
   if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
@@ -9576,7 +9576,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
   for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
-  // what to do now: Live acts once per version of a row (acted_hash); Would do only says what it would do
+  // what to do now: Live acts once per version of a row (acted_hash); Test mode only says what it would do
   const live = lg.mode === "live", acts = [];
   for (const x of rows) {
     const p = x.prev, j = x.j;
@@ -9588,7 +9588,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (!j.act) { if (p && p.acted_hash && p.acted_hash.split(":")[1] === x.hash) { x.status = p.status; x.result = p.result; } continue; }
     const key = j.act.type + ":" + x.hash;
     if (p && p.acted_hash === key) { x.status = p.status; x.result = p.result; x.problem = p.problem; continue; }
-    if (!live) { x.status = "would"; x.result = "Would do: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: j.act.add ? "add to AR as submitted, AR follow up" : "mark submitted, AR follow up" }[j.act.type]; continue; }
+    if (!live) { x.status = "would"; x.result = "Test mode: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: j.act.add ? "add to AR as submitted, AR follow up" : "mark submitted, AR follow up" }[j.act.type]; continue; }
     acts.push({ x, act: j.act, key, actor: j.emp || null, claim: j.claim || null });
   }
   const todo = acts.slice(0, LEDGER_ACT_MAX), later = acts.length - todo.length;
@@ -9678,7 +9678,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
 /* ---- Fax entry ledger (2.199.0, owner 21 Dec 2026, REC): data entry types each fax claim by hand in the month's Fax entry ledger
    (Entered By = their Emp ID). Each new row that has what it needs becomes a claim on the client's Submission desk, as for every
    client (no Assigned to, no Submission routing: owner). The Submission person works it in Brahmastra (Submitted / Need Client
-   Assistance / Need AR Assistance / Pending) and Brahmastra writes that back into the locked purple columns. Would do mode: nothing
+   Assistance / Need AR Assistance / Pending) and Brahmastra writes that back into the locked purple columns. Test mode: nothing
    is added, the result says what would happen. ledger_rows for a fax row: emp_id = Entered By, next_step = Submission status,
    sup_dec / sup_note / sup_emp / sup_name = Submission status / comment / submitter's Emp ID / name, answer = Inventory status. */
 const FAX_MUST = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Patient Name", "DOB", "Insurance", "Type", "DOS", "Location", "Total Charges", "File Name", "Page No.", "Primary Ins ID#"];
@@ -9777,7 +9777,7 @@ async function faxSyncOnce(env, lg, opt = {}) {
     if (p && p.claim_id) { x.claimId = p.claim_id; x.actedAt = p.acted_at; x.acted = p.acted_hash; continue; }
     if (x.j.hard.length) { x.status = "problem"; x.result = "Needs fixing: not sent"; continue; }
     if (!desk) { x.status = "problem"; x.result = "Not sent: no Submission person on the client's profile"; continue; }
-    if (!live) { x.status = "would"; x.result = "Would do: add to the Submission desk"; continue; }
+    if (!live) { x.status = "would"; x.result = "Test mode: add to the Submission desk"; continue; }
     toAdd.push(x);
   }
   const sendNow = toAdd.slice(0, LEDGER_ACT_MAX);
@@ -9974,7 +9974,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       const why = skip.get(k + 1);
       if (why && /already waiting for the team lead/.test(why)) { a.x.status = "sent"; a.x.result = "Already with the AR team lead"; }
       else if (why) { a.x.status = "problem"; a.x.result = "Not sent to AR"; a.x.problem = [a.x.problem, "Not sent: " + why].filter(Boolean).join("; "); a.x.actedKey = ""; }
-      else { a.x.status = a.act.sup ? "decided" : "sent"; a.x.result = a.act.sup ? (/client/.test(a.act.reason) ? "Supervisor: sent to client via the AR team lead" : "Supervisor: sent to AR team lead") : a.x.result.replace(/^Would do: .*/, "Sent to AR team lead"); }
+      else { a.x.status = a.act.sup ? "decided" : "sent"; a.x.result = a.act.sup ? (/client/.test(a.act.reason) ? "Supervisor: sent to client via the AR team lead" : "Supervisor: sent to AR team lead") : a.x.result.replace(/^Test mode: .*/, "Sent to AR team lead"); }
     });
   }
   // the claim ids of claims desk.toAR added
@@ -10072,7 +10072,7 @@ async function ledgerAssignCron(env, now = Date.now()) {
 function ledgerArView(r, lg) {
   if (!r.claim_id) return { key: "none", label: "Not in AR inventory", text: r.status === "recorded" ? "Recorded only: paid, never in AR" : "Claim # not found for this client" };
   const who = r.claim_biller ? "with " + r.claim_biller : "not given to a biller yet";
-  if (lg.mode !== "live") return { key: "would", label: "Would do mode: AR not changed", text: `Today in AR: ${r.claim_state}, ${who}` };
+  if (lg.mode !== "live") return { key: "would", label: "Test mode: AR not changed", text: `Today in AR: ${r.claim_state}, ${who}` };
   if (r.claim_state === "closed") return { key: "closed", label: r.rv_how === "closed" ? "Closed in AR (biller reviewed)" : "Closed in AR", text: r.rv_by ? "by " + r.rv_by : "" };
   const live = r.rv_kind && r.rv_cleared == null && !(r.claim_done_at && r.claim_done_at > r.rv_at);
   if (live) {
@@ -17184,7 +17184,7 @@ const OPS = {
     for (const k of kinds) { const r = await ledgerMake(env, user, cl.id, k, month); out.push({ kind: k, made: r.made, path: r.ledger.path, web_url: r.ledger.web_url, id: r.ledger.id }); }
     return { ledgers: out };
   },
-  /* the admin: a client's past ledgers in one file (the REC trial): made in Would do mode, with the rows given (by the template's headers) */
+  /* the admin: a client's past ledgers in one file (the REC trial): made in Test mode, with the rows given (by the template's headers) */
   "ledger.import": async ({ env, user, payload }) => {
     const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
     if (!cl) throw bad("Unknown client.");
@@ -17203,7 +17203,7 @@ const OPS = {
     const { ledger, made } = await ledgerMake(env, user, cl.id, kind, key, { history: true, title });
     const tok = await graphAppToken(env);
     const n = recs.length && (payload.append === true || made) ? await ledgerWriteRows(env, tok, ledger, recs) : 0;
-    await audit(env, user, "ledger.import", cl.id, `${LEDGER_LABEL[kind]} ${title}: ${n} rows written (Would do mode)`);
+    await audit(env, user, "ledger.import", cl.id, `${LEDGER_LABEL[kind]} ${title}: ${n} rows written (Test mode)`);
     return { id: ledger.id, path: ledger.path, web_url: ledger.web_url, made, written: n };
   },
   /* Sync now: anyone who sees the ledger, at most every 20 seconds */
@@ -17222,13 +17222,13 @@ const OPS = {
     }
     return { results: out };
   },
-  /* the admin starts a Would do ledger's rows again from the sheet (nothing was acted on): Brahmastra's copy is cleared and read again */
+  /* the admin starts a Test mode ledger's rows again from the sheet (nothing was acted on): Brahmastra's copy is cleared and read again */
   "ledger.reset": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write a note: why the ledger is read again.");
-    if (lg.mode !== "would") throw bad("Only a ledger in Would do mode is read again: turn it back to Would do first.");
+    if (lg.mode !== "would") throw bad("Only a ledger in Test mode is read again: turn it back to Test mode first.");
     const acted = await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND acted_hash <> ''", lg.id);
     if (acted && acted.n) throw bad("Brahmastra has acted on rows of this ledger: it cannot be read again from the start.");
     const t = Date.now();
@@ -17241,7 +17241,7 @@ const OPS = {
     const res = await ledgerSync(env, { ...lg, sync_json: "{}" }, { by: user, manual: true });
     return { id: lg.id, ...res };
   },
-  /* The admin fills the Emp ID column of a Would do ledger from names typed in Comment ("By: <name>", as the past-ledger import wrote them
+  /* The admin fills the Emp ID column of a Test mode ledger from names typed in Comment ("By: <name>", as the past-ledger import wrote them
      before 17 Dec 2026): the name is matched to one person of the ledger's desk in Shastra's list (the people Brahmastra keeps), the Emp ID is
      written, and the "By: name" text is taken out of Comment. Names that match nobody, or more than one person, are left as they are and
      listed. dry: nothing is written, only the counts and the names. A Live ledger is refused (a changed row would be acted on again). */
@@ -17249,7 +17249,7 @@ const OPS = {
     if (!user.is_admin) throw denied();
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
-    if (lg.mode !== "would") throw bad("Only a Would do ledger: Brahmastra acts on Live rows, and a changed row would be acted on again. Set it to Would do first.");
+    if (lg.mode !== "would") throw bad("Only a Test mode ledger: Brahmastra acts on Live rows, and a changed row would be acted on again. Set it to Test mode first.");
     const dry = !!payload.dry, t = Date.now();
     if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg.id, t - LEDGER_LOCK_MS))) throw bad("The ledger is syncing now: try again in a minute.");
     try {
@@ -17300,19 +17300,19 @@ const OPS = {
       return { id: lg.id, dry, rows, filled, stripped, unmatched, unlisted: unlisted.slice(0, 50), wrote: !dry && changed };
     } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg.id, t); }
   },
-  /* the admin turns a ledger Live (Brahmastra acts) or back to Would do */
+  /* the admin turns a ledger Live (Brahmastra acts) or back to Test mode */
   /* 2.187.0 (owner, NAEC, 18 Dec 2026): the admin removes a past ledger (an import) that went wrong, so it can be imported again.
-     Past ledgers in Would do mode only: nothing in AR came from them. The ledger is switched off (no list, no sync, no console);
+     Past ledgers in Test mode only: nothing in AR came from them. The ledger is switched off (no list, no sync, no console);
      its rows and its OneDrive file stay, and its title can be used again. */
   "ledger.remove": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND active = 1", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
     if (!lg.history) throw bad("Only a past ledger (an import) can be removed. A month's ledger stays.");
-    if (lg.mode === "live") throw bad("A Live ledger cannot be removed: set it to Would do first.");
+    if (lg.mode === "live") throw bad("A Live ledger cannot be removed: set it to Test mode first.");
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write why, a few words at least.");
     await run(env, "UPDATE ledgers SET active = 0, month = ? WHERE id = ?", (lg.month + "-removed-" + Date.now()).slice(0, 80), lg.id);
-    await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Would do). The OneDrive file stays. ${note}`);
+    await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Test mode). The OneDrive file stays. ${note}`);
     return { id: lg.id, removed: true };
   },
   /* 2.198.0 (owner, 21 Dec 2026: "i want edit or change option in the card"): Edit on a ledger of the client card. The admin or the
@@ -17448,7 +17448,7 @@ const OPS = {
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write why, a few words at least.");
     await run(env, "UPDATE ledgers SET mode = ?, last_sync_at = NULL WHERE id = ?", mode, lg.id);
-    await audit(env, user, "ledger.setMode", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${mode === "live" ? "Live (Brahmastra acts)" : "Would do (nothing changes in AR)"}. ${note}`);
+    await audit(env, user, "ledger.setMode", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${mode === "live" ? "Live (Brahmastra acts)" : "Test mode (nothing changes in AR)"}. ${note}`);
     return { id: lg.id, mode };
   },
   /* the rows of a ledger (or of a client's ledgers of a kind) for the desk's dashboard: filters and counts are the page's */
@@ -17498,7 +17498,7 @@ const OPS = {
     if (!rids.length) throw bad("Pick at least one row.");
     if (!per.size && !decision0) throw bad("Pick Close, Send to AR or Send to client.");
     if (!per.size && !commentOk(comment0)) throw bad("Write a comment, a few words at least.");
-    if (lg.mode !== "live") throw bad("This ledger is in Would do mode: nothing changes in AR until the admin turns it Live.");
+    if (lg.mode !== "live") throw bad("This ledger is in Test mode: nothing changes in AR until the admin turns it Live.");
     const rows = await all(env, `SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))`, lg.id, JSON.stringify(rids));
     const ix = await ledgerClaimIndex(env, lg.client_id), cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
     const users = new Map((await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
@@ -17539,7 +17539,7 @@ const OPS = {
       if (!todo.length) { await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id); await audit(env, user, "ledger.decide", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: closed ${quiet.length} rows not in AR`); }
     }
     if (todo.length) {
-      if (lg.mode !== "live") throw bad("This ledger is in Would do mode: nothing changes in AR until the admin turns it Live.");
+      if (lg.mode !== "live") throw bad("This ledger is in Test mode: nothing changes in AR until the admin turns it Live.");
       await ledgerAct(env, lg, cl, todo, isoToday());
       const now = Date.now(), stmts = [];
       for (const a of todo) {

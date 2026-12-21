@@ -1,5 +1,5 @@
 /* Suite 171 (owner, NAEC, 18 Dec 2026, server 2.187.0 / page 2.202.0): the admin removes a past ledger (an import) that went wrong,
-   so it can be imported again. Past ledgers in Would do mode only; a month's ledger and a Live ledger stay. Made-up data only. */
+   so it can be imported again. Past ledgers in Test mode only; a month's ledger and a Live ledger stay. Made-up data only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
@@ -25,7 +25,7 @@ ok("a month's ledger cannot be removed", !r.ok && /Only a past ledger/.test(r.er
 r = await rig.tryOp(() => A("ledger.remove", { id: "lg-l", note: "Wrong file, made-up" }));
 ok("a Live past ledger cannot be removed", !r.ok && /Live ledger cannot be removed/.test(r.error || JSON.stringify(r)), r);
 r = await A("ledger.remove", { id: "lg-h", note: "Over 6000 rows, importing split files, made-up" });
-ok("a Would do past ledger is removed", r.removed === true, r);
+ok("a Test mode past ledger is removed", r.removed === true, r);
 const ls = (await A("ledger.list", { client_id: sun.id })).ledgers.map((l) => l.id);
 ok("it leaves the list; the others stay", !ls.includes("lg-h") && ls.includes("lg-m") && ls.includes("lg-l"), ls);
 const row = (await DB.prepare("SELECT active, month FROM ledgers WHERE id = 'lg-h'").all()).results[0];

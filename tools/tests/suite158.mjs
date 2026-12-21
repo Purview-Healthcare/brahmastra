@@ -45,7 +45,7 @@ S("Supervisor review (owner, 16 Dec 2026): posting rows sent to AR wait for the 
   for (let i = 0; i < recs.length; i++) await DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, next_step, result, status, first_at, updated_at) VALUES ('lg-r', ?, ?, 'h', ?, ?, ?, ?, 'Supervisor review', 'review', ?, ?)`)
     .bind("RV" + i, i + 3, JSON.stringify(recs[i]), cs[i] ? cs[i].id : null, recs[i]["Claim # / Invoice"], recs[i]["Next step"], now, now).run();
   let r = await rig.tryOp(() => A("ledger.decide", { id: "lg-r", rows: [{ rid: "RV0", decision: "As the poster said", comment: "Client to send the EOB, made-up" }] }));
-  ok("Would do mode: the supervisor's action is refused, nothing moves", !r.ok && r.status === 400, r);
+  ok("Test mode: the supervisor's action is refused, nothing moves", !r.ok && r.status === 400, r);
   await DB.prepare("UPDATE ledgers SET mode = 'live' WHERE id = 'lg-r'").run();
   r = await A("ledger.decide", { id: "lg-r", comment: "Checked by the supervisor, made-up", rows: [{ rid: "RV0", decision: "As the poster said" }, { rid: "RV1", decision: "Send to client", comment: "Client must confirm the fee schedule, made-up" },
     { rid: "RV2", decision: "Close - with comment" }, { rid: "RV3", decision: "Close - with comment" }] });
