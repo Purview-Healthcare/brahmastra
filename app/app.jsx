@@ -6547,14 +6547,38 @@ function SaagCell({ r }) {
     {r.last_action_code || r.last_bucket ? <div className="tiny muted">{[r.last_action_code, r.last_bucket].filter(Boolean).join(" · ")}</div> : null}
     {r.last_note ? <div className="tiny saag-note" title={r.last_note}>{r.last_note}</div> : null}</div>;
 }
+/* The cards above the Claims list (owner, 21 Dec 2026): count and $ of each, by the filters below; a card filters the list.
+   Overdue (owner): assigned but the biller did not complete it, given before today and still on their list. */
+const CLAIM_CARDS = [
+  { k: "", d: "total", l: "Total inventory", c: "var(--teal)", sub: (d) => <>Fresh <b>{fmtInt(d.fresh.n)}</b> · Worked <b>{fmtInt(d.worked.n)}</b></>, t: "Every claim the filters below take in" },
+  { k: "assigned_today", d: "assigned_today", l: "Assigned today", c: "var(--green)", sub: (d) => <>to <b>{fmtInt(d.billers)}</b> {d.billers === 1 ? "biller" : "billers"}</>, t: "Claims given to someone today (India day)" },
+  { k: "worked_today", d: "worked_today", l: "Worked today", c: "var(--blue)", sub: (d) => d.assigned_today.n ? <><b>{Math.round(100 * d.assigned_worked / d.assigned_today.n)}%</b> of today's assigned</> : "with an entry today", t: "Claims with an entry dated today" },
+  { k: "unassigned", d: "unassigned", l: "Unassigned", c: "var(--purple-ink)", sub: () => "waiting for allocation", t: "Open claims nobody has, not at a desk" },
+  { k: "follow_up", d: "follow_up", l: "Follow-up due", c: "var(--amber)", sub: () => "due today or earlier", t: "Worked claims whose follow-up date is today or past" },
+  { k: "not_done", d: "not_done", l: "Overdue", c: "var(--red)", sub: () => "assigned, not completed yet", t: "Given to a biller before today and still on their list, not worked since" },
+];
+function ClaimCards({ d, card, onPick }) {
+  if (!d || !d.total) return null;
+  return (
+    <div>
+      <div className="claim-cards">{CLAIM_CARDS.map((x) => { const v = d[x.d] || { n: 0, amt: 0 }, on = (card || "") === x.k;
+        return <button type="button" key={x.d} className={"claim-card" + (on ? " on" : "")} style={{ "--cc": x.c }} title={x.t} aria-pressed={on} onClick={() => onPick(on || !x.k ? "" : x.k)}>
+          <span className="cc-l">{x.l}</span><span className="cc-n">{fmtInt(v.n)}</span><span className="cc-a">{fmtMoney(v.amt)}</span><span className="cc-s">{x.sub(d)}</span></button>; })}</div>
+      <div className="tiny muted mt8">Cards follow the filters below. Click a card to show only those claims{card ? <>. <button type="button" className="btn link sm" onClick={() => onPick("")}>Show all</button></> : "."}</div>
+    </div>
+  );
+}
 function ClaimsView({ ctx, params, me, initialTab }) {
   const [revFile, setRevFile] = useState(false);
   const p = params || {};
   const [tab, setTab] = useState(initialTab === "entries" || p.tab === "entries" ? "entries" : "claims");
-  const [f, setF] = useState({ client_id: p.clientId || "", location_id: p.locationId || "", state: p.state != null ? p.state : "", tier: p.tier || "", bucket: p.bucket || "", status_class: p.status_class || "", inventory_kind: p.inventory_kind || "", assigned_to: p.assigned_to || "", q: p.payer || "", provider: "", cpt: "", min_balance: "", max_balance: "", saag_status: p.saag_status || "", saag_bucket: p.saag_bucket || "", follow_up_due: !!p.follow_up_due, overdue: !!p.overdue, escalated: !!p.escalated, min_age: p.min_age || "", turning90: p.turning90 || "", stage: INV_STAGES.some(([k]) => k === p.stage) ? p.stage : "", sort: p.sort || "priority", dir: p.dir || "desc", page: 1, page_size: 50 });
+  const [f, setF] = useState({ client_id: p.clientId || "", location_id: p.locationId || "", state: p.state != null ? p.state : "", tier: p.tier || "", bucket: p.bucket || "", status_class: p.status_class || "", inventory_kind: p.inventory_kind || "", assigned_to: p.assigned_to || "", q: p.payer || "", provider: "", cpt: "", min_balance: "", max_balance: "", saag_status: p.saag_status || "", card: p.card || "", saag_bucket: p.saag_bucket || "", follow_up_due: !!p.follow_up_due, overdue: !!p.overdue, escalated: !!p.escalated, min_age: p.min_age || "", turning90: p.turning90 || "", stage: INV_STAGES.some(([k]) => k === p.stage) ? p.stage : "", sort: p.sort || "priority", dir: p.dir || "desc", page: 1, page_size: 50 });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: k === "page" ? v : 1 }));
   const payload = useMemo(() => { const o = {}; for (const k in f) if (f[k] !== "" && f[k] !== false && !/^dow/.test(k)) o[k] = f[k]; return { ...o, ...dowArgs(f.dow, f.dow_a, f.dow_b) }; }, [f]);
   const q = useRpc("claims.list", payload, [JSON.stringify(payload)]);
+  // the cards count the list's own filters without the card picked, so they stay put while one is picked
+  const sumPayload = useMemo(() => { const o = { ...payload }; delete o.card; delete o.page; delete o.sort; delete o.dir; return o; }, [payload]);
+  const sumQ = useRpc("claims.summary", sumPayload, [JSON.stringify(sumPayload)], tab === "claims");
   const [sel, setSel] = useState(new Set());
   // A new client or filter starts a new selection: bulk actions never reach claims that are no longer on screen.
   useEffect(() => { setSel(new Set()); }, [JSON.stringify({ ...f, page: 0, sort: 0, dir: 0 })]);
@@ -6600,6 +6624,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           {tab === "claims" && <><button className="btn" onClick={exportProduction} disabled={busy || !rows.length} title="One row per claim with its last entry, in the Production Conso columns">Download CSV</button><button className="btn link sm" onClick={exportCSV} disabled={busy || !rows.length} title="Brahmastra's own columns: priority, tier, state, assigned to, the SAAG fields">Brahmastra columns</button></>}</div></div>
       {!deskOf(me, null) && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["claims", "Claims"], ["entries", "Entries"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>}
       {tab === "entries" && !deskOf(me, null) ? <ReportsView ctx={ctx} embedded /> : <>
+      <ClaimCards d={sumQ.data} card={f.card} onPick={(k) => set("card", k)} />
       <div className="card tight">
         <div className="grid g5">
           <ClientPicker ctx={ctx} clientId={f.client_id} setClientId={(v) => setF((x) => ({ ...x, client_id: v, location_id: "", page: 1 }))} locId={f.location_id} setLocId={(v) => set("location_id", v)} allowAll />

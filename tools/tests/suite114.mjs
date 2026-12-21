@@ -84,6 +84,7 @@ await part("Stack report: breaks + idle count together", async () => {
 
 // owner, 16 Dec 2026 (2.166.0 / page 2.180.0): the compare is on People - Stack Rank (stack.compare), not a tab of its own
 await part("Stack report › Compare with", async () => {
+  setNow(IST(2026, 12, 15, 10, 0));   // "after today" is checked against Dec 15 (part() puts the real clock back after each section)
   const c = await TI("stack.compare", { a: { from: "2026-12-01", to: "2026-12-03" }, b: { from: "2026-11-01", to: "2026-11-03" } });
   const ra = c.a.rows.find((x) => x.name === "Arun Agent"), rb = c.b.rows.find((x) => x.name === "Arun Agent");
   ok("two date ranges: each side worked out for its own days", c.a.kind === "dates" && c.b.kind === "dates" && ra && rb && ra.brk === 1 && rb.brk === 0, [ra && ra.brk, rb && rb.brk]);
