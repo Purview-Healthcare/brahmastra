@@ -5463,25 +5463,9 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
             <ResponsibilityRow c={c} dept="subcheck" ctx={ctx} onSaved={reload} me={me} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="rejection" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <AccessRow c={c} ctx={ctx} me={me} onSaved={reload} dir={dir} /></details>
-          {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA tracker</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
-          {!ro && <div className="od-box mt8">
-            <div className="small od-line"><b>OneDrive:</b> {c.od && c.od.link ? <>
-                <span className="muted">Brahmastra Clients › {c.od.name || c.name}</span>
-                <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Open folder</a>
-                {c.od.inventory && <a className="btn sm" href={c.od.inventory} target="_blank" rel="noopener">Inventory</a>}</>
-              : <><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "the folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "not made in demo mode (the live app makes them within the hour)" : "folders are being made (within the hour)"}</span>
-                {c.can_edit !== false && <button className="btn sm" disabled={busy} onClick={() => makeFolders(c)}>Make folders now</button>}</>}</div>
-            {c.od && c.od.scopes && Object.keys(c.od.scopes).length > 0 && <table className="od-files"><tbody>
-              {PROD_SCOPES.filter(([k]) => !(c.scope_of_work || []).length || (c.scope_of_work || []).includes(k)).map(([k, l]) => { const sc = c.od.scopes[k] || {}; const st = wbStatus(k === "ar" ? c.id : c.id + ":" + k); return (
-                <tr key={k}><td className="b">{l} production</td>
-                  <td className="small"><span className="mono">{sc.path || "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › Production › " + PROD_FOLDER[k]}</span>
-                    <div className="tiny muted">this month: {PROD_FOLDER[k]} Production - {c.name} - {new Date().toLocaleString("en-US", { month: "short", timeZone: "Asia/Kolkata" })} {todayISO().slice(0, 4)}.xlsx{st ? (st.ok ? " · last row " + fmtWhen(st.at) : "") : " · no rows yet"}{st && !st.ok ? <span className="red-ink"> · last copy failed: {String(st.error || "").slice(0, 120)}</span> : null}{st && st.waiting ? <span className="amber-ink"> · {plural(st.waiting, "row")} waiting: the hourly job writes {st.waiting === 1 ? "it" : "them"}</span> : null}</div></td>
-                  <td style={{ textAlign: "right" }}>{sc.link && <a className="btn sm" href={sc.link} target="_blank" rel="noopener">Open folder in OneDrive</a>}</td></tr>); })}
-            </tbody></table>}
-            <OdFolderLinks c={c} only={["ev", "qa_ar", "qa_ev", "qa_posting"]} />
-          </div>}
-          {!evOnlyScope(c.scope_of_work) && <ClientLedgers c={c} lq={ledgerQ} me={me} />}
-          {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} />}
+          {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
+          <ClientFiles c={c} lq={ledgerQ} qq={qaQ} me={me} wb={wbStatus} busyFolders={busy} makeFolders={makeFolders} />
+          {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} noFile />}
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <QaPeopleLine c={c} me={me} ctx={ctx} />}</details>}
           {!ro && me.role === "supervisor" && <details className="fold"><summary><b>Emails</b><span className="muted small">{(c.mails_off || []).length ? plural(c.mails_off.length, "email") + " switched off · " : "all on · "}turn each email on or off · day summary preview, send me a test</span></summary>
             <ClientMails c={c} onChange={onMailsChanged} /><ClientDaySummary c={c} me={me} /></details>}
@@ -9666,7 +9650,7 @@ function aptPreview(e) {
   const fill = (s) => String(s || "").replace(/\{(MM-DD-YYYY|YYYY|YY|NN|MM|M|Month|Mon|DD|D)\}/g, (_, k) => T[k]);
   return [fill(e.folder_pattern), fill(e.file_pattern) || "…"].filter(Boolean).join("/");
 }
-function ClientQa({ c, qq, me }) {
+function ClientQa({ c, qq, me, noFile }) {
   const [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
   const q = ((qq.data && qq.data.clients) || []).find((x) => x.client_id === c.id);
   const dq = useRpc("qa.list", { client_id: c.id }, [c.id, open], open);
@@ -9680,17 +9664,158 @@ function ClientQa({ c, qq, me }) {
     <div className="od-box mt8 qa-box">
       <div className="small row between"><span><b>Quality · QA tracker {label}</b> <QaBadge q={q} /></span>
         <span className="row" style={{ gap: 6 }}>{q.audits > 0 && <button className="btn sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? "Hide billers" : "Billers"}</button>}</span></div>
-      {q.path ? <table className="od-files"><tbody><tr>
+      {!noFile && (q.path ? <table className="od-files"><tbody><tr>
           <td className="small"><span className="mono">{q.path}</span><div className="tiny muted">{q.read_at ? "Read " + fmtWhen(q.read_at) : "Not read yet"} · Brahmastra reads it every hour{q.audits ? " · " + plural(q.audits, "audit") + " · " + q.fatal + " fatal · " + q.major + " major · " + q.nonfatal + " non-fatal" + (q.rebuttals_open ? " · " + plural(q.rebuttals_open, "rebuttal") + " open" : "") : ""}</div></td>
           <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
             {safeHref(q.web_url) && <a className="btn sm primary" href={safeHref(q.web_url)} target="_blank" rel="noopener">Open QA tracker ↗</a>}
             <button className="btn sm" onClick={() => copyPath(q.path)}>Copy path</button>
             <button className="btn sm" disabled={busy} onClick={read}>Read now</button></td></tr></tbody></table>
-        : <div className="tiny muted mt8">This month's QA tracker is not made yet. Brahmastra makes it within the hour.{canMake && <> <button className="btn sm" disabled={busy} onClick={make}>Make the QA tracker now</button></>}</div>}
+        : <div className="tiny muted mt8">This month's QA tracker is not made yet. Brahmastra makes it within the hour.{canMake && <> <button className="btn sm" disabled={busy} onClick={make}>Make the QA tracker now</button></>}</div>)}
       {open && (d && d.by_user && d.by_user.length ? <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th className="num">Audits</th><th className="num">Fatal</th><th className="num">Quality</th></tr></thead>
         <tbody>{d.by_user.map((u) => <tr key={u.emp_id || u.name}><td>{u.name}{u.emp_id ? <span className="tiny muted"> · {u.emp_id}</span> : null}</td><td className="num">{u.audits}</td><td className="num">{u.fatal}</td>
           <td className="num"><span className={"badge " + qaTone(u.score)}>{qaPct(u.score)}</span></td></tr>)}</tbody></table></div> : <div className="tiny muted mt8">{dq.loading ? "Loading…" : "No audits yet."}</div>)}
     </div>);
+}
+const CLIENT_ROOT_UI = "Brahmastra Clients";
+/* 2.199.0 Files table (owner, 21 Dec 2026: "current path, then Sync now, next Edit ... for everything", picture approved): one table
+   on the client card, a line a file or folder, by team. AR: inventory, production, QA. EV: production, QA. Submission: ledger, QA,
+   Rejection ledger. Payment posting: ledger, QA, Denial EOB folder. The Posting and Submission ledgers are the production files.
+   Edit: type or paste a path or a OneDrive link, or pick it from OneDrive. Rare ledger steps sit in the ⋯ menu. */
+const FILES_GROUPS = [["ar", "AR"], ["ev", "Eligibility Verification (EV)"], ["submission", "Submission"], ["posting", "Payment posting"]];
+function filesMonthLedger(list, kind) {
+  return list.filter((l) => l.kind === kind && !l.history).sort((a, b) => String(b.month).localeCompare(String(a.month)))[0] || null;
+}
+function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
+  const [busy, setBusy] = useState(""), [ed, setEd] = useState(null), [lm, setLm] = useState(null), [imp, setImp] = useState(false);
+  const scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
+  const sc = (c.od && c.od.scopes) || {}, odn = (c.od && c.od.name) || c.name, root = CLIENT_ROOT_UI + " › " + odn;
+  const canEdit = me.is_admin || (me.role === "supervisor" && c.can_edit !== false);
+  const ledgers = ((lq.data && lq.data.ledgers) || []).filter((l) => l.client_id === c.id);
+  const qa = ((qq.data && qq.data.clients) || []).find((x) => x.client_id === c.id);
+  const evQ = useRpc("evfolders.list", { client_id: c.id }, [c.id], has("ev"));
+  const ev = evQ.data, evF = (k) => ev && ev.folders.find((f) => !f.location_id && f.kind === k);
+  const mon = new Date().toLocaleString("en-US", { month: "short", timeZone: "Asia/Kolkata" }) + " " + todayISO().slice(0, 4);
+  const go = async (id, fn) => { setBusy(id); try { await fn(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
+  const syncLedger = (l) => go("l" + l.id, async () => { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {};
+    toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); });
+  const flush = (k) => go("p" + k, async () => { const r = await rpc("files.flush", { client_id: c.id, scope: k });
+    toast(r.failed ? plural(r.failed, "row") + " could not be written yet: the hourly job tries again." : r.written ? "Written: " + plural(r.written, "row") + "." : "Up to date: no rows were waiting.", r.failed ? "err" : "ok"); });
+  const readQa = () => go("qa", async () => { if (!qa || !qa.path) { const r = await rpc("qa.make", { client_id: c.id }); toast(r.made ? "This month's QA tracker is made in OneDrive." : "This month's QA tracker was already there."); }
+    else { const r = await rpc("qa.read", { client_id: c.id }); toast(r.audits ? "Read: " + plural(r.audits, "audit") + ", quality " + r.shown + "." : "Read: no audits typed yet (QA in process)."); } qq.reload(); });
+  const readEv = () => go("ev", async () => { const r = await rpc("evfolders.read", { client_id: c.id, force: true }); const bad = r.folders.filter((x) => x.error);
+    toast(bad.length ? "Read, but " + plural(bad.length, "folder") + " did not open: " + bad[0].error : "Read: " + fmtInt(r.folders.reduce((n, x) => n + (x.rows || 0), 0)) + " rows.", bad.length ? "err" : undefined); evQ.reload(); });
+  const prodStatus = (k) => { const st = wb(k === "ar" ? c.id : c.id + ":" + k);
+    return <>this month: {PROD_FOLDER[k]} Production - {c.name} - {mon}.xlsx{st ? (st.ok ? " · last row " + fmtWhen(st.at) : "") : " · no rows yet"}{st && !st.ok ? <span className="red-ink"> · last copy failed: {String(st.error || "").slice(0, 120)}</span> : null}{st && st.waiting ? <span className="amber-ink"> · {plural(st.waiting, "row")} waiting</span> : null}</>; };
+  const folder = (k, dflt) => (sc[k] && sc[k].path) || dflt;
+  const lines = { ar: [], ev: [], submission: [], posting: [] };
+  if (has("ar")) {
+    lines.ar.push({ id: "inventory", what: "AR inventory", path: folder("inventory", root + " › Inventory"), link: (sc.inventory && sc.inventory.link) || (c.od && c.od.inventory), note: "Inventory files uploaded in Brahmastra are kept here", edit: { key: "inventory", folder: true } });
+    lines.ar.push({ id: "ar", what: "AR production", path: folder("ar", root + " › Production › AR"), link: sc.ar && sc.ar.link, note: prodStatus("ar"), sync: () => flush("ar"), syncing: busy === "par", edit: { key: "ar", folder: true } });
+    if (!evOnlyScope(scope)) lines.ar.push({ id: "qa_ar", what: "AR QA", path: qa && qa.path ? qa.path : folder("qa_ar", root + " › QA › QA AR"), link: qa && qa.web_url ? qa.web_url : sc.qa_ar && sc.qa_ar.link,
+      note: qa && qa.path ? (qa.read_at ? "QA tracker read " + fmtWhen(qa.read_at) : "QA tracker not read yet") + " · read every hour" : "This month's QA tracker is not made yet (Brahmastra makes it within the hour)",
+      sync: canEdit || (qa && qa.path) ? readQa : null, syncLabel: qa && qa.path ? "Sync now" : "Make now", syncing: busy === "qa", edit: { key: "qa_ar", folder: true, hint: "The next month's QA tracker is made in the new folder. This month's stays where it is." } });
+  }
+  if (has("ev")) {
+    const p = evF("prod"), q = evF("qa");
+    lines.ev.push({ id: "evp", what: "EV production", path: p ? p.name : "Not set for " + (ev ? monthLabel(ev.month) : "this month"), pathMuted: !p, link: p && p.web_url, note: p ? (p.read_error ? <span className="red-ink">{p.read_error}</span> : p.read_at ? plural(p.files_n, "sheet") + " · " + fmtInt(p.rows_n) + " rows · read " + fmtWhen(p.read_at) : "not read yet") : "Appointment sheets folder of this month",
+      sync: p || q ? readEv : null, syncing: busy === "ev", edit: { ev: "prod" } });
+    lines.ev.push({ id: "evq", what: "EV QA", path: q ? q.name : folder("qa_ev", root + " › QA › QA EV"), link: q ? q.web_url : sc.qa_ev && sc.qa_ev.link, note: q ? (q.read_at ? plural(q.files_n, "sheet") + " · read " + fmtWhen(q.read_at) : "not read yet") : "QA sheets folder of this month: not set yet",
+      sync: q ? readEv : null, syncing: busy === "ev", edit: { ev: "qa" } });
+  }
+  const ledgerLine = (kind, label) => { const l = filesMonthLedger(ledgers, kind);
+    if (!l) return { id: "lg" + kind, what: label, path: "Not made yet for this month", pathMuted: true, note: canEdit ? "Make it with ⋯ > Make this month's ledgers" : "Brahmastra makes it on the 1st", ledgerKind: kind };
+    return { id: "lg" + kind, what: label, badge: l.mode === "live" ? ["green", "Live"] : ["amber", "Would do"], sub: l.title, path: l.path, link: l.web_url, note: ledgerSyncLine(l),
+      sync: () => syncLedger(l), syncing: busy === "l" + l.id, edit: { key: "ledger:" + l.id, file: true, hint: "Pick the Excel file of this ledger. Brahmastra reads it from the start." }, ledger: l }; };
+  if (has("submission")) {
+    lines.submission.push(ledgerLine("submission", "Submission ledger"));
+    lines.submission.push({ id: "qa_sub", what: "Submission QA", path: folder("qa_submission", root + " › QA › QA Submission"), link: sc.qa_submission && sc.qa_submission.link, note: "Submission QA sheets go here", edit: { key: "qa_submission", folder: true } });
+  }
+  if (has("rejection")) lines.submission.push({ id: "rej", what: "Rejection ledger", path: folder("rejection", root + " › Production › Rejections"), link: sc.rejection && sc.rejection.link, note: prodStatus("rejection"), sync: () => flush("rejection"), syncing: busy === "prejection", edit: { key: "rejection", folder: true } });
+  if (has("posting")) {
+    const pl = ledgerLine("posting", "Posting ledger"); lines.posting.push(pl);
+    lines.posting.push({ id: "qa_post", what: "Posting QA", path: folder("qa_posting", root + " › QA › QA Posting"), link: sc.qa_posting && sc.qa_posting.link, note: "Brahmastra writes the Posting QA sheet here every hour", edit: { key: "qa_posting", folder: true, hint: "The next month's Posting QA sheet is made in the new folder." } });
+    lines.posting.push({ id: "eob", what: "Denial EOB folder", path: folder("eob", root + " › Production › Payment posting › Denial EOBs"), link: sc.eob && sc.eob.link, note: "Read with the Posting ledger. Claim # in each file name",
+      sync: pl.ledger ? () => syncLedger(pl.ledger) : null, syncing: pl.syncing, edit: { key: "eob", folder: true } });
+  }
+  const groups = FILES_GROUPS.filter(([k]) => lines[k].length);
+  const noOd = !(c.od && c.od.link);
+  return (
+    <div className="od-box mt8 files-box">
+      <div className="small row between"><span><b>Files</b> <span className="muted">· one line a file or folder. Edit changes the path: type it, or pick it from OneDrive.</span></span>
+        {c.od && c.od.link && <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Client folder ↗</a>}</div>
+      {noOd && <div className="small mt8"><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "The folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "Not made in demo mode (the live app makes them within the hour)." : "The folders are being made (within the hour)."}</span>
+        {c.can_edit !== false && <button className="btn sm" disabled={busyFolders} onClick={() => makeFolders(c)}>Make folders now</button>}</div>}
+      <div className="table-wrap mt8"><table className="t files-t"><thead><tr><th>What</th><th>Current path in OneDrive</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+        {groups.map(([k, label]) => <tbody key={k}><tr className="files-grp"><td colSpan={4}>{label}</td></tr>
+          {lines[k].map((x) => <tr key={x.id} data-line={x.id}>
+            <td className="b">{x.what}{x.badge && <> <span className={"badge " + x.badge[0]}>{x.badge[1]}</span></>}{x.sub && <div className="tiny muted">{x.sub}</div>}</td>
+            <td className="small"><span className={"mono" + (x.pathMuted ? " muted" : "")}>{x.path}</span></td>
+            <td className="tiny muted">{x.note}</td>
+            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              {safeHref(x.link) && <a className="btn sm" href={safeHref(x.link)} target="_blank" rel="noopener">Open ↗</a>}
+              {x.sync ? <button className="btn sm primary" disabled={!!busy} onClick={x.sync}>{x.syncing ? "Syncing…" : x.syncLabel || "Sync now"}</button>
+                : !x.pathMuted && <button className="btn sm" onClick={() => copyPath(x.path)}>Copy path</button>}
+              {canEdit && x.edit && !noOd && <button className="btn sm" disabled={!!busy} onClick={() => setEd(x)}>Edit</button>}
+              {canEdit && (x.ledger || x.ledgerKind) && <details className="more-menu" style={{ display: "inline-block" }}><summary className="btn sm" aria-label="More ledger steps">⋯</summary><div className="more-list">
+                {x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "title", l: x.ledger })}>{me.is_admin && x.ledger.history ? "Title or add rows" : "Change the title"}</button>}
+                {me.is_admin && x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "mode", l: x.ledger })}>{x.ledger.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}
+                {me.is_admin && x.ledger && x.ledger.mode !== "live" && <button className="btn sm link" onClick={() => setLm({ t: "fill", l: x.ledger })}>Names to Emp IDs</button>}
+                <button className="btn sm link" disabled={!!busy} onClick={() => go("make", async () => { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); })}>Make this month's ledgers</button>
+                {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
+            </td></tr>)}</tbody>)}
+      </table></div>
+      {ledgers.length > 0 && <details className="mt8"><summary className="tiny muted" style={{ cursor: "pointer" }}>All ledgers ({ledgers.length}), past ones too</summary><ClientLedgers c={c} lq={lq} me={me} /></details>}
+      {ed && <FilesEditModal c={c} x={ed} ev={ev} onClose={() => setEd(null)} onDone={() => { setEd(null); lq.reload(); qq.reload(); if (has("ev")) evQ.reload(); }} />}
+      {lm && lm.t === "title" && <LedgerEditModal c={c} l={lm.l} me={me} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
+      {lm && lm.t === "mode" && <LedgerModeModal l={lm.l} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
+      {lm && lm.t === "fill" && <LedgerFillEmpModal l={lm.l} onClose={() => setLm(null)} onDone={() => { lq.reload(); }} />}
+      {imp && <LedgerImportModal c={c} onClose={() => setImp(false)} onDone={() => { setImp(false); lq.reload(); }} />}
+    </div>);
+}
+/* Edit one line: type or paste a path or OneDrive link, or pick it from OneDrive (folders, and Excel files for a ledger) */
+function FilesEditModal({ c, x, ev, onClose, onDone }) {
+  const e = x.edit, wantFile = !!e.file;
+  const [tab, setTab] = useState("type"), [val, setVal] = useState(x.pathMuted ? "" : x.path || ""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [at, setAt] = useState(null), [pick, setPick] = useState(null);
+  const bq = useRpc("files.browse", { client_id: c.id, item_id: at || "" }, [c.id, at], tab === "pick");
+  const b = bq.data;
+  const save = async (by) => {
+    setBusy(true); setErr("");
+    try {
+      if (e.ev) {
+        const r = by && by.id ? await rpc("evfolders.save", { client_id: c.id, location_id: "", kind: e.ev, month: ev.month, link: by.web_url, drive_id: by.drive, item_id: by.id })
+          : await rpc("evfolders.save", { client_id: c.id, location_id: "", kind: e.ev, month: ev.month, link: val.trim() });
+        toast("Saved: " + r.folder.name + ".");
+      } else {
+        const r = await rpc("files.set", { client_id: c.id, key: e.key, ...(by && by.id ? { item_id: by.id } : { value: val.trim() }) });
+        toast(r.same ? "That is already its file." : "Saved: " + r.path + (r.sync && r.sync.error ? ". Reading it did not work yet: " + r.sync.error : "."), r.sync && r.sync.error ? "err" : undefined);
+      }
+      onDone();
+    } catch (er) { setErr(er.message); }
+    setBusy(false);
+  };
+  const typeHint = e.ev ? "Paste the OneDrive link of the folder (Share > Copy link)." : wantFile ? "Type the path of the Excel file (Brahmastra Clients › Client › … › file.xlsx), or paste its OneDrive link." : "Type the path (Brahmastra Clients › Client › …), or paste the folder's OneDrive link.";
+  return (
+    <Modal title={"Edit · " + x.what} onClose={onClose} wide>
+      <div className="small"><span className="muted">Now:</span> <span className="mono">{x.path}</span></div>
+      {e.hint && <div className="tiny muted mt8">{e.hint}</div>}
+      <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (tab === "type" ? " primary" : "")} onClick={() => setTab("type")}>Type or paste</button>
+        <button className={"btn sm" + (tab === "pick" ? " primary" : "")} onClick={() => setTab("pick")}>Pick from OneDrive</button></div>
+      {tab === "type" ? <div className="mt8"><input className="input" style={{ width: "100%" }} value={val} onChange={(ev2) => setVal(ev2.target.value)} placeholder={e.ev ? "https://…sharepoint.com/…" : "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › …"} />
+        <div className="tiny muted mt8">{typeHint}</div></div>
+      : <div className="mt8 files-pick">{bq.error ? <ErrorBox error={bq.error} /> : !b ? <Spinner /> : <>
+          <div className="small row" style={{ gap: 6, alignItems: "center" }}>{b.up && <button className="btn sm" onClick={() => { setAt(b.up); setPick(null); }}>↑ Up</button>}<span className="mono">{b.at.path}</span></div>
+          <div className="files-pick-list mt8">{b.kids.filter((k) => k.folder || wantFile).map((k) => <div key={k.id} className={"files-pick-row" + (pick && pick.id === k.id ? " on" : "")}
+            onClick={() => { if (k.folder) { setAt(k.id); setPick(null); } else setPick(k); }}>{k.folder ? "📁 " : "📄 "}{k.name}</div>)}
+            {!b.kids.filter((k) => k.folder || wantFile).length && <div className="tiny muted">Nothing inside.</div>}</div></>}</div>}
+      {err && <ErrorBox error={err} />}
+      <div className="row mt8" style={{ gap: 8, justifyContent: "flex-end" }}>
+        <button className="btn" onClick={onClose}>Cancel</button>
+        {tab === "type" ? <button className="btn primary" disabled={busy || val.trim().length < 3 || val.trim() === x.path} onClick={() => save(null)}>{busy ? "Checking…" : "Check and save"}</button>
+          : wantFile ? <button className="btn primary" disabled={busy || !pick} onClick={() => save(pick)}>{busy ? "Saving…" : pick ? "Use " + pick.name : "Pick the Excel file"}</button>
+          : <button className="btn primary" disabled={busy || !b} onClick={() => save({ id: b.at.id, web_url: b.at.web_url, drive: b.drive })}>{busy ? "Saving…" : "Use this folder"}</button>}
+      </div>
+    </Modal>);
 }
 function ClientLedgers({ c, lq, me }) {
   const [busy, setBusy] = useState(false);
@@ -9716,11 +9841,6 @@ function ClientLedgers({ c, lq, me }) {
             {me.is_admin && l.mode !== "live" && <button className="btn sm" disabled={busy} onClick={() => setFill(l)} title="Fill the Emp ID column from names typed in Comment (By: name), from Shastra's list">Names to Emp IDs</button>}
             {me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setMode(l)}>{l.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}
             {me.is_admin && l.history && l.mode !== "live" && <button className="btn sm danger" disabled={busy} onClick={() => setRm(l)} title="Remove this past ledger (an import) so it can be imported again. Nothing in AR changes; the OneDrive file stays.">Remove</button>}</td></tr>)}</tbody></table>}
-      {c.od && c.od.scopes && c.od.scopes.eob && c.od.scopes.eob.path && <table className="od-files"><tbody><tr>
-        <td className="b">Denial EOB folder<div className="tiny muted">Payment posting saves each denial EOB here, Claim # in the file name</div></td>
-        <td className="small"><span className="mono">{c.od.scopes.eob.path}</span><div className="tiny muted">Read with the Posting ledger (every 2 minutes, or Sync now)</div></td>
-        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{safeHref(c.od.scopes.eob.link) && <a className="btn sm primary" href={safeHref(c.od.scopes.eob.link)} target="_blank" rel="noopener">Open in OneDrive ↗</a>}
-          <button className="btn sm" onClick={() => copyPath(c.od.scopes.eob.path)}>Copy path</button></td></tr></tbody></table>}
       {ed && <LedgerEditModal c={c} l={ed} me={me} onClose={() => setEd(null)} onDone={() => { setEd(null); lq.reload(); }} />}
       {rm && <LedgerRemoveModal l={rm} onClose={() => setRm(null)} onDone={() => { setRm(null); lq.reload(); }} />}
       {fill && <LedgerFillEmpModal l={fill} onClose={() => setFill(null)} onDone={() => { lq.reload(); }} />}
@@ -12278,7 +12398,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",

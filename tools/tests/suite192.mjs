@@ -158,7 +158,7 @@ S("The page");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
   ok("Ledger board: Denial EOB folder ↗, Copy EOB path, the EOB column, the missing chip", /Denial EOB folder ↗/.test(src) && /Copy EOB path/.test(src) && /function LedgerEobCell/.test(src) && /Denial EOB missing: <b>/.test(src));
-  ok("client card: the Denial EOB folder row with Open in OneDrive and Copy path", /c\.od\.scopes\.eob\.path/.test(src) && /Denial EOB folder<div/.test(src));
+  ok("client card: the Denial EOB folder row with Open in OneDrive and Copy path", /what: "Denial EOB folder"/.test(src) && /folder\("eob"/.test(src));
   ok("no upload in Brahmastra (owner: a folder instead)", !/ledger\.eobAdd/.test(src));
 }
 

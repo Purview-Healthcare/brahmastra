@@ -909,6 +909,13 @@ async function demoClientRun(env, now = Date.now()) {
 const QA_FOLDER = "QA tracker";
 const QA_READ_MS = 50 * 60000;
 const qaMonthOf = (ms) => istISO(ms).slice(0, 7);
+/* 2.199.0 (owner, 21 Dec 2026, Files table): a QA folder changed by hand (Edit) gets the new month's QA file; otherwise the usual path */
+async function qaFileAt(env, clientId, key, name) {
+  const row = await one(env, "SELECT od_drive_id, od_prod_json FROM clients WHERE id = ?", clientId);
+  const f = row && jsonObj(row.od_prod_json)[key];
+  if (!(f && f.hand && f.id && row.od_drive_id)) return null;
+  return { at: `/drives/${encodeURIComponent(row.od_drive_id)}/items/${encodeURIComponent(f.id)}:/${encodeURIComponent(name)}:`, path: (f.path || "QA") + " › " + name };
+}
 async function qaMake(env, user, clientId, month, tok) {
   const have = await one(env, "SELECT * FROM qa_trackers WHERE client_id = ? AND scope = 'ar' AND month = ?", clientId, month);
   if (have && have.item_id) return { tracker: have, made: false };
@@ -917,9 +924,9 @@ async function qaMake(env, user, clientId, month, tok) {
   const name = odFileName("QA -", c.name, "- AR - " + monthLabel(month)) + ".xlsx";
   // 2.165.0 (owner): a new month's tracker goes in the client's own QA folder, Brahmastra Clients / <Client> / QA / QA AR (same format);
   // a tracker already made stays where it is (read by its id)
-  const parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_ar, name];
+  const parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_ar, name], hand = await qaFileAt(env, c.id, "qa_ar", name);
   const owner = encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT);
-  const at = "/users/" + owner + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
+  const at = hand ? hand.at : "/users/" + owner + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
   let it = null;
   try { it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl"); }
   catch (e) {
@@ -931,7 +938,7 @@ async function qaMake(env, user, clientId, month, tok) {
     else throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
   }
   const drive = (it.parentReference && it.parentReference.driveId) || "";
-  const link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = parts.join(" › "), now = Date.now();
+  const link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = hand ? hand.path : parts.join(" › "), now = Date.now();
   const id = have ? have.id : uuid();
   if (have) await run(env, "UPDATE qa_trackers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
   else await run(env, `INSERT INTO qa_trackers (id, client_id, scope, month, drive_id, item_id, name, path, web_url, created_at, created_by_name) VALUES (?,?,'ar',?,?,?,?,?,?,?,?)`,
@@ -1291,7 +1298,7 @@ const SCOPE_FOLDER = { ar: "AR", posting: "Payment posting", submission: "Submis
    Submission QA come later: add them here (qa_posting: "QA Payment posting", qa_submission: "QA Submission"). Kept in od_prod_json. */
 const QA_ROOT = "QA";
 const EV_ROOT = "Eligibility Verification";
-const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV", qa_posting: "QA Posting" };   // owner, 17 Dec 2026: one QA folder, a sheet folder per scope
+const QA_FOLDERS = { qa_ar: "QA AR", qa_ev: "QA EV", qa_posting: "QA Posting", qa_submission: "QA Submission" };   // + QA Submission (owner, 21 Dec 2026, Files table)   // owner, 17 Dec 2026: one QA folder, a sheet folder per scope
 const DEPT_SCOPE = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection" };
 const DESK_HEADER = ["Sr. No", "Date", "Department", "Done by", "Client", "Location", "Claim #", "Account #", "Patient", "Payer", "DOS", "Balance", "Action", "Proof date",
   "Check / reference", "Amount", "Reason / code", "Comment", "Sent by (AR)", "Sent at", "Within TAT"];   // the client's own TAT (the hand-off's due time), not always 24 hours
@@ -1565,6 +1572,40 @@ async function odShareLink(tok, driveId, itemId, fallback) {
   try { const r = await graphCall(tok, "POST", `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/createLink`, { type: "edit", scope: "organization" }); return (r && r.link && r.link.webUrl) || fallback || ""; }
   catch (e) { return fallback || ""; }
 }
+/* ---- Files table (owner, 21 Dec 2026, 2.199.0): Edit a line's folder or file ---- */
+const FILES_FOLDERS = { inventory: "AR inventory", ar: "AR production", qa_ar: "AR QA", qa_ev: "EV QA", submission: "Submission production", qa_submission: "Submission QA",
+  rejection: "Rejection ledger", posting: "Posting production", qa_posting: "Posting QA", eob: "Denial EOB" };
+// who edits: the admin, or the client's team lead (as for ledger.edit); Sync now: anyone who edits the client
+async function filesClient(env, user, clientId, sync) {
+  const c = await one(env, `SELECT * FROM clients WHERE id = ?${scopeSql(user, "id")}`, str(clientId, 60), ...scopeArgs(user));
+  if (!c) throw bad("Unknown client.");
+  const ok = sync ? (user.is_admin || (user.role === "supervisor" && canEditClient(user, c.id))) : (user.is_admin || (user.role === "supervisor" && !deskOf(user) && canEditClient(user, c.id)));
+  if (!ok) throw denied("The admin or the client's team lead changes its files.");
+  if (!c.od_drive_id || !c.od_folder_id) throw bad("This client's OneDrive folders are not made yet. Press Make folders now first.");
+  return c;
+}
+// "Brahmastra Clients › NAEC › QA" from a drive item (its parent's path + its name)
+function odItemPath(it) {
+  const pp = String((it.parentReference && it.parentReference.path) || "");
+  const after = pp.includes("root:") ? pp.slice(pp.indexOf("root:") + 5) : "";
+  const parts = after.split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  return parts.concat(it.name || "").filter(Boolean).join(" › ");
+}
+// a typed path (Brahmastra Clients › NAEC › QA, or with /), a pasted OneDrive link, or an item picked in files.browse
+async function odFindItem(tok, drive, { value, itemId }) {
+  const sel = "?$select=id,name,folder,file,parentReference,webUrl";
+  try {
+    if (itemId) return await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(itemId)}${sel}`);
+    if (/^https:\/\//i.test(value)) return await graphCall(tok, "GET", "/shares/" + evShareId(value) + "/driveItem" + sel);
+    const parts = value.split(/\s*(?:›|>|\/|\\)\s*/).map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) throw bad("Type the path, like Brahmastra Clients › Client › QA.");
+    return await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/root:/${parts.map(encodeURIComponent).join("/")}${sel}`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400) throw e;
+    if (/\((404|400|403)/.test(String(e && e.message))) throw bad("OneDrive did not find that. Check the path or link, or pick it from OneDrive.");
+    throw e;
+  }
+}
 async function ensureClientFolders(env, clientId, tok) {
   const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (!c) return null;
@@ -1589,9 +1630,10 @@ async function ensureClientFolders(env, clientId, tok) {
     const holder = await one(env, "SELECT name FROM clients WHERE od_folder_id = ? AND id <> ?", folder.id, c.id);
     if (holder) throw new ApiError(409, `The OneDrive folder ${CLIENT_ROOT} › ${folder.name} is ${holder.name}'s, so ${c.name} cannot use it. Give ${c.name} a name that differs in OneDrive.`);
     const odn = folder.name || odName(c.name);
-    const inv = await odChild(tok, drive, folder.id, "Inventory");
+    // 2.199.0: a folder set by hand on the Files table (Edit) is kept, never made again
+    const inv = (have.inventory && have.inventory.id) ? { id: have.inventory.id, webUrl: have.inventory.link } : await odChild(tok, drive, folder.id, "Inventory");
     const prod = await odChild(tok, drive, folder.id, "Production");
-    const link = await odShareLink(tok, drive, folder.id, folder.webUrl), invLink = await odShareLink(tok, drive, inv.id, inv.webUrl), prodLink = await odShareLink(tok, drive, prod.id, prod.webUrl);
+    const link = await odShareLink(tok, drive, folder.id, folder.webUrl), invLink = (have.inventory && have.inventory.link) || await odShareLink(tok, drive, inv.id, inv.webUrl), prodLink = await odShareLink(tok, drive, prod.id, prod.webUrl);
     const scopes = {};
     for (const [k, nm] of Object.entries(SCOPE_FOLDER)) { const f = (have[k] && have[k].id) ? have[k] : null; if (f) { scopes[k] = f; continue; } const it = await odChild(tok, drive, prod.id, nm); scopes[k] = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, "Production", nm].join(" › ") }; }
     // the QA folder and one folder a QA scope in it (2.165.0)
@@ -1607,7 +1649,7 @@ async function ensureClientFolders(env, clientId, tok) {
     if (have.ev && have.ev.id) scopes.ev = have.ev;
     else if (jsonList(c.scope_json).includes("ev")) { const it = await odChild(tok, drive, folder.id, EV_ROOT); scopes.ev = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, EV_ROOT].join(" › ") }; }
     await run(env, `UPDATE clients SET od_drive_id = ?, od_folder_id = ?, od_inventory_id = ?, od_production_id = ?, od_link = ?, od_inventory_link = ?, od_production_link = ?, od_prod_json = ?, od_status_json = ?, od_name = ? WHERE id = ?`,
-      drive, folder.id, inv.id, prod.id, link, invLink, prodLink, JSON.stringify(scopes), JSON.stringify({ ok: true, at: Date.now(), path: [CLIENT_ROOT, odn].join(" › ") }), odn, c.id);
+      drive, folder.id, inv.id, prod.id, link, invLink, prodLink, JSON.stringify({ ...have, ...scopes }), JSON.stringify({ ok: true, at: Date.now(), path: [CLIENT_ROOT, odn].join(" › ") }), odn, c.id);
     if (!c.od_folder_id) await audit(env, null, "client.folders", c.id, `OneDrive folders made: ${CLIENT_ROOT} › ${odn} › Inventory; Production › AR, Payment posting, Submission, Rejections; QA › ${Object.values(QA_FOLDERS).join(", ")}`);
     return one(env, "SELECT * FROM clients WHERE id = ?", c.id);
   } catch (e) {
@@ -3005,9 +3047,11 @@ const outboxWaiting = async (env, clientId, scope) => ((await one(env, "SELECT C
 // the header, tab and formats of a desk's rows (deskProduction writes them so too)
 const deskSheetOf = (scope) => { const header = scope === "submission" ? SUB_HEADER : scope === "posting" ? POST_HEADER : DESK_HEADER; return { header, sheet: DESK_SHEET[scope] || SCOPE_FOLDER[scope],
   fmt: scope === "submission" ? SUB_FMT : scope === "posting" ? POST_FMT : DESK_FMT }; };
-async function retryOutbox(env, { limit = 100 } = {}) {
+async function retryOutbox(env, { limit = 100, client_id = "", scope = "" } = {}) {
   const now = Date.now(), out = { written: 0, failed: 0 };
-  const rows = await all(env, "SELECT * FROM od_outbox WHERE done_at IS NULL AND (taken_at IS NULL OR taken_at < ?) ORDER BY at, id LIMIT ?", now - OUTBOX_TAKE_MS, limit);
+  // 2.199.0: Sync now on the Files table writes one client's waiting rows of one file
+  const rows = client_id ? await all(env, "SELECT * FROM od_outbox WHERE done_at IS NULL AND client_id = ? AND scope = ? AND (taken_at IS NULL OR taken_at < ?) ORDER BY at, id LIMIT ?", client_id, scope, now - OUTBOX_TAKE_MS, limit)
+    : await all(env, "SELECT * FROM od_outbox WHERE done_at IS NULL AND (taken_at IS NULL OR taken_at < ?) ORDER BY at, id LIMIT ?", now - OUTBOX_TAKE_MS, limit);
   if (!rows.length) return out;
   let tok;
   try { tok = await graphAppToken(env); } catch (e) { return { ...out, error: String(e && e.message || e).slice(0, 200) }; }
@@ -3804,6 +3848,7 @@ const TYPED_MAX = {
   "ledger.reviewKeep": { note: [600, "The note"] },
   "ledger.setMode": { note: [600, "The note"] },
   "ledger.reset": { note: [600, "The note"] },
+  "files.set": { value: [1500, "The path or link"] },
   "ledger.remove": { note: [600, "The note"] },
   "ledger.edit": { title: [60, "The title"] },
   "templates.save": { title: [80, "The title"], text: [1500, "The text"] },
@@ -9908,8 +9953,8 @@ async function pqaTrackerMake(env, tok, clientId, month) {
   const have = await one(env, "SELECT * FROM qa_trackers WHERE client_id = ? AND scope = 'posting' AND month = ?", clientId, month);
   if (have && have.item_id) return have;
   const c = await one(env, "SELECT id, name, od_name FROM clients WHERE id = ?", clientId); if (!c) throw bad("Unknown client.");
-  const name = odFileName("QA -", c.name, "- Posting - " + monthLabel(month)) + ".xlsx", parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_posting, name];
-  const at = "/users/" + encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT) + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
+  const name = odFileName("QA -", c.name, "- Posting - " + monthLabel(month)) + ".xlsx", parts = [CLIENT_ROOT, odClientName(c), QA_ROOT, QA_FOLDERS.qa_posting, name], hand = await qaFileAt(env, c.id, "qa_posting", name);
+  const at = hand ? hand.at : "/users/" + encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT) + "/drive/root:/" + parts.map(encodeURIComponent).join("/") + ":";
   let it = null;
   try { it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl"); }
   catch (e) {
@@ -9920,7 +9965,7 @@ async function pqaTrackerMake(env, tok, clientId, month) {
     else if (r.status === 409) it = await graphCall(tok, "GET", at + "?$select=id,name,parentReference,webUrl");
     else throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
   }
-  const drive = (it.parentReference && it.parentReference.driveId) || "", link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = parts.join(" › "), id = have ? have.id : uuid();
+  const drive = (it.parentReference && it.parentReference.driveId) || "", link = await odShareLink(tok, drive, it.id, it.webUrl || ""), path = hand ? hand.path : parts.join(" › "), id = have ? have.id : uuid();
   if (have) await run(env, "UPDATE qa_trackers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
   else await run(env, `INSERT INTO qa_trackers (id, client_id, scope, month, drive_id, item_id, name, path, web_url, created_at, created_by_name) VALUES (?,?,'posting',?,?,?,?,?,?,?,?)`,
     id, c.id, month, drive, it.id, it.name, path, link, Date.now(), "Brahmastra");
@@ -16950,6 +16995,70 @@ const OPS = {
     await audit(env, user, "ledger.edit", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: title changed to ${title}.${renamed ? " OneDrive file: " + name : ""} ${file_note}`.trim());
     return { id: lg.id, title, name, path, renamed, file_note };
   },
+  /* ---- Files table on the client card (owner, 21 Dec 2026, 2.199.0) ----
+     One line a file or folder, by team: AR inventory, AR production, AR QA; EV production, EV QA; Submission ledger, Submission QA,
+     Rejection ledger; Posting ledger, Posting QA, Denial EOB folder. Edit points a line at another folder (or, for a ledger, another
+     Excel file): typed or pasted (a path or a OneDrive link), or picked from OneDrive (files.browse). */
+  "files.browse": async ({ env, user, payload }) => {
+    const c = await filesClient(env, user, payload.client_id);
+    const tok = await graphAppToken(env), drive = c.od_drive_id;
+    const id = str(payload.item_id, 200) || c.od_folder_id;
+    const it = await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,name,folder,parentReference,webUrl`);
+    if (!it || !it.folder) throw bad("That is not a folder.");
+    const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/children?$top=200&$select=id,name,folder,file`)) || {}).value || [];
+    // the drive's root has no parent path: nothing above it
+    const pr = it.parentReference || {};
+    return { drive, at: { id: it.id, name: it.name || "", path: odItemPath(it) || "OneDrive", web_url: it.webUrl || "" }, up: pr.path && pr.id ? pr.id : "",
+      kids: kids.filter((k) => k.folder || /\.(xlsx|xlsm)$/i.test(k.name || "")).map((k) => ({ id: k.id, name: k.name, folder: !!k.folder }))
+        .sort((a, b) => (b.folder - a.folder) || a.name.localeCompare(b.name)).slice(0, 200) };
+  },
+  "files.set": async ({ env, user, payload }) => {
+    const c = await filesClient(env, user, payload.client_id);
+    const key = str(payload.key, 80), value = str(payload.value, 1500).trim(), itemId = str(payload.item_id, 200);
+    const ledgerId = key.startsWith("ledger:") ? key.slice(7) : "";
+    if (!ledgerId && !FILES_FOLDERS[key]) throw bad("Which line?");
+    if (!value && !itemId) throw bad("Type a path, paste a OneDrive link, or pick it from OneDrive.");
+    const tok = await graphAppToken(env);
+    const it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+    const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
+    const path = odItemPath(it);
+    if (ledgerId) {
+      const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND client_id = ? AND active = 1", ledgerId, c.id);
+      if (!lg) throw bad("Unknown ledger.");
+      if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
+      if (it.id === lg.item_id) return { key, path: lg.path, same: true };
+      if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
+      const acted = await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND acted_hash <> ''", lg.id);
+      if (acted && acted.n) throw bad("Brahmastra has acted on rows of this ledger, so it keeps its file. Make a new ledger for the other file (⋯ menu).");
+      const link = await odShareLink(tok, drive, it.id, it.webUrl || "");
+      await env.DB.batch([env.DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = ?").bind(lg.id), env.DB.prepare("DELETE FROM ledger_eobs WHERE ledger_id = ?").bind(lg.id),
+        env.DB.prepare("UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ?, last_sync_at = NULL, sync_json = '{}' WHERE id = ?").bind(drive, it.id, it.name || "", path, link, lg.id)]);
+      await audit(env, user, "files.set", c.id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: file changed from ${lg.path} to ${path}`);
+      let sync = null;
+      try { sync = await ledgerSync(env, { ...(await one(env, "SELECT * FROM ledgers WHERE id = ?", lg.id)), sync_json: "{}" }, { by: user, manual: true }); } catch (e) { sync = { error: String(e && e.message || e).slice(0, 200) }; }
+      return { key, path, web_url: link, sync };
+    }
+    if (!it.folder) throw bad("This line is a folder: pick the folder, not a file.");
+    if (drive !== c.od_drive_id) throw bad("Pick a folder in Brahmastra's OneDrive (where Brahmastra Clients is), so Brahmastra can write there.");
+    if (it.id === c.od_folder_id || it.id === c.od_production_id) throw bad("That is the client's own top folder: pick the folder inside it.");
+    const others = await all(env, "SELECT name FROM clients WHERE id <> ? AND (od_inventory_id = ? OR od_prod_json LIKE ?)", c.id, it.id, "%" + it.id + "%");
+    if (others.length) throw bad(`${others[0].name} already uses that folder. Two clients never share a folder.`);
+    const have = jsonObj(c.od_prod_json), was = (have[key] && have[key].path) || (key === "inventory" ? [CLIENT_ROOT, c.od_name || c.name, "Inventory"].join(" › ") : "");
+    const link = await odShareLink(tok, drive, it.id, it.webUrl || "");
+    have[key] = { id: it.id, link, path, hand: 1 };
+    await run(env, "UPDATE clients SET od_prod_json = ? WHERE id = ?", JSON.stringify(have), c.id);
+    if (key === "inventory") await run(env, "UPDATE clients SET od_inventory_id = ?, od_inventory_link = ? WHERE id = ?", it.id, link, c.id);
+    await audit(env, user, "files.set", c.id, `${FILES_FOLDERS[key]} folder changed${was ? " from " + was : ""} to ${path}`);
+    return { key, path, link };
+  },
+  /* Sync now on a production line: write the rows still waiting for that file (the hourly job does it otherwise) */
+  "files.flush": async ({ env, user, payload }) => {
+    const c = await filesClient(env, user, payload.client_id, true);
+    const scope = str(payload.scope, 30);
+    if (!SCOPE_FOLDER[scope]) throw bad("Which file?");
+    const r = await retryOutbox(env, { client_id: c.id, scope, limit: 200 });
+    return { ...r, waiting: await outboxWaiting(env, c.id, scope) };
+  },
   "ledger.setMode": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
     if (!lg) throw bad("Unknown ledger.");
@@ -18829,7 +18938,7 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%qa_submission%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
         try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
