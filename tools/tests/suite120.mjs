@@ -125,7 +125,7 @@ S("The page and the rules");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
   ok("client files: the new words read, the old ones keep theirs", /"client to refile": "Client to refile", "sent to reprocess": "Sent to reprocess"/.test(src) && /"sent back to reprocess": "REPROCESS"/.test(src));
   ok("misrouted check knows both words", /NOT IN \('Need to submit', 'Need to Resubmit', ''\)/.test(WK) && !/NOT IN \('Need to Resubmit', ''\)/.test(WK));
-  ok("version 2.155.0 or later", /const VERSION = "2\.(15[5-9]|1[6-9]\d|[2-9]\d\d)\.\d+"/.test(WK));
+  ok("version 2.155.0 or later", /const VERSION = "2\.(15[5-9]|1[6-9]\d|2\d\d)\.\d+"/.test(WK));
   ok("the rules say it", /## Resubmission actions/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

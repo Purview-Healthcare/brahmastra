@@ -104,7 +104,7 @@ S("The code and the rules");
 {
   const W = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("version 2.186.0 or later", /const VERSION = "2\.(18[6-9]|19\d|[2-9]\d\d)\.\d+"/.test(W));
+  ok("version 2.186.0 or later", /const VERSION = "2\.(18[6-9]|19\d|2\d\d)\.\d+"/.test(W));
   ok("the rules say it", /Submission person and backups act on (its|the client's) Rejections/i.test(rules));
 }
 const fails = results.filter((r) => !r.pass);

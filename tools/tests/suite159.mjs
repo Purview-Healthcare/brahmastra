@@ -92,7 +92,7 @@ const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFi
 ok("Claims is the first sub tab for auditors", /\[\["todo", "Claims", d\.counts\.to_audit, "amber"\], \["dash", "Dashboard"\]/.test(src));
 ok("plans: All claims, Suggested sample, Stage target only; tick and N per biller", /"Suggested sample"\], \["stage", "Stage target only"\]/.test(src) && /per biller/.test(src));
 ok("My audit set: download with errors and notes", /function AuditSetView\(/.test(src) && /"Error notes"/.test(src) && /book_append_sheet\(wb, XLSX\.utils\.json_to_sheet\(errs/.test(src));
-ok("version 2.169.0 or later", /const VERSION = "2\.(169|1[7-9]\d|[2-9]\d\d)\.\d+"/.test(W));
+ok("version 2.169.0 or later", /const VERSION = "2\.(169|1[7-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /Audit › Claims/.test(rules) && /My audit set/.test(rules));
 
 S("Dashboard (2.167.0): billers with their claims under them, errors and notes for the download");

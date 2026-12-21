@@ -107,12 +107,12 @@ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.read
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("Needs attention no longer has From the file: TL takes care (owner, 17 Dec 2026)", !/From the file: TL takes care/.test(src) && !/function FileTLView\(/.test(src));
 ok("every Needs attention list has Download CSV (owner, 17 Dec 2026)", ["named-biller-cant-take-it.csv", "flagged-by-billers.csv", "sent-back-by-", "client-requests-to-send.csv"].every((n) => src.includes(n)) && (src.match(/<AttnCsv /g) || []).length === 4);
-// 2.216.0: 3+ follow-ups left Needs attention for the Claims Follow-ups box, whose list downloads with the Claims Download CSV
+// 2.217.0: 3+ follow-ups left Needs attention for the Claims Follow-ups box, whose list downloads with the Claims Download CSV
 ok("3+ follow-ups downloads from Claims (the Follow-ups box with Download CSV)", /function FollowUpsPick/.test(src) && /onClick=\{exportProduction\}/.test(src));
 ok("Manage › SAAG reference has File labels", /function FileLabelsCard\(/.test(src) && /<FileLabelsCard me=\{me\} \/>/.test(src));
 ok("the ledger shows Chargeback with the SAAG", /Chargeback<\/span>/.test(src) && /Biller's SAAG/.test(src));
 ok("the upload screen says how many were read as SAAG", /read as SAAG \(Manage › SAAG reference › File labels\)/.test(src));
-ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d|[2-9]\d\d)\.\d+"/.test(W));
+ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /File labels to SAAG/.test(rules) && /write-off approval, bill-patient approval and portal access/i.test(rules) && /Chargeback/.test(rules));
 
 const fails = results.filter((r) => !r.pass);
