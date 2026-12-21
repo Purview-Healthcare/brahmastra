@@ -159,3 +159,13 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
 - Same rule on the page (remitCheck) and the server (cleanRemit). Test: suite157. The older checks get the answer a biller would give
   from the rig (With EOB where the EOB was already needed, else one made-up Without EOB line); suite115's form text check moved to the new note.
 
+
+## Claims page cards (owner, 21 Dec 2026, server 2.196.0 / page 2.212.0)
+- Six cards above the Claims filters, each with the count and the $ amount (balance): Total inventory (with Fresh · Worked),
+  Assigned today (and how many billers), Worked today (and % of today's assigned worked), Unassigned (open, nobody has it, not at
+  a desk), Follow-up due (worked, follow-up today or earlier), Overdue.
+- Overdue (owner: "overdue means assigned but users done complete"): given to a biller before today (India day) and still on
+  their list (assigned / in progress), not worked since. A claim at a desk or with the client is not overdue. The old
+  "Overdue, no new entry" tick box (follow-up date passed) stays as it was.
+- The cards follow every filter below them (op claims.summary, same WHERE as claims.list: claimsWhere). Clicking a card filters
+  the list to those claims (claims.list card); the cards themselves stay put. Total inventory shows all again. Check: suite191.

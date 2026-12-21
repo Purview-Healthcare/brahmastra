@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.196.0";
+const VERSION = "2.197.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -57,6 +57,83 @@ const INV_STAGE_SQL = Object.assign(Object.create(null), {
   overdue: `c.state = 'completed' AND ${INV_NO_OPEN_HO} AND COALESCE(c.follow_up_on, '') <> '' AND c.follow_up_on < ?`,
   due: `c.state = 'completed' AND ${INV_NO_OPEN_HO} AND c.follow_up_on = ?`,
   later: `c.state = 'completed' AND ${INV_NO_OPEN_HO} AND NOT (COALESCE(c.follow_up_on, '') <> '' AND c.follow_up_on < ?) AND COALESCE(c.follow_up_on, '') <> ?`,
+});
+/* The Claims page's filters as one WHERE (claims c), shared by claims.list and claims.summary so the cards above the list count
+   exactly the claims the list shows. payload.card narrows to one card (CLAIM_CARD_SQL). */
+function claimsWhere(user, payload) {
+  if (payload.stage && !ownKey(INV_STAGE_SQL, payload.stage)) throw bad("Unknown stage.");
+  const where = [], params = [];
+  const ro = respOnly(user);
+  if (ro) { where.push(`c.client_id IN ${IN_LIST}`); params.push(listArg(ro)); }
+  if (user.scope) { where.push(`c.client_id IN ${IN_LIST}`); params.push(listArg(user.scope)); }
+  if (payload.client_id) { where.push("c.client_id = ?"); params.push(payload.client_id); }
+  if (payload.location_id) { where.push("c.location_id = ?"); params.push(payload.location_id); }
+  if (payload.state === "workable") where.push(`c.state IN ${WORKABLE}`);
+  else if (payload.state) { where.push("c.state = ?"); params.push(str(payload.state, 20)); }
+  for (const f of ["tier", "status_class", "payer", "inventory_kind"]) if (payload[f]) { where.push(`c.${f} = ?`); params.push(str(payload[f], 200)); }
+  // the age bucket today (as each row shows its age), not the one saved at upload
+  if (payload.bucket) { const ab = ageBucketArgs(str(payload.bucket, 20), isoDate(payload.today) || isoToday()); if (ab) { where.push("c." + IN_AGE_BUCKET); params.push(...ab); } else { where.push("c.bucket = ?"); params.push(str(payload.bucket, 200)); } }
+  if (payload.assigned_to === "__none") where.push("c.assigned_to IS NULL");
+  else if (payload.assigned_to) { where.push("c.assigned_to = ?"); params.push(str(payload.assigned_to, 60)); }
+  if (payload.worked_before === true) where.push("c.worked_before = 1");
+  if (payload.worked_before === false) where.push("c.worked_before = 0");
+  // DOW (2.141.0): the last date the claim was worked, or never worked
+  if (payload.dow_never === true) where.push("COALESCE(c.last_worked_on, '') = ''");
+  else { const a = isoDate(payload.dow_from), b = isoDate(payload.dow_to); if (a) { where.push("c.last_worked_on >= ?"); params.push(a); } if (b) { where.push("c.last_worked_on <= ? AND c.last_worked_on <> ''"); params.push(b); } }
+  if (payload.escalated) where.push("c.escalated = 1");
+  // 2.133.0: claims a ledger acted on, waiting for the AR biller's review (any, or one kind: posted, balance, denial, credit, ar)
+  if (payload.ledger_review) { const k = str(payload.ledger_review, 20); if (k !== "any" && !LEDGER_REVIEW_UI[k]) throw bad("Unknown ledger review.");
+    where.push(LEDGER_REVIEW_SQL(k !== "any")); if (k !== "any") params.push(k); }
+  // "<desk> needs assistance from AR" (assist:posting, assist:submission, assist:rejection) or any desk (assist:any): the claims whose
+  // tag says so, a desk's <desk>_back or the older <desk>_assist (handoffAssistStatuses, the tag's own rule)
+  // A desk state (desk:<desk>:<state>, or desk:any:<state>): the claims with a hand-off in that state, by the desk page's own rule
+  // (deskStateSql), so the count is the desk's tab or card for the same clients
+  if (payload.handoff_status) { const hs = str(payload.handoff_status, 40), aa = handoffAssistStatuses(hs), ds = /^desk:(posting|submission|rejection|any):([a-z]+)$/.exec(hs);
+    const dq = ds && deskStateSql(ds[2], Date.now());
+    if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); }
+    else if (ds && dq && !(ds[2] === "recheck" && ["posting", "rejection"].includes(ds[1]))) { const dd = FILTER_DESK_DEPTS[ds[1]];
+      where.push(`EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.dept IN (${dd.map(() => "?").join(",")}) AND ${dq[0]})`); params.push(...dd, ...dq[1]); }
+    else if (ds) where.push("0 = 1");
+    else { where.push("c.handoff_status = ?"); params.push(hs); } }
+  // Posting / submission people see what is handed to their desk, and every claim of a client they are responsible for.
+  { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
+    if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); }
+    // a claim a team lead gave to an AR person is not a desk person's to see (README), team leads with clients too
+    if (deskOf(user)) where.push(deskGivenAwaySql(user, "c.id").replace(/^ AND /, "")); }
+  if (payload.provider) { where.push("c.provider LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.provider, 80).trim())); }
+  if (payload.cpt) { where.push("c.cpt LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.cpt, 40).trim())); }
+  if (payload.payer_like) { where.push("c.payer LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.payer_like, 80).trim())); }
+  if (payload.min_balance != null && payload.min_balance !== "") { where.push("c.balance >= ?"); params.push(num(payload.min_balance, 0)); }
+  // Turning 90 within N days: 91 - N to 90 days old today
+  if (payload.turning90 != null && payload.turning90 !== "") { const n = Math.max(1, Math.min(30, Math.round(num(payload.turning90, 7)))); where.push(`${AGE_SQL("c.")} BETWEEN ? AND 90 AND c.balance > 0`); params.push(isoDate(payload.today) || isoToday(), 91 - n); }
+  // Older than N days, by date of service (the age the over-90 target uses), else the file's age.
+  if (payload.min_age != null && payload.min_age !== "") { where.push("(CASE WHEN c.dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN COALESCE(julianday(?) - julianday(substr(c.dos, 1, 10)), c.age_days) ELSE c.age_days END) >= ?"); params.push(isoDate(payload.today) || isoToday(), num(payload.min_age, 0)); }
+  if (payload.max_balance != null && payload.max_balance !== "") { where.push("c.balance <= ?"); params.push(num(payload.max_balance, 0)); }
+  if (payload.saag_status) { where.push("c.last_status_code = ?"); params.push(str(payload.saag_status, 60)); }
+  if (payload.saag_bucket) { where.push("c.last_bucket = ?"); params.push(str(payload.saag_bucket, 20)); }
+  if (payload.worked === "yes") where.push("c.last_status_code <> ''");
+  if (payload.worked === "no") where.push("c.last_status_code = ''");
+  if (payload.follow_up_due) { where.push("c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?"); params.push(isoDate(payload.today) || isoToday()); }
+  // overdue: as Inventory status counts it, so a claim waiting on the client or at a desk is not in it
+  if (payload.overdue) { where.push(`c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on < ? AND ${INV_NO_OPEN_HO}`); params.push(isoDate(payload.today) || isoToday()); }
+  // stage: exactly one of Inventory status's stages, so a stage button opens the claims it counts
+  if (payload.stage && ownKey(INV_STAGE_SQL, payload.stage)) { where.push(INV_STAGE_SQL[payload.stage]); const t = isoDate(payload.today) || isoToday(); params.push(...(payload.stage === "overdue" || payload.stage === "due" ? [t] : payload.stage === "later" ? [t, t] : [])); }
+  if (payload.q) { const q = likeAny(str(payload.q, 80).trim()); where.push(`(c.claim_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.payer LIKE ?${LIKE_ESC})`); params.push(q, q, q, q); }
+  // one date of service (the urgent allocation box's search, when the claim number is not known)
+  if (payload.dos && isoDate(payload.dos)) { where.push("substr(c.dos, 1, 10) = ?"); params.push(isoDate(payload.dos)); }
+  if (payload.card) { if (!ownKey(CLAIM_CARD_SQL, payload.card)) throw bad("Unknown card."); const t = isoDate(payload.today) || isoToday(); const cs = CLAIM_CARD_SQL[payload.card](t);
+    where.push(cs[0]); params.push(...cs[1]); }
+  return { where, params };
+}
+/* The cards above the Claims list (owner, 21 Dec 2026), by India's day (isoToday). Overdue (owner): "assigned but the user did not
+   complete": given to someone before today and still on their list, not worked since (a claim at a desk or with the client is not). */
+const istDayStartMs = (iso) => Date.parse(iso + "T00:00:00+05:30");
+const CLAIM_CARD_SQL = Object.assign(Object.create(null), {
+  assigned_today: (t) => ["c.assigned_to IS NOT NULL AND c.assigned_at >= ?", [istDayStartMs(t)]],
+  worked_today: (t) => ["c.last_worked_on = ?", [t]],
+  unassigned: () => [`c.assigned_to IS NULL AND c.state = 'open' AND ${INV_NO_OPEN_HO}`, []],
+  follow_up: (t) => ["c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?", [t]],
+  not_done: (t) => [`c.assigned_to IS NOT NULL AND c.state IN ('assigned','in_progress') AND c.assigned_at < ? AND ${INV_NO_OPEN_HO}`, [istDayStartMs(t)]],
 });
 // An escalation waits for the team lead wherever the claim is: on a list, at a desk (in process), or closed by that same save.
 const ESCALATION_STATES = "('open','assigned','in_progress','completed','in_process','closed')";
@@ -7812,9 +7889,9 @@ const NO_ACCOUNT_CODES = 100;
 const EMAIL_TEST_MAX = 5;
 const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "auth.signup", "meta.info", "auth.lookup", "auth.setupCode", "auth.completeSetup", "auth.loginById", "auth.adminCode", "auth.adminVerify", "auth.firstPassword"]);
 /* Read-only claim lists a biller may open for the clients they are responsible for (posting, submission...). */
-const DESK_READ_OPS = /^claims\.(list|stats)$/;
+const DESK_READ_OPS = /^claims\.(list|stats|summary)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
-const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
+const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|summary|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
 const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
@@ -9105,7 +9182,7 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
-      // 2.196.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
+      // 2.197.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && f.sub_type === "Fresh claim";
@@ -9441,7 +9518,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
   const sys = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" };
   const toAR = [];
-  // new submissions (2.196.0): the claims already stored under their keys (one read), and the client's locations by name
+  // new submissions (2.197.0): the claims already stored under their keys (one read), and the client's locations by name
   const newKeys = [...new Set(todo.filter((a) => a.act.type === "submitted" && !a.claim && a.act.add).map((a) => ledgerNewKey(a.x.f)))], newBy = new Map(), locBy = new Map();
   let nAdded = 0;
   if (newKeys.length) {
@@ -13883,66 +13960,7 @@ const OPS = {
 
   /* ---- claims (supervisor views) ---- */
   "claims.list": async ({ env, user, payload }) => {
-    if (payload.stage && !ownKey(INV_STAGE_SQL, payload.stage)) throw bad("Unknown stage.");
-    const where = [], params = [];
-    const ro = respOnly(user);
-    if (ro) { where.push(`c.client_id IN ${IN_LIST}`); params.push(listArg(ro)); }
-    if (user.scope) { where.push(`c.client_id IN ${IN_LIST}`); params.push(listArg(user.scope)); }
-    if (payload.client_id) { where.push("c.client_id = ?"); params.push(payload.client_id); }
-    if (payload.location_id) { where.push("c.location_id = ?"); params.push(payload.location_id); }
-    if (payload.state === "workable") where.push(`c.state IN ${WORKABLE}`);
-    else if (payload.state) { where.push("c.state = ?"); params.push(str(payload.state, 20)); }
-    for (const f of ["tier", "status_class", "payer", "inventory_kind"]) if (payload[f]) { where.push(`c.${f} = ?`); params.push(str(payload[f], 200)); }
-    // the age bucket today (as each row shows its age), not the one saved at upload
-    if (payload.bucket) { const ab = ageBucketArgs(str(payload.bucket, 20), isoDate(payload.today) || isoToday()); if (ab) { where.push("c." + IN_AGE_BUCKET); params.push(...ab); } else { where.push("c.bucket = ?"); params.push(str(payload.bucket, 200)); } }
-    if (payload.assigned_to === "__none") where.push("c.assigned_to IS NULL");
-    else if (payload.assigned_to) { where.push("c.assigned_to = ?"); params.push(str(payload.assigned_to, 60)); }
-    if (payload.worked_before === true) where.push("c.worked_before = 1");
-    if (payload.worked_before === false) where.push("c.worked_before = 0");
-    // DOW (2.141.0): the last date the claim was worked, or never worked
-    if (payload.dow_never === true) where.push("COALESCE(c.last_worked_on, '') = ''");
-    else { const a = isoDate(payload.dow_from), b = isoDate(payload.dow_to); if (a) { where.push("c.last_worked_on >= ?"); params.push(a); } if (b) { where.push("c.last_worked_on <= ? AND c.last_worked_on <> ''"); params.push(b); } }
-    if (payload.escalated) where.push("c.escalated = 1");
-    // 2.133.0: claims a ledger acted on, waiting for the AR biller's review (any, or one kind: posted, balance, denial, credit, ar)
-    if (payload.ledger_review) { const k = str(payload.ledger_review, 20); if (k !== "any" && !LEDGER_REVIEW_UI[k]) throw bad("Unknown ledger review.");
-      where.push(LEDGER_REVIEW_SQL(k !== "any")); if (k !== "any") params.push(k); }
-    // "<desk> needs assistance from AR" (assist:posting, assist:submission, assist:rejection) or any desk (assist:any): the claims whose
-    // tag says so, a desk's <desk>_back or the older <desk>_assist (handoffAssistStatuses, the tag's own rule)
-    // A desk state (desk:<desk>:<state>, or desk:any:<state>): the claims with a hand-off in that state, by the desk page's own rule
-    // (deskStateSql), so the count is the desk's tab or card for the same clients
-    if (payload.handoff_status) { const hs = str(payload.handoff_status, 40), aa = handoffAssistStatuses(hs), ds = /^desk:(posting|submission|rejection|any):([a-z]+)$/.exec(hs);
-      const dq = ds && deskStateSql(ds[2], Date.now());
-      if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); }
-      else if (ds && dq && !(ds[2] === "recheck" && ["posting", "rejection"].includes(ds[1]))) { const dd = FILTER_DESK_DEPTS[ds[1]];
-        where.push(`EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.dept IN (${dd.map(() => "?").join(",")}) AND ${dq[0]})`); params.push(...dd, ...dq[1]); }
-      else if (ds) where.push("0 = 1");
-      else { where.push("c.handoff_status = ?"); params.push(hs); } }
-    // Posting / submission people see what is handed to their desk, and every claim of a client they are responsible for.
-    { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
-      if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); }
-      // a claim a team lead gave to an AR person is not a desk person's to see (README), team leads with clients too
-      if (deskOf(user)) where.push(deskGivenAwaySql(user, "c.id").replace(/^ AND /, "")); }
-    if (payload.provider) { where.push("c.provider LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.provider, 80).trim())); }
-    if (payload.cpt) { where.push("c.cpt LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.cpt, 40).trim())); }
-    if (payload.payer_like) { where.push("c.payer LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.payer_like, 80).trim())); }
-    if (payload.min_balance != null && payload.min_balance !== "") { where.push("c.balance >= ?"); params.push(num(payload.min_balance, 0)); }
-    // Turning 90 within N days: 91 - N to 90 days old today
-    if (payload.turning90 != null && payload.turning90 !== "") { const n = Math.max(1, Math.min(30, Math.round(num(payload.turning90, 7)))); where.push(`${AGE_SQL("c.")} BETWEEN ? AND 90 AND c.balance > 0`); params.push(isoDate(payload.today) || isoToday(), 91 - n); }
-    // Older than N days, by date of service (the age the over-90 target uses), else the file's age.
-    if (payload.min_age != null && payload.min_age !== "") { where.push("(CASE WHEN c.dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN COALESCE(julianday(?) - julianday(substr(c.dos, 1, 10)), c.age_days) ELSE c.age_days END) >= ?"); params.push(isoDate(payload.today) || isoToday(), num(payload.min_age, 0)); }
-    if (payload.max_balance != null && payload.max_balance !== "") { where.push("c.balance <= ?"); params.push(num(payload.max_balance, 0)); }
-    if (payload.saag_status) { where.push("c.last_status_code = ?"); params.push(str(payload.saag_status, 60)); }
-    if (payload.saag_bucket) { where.push("c.last_bucket = ?"); params.push(str(payload.saag_bucket, 20)); }
-    if (payload.worked === "yes") where.push("c.last_status_code <> ''");
-    if (payload.worked === "no") where.push("c.last_status_code = ''");
-    if (payload.follow_up_due) { where.push("c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?"); params.push(isoDate(payload.today) || isoToday()); }
-    // overdue: as Inventory status counts it, so a claim waiting on the client or at a desk is not in it
-    if (payload.overdue) { where.push(`c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on < ? AND ${INV_NO_OPEN_HO}`); params.push(isoDate(payload.today) || isoToday()); }
-    // stage: exactly one of Inventory status's stages, so a stage button opens the claims it counts
-    if (payload.stage && ownKey(INV_STAGE_SQL, payload.stage)) { where.push(INV_STAGE_SQL[payload.stage]); const t = isoDate(payload.today) || isoToday(); params.push(...(payload.stage === "overdue" || payload.stage === "due" ? [t] : payload.stage === "later" ? [t, t] : [])); }
-    if (payload.q) { const q = likeAny(str(payload.q, 80).trim()); where.push(`(c.claim_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.payer LIKE ?${LIKE_ESC})`); params.push(q, q, q, q); }
-    // one date of service (the urgent allocation box's search, when the claim number is not known)
-    if (payload.dos && isoDate(payload.dos)) { where.push("substr(c.dos, 1, 10) = ?"); params.push(isoDate(payload.dos)); }
+    const { where, params } = claimsWhere(user, payload);
     const SORTS = { priority: "c.priority", balance: "c.balance", age_days: "(CASE WHEN c.dos GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN julianday('now') - julianday(substr(c.dos, 1, 10)) ELSE c.age_days END)", patient: "c.patient", payer: "c.payer", dos: "c.dos", updated_at: "c.updated_at", state: "c.state", assigned: "u.name", follow_up_on: "c.follow_up_on",
       claim_no: "c.claim_no", tier: "c.tier", status_class: "c.status_class", inventory_kind: "c.inventory_kind", provider: "c.provider", cpt: "c.cpt" };
     const sort = ownKey(SORTS, payload.sort) ? SORTS[payload.sort] : "c.priority";
@@ -13958,6 +13976,21 @@ const OPS = {
         c.last_note, c.updated_at, c.handoff_status, u.name AS assigned_name, l.name AS location_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN locations l ON l.id = c.location_id ${w} ORDER BY ${sort} ${dir}, c.balance DESC LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size);
     return { rows: await ledgerReviewsAttach(env, rows), total: total.n, amount: total.amt, page, page_size: size };
+  },
+  /* The cards above the Claims list: the list's own filters (no card), then each card's count and $ (CLAIM_CARD_SQL). */
+  "claims.summary": async ({ env, user, payload }) => {
+    const { where, params } = claimsWhere(user, { ...payload, card: "" });
+    const t = isoDate(payload.today) || isoToday(), w = where.length ? "WHERE " + where.join(" AND ") : "";
+    const parts = [["total", ["1 = 1", []]], ["fresh", ["c.inventory_kind = 'fresh'", []]], ["worked", ["c.inventory_kind = 'worked'", []]],
+      ...Object.keys(CLAIM_CARD_SQL).map((k) => [k, CLAIM_CARD_SQL[k](t)])];
+    const at = CLAIM_CARD_SQL.assigned_today(t), wt = CLAIM_CARD_SQL.worked_today(t);
+    const sel = parts.map(([k, [q]]) => `SUM(CASE WHEN ${q} THEN 1 ELSE 0 END) AS ${k}_n, COALESCE(SUM(CASE WHEN ${q} THEN c.balance END), 0) AS ${k}_amt`).join(", ");
+    const r = (await one(env, `SELECT ${sel}, COUNT(DISTINCT CASE WHEN ${at[0]} THEN c.assigned_to END) AS billers,
+        SUM(CASE WHEN ${at[0]} AND ${wt[0]} THEN 1 ELSE 0 END) AS at_worked FROM claims c ${w}`,
+      ...parts.flatMap(([, [, a]]) => [...a, ...a]), ...at[1], ...at[1], ...wt[1], ...params)) || {};
+    const out = { today: t, billers: r.billers || 0, assigned_worked: r.at_worked || 0 };
+    for (const [k] of parts) out[k] = { n: r[k + "_n"] || 0, amt: r[k + "_amt"] || 0 };
+    return out;
   },
   /* Suggestions under the search boxes: distinct values matching the typed letters, most used first.
      Billers get values from their own claims only; scoped leads from their projects. */
