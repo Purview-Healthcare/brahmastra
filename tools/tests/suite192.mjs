@@ -1,5 +1,5 @@
 /* Suite 192 (owner, 21 Dec 2026, 2.197.0): "EOB of denial need to be uploaded ... give option to add path to upload EOB folder like we
-   have for ledger". Every client has a OneDrive folder Production › Payment posting › Denial EOBs (Open in OneDrive / Copy path on the
+   have for ledger". Every client has a OneDrive folder Production › Payment posting › EOB (Open in OneDrive / Copy path on the
    client card and the Ledger board). The posting team saves each denial EOB there with the Claim # in the file name; each ledger sync
    reads the folder (and the folders in it). A Denial row with no file waits: the supervisor cannot act on it. The note to AR carries the
    EOB's link. Made-up people, clients and claims only (Testpatient; a fake Microsoft Graph). */
@@ -105,9 +105,9 @@ const res = async (who = U.S1) => who.as("ledger.rows", { id: LP.id });
 const rowOf = (r, n) => r.rows.find((x) => x.row_no === n);
 const eobF = JSON.parse((await rows("SELECT od_prod_json FROM clients WHERE id = ?", cl.id))[0].od_prod_json).eob;
 
-S("The Denial EOB folder, like the ledger's path");
+S("The EOB folder, like the ledger's path");
 {
-  ok("every client gets Production › Payment posting › Denial EOBs in OneDrive", eobF && eobF.id && / › Production › Payment posting › Denial EOBs$/.test(eobF.path) && /^https:/.test(eobF.link), eobF);
+  ok("every client gets Production › Payment posting › EOB in OneDrive", eobF && eobF.id && / › Production › Payment posting › EOB$/.test(eobF.path) && /^https:/.test(eobF.link), eobF);
   const r = await res(U.P1);
   ok("the Ledger board has its path and link (poster too)", r.eob_folder && r.eob_folder.path === eobF.path && r.eob_folder.link === eobF.link, r.eob_folder);
   const cg = (await A("clients.list")).clients.find((c) => c.id === cl.id);
@@ -118,10 +118,10 @@ S("No EOB in the folder: the Denial row waits, the supervisor cannot act");
 {
   await sync();
   const r = await res();
-  ok("the Denial rows say the EOB is missing (also in the sheet's result column)", /denial EOB missing/.test(rowOf(r, 3).result) && /denial EOB missing/.test(cell("posting", 3, "Brahmastra result")) && rowOf(r, 3).eob_need === true && !rowOf(r, 3).eobs.length, [rowOf(r, 3).result, cell("posting", 3, "Brahmastra result")]);
+  ok("the Denial rows say the EOB is missing (also in the sheet's result column)", /EOB missing/.test(rowOf(r, 3).result) && /EOB missing/.test(cell("posting", 3, "Brahmastra result")) && rowOf(r, 3).eob_need === true && !rowOf(r, 3).eobs.length, [rowOf(r, 3).result, cell("posting", 3, "Brahmastra result")]);
   ok("a row that is not a Denial needs none", rowOf(r, 5).eob_need === false && !/EOB/.test(rowOf(r, 5).result), rowOf(r, 5).result);
   const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial is right, made-up" }] });
-  ok("the supervisor's action is skipped: save the EOB in the folder", d.done === 0 && /Denial EOB folder with the Claim #/.test(d.skipped[0].why), d);
+  ok("the supervisor's action is skipped: save the EOB in the folder", d.done === 0 && /EOB folder with the Claim #/.test(d.skipped[0].why), d);
 }
 
 S("The poster saves the EOBs: Claim # in the file name, also in a folder inside");
@@ -143,7 +143,7 @@ S("Now the supervisor acts: the note to AR has the EOB's link");
   const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial checked, AR to appeal, made-up" }] });
   ok("done", d.done === 1 && !d.skipped.length, d);
   const h = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar' ORDER BY created_at DESC LIMIT 1", c3.id))[0];
-  ok("the claim's note: Denial EOB in OneDrive, its name and link", h && new RegExp("Denial EOB in OneDrive: " + c3.claim_no + " CO-50\\.pdf \\(https://od\\.example/").test(h.note), h && h.note);
+  ok("the claim's note: EOB in OneDrive, its name and link", h && new RegExp("EOB in OneDrive: " + c3.claim_no + " CO-50\\.pdf \\(https://od\\.example/").test(h.note), h && h.note);
 }
 
 S("A file taken out of the folder: the row waits again");
@@ -151,14 +151,14 @@ S("A file taken out of the folder: the row waits again");
   for (const [id, it] of OD.items) if (it.name.startsWith("Denial_")) OD.items.delete(id);
   await sync();
   const r = await res();
-  ok("row 4 is missing its EOB again", /denial EOB missing/.test(rowOf(r, 4).result) && !rowOf(r, 4).eobs.length, rowOf(r, 4));
+  ok("row 4 is missing its EOB again", /EOB missing/.test(rowOf(r, 4).result) && !rowOf(r, 4).eobs.length, rowOf(r, 4));
 }
 
 S("The page");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-  ok("Ledger board: Denial EOB folder ↗, Copy EOB path, the EOB column, the missing chip", /Denial EOB folder ↗/.test(src) && /Copy EOB path/.test(src) && /function LedgerEobCell/.test(src) && /Denial EOB missing: <b>/.test(src));
-  ok("client card: the Denial EOB folder row with Open in OneDrive and Copy path", /what: "Denial EOB folder"/.test(src) && /folder\("eob"/.test(src));
+  ok("Ledger board: EOB folder ↗, Copy EOB path, the EOB column, the missing chip", /EOB folder ↗/.test(src) && /Copy EOB path/.test(src) && /function LedgerEobCell/.test(src) && /EOB missing: <b>/.test(src));
+  ok("client card: the EOB folder row with Open in OneDrive and Copy path", /what: "EOB folder"/.test(src) && /folder\("eob"/.test(src));
   ok("no upload in Brahmastra (owner: a folder instead)", !/ledger\.eobAdd/.test(src));
 }
 

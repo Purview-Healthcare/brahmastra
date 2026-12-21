@@ -106,7 +106,7 @@ put("posting", 8, { ...base(c6), "Next step": "Poster to check", Comment: "amoun
 await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 // 2.164.0 (owner): the Denial row waits for the posting supervisor; As the poster said sends it to AR
-// 2.197.0 (owner): its EOB is saved in the client's Denial EOB folder first (suite192)
+// 2.197.0 (owner): its EOB is saved in the client's EOB folder first (suite192)
 mk(c3.claim_no + " CO-50 denial.pdf", JSON.parse((await rows("SELECT od_prod_json FROM clients WHERE id = ?", cl.id))[0].od_prod_json).eob.id, "file");
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 5, "Row ID"), decision: "As the poster said", comment: "Denial is right, AR to work it, made-up" }] });
@@ -254,7 +254,7 @@ S("The page, the docs, the version");
   ok("the tag in the worklist and the inventory", (src.match(/<LedgerReviewTag /g) || []).length >= 2);
   ok("the styles", /\.ar-tag/.test(css) && /\.chip-x/.test(css) && /\.ledger-review/.test(css));
   ok("docs: posting never closes an AR claim; the review; rows given", /Posting never closes an AR claim/.test(readme) && /Close claim: all CPTs paid/.test(readme) && /comes back/.test(readme) && /In AR inventory/.test(readme));
-  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:3[3-9]|[4-9]\d))\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:4[8-9]|[5-9]\d))\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.(?:(?:2\d\d|1(?:3[3-9]|[4-9]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:4[8-9]|[5-9]\d))\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);
