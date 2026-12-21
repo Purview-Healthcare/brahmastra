@@ -1127,9 +1127,12 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   S("Import past ledger (admin, 2.163.0)");
   await step("ledgerimport", async () => {
     await as("admin"); await open("#/clients"); await t(1500);
+    await p.locator('input[placeholder^="Search clients"]').fill("Sunrise"); await t(800);
     await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
-    const btn = p.locator('button:has-text("Import past ledger")').first();
-    ok("the admin sees Import past ledger on the client's Ledgers box", await btn.isVisible());
+    // 2.199.0 (owner): rare ledger steps sit in the ⋯ menu of a ledger line on the Files table
+    await p.locator('.files-box summary[aria-label="More ledger steps"]').first().click(); await t(400);
+    const btn = p.locator('.files-box button:has-text("Import past ledger")').first();
+    ok("the admin sees Import past ledger in the ledger line's ⋯ menu", await btn.isVisible());
     await btn.click(); await t(600);
     const csv = path.join(OUT, "past_ledger.csv"), bad = path.join(OUT, "not_a_ledger.csv");
     fs.writeFileSync(csv, "Claim # / Invoice,Patient name,DOS,Payer,Check / EFT #,Posted date,Paid,Next step,Date worked\n" + Array.from({ length: 12 }, (_, i) => `90000${i},Test Patient ${i},2026-0${1 + (i % 9)}-05,Sample Plan,EFT${i},2026-0${1 + (i % 9)}-16,${i % 4 ? 40 : -20},${i % 4 ? "Posted - closed" : "Credit / overpayment"},2026-0${1 + (i % 9)}-16`).join("\n"));
@@ -1154,6 +1157,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/clients"); await t(1500);
     await p.locator('input[placeholder^="Search clients"]').fill("Sunrise"); await t(800);
     await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
+    await p.locator('.files-box summary:has-text("All ledgers")').first().click(); await t(500);   // 2.199.0: past ledgers under All ledgers
     const ed = p.locator('tr:has-text("Jan-Jun 2026") button:has-text("Edit")').first();
     ok("the admin sees Edit on the ledger", await ed.isVisible());
     await ed.click(); await t(600);
@@ -1173,6 +1177,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("tina"); await open("#/clients"); await t(1500);
     await p.locator('input[placeholder^="Search clients"]').fill("Sunrise").catch(() => {}); await t(800);
     await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click().catch(() => {}); await t(600);
+    await p.locator('.files-box summary:has-text("All ledgers")').first().click().catch(() => {}); await t(400);
     const te = p.locator('tr:has-text("NAEC Posting Jan-Jun 2026") button:has-text("Edit")').first();
     if (await te.count()) { await te.click(); await t(600); ok("a team lead edits the title but does not add rows", !/Add rows from an Excel file/i.test(await p.innerText(".modal")) && /Only the admin adds rows/.test(await p.innerText(".modal")));
       await p.locator('.modal button:has-text("Cancel")').click(); await t(300); }
