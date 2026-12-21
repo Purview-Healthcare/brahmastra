@@ -202,7 +202,7 @@ S("The page and the rules");
   const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8"), WK = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
   ok("page: routing box, upload, Type picker, history line", /SubRoutesBox/.test(src) && /SubUploadBox/.test(src) && /handoffs\.setType/.test(src) && /handoff_routed/.test(src) && /ReviewFileBox/.test(src) && /claims\.reviewFile/.test(src));
-  ok("server: routing only for Submission (not Rejections)", /dept === "submission" && mode === "person" && lead \? subRoutesOf\(cl\)/.test(WK));
+  ok("server: routing only for Submission (not Rejections)", /dept === "submission" && mode === "person" && lead (&& !opt.noRoute )?\? subRoutesOf\(cl\)/.test(WK));
   ok("the rules say it", /## Submission routing/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);
