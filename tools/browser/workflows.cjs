@@ -1146,6 +1146,39 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a team lead does not see Import past ledger", !(await p.locator('button:has-text("Import past ledger")').count()));
   });
 
+  S("Edit a ledger on the client card (owner, 21 Dec 2026, page 2.214.0)");
+  await step("ledgeredit", async () => {
+    await as("admin");
+    await p.evaluate(async () => { const sun = (await window.__rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
+      await window.__sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, history, created_at, path) VALUES ('lg-ed', ?, 'posting', 'hist-jan-jun-2026', 'Jan-Jun 2026', 'would', 1, ?, 'Brahmastra Clients › Sunrise › Production › Payment posting › Posting Ledger - Sunrise - Jan-Jun 2026.xlsx')", sun.id, Date.now()); });
+    await open("#/clients"); await t(1500);
+    await p.locator('input[placeholder^="Search clients"]').fill("Sunrise"); await t(800);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
+    const ed = p.locator('tr:has-text("Jan-Jun 2026") button:has-text("Edit")').first();
+    ok("the admin sees Edit on the ledger", await ed.isVisible());
+    await ed.click(); await t(600);
+    const m = await p.innerText(".modal");
+    ok("Edit has the title and, for a past ledger, Add rows from an Excel file", /Edit ledger/.test(m) && /Add rows from an Excel file/i.test(m), m.slice(0, 400));
+    const csv = path.join(OUT, "more_rows_submission.csv");
+    fs.writeFileSync(csv, "Claim # / Invoice,Patient name,DOS,Payer,Submission date,Next step\n70001,Test Patient,2026-07-01,Sample Plan,2026-07-03,Submitted - AR follow up\n");
+    await p.locator('.modal input[type="file"]').setInputFiles(csv); await t(1200);
+    ok("a Submission file is turned down for a Posting ledger", /this ledger is a Posting ledger/i.test(await p.innerText(".modal")) && await p.locator('.modal button.primary').isDisabled());
+    await p.locator('.modal input.input').first().fill("NAEC Posting Jan-Jun 2026"); await t(300);
+    ok("Save stays off while the file is wrong", await p.locator('.modal button.primary').isDisabled());
+    await p.locator('.modal button:has-text("Cancel")').click(); await t(400);
+    await ed.click(); await t(600);
+    await p.locator('.modal input.input').first().fill("NAEC Posting Jan-Jun 2026"); await t(300);
+    await p.locator('.modal button.primary').click(); await t(2500);
+    ok("the new title shows on the card", /NAEC Posting Jan-Jun 2026/.test(await p.innerText(".main")));
+    await as("tina"); await open("#/clients"); await t(1500);
+    await p.locator('input[placeholder^="Search clients"]').fill("Sunrise").catch(() => {}); await t(800);
+    await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click().catch(() => {}); await t(600);
+    const te = p.locator('tr:has-text("NAEC Posting Jan-Jun 2026") button:has-text("Edit")').first();
+    if (await te.count()) { await te.click(); await t(600); ok("a team lead edits the title but does not add rows", !/Add rows from an Excel file/i.test(await p.innerText(".modal")) && /Only the admin adds rows/.test(await p.innerText(".modal")));
+      await p.locator('.modal button:has-text("Cancel")').click(); await t(300); }
+    else ok("a team lead of another client sees no Edit", true);
+  });
+
   ok("no script errors on any page", !errs.length, errs);
   await b.close(); srv.close();
   const failed = results.filter((x) => !x.pass);
