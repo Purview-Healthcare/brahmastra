@@ -1151,6 +1151,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await as("admin");
     await p.evaluate(async () => { const sun = (await window.__rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
       await window.__sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, history, created_at, path) VALUES ('lg-ed', ?, 'posting', 'hist-jan-jun-2026', 'Jan-Jun 2026', 'would', 1, ?, 'Brahmastra Clients › Sunrise › Production › Payment posting › Posting Ledger - Sunrise - Jan-Jun 2026.xlsx')", sun.id, Date.now()); });
+    await as("admin"); // reload: the clients page may already be open, its ledger list read before the row went in
     await open("#/clients"); await t(1500);
     await p.locator('input[placeholder^="Search clients"]').fill("Sunrise"); await t(800);
     await p.locator('details.fold summary:has-text("Files: OneDrive")').first().click(); await t(800);
