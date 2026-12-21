@@ -80,7 +80,7 @@ await part("5: the page and the rules", async () => {
   ok("history: oldest at the top unless Newest first", /const items = newest \? sorted : \[\.\.\.sorted\]\.reverse\(\)/.test(P) && /HIST_ORDER_KEY = "brahmastra:history-order"/.test(P));
   ok("history: Jump to latest and date with time", /Jump to latest/.test(P) && /<span className="tm">\{fmtWhen\(it\.at\)\}<\/span>/.test(P));
   ok("the rules say the order", /Claim history order/.test(fs.readFileSync(path.join(REPO, "docs/rules/08-inventory-allocation-help.md"), "utf8")));
-  ok("server 2.159.0 or later", /const VERSION = "2\.(159|1[6-9]\d)\.\d+"/.test(W));
+  ok("server 2.159.0 or later", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.(159|1[6-9]\d)\.\d+"/.test(W)));
   ok("the rules say it", /Earlier work \(before Brahmastra\)/.test(fs.readFileSync(path.join(REPO, "docs/rules/08-inventory-allocation-help.md"), "utf8")));
 });
 

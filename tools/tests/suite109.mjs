@@ -49,7 +49,7 @@ ok("tabs: Audit, Claim details, Timeline, Patient's claims", /\[\["audit", "Audi
 ok("the score stays on the right on every tab, the marks kept", /Your marks are kept while you look at the other tabs\./.test(src));
 ok("Claim details, Timeline (the claim history) and the patient's claims", /function AuditClaimFacts\(/.test(src) && /<ClaimHistory claimId=\{ent\.claim_id\}/.test(src) && /function AuditPatientClaims\(/.test(src));
 ok("server: auditors read only", /async function qaReads\(/.test(W) && /viewOnly: !see \|\| share \|\| qa/.test(W));
-ok("version 2.142.0 or later", /const VERSION = "2\.(14[2-9]|1[5-9]\d)\.\d+"/.test(W));
+ok("version 2.142.0 or later", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.(14[2-9]|1[5-9]\d)\.\d+"/.test(W)));
 ok("the rules say it", /Claim details, Timeline and Patient's claims/.test(rules));
 
 const fails = results.filter((r) => !r.pass);
