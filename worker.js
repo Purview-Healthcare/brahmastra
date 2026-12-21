@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.198.0";
+const VERSION = "2.199.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -81,6 +81,9 @@ function claimsWhere(user, payload) {
   if (payload.dow_never === true) where.push("COALESCE(c.last_worked_on, '') = ''");
   else { const a = isoDate(payload.dow_from), b = isoDate(payload.dow_to); if (a) { where.push("c.last_worked_on >= ?"); params.push(a); } if (b) { where.push("c.last_worked_on <= ? AND c.last_worked_on <> ''"); params.push(b); } }
   if (payload.escalated) where.push("c.escalated = 1");
+  // N follow-ups or more, still open (2.199.0, owner: "one drop down where they can see claims follow with 3, 4, 5 and can enter their
+  // number"): the same rule as the old 3+ list (biller work entries, not paid, not waiting on the client), any number from 1 to 99
+  { const n = followupsMin(payload); if (n) { where.push(`c.id IN (${FOLLOWUPS_MIN_SQL})`); params.push(n); } }
   // 2.133.0: claims a ledger acted on, waiting for the AR biller's review (any, or one kind: posted, balance, denial, credit, ar)
   if (payload.ledger_review) { const k = str(payload.ledger_review, 20); if (k !== "any" && !LEDGER_REVIEW_UI[k]) throw bad("Unknown ledger review.");
     where.push(LEDGER_REVIEW_SQL(k !== "any")); if (k !== "any") params.push(k); }
@@ -1971,6 +1974,12 @@ async function escalationPeople(env, clientId) {
 /* The claims billers followed up on 3 times or more (entries by billers) that are still open (not paid) and not waiting on the client:
    one row a claim with the count and the last entry's time (Needs attention › 3+ follow-ups, still open). */
 const ADMIN_RETURN_REASON = "Returned to AR by the admin";
+/* Claims page filter (2.199.0): N follow-ups or more, still open, by the same rule as FOLLOWUPS3_SQL (one ? for N). */
+const FOLLOWUPS_MIN_SQL = `SELECT n.claim_id FROM notes n JOIN users bu ON bu.id = n.user_id AND bu.role = 'user'
+    JOIN claims fc ON fc.id = n.claim_id AND fc.state IN ('open','assigned','in_progress','completed','in_process')
+    WHERE n.kind = 'work' AND NOT EXISTS (SELECT 1 FROM handoffs fh WHERE fh.claim_id = n.claim_id AND fh.status = 'client') GROUP BY n.claim_id HAVING COUNT(*) >= ?`;
+const followupsMin = (payload) => (payload && payload.min_followups != null && payload.min_followups !== "" ? Math.max(1, Math.min(99, Math.round(num(payload.min_followups, 3)))) : 0);
+const FOLLOWUPS_N_COL = "(SELECT COUNT(*) FROM notes fn JOIN users fu ON fu.id = fn.user_id AND fu.role = 'user' WHERE fn.claim_id = c.id AND fn.kind = 'work') AS follow_ups";
 const FOLLOWUPS3_SQL = `SELECT n.claim_id, COUNT(*) AS n, MAX(n.created_at) AS last_at FROM notes n JOIN users bu ON bu.id = n.user_id AND bu.role = 'user'
     JOIN claims fc ON fc.id = n.claim_id AND fc.state IN ('open','assigned','in_progress','completed','in_process')
     WHERE n.kind = 'work' AND NOT EXISTS (SELECT 1 FROM handoffs fh WHERE fh.claim_id = n.claim_id AND fh.status = 'client') GROUP BY n.claim_id HAVING COUNT(*) >= 3`;
@@ -13931,7 +13940,7 @@ const OPS = {
     const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.billed, c.lines, c.age_days, c.bucket, c.tier,
         c.status_class, c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.last_worked_on, c.follow_up_on, c.priority, c.priority_reason, c.priority_set, c.priority_set_label, c.state, c.state_reason,
         c.assigned_to, c.assigned_at, c.completed_at, c.skips, c.escalated, c.touches, c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action,
-        c.last_note, c.updated_at, c.handoff_status, u.name AS assigned_name, l.name AS location_name
+        c.last_note, c.updated_at, c.handoff_status, u.name AS assigned_name, l.name AS location_name${followupsMin(payload) ? ", " + FOLLOWUPS_N_COL : ""}
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN locations l ON l.id = c.location_id ${w} ORDER BY ${sort} ${dir}, c.balance DESC LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size);
     return { rows: await ledgerReviewsAttach(env, rows), total: total.n, amount: total.amt, page, page_size: size };
   },

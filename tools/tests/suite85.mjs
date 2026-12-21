@@ -64,7 +64,26 @@ S("Sent back is split by who sent it: each desk, and the admin returning a whole
   ok("returnAll writes the same reason the split reads", /reason = ADMIN_RETURN_REASON/.test(W) && /const ADMIN_RETURN_REASON = "Returned to AR by the admin"/.test(W));
 }
 
-S("The page: categories on the left, Every desk together, a read-only 3+ list");
+S("2.199.0: 3+ follow-ups is a Claims filter (Any, 3+, 4+, 5+ or a typed number), by the same rule");
+{
+  const L = async (extra) => A("claims.list", { page_size: 500, ...extra });
+  const r3 = await L({ min_followups: 3 }), ids3 = r3.rows.map((x) => x.id), old = (await A("attention.followUps", {})).rows.map((x) => x.id);
+  ok("3+ lists exactly the claims the old 3+ list had", r3.total === old.length && old.every((id) => ids3.includes(id)), [r3.total, old.length]);
+  ok("each row carries its follow-up count", r3.rows.length > 0 && r3.rows.every((x) => typeof x.follow_ups === "number" && x.follow_ups >= 3));
+  ok("a claim with 3 biller entries is in 3+", ids3.includes(open[0].id));
+  ok("a claim waiting on the client is not", !ids3.includes(open[2].id));
+  const r4 = await L({ min_followups: 4 });
+  ok("4+ is narrower and every row has 4 or more", r4.total <= r3.total && r4.rows.every((x) => x.follow_ups >= 4) && !r4.rows.some((x) => x.id === open[0].id));
+  await note(open[0].id, biller.id, now - 1000); await note(open[0].id, biller.id, now - 500);
+  ok("a typed number works (5 or more)", (await L({ min_followups: 5 })).rows.some((x) => x.id === open[0].id));
+  ok("a typed number is kept between 1 and 99", (await L({ min_followups: 500 })).total === (await L({ min_followups: 99 })).total && (await L({ min_followups: 0 })).total === (await L({ min_followups: 1 })).total);
+  ok("it works with other filters (client)", (await L({ min_followups: 3, client_id: open[0].client_id })).rows.every((x) => x.client_id === open[0].client_id));
+  ok("the cards above the list count the same claims", (await A("claims.summary", { min_followups: 3 })).total.n === (await L({ min_followups: 3 })).total);
+  ok("without the filter rows carry no follow_ups (no extra cost)", !("follow_ups" in ((await L({})).rows[0] || {})));
+  ok("the list only reads: nothing about the claim changes", (await rows("SELECT state FROM claims WHERE id = ?", open[0].id))[0].state === "open");
+}
+
+S("The page: categories on the left, Every desk together; 3+ follow-ups is a Claims filter");
 {
   ok("the category panel is there", /className="[^"]*attn-cats"/.test(src) && /Every desk together/.test(src));
   // 2.160.0 (owner): a left tab shows a number only when something waits (no "0")
@@ -72,7 +91,9 @@ S("The page: categories on the left, Every desk together, a read-only 3+ list");
   ok("2.160.0: Brahmastra's Dates go to Third Eye (brahmastra:period), so its audits follow them", /type: "brahmastra:period", from: f\.from, to: f\.to/.test(src));
   ok("Team tasks stays a top tab (the browser check clicks it)", /Team tasks/.test(src));
   ok("FromDesksView takes an only filter and hides the Department filter then", /function FromDesksView\([^)]*only/.test(src));
-  ok("the 3+ list reads attention.followUps, downloads a CSV, and changes nothing", /function FollowUps3View/.test(src) && /"attention\.followUps"/.test(src) && /downloadText\(toCSV\(/.test(src.slice(src.indexOf("function FollowUps3View"), src.indexOf("function FollowUps3View") + 6000)));
+  ok("2.215.0: Needs attention has no 3+ follow-ups item any more", !/\["fu3", /.test(src) && !/function FollowUps3View/.test(src));
+  ok("2.215.0: Claims has the Follow-ups box (3+, 4+, 5+, Type a number) for team leads", /const FU_PICKS = \[3, 4, 5\]/.test(src) && /function FollowUpsPick/.test(src) && /Type a number/.test(src) && /me\.role === "supervisor" && <FollowUpsPick value=\{f\.min_followups\}/.test(src));
+  ok("2.215.0: each claim in the filtered list shows its count", /r\.follow_ups != null \? <span/.test(src));
   ok("the layout has CSS for phone width", /\.attn-lay/.test(fs.readFileSync(path.join(REPO, "index.html"), "utf8")));
   ok("README tells the rule", /3\+ follow-ups, still open/.test(readme) && /Every desk together/.test(readme));
   ok("server 2.127.x and page 2.141.x", /const VERSION = "2\.(?:2\d\d|1(?:2[7-9]|3\d|[4-9]\d))\.\d+"/.test(W) && /APP_VERSION = "2\.(?:2\d\d|1(?:4[1-9]|[5-9]\d))\.\d+"/.test(src));
