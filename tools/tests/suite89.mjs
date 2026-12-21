@@ -92,7 +92,7 @@ S("1. The page: adding an EV-only client no longer sends you back to Manage");
   ok("folders for the whole client and, optionally, each location", /Whole client: appointment sheets folder \(production\)/.test(src) && /A location keeps its own sheets\?/.test(src));
   ok("the save sends ev_folders and says any that did not open", /ev_folders: isNew && f\.scope\.includes\("ev"\)/.test(src) && /r\.ev_warnings/.test(src));
   ok("the client card has the EV folders box", /function ClientEvFolders\(/.test(src) && /const ev = \(c\.scope_of_work \|\| \[\]\)\.includes\("ev"\)/.test(src) && /\{ev && <details className="fold" open=\{evOnlyScope\(c\.scope_of_work\)\}>[^\n]*<ClientEvFolders c=\{c\} me=\{me\} \/>/.test(src));
-  ok("an EV-only client has no AR QA tracker or ledgers on its card", /!evOnlyScope\(c\.scope_of_work\) && <ClientLedgers/.test(src) && /!evOnlyScope\(c\.scope_of_work\) && <ClientQa/.test(src));
+  ok("an EV-only client has no AR QA tracker or ledgers on its card", /if \(!evOnlyScope\(scope\)\) lines\.ar\.push\(\{ id: "qa_ar"/.test(src) && /if \(has\("posting"\)\)/.test(src) && /if \(has\("submission"\)\)/.test(src) && /!evOnlyScope\(c\.scope_of_work\) && <ClientQa/.test(src));
   ok("the card turns red with the month's links needed", /ev-need/.test(src) && /folder links needed/.test(src));
   ok("a help topic", /id: "evfolders"/.test(src));
   ok("plain change-history labels", /"ev\.folder": "Set a client's EV folder"/.test(src) && /"ev\.folderRemove": "Took off a client's EV folder"/.test(src));
