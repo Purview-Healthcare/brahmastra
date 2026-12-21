@@ -221,7 +221,11 @@ admin can too). Nobody audits their own posting.
   Until a check is audited the list says *After audit*; then *Matches*, *Short $x* or *Over $x*. The posted amount is read from
   the ledger each time, so once the poster fixes a line the check adds up again by itself.
 - **Each line** is marked on the 20 categories of the Posting QA tracker: Yes, No or FYI. Any Yes makes the line an error and
-  needs a few words on what is wrong. FYI cuts no score. An error is the poster's of that line only; the other posters on the
+  needs a few words on what is wrong. FYI cuts no score.
+  **What is wrong is a must on every Yes** (owner, 21 Dec 2026: "this box should be must if marked error"): the box of each
+  category marked Yes has a red *Must* tag and a red border while empty, the line shows *Write what is wrong*, and *Submit audit*
+  stays off until every Yes on every line has a few words (the footer says how many are left, with *Go to row n*). *Save draft*
+  still works with the box empty. The FYI box stays optional. The server refuses a submit with an empty Yes box too. An error is the poster's of that line only; the other posters on the
   same check are not cut. A line with no claim in the inventory is audited the same; a line with a claim also gets a line on the
   claim's timeline (Audit side).
 - **Score, like AR** (owner, 18 Dec 2026: "i am marking error but not showing score deducted. like in ar"): each of the 20
