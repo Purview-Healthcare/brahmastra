@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.203.0";
+const VERSION = "2.204.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -380,7 +380,7 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}')`,
   `CREATE INDEX IF NOT EXISTS idx_ledger_events ON ledger_events (ledger_id, rid, at)`,
   // 2.197.0 (owner, 21 Dec 2026: "EOB of denial need to be uploaded ... give option to add path to upload EOB folder like we have for ledger"):
-  // the posting team saves each denial EOB in the client's OneDrive folder Production › Payment posting › Denial EOBs, with the claim # in the
+  // the posting team saves each denial EOB in the client's OneDrive folder Production › Payment posting › EOB, with the claim # in the
   // file name. Each ledger sync reads the folder and keeps here the files that name a Denial row's claim.
   `CREATE TABLE IF NOT EXISTS ledger_eobs (ledger_id TEXT NOT NULL, rid TEXT NOT NULL, item_id TEXT NOT NULL, claim_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
      web_url TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (ledger_id, rid, item_id))`,
@@ -1577,7 +1577,7 @@ async function odShareLink(tok, driveId, itemId, fallback) {
 }
 /* ---- Files table (owner, 21 Dec 2026, 2.199.0): Edit a line's folder or file ---- */
 const FILES_FOLDERS = { inventory: "AR inventory", ar: "AR production", qa_ar: "AR QA", qa_ev: "EV QA", submission: "Submission production", qa_submission: "Submission QA",
-  rejection: "Rejection ledger", posting: "Posting production", qa_posting: "Posting QA", eob: "Denial EOB" };
+  rejection: "Rejection ledger", posting: "Posting production", qa_posting: "Posting QA", eob: "EOB" };
 // who edits: the admin, or the client's team lead (as for ledger.edit); Sync now: anyone who edits the client
 async function filesClient(env, user, clientId, sync) {
   const c = await one(env, `SELECT * FROM clients WHERE id = ?${scopeSql(user, "id")}`, str(clientId, 60), ...scopeArgs(user));
@@ -1609,6 +1609,45 @@ async function odFindItem(tok, drive, { value, itemId }) {
     throw e;
   }
 }
+/* 2.200.0: a new Excel file from a template next to the others: "<base> (2).xlsx", (3) ... (never over a file that is there) */
+async function odNewFile(tok, drive, folderId, base, tplB64) {
+  for (let n = 2; n < 40; n++) {
+    const name = base + " (" + n + ").xlsx", at = `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(folderId)}:/${encodeURIComponent(name)}:`;
+    const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content?@microsoft.graph.conflictBehavior=fail", { method: "PUT",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(tplB64) });
+    if (r.ok) { const it = await r.json(); return await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(it.id)}?$select=id,name,file,parentReference,webUrl`); }
+    if (r.status !== 409) throw new ApiError(502, "OneDrive did not create " + name + " (" + r.status + ").");
+  }
+  throw bad("Too many copies of that file already: tidy the folder first.");
+}
+// the settings key that holds a client's production file of a month (clientProductionFile's own)
+async function prodFileKey(env, clientId, ms, scope) {
+  const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId), folderId = (jsonObj(c.od_prod_json)[scope] || {}).id;
+  const d = istDate(ms), month = MONTHS_LONG[d.getUTCMonth()] + " " + d.getUTCFullYear();
+  return "cp:" + folderId + ":" + (await sha256Hex((odFileName(SCOPE_FOLDER[scope] + " Production -", odClientName(c), "- " + month) + ".xlsx").toLowerCase())).slice(0, 16);
+}
+/* A ledger reads another file (picked, or a new one). Rows Brahmastra already acted on stay with the old file: then the old ledger is
+   kept as a past ledger (Test mode, nothing more happens on it) and a new ledger of the same month reads the file. Otherwise the ledger
+   itself switches and reads the file from the start. */
+async function ledgerUseFile(env, user, tok, c, lg, it, made) {
+  const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id, path = odItemPath(it);
+  const link = await odShareLink(tok, drive, it.id, it.webUrl || "");
+  const acted = ((await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND acted_hash <> ''", lg.id)) || {}).n || 0;
+  let id = lg.id;
+  if (acted) {
+    const now = Date.now();
+    await run(env, "UPDATE ledgers SET history = 1, mode = 'would', month = ?, title = ? WHERE id = ?", lg.month + "~" + now, (lg.title + " (old file)").slice(0, 60), lg.id);
+    id = uuid();
+    await run(env, `INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?)`,
+      id, c.id, lg.kind, lg.month, lg.title, drive, it.id, it.name || "", path, link, lg.mode, now, user.name || "");
+  } else {
+    await env.DB.batch([env.DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = ?").bind(lg.id), env.DB.prepare("DELETE FROM ledger_eobs WHERE ledger_id = ?").bind(lg.id),
+      env.DB.prepare("UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ?, last_sync_at = NULL, sync_json = '{}' WHERE id = ?").bind(drive, it.id, it.name || "", path, link, lg.id)]);
+  }
+  if (made) { try { await ledgerLists(env, tok, await one(env, "SELECT * FROM ledgers WHERE id = ?", id)); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  await audit(env, user, "files.set", c.id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${made ? "new file made" : "file changed"}, from ${lg.path} to ${path}${acted ? ". The old file is kept as a past ledger (" + acted + " rows already acted on)" : ""}`);
+  return { id, path, link, kept_old: !!acted };
+}
 async function ensureClientFolders(env, clientId, tok) {
   const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (!c) return null;
@@ -1620,7 +1659,7 @@ async function ensureClientFolders(env, clientId, tok) {
       if (it && it.name) { await run(env, "UPDATE clients SET od_name = ? WHERE id = ?", it.name, c.id); c.od_name = it.name; } } catch (e) {}
     return c.od_name || "";
   };
-  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id) && Object.keys(QA_FOLDERS).every((k) => have[k] && have[k].id) && have.eob && have.eob.id && (!jsonList(c.scope_json).includes("ev") || (have.ev && have.ev.id))) { await known(); return c; }
+  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id) && Object.keys(QA_FOLDERS).every((k) => have[k] && have[k].id) && have.eob && have.eob.id && !/Denial EOBs$/.test(have.eob.path || "") && (!jsonList(c.scope_json).includes("ev") || (have.ev && have.ev.id))) { await known(); return c; }
   try {
     tok = tok || await graphAppToken(env);
     const owner = encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT);
@@ -1645,8 +1684,12 @@ async function ensureClientFolders(env, clientId, tok) {
       scopes.qa = qa.link ? qa : { id: qa.id, link: await odShareLink(tok, drive, qa.id, qa.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT].join(" › ") };
       for (const [k, nm] of Object.entries(QA_FOLDERS)) { if (have[k] && have[k].id) { scopes[k] = have[k]; continue; } const it = await odChild(tok, drive, qa.id, nm); scopes[k] = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT, nm].join(" › ") }; }
     } else { scopes.qa = have.qa; for (const k of Object.keys(QA_FOLDERS)) scopes[k] = have[k]; }
-    // 2.197.0 (owner): the Denial EOB folder in Payment posting (the posting team saves denial EOBs there; the ledger sync reads it)
-    if (have.eob && have.eob.id) scopes.eob = have.eob;
+    // 2.197.0 (owner): the EOB folder in Payment posting (the posting team saves denial EOBs there; the ledger sync reads it)
+    // owner (21 Dec 2026): the folder is called EOB everywhere; one made as "Denial EOBs" is renamed in OneDrive (its link stays)
+    if (have.eob && have.eob.id && /Denial EOBs$/.test(have.eob.path || "") && !have.eob.hand) {
+      try { await graphCall(tok, "PATCH", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(have.eob.id)}`, { name: EOB_FOLDER }); scopes.eob = { ...have.eob, path: have.eob.path.replace(/Denial EOBs$/, EOB_FOLDER) }; }
+      catch (e) { scopes.eob = have.eob; console.log("Folders: EOB rename " + (e && e.message)); }   // tried again next hour
+    } else if (have.eob && have.eob.id) scopes.eob = have.eob;
     else { const it = await odChild(tok, drive, scopes.posting.id, EOB_FOLDER); scopes.eob = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, "Production", SCOPE_FOLDER.posting, EOB_FOLDER].join(" › ") }; }
     // an EV client's Eligibility Verification folder (the appointment sheets go in it by year and month), for its Open folder link (2.165.0)
     if (have.ev && have.ev.id) scopes.ev = have.ev;
@@ -9119,10 +9162,10 @@ function ledgerKindsFor(user, clientId) {
 /* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
 const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
   || (!deskOf(u) && canEditClient(u, clientId)))));
-/* 2.197.0 (owner, 21 Dec 2026): the client's Denial EOB folder (OneDrive › Brahmastra Clients › client › Production › Payment posting ›
-   Denial EOBs, and the folders in it). A file belongs to a Denial row when its name has the row's Claim # (letters and digits, 4 or more).
+/* 2.197.0 (owner, 21 Dec 2026): the client's EOB folder (OneDrive › Brahmastra Clients › client › Production › Payment posting ›
+   EOB, and the folders in it). A file belongs to a Denial row when its name has the row's Claim # (letters and digits, 4 or more).
    Returns the row ids that have an EOB, or null when the folder could not be read (then what was found before stands). */
-const EOB_FOLDER = "Denial EOBs";
+const EOB_FOLDER = "EOB";
 async function ledgerEobScan(env, tok, lg, rows) {
   const c = await one(env, "SELECT od_drive_id, od_prod_json FROM clients WHERE id = ?", lg.client_id);
   const f = c && jsonObj(c.od_prod_json).eob;
@@ -9198,9 +9241,9 @@ const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === 
 /* 2.165.0 (owner, 16 Dec 2026: "if any calculation related issue sent to supervisor"): a Posted - closed row whose only problems are
    the sums (paid over allowed, patient resp not the parts, a balance left) goes to Supervisor review, not Needs fixing; the poster's
    close is kept as what they asked for (As the poster said closes it with the supervisor's comment). */
-/* 2.197.0 (owner, 21 Dec 2026): a Denial row on the Posting ledger needs its EOB in the client's Denial EOB folder in OneDrive.
+/* 2.197.0 (owner, 21 Dec 2026): a Denial row on the Posting ledger needs its EOB in the client's EOB folder in OneDrive.
    Until then the row says so, and the supervisor cannot act on it. ctx.eobs: the row ids with an EOB (null: not known, no flag). */
-const LEDGER_EOB_MISSING = "Supervisor review: denial EOB missing (save it in the Denial EOB folder, Claim # in the file name)";
+const LEDGER_EOB_MISSING = "Supervisor review: EOB missing (save it in the EOB folder, Claim # in the file name)";
 const LEDGER_EOB_DENIAL = "Supervisor review: denial, EOB in the folder";
 const ledgerEobMissing = (kind, f, ctx) => kind === "posting" && f.next === "Denial" && !!(ctx && ctx.eobs) && !ctx.eobs.has(f.rid);
 const LEDGER_CALC = /^(Paid \$[\d.,-]+ is more than Allowed|Patient resp \$|Balance left is )/;
@@ -9464,6 +9507,13 @@ function ledgerAnswer(c, actedAt, names) {
 /* one sync of a ledger at a time: two syncs together (Sync now while the minute job runs) would each give the same new rows their own
    Row IDs, so every row would be kept twice (2.125.1). The second one gets the last summary back, marked busy. */
 const LEDGER_LOCK_MS = 300000;
+/* 2.200.0: a 404 reading the Ledger sheet: say plainly why (the file is gone, or it is not a ledger file, e.g. the production file) */
+async function ledgerNoSheetMsg(tok, lg) {
+  try {
+    const ws = ((await graphCall(tok, "GET", ledgerBase(lg) + "/worksheets?$select=name")) || {}).value || [];
+    return `${lg.name || "This file"} has no Ledger sheet (its sheets: ${ws.map((w) => w.name).slice(0, 5).join(", ") || "none"}), so it is not a ledger file${/Production/i.test(lg.name || "") ? " (it is the production file)" : ""}. On the client card > Files, press Edit on this ledger: Create new ledger, or select a ledger file.`;
+  } catch (e) { return `OneDrive does not find this ledger's file any more (${lg.path}). On the client card > Files, press Edit on this ledger: Create new ledger, or select the file again.`; }
+}
 async function ledgerSync(env, lg0, opt = {}) {
   const t = Date.now();
   if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", t, lg0.id, t - LEDGER_LOCK_MS)))
@@ -9479,7 +9529,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const tok = opt.tok || await graphAppToken(env);
   const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
   let fromAR = 0; try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + (e && e.message)); }
-  const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
+  let used;
+  try { used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values"); }
+  catch (e) { if (/\(404/.test(String(e && e.message))) throw new ApiError(409, await ledgerNoSheetMsg(tok, lg)); throw e; }
   const vals = (used && used.values) || [];
   const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1, left = m0 ? m0[1] : "A";
   if (left !== "A") throw new ApiError(409, "The Ledger sheet's first column was deleted: put the columns back as the template has them.");
@@ -9516,7 +9568,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     rows.push({ i, sheetRow: top + i, rid, team, hash, f, oldBack: backIdx.map((j) => (r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
-  // 2.197.0: the Denial EOB folder, read each sync (a folder that cannot be read keeps what was found before)
+  // 2.197.0: the EOB folder, read each sync (a folder that cannot be read keeps what was found before)
   if (lg.kind === "posting" && !lg.history) {
     for (const x of rows) { const fd = ledgerFind(ix, x.f); x.claim = fd.claim ? fd.claim.id : ""; }
     try { ctx.eobs = await ledgerEobScan(env, tok, lg, rows); } catch (e) { console.log("Ledger EOB folder: " + (e && e.message)); }
@@ -17290,7 +17342,7 @@ const OPS = {
   },
   /* ---- Files table on the client card (owner, 21 Dec 2026, 2.199.0) ----
      One line a file or folder, by team: AR inventory, AR production, AR QA; EV production, EV QA; Submission ledger, Submission QA,
-     Rejection ledger; Posting ledger, Posting QA, Denial EOB folder. Edit points a line at another folder (or, for a ledger, another
+     Rejection ledger; Posting ledger, Posting QA, EOB folder. Edit points a line at another folder (or, for a ledger, another
      Excel file): typed or pasted (a path or a OneDrive link), or picked from OneDrive (files.browse). */
   "files.browse": async ({ env, user, payload }) => {
     const c = await filesClient(env, user, payload.client_id);
@@ -17307,30 +17359,55 @@ const OPS = {
   },
   "files.set": async ({ env, user, payload }) => {
     const c = await filesClient(env, user, payload.client_id);
-    const key = str(payload.key, 80), value = str(payload.value, 1500).trim(), itemId = str(payload.item_id, 200);
-    const ledgerId = key.startsWith("ledger:") ? key.slice(7) : "";
-    if (!ledgerId && !FILES_FOLDERS[key]) throw bad("Which line?");
-    if (!value && !itemId) throw bad("Type a path, paste a OneDrive link, or pick it from OneDrive.");
+    const key = str(payload.key, 80), value = str(payload.value, 1500).trim(), itemId = str(payload.item_id, 200), make = payload.action === "new";
+    const ledgerId = key.startsWith("ledger:") ? key.slice(7) : "", prodScope = key.startsWith("prod:") ? key.slice(5) : "";
+    if (!ledgerId && !FILES_FOLDERS[key] && !SCOPE_FOLDER[prodScope]) throw bad("Which line?");
+    if (make && !ledgerId && !prodScope) throw bad("Only a ledger or a production file is made new here.");
+    if (!make && !value && !itemId) throw bad("Type a path, paste a OneDrive link, or pick it from OneDrive.");
     const tok = await graphAppToken(env);
-    const it = await odFindItem(tok, c.od_drive_id, { value, itemId });
-    const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
-    const path = odItemPath(it);
+    // 2.200.0 (owner, 21 Dec 2026: "when we click on edit, give option to create new ledger, select ledger from OneDrive ... for all ledgers & production file")
     if (ledgerId) {
       const lg = await one(env, "SELECT * FROM ledgers WHERE id = ? AND client_id = ? AND active = 1", ledgerId, c.id);
       if (!lg) throw bad("Unknown ledger.");
-      if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
-      if (it.id === lg.item_id) return { key, path: lg.path, same: true };
-      if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
-      const acted = await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND acted_hash <> ''", lg.id);
-      if (acted && acted.n) throw bad("Brahmastra has acted on rows of this ledger, so it keeps its file. Make a new ledger for the other file (⋯ menu).");
-      const link = await odShareLink(tok, drive, it.id, it.webUrl || "");
-      await env.DB.batch([env.DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = ?").bind(lg.id), env.DB.prepare("DELETE FROM ledger_eobs WHERE ledger_id = ?").bind(lg.id),
-        env.DB.prepare("UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ?, last_sync_at = NULL, sync_json = '{}' WHERE id = ?").bind(drive, it.id, it.name || "", path, link, lg.id)]);
-      await audit(env, user, "files.set", c.id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: file changed from ${lg.path} to ${path}`);
+      let it;
+      if (make) {
+        const folderId = (jsonObj(c.od_prod_json)[lg.kind] || {}).id;
+        if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[lg.kind] + " folder is missing in OneDrive.");
+        it = await odNewFile(tok, c.od_drive_id, folderId, odFileName(LEDGER_HEAD[lg.kind], odClientName(c), "- " + lg.title), LEDGER_TPL_B64[lg.kind]);
+      } else {
+        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
+        if (it.id === lg.item_id) return { key, path: lg.path, same: true };
+        if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
+        // a ledger file has the Ledger sheet (the production file does not: its layout is another)
+        const d0 = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
+        let ws = null; try { ws = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(d0)}/items/${encodeURIComponent(it.id)}/workbook/worksheets?$select=name`)) || {}).value || []; } catch (e) { ws = null; }
+        if (ws && !ws.some((w) => w.name === "Ledger")) throw bad(`${it.name} has no Ledger sheet, so it is not a ledger file${/Production/i.test(it.name || "") ? " (it is the production file, another layout)" : ""}. Pick a ledger file, or use Create new ledger.`);
+      }
+      const r = await ledgerUseFile(env, user, tok, c, lg, it, make);
       let sync = null;
-      try { sync = await ledgerSync(env, { ...(await one(env, "SELECT * FROM ledgers WHERE id = ?", lg.id)), sync_json: "{}" }, { by: user, manual: true }); } catch (e) { sync = { error: String(e && e.message || e).slice(0, 200) }; }
-      return { key, path, web_url: link, sync };
+      try { sync = await ledgerSync(env, { ...(await one(env, "SELECT * FROM ledgers WHERE id = ?", r.id)), sync_json: "{}" }, { by: user, manual: true }); } catch (e) { sync = { error: String(e && e.message || e).slice(0, 200) }; }
+      return { key, path: r.path, web_url: r.link, made: make, kept_old: r.kept_old, sync };
     }
+    if (prodScope) {
+      const now = Date.now(), cur = await clientProductionFile(env, tok, c.id, now, prodScope);
+      const folderId = (jsonObj((await one(env, "SELECT od_prod_json FROM clients WHERE id = ?", c.id)).od_prod_json)[prodScope] || {}).id;
+      let it;
+      if (make) it = await odNewFile(tok, c.od_drive_id, folderId, String(cur.name || "").replace(/\.xlsx$/i, ""), PROD_TEMPLATE_B64);
+      else {
+        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A production file is an Excel file: pick the .xlsx file, not a folder.");
+        if (it.id === cur.itemId) return { key, path: cur.path, same: true };
+      }
+      const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id, path = odItemPath(it);
+      await run(env, "INSERT OR REPLACE INTO settings (key, value_json, updated_at) VALUES (?,?,?)", await prodFileKey(env, c.id, now, prodScope),
+        JSON.stringify({ driveId: drive, itemId: it.id, name: it.name, path, url: it.webUrl || "", hand: 1 }), now);
+      await audit(env, user, "files.set", c.id, `${SCOPE_FOLDER[prodScope]} production file of ${monthLabel(istISO(now).slice(0, 7))}: ${make ? "new file made" : "changed"}, from ${cur.path} to ${path}. New rows go there.`);
+      return { key, path, made: make };
+    }
+    const it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+    const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
+    const path = odItemPath(it);
     if (!it.folder) throw bad("This line is a folder: pick the folder, not a file.");
     if (drive !== c.od_drive_id) throw bad("Pick a folder in Brahmastra's OneDrive (where Brahmastra Clients is), so Brahmastra can write there.");
     if (it.id === c.od_folder_id || it.id === c.od_production_id) throw bad("That is the client's own top folder: pick the folder inside it.");
@@ -17343,6 +17420,18 @@ const OPS = {
     if (key === "inventory") await run(env, "UPDATE clients SET od_inventory_id = ?, od_inventory_link = ? WHERE id = ?", it.id, link, c.id);
     await audit(env, user, "files.set", c.id, `${FILES_FOLDERS[key]} folder changed${was ? " from " + was : ""} to ${path}`);
     return { key, path, link };
+  },
+  /* this month's production files of a client, as Brahmastra writes them (the Files table shows each one's real name) */
+  "files.current": async ({ env, user, payload }) => {
+    const c = await one(env, `SELECT id, od_prod_json FROM clients WHERE id = ?${scopeSql(user, "id")}`, str(payload.client_id, 60), ...scopeArgs(user));
+    if (!c) throw bad("Unknown client.");
+    const prod = {}, sc = jsonObj(c.od_prod_json);
+    for (const k of Object.keys(SCOPE_FOLDER)) {
+      if (!(sc[k] && sc[k].id)) continue;
+      const v = await getSetting(env, await prodFileKey(env, c.id, Date.now(), k), null);
+      if (v && v.itemId) prod[k] = { name: v.name || "", path: v.path || "", url: v.url || "", hand: !!v.hand };
+    }
+    return { prod };
   },
   /* Sync now on a production line: write the rows still waiting for that file (the hourly job does it otherwise) */
   "files.flush": async ({ env, user, payload }) => {
@@ -17420,7 +17509,7 @@ const OPS = {
     for (const r of rows) {
       if (!["problem", "check", "hold", "would", "review"].includes(r.status)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "not waiting for the supervisor (" + (LEDGER_STATUS[r.status] || r.status) + ")" }); continue; }
       // 2.197.0 (owner): a denial needs its EOB in Brahmastra before the supervisor acts on it
-      if (lg.kind === "posting" && r.next_step === "Denial" && !eobN.has(r.rid)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "denial EOB missing: save it in the client's Denial EOB folder with the Claim # in the file name, then Sync now" }); continue; }
+      if (lg.kind === "posting" && r.next_step === "Denial" && !eobN.has(r.rid)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "EOB missing: save it in the client's EOB folder with the Claim # in the file name, then Sync now" }); continue; }
       const p = per.get(r.rid) || {}, decision = p.decision || decision0, comment = p.comment || comment0;
       if (!decision) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "no action picked" }); continue; }
       if (!commentOk(comment)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "write a comment, a few words at least" }); continue; }
@@ -17431,7 +17520,7 @@ const OPS = {
       if (j && !j.sug) j = { sug: { type: "toAR", reason: str(/client/i.test(f.next) ? "Need client assistance" + (f.reason ? ": " + f.reason : "") : f.reason || f.next || "Need AR assistance", 80),
         note: [f.next, f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ") } };
       const act = ledgerSupAct(decision, j, user.name, comment, r.problem);
-      if (act && eobN.has(r.rid)) act.note = `${act.note} | Denial EOB in OneDrive: ${eobN.get(r.rid).join(", ")}`.slice(0, 1900);
+      if (act && eobN.has(r.rid)) act.note = `${act.note} | EOB in OneDrive: ${eobN.get(r.rid).join(", ")}`.slice(0, 1900);
       if (!act) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "As the poster said needs a row the poster sent to AR or the client" }); continue; }
       if (act.type === "close" && !claim) {
         // a row the poster sent that the supervisor closes, for a claim not in AR: nothing for AR (recorded only)
@@ -19231,7 +19320,7 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%qa_submission%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%qa_submission%' OR od_prod_json LIKE '%Denial EOBs%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
         try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)

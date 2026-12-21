@@ -47,7 +47,7 @@ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
 ok("Edit on each ledger of the client card", /canMake && <button className="btn sm" disabled=\{busy\} onClick=\{\(\) => setEd\(l\)\}/.test(src) && /function LedgerEditModal\(/.test(src));
 ok("title through ledger.edit; rows through ledger.import with the ledger's key and append", /rpc\("ledger\.edit", \{ id: l\.id/.test(src) && /rpc\("ledger\.import", \{ client_id: c\.id, kind: l\.kind, title: l\.title, key: l\.month, rows: [^}]*append: true \}/.test(src));
 ok("add rows: admin and past ledger only; kind checked; 6000 limit", /canAdd = me\.is_admin && l\.history/.test(src) && /r\.kind !== l\.kind/.test(src) && /LEDGER_ROWS_LIMIT = 6000/.test(src));
-ok("versions", /const VERSION = "2\.(19[89]|2\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(21[4-9]|2[2-9]\d)\.\d+"/.test(src));
+ok("versions", /const VERSION = "2\.(?:(19[89]|2\d\d)|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(21[4-9]|2[2-9]\d)\.\d+"/.test(src));
 
 const failed = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);

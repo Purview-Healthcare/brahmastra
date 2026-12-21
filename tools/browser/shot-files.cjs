@@ -11,7 +11,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "pia@purview-healthcare.com" })];
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const PORT = 8776; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
+  const PORT = 8778; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
   const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   const ctx = await b.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 }); const p = await ctx.newPage(); await routeCdn(p);
   await p.route("https://qhbgshnqugxqiwdywsas.supabase.co/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, rows: FEED }) }));
@@ -28,7 +28,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
     const R = "Brahmastra Clients › Sunrise Eye Care", L = (k) => "https://purview.sharepoint.example/" + k;
     const sc = { ar: { id: "f1", link: L("ar"), path: R + " › Production › AR" }, posting: { id: "f2", link: L("p"), path: R + " › Production › Payment posting" }, submission: { id: "f3", link: L("s"), path: R + " › Production › Submission" },
       rejection: { id: "f4", link: L("r"), path: R + " › Production › Rejections" }, qa_ar: { id: "f5", link: L("qa"), path: R + " › QA › QA AR" }, qa_ev: { id: "f6", link: L("qe"), path: R + " › QA › QA EV" },
-      qa_posting: { id: "f7", link: L("qp"), path: R + " › QA › QA Posting" }, qa_submission: { id: "f8", link: L("qs"), path: R + " › QA › QA Submission" }, eob: { id: "f9", link: L("eob"), path: R + " › Production › Payment posting › Denial EOBs" } };
+      qa_posting: { id: "f7", link: L("qp"), path: R + " › QA › QA Posting" }, qa_submission: { id: "f8", link: L("qs"), path: R + " › QA › QA Submission" }, eob: { id: "f9", link: L("eob"), path: R + " › Production › Payment posting › EOB" } };
     await window.__sql("UPDATE clients SET od_prod_json = ?, od_link = ?, od_inventory_link = ?, od_name = 'Sunrise Eye Care', od_drive_id = 'd1', od_folder_id = 'f0', scope_json = ? WHERE id = ?", JSON.stringify(sc), L("top"), L("inv"), JSON.stringify(["ar", "posting", "submission", "rejection"]), sun.id);
     const now = Date.now(), month = new Date(now + 330 * 60000).toISOString().slice(0, 7);
     await window.__sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, created_at, path, web_url, item_id, drive_id, last_sync_at) VALUES ('lg-p', ?, 'posting', ?, 'December 2026', 'live', ?, ?, ?, 'i1', 'd1', ?)", sun.id, month, now, R + " › Production › Payment posting › Posting Ledger - Sunrise Eye Care - December 2026.xlsx", L("pl"), now - 120000);
@@ -40,7 +40,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   await card.locator("text=Files: OneDrive, ledgers, QA").first().click().catch((e) => console.log("files:", e.message)); await t(1800);
   const box = card.locator(".files-box").first(); await box.scrollIntoViewIfNeeded().catch(() => {}); await t(500);
   await box.screenshot({ path: path.join(OUT, "1-files-table.png") });
-  await box.locator('tr[data-line="eob"] button:has-text("Edit")').click(); await t(900);
+  await box.locator('tr[data-line="lgposting"] button:has-text("Edit")').click(); await t(900);
   await p.locator(".modal").first().screenshot({ path: path.join(OUT, "2-edit-path.png") }).catch(async () => p.screenshot({ path: path.join(OUT, "2-edit-path.png") }));
   await p.keyboard.press("Escape"); await t(400);
   await box.locator('summary[aria-label="Ledger steps"]').click(); await t(500);

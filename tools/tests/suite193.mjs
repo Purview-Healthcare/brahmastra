@@ -1,6 +1,6 @@
 /* Suite 193 (owner, 21 Dec 2026, 2.199.0): the client card's Files table. "Current path, then Sync now, next Edit ... give it for
    everyone"; by team: AR inventory, production, QA; EV production, QA; Submission ledger, QA, Rejection ledger; Posting ledger, QA
-   (+ Denial EOB folder). Edit: type or paste a path or link, or pick from OneDrive. Made-up people and clients (a fake Graph). */
+   (+ EOB folder). Edit: type or paste a path or link, or pick from OneDrive. Made-up people and clients (a fake Graph). */
 import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
@@ -51,6 +51,8 @@ const graph = async (url, init) => {
     if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
     (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: [...OD.items.values()].filter((x) => x.parent === r[1]).map((x) => ({ ...out(x), size: 100, lastModifiedDateTime: new Date(Date.now()).toISOString() })) });
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) { const b = OD.books.get(r[1]); return b ? J({ value: Object.keys(b.sheets).map((name) => ({ name })) }) : J({}, 404); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); if (!it) return J({}, 404); Object.assign(it, JSON.parse(init.body)); return J(out(it)); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/root:\/(.+?):?$/))) { let at = "root"; for (const nm of r[1].split("/")) { const x = child(at, nm); if (!x) return J({}, 404); at = x.id; } return J(out(OD.items.get(at))); }
   if (m === "GET" && (r = pth.match(/^\/shares\/([^/]+)\/driveItem$/))) { const it = [...OD.items.values()].find((x) => "u!" + Buffer.from(x.webUrl).toString("base64").replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-") === r[1]); return it ? J(out(it)) : J({}, 404); }
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
@@ -122,13 +124,13 @@ S("Edit a folder: typed path, pasted link, picked");
   const eob2 = mk("EOBs 2026", top.id, "folder");
   const r = await A("files.set", { client_id: cl.id, key: "eob", value: "Brahmastra Clients › " + odn + " › EOBs 2026" });
   const o = await od();
-  ok("typed path: the Denial EOB folder now points there", r.path === "Brahmastra Clients › " + odn + " › EOBs 2026" && o.eob.id === eob2.id && o.eob.hand === 1, { r, eob: o.eob });
+  ok("typed path: the EOB folder now points there", r.path === "Brahmastra Clients › " + odn + " › EOBs 2026" && o.eob.id === eob2.id && o.eob.hand === 1, { r, eob: o.eob });
   const cg = (await A("clients.list")).clients.find((c) => c.id === cl.id);
   ok("the client card shows the new path", cg.od.scopes.eob.path === r.path, cg.od.scopes.eob);
   const lg = (await A("ledger.rows", { id: LP.id }));
   ok("the Ledger board's EOB folder is the new one", lg.eob_folder && lg.eob_folder.path === r.path, lg.eob_folder);
   const au = await rows("SELECT * FROM audit_log WHERE action = 'files.set' ORDER BY at DESC LIMIT 1");
-  ok("kept in the change history (from, to)", au[0] && /Denial EOB folder changed from .* to .*EOBs 2026/.test(au[0].detail || au[0].note || JSON.stringify(au[0])), au[0]);
+  ok("kept in the change history (from, to)", au[0] && /EOB folder changed from .* to .*EOBs 2026/.test(au[0].detail || au[0].note || JSON.stringify(au[0])), au[0]);
   const inv2 = mk("Inventory files", top.id, "folder");
   await A("files.set", { client_id: cl.id, key: "inventory", value: inv2.webUrl });
   const c2 = await crow();
@@ -170,8 +172,49 @@ S("Edit a ledger: point it at another Excel file");
     const cols = (await rows("PRAGMA table_info(ledger_rows)")).filter((c) => c.notnull && c.dflt_value == null && !["ledger_id", "rid"].includes(c.name)).map((c) => c.name);
     await DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, acted_hash${cols.map((c) => ", " + c).join("")}) VALUES (?,?,?${cols.map(() => ",?").join("")})`).bind(LP.id, "r-made-up", "h", ...cols.map(() => 0)).run(); });
   const back = [...OD.items.values()].find((x) => /^Posting Ledger/.test(x.name) && x.id !== other.id);
-  const e2 = await T(() => A("files.set", { client_id: cl.id, key: "ledger:" + LP.id, item_id: back.id }));
-  ok("once Brahmastra acted on its rows, the ledger keeps its file", /keeps its file/.test(e2.e || ""), e2);
+  const r2 = await A("files.set", { client_id: cl.id, key: "ledger:" + LP.id, item_id: back.id });
+  const old = (await rows("SELECT * FROM ledgers WHERE id = ?", LP.id))[0], now1 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id));
+  ok("once Brahmastra acted on rows, the old file is kept as a past ledger and a new ledger reads the picked file", r2.kept_old && old.history === 1 && /\(old file\)$/.test(old.title) && now1.length === 1 && now1[0].item_id === back.id && now1[0].month === LP.month, { r2, old: [old.history, old.title], now1: now1.map((x) => [x.item_id, x.month]) });
+  const prodF = mk("Payment posting Production - Sunrise - Dec 2026.xlsx", pf.id, "file");
+  const e3 = await T(() => A("files.set", { client_id: cl.id, key: "ledger:" + now1[0].id, item_id: prodF.id }));
+  ok("the production file is refused as a ledger: no Ledger sheet (owner's REC sync error)", /no Ledger sheet/.test(e3.e || "") && /production file/.test(e3.e || ""), e3);
+}
+
+S("Edit a ledger: Create new ledger (owner, 21 Dec 2026)");
+{
+  const cur = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id))[0];
+  const r = await A("files.set", { client_id: cl.id, key: "ledger:" + cur.id, action: "new" });
+  const L = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND history = 0 AND active = 1", cl.id))[0];
+  const f = OD.items.get(L.item_id);
+  ok("a new ledger file is made next to the old one, named (2) ..., and the month's ledger reads it", r.made && f && / \(\d+\)\.xlsx$/.test(f.name) && /^Posting Ledger/.test(f.name) && OD.books.get(f.id).sheets.Ledger && L.path === r.path, { r, name: f && f.name });
+  const e = await T(() => A("files.set", { client_id: cl.id, key: "eob", action: "new" }));
+  ok("a folder line is not made new", /Only a ledger or a production file/.test(e.e || ""), e);
+}
+
+S("Edit a production file: Create new / Select from OneDrive; files.current");
+{
+  const r = await A("files.set", { client_id: cl.id, key: "prod:ar", action: "new" });
+  const cu = await A("files.current", { client_id: cl.id });
+  ok("Create new: a new AR production file (2), and Brahmastra writes there now", r.made && / AR Production - .* \(2\)\.xlsx$/.test(r.path) && cu.prod.ar && cu.prod.ar.path === r.path && cu.prod.ar.hand, { r, cur: cu.prod.ar });
+  const rf = OD.items.get((await od()).rejection.id), mine = mk("Rejections Production - my copy.xlsx", rf.id, "file");
+  const r2 = await A("files.set", { client_id: cl.id, key: "prod:rejection", item_id: mine.id });
+  ok("Select: the Rejection ledger line uses the picked file", /my copy\.xlsx$/.test(r2.path) && (await A("files.current", { client_id: cl.id })).prod.rejection.path === r2.path, r2);
+  const e = await T(() => A("files.set", { client_id: cl.id, key: "prod:ar", item_id: rf.id }));
+  ok("a folder for a production file: refused", /Excel file/.test(e.e || ""), e);
+}
+
+S("EOB, not Denial EOB (owner, 21 Dec 2026)");
+{
+  const o = await od(), eob = OD.items.get(o.eob.id);
+  // a client made before: its folder was called Denial EOBs
+  const C1 = await crow(), raw = JSON.parse(C1.od_prod_json); eob.name = "Denial EOBs"; raw.eob = { id: eob.id, link: "https://x.example/e", path: "Brahmastra Clients › " + odn + " › Production › Payment posting › Denial EOBs" };
+  await DB.prepare("UPDATE clients SET od_prod_json = ? WHERE id = ?").bind(JSON.stringify(raw), cl.id).run();
+  await A("clients.setupFolders", { client_id: cl.id }).catch(() => null);
+  const o2 = await od();
+  ok("the old Denial EOBs folder is renamed EOB in OneDrive and on the card", eob.name === "EOB" && / › Payment posting › EOB$/.test(o2.eob.path) && o2.eob.id === eob.id, { name: eob.name, path: o2.eob.path });
+  const J1 = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8"), W1 = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+  ok("no 'Denial EOB' left on the page or in messages", !/Denial EOB/.test(J1) && W1.includes('const EOB_FOLDER = "EOB"') && !/Denial EOB folder|Denial EOB missing|Denial EOB in OneDrive/.test(W1));
+  ok("Edit: Create new / Select from OneDrive; no Change the title", /Create new \{what\}/.test(J1) && /Select \{what\} from OneDrive/.test(J1) && !/"Change the title"/.test(J1));
 }
 
 S("Sync now on a production line; QA file goes in a hand-set QA folder");
@@ -192,7 +235,7 @@ S("Page: one Files table by team");
   const J1 = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
   ok("ClientFiles on the client card, old OneDrive box gone", /<ClientFiles c=\{c\}/.test(J1) && !/<b>OneDrive:<\/b>/.test(J1));
   ok("the four teams, in the owner's order", /FILES_GROUPS = \[\["ar", "AR"\], \["ev", "Eligibility Verification \(EV\)"\], \["submission", "Submission"\], \["posting", "Payment posting"\]\]/.test(J1));
-  ok("each line the owner named", ["AR inventory", "AR production", "AR QA", "EV production", "EV QA", "Submission ledger", "Submission QA", "Rejection ledger", "Posting ledger", "Posting QA", "Denial EOB folder"].every((w) => J1.includes('what: "' + w + '"') || J1.includes('"' + w + '"')));
+  ok("each line the owner named", ["AR inventory", "AR production", "AR QA", "EV production", "EV QA", "Submission ledger", "Submission QA", "Rejection ledger", "Posting ledger", "Posting QA", "EOB folder"].every((w) => J1.includes('what: "' + w + '"') || J1.includes('"' + w + '"')));
   ok("Edit: type or paste, or pick from OneDrive", /Type or paste/.test(J1) && /Pick from OneDrive/.test(J1) && /files\.browse/.test(J1) && /"files\.set"/.test(J1));
   ok("rare ledger steps in the ⋯ menu", /More ledger steps/.test(J1) && /Make this month's ledgers<\/button>/.test(J1) && /Import past ledger<\/button>/.test(J1));
 }

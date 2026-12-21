@@ -82,7 +82,7 @@ S("Bulk and rules");
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
   ok("page: Where is the error? with AR / Payment posting / Submission", /Field label="Where is the error\? \(required\)"/.test(src) && /set\("where", "posting"\)/.test(src) && /set\("where", "submission"\)/.test(src));
   ok("page: Return to biller shows on a claim Posting closed", !/\{!c\.locked && <button className="btn sm return-btn"/.test(src));
-  ok("server version 2.192.0 or later", /const VERSION = "2\.(19[2-9]|2\d\d)\.\d+"/.test(W));
+  ok("server version 2.192.0 or later", /const VERSION = "2\.(?:(19[2-9]|2\d\d)|[2-9]\d\d)\.\d+"/.test(W));
   const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
   ok("the rules say it", /\*\*Where is the error\?\*\*/.test(rules));
 }

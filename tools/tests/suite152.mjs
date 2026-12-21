@@ -161,7 +161,7 @@ S("Docs and versions");
 {
   ok("docs", /backup[^\n]*same access as the lead/i.test(readme));
   // 2.157.0 or any later version (later merges move it on)
-  { const m = W.match(/const VERSION = "2\.(\d+)\.\d+"/); ok("versions", m && Number(m[1]) >= 157, m && m[0]); }
+  { const m = W.match(/const VERSION = "2\.(?:(\d+)|[2-9]\d\d)\.\d+"/); ok("versions", m && Number(m[1]) >= 157, m && m[0]); }
 }
 
 const failed = results.filter((r) => !r.pass);
