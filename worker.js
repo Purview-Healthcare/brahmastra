@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.197.0";
+const VERSION = "2.198.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -16724,7 +16724,7 @@ const OPS = {
     const heads = new Set(ledgerTeamCols(kind).map((c) => c.h)), extra = new Set();
     for (const r of recs) for (const k of Object.keys(r)) if (!heads.has(k)) extra.add(k);
     if (extra.size) throw bad("Not a column of the ledger: " + [...extra].slice(0, 5).join(", "));
-    // 2.197.0: rows added later (Edit > Add rows) go only into a past ledger that is still on, never into a month's ledger
+    // 2.198.0: rows added later (Edit > Add rows) go only into a past ledger that is still on, never into a month's ledger
     const was = await one(env, "SELECT history, active FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", cl.id, kind, key);
     if (was && payload.append === true && (!was.history || !was.active)) throw bad("Rows are added only to a past ledger (an import).");
     const { ledger, made } = await ledgerMake(env, user, cl.id, kind, key, { history: true, title });
@@ -16841,7 +16841,7 @@ const OPS = {
     await audit(env, user, "ledger.remove", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: removed (past ledger, Would do). The OneDrive file stays. ${note}`);
     return { id: lg.id, removed: true };
   },
-  /* 2.197.0 (owner, 21 Dec 2026: "i want edit or change option in the card"): Edit on a ledger of the client card. The admin or the
+  /* 2.198.0 (owner, 21 Dec 2026: "i want edit or change option in the card"): Edit on a ledger of the client card. The admin or the
      client's team lead changes its title; Brahmastra renames the OneDrive file to match (the share link stays). Adding rows to a past
      ledger is ledger.import with the ledger's own key and append (admin). */
   "ledger.edit": async ({ env, user, payload }) => {

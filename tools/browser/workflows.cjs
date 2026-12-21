@@ -1146,7 +1146,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a team lead does not see Import past ledger", !(await p.locator('button:has-text("Import past ledger")').count()));
   });
 
-  S("Edit a ledger on the client card (owner, 21 Dec 2026, page 2.213.0)");
+  S("Edit a ledger on the client card (owner, 21 Dec 2026, page 2.214.0)");
   await step("ledgeredit", async () => {
     await as("admin");
     await p.evaluate(async () => { const sun = (await window.__rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
