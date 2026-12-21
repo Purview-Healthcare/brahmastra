@@ -93,7 +93,7 @@ S("Make the Fax entry ledger");
 const mk1 = await A("ledger.create", { client_id: cl.id, kind: "fax" });
 const LF = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "fax");
 ok("ledger.create kind fax makes one ledger (only the fax one)", mk1.ledgers.length === 1 && mk1.ledgers[0].kind === "fax" && mk1.ledgers[0].made, mk1);
-ok("it is listed as Fax entry ledger, in the Submission folder, Would do", LF && LF.label === "Fax entry ledger" && /Production › Submission › Fax Entry Ledger/.test(LF.path) && LF.mode === "would", LF);
+ok("it is listed as Fax entry ledger, in the Submission folder, Test mode", LF && LF.label === "Fax entry ledger" && /Production › Submission › Fax Entry Ledger/.test(LF.path) && LF.mode === "would", LF);
 ok("the file has the fax columns (Entered By, Patient Name, ... Row ID)", bookOf("fax").sheets.Ledger[1].join("|").includes("Entered By (Emp ID) *") && bookOf("fax").sheets.Ledger[1].includes("Row ID"));
 ok("no Assigned to column (owner)", !LAYOUT.fax.some((c) => /assign/i.test(c.h)));
 ok("the Submission person sees it, a poster does not", (await U.U1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax") && !(await U.P1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax"));
@@ -102,17 +102,17 @@ ok("asking again keeps the one there", !mk2.ledgers[0].made && mk2.ledgers[0].id
 const plain = await A("ledger.create", { client_id: cl.id });
 ok("Make this month's ledgers still makes Posting and Submission only", plain.ledgers.map((l) => l.kind).join(",") === "posting,submission", plain);
 
-S("Would do: nothing is sent, the rows say what is missing");
+S("Test mode: nothing is sent, the rows say what is missing");
 put(3, fax(1)); put(4, fax(2, { DOS: "" })); put(5, fax(3, { Type: "Glasses" })); put(6, fax(4, { "Entered By (Emp ID)": "ZZ9" })); put(7, fax(5, { "File Name": "" }));
 later(); const s1 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
 ok("sync reads 5 rows", s1.ok && s1.rows === 5, s1);
-ok("a good row: Would do: add to the Submission desk", cell(3, "Brahmastra result") === "Would do: add to the Submission desk", cell(3, "Brahmastra result"));
+ok("a good row: Test mode: add to the Submission desk", cell(3, "Brahmastra result") === "Test mode: add to the Submission desk", cell(3, "Brahmastra result"));
 ok("DOS missing: Needs fixing, not sent", cell(4, "Brahmastra result") === "Needs fixing: not sent" && /DOS missing/.test(cell(4, "Problem")), [cell(4, "Brahmastra result"), cell(4, "Problem")]);
 ok("Type not Vision / Medical: Needs fixing", /Type must be Vision or Medical/.test(cell(5, "Problem")), cell(5, "Problem"));
 ok("an Emp ID not in Shastra: Needs fixing", /Emp ID ZZ9 is not in Shastra/.test(cell(6, "Problem")), cell(6, "Problem"));
-ok("File Name missing is flagged but the row still goes (Would do)", /File Name missing/.test(cell(7, "Problem")) && cell(7, "Brahmastra result") === "Would do: add to the Submission desk", [cell(7, "Problem"), cell(7, "Brahmastra result")]);
+ok("File Name missing is flagged but the row still goes (Test mode)", /File Name missing/.test(cell(7, "Problem")) && cell(7, "Brahmastra result") === "Test mode: add to the Submission desk", [cell(7, "Problem"), cell(7, "Brahmastra result")]);
 ok("each row has a Row ID and a Synced on", [3, 4, 5, 6, 7].every((r) => /^F[0-9A-F]{9}$/.test(cell(r, "Row ID")) && /IST$/.test(cell(r, "Synced on"))));
-ok("no claim was added in Would do", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === claimsBefore);
+ok("no claim was added in Test mode", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === claimsBefore);
 ok("the sheet is protected again after the write", bookOf("fax").protected === true);
 
 S("Live: the rows go to the Submission desk as for every client");

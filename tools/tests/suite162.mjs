@@ -138,11 +138,11 @@ S("A ledger file made before the new columns still syncs");
   hput("submission", 3, { ...base(c2), "Submitted by (Emp ID)": "U1", "Submission date": day, "Submission type": "Fresh claim", "Mode": "Electronic", "Status": "Submitted", "Next step": "Submitted - AR follow up" });
   const rp = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
   ok("posting (no Payment status column): the sync reads the row", rp.ok && rp.rows === 1, rp);
-  ok("Brahmastra wrote its result in the file's own Brahmastra result column", hcell("posting", 3, "Brahmastra result") === "Would do: close the claim", bookOf("posting").sheets.Ledger[2]);
+  ok("Brahmastra wrote its result in the file's own Brahmastra result column", hcell("posting", 3, "Brahmastra result") === "Test mode: close the claim", bookOf("posting").sheets.Ledger[2]);
   ok("the purple columns landed by header: Row ID and Synced on in their own columns", /^R[0-9A-F]{9}$/.test(hcell("posting", 3, "Row ID")) && / IST$/.test(hcell("posting", 3, "Synced on")));
   const rs = (await U.U1.as("ledger.sync", { id: LS.id })).results[0];
   ok("submission (no Responsibility / Claim kind): the sync reads the row", rs.ok && rs.rows === 1, rs);
-  ok("submission row judged as before", /^Would do/.test(hcell("submission", 3, "Brahmastra result")), hcell("submission", 3, "Brahmastra result"));
+  ok("submission row judged as before", /^Test mode/.test(hcell("submission", 3, "Brahmastra result")), hcell("submission", 3, "Brahmastra result"));
 }
 
 S("Adding the empty new columns later changes nothing");
@@ -155,7 +155,7 @@ S("Adding the empty new columns later changes nothing");
   hput("submission", 3, { "Responsibility": "Office responsibility", "Claim kind": "Glasses" }); later();
   const rs2 = (await U.U1.as("ledger.sync", { id: LS.id })).results[0];
   const h2 = (await rows("SELECT hash FROM ledger_rows WHERE ledger_id = ?", LS.id))[0];
-  ok("filling them in is a real change (new version), still a good row", rs2.ok && h2.hash !== h0.hash && /^Would do/.test(hcell("submission", 3, "Brahmastra result")), [h2, hcell("submission", 3, "Problem")]);
+  ok("filling them in is a real change (new version), still a good row", rs2.ok && h2.hash !== h0.hash && /^Test mode/.test(hcell("submission", 3, "Brahmastra result")), [h2, hcell("submission", 3, "Problem")]);
   const rr = await U.U1.as("ledger.rows", { id: LS.id });
   ok("the board gets Responsibility and Claim kind", rr.rows[0].data && rr.rows[0].data["Responsibility"] === "Office responsibility" && rr.rows[0].data["Claim kind"] === "Glasses", rr.rows[0].data);
 }
@@ -170,7 +170,7 @@ S("The new columns are checked");
   later(); await U.P1.as("ledger.sync", { id: LP.id }); await U.U1.as("ledger.sync", { id: LS.id });
   ok("a Payment status not in the list is a problem", /Payment status "Done" is not in the list/.test(hcell("posting", 4, "Problem")), hcell("posting", 4, "Problem"));
   ok("a charge back on Posted - closed: the problem says to pick Posted - balance left", /A charge back leaves a balance: pick Posted - balance left/.test(hcell("posting", 5, "Problem")), hcell("posting", 5, "Problem"));
-  ok("Resolved with good amounts: closes as before", hcell("posting", 6, "Brahmastra result") === "Would do: close the claim", [hcell("posting", 6, "Brahmastra result"), hcell("posting", 6, "Problem")]);
+  ok("Resolved with good amounts: closes as before", hcell("posting", 6, "Brahmastra result") === "Test mode: close the claim", [hcell("posting", 6, "Brahmastra result"), hcell("posting", 6, "Problem")]);
   ok("Responsibility and Claim kind not in the list are problems", /Responsibility "Somebody" is not in the list/.test(hcell("submission", 4, "Problem")) && /Claim kind "Shoes" is not in the list/.test(hcell("submission", 4, "Problem")), hcell("submission", 4, "Problem"));
   const rr = await U.P1.as("ledger.rows", { id: LP.id });
   const r6 = rr.rows.find((x) => x.row_no === 6);
