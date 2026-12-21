@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter as L
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 ROWS = 1000  # formatted rows (a row after these still syncs; it only has no number format or formula)
 G = {"match": ("1F3A5F", "Claim (to match with Brahmastra)"), "work": ("0F766E", "The work done"), "next": ("B45309", "What next (Brahmastra acts on this)"),
-     "who": ("475569", "Who and when"), "sup": ("9F1239", "Supervisor (Brahmastra fills it from the app: locked)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
+     "who": ("475569", "Who and when"), "fax": ("1F3A5F", "Fax entry (data entry types here)"), "sup": ("9F1239", "Supervisor (Brahmastra fills it from the app: locked)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
 POST_NEXT = ["Posted - closed", "Posted - balance left", "Need AR assistance", "Need client assistance", "Denial", "Poster to check", "Credit / overpayment"]
 SUB_NEXT = ["Submitted - AR follow up", "Need AR assistance", "Need client assistance", "Rejected - fix and resubmit", "Submission to check", "On hold"]
 POST_REASONS = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue", "Eligibility issue",
@@ -55,6 +55,15 @@ SUB = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 
        ("sup", [("Supervisor decision", 18, 0, "text", "!H"), ("Supervisor comment", 30, 0, "text", ""), ("Supervisor Emp ID", 12, 0, "text", "!F")]),
        ("back", [("Brahmastra result", 22, 0, "text", ""), ("Problem", 40, 0, "text", ""), ("Submitted by (name)", 18, 0, "text", ""), ("Supervisor (name)", 18, 0, "text", ""),
           ("AR / TL answer", 36, 0, "text", ""), ("Synced on", 15, 0, "text", ""), ("Row ID", 10, 0, "text", "")])]
+# 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger. Data entry types each fax claim by hand (Entered By = their Emp ID); Brahmastra
+# puts the row on the client's Submission desk, the Submission person sets the status in Brahmastra, and Brahmastra writes it back into
+# the purple columns. No Assigned to (owner): the claims go to the Submission desk as for every client.
+FAX_TYPES = ["Vision", "Medical"]
+FAX = [("fax", [("Entry Date", 11, 1, "date", ""), ("Fax Date", 11, 1, "date", ""), ("Entered By (Emp ID)", 12, 1, "text", ""), ("Patient Name", 22, 1, "text", ""),
+          ("DOB", 11, 1, "dob", ""), ("Insurance", 15, 1, "text", ""), ("Type", 10, 1, "text", "!A"), ("DOS", 11, 1, "date", ""), ("Location", 13, 1, "text", "~D"),
+          ("Total Charges", 11, 1, "money", ""), ("File Name", 15, 1, "text", ""), ("Page No.", 8, 1, "whole", ""), ("Auth#", 12, 0, "id", ""), ("Primary Ins ID#", 15, 1, "id", "")]),
+       ("back", [("Submission status", 20, 0, "text", ""), ("Submission date", 11, 0, "text", ""), ("Submission comment", 36, 0, "text", ""), ("Submitted by (Emp ID)", 12, 0, "text", ""),
+          ("Inventory status", 26, 0, "text", ""), ("Brahmastra result", 24, 0, "text", ""), ("Problem", 40, 0, "text", ""), ("Synced on", 15, 0, "text", ""), ("Row ID", 10, 0, "text", "")])]
 thin = Side(style="thin", color="C9D3DD")
 
 def build(kind, cols, nexts, reasons, modes, readme):
@@ -76,7 +85,8 @@ def build(kind, cols, nexts, reasons, modes, readme):
         cd = ws.column_dimensions[L(i)]
         cd.protection = Protection(locked=(groups[h] in ("back", "sup") or k == "formula"))  # 2.171.0 (owner): only the team's own columns can be typed in
         if groups[h] == "back": cd.fill = purple
-        if k == "date": cd.number_format = "mm/dd/yyyy"
+        if k in ("date", "dob"): cd.number_format = "mm/dd/yyyy"
+        if k == "id": cd.number_format = "@"
         if k == "money" or k == "formula": cd.number_format = '"$"#,##0.00'
     for r in range(3, 3 + ROWS):
         for i, (h, w, req, k, lst) in enumerate(flat, 1):
@@ -103,6 +113,11 @@ def build(kind, cols, nexts, reasons, modes, readme):
         elif k == "money":
             dv = DataValidation(type="decimal", operator="between", formula1="-1000000", formula2="1000000", allow_blank=True, showErrorMessage=True,
                                 errorTitle="An amount", error="Type a number, like 125.50 (no $ or text).")
+        elif k == "dob":
+            dv = DataValidation(type="date", operator="between", formula1="DATE(1900,1,1)", formula2="DATE(2100,12,31)", allow_blank=True, showErrorMessage=True,
+                                errorTitle="A date", error="Type a date, like 03/08/1990.")
+        elif k == "whole":
+            dv = DataValidation(type="whole", operator="between", formula1="1", formula2="100000", allow_blank=True, showErrorMessage=True, errorTitle="A number", error="Type a whole number, like 12.")
         elif k == "days":
             dv = DataValidation(type="whole", operator="between", formula1="1", formula2="365", allow_blank=True, showErrorMessage=True, errorTitle="Days", error="Type days from 1 to 365.")
         else: continue
@@ -140,14 +155,24 @@ sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission
   "Need AR assistance / Need client assistance: Reason needed. The claim goes to the AR team lead.",
   "Rejected - fix and resubmit: Reason and Rejection code needed. Stays on the Submission desk's To check list.",
   "Submission to check / On hold: stays on the Submission desk's To check list. On hold needs a Reason."])
+fb, fl = build("fax", FAX, FAX_TYPES, [], [], ["Fax entry ledger", "", "HOW IT WORKS (one row = one claim from a fax)",
+  "Data entry: type each fax claim on the Ledger sheet (navy columns). Columns with * are a must. Entered By = your own Emp ID.",
+  "Brahmastra reads the sheet every 2 minutes and puts each new row on the client's Submission desk (as for every client).",
+  "The Submission person works the claim in Brahmastra and picks: Submitted, Need Client Assistance, Need AR Assistance or Pending.",
+  "Brahmastra then fills the purple columns by itself: Submission status, date, comment, the submitter's Emp ID and where the claim is now.",
+  "Purple columns are Brahmastra's and locked: nobody types there.", "",
+  "NEEDS FIXING", "A row with a must column empty, a wrong Type, or an Emp ID that is not in Shastra is not sent: the Problem column says what to fix.",
+  "Fix the row in the sheet; Brahmastra reads it again at its next sync.", "",
+  "COUNTS", "The Submission dashboard shows rows entered per data entry Emp ID and claims submitted per submitter Emp ID.",
+  "Do not delete a row after Brahmastra sent it. Deleting it undoes nothing."])
 js = ("/* LEDGER_TPL_START (made by tools/ledger/ledger_template.py: do not edit by hand) */\n"
-      f"const LEDGER_LAYOUT = {json.dumps({'posting': pl, 'submission': sl}, separators=(',', ':'))};\n"
-      f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES, 'pstatus': PAY_STATUS}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS, 'resp': RESPONSIBILITY, 'kinds': CLAIM_KINDS}, 'sup': SUP}, separators=(',', ':'))};\n"
-      f'const LEDGER_TPL_B64 = {{ posting: "{pb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
+      f"const LEDGER_LAYOUT = {json.dumps({'posting': pl, 'submission': sl, 'fax': fl}, separators=(',', ':'))};\n"
+      f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES, 'pstatus': PAY_STATUS}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS, 'resp': RESPONSIBILITY, 'kinds': CLAIM_KINDS}, 'fax': {'types': FAX_TYPES}, 'sup': SUP}, separators=(',', ':'))};\n"
+      f'const LEDGER_TPL_B64 = {{ posting: "{pb}", fax: "{fb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
 w = os.path.join(ROOT, "worker.js"); src = open(w).read()
 if "/* LEDGER_TPL_START" in src: src = re.sub(r"/\* LEDGER_TPL_START.*?/\* LEDGER_TPL_END \*/", lambda m: js, src, flags=re.S)
 else:
     anchor = "const MONTHS_LONG = "
     src = src.replace(anchor, js + "\n" + anchor, 1)
 open(w, "w").write(src)
-print("posting", len(pb), "submission", len(sb), "cols", len(pl), len(sl))
+print("posting", len(pb), "submission", len(sb), "fax", len(fb), "cols", len(pl), len(sl), len(fl))
