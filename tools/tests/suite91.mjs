@@ -50,6 +50,7 @@ const graph = async (url, init) => {
     const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
     if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
     (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: [...OD.items.values()].filter((x) => x.parent === r[1]).map((x) => ({ ...out(x), size: 100, lastModifiedDateTime: new Date(Date.now()).toISOString() })) });
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
@@ -105,6 +106,9 @@ put("posting", 8, { ...base(c6), "Next step": "Poster to check", Comment: "amoun
 await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 // 2.164.0 (owner): the Denial row waits for the posting supervisor; As the poster said sends it to AR
+// 2.197.0 (owner): its EOB is saved in the client's Denial EOB folder first (suite192)
+mk(c3.claim_no + " CO-50 denial.pdf", JSON.parse((await rows("SELECT od_prod_json FROM clients WHERE id = ?", cl.id))[0].od_prod_json).eob.id, "file");
+later(); await U.P1.as("ledger.sync", { id: LP.id });
 await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 5, "Row ID"), decision: "As the poster said", comment: "Denial is right, AR to work it, made-up" }] });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 const lrows = async (who = U.S1) => (await who.as("ledger.rows", { id: LP.id }));
