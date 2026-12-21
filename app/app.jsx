@@ -9453,7 +9453,7 @@ function ledgerSyncLine(l) {
   const s = l.sync || {};
   if (!l.last_sync_at) return "not synced yet";
   if (s.ok === false) return "last sync failed: " + String(s.error || "").slice(0, 140);
-  return "synced " + fmtWhen(l.last_sync_at) + (s.by ? " by " + s.by : "") + (s.rows != null ? " · " + plural(s.rows, "row") : "") + (s.acted ? " · " + s.acted + " acted on" : "") + (s.waiting ? " · " + s.waiting + " waiting" : "");
+  return "synced " + fmtWhen(l.last_sync_at) + (s.by ? " by " + s.by : "") + (s.rows != null ? " · " + plural(s.rows, "row") : "") + (s.acted ? " · " + s.acted + " acted on" : "") + (s.waiting ? " · " + s.waiting + " waiting" : "") + (s.read_only ? " · read only (tab " + s.read_only + ")" : "");
 }
 /* Quality (2.128.0): the client's QA tracker this month, in Brahmastra Reports › <team lead> › <client> › QA tracker. The auditors fill it
    by hand; Brahmastra reads it every hour (Read now reads it at once). Until a row is typed it says QA in process. */
@@ -9697,9 +9697,11 @@ function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
       sync: q ? readEv : null, syncing: busy === "ev", edit: { ev: "qa" } });
   }
   const ledgerLine = (kind, label) => { const l = filesMonthLedger(ledgers, kind);
-    if (!l) return { id: "lg" + kind, what: label, path: "Not made yet for this month", pathMuted: true, note: canEdit ? "Make it with ⋯ > Make this month's ledgers" : "Brahmastra makes it on the 1st", ledgerKind: kind };
+    // 2.220.0 (owner, 21 Dec 2026): Edit here too: create this month's ledger, or select a file from OneDrive (the production file works)
+    if (!l) return { id: "lg" + kind, what: label, path: "Not made yet for this month", pathMuted: true, note: canEdit ? "Edit: create new, or select a file from OneDrive" : "Brahmastra makes it on the 1st", ledgerKind: kind,
+      edit: { key: "ledgernew:" + kind, file: true, ledger: true, hint: "Select can be any Excel file of the team, the production file too: Brahmastra reads its rows by the column names and never writes in it." } };
     return { id: "lg" + kind, what: label, badge: l.mode === "live" ? ["green", "Live"] : ["amber", "Test mode"], sub: l.title, path: l.path, link: l.web_url, note: ledgerSyncLine(l),
-      sync: () => syncLedger(l), syncing: busy === "l" + l.id, edit: { key: "ledger:" + l.id, file: true, ledger: true }, ledger: l }; };
+      sync: () => syncLedger(l), syncing: busy === "l" + l.id, edit: { key: "ledger:" + l.id, file: true, ledger: true, hint: "Select can be any Excel file of the team, the production file too: Brahmastra reads its rows by the column names and never writes in it." }, ledger: l }; };
   // a ledger line shows for the scope, or when the client already has such a ledger
   const hasL = (k) => has(k) || ledgers.some((l) => l.kind === k);
   if (hasL("submission")) lines.submission.push(ledgerLine("submission", "Submission ledger"));
