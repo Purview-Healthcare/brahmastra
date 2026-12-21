@@ -84,7 +84,7 @@ S("The page");
   ok("their label says AR backup (team lead view)", /me\.acting_lead \? "Biller · AR backup \(team lead view\)"/.test(src));
   ok("the server: AR lead / backup / backup 2 on an active client with AR set to a person", /ar_mode = 'person' AND \(ar_lead = \? OR ar_backup = \? OR ar_backup2 = \?\)/.test(W) && /return actingLead\(env, publicUser\(/.test(W));
   ok("docs", /AR backup[^\n]*team lead's view/.test(readme));
-  ok("versions", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.1(?:3[3-9]|[4-9]\d)\.\d+"/.test(W)));
+  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:3[3-9]|[4-9]\d))\.\d+"/.test(W));
 }
 
 const failed = results.filter((r) => !r.pass);

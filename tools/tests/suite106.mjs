@@ -139,7 +139,7 @@ ok("the claim timeline shows audits and verdicts", /case "qa_audit":/.test(src) 
 ok("the QA tracker template has the real errors and VOIP#", /"Insurance_Billing", "F", 0\.08/.test(py) && /"VOIP#"/.test(py) && /"Data Audit", "Call Audit"/.test(py));
 ok("audits are written into the QA tracker for Third Eye", /async function qaWrite\(/.test(W) && /qaWrite\(env, tok\)/.test(W));
 ok("written through writeRange (typed text never becomes a formula)", /await writeRange\(tok, base \+ `\/range\(address='A\$\{row\}/.test(W));
-ok("version 2.139.0 or later", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.(139|1[4-9]\d)\.\d+"/.test(W)));
+ok("version 2.139.0 or later", /const VERSION = "2\.(139|1[4-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /## The Audit tab/.test(rules) && /Agree takes the rebutted errors off/.test(rules));
 
 const fails = results.filter((r) => !r.pass);

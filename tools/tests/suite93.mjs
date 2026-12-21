@@ -27,7 +27,7 @@ S("Source and docs");
   ok("the server's message says paid + patient responsibility", /but paid \+ patient responsibility = /.test(W) && !/co-pay \+ adjustment = /.test(W));
   ok("the page's message says paid + patient responsibility", /but paid \+ patient responsibility is <b>/.test(src) && !/co-pay \+ adjustment is/.test(src));
   ok("docs: the rule", /Allowed = Paid \+ Patient responsibility/.test(readme));
-  ok("versions", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.1(?:3[3-9]|[4-9]\d)\.\d+"/.test(W)) && !/const VERSION = "2\.133\.[0-3]"/.test(W));
+  ok("versions", /const VERSION = "2\.(?:2\d\d|1(?:3[3-9]|[4-9]\d))\.\d+"/.test(W) && !/const VERSION = "2\.133\.[0-3]"/.test(W));
 }
 
 const failed = results.filter((r) => !r.pass);

@@ -69,7 +69,7 @@ ok("follow-ups 3+ / 5+ / custom 2+", run({ fu: "3" }) === fu0 && run({ fu: "5" }
 ok("why suggested: suggested + not suggested = all", run({ why: "sug" }) + run({ why: "none" }) + run({ why: "hint" }) === 6);
 ok("filter row on Audit › Claims, More filters, Clear, Patient column", /className="row au-filters mt8"/.test(src) && /Field label="SAAG: status"/.test(src) && /Field label="Why suggested"/.test(src) && /<th>Patient<\/th><th>Payer<\/th>/.test(src) && /Field label="Follow-ups"/.test(src) && /<option value="custom">Custom<\/option>/.test(src));
 ok("filters come before the plan check, so every plan uses them", /const rows = base\.filter\(\(r\) => auFilterRow\(r, x\)\s*&& \(f\.plan === "all"/.test(src));
-ok("version 2.184.0 or later", (/const VERSION = "2\.[2-9]\d\d\.\d+"/.test(W) || /const VERSION = "2\.(18[4-9]|19\d)\.\d+"/.test(W)));
+ok("version 2.184.0 or later", /const VERSION = "2\.(18[4-9]|19\d|2\d\d)\.\d+"/.test(W));
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("the rules say it", /Audit › Claims filters/.test(rules));
 
