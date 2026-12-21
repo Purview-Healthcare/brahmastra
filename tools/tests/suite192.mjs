@@ -1,150 +1,165 @@
-/* Suite 192 (owner, 21 Dec 2026, 2.197.0: "EOB of denial need to be uploaded in App by posting team"). On a Posting ledger, a
-   Denial row needs its EOB uploaded in Brahmastra (Ledger board, EOB column) before the posting supervisor can act on it. The poster
-   uploads it; the file goes with the claim (Attachments) so the AR biller has it, or waits on the row until the claim is added.
-   Made-up people and claims only. */
-import fs from "fs"; import path from "path";
+/* Suite 192 (owner, 21 Dec 2026, 2.197.0): "EOB of denial need to be uploaded ... give option to add path to upload EOB folder like we
+   have for ledger". Every client has a OneDrive folder Production › Payment posting › Denial EOBs (Open in OneDrive / Copy path on the
+   client card and the Ledger board). The posting team saves each denial EOB there with the Claim # in the file name; each ledger sync
+   reads the folder (and the folders in it). A Denial row with no file waits: the supervisor cannot act on it. The note to AR carries the
+   EOB's link. Made-up people, clients and claims only (Testpatient; a fake Microsoft Graph). */
+import fs from "fs"; import path from "path"; import { createRequire } from "module";
 import { makeRig, REPO } from "./rig.mjs";
+import { readmeAll } from "./readme.mjs";
+const require = createRequire(import.meta.url); const XLSX = require("xlsx");
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 700))); };
-const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
-const SUN = "Sunrise Eye Care", LAKE = "Lakeview Dental Group";
-const feed = [
-  P({ emp_id: "M1", name: "Mona Manager", position: "Manager", project: SUN, also_on_projects: LAKE, email: "mona@purview-healthcare.com" }),
-  P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: SUN, reports_to: "Mona Manager", email: "tina@purview-healthcare.com" }),
-  P({ emp_id: "A1", name: "Arun Agent", project: SUN, reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
-  P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "pia@purview-healthcare.com" }),
-  P({ emp_id: "D2", name: "Otto Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "otto@purview-healthcare.com" }),
-  P({ emp_id: "D3", name: "Pat Postlead", position: "Team Lead", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pat@purview-healthcare.com" }),
-  P({ emp_id: "D4", name: "Quin Submit", department: "Submission", project: SUN, reports_to: "Mona Manager", email: "quin@purview-healthcare.com" }),
-  P({ emp_id: "D6", name: "Lex Lakepost", department: "Posting", project: LAKE, reports_to: "Mona Manager", email: "lex@purview-healthcare.com" }),
-];
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
+const IST = 330 * 60000, atIST = (iso, hm) => Date.parse(iso + "T" + hm + ":00Z") - IST;
+let NOW = atIST("2026-12-09", "10:00");
+const realNow = Date.now; Date.now = () => ++NOW;
+const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
+const TPL = { posting: W.match(/posting: "([A-Za-z0-9+/=]+)"/)[1], submission: W.match(/submission: "([A-Za-z0-9+/=]+)" \}/)[1] };
+
+// ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
+const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
+const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
+  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : "";
+    OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
+  return it; };
+const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
+const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const fetchMock = async (url) => {
-  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
-  if (url.includes("brahmastra_holidays")) return J({ ok: true, today: "2026-12-21", holidays: [] });
-  return J({ ok: false, error: "not here" }, 404);
+const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const graph = async (url, init) => {
+  const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
+  OD.calls.push(m + " " + pth);
+  let r;
+  if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
+  if (m === "GET" && (r = pth.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child("root", r[1]); return it ? J(out(it)) : J({}, 404); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
+  if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); OD.books.get(it.id).bytes = init.body; return J(out(it), 201); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
+  const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
+    const rows = sheetOf(r[1], r[2]); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
+    const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
+    return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
+    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
+    const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
+    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: [...OD.items.values()].filter((x) => x.parent === r[1]).map((x) => ({ ...out(x), size: 100, lastModifiedDateTime: new Date(Date.now()).toISOString() })) });
+  return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
-const { as, tryOp, sha } = rig;
-const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
+const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
+const feed = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: "Sunrise Eye Care", email: "tina@purview-healthcare.com" }),
+  P({ emp_id: "P1", name: "Paul Poster", department: "Posting", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "paul@purview-healthcare.com" }),
+  P({ emp_id: "S1", name: "Sara Supervisor", position: "Team Lead", department: "Posting", project: "Sunrise Eye Care", email: "sara@purview-healthcare.com" }),
+  P({ emp_id: "B1", name: "Bea Biller", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "bea@purview-healthcare.com" }),
+  P({ emp_id: "U1", name: "Uma Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "uma@purview-healthcare.com" })];
+const fetchMock = async (url, init) => {
+  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
+  if (url.includes("graph.microsoft.com")) return graph(url, init);
+  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
+  return J({ ok: false }, 404);
+};
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger)/.test(String(a[0]))) return; _log(...a); };
+const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
+const DB = rig.backend.env.DB;
 const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
-const row1 = async (q, ...a) => (await rows(q, ...a))[0];
-await rig.app.seedDemo(() => {});
+const claim = async (id) => (await rows("SELECT * FROM claims WHERE id = ?", id))[0];
+await app.seedDemo(() => {});
 const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
 const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
 await A("roster.syncShastra");
-const users = (await A("users.list")).users; const U = (n) => { const u = users.find((x) => x.name === n); if (!u) throw new Error("no user " + n); return u; };
-await sql("UPDATE sessions SET expires_at = expires_at + ?", 400 * 86400000);
-const firstIn = async (name) => { const u = U(name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); const tok = (await login(u.email, "pw-" + u.email)).token;
-  await sql("UPDATE sessions SET expires_at = expires_at + ? WHERE token = ?", 400 * 86400000, await sha("session:" + tok)); return as(tok); };
-const clients = (await A("clients.list")).clients; const sun = clients.find((c) => /Sunrise/.test(c.name));
-for (const [dept, lead, backup] of [["posting", "Pia Poster", "Otto Poster"], ["submission", "Quin Submit", null]]) {
-  const r = await tryOp(() => A("clients.saveResponsibility", { client_id: sun.id, dept, mode: "person", lead: U(lead).id, backup: backup ? U(backup).id : null })); if (!r.ok) console.log("responsibility", dept, r.e);
-}
-const PI = await firstIn("Pia Poster"), OT = await firstIn("Otto Poster"), QU = await firstIn("Quin Submit"), LX = await firstIn("Lex Lakepost"), AR = await firstIn("Arun Agent");
-const PDF = Buffer.from("%PDF-1.4 made-up denial eob\n%%EOF").toString("base64");
+const users = (await A("users.list")).users, U = {};
+for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
+const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
+await DB.prepare("UPDATE clients SET posting_mode = 'person', posting_lead = ?, posting_backup = ?, submission_mode = 'person', submission_lead = ? WHERE id = ?").bind(U.P1.id, U.S1.id, U.U1.id, cl.id).run();
+const pool = (await rows("SELECT * FROM claims WHERE client_id = ? AND state IN ('open','assigned') AND claim_no <> '' AND balance > 50 ORDER BY claim_no LIMIT 12", cl.id));
+const amt = (c) => (c.billed != null ? c.billed : c.balance);
+const serial = (iso) => Math.round(Date.parse(iso + "T00:00:00Z") / 86400000) + 25569;
+const bookOf = (kind) => [...OD.books.values()].find((b) => b.kind === kind && b.sheets);
+const put = (kind, rowNo, o) => { const b = bookOf(kind); const L = LAYOUT[kind]; const arr = b.sheets.Ledger[rowNo - 1] || []; for (const [h, v] of Object.entries(o)) { const c = L.find((x) => x.h === h); if (!c) throw new Error("no column " + h); arr[c.col - 1] = v; } b.sheets.Ledger[rowNo - 1] = arr; };
+const cell = (kind, rowNo, h) => { const b = bookOf(kind); const c = LAYOUT[kind].find((x) => x.h === h); return ((b.sheets.Ledger[rowNo - 1] || [])[c.col - 1]); };
+const later = (s = 130) => { NOW += s * 1000; };
+const minute = async () => { const waits = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, rig.backend.env, { waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
+const notices = async (uid) => rows("SELECT * FROM user_notices WHERE user_id = ? AND kind = 'ledger' ORDER BY at", uid);
 
-const now = Date.now(), today = new Date(now + 330 * 60000).toISOString().slice(0, 10);
-const loc = (await row1("SELECT name FROM locations WHERE client_id = ? AND active = 1 LIMIT 1", sun.id)).name;
-const cs = await rows("SELECT * FROM claims WHERE client_id = ? AND state IN ('open','assigned') AND claim_no <> '' AND handoff_status = '' ORDER BY claim_no LIMIT 3", sun.id);
-await sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, created_at) VALUES ('lg-e', ?, 'posting', ?, 'Dec 2026', 'live', ?)", sun.id, today.slice(0, 7), now);
-const base = (c, next, reason, code, comment) => ({ "Claim # / Invoice": c ? c.claim_no : "", "Patient name": c ? c.patient : "Testpatient Kale", "DOS": c ? c.dos : "2026-11-21", "Location": loc,
-  "Payer": c ? c.payer : "VSP", "Billed": c ? (c.billed != null ? c.billed : c.balance) : 120, "Next step": next, "Reason": reason, "Denial code (CARC / RARC)": code, "Comment": comment, "Posted by (Emp ID)": "D1" });
-const recs = [base(cs[0], "Denial", "Claim denied", "CO-197", "Denied for no auth, made-up"), base(cs[1], "Need AR assistance", "Underpayment", "", "Paid less, made-up"),
-  base(null, "Denial", "Claim denied", "CO-29", "Not in AR, timely filing, made-up"), base(cs[2], "Denial", "Claim denied", "CO-16", "Missing info, made-up")];
-for (let i = 0; i < recs.length; i++) await sql(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, emp_id, next_step, result, status, first_at, updated_at) VALUES ('lg-e', ?, ?, 'h', ?, ?, ?, 'D1', ?, 'Supervisor review: poster asks AR assistance', 'review', ?, ?)`,
-  "E" + i, i + 3, JSON.stringify(recs[i]), cs[i] && i !== 2 ? cs[i].id : null, recs[i]["Claim # / Invoice"], recs[i]["Next step"], now, now);
-const lr = (rid) => row1("SELECT * FROM ledger_rows WHERE ledger_id = 'lg-e' AND rid = ?", rid);
+await A("ledger.create", { client_id: cl.id });
 
-S("The judge: a Denial row with no EOB says so (and only Denial rows)");
+const LP = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "posting");
+const [c1, c2, c3, c4, c5] = pool;
+const day = serial("2026-12-08");
+const base = (c) => ({ "Claim # / Invoice": c.claim_no, "Patient name": c.patient, DOS: c.dos ? serial(c.dos) : "", Location: "Downtown", Payer: c.payer, Billed: amt(c), "Posted by (Emp ID)": "P1", "Date worked": day });
+const denial = (c, code) => ({ ...base(c), "Next step": "Denial", Reason: "Claim denied", "Denial code (CARC / RARC)": code, Comment: "Denied, made-up" });
+put("posting", 3, denial(c3, "CO-50"));
+put("posting", 4, denial(c4, "CO-16"));
+put("posting", 5, { ...base(c5), "Next step": "Need AR assistance", Reason: "Underpayment", Comment: "Paid less, made-up" });
+await A("ledger.setMode", { id: LP.id, mode: "live", note: "Live for the check, made-up" });
+const sync = async () => { later(); await U.P1.as("ledger.sync", { id: LP.id }); };
+const res = async (who = U.S1) => who.as("ledger.rows", { id: LP.id });
+const rowOf = (r, n) => r.rows.find((x) => x.row_no === n);
+const eobF = JSON.parse((await rows("SELECT od_prod_json FROM clients WHERE id = ?", cl.id))[0].od_prod_json).eob;
+
+S("The Denial EOB folder, like the ledger's path");
 {
-  const src = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-  ok("the missing-EOB result is the server's", /LEDGER_EOB_MISSING = "Supervisor review: denial EOB missing/.test(src));
-  ok("the sync knows which rows have an EOB (ledger_eobs)", /SELECT DISTINCT rid FROM ledger_eobs WHERE ledger_id = \?/.test(src) && /seenChecks: new Map\(\), eobs \}/.test(src));
-}
-
-S("Who sees it: the ledger rows carry the EOB list, the poster may upload");
-{
-  const v = await PI("ledger.rows", { id: "lg-e" });
-  const e0 = v.rows.find((r) => r.rid === "E0"), e1 = v.rows.find((r) => r.rid === "E1");
-  ok("the poster may upload EOBs on this ledger (can_eob)", v.can_eob === true, v.can_eob);
-  ok("a Denial row needs an EOB, other rows do not", e0.eob_need === true && e1.eob_need === false && Array.isArray(e0.eobs) && !e0.eobs.length, [e0.eob_need, e1.eob_need]);
-  const q = await tryOp(() => QU("ledger.eobAdd", { id: "lg-e", rid: "E0", name: "eob.pdf", type: "application/pdf", data: PDF }));
-  ok("a Submission person cannot upload on the Posting ledger", !q.ok && q.status === 403, q);
-  const l = await tryOp(() => LX("ledger.eobAdd", { id: "lg-e", rid: "E0", name: "eob.pdf", type: "application/pdf", data: PDF }));
-  ok("a poster of another client cannot upload here", !l.ok && l.status === 403, l);
+  ok("every client gets Production › Payment posting › Denial EOBs in OneDrive", eobF && eobF.id && / › Production › Payment posting › Denial EOBs$/.test(eobF.path) && /^https:/.test(eobF.link), eobF);
+  const r = await res(U.P1);
+  ok("the Ledger board has its path and link (poster too)", r.eob_folder && r.eob_folder.path === eobF.path && r.eob_folder.link === eobF.link, r.eob_folder);
+  const cg = (await A("clients.list")).clients.find((c) => c.id === cl.id);
+  ok("the client card has it (od.scopes.eob)", cg.od && cg.od.scopes && cg.od.scopes.eob && cg.od.scopes.eob.path === eobF.path, cg.od && cg.od.scopes);
 }
 
-S("The supervisor cannot act on a Denial row until its EOB is uploaded");
+S("No EOB in the folder: the Denial row waits, the supervisor cannot act");
 {
-  const r = await A("ledger.decide", { id: "lg-e", comment: "Checked, made-up", rows: [{ rid: "E0", decision: "As the poster said" }, { rid: "E1", decision: "As the poster said" }] });
-  const sk = r.skipped.find((x) => x.rid === "E0");
-  ok("the Denial row is skipped (EOB missing), the other row is done", r.done === 1 && sk && /denial EOB missing/.test(sk.why), r);
-  ok("the Denial row still waits in Supervisor review", (await lr("E0")).status === "review");
+  await sync();
+  const r = await res();
+  ok("the Denial rows say the EOB is missing (also in the sheet's result column)", /denial EOB missing/.test(rowOf(r, 3).result) && /denial EOB missing/.test(cell("posting", 3, "Brahmastra result")) && rowOf(r, 3).eob_need === true && !rowOf(r, 3).eobs.length, [rowOf(r, 3).result, cell("posting", 3, "Brahmastra result")]);
+  ok("a row that is not a Denial needs none", rowOf(r, 5).eob_need === false && !/EOB/.test(rowOf(r, 5).result), rowOf(r, 5).result);
+  const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial is right, made-up" }] });
+  ok("the supervisor's action is skipped: save the EOB in the folder", d.done === 0 && /Denial EOB folder with the Claim #/.test(d.skipped[0].why), d);
 }
 
-S("The poster uploads the EOB: it is on the row and on the claim");
+S("The poster saves the EOBs: Claim # in the file name, also in a folder inside");
 {
-  await sql("UPDATE ledger_rows SET result = ? WHERE ledger_id = 'lg-e' AND rid = 'E0'", "Supervisor review: denial EOB missing (upload it in Brahmastra)");
-  const r = await PI("ledger.eobAdd", { id: "lg-e", rid: "E0", name: "Denial EOB CO-197.pdf", type: "application/pdf", data: PDF });
-  ok("uploaded, and it went with the claim", r.eob && r.eob.name === "Denial EOB CO-197.pdf" && r.on_claim === true, r);
-  const att = await row1("SELECT * FROM attachments WHERE id = ?", r.eob.id);
-  ok("the claim's Attachments have it (the AR biller sees it)", att && att.claim_id === cs[0].id && att.user_name === "Pia Poster", att);
-  ok("the row now says the EOB is uploaded", (await lr("E0")).result === "Supervisor review: denial, EOB uploaded", (await lr("E0")).result);
-  const v = await A("ledger.rows", { id: "lg-e" });
-  ok("the board lists the file on the row", v.rows.find((x) => x.rid === "E0").eobs.length === 1);
-  const g = await A("ledger.eobGet", { id: r.eob.id });
-  ok("the supervisor opens it from the ledger", g.name === "Denial EOB CO-197.pdf" && g.data === PDF);
-  const ag = await AR("attachments.get", { id: r.eob.id }).catch((e) => ({ err: e.message }));
-  ok("it is a normal claim file (attachments.get works for AR when the claim is theirs, or is refused like any file)", ag && (ag.data === PDF || ag.err));
-  const tl = await row1("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'ledger' ORDER BY at DESC LIMIT 1", cs[0].id);
-  ok("the claim's history says the denial EOB was uploaded", tl && /Denial EOB uploaded by Payment posting/.test(tl.text), tl);
-  const ev = await row1("SELECT * FROM ledger_events WHERE ledger_id = 'lg-e' AND rid = 'E0' AND kind = 'eob'");
-  ok("the line history has it", ev && /EOB uploaded/.test(ev.text), ev);
-  const bad = await tryOp(() => PI("ledger.eobAdd", { id: "lg-e", rid: "E0", name: "x.pdf", type: "application/pdf", data: "not base64!!" }));
-  ok("a broken file is refused", !bad.ok && bad.status === 400, bad);
+  mk(c3.claim_no + " CO-50.pdf", eobF.id, "file");
+  const dec = mk("December", eobF.id, "folder");
+  mk("Denial_" + c4.claim_no.toLowerCase() + ".PDF", dec.id, "file");
+  mk("random scan 0001.pdf", eobF.id, "file");
+  await sync();
+  const r = await res();
+  ok("row 3 finds its file", rowOf(r, 3).eobs.length === 1 && rowOf(r, 3).eobs[0].name === c3.claim_no + " CO-50.pdf" && /^https:\/\/od\.example\//.test(rowOf(r, 3).eobs[0].url), rowOf(r, 3).eobs);
+  ok("row 4 finds its file in the folder inside (case does not matter)", rowOf(r, 4).eobs.length === 1, rowOf(r, 4).eobs);
+  ok("the result says the EOB is in the folder", rowOf(r, 3).result === "Supervisor review: denial, EOB in the folder" && cell("posting", 3, "Brahmastra result") === "Supervisor review: denial, EOB in the folder", rowOf(r, 3).result);
+  ok("a file with no Claim # of a Denial row is left alone", !r.rows.some((x) => (x.eobs || []).some((e) => /random/.test(e.name))));
 }
 
-S("Now the supervisor acts: the note to AR names the EOB");
+S("Now the supervisor acts: the note to AR has the EOB's link");
 {
-  const r = await A("ledger.decide", { id: "lg-e", rows: [{ rid: "E0", decision: "As the poster said", comment: "Denial checked, AR to appeal, made-up" }] });
-  ok("done", r.done === 1 && !r.skipped.length, r);
-  const h = await row1("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar' ORDER BY created_at DESC LIMIT 1", cs[0].id);
-  ok("the claim's note says the EOB is in Brahmastra", h && /EOB in Brahmastra: Denial EOB CO-197\.pdf/.test(h.note), h && h.note);
-  const e = await row1("SELECT attachment_id FROM ledger_eobs WHERE ledger_id = 'lg-e' AND rid = 'E0'");
-  const d = await tryOp(() => PI("ledger.eobDelete", { id: e.attachment_id }));
-  ok("after the supervisor acted, the EOB stays with the claim (cannot be removed from the ledger)", !d.ok && d.status === 400, d);
+  const d = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 3, "Row ID"), decision: "As the poster said", comment: "Denial checked, AR to appeal, made-up" }] });
+  ok("done", d.done === 1 && !d.skipped.length, d);
+  const h = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar' ORDER BY created_at DESC LIMIT 1", c3.id))[0];
+  ok("the claim's note: Denial EOB in OneDrive, its name and link", h && new RegExp("Denial EOB in OneDrive: " + c3.claim_no + " CO-50\\.pdf \\(https://od\\.example/").test(h.note), h && h.note);
 }
 
-S("A Denial row whose claim is not in Brahmastra: the EOB waits on the row, then goes with the added claim");
+S("A file taken out of the folder: the row waits again");
 {
-  const r = await OT("ledger.eobAdd", { id: "lg-e", rid: "E2", name: "timely filing eob.pdf", type: "application/pdf", data: PDF });
-  ok("the backup poster uploads it; not on a claim yet", r.on_claim === false, r);
-  ok("kept under the row's key", (await row1("SELECT claim_id FROM attachments WHERE id = ?", r.eob.id)).claim_id === "ledger:lg-e:E2");
-  const x = await A("ledger.decide", { id: "lg-e", rows: [{ rid: "E2", decision: "Send to AR", comment: "AR to check timely filing proof, made-up" }] });
-  ok("sent to AR", x.done === 1, x);
-  const nw = await row1("SELECT id FROM claims WHERE client_id = ? AND patient = 'Testpatient Kale'", sun.id);
-  const att = await row1("SELECT claim_id FROM attachments WHERE id = ?", r.eob.id);
-  ok("the new claim has the EOB in its Attachments", nw && att.claim_id === nw.id, [nw, att]);
-}
-
-S("Remove: the uploader within 24 hours, or the supervisor; not another poster");
-{
-  const r = await PI("ledger.eobAdd", { id: "lg-e", rid: "E3", name: "wrong file.pdf", type: "application/pdf", data: PDF });
-  const o = await tryOp(() => OT("ledger.eobDelete", { id: r.eob.id }));
-  ok("another poster cannot remove it", !o.ok && o.status === 403, o);
-  await PI("ledger.eobDelete", { id: r.eob.id });
-  ok("the uploader removes it: gone from the row and the claim", !(await row1("SELECT * FROM ledger_eobs WHERE attachment_id = ?", r.eob.id)) && !(await row1("SELECT * FROM attachments WHERE id = ?", r.eob.id)));
-  const y = await A("ledger.decide", { id: "lg-e", rows: [{ rid: "E3", decision: "Send to AR", comment: "made-up" }] });
-  ok("so the supervisor is blocked again on that Denial row", y.done === 0 && /denial EOB missing/.test(y.skipped[0].why), y);
+  for (const [id, it] of OD.items) if (it.name.startsWith("Denial_")) OD.items.delete(id);
+  await sync();
+  const r = await res();
+  ok("row 4 is missing its EOB again", /denial EOB missing/.test(rowOf(r, 4).result) && !rowOf(r, 4).eobs.length, rowOf(r, 4));
 }
 
 S("The page");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-  ok("the board has an EOB column with Upload EOB and a Denial EOB missing filter", /function LedgerEobCell/.test(src) && /Upload EOB/.test(src) && /Denial EOB missing: <b>/.test(src) && /ledger\.eobAdd/.test(src));
+  ok("Ledger board: Denial EOB folder ↗, Copy EOB path, the EOB column, the missing chip", /Denial EOB folder ↗/.test(src) && /Copy EOB path/.test(src) && /function LedgerEobCell/.test(src) && /Denial EOB missing: <b>/.test(src));
+  ok("client card: the Denial EOB folder row with Open in OneDrive and Copy path", /c\.od\.scopes\.eob\.path/.test(src) && /Denial EOB folder<div/.test(src));
+  ok("no upload in Brahmastra (owner: a folder instead)", !/ledger\.eobAdd/.test(src));
 }
 
 console.log(`\n==== ${results.filter((x) => x.pass).length} passed, ${results.filter((x) => !x.pass).length} failed of ${results.length}`);

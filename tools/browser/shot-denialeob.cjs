@@ -38,25 +38,30 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
     const row = (i, c, next, reason, code, comment, paid, res, status) => window.__sql(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, location, emp_id, emp_name, next_step, result, status, first_at, updated_at, work_day)
       VALUES ('lg-pic', ?, ?, 'h', ?, ?, ?, 'Main', 'D1', 'Pia Poster', ?, ?, ?, ?, ?, ?)`, "P" + i, i + 3, JSON.stringify({ "Claim # / Invoice": c.claim_no, "Patient name": c.patient, "DOS": c.dos, "Payer": c.payer, "Billed": c.balance,
         "Paid": paid, "Next step": next, "Reason": reason, "Denial code (CARC / RARC)": code, "Comment": comment, "Check / EFT #": paid ? "EFT77120" : "" }), c.id, c.claim_no, next, res, status, now, now, month + "-21");
-    await row(0, cs[0], "Denial", "Claim denied", "CO-197", "Denied, no prior auth (made-up)", 0, "Supervisor review: denial EOB missing (upload it in Brahmastra)", "review");
-    await row(1, cs[1], "Denial", "Claim denied", "CO-16", "Missing info (made-up)", 0, "Supervisor review: denial EOB missing (upload it in Brahmastra)", "review");
+    await row(0, cs[0], "Denial", "Claim denied", "CO-197", "Denied, no prior auth (made-up)", 0, "Supervisor review: denial EOB missing (save it in the Denial EOB folder, Claim # in the file name)", "review");
+    await row(1, cs[1], "Denial", "Claim denied", "CO-16", "Missing info (made-up)", 0, "Supervisor review: denial EOB missing (save it in the Denial EOB folder, Claim # in the file name)", "review");
     await row(2, cs[2], "Posted - closed", "", "", "Paid in full (made-up)", 120, "Posted: AR to review and close", "closed");
     await row(3, cs[3], "Need AR assistance", "Underpayment", "", "Paid less than fee schedule (made-up)", 40, "Supervisor review: poster asks AR assistance", "review");
+    const eobPath = "Brahmastra Clients › Sunrise Eye Care › Production › Payment posting › Denial EOBs";
+    await window.__sql("UPDATE clients SET od_prod_json = ? WHERE id = ?", JSON.stringify({ eob: { id: "f-eob", link: "https://purview.sharepoint.example/eob", path: eobPath } }), sun.id);
+    out.cs0 = cs[0].claim_no;
     await window.__flush();
     return out;
   }, FEED);
-  const pdf = path.join(OUT, "Denial EOB CO-197.pdf"); fs.writeFileSync(pdf, "%PDF-1.4 made-up denial eob\n%%EOF");
   // 1 the poster's Ledger board: Denial rows say the EOB is missing
   await p.evaluate((tk) => { window.__setToken(tk); sessionStorage.setItem("brahmastra2:token", tk); }, tok.pia); await p.reload(); await t(3000);
   await open("#/handoffs"); await t(1500);
   await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
   await p.click('button:has-text("Hide console")').catch(() => {}); await t(500);
-  const tbl = p.locator(".table-wrap").first(); await tbl.scrollIntoViewIfNeeded(); await t(400);
-  await p.screenshot({ path: path.join(OUT, "1-poster-denial-eob-missing.png") });
-  // 2 upload on the first Denial row
-  await p.locator('input[aria-label="Upload EOB for row 3"]').setInputFiles(pdf); await t(2500);
-  await tbl.scrollIntoViewIfNeeded(); await t(300);
-  await p.screenshot({ path: path.join(OUT, "2-poster-uploaded.png") });
+  await p.screenshot({ path: path.join(OUT, "1-poster-denial-eob-missing.png"), fullPage: true });
+  // 2 the poster saved the EOB in the folder; the next sync found it (here: put in by hand, the demo has no OneDrive)
+  await p.evaluate(async (tok) => { await window.__sql("INSERT INTO ledger_eobs (ledger_id, rid, item_id, claim_id, name, web_url, size, at) VALUES ('lg-pic','P0','it-1','',?, 'https://purview.sharepoint.example/eob/1', 52000, ?)", tok.cs0 + " CO-197.pdf", Date.now());
+    await window.__sql("UPDATE ledger_rows SET result = 'Supervisor review: denial, EOB in the folder' WHERE ledger_id = 'lg-pic' AND rid = 'P0'"); await window.__flush(); }, tok);
+  await p.reload(); await t(3000); await open("#/handoffs"); await t(1500);
+  await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
+  await p.click('button:has-text("Hide console")').catch(() => {}); await t(500);
+  await p.locator(".table-wrap").first().scrollIntoViewIfNeeded(); await t(300);
+  await p.screenshot({ path: path.join(OUT, "2-poster-eob-found.png") });
   // 3 the supervisor: chip, blocked row
   await p.evaluate((tk) => { window.__setToken(tk); sessionStorage.setItem("brahmastra2:token", tk); }, tok.admin); await p.reload(); await t(3000);
   await open("#/handoffs?board=ledger"); await t(1500);
@@ -70,11 +75,13 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   await m.locator("button.primary").first().click().catch(() => {}); await t(2500);
   await p.screenshot({ path: path.join(OUT, "4-supervisor-done-one-skipped.png") });
   await p.locator('.modal button:has-text("Done")').first().click().catch(() => {}); await t(1500);
-  // 5 the claim's attachments (AR side), opened from the row's claim #
-  await p.click('.ledger-tab:has-text("All rows")').catch(() => {}); await t(800);
-  await p.locator('td button.mono').first().click(); await t(3000);
-  const att = p.locator('text=/Attachments \\(/').last(); await att.scrollIntoViewIfNeeded().catch(() => {}); await t(600);
-  await p.screenshot({ path: path.join(OUT, "5-claim-has-the-eob.png") });
+  // 5 the client card's Ledgers box: the folder's path
+  const sunId = await p.evaluate(async () => (await window.__rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name)).id);
+  await open("#/clients?client_id=" + sunId); await t(2500);
+  const card = p.locator(".card", { has: p.locator("text=Sunrise Eye Care") }).filter({ hasText: "Files: OneDrive" }).last();
+  await card.locator("text=Files: OneDrive, ledgers, QA tracker").first().click().catch((e) => console.log("files:", e.message)); await t(1500);
+  const box = p.locator('text=Denial EOB folder').first(); await box.scrollIntoViewIfNeeded().catch(() => {}); await t(500);
+  await p.screenshot({ path: path.join(OUT, "5-client-card-eob-folder.png") });
   console.log("errors:", errs.slice(0, 5));
   await b.close(); process.exit(0);
 })();

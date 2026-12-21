@@ -2057,13 +2057,13 @@ const HELP_TOPICS = [
       "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the AR biller confirms every CPT and closes. A claim not in AR is added when it is sent.",
       "Every step shows on the claim's history (timeline). The supervisor decides only here: Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns.",
       "The badge says Would do? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
-  { id: "ledgereob", t: "Upload the EOB of a denial (Posting ledger)", k: "eob denial denied upload attach file pdf ledger posting poster denial eob missing supervisor review claim attachments",
+  { id: "ledgereob", t: "Save the EOB of a denial (Posting ledger)", k: "eob denial denied upload attach file pdf folder onedrive path ledger posting poster denial eob missing supervisor review",
     who: "Payment posting people, posting supervisors", f: "d dl l",
-    s: ["Poster: put the Denial row in the Excel ledger as always (Next step Denial, Reason, Denial code). Sync now or wait 2 minutes.",
-      "Open the Ledger board. The row shows a red Denial EOB missing tag. In the EOB column press Upload EOB and pick the EOB (PDF or picture, up to 8 MB).",
-      "The EOB goes into the claim's Attachments, so the AR biller sees it. A claim not in Brahmastra yet gets it when the supervisor sends the row to AR.",
-      "Supervisor: a Denial row with no EOB cannot be acted on. Use the chip Denial EOB missing to see them all.",
-      "Wrong file? The uploader (within 24 hours) or the supervisor removes it with × before the supervisor acts."], to: [["handoffs"]] },
+    s: ["Poster: put the Denial row in the Excel ledger as always (Next step Denial, Reason, Denial code).",
+      "Save the EOB in the client's Denial EOB folder in OneDrive (Payment posting › Denial EOBs). Put the Claim # in the file name, for example 7711033 CO-197.pdf. Folders inside it are read too.",
+      "Open it from the Ledger board (Denial EOB folder ↗, Copy EOB path) or the client's card (Ledgers box).",
+      "Brahmastra reads the folder with the ledger every 2 minutes (or press Sync now). The row's EOB column then shows the file.",
+      "Supervisor: a Denial row with no EOB cannot be acted on (red Denial EOB missing). When you send it to AR, the claim's note carries the EOB's link."], to: [["handoffs"]] },
   { id: "ledgergive", t: "Give ledger rows to someone to fix", k: "ledger assign give rows fix emp id done late came back assigned to me filters in ar inventory", who: "Posting and Submission supervisors, the people they give rows to", f: "d dl",
     s: ["On the Ledger board pick To check, Needs fixing or On hold rows and press Assign.", "Give each to who worked it (the Emp ID in the sheet) or all to one person. Write a note and a fix-by time.",
       "The person gets a bell and sees the rows with Assigned to me. They fix the sheet and press Done with what they fixed.", "If the sheet still shows the problem after the next read, the row comes back to them. Late rows tell the supervisor.",
@@ -9690,6 +9690,11 @@ function ClientLedgers({ c, lq, me }) {
             {me.is_admin && l.mode !== "live" && <button className="btn sm" disabled={busy} onClick={() => setFill(l)} title="Fill the Emp ID column from names typed in Comment (By: name), from Shastra's list">Names to Emp IDs</button>}
             {me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setMode(l)}>{l.mode === "live" ? "Set to Would do" : "Turn Live"}</button>}
             {me.is_admin && l.history && l.mode !== "live" && <button className="btn sm danger" disabled={busy} onClick={() => setRm(l)} title="Remove this past ledger (an import) so it can be imported again. Nothing in AR changes; the OneDrive file stays.">Remove</button>}</td></tr>)}</tbody></table>}
+      {c.od && c.od.scopes && c.od.scopes.eob && c.od.scopes.eob.path && <table className="od-files"><tbody><tr>
+        <td className="b">Denial EOB folder<div className="tiny muted">Payment posting saves each denial EOB here, Claim # in the file name</div></td>
+        <td className="small"><span className="mono">{c.od.scopes.eob.path}</span><div className="tiny muted">Read with the Posting ledger (every 2 minutes, or Sync now)</div></td>
+        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{safeHref(c.od.scopes.eob.link) && <a className="btn sm primary" href={safeHref(c.od.scopes.eob.link)} target="_blank" rel="noopener">Open in OneDrive ↗</a>}
+          <button className="btn sm" onClick={() => copyPath(c.od.scopes.eob.path)}>Copy path</button></td></tr></tbody></table>}
       {rm && <LedgerRemoveModal l={rm} onClose={() => setRm(null)} onDone={() => { setRm(null); lq.reload(); }} />}
       {fill && <LedgerFillEmpModal l={fill} onClose={() => setFill(null)} onDone={() => { lq.reload(); }} />}
       {mode && <LedgerModeModal l={mode} onClose={() => setMode(null)} onDone={() => { setMode(null); lq.reload(); }} />}
@@ -9856,45 +9861,18 @@ function LedgerConsole({ rows, posting, f, setF }) {
 }
 const ledgerNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v === "" || v == null || Number.isNaN(n) ? null : n; };
 const ledgerCode = (r) => ledgerD(r, "Denial code (CARC / RARC)") || ledgerD(r, "Rejection code");
-/* 2.197.0 (owner, 21 Dec 2026: "EOB of denial need to be uploaded in App by posting team"): the EOB of a Posting ledger row. A Denial
-   row needs one before the supervisor acts; the file goes with the claim (Attachments) so the AR biller has it. Server: ledger.eobAdd /
-   eobGet / eobDelete. */
+/* 2.197.0 (owner, 21 Dec 2026: "give option to add path to upload EOB folder like we have for ledger"): the posting team saves each denial
+   EOB in the client's OneDrive Denial EOB folder (Payment posting › Denial EOBs) with the Claim # in the file name. Each sync reads the
+   folder; a Denial row with no file there waits, and the supervisor cannot act on it. */
 const ledgerEobMissing = (r) => !!r.eob_need && !r.gone && !(r.eobs || []).length && !["decided", "sent", "closed"].includes(r.status);
-function LedgerEobCell({ lg, r, can, sup, onChanged }) {
-  const input = useRef(null);
-  const [busy, setBusy] = useState("");
-  const [del, setDel] = useState(null);
+function LedgerEobCell({ r }) {
   const list = r.eobs || [];
-  const add = async (picked) => {
-    const fl = [...(picked || [])]; if (input.current) input.current.value = "";
-    let n = 0;
-    for (const f of fl) {
-      if (f.size > ATTACH_MAX) { toast(f.name + " is larger than " + fmtBytes(ATTACH_MAX) + ".", "err"); continue; }
-      setBusy("Uploading " + f.name + "…");
-      try { await rpc("ledger.eobAdd", { id: lg.id, rid: r.rid, name: f.name, type: f.type, data: await fileToBase64(f) }); n++; } catch (e) { toast(e.message, "err"); }
-    }
-    setBusy("");
-    if (n) { toast(n > 1 ? n + " EOBs uploaded." : "EOB uploaded." + (r.claim_id ? " It is on the claim too." : "")); onChanged(); }
-  };
-  const open = async (e) => {
-    const win = window.open("", "_blank"); setBusy("Opening…");
-    try { const x = await rpc("ledger.eobGet", { id: e.id }); const url = URL.createObjectURL(base64Blob(x.data, SAFE_VIEW.test(x.type || "") ? x.type : "application/octet-stream"));
-      if (win && SAFE_VIEW.test(x.type || "")) win.location.href = url; else { if (win) win.close(); const a = document.createElement("a"); a.href = url; a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); }
-      setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (err) { if (win) win.close(); toast(err.message, "err"); }
-    setBusy("");
-  };
-  const remove = async () => { setBusy("Removing…"); try { await rpc("ledger.eobDelete", { id: del.id }); toast("EOB removed."); setDel(null); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
-  const acted = ["decided", "sent", "closed"].includes(r.status);
   return <div className="small">
-    {ledgerEobMissing(r) && <span className="badge red" title="The supervisor cannot act on this denial until its EOB is uploaded">Denial EOB missing</span>}
-    {list.map((e) => <div key={e.id} className="row" style={{ gap: 4, alignItems: "center", minWidth: 0 }}>
-      <button type="button" className="btn link sm" style={{ padding: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 150 }} disabled={!!busy} onClick={() => open(e)} title={`${e.name} · ${fmtBytes(e.size)} · ${e.by} · ${fmtWhen(e.at)}`}>📄 {e.name}</button>
-      {!acted && (sup || (e.mine && Date.now() - e.at < 86400000)) && <button type="button" className="chip-x" disabled={!!busy} onClick={() => setDel(e)} aria-label={"Remove " + e.name}>×</button>}</div>)}
-    {can && list.length < 5 && !(acted && !list.length && !r.eob_need) && <div><button type="button" className={(ledgerEobMissing(r) ? "btn sm primary" : r.eob_need ? "btn sm" : "btn link tiny") + " mt4"} style={ledgerEobMissing(r) || r.eob_need ? undefined : { padding: 0 }} disabled={!!busy} onClick={() => input.current && input.current.click()} title="PDF or picture of the EOB, up to 8 MB">{ledgerEobMissing(r) || r.eob_need ? "⬆ Upload EOB" : "+ EOB"}</button>
-      <input ref={input} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.tif,.tiff,image/*,application/pdf" style={{ display: "none" }} onChange={(e) => add(e.target.files)} aria-label={"Upload EOB for row " + r.row_no} /></div>}
-    {!list.length && !can && !ledgerEobMissing(r) && <span className="tiny muted">–</span>}
-    {busy && <div className="tiny muted">{busy}</div>}
-    {del && <Confirm title="Remove this EOB?" text={del.name + " will be removed from the row and the claim."} confirmLabel="Remove" danger onYes={remove} onNo={() => setDel(null)} busy={!!busy} />}
+    {ledgerEobMissing(r) && <><span className="badge red" title="The supervisor cannot act on this denial until its EOB is in the Denial EOB folder">Denial EOB missing</span>
+      <div className="tiny muted mt4">Save it in the Denial EOB folder with {r.claim_no ? <b className="mono">{r.claim_no}</b> : "the Claim #"} in the file name, then Sync now.</div></>}
+    {list.map((e) => <div key={e.id} style={{ minWidth: 0 }}>{safeHref(e.url) ? <a className="small" href={safeHref(e.url)} target="_blank" rel="noopener" title={e.name + (e.size ? " · " + fmtBytes(e.size) : "")}
+      style={{ display: "inline-block", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>📄 {e.name}</a> : <span>📄 {e.name}</span>}</div>)}
+    {!list.length && !ledgerEobMissing(r) && <span className="tiny muted">–</span>}
   </div>;
 }
 function LedgerBoard({ ctx, me, kinds }) {
@@ -9952,7 +9930,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const csv = () => { downloadText(arrayCSV(["Row", "Claim #", "Patient", "DOS", "Location", "Payer", "Paid", "Next step", "Reason", posting ? "Payment type" : "Submission status", "Code", "Brahmastra result", "Problem", "In AR inventory", "By", "Assigned to", "Supervisor", "AR / TL answer"],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, "Paid"), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.result, r.problem,
       r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
-  const sup = rq.data && rq.data.supervisor;
+  const sup = rq.data && rq.data.supervisor, eobF = rq.data && rq.data.eob_folder;
   // the filters: [key, label, options] (only values this ledger has); the first ones always show, the rest under More filters
   const sel1 = (k, l, opts, w) => <label key={k} className="ledger-f"><span className="tiny muted">{l}</span><select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={l} style={{ maxWidth: w || 190 }}>
     <option value="">All</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
@@ -9985,6 +9963,8 @@ function LedgerBoard({ ctx, me, kinds }) {
           {lg && <div className="row" style={{ gap: 6 }}>
             {safeHref(lg.web_url) && <a className="btn primary" href={safeHref(lg.web_url)} target="_blank" rel="noopener" title={lg.path}>Open ledger in OneDrive ↗</a>}
             <button className="btn" onClick={() => copyPath(lg.path)}>Copy path</button>
+            {posting && eobF && safeHref(eobF.link) && <a className="btn" href={safeHref(eobF.link)} target="_blank" rel="noopener" title={"Save denial EOBs here, with the Claim # in the file name: " + eobF.path}>Denial EOB folder ↗</a>}
+            {posting && eobF && <button className="btn" onClick={() => copyPath(eobF.path)} title={eobF.path}>Copy EOB path</button>}
             <button className="btn" disabled={busy} onClick={sync} title="Brahmastra reads the ledger every 2 minutes; this reads it now">⟳ Sync now</button></div>}
         </div>
         {lg && <div className="tiny muted mt8"><span className="mono">{lg.path}</span> · {ledgerSyncLine(lg)}</div>}
@@ -10002,7 +9982,7 @@ function LedgerBoard({ ctx, me, kinds }) {
           <ErrorBox error={rq.error} />
           <div className="ledger-tabs" role="tablist" aria-label="Ledger rows">{LEDGER_TABS.map(([k, l]) => <button key={k || "all"} type="button" role="tab" aria-selected={f.tab === k}
             className={"ledger-tab" + (f.tab === k ? " on" : "") + (k === "fix" ? " fix" : "")} onClick={() => setF({ ...f, tab: k, status: "" })}>{l}<b>{fmtInt(tabCount(k))}</b></button>)}</div>
-          {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.{posting ? " A Denial row needs its EOB uploaded here (EOB column) before you can act on it." : ""}</div>}
+          {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.{posting ? " A Denial row needs its EOB in the Denial EOB folder (Claim # in the file name) before you can act on it." : ""}</div>}
           <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 230 }} aria-label="Search the ledger" /></label>
             {sel1("status", "Brahmastra result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]]))}
@@ -10029,7 +10009,7 @@ function LedgerBoard({ ctx, me, kinds }) {
           <div className="row mt8" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {[["review", "Posted · pending AR review"], ["biller", "Denial · pending biller review"], ["tl", "With AR team lead"], ["none", "Not in AR"]].map(([k, l]) => arCount(k) > 0 &&
               <button key={k} className={"chip-btn " + LEDGER_AR_UI[k][1] + (f.ar === k ? " on" : "")} onClick={() => setF({ ...f, ar: f.ar === k ? "" : k })}>{l}: <b>{arCount(k)}</b></button>)}
-            {posting && eobMissing > 0 && <button className={"chip-btn" + (f.eob === "missing" ? " on" : "")} style={{ borderColor: "var(--red-ink)", background: "var(--red-soft)", color: "var(--red-ink)" }} onClick={() => setF({ ...f, eob: f.eob === "missing" ? "" : "missing" })} title="Denial rows whose EOB is not uploaded in Brahmastra yet: the supervisor cannot act on them">Denial EOB missing: <b>{eobMissing}</b></button>}
+            {posting && eobMissing > 0 && <button className={"chip-btn" + (f.eob === "missing" ? " on" : "")} style={{ borderColor: "var(--red-ink)", background: "var(--red-soft)", color: "var(--red-ink)" }} onClick={() => setF({ ...f, eob: f.eob === "missing" ? "" : "missing" })} title="Denial rows with no EOB in the Denial EOB folder yet: the supervisor cannot act on them">Denial EOB missing: <b>{eobMissing}</b></button>}
             {chips.map(([k, l]) => <span key={k} className="chip">{l}<button className="chip-x" onClick={() => unchip(k)} aria-label={"Remove " + l}>×</button></span>)}
             {chips.length > 0 && <button className="btn sm link" onClick={() => setF(LEDGER_F0)}>Clear all</button>}
           </div>
@@ -10056,7 +10036,7 @@ function LedgerBoard({ ctx, me, kinds }) {
                   {LEDGER_ACTS.filter(([v]) => v !== "As the poster said" || r.status === "review").map(([v, l]) => <option key={v} value={v}>{v === "As the poster said" ? "As the poster said: " + (ledgerPosterSays(r) === "Send to client" ? "client" : "AR") : l}</option>)}</select>
                 <input className="input sm" placeholder="Your comment" value={(acts[r.rid] && acts[r.rid].c) || ""} onChange={(e) => setAct(r, "c", e.target.value)} maxLength={1000} aria-label={"Comment for row " + r.row_no} /></div>}</td>}
               <td style={{ maxWidth: 240 }}><span className={"badge wrap " + (LEDGER_RESULT_TONE[r.status] || "gray")}>{r.result || LEDGER_STATUS_UI[r.status]}</span>{r.problem && <div className="tiny red-ink" style={{ marginTop: 3 }}>{r.problem}</div>}{r.chargeback && <div className="tiny" style={{ marginTop: 3 }}><span className="badge red">Chargeback</span> {r.chargeback.saag ? <>{r.chargeback.from === "biller" ? "Biller's SAAG" : "SAAG in the file"}: {r.chargeback.saag}</> : <span className="muted">No AR work on this claim yet</span>}</div>}</td>
-              {posting && <td style={{ maxWidth: 220 }}><LedgerEobCell lg={lg} r={r} can={!!(rq.data && rq.data.can_eob) && !r.gone} sup={sup} onChanged={() => rq.reload()} /></td>}
+              {posting && <td style={{ maxWidth: 220 }}><LedgerEobCell r={r} /></td>}
               <td style={{ minWidth: 200, maxWidth: 300 }}>{ar.label && <span className={"ar-tag " + ui[1]}><b>{ar.label}</b>{ar.text && <span>{ar.text}</span>}</span>}</td>
               <td className="small">{r.emp_name || r.emp_id || "–"}{r.sup_name && <div className="tiny muted">supervisor: {r.sup_name}</div>}
                 {posting && rq.data && rq.data.can_return && r.emp_id && !r.gone && <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setRet(r)} title="Return this line to the poster: error (counts on quality) or a new update">↩ Return to poster</button></div>}</td>
@@ -12225,7 +12205,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.eobAdd": "Uploaded a denial EOB on a ledger row", "ledger.eobDelete": "Removed an EOB from a ledger row", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Would do", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
