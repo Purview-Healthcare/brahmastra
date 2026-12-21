@@ -103,7 +103,7 @@ ok("its folders are there straight away, QA too", !!folder("Dr Testwell").prod &
 r = await T(async () => AR("clients.setupFolders", { client_id: sun.id }));
 ok("billers cannot make folders", !r.ok, r);
 r = await T(async () => A("clients.setupFolders", {}));
-ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 13, [r.r, OD.items.size]);   // 13: QA Posting too (17 Dec 2026)
+ok("the admin can (for every client); nothing is made twice", r.ok && r.r.done >= 3 && !r.r.failed.length && OD.items.size === n0 + 14, [OD.items.size - n0]);   // 13: QA Posting too (17 Dec 2026); 14: Denial EOBs (2.197.0)
 
 { const e = await T(async () => A("clients.save", { name: "Smile EV", profile: { scope: ["ev"], targets: { ev: 25 }, resp: { ev: { lead: adminId } } } }));
   const ev = e.ok && (await A("clients.list")).clients.find((c) => c.name === "Smile EV");

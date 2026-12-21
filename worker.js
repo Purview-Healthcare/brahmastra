@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.196.0";
+const VERSION = "2.197.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -376,6 +376,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ledger_events (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
      by_name TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}')`,
   `CREATE INDEX IF NOT EXISTS idx_ledger_events ON ledger_events (ledger_id, rid, at)`,
+  // 2.197.0 (owner, 21 Dec 2026: "EOB of denial need to be uploaded ... give option to add path to upload EOB folder like we have for ledger"):
+  // the posting team saves each denial EOB in the client's OneDrive folder Production › Payment posting › Denial EOBs, with the claim # in the
+  // file name. Each ledger sync reads the folder and keeps here the files that name a Denial row's claim.
+  `CREATE TABLE IF NOT EXISTS ledger_eobs (ledger_id TEXT NOT NULL, rid TEXT NOT NULL, item_id TEXT NOT NULL, claim_id TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+     web_url TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (ledger_id, rid, item_id))`,
   /* Extra production (Dashboard › Stack report): work a team does outside Brahmastra, kept by the team lead in a production file
      in OneDrive. Each upload keeps the OneDrive file (its drive and item id, name and link), who uploaded it and when, and what
      was read and left out. Uploading the same file again replaces what it counted (state 'replaced' once nothing of it counts);
@@ -1571,7 +1576,7 @@ async function ensureClientFolders(env, clientId, tok) {
       if (it && it.name) { await run(env, "UPDATE clients SET od_name = ? WHERE id = ?", it.name, c.id); c.od_name = it.name; } } catch (e) {}
     return c.od_name || "";
   };
-  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id) && Object.keys(QA_FOLDERS).every((k) => have[k] && have[k].id) && (!jsonList(c.scope_json).includes("ev") || (have.ev && have.ev.id))) { await known(); return c; }
+  if (c.od_drive_id && c.od_folder_id && c.od_inventory_id && c.od_production_id && Object.keys(SCOPE_FOLDER).every((k) => have[k] && have[k].id) && Object.keys(QA_FOLDERS).every((k) => have[k] && have[k].id) && have.eob && have.eob.id && (!jsonList(c.scope_json).includes("ev") || (have.ev && have.ev.id))) { await known(); return c; }
   try {
     tok = tok || await graphAppToken(env);
     const owner = encodeURIComponent(env.REPORTS_OWNER || REPORTS_OWNER_DEFAULT);
@@ -1595,6 +1600,9 @@ async function ensureClientFolders(env, clientId, tok) {
       scopes.qa = qa.link ? qa : { id: qa.id, link: await odShareLink(tok, drive, qa.id, qa.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT].join(" › ") };
       for (const [k, nm] of Object.entries(QA_FOLDERS)) { if (have[k] && have[k].id) { scopes[k] = have[k]; continue; } const it = await odChild(tok, drive, qa.id, nm); scopes[k] = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, QA_ROOT, nm].join(" › ") }; }
     } else { scopes.qa = have.qa; for (const k of Object.keys(QA_FOLDERS)) scopes[k] = have[k]; }
+    // 2.197.0 (owner): the Denial EOB folder in Payment posting (the posting team saves denial EOBs there; the ledger sync reads it)
+    if (have.eob && have.eob.id) scopes.eob = have.eob;
+    else { const it = await odChild(tok, drive, scopes.posting.id, EOB_FOLDER); scopes.eob = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, "Production", SCOPE_FOLDER.posting, EOB_FOLDER].join(" › ") }; }
     // an EV client's Eligibility Verification folder (the appointment sheets go in it by year and month), for its Open folder link (2.165.0)
     if (have.ev && have.ev.id) scopes.ev = have.ev;
     else if (jsonList(c.scope_json).includes("ev")) { const it = await odChild(tok, drive, folder.id, EV_ROOT); scopes.ev = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, EV_ROOT].join(" › ") }; }
@@ -9053,6 +9061,38 @@ function ledgerKindsFor(user, clientId) {
 /* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
 const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
   || (!deskOf(u) && canEditClient(u, clientId)))));
+/* 2.197.0 (owner, 21 Dec 2026): the client's Denial EOB folder (OneDrive › Brahmastra Clients › client › Production › Payment posting ›
+   Denial EOBs, and the folders in it). A file belongs to a Denial row when its name has the row's Claim # (letters and digits, 4 or more).
+   Returns the row ids that have an EOB, or null when the folder could not be read (then what was found before stands). */
+const EOB_FOLDER = "Denial EOBs";
+async function ledgerEobScan(env, tok, lg, rows) {
+  const c = await one(env, "SELECT od_drive_id, od_prod_json FROM clients WHERE id = ?", lg.client_id);
+  const f = c && jsonObj(c.od_prod_json).eob;
+  if (!f || !f.id || !c.od_drive_id) return null;
+  const drive = encodeURIComponent(c.od_drive_id), files = [];
+  const list = async (id, depth) => {
+    let url = `/drives/${drive}/items/${encodeURIComponent(id)}/children?$top=999&$select=id,name,file,folder,webUrl,size,lastModifiedDateTime`;
+    for (let page = 0; url && page < 10; page++) {
+      const r = (await graphCall(tok, "GET", url)) || {};
+      for (const it of r.value || []) { if (it.folder && depth < 2) await list(it.id, depth + 1); else if (it.file) files.push(it); }
+      url = r["@odata.nextLink"] ? r["@odata.nextLink"].replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : "";
+    }
+  };
+  await list(f.id, 0);
+  const key = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const names = files.map((it) => ({ it, k: key(it.name.replace(/\.[A-Za-z0-9]{1,5}$/, "")) }));
+  const found = [], have = new Set();
+  for (const x of rows) {
+    if (x.f.next !== "Denial") continue;
+    const cn = key(x.f.claim_no); if (cn.length < 4) continue;
+    for (const n of names) if (n.k.includes(cn)) { found.push({ rid: x.rid, it: n.it, claim: x.claim || "" }); have.add(x.rid); }
+  }
+  const now = Date.now();
+  await batchAll(env, [env.DB.prepare("DELETE FROM ledger_eobs WHERE ledger_id = ?").bind(lg.id),
+    ...found.map((m) => env.DB.prepare("INSERT OR REPLACE INTO ledger_eobs (ledger_id, rid, item_id, claim_id, name, web_url, size, at) VALUES (?,?,?,?,?,?,?,?)")
+      .bind(lg.id, m.rid, m.it.id, m.claim, str(m.it.name, 200), str(m.it.webUrl || "", 600), Math.round(num(m.it.size, 0)), Date.parse(m.it.lastModifiedDateTime || "") || now))], 40);
+  return have;
+}
 /* the claims of a client, once per sync, with every key a ledger row may name */
 async function ledgerClaimIndex(env, clientId) {
   const rows = await all(env, `SELECT id, client_id, location_id, match_key, alt_key, fp_key, claim_no, account_no, patient, payer, dos, billed, balance, state, handoff_status, assigned_to,
@@ -9098,11 +9138,16 @@ const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === 
 /* 2.165.0 (owner, 16 Dec 2026: "if any calculation related issue sent to supervisor"): a Posted - closed row whose only problems are
    the sums (paid over allowed, patient resp not the parts, a balance left) goes to Supervisor review, not Needs fixing; the poster's
    close is kept as what they asked for (As the poster said closes it with the supervisor's comment). */
+/* 2.197.0 (owner, 21 Dec 2026): a Denial row on the Posting ledger needs its EOB in the client's Denial EOB folder in OneDrive.
+   Until then the row says so, and the supervisor cannot act on it. ctx.eobs: the row ids with an EOB (null: not known, no flag). */
+const LEDGER_EOB_MISSING = "Supervisor review: denial EOB missing (save it in the Denial EOB folder, Claim # in the file name)";
+const LEDGER_EOB_DENIAL = "Supervisor review: denial, EOB in the folder";
+const ledgerEobMissing = (kind, f, ctx) => kind === "posting" && f.next === "Denial" && !!(ctx && ctx.eobs) && !ctx.eobs.has(f.rid);
 const LEDGER_CALC = /^(Paid \$[\d.,-]+ is more than Allowed|Patient resp \$|Balance left is )/;
 function ledgerJudge(kind, f, ctx) {
   const j = ledgerJudgeRow(kind, f, ctx);
   if (kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR")
-    return { ...j, status: "review", result: "Supervisor review: " + (/client/i.test(j.act.reason) ? "poster asks client assistance" : "poster asks AR assistance"), act: null, sug: j.act };
+    return { ...j, status: "review", result: ledgerEobMissing(kind, f, ctx) ? LEDGER_EOB_MISSING : kind === "posting" && f.next === "Denial" && ctx && ctx.eobs ? LEDGER_EOB_DENIAL : "Supervisor review: " + (/client/i.test(j.act.reason) ? "poster asks client assistance" : "poster asks AR assistance"), act: null, sug: j.act };
   if (kind === "posting" && f.next === "Posted - closed" && j.status === "problem" && j.claim && j.problems.length && j.problems.every((p) => LEDGER_CALC.test(p)))
     return { ...j, status: "review", result: "Supervisor review: amounts do not add up", act: null,
       sug: { type: "close", paid: f.paid, note: `Posted ${f.paid == null ? "" : "$" + Number(f.paid).toFixed(2)}${f.check ? ", check / EFT " + f.check : ""}${f.comment ? ": " + f.comment : ""}. Amounts: ${j.problems.join("; ")}` } };
@@ -9381,7 +9426,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const ix = await ledgerClaimIndex(env, lg.client_id);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
-  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map() };
+  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null };
   let blank = 0;
   for (let i = hi + 1; i < vals.length; i++) {
     const r = vals[i], rec = {};
@@ -9398,6 +9443,12 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     rows.push({ i, sheetRow: top + i, rid, team, hash, f, oldBack: backIdx.map((j) => (r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
+  // 2.197.0: the Denial EOB folder, read each sync (a folder that cannot be read keeps what was found before)
+  if (lg.kind === "posting" && !lg.history) {
+    for (const x of rows) { const fd = ledgerFind(ix, x.f); x.claim = fd.claim ? fd.claim.id : ""; }
+    try { ctx.eobs = await ledgerEobScan(env, tok, lg, rows); } catch (e) { console.log("Ledger EOB folder: " + (e && e.message)); }
+    if (!ctx.eobs) ctx.eobs = new Set((await all(env, "SELECT DISTINCT rid FROM ledger_eobs WHERE ledger_id = ?", lg.id)).map((r) => r.rid));
+  }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
   for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
   // what to do now: Live acts once per version of a row (acted_hash); Would do only says what it would do
@@ -16890,10 +16941,16 @@ const OPS = {
         la.user_id AS as_user, la.user_name AS as_name, la.note AS as_note, la.due_at AS as_due, la.by_name AS as_by, la.at AS as_at, la.done_at AS as_done, la.done_note AS as_done_note, la.back_n AS as_back
       FROM ledger_rows r LEFT JOIN claims c ON c.id = r.claim_id LEFT JOIN users cu ON cu.id = c.assigned_to LEFT JOIN ledger_reviews lr ON lr.claim_id = r.claim_id
       LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
+    const eobBy = new Map();
+    if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, item_id, name, web_url, size, at FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) {
+      if (!eobBy.has(e.rid)) eobBy.set(e.rid, []);
+      eobBy.get(e.rid).push({ id: e.item_id, name: e.name, url: e.web_url, size: e.size, at: e.at });
+    }
+    const eobF = lg.kind === "posting" ? jsonObj((await one(env, "SELECT od_prod_json FROM clients WHERE id = ?", lg.client_id) || {}).od_prod_json).eob : null;
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
     return { ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, title: lg.title, mode: lg.mode, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
-      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
+      supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
@@ -16901,6 +16958,7 @@ const OPS = {
         const cb = lg.kind === "posting" && (xlNum(d.Paid) < 0 || /charge\s*-?\s*back|take\s*-?\s*back|recoup/i.test(xlStr(d["Payment type"]) + " " + xlStr(d.Comment)));
         const bil = [c_st, c_sub, c_act].filter(Boolean).join(" › "), fil = [c_fst, c_fsub, c_fact].filter(Boolean).join(" › ");
         return { ...rr, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+          eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
       team: ledgerSupervisorOk(user, lg.client_id, lg.kind) ? await ledgerTeam(env, lg) : [] };
@@ -16926,8 +16984,12 @@ const OPS = {
     const users = new Map((await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
     const jctx = { ix, users, today: isoToday(), history: true, seenChecks: null };
     const out = { done: 0, skipped: [] }, todo = [], quiet = [];
+    const eobN = new Map();
+    if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, name, web_url FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) eobN.set(e.rid, [...(eobN.get(e.rid) || []), e.name + (e.web_url ? " (" + e.web_url + ")" : "")]);
     for (const r of rows) {
       if (!["problem", "check", "hold", "would", "review"].includes(r.status)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "not waiting for the supervisor (" + (LEDGER_STATUS[r.status] || r.status) + ")" }); continue; }
+      // 2.197.0 (owner): a denial needs its EOB in Brahmastra before the supervisor acts on it
+      if (lg.kind === "posting" && r.next_step === "Denial" && !eobN.has(r.rid)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "denial EOB missing: save it in the client's Denial EOB folder with the Claim # in the file name, then Sync now" }); continue; }
       const p = per.get(r.rid) || {}, decision = p.decision || decision0, comment = p.comment || comment0;
       if (!decision) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "no action picked" }); continue; }
       if (!commentOk(comment)) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "write a comment, a few words at least" }); continue; }
@@ -16938,6 +17000,7 @@ const OPS = {
       if (j && !j.sug) j = { sug: { type: "toAR", reason: str(/client/i.test(f.next) ? "Need client assistance" + (f.reason ? ": " + f.reason : "") : f.reason || f.next || "Need AR assistance", 80),
         note: [f.next, f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ") } };
       const act = ledgerSupAct(decision, j, user.name, comment, r.problem);
+      if (act && eobN.has(r.rid)) act.note = `${act.note} | Denial EOB in OneDrive: ${eobN.get(r.rid).join(", ")}`.slice(0, 1900);
       if (!act) { out.skipped.push({ rid: r.rid, row: r.row_no, why: "As the poster said needs a row the poster sent to AR or the client" }); continue; }
       if (act.type === "close" && !claim) {
         // a row the poster sent that the supervisor closes, for a claim not in AR: nothing for AR (recorded only)
@@ -18737,7 +18800,7 @@ const WORKER = {
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
         try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
