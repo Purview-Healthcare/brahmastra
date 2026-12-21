@@ -110,7 +110,7 @@ ok("every Needs attention list has Download CSV (owner, 17 Dec 2026)", ["named-b
 ok("Manage › SAAG reference has File labels", /function FileLabelsCard\(/.test(src) && /<FileLabelsCard me=\{me\} \/>/.test(src));
 ok("the ledger shows Chargeback with the SAAG", /Chargeback<\/span>/.test(src) && /Biller's SAAG/.test(src));
 ok("the upload screen says how many were read as SAAG", /read as SAAG \(Manage › SAAG reference › File labels\)/.test(src));
-ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d)\.\d+"/.test(W));
+ok("version 2.138.0 or later", /const VERSION = "2\.(13[89]|1[4-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /File labels to SAAG/.test(rules) && /write-off approval, bill-patient approval and portal access/i.test(rules) && /Chargeback/.test(rules));
 
 const fails = results.filter((r) => !r.pass);
