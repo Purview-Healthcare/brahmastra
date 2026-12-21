@@ -105,6 +105,8 @@ put("posting", 8, { ...base(c6), "Next step": "Poster to check", Comment: "amoun
 await A("ledger.setMode", { id: LP.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 // 2.164.0 (owner): the Denial row waits for the posting supervisor; As the poster said sends it to AR
+// 2.197.0 (owner): its EOB is uploaded in Brahmastra first (suite192)
+await U.S1.as("ledger.eobAdd", { id: LP.id, rid: cell("posting", 5, "Row ID"), name: "denial eob.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 made-up\n%%EOF").toString("base64") });
 await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 5, "Row ID"), decision: "As the poster said", comment: "Denial is right, AR to work it, made-up" }] });
 later(); await U.P1.as("ledger.sync", { id: LP.id });
 const lrows = async (who = U.S1) => (await who.as("ledger.rows", { id: LP.id }));
