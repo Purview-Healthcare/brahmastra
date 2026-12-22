@@ -2203,7 +2203,7 @@ const HELP_TOPICS = [
       "Client card > Day summary: see who gets it, preview it, send yourself a test, and change a biller's targets (QA 98% by default) with a reason."] },
   { id: "evappt", t: "Upload the PMS appointment report (EV)", k: "naec raw appointment status report pms upload format monthly ev sheet appointments vision", who: "The client's EV supervisors and the admin", f: "l",
     s: ["Work > Eligibility Verification > pick the client > Upload appointments. Drop the raw report as the PMS gives it: no formatting first.",
-      "Check the counts, then press Add. The rows go into the month's one EV sheet in OneDrive, and the verifiers work there.",
+      "Press Upload to the sheet. Brahmastra says the data is uploaded and gives the link of the month's sheet in OneDrive: the verifiers work there. No patient name is shown in Brahmastra.",
       "Upload every day: only new appointments are added. What a verifier typed is never changed. One the PMS cancelled gets Cancelled in Row Note.",
       "Non-patient, cancelled and deleted appointments are left out."] },
   { id: "evfolders", t: "EV client folders (appointment sheets and QA)", k: "eligibility verification ev dental appointment sheets folder qa folder month link onedrive new month reminder", who: "Team leads and up", f: "l",
@@ -14012,14 +14012,6 @@ function pmsReportRead(sheets) {
   }
   throw new Error("This is not the PMS Appointment Status Report. Upload the raw report as the PMS gives it, with Date/Time, Doctor, Patient and Status on top.");
 }
-/* the same report as a clean table, one row an appointment (what the team made by hand before) */
-function pmsReportBook(rows) {
-  const us = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8) + "/" + iso.slice(0, 4) : "");
-  const ws = XLSX.utils.aoa_to_sheet([["Date", "Time", "Doctor", "Patient", "Birth Date", "Phone", "Service Type", "Status", "Insurance", "Vision Elig", "Med Elig", "Note"],
-    ...rows.map((r) => [us(r.day), r.time, r.doctor, r.patient, us(r.dob), r.phone, r.service, r.status, r.insurance, r.vision, r.med, r.note])]);
-  ws["!cols"] = [11, 9, 16, 28, 11, 14, 38, 13, 40, 10, 9, 50].map((wch) => ({ wch })); ws["!autofilter"] = { ref: "A1:L" + (rows.length + 1) };
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Appointments"); return wb;
-}
 /* Upload appointments (owner, 22 Dec 2026): the raw PMS report in, checked, then added to the month's EV sheet in OneDrive.
    Only the client's EV supervisors and the admin see it (evappt.meta). */
 function EvUploadAppts({ clientId, client, meta }) {
@@ -14044,54 +14036,36 @@ function EvUploadAppts({ clientId, client, meta }) {
   };
   const add = async () => {
     setBusy("add"); setErr("");
-    try { const r = await rpc("evappt.add", send(file)); setDone(r); setCheck(null); toast(plural(r.add, "appointment") + " added."); meta.reload(); } catch (e) { setErr(e.message); }
+    try { const r = await rpc("evappt.add", send(file)); setDone(r); setCheck(null); setFile(null); meta.reload(); } catch (e) { setErr(e.message); }
     setBusy("");
   };
-  const r = done || check, sheets = (r && r.months) || [], nothing = check && !check.add && !check.cancelled;
-  const Card = ({ l, n, s, tone }) => <div className={"kpi" + (tone ? " " + tone : "")}><div className="tiny" style={{ fontWeight: 700 }}>{l}</div><div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.25 }}>{fmtInt(n)}</div><div className="tiny muted">{s}</div></div>;
-  const Step = ({ n, t, sub }) => <div className="row" style={{ gap: 10, alignItems: "flex-start", flexWrap: "nowrap" }}><span className="inv-stepnum">{n}</span><div><h3 style={{ margin: 0 }}>{t}</h3>{sub ? <div className="sub">{sub}</div> : null}</div></div>;
+  const nothing = check && !check.add && !check.cancelled, files = (check ? check.months : []).map((m) => m.file.replace(/\.xlsx$/, "")).join(" and ");
+  const left = check ? [check.already && fmtInt(check.already) + " in the sheet already", check.nonpatient && fmtInt(check.nonpatient) + " not a patient", check.dead && fmtInt(check.dead) + " cancelled or deleted", check.repeat && fmtInt(check.repeat) + " listed twice", check.unread && fmtInt(check.unread) + " with no date or name"].filter(Boolean) : [];
   return (
     <div className="stack">
+      {done && <div className="card" role="status" style={{ borderLeft: "4px solid var(--green)" }}>
+        <h3 style={{ margin: 0 }}>{done.add || done.cancelled ? "Data uploaded to this sheet. Please start working." : "Nothing new in this report. The sheet is up to date."}</h3>
+        {done.months.filter((m) => m.url).map((m) => <div key={m.month} className="row mt" style={{ gap: 10, flexWrap: "wrap" }}><a className="btn primary" style={{ textDecoration: "none" }} href={m.url} target="_blank" rel="noreferrer">Open {m.file.replace(/\.xlsx$/, "")}</a>
+          <span className="muted">{plural(m.add, "new appointment")}{m.cancelled ? ", " + fmtInt(m.cancelled) + " marked Cancelled" : ""}</span></div>)}
+      </div>}
       <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><Step n={1} t="Upload the raw PMS report" sub={client + ": the Appointment Status Report just as it comes. No formatting first."} />
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Upload the raw PMS report</h3><div className="sub">{client}: the Appointment Status Report just as it comes. No formatting first.</div></div>
           <span className="tiny muted">Only {client}'s EV supervisors and the admin see this tab</span></div>
         <div className={"inv-drop mt" + (file ? " all" : "") + (over ? " over" : "")} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) read(e.dataTransfer.files && e.dataTransfer.files[0]); }}>
-          {file ? <div><b>{file.name}</b> <span className="badge green">Read</span><div className="tiny muted">{[file.office, "appointments " + usd(file.from) + " to " + usd(file.to), file.run && "run " + usd(file.run)].filter(Boolean).join(" · ")}</div></div>
+          {file ? <div><b>{file.name}</b><div className="tiny muted">{[file.office, "appointments " + usd(file.from) + " to " + usd(file.to), file.run && "run " + usd(file.run)].filter(Boolean).join(" · ")}</div></div>
             : <div className="muted">Drop the Excel file here, or pick it.</div>}
-          <button className="btn" disabled={!!busy} onClick={() => ref.current && ref.current.click()}>{file ? "Choose another file" : "Choose file"}</button>
+          <button className="btn" disabled={!!busy} onClick={() => ref.current && ref.current.click()}>{file || done ? "Choose another file" : "Choose file"}</button>
           <input ref={ref} type="file" accept=".xlsx,.xls,.csv" aria-label="Raw PMS report" style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; read(f); }} />
         </div>
         {busy === "check" && <Spinner label="Reading the report and the month's sheet…" />}
         <ErrorBox error={err} />
+        {check && <div className="row between mt" style={{ gap: 12, flexWrap: "wrap" }}>
+          <div><b>{nothing ? "Nothing new to upload" : plural(check.add, "new appointment") + " for " + files}</b>
+            <div className="tiny muted">{fmtInt(check.report)} rows in the report{left.length ? ". Left out: " + left.join(", ") : ""}.{check.cancelled ? " " + fmtInt(check.cancelled) + " will be marked Cancelled." : ""}</div></div>
+          {!nothing && <button className="btn primary" disabled={!!busy} onClick={add}>{busy === "add" ? "Uploading…" : "Upload to the sheet"}</button>}
+        </div>}
       </div>
-      {r && <div className="card">
-        <Step n={2} t={done ? "Added" : "Check what was found"} />
-        <div className="grid mt" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
-          <Card l="In the report" n={r.report} s="rows" />
-          <Card l="Not a patient" n={r.nonpatient} s="left out" />
-          <Card l="Cancelled or deleted" n={r.dead} s={r.cancelled ? fmtInt(r.cancelled) + (done ? " marked" : " to mark") + " Cancelled in the sheet" : "left out"} />
-          <Card l="Already in the sheet" n={r.already} s="not added again" />
-          <Card l={done ? "Added" : "To add"} n={r.add} s="appointments to verify" tone="good" />
-          <Card l="Payer blank" n={r.add - r.payer} s="PMS has no payer: verifier to find" tone={r.add - r.payer ? "warn" : ""} />
-        </div>
-        {(r.repeat > 0 || r.unread > 0) && <div className="tiny muted mt">{[r.repeat > 0 && plural(r.repeat, "row") + " for a patient already listed that day, added once", r.unread > 0 && plural(r.unread, "row") + " with no date or no patient name, left out"].filter(Boolean).join(" · ")}</div>}
-        {!done && r.sample.length > 0 && <><div className="table-wrap mt"><table className="t"><thead><tr><th>DOS</th><th>Patient Name</th><th>DOB</th><th>Visit Type</th><th>Provider</th><th>Primary Insurance</th><th>Secondary</th></tr></thead>
-          <tbody>{r.sample.map((x, i) => <tr key={i}><td>{usd(x.day)}</td><td><b>{x.patient}</b></td><td>{usd(x.dob)}</td><td>{x.visit}</td><td>{x.provider}</td>
-            <td>{x.primary || <span className="badge amber">Blank</span>}{x.from_note ? <span className="tiny muted"> (from PMS note)</span> : null}</td><td>{x.secondary || "–"}</td></tr>)}</tbody></table></div>
-          <div className="tiny muted mt">First {r.sample.length} of {fmtInt(r.add)}.</div></>}
-      </div>}
-      {r && <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
-          <Step n={3} t={done ? "In the month's sheet" : "Add to the month's sheet"} sub={done ? "The verifiers can start." : "One sheet for the whole month, in OneDrive."} />
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => { try { XLSX.writeFile(pmsReportBook(file.rows), safeName("Formatted - " + file.name.replace(/\.\w+$/, "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } }}>Download formatted report</button>
-            {!done && <button className="btn primary" disabled={!!busy || nothing} onClick={add}>{busy === "add" ? "Adding…" : nothing ? "Nothing new to add" : check.add ? "Add " + plural(check.add, "appointment") : "Update the sheet"}</button>}
-          </div></div>
-        <div className="stack mt" style={{ gap: 6 }}>{sheets.map((m) => <div key={m.month}><b>{m.file}</b> <span className="muted">· {done ? plural(m.add, "appointment") + " added" : fmtInt(m.add) + " to add"}{m.already ? ", " + fmtInt(m.already) + " there already" : ""}{!done && !m.there && m.add ? " · new sheet, made when you add" : ""}</span>
-          {m.url && <> <a href={m.url} target="_blank" rel="noreferrer">Open sheet</a></>}</div>)}</div>
-        <div className="tiny muted mt">Upload every day: only new appointments are added, at the bottom. What a verifier typed is never changed. If the PMS cancels one, its Row Note says Cancelled.</div>
-      </div>}
       <div className="card"><h3 style={{ margin: 0 }}>Past uploads</h3>
         {!meta.data || !meta.data.uploads.length ? <Empty>No report uploaded yet.</Empty> :
         <div className="table-wrap mt"><table className="t"><thead><tr><th>Uploaded</th><th>By</th><th>Report</th><th>Appointments</th><th>Rows</th><th>Added</th><th>There already</th><th>Cancelled</th><th>Sheet</th></tr></thead>
@@ -14326,6 +14300,7 @@ function EvRows({ s, clientId, month, f, only }) {
     [clientId, month, only, kind, f.verifier, f.form, f.location]);
   const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the verification day (2.141.0)
   const evRows = q.data ? q.data.rows.filter((r) => !dow.k || dowMatch(r.day, dow.k, dow.a, dow.b)) : [];
+  const names = !(q.data && q.data.no_patient);   // no patient name for a client on the PMS upload
   const dl = () => {
     const r = evRows; if (!r.length) return;
     const head = Object.keys(r[0]);
@@ -14347,13 +14322,13 @@ function EvRows({ s, clientId, month, f, only }) {
           <button className="btn sm" disabled={!evRows.length} onClick={dl}>⬇ Download</button></span></div>
         {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Spinner label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
         <div className="table-wrap mt"><table className="t"><thead>{kind === "qa"
-          ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th><th>Patient</th><th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
-          : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Patient</th><th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
+          ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th>{names && <th>Patient</th>}<th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
+          : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th>{names && <th>Patient</th>}<th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
           <tbody>{evRows.map((r, i) => kind === "qa"
-            ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td><td>{r.patient || "–"}</td>
+            ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td>{names && <td>{r.patient || "–"}</td>}
                 <td>{r.score == null ? "–" : devNum(r.score) + "%"}</td><td>{r.result || "–"}</td><td>{r.error || "–"}</td>
                 <td className="tiny">{only === "issues" ? <><span className="badge red">{r.issue}</span><EvSheetLink r={r} links={q.data.links} /></> : r.comments || ""}</td></tr>
-            : <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.patient || "–"}</td><td>{r.payer || "–"}</td>
+            : <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td>{names && <td>{r.patient || "–"}</td>}<td>{r.payer || "–"}</td>
                 <td>{r.form_type || "–"}</td><td>{r.status || "–"}</td><td>{r.pat_type || "–"}</td><td>{r.mins ? devHrs(r.mins) : "–"}</td>
                 <td className="tiny">{only === "issues" ? <><span className="badge red">{r.issue}</span><EvSheetLink r={r} links={q.data.links} /></> : r.file}</td></tr>)}</tbody></table></div>}
         {q.data && q.data.rows.length >= 5000 && <div className="tiny muted mt">The first 5,000 rows. Download for the rest.</div>}

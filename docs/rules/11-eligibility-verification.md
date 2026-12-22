@@ -171,8 +171,10 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
 Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The EV supervisor uploads the **raw PMS report**
 ("Appointment Status Report") every day, and Brahmastra adds the appointments to **one EV sheet a month**, where the verifiers work.
 
-- **Where**: Work > Eligibility Verification > the client > **Upload appointments**. Steps: upload, check the counts, Add.
-  **Download formatted report** gives the clean table the team made by hand before.
+- **Where**: Work > Eligibility Verification > the client > **Upload appointments**. Pick the file, press
+  **Upload to the sheet**, and the page says "Data uploaded to this sheet. Please start working." with the sheet's link.
+- **No patient names in Brahmastra** (owner, 22 Dec 2026): the page shows counts and the link only, and Daily & conso and Data issues have
+  no Patient column for such a client. The names are in the OneDrive sheet. Brahmastra shows the EV dashboard, like Costa's.
 - **Who**: only the client's EV supervisors (the accountable one and the two others) and the admin. The client needs Eligibility
   Verification ticked. A client on daily appointment sheets (Costa, Alpha) does not get the tab.
 - **The sheet**: Brahmastra Clients > (client) > Eligibility Verification > `{YYYY}` > `{NN}. {Month}` > "(client) EV - (Month YYYY).xlsx",
@@ -187,4 +189,4 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 - **Nothing a verifier typed is changed.** On a row already there only PMS Status is brought up to date, and an empty Row Note gets
   **Cancelled** when the PMS cancelled it (taken off again if it is booked again).
 - A row nobody has worked yet is **waiting**, not a data issue on the EV board.
-- Kept in Brahmastra: who uploaded, when, and the counts. No patient names. Test: suite197.
+- Kept in Brahmastra: who uploaded, when, and the counts. Test: suite197.

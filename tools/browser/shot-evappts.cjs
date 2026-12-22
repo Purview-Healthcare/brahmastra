@@ -23,11 +23,11 @@ const OUT = process.env.OUT || "/tmp/shots";
   const list = []; for (let i = 0; i < 60; i++) { const day = "2027-01-" + String(4 + Math.floor(i / 6)).padStart(2, "0"), time = 10 + (i % 6) + ":15"; list.push(i % 12 === 11 ? [day, time, "Non-patient Appt", "", "Not Specified", "Scheduled"] : [day, time, `${LAST[i % 6]}, ${FIRST[(i * 5 + Math.floor(i / 8)) % 8]}`, `${1 + (i % 12)}/${1 + (i % 28)}/${1950 + i}`, VIS[i % 3], i % 13 === 7 ? "Canceled" : "Scheduled", INS[i % 6], i % 6 === 2 ? "Eyefinity scheduled - online\nSelected Insurance: VSP" : ""]); }
   await p.evaluate(() => { location.hash = "#/dentalev"; }); await t(3500);
   await p.click('button.chip:has-text("Upload appointments")'); await t(800);
-  const upload = async (l) => { await p.setInputFiles('input[aria-label="Raw PMS report"]', { name: "EV_PMS Report.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(rawReport(l)) }); await p.waitForSelector("text=Check what was found", { timeout: 20000 }); await t(600); };
+  const upload = async (l) => { await p.setInputFiles('input[aria-label="Raw PMS report"]', { name: "EV_PMS Report.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(rawReport(l)) }); await p.waitForSelector("text=Upload to the sheet", { timeout: 20000 }); await t(600); };
   const shot = (n) => p.screenshot({ path: path.join(OUT, n), fullPage: true });
   await upload(list.slice(0, 40)); await shot("1-check.png");
-  await p.click('button.btn.primary:has-text("Add ")'); await p.waitForSelector("text=In the month's sheet", { timeout: 20000 }); await t(4200); await shot("2-added.png");
-  await upload(list); await shot("3-next-day.png");
+  await p.click('button.btn.primary:has-text("Upload to the sheet")'); await p.waitForSelector("text=Please start working", { timeout: 20000 }); await t(4200); await shot("2-added.png");
+  await upload(list); await shot("3-next-day.png"); console.log("names on the page?", /Testcase|Placeholder|Mockup/.test(await p.innerText("body")));
   await p.setViewportSize({ width: 390, height: 844 }); await t(500); await shot("4-phone.png");
   console.log("wide?", await p.evaluate(() => document.documentElement.scrollWidth), "errors:", errs.slice(0, 5));
   await b.close(); process.exit(0);

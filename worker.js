@@ -7023,13 +7023,16 @@ async function evmWrite(tok, g, plan) {
   }
 }
 const evmSay = (e) => (/\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The month's sheet is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e);
+/* a client whose EV sheet is filled by the PMS upload: no patient name is sent to the page (owner, 22 Dec 2026) */
+const evmNoNames = async (env, clientId) => !!(await one(env, "SELECT 1 AS x FROM ev_appt_uploads WHERE client_id = ? LIMIT 1", clientId));
+const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, ...r }) => r), no_patient: true } : { rows });
 /* the counts of a report, and with write also the rows in the sheet */
 async function evmRun(env, user, payload, write) {
   const c = await evmClient(env, user, payload.client_id), list = Array.isArray(payload.rows) ? payload.rows : [];
   if (!list.length) throw bad("No appointments in that report.");
   if (list.length > EVM_MAX) throw bad(`Upload at most ${EVM_MAX} appointments at a time.`);
   const recs = list.map(evmRecord), good = recs.filter((r) => !r.why);
-  const out = { report: list.length, nonpatient: recs.filter((r) => r.why === "nonpatient").length, unread: recs.filter((r) => r.why === "bad").length, months: [], sample: [] };
+  const out = { report: list.length, nonpatient: recs.filter((r) => r.why === "nonpatient").length, unread: recs.filter((r) => r.why === "bad").length, months: [] };
   const months = [...new Set(good.map((r) => r.day.slice(0, 7)))].sort();
   if (months.length > EVM_MONTHS_MAX) throw bad(`This report covers ${months.length} months. Upload at most ${EVM_MONTHS_MAX} months at a time.`);
   if (!env.MS_CLIENT_SECRET) throw new ApiError(503, "Microsoft 365 is not set up on the server, so Brahmastra cannot open the month's sheet.");
@@ -7044,7 +7047,6 @@ async function evmRun(env, user, payload, write) {
       const g = sh ? await evmRead(tok, sh) : null, plan = evmPlan(mine, g ? g.rows : []);
       if (write && g) await evmWrite(tok, g, plan);
       out.months.push({ month, label: aptPeriodLabel(month), file: sh ? sh.name : evmFileName(c, month), url: sh ? sh.url : "", there: !!sh && !sh.made, ...plan.n });
-      if (!write) for (const r of plan.add.slice(0, Math.max(0, 5 - out.sample.length))) out.sample.push({ day: r.day, patient: r.patient, dob: r.dob, visit: r.visit, provider: r.provider, primary: r.primary, secondary: r.secondary, from_note: r.payer_from === "note" });
     }
   } catch (e) { throw evmSay(e); }
   finally { if (write) await run(env, "DELETE FROM ev_appt_locks WHERE client_id = ?", c.id); }
@@ -19501,7 +19503,7 @@ const OPS = {
     if (form) { q += " AND form_type = ?"; args.push(form); }
     if (loc) { q += " AND location = ?"; args.push(loc); }
     q += " ORDER BY day, verifier, patient LIMIT 5000";
-    return { rows: await all(env, q, ...args), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
   },
 
   /* Audit › Dental EV (owner, 18 Dec 2026): every dental verifier on one screen, across the dental clients (or one), with their
@@ -19566,7 +19568,7 @@ const OPS = {
     if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     q += " ORDER BY day, verifier LIMIT 5000";
-    return { rows: await all(env, q, ...args), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
   },
 
   /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts

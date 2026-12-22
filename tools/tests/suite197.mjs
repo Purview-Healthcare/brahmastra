@@ -53,8 +53,7 @@ S("2. Check: counts only, nothing made");
 {
   const c = await A("evappt.check", pay(rep.rows));
   ok("the numbers add up", c.report === 8 && c.nonpatient === 1 && c.dead === 2 && c.add === 5 && c.already === 0 && c.repeat === 0 && c.unread === 0 && c.payer === 5 && c.from_note === 1, c);
-  ok("the payer rules: medical first, one plan twice is one, the note's plan when blank", JSON.stringify(c.sample.map((r) => [r.primary, r.secondary])) === JSON.stringify([["Aetna", "EyeMed"], ["1199 Local Benefit Fund", ""], ["VSP", ""], ["Fidelis Care", "Davis Vision"], ["Fidelis Care", "Davis Vision"]]), c.sample);
-  ok("names and visit types as the team writes them", c.sample[0].patient === "Maria Sample Example" && c.sample[1].patient === "David Example" && c.sample[0].visit === "Comprehensive Exam - New Pt" && c.sample[2].visit === "92012 Intermediate Exam - Existing Pt", c.sample);
+  ok("the check sends no patient names", !/Maria|David|Asha|Testcase|Twin/i.test(JSON.stringify(c)), c);
   ok("nothing is made or written by a check", !OD.path("Brahmastra Clients", "Sample Eye Care", "Eligibility Verification", "2027") && !OD.writes.length && c.months[0].file === "Sample Eye Care EV - January 2027.xlsx" && !c.months[0].there);
 }
 
@@ -68,6 +67,9 @@ const col = (h) => H.indexOf(h), cell = (row, h) => { const v = grid[row][col(h)
   grid = OD.sheet(file.id); H = grid[0];
   ok("the team's headers, then Phone, PMS Status, PMS Note", H.length === 23 && H[0] === "DOS" && H[3] === "Visit Type (Form Type)" && H.includes("Verifier's EMP ID") && H.slice(-3).join() === "Phone,PMS Status,PMS Note", H);
   ok("rows filled, dates as Excel dates", grid.length === 6 && cell(1, "DOS") === serialOf("2027-01-04") && cell(1, "DOB") === serialOf("1984-08-10") && cell(1, "Provider") === "Doctor Sample" && cell(1, "PMS Status") === "Scheduled", grid[1]);
+  ok("the payer rules: medical first, one plan twice is one, the note's plan when blank", JSON.stringify([1, 2, 3, 4, 5].map((n) => [cell(n, "Primary Insurance"), cell(n, "Secondary Insurance")])) === JSON.stringify([["Aetna", "EyeMed"], ["1199 Local Benefit Fund", ""], ["VSP", ""], ["Fidelis Care", "Davis Vision"], ["Fidelis Care", "Davis Vision"]]), grid);
+  ok("names and visit types as the team writes them", cell(1, "Patient Name") === "Maria Sample Example" && cell(2, "Patient Name") === "David Example" && cell(1, "Visit Type (Form Type)") === "Comprehensive Exam - New Pt" && cell(3, "Visit Type (Form Type)") === "92012 Intermediate Exam - Existing Pt", grid);
+  ok("the answer has the sheet's link and no patient names", /^https:/.test(r.months[0].url) && !/Maria|David|Asha|Testcase|Twin/i.test(JSON.stringify(r)), r);
   ok("no verifier column is ever written", OD.writes.every((w) => w.values.every((v) => ["Exam", "Lens", "EV Status", "Notes", "Verifier's EMP ID", "Work Date"].every((h) => v.length < 23 || v[col(h)] === null))));
   const f = await q("SELECT month, kind, found_by, item_id FROM ev_folders WHERE client_id = ?", cl);
   ok("the month's EV folder is linked by itself", f.length === 1 && f[0].month === "2027-01" && f[0].found_by === "pms", f);
@@ -104,6 +106,11 @@ S("5. The EV board");
   const r = await A("evfolders.read", { client_id: cl, force: true });
   const rows = await q("SELECT emp_id, patient, issue, status, day FROM dentalev_rows WHERE client_id = ?", cl);
   ok("the finished row counts; the waiting ones are not data issues", !r.folders.some((f) => f.error) && rows.length === 1 && rows[0].emp_id === "T100" && rows[0].issue === "" && rows[0].day === "2027-01-02" && rows[0].status === "Active", [r, rows]);
+  const seen = await A("dentalev.rows", { client_id: cl, month: "2027-01" }), qs = await A("dentalev.qaRows", { client_id: cl, month: "2027-01" });
+  ok("the board's rows come without the patient's name", seen.rows.length === 1 && seen.no_patient === true && qs.no_patient === true && !/Maria/.test(JSON.stringify(seen)) && seen.rows[0].emp_id === "T100", seen);
+  const u0 = await q("SELECT * FROM ev_appt_uploads WHERE client_id = ?", cl); await x("DELETE FROM ev_appt_uploads WHERE client_id = ?", cl);
+  ok("a client without the PMS upload keeps its Patient column (Costa)", /Maria/.test(JSON.stringify(await A("dentalev.rows", { client_id: cl, month: "2027-01" }))));
+  for (const u of u0) await x(`INSERT INTO ev_appt_uploads (${Object.keys(u).join(",")}) VALUES (${Object.keys(u).map(() => "?").join(",")})`, ...Object.values(u));
   grid[1][col("Verifier's EMP ID")] = ""; grid[1][col("EV Status")] = ""; grid[1][col("Work Date")] = "";
   await A("evfolders.read", { client_id: cl, force: true });
   ok("a sheet nobody has started is not an error", !(await q("SELECT error FROM ev_folder_files")).some((f) => f.error), await q("SELECT name, error FROM ev_folder_files"));
