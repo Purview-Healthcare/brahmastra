@@ -18,7 +18,7 @@ ok("no button anywhere hands its click to a function that takes an optional argu
 
 S("2. Back or Forward to the bare start address (#/)");
 ok("an empty address is the start page (not ignored)", /const h = navFromHistory\(\) \|\| \{ view: null, params: null \}/.test(src));
-ok("the guard compares the page on screen with where the address goes (the start page for #/), as go() does", /typedLayerFor\(\{ view: shownRef\.current \|\| cur\.view/.test(src) && /view: h\.view \|\| startRef\.current/.test(src) && /startRef\.current = me\.role === "supervisor"/.test(src));
+ok("the guard compares the page on screen with where the address goes (the start page for #/), as go() does", /typedLayerFor\(\{ view: shownRef\.current \|\| cur\.view/.test(src) && /view: h\.view \|\| startRef\.current/.test(src) && /const home = [^;]*me\.role === "supervisor" \? "dashboard"/.test(src) && /startRef\.current = home;/.test(src));
 
 S("3. A client's AR target: from 1 to 5000, said plainly on the form and by the server");
 { const users = (await A("users.list")).users, lead = users.find((u) => u.role === "supervisor" && u.active) || users[0];

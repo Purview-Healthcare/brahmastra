@@ -17279,8 +17279,10 @@ function App() {
   const allowed = openableViews(me, navFor(me, handoffs, fb, attention, tasks), handoffs);
   // an old Past TAT link (#/tat) opens Posting & submission, where the reminders are now (Needs attention when that tab is not there)
   const asked = nav.view === "tat" ? (allowed.includes("handoffs") ? "handoffs" : "attention") : nav.view;
-  const view = allowed.includes(asked) ? asked : (me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue");
-  shownRef.current = view; startRef.current = me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
+  // the start page; someone only on Eligibility Verification starts on it (the AR and desk pages refuse them)
+  const home = evOnlyUi(me) ? "dentalev" : me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
+  const view = allowed.includes(asked) ? asked : home;
+  shownRef.current = view; startRef.current = home;
   // A page this person cannot open (or a name that is not a page) shows their start page, and the address says so too.
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };

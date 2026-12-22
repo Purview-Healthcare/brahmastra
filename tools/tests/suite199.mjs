@@ -101,6 +101,7 @@ await set({ ar_backup: id("Arun Agent") }); ok("a biller who is the AR backup do
 ok("the EV team lead gets the EV chart of their client", (await on(EV)) === "ev:lead", await on(EV));
 ok("the server still keeps the team list from them", !(await T(() => EV("users.list"))).ok);
 ok("and the page no longer waits on it (it stayed on Loading)", /rpc\("users\.list"\)\.catch\(\(\) => \(\{ users: \[\] \}\)\)/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
+ok("they start on Eligibility Verification, not on AR's Reports", /const home = evOnlyUi\(me\) \? "dentalev"/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
 ok("not signed in: refused", !(await T(() => as(null)("workflow.mine"))).ok);
 { const t = JSON.stringify(await mineOf(A)); ok("no claim or patient in the answer", !/patient|claim_no|dob/i.test(t)); }
 ok("the rules say so", /#### Workflow tab/.test(readmeAll()));
