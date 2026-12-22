@@ -197,4 +197,5 @@ Save, and deploy if the editor asks.
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly for about 20
   seconds and stays where it lands. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
   does not fit, so only the gifts on the box and the snow show. If `lib/christmas.js` can't load, the page is the usual one.
-  Santa crosses the sky above the box once, in about 10 seconds, in a sleigh with two reindeer (page 2.230.0).
+  Santa crosses the sky in a sleigh with two reindeer, about 10 seconds a pass. He keeps coming back while the page is open, 6 to 11
+  seconds after each pass, on 5 different paths in a mixed order (page 2.235.0).
