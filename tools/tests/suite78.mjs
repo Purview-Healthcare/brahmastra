@@ -22,6 +22,12 @@ const bad = T.filter((t) => !t.t || !t.who || !t.k || !Array.isArray(t.s) || t.s
 ok("every topic has a title, who, keywords, 2 to 6 steps and the users it is for", !bad.length, bad.map((t) => t.id));
 ok("the popular lists name real topics, for each kind of user", ["b", "l", "d", "dl"].every((g) => POP[g] && POP[g].length >= 5 && POP[g].every((id) => T.some((t) => t.id === id))), POP);
 
+S("Santa Sarthi (owner, 22 Dec 2026, page 2.227.0)");
+const santa = vm.runInContext("santaSeason", app), BS = vm.runInContext("BOT_SANTA_SVG", app);
+ok("Santa shows 1 Dec to 6 Jan only", santa(new Date(2026, 11, 1)) && santa(new Date(2026, 11, 31)) && santa(new Date(2027, 0, 6)) && !santa(new Date(2027, 0, 7)) && !santa(new Date(2026, 10, 30)));
+ok("Santa has the hat, beard, bell, sack and snow, and no bow", ["snHat", "snBeard", "snBell", "snSack", "snFlake"].every((c) => BS.includes('class="' + c + '"')) && !BS.includes("sbBow"));
+ok("the floating bot uses Santa in season", src.includes("__html: santaSeason() ? BOT_SANTA_SVG : BOT_FACE_SVG") && /@keyframes snRing/.test(css));
+
 S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
 ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
 
