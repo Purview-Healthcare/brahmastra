@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.210.0";
+const VERSION = "2.211.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6004,7 +6004,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, qa_people_json FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json FROM clients`;
 const scopePre = async (env) => ({ cls: await all(env, SCOPE_CLIENTS_SQL), grants: await all(env, "SELECT user_id, client_id, level FROM client_access") });
 async function scopeOf(env, user, pre = null, opt = {}) {
   if (user.is_admin || user.access_all) { user.resp_clients = new Set(); return null; }
@@ -6326,7 +6326,9 @@ const round2 = (n) => Math.round(num(n, 0) * 100) / 100;
 // one name, written the same way every time, so "Asha  R" and "asha r" are one person
 const evKey = (v) => String(v == null ? "" : v).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const evMonth = (v) => { const m = String(v || "").trim(); return /^\d{4}-\d{2}$/.test(m) ? m : istISO(Date.now()).slice(0, 7); };
-const evCanEdit = (user) => { if (user.role !== "supervisor" && !user.is_admin) throw denied("A team lead changes this."); };
+// a client's EV supervisors (the accountable one and the backups) change it too, whatever their designation (2.211.0)
+const evLeads = async (env, user, clientId) => user.role === "supervisor" || !!user.is_admin || (await evSupervisors(env, str(clientId, 60))).some((u) => u.id === user.id);
+const evCanEdit = async (env, user, clientId) => { if (!(await evLeads(env, user, clientId))) throw denied("A team lead changes this."); };
 /* The client's own daily target for Eligibility Verification, set on the client profile. It is the target every verifier
    on that client has until a team lead gives someone a different one. */
 async function evDefaultTarget(env, clientId) {
@@ -6408,7 +6410,7 @@ function evSameClient(typed, name) {
   return words(a).some((w) => wb.has(w));
 }
 async function evSaveRows(env, user, payload, kind) {
-  evCanEdit(user);
+  await evCanEdit(env, user, payload.client_id);
   const cls = await evClients(env, user);
   const client_id = evScoped(user, payload.client_id, cls);
   return evSaveRowsFor(env, client_id, payload, kind, user.name || user.email || "");
@@ -6711,6 +6713,17 @@ async function evSupervisors(env, clientId) {
   return ids.length ? all(env, `SELECT id, name, email, email_missing, active FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(ids)) : [];
 }
 const evIsClient = (c) => jsonList(c.scope_json).includes("ev");
+/* The EV clients whose EV page and appointment upload are this person's (2.211.0, owner, 22 Dec 2026), by name: where they are EV
+   supervisor or a backup, and, for a team lead or up who may edit the client, where they are Consulted on its RACI (as saved on
+   the RACI tab, else the manager of its project or the AR lead's own manager, as raciMailPeople reads it). */
+async function evMine(env, user) {
+  const sup = user.role === "supervisor", names = new Set((user.scope_projects || []).map(projKey)), at = (r) => jsonList(r.c_json).some((p) => p && String(p.id) === String(user.id));
+  const cls = (await all(env, "SELECT c.id, c.scope_json, c.ev_mode, c.ev_lead, c.ev_backup, c.ev_backup2, c.roster_names_json, r.client_id AS saved, r.c_json, u.reports_to AS ar_boss FROM clients c LEFT JOIN raci r ON r.client_id = c.id LEFT JOIN users u ON u.id = c.ar_lead WHERE c.active = 1 AND c.scope_json LIKE '%ev%' ORDER BY c.name")).filter(evIsClient);
+  const consulted = (c) => sup && inScope(user, c.id) && canEditClient(user, c.id)
+    && (c.saved ? at(c) : (user.roster_kind === "manager" && jsonList(c.roster_names_json).some((n) => names.has(projKey(n)))) || c.ar_boss === user.id);
+  return cls.filter((c) => (c.ev_mode === "person" && [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) || consulted(c)).map((c) => c.id);
+}
+const evMay = async (env, user, clientId) => !!user.is_admin || (await evMine(env, user)).includes(clientId);
 /* Every hour: the month's folders that are due (and last month's until the 5th), the new month's folders looked for by
    name, and the morning reminder for a client still missing this month's appointment sheets folder. */
 async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
@@ -6918,11 +6931,11 @@ function evmPlan(records, have) {
   add.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   return { add, status, notes, n };
 }
-/* who uploads: the client's EV supervisors (the accountable one and the two others) and the admin */
+/* who uploads: the client's EV supervisors (the accountable one and the two others), who is Consulted on it, and the admin (evMay) */
 async function evmClient(env, user, clientId) {
   const c = await one(env, "SELECT * FROM clients WHERE id = ? AND active = 1", str(clientId, 60));
   if (!c) throw bad("Unknown client.");
-  if (!user.is_admin && !(await evSupervisors(env, c.id)).some((u) => u.id === user.id)) throw denied("Only the client's EV supervisors upload its appointments.");
+  if (!(await evMay(env, user, c.id))) throw denied("Only the client's EV supervisors, and who is Consulted on its RACI, upload its appointments.");
   if (!evIsClient(c)) throw bad("Tick Eligibility Verification on the client card first.");
   if (await evmDaily(env, c.id)) throw bad(`${c.name} keeps one appointment sheet a day, so the monthly EV sheet is not used for it.`);
   return c;
@@ -16197,7 +16210,8 @@ const OPS = {
     const depts = new Set(got.map((x) => x.dept));
     for (const k of ["posting", "submission", "subcheck", "rejection"]) if (set && set[k]) depts.add(k);
     if (userDesk(user)) DESK_DEPTS[userDesk(user)].forEach((d) => depts.add(d));
-    return { n: (r && r.n) || 0, overdue: (r && r.overdue) || 0, due_soon: (r && r.due_soon) || 0, involved: !!(any || depts.size), depts: [...depts], desk: user.is_admin ? null : userDesk(user), ev_n: (evn && evn.n) || 0 };
+    return { n: (r && r.n) || 0, overdue: (r && r.overdue) || 0, due_soon: (r && r.due_soon) || 0, involved: !!(any || depts.size), depts: [...depts], desk: user.is_admin ? null : userDesk(user), ev_n: (evn && evn.n) || 0,
+      ev_sup: (await evMine(env, user)).length > 0 };   // EV supervisor, backup or Consulted on an EV client: the Eligibility Verification page is on their menu (2.211.0)
   },
   "handoffs.assign": async ({ env, user, payload }) => {
     const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", payload.id);
@@ -16985,7 +16999,7 @@ const OPS = {
   // can: the tab is shown. It is not for a client on daily sheets, and only its EV supervisors and the admin see it
   "evappt.meta": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, name, scope_json FROM clients WHERE id = ? AND active = 1", str(payload.client_id, 60));
-    if (!c || !evIsClient(c) || !(user.is_admin || (await evSupervisors(env, c.id)).some((u) => u.id === user.id)) || (await evmDaily(env, c.id))) return { can: false, uploads: [] };
+    if (!c || !evIsClient(c) || !(await evMay(env, user, c.id)) || (await evmDaily(env, c.id))) return { can: false, uploads: [] };
     const ups = await all(env, "SELECT id, file_name, from_day, to_day, report_n, added_n, already_n, cancelled_n, sheet_json, by_name, at FROM ev_appt_uploads WHERE client_id = ? ORDER BY at DESC LIMIT 30", c.id);
     return { can: true, uploads: ups.map(({ sheet_json, ...u }) => ({ ...u, sheets: jsonList(sheet_json).filter((x) => x && httpsLink(x.url, 1000)) })) };
   },
@@ -19343,9 +19357,11 @@ const OPS = {
      the AR screens use, so nobody sees another client's work. */
   "dentalev.meta": async ({ env, user, payload }) => {
     const cls = await evClients(env, user);
-    const client_id = payload.client_id ? evScoped(user, payload.client_id, cls) : (cls[0] ? cls[0].id : "");
+    // opens on a client this person is EV supervisor or backup of, else on their first client
+    const sup = payload.client_id ? null : (await evMine(env, user)).find((id) => cls.some((c) => c.id === id));
+    const client_id = payload.client_id ? evScoped(user, payload.client_id, cls) : sup ? sup : (cls[0] ? cls[0].id : "");
     const month = evMonth(payload.month);
-    const out = { clients: cls, client_id, month, is_ev: isEvUser(user), can_edit: user.role === "supervisor" || !!user.is_admin,
+    const out = { clients: cls, client_id, month, is_ev: isEvUser(user), can_edit: !!client_id && (await evLeads(env, user, client_id)),
       default_target: client_id ? await evDefaultTarget(env, client_id) : 25, months: [], files: [], targets: [] };
     if (!client_id) return out;
     out.months = (await all(env, "SELECT DISTINCT month FROM dentalev_rows WHERE client_id = ? UNION SELECT DISTINCT month FROM dentalev_qa WHERE client_id = ? ORDER BY month", client_id, client_id)).map((r) => r.month);
@@ -19362,7 +19378,7 @@ const OPS = {
   "dentalev.qaUpload": async ({ env, user, payload }) => evSaveRows(env, user, payload, "qa"),
 
   "dentalev.removeFile": async ({ env, user, payload }) => {
-    evCanEdit(user);
+    await evCanEdit(env, user, payload.client_id);
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const file = str(payload.file, 300), sheet = str(payload.sheet, 200);
     if (!file) throw bad("Which file?");
@@ -19578,7 +19594,7 @@ const OPS = {
   /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts
      the person back on the client's default (the reason is still needed). */
   "dentalev.setTarget": async ({ env, user, payload }) => {
-    evCanEdit(user);
+    await evCanEdit(env, user, payload.client_id);
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const month = evMonth(payload.month);
     const verifier = str(payload.verifier, 120).trim(), key = evKey(verifier);

@@ -80,3 +80,7 @@ and may assign, close and open its claims, whichever of them the hand-off itself
 Whatever the Shastra designation (2.182.0, owner, 17 Dec 2026): a Payment posting, Submission or EV person set as AR
 person or backup gets the AR team lead's view too, and keeps their own desk's hand-offs.
 The same for a team lead or SME (an "Acting SME" too) of a desk or EV set as AR person or backup (2.185.0, owner, 17 Dec 2026).
+Eligibility Verification (2.211.0, owner, 22 Dec 2026): the client's EV supervisor and both EV backups have the Eligibility
+Verification page on their menu (under Work for a team lead or SME), whatever their department, while EV is in the client's
+scope. It opens on their EV client, and they upload, set targets and remove files there as the supervisor does.
+So do the people Consulted on that client's RACI (the managers over it), when they are a team lead or up and may edit the client.
