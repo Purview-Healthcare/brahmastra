@@ -35,6 +35,13 @@ ok("starts at sign in only, once in the page", src.split("loginSnow()").length =
 ok("same dates as Santa, not with reduce motion, and it removes itself", snowSrc.includes("!santaSeason()") && snowSrc.includes("prefers-reduced-motion: reduce") && snowSrc.includes("if (t >= secs) { cv.remove(); return; }"));
 ok("clicks pass through, and it is not printed", /#login-snow\{[^}]*pointer-events:none/.test(css) && css.includes("@media print{#login-snow{display:none}}"));
 
+S("Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0)");
+const xm = fs.readFileSync(REPO + "/lib/christmas.js", "utf8"), hook = src.slice(src.indexOf("function useChristmasLogin()"), src.indexOf("function LoginScreen("));
+ok("loaded on the sign-in page only, and only in season", hook.includes("if (!santaSeason()) return undefined;") && hook.includes('"lib/christmas.js?v=" + APP_VERSION') && src.split("useChristmasLogin()").length === 3 && !css.includes('src="lib/christmas.js'));
+ok("signing in stops it", hook.includes("if (stop) stop();") && /cancelAnimationFrame\(raf\)/.test(xm) && /removeEventListener\("resize"/.test(xm));
+ok("clicks pass through, and the box is in front", /\.xm-scene,\.xm-scene \*,\.xm-top,\.xm-top \*\{pointer-events:none\}/.test(css) && css.includes(".login .box{position:relative;z-index:1}"));
+ok("still with reduce motion, and nothing is loaded from outside", xm.includes("prefers-reduced-motion: reduce") && css.includes(".xm-still .xm-hop") && !/https?:\/\/(?!www\.w3\.org)/.test(xm));
+
 S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
 ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
 
