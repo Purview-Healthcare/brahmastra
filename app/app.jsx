@@ -14062,7 +14062,7 @@ function EvUploadAppts({ clientId, client, meta }) {
         <ErrorBox error={err} />
         {check && <div className="row between mt" style={{ gap: 12, flexWrap: "wrap" }}>
           <div><b>{nothing ? "Nothing new to upload" : plural(check.add, "new appointment") + " for " + files}</b>
-            <div className="tiny muted">{fmtInt(check.report)} rows in the report{left.length ? ". Left out: " + left.join(", ") : ""}.{check.cancelled ? " " + fmtInt(check.cancelled) + " will be marked Cancelled." : ""}</div></div>
+            <div className="tiny muted">{plural(check.report, "row")} in the report{left.length ? ". Left out: " + left.join(", ") : ""}.{check.cancelled ? " " + fmtInt(check.cancelled) + " will be marked Cancelled." : ""}</div></div>
           {!nothing && <button className="btn primary" disabled={!!busy} onClick={add}>{busy === "add" ? "Uploading…" : "Upload to the sheet"}</button>}
         </div>}
       </div>
