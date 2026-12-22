@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.205.0";
+const VERSION = "2.206.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6623,6 +6623,8 @@ const EV_MONTHS = ["January", "February", "March", "April", "May", "June", "July
 function evNextFolderName(name, fromMonth, toMonth) {
   const [fy, fm] = fromMonth.split("-").map(Number), [ty, tm] = toMonth.split("-").map(Number);
   let s = String(name || ""), hit = false;
+  // "12. December" to "01. January": the month's number in front (Brahmastra's own month folders)
+  s = s.replace(new RegExp("^(\\s*)0?" + fm + "([.)_ -]+)(?=" + EV_MONTHS[fm - 1].slice(0, 3) + ")", "i"), (m, a, b) => a + String(tm).padStart(2, "0") + b);
   const sub = (re, to) => { if (re.test(s)) { s = s.replace(re, to); hit = true; } };
   sub(new RegExp("\\b" + fy + "-" + String(fm).padStart(2, "0") + "\\b"), ty + "-" + String(tm).padStart(2, "0"));
   sub(new RegExp("\\b" + String(fm).padStart(2, "0") + "([-_. ])" + fy + "\\b"), String(tm).padStart(2, "0") + "$1" + ty);
@@ -6655,8 +6657,20 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
       try {
         const it = await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(old.item_id)}?$select=parentReference`);
         const parent = it && it.parentReference && it.parentReference.id; if (!parent) continue;
-        const kids = ((await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(parent)}/children?$top=500&$select=id,name,folder,webUrl`)) || {}).value || [];
-        const hit = kids.find((k) => k.folder && String(k.name).trim().toLowerCase() === want.trim().toLowerCase());
+        const sub1 = async (id, nm) => (((await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(id)}/children?$top=500&$select=id,name,folder,webUrl`)) || {}).value || [])
+          .find((k) => k.folder && String(k.name).trim().toLowerCase() === nm.trim().toLowerCase());
+        let hit = await sub1(parent, want);
+        // January: the folders are kept by year (2026 › Great Falls › 12. December), so look under 2027 with the same folders below it
+        if (!hit && prev.slice(0, 4) !== month.slice(0, 4)) {
+          const below = []; let at = parent;
+          for (let up = 0; up < 4 && at; up++) {
+            const dir = await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(at)}?$select=id,name,parentReference`);
+            const above = dir && dir.parentReference && dir.parentReference.id; if (!above) break;
+            const nm = String(dir.name || ""), yr = nm.replace(new RegExp("(^|\\D)" + prev.slice(0, 4) + "(?!\\d)"), "$1" + month.slice(0, 4));
+            if (yr !== nm) { let d = await sub1(above, yr); for (const b of below) d = d && await sub1(d.id, b); hit = d && await sub1(d.id, want); break; }
+            below.unshift(nm); at = above;
+          }
+        }
         if (!hit) continue;
         await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,'auto','Brahmastra',?)`,
           uuid(), c.id, old.location_id, month, old.kind, hit.webUrl || "", old.drive_id, hit.id, hit.name, hit.webUrl || "", now);
@@ -9927,20 +9941,26 @@ async function faxSyncOnce(env, lg, opt = {}) {
 /* Live: each row a claim (patient + DOS; one already in Brahmastra is linked, not added again), then to the Submission desk as for
    every client (no routing). The data entry person (Entered By) is who added it. */
 async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
-  const st = [], add = [];
+  // added: the claims made in this run by key (the same claim typed twice before one sync is one claim, not a stopped sync)
+  const st = [], add = [], added = new Map();
   for (const x of xs) {
     const f = x.f, fp = fpKeyOf(f.patient, f.dos), key = "fp:" + fp;
     x.actedAt = now; x.acted = "fax:" + x.hash;
-    const ex = await one(env, "SELECT id FROM claims WHERE client_id = ? AND (match_key = ? OR fp_key = ?) ORDER BY created_at LIMIT 1", cl.id, key, fp);
-    if (ex) { x.claimId = ex.id; x.linked = true; x.result = "Already in Brahmastra: linked"; continue; }
     const who = users.get(f.emp) || { id: null, name: "Brahmastra (Fax entry ledger)" };
+    const twin = added.get(key);
+    if (twin) { x.claimId = twin; x.linked = true; x.result = "Already in Brahmastra: linked"; continue; }
+    const ex = await one(env, "SELECT id, state, handoff_status, raw_json, (SELECT COUNT(*) FROM handoffs h WHERE h.claim_id = claims.id) AS steps FROM claims WHERE client_id = ? AND (match_key = ? OR fp_key = ?) ORDER BY created_at LIMIT 1", cl.id, key, fp);
+    // a sync cut off half way: this ledger stored the claim but no desk ever had it, so it is sent now
+    if (ex && !ex.steps && ex.state === "open" && !ex.handoff_status && jsonObj(ex.raw_json).Source === "Fax entry ledger") {
+      x.claimId = ex.id; x.result = "Sent to the Submission desk"; added.set(key, ex.id); add.push({ id: ex.id, who }); continue; }
+    if (ex) { x.claimId = ex.id; x.linked = true; x.result = "Already in Brahmastra: linked"; continue; }
     const billed = f.billed == null || Number.isNaN(f.billed) ? null : r2(f.billed);
     const age = Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(f.dos + "T00:00:00Z")) / 86400000));
     const type = /vision/i.test(f.type) ? "Vision" : "Medical";
     const raw = { "Patient Name": f.patient, DOB: f.dob ? mdy(f.dob) : "", Insurance: f.payer, Type: type, DOS: mdy(f.dos), Location: f.location, "Total Charges": billed == null ? "" : String(billed),
       "Fax Date": f.fax ? mdy(f.fax) : "", "Entry Date": f.entry ? mdy(f.entry) : "", "File Name": f.file, "Page No.": f.page, "Auth#": f.auth, "Primary Ins ID#": f.ins_id,
       "Entered By (Emp ID)": f.emp, Source: "Fax entry ledger", Ledger: lg.title, "Ledger row": String(x.sheetRow) };
-    const cid = uuid(); x.claimId = cid; x.result = "Sent to the Submission desk";
+    const cid = uuid(); x.claimId = cid; x.result = "Sent to the Submission desk"; added.set(key, cid);
     st.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, plan, dos, cpt, provider,
         billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
         inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
@@ -10391,8 +10411,12 @@ async function ledgerCron(env) {
   const month = isoToday().slice(0, 7), day = Number(isoToday().slice(8, 10));
   const prev = (() => { const [y, m] = month.split("-").map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`; })();
   const months = day <= 5 ? [month, prev] : [month];
-  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?)
-    ORDER BY COALESCE(last_sync_at, 0) LIMIT 3`, ...months, Date.now() - LEDGER_SYNC_MS);
+  // an older month's Fax entry ledger is still read, every half hour for 3 months, while a row waits on the desk, the client or a fix:
+  // the claim is often worked after the month ends, and its status is written back into the month's own file
+  const back3 = addDays(month + "-01", -80).slice(0, 7);
+  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?))
+      OR (kind = 'fax' AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND r.status <> 'submitted')))
+    ORDER BY COALESCE(last_sync_at, 0) LIMIT 3`, ...months, Date.now() - LEDGER_SYNC_MS, back3, month, Date.now() - 1800000);
   if (list.length) {
     const tok = await graphAppToken(env);
     for (const lg of list) {
@@ -17460,8 +17484,8 @@ const OPS = {
       if (!lg) throw bad("Unknown ledger.");
       let it;
       if (make) {
-        const folderId = (jsonObj(c.od_prod_json)[lg.kind] || {}).id;
-        if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[lg.kind] + " folder is missing in OneDrive.");
+        const folderId = (jsonObj(c.od_prod_json)[ledgerDeskOf(lg.kind)] || {}).id;
+        if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[ledgerDeskOf(lg.kind)] + " folder is missing in OneDrive.");
         it = await odNewFile(tok, c.od_drive_id, folderId, odFileName(LEDGER_HEAD[lg.kind], odClientName(c), "- " + lg.title), LEDGER_TPL_B64[lg.kind]);
       } else {
         it = await odFindItem(tok, c.od_drive_id, { value, itemId });

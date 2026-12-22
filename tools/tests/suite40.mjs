@@ -21,7 +21,7 @@ const fetchMock = async (url, init, real) => {
   if (url.includes("login.microsoftonline.com") || url.includes("graph.microsoft.com")) throw new Error("no Microsoft in tests");
   return real(url, init);
 };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const rig = await makeRig({ clockAt: Date.parse("2026-11-10T08:30:00Z"), envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
 const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
 const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run(); const rows = async (q, ...a) => ((await DB.prepare(q).bind(...a).all()).results || []);
 const NOW = Date.parse("2026-11-10T08:30:00Z"), realNow = Date.now; Date.now = () => NOW;   // Tue 10 Nov 2026, 14:00 IST

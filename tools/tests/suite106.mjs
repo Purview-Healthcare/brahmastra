@@ -15,7 +15,7 @@ const feed = [
   P({ emp_id: "A1", name: "Arun Agent", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "arun@purview-healthcare.com", doj: "2023-02-01" }),
   P({ emp_id: "A2", name: "Ravi Newbie", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "ravi@purview-healthcare.com", doj: "2026-10-01" })];
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => url.includes("brahmastra_roster") ? J({ ok: true, rows: feed }) : J({ ok: false }, 404) });
+const rig = await makeRig({ clockAt: Date.parse("2026-12-15T06:00:00Z"), envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => url.includes("brahmastra_roster") ? J({ ok: true, rows: feed }) : J({ ok: false }, 404) });
 const { as, tryOp, sha, app } = rig; const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
 const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
 await app.seedDemo(() => {});

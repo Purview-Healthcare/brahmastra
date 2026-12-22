@@ -207,11 +207,11 @@ S("This month's ledger not made yet: Edit > Create new / Select from OneDrive (o
   const pf2 = OD.items.get((await od()).posting.id), own = mk("REC posting my file.xlsx", pf2.id, "file");
   OD.books.set(own.id, { sheets: { "Payment posting": [["Invoice", "Patient", "Paid", "Status"], ["INV-7001", "Test Patient Z", 10, "Posted - closed"]] } });
   const r = await A("files.set", { client_id: cl.id, key: "ledgernew:posting", item_id: own.id });
-  const L = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date().toISOString().slice(0, 7)))[0];
+  const L = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date(Date.now() + IST).toISOString().slice(0, 7)))[0];
   ok("Select: this month's Posting ledger is made, reading the picked file", L && L.item_id === own.id && r.sync && r.sync.rows === 1, { r, L });
   await DB.prepare("DELETE FROM ledgers WHERE id = ?").bind(L.id).run();
   const r2 = await A("files.set", { client_id: cl.id, key: "ledgernew:posting", action: "new" });
-  const L2 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date().toISOString().slice(0, 7)))[0];
+  const L2 = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'posting' AND month = ?", cl.id, new Date(Date.now() + IST).toISOString().slice(0, 7)))[0];
   ok("Create new: this month's Posting ledger is made from the template", L2 && OD.books.get(L2.item_id) && OD.books.get(L2.item_id).sheets.Ledger && r2.path, { r2 });
   const e = await T(() => A("files.set", { client_id: cl.id, key: "ledgernew:nope", action: "new" }));
   ok("an unknown kind: refused", /Which ledger/.test(e.e || ""), e);
