@@ -6677,7 +6677,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   }
   // read what is due
   const months = [month, ...(dom <= 5 ? [prev] : [])];
-  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
+  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
     try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
   }
   // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
@@ -6852,7 +6852,7 @@ async function aptTell(env, plan, text) {
 }
 /* every hour: each plan that is due makes next period's sheets; a run cut short (calls used up) goes on next hour */
 async function aptCron(env, { now = Date.now() } = {}) {
-  const plans = await all(env, "SELECT * FROM apt_plans WHERE active = 1 ORDER BY client_id, location_id");
+  const plans = await all(env, "SELECT * FROM apt_plans WHERE active = 1 AND client_id IN (SELECT id FROM clients) ORDER BY client_id, location_id");
   if (!plans.length) return { made: 0, done: 0 };
   let tok = null; const budget = { n: APT_CALLS_CRON }; let made = 0, done = 0;
   for (const p of plans) {
@@ -9254,7 +9254,7 @@ function ledgerJudgeRow(kind, f, ctx) {
   for (const k of nums) P.push(`${{ billed: "Billed", allowed: "Allowed", paid: "Paid", adj: "Adjustment", ded: "Deductible", coins: "Co-insurance", copay: "Co-pay", pr: "Patient resp", wo: "Write-off", days: "Follow up after (days)" }[k]} is not a number`);
   const billedB = c ? (c.billed != null ? Number(c.billed) : Number(c.balance)) : null;
   const billedOk = () => { if (c && f.billed != null && !Number.isNaN(f.billed) && billedB != null && Math.abs(f.billed - billedB) > 0.005) P.push(`Billed ${money(f.billed)} is not Brahmastra's ${money(billedB)}`); };
-  const needReason = (why) => { if (!f.reason) P.push(`Pick the Reason (${why})`); };
+  const needReason = (why) => { if (!f.reason && !(ctx.ro && f.comment)) P.push(`Pick the Reason (${why})`); };
   const route = (reason, note, extra = {}) => ({ type: "toAR", reason, note, ...extra });
   const note = [f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ");
   const done = (status, result, act) => ({ status: P.length ? "problem" : status, result: P.length ? (status === "closed" || status === "submitted" ? "Kept open" : "Needs fixing") : result, problems: P, act: P.length ? null : act, claim: c, emp });
@@ -9510,6 +9510,12 @@ const LEDGER_ALIAS = {
   "Posted by (Emp ID)": ["postedbyempid", "empid", "employeeid", "empcode", "postedby"],
   "Date worked": ["dateworked", "workdate", "workedon", "date", "dow"],
 };
+/* 2.207.0: the production file's own Status words, read as the ledger's Next step (its rows come from the desk, or are typed the same
+   way). A "Posted" row whose amounts leave a balance waits for the supervisor, as a Posted - closed row does. Its Comment is the reason. */
+const LEDGER_RO_NEXT = {
+  posting: { posted: "Posted - closed", needassistancefromar: "Need AR assistance", needassistancefromclient: "Need client assistance", denied: "Denial", pending: "Poster to check", inprocess: "Poster to check" },
+  submission: { submitted: "Submitted - AR follow up", needassistancefromar: "Need AR assistance", needassistancefromclient: "Need client assistance", rejected: "Rejected - fix and resubmit", pending: "Submission to check", inprocess: "Submission to check" },
+};
 // the tab to read: "Payment posting" (the production file's posting tab) or the first tab; header row: the row (of the first 15) naming most columns
 async function ledgerReadOnlySheet(tok, lg) {
   const ws = ((await graphCall(tok, "GET", ledgerBase(lg) + "/worksheets?$select=name")) || {}).value || [];
@@ -9582,7 +9588,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const ix = await ledgerClaimIndex(env, lg.client_id);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
-  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null };
+  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro };
   if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   let blank = 0;
   for (let i = hi + 1; i < vals.length; i++) {
@@ -9600,6 +9606,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
     const f = ledgerFields(lg.kind, team); f.rid = rid;
+    if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
     rows.push({ i, sheetRow: top + i, rid, team, hash, f, oldBack: backIdx.map((j) => (r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
@@ -9949,7 +9956,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
         .bind(today, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note + " AR to review every CPT and close.").slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " AR to review every CPT and close.").slice(0, 2000), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted (supervisor, ledger): AR to review and close" : "Posted in the ledger: AR to review and close", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       a.rv = { kind: "posted", paid: act.paid, note: act.note, who };
       x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted, AR to review and close" : "Posted: AR to review and close";
@@ -9968,7 +9975,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
         cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
         f.billed, f.billed, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
       newBy.set(key, { id: cid }); nAdded++;
       x.claimId = cid; x.status = "submitted"; x.result = `Submitted: added to AR, follow up on ${mdy(fu)}`;
@@ -9981,7 +9988,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
           state_reason = CASE WHEN state = 'in_process' THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note).slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", "Submitted (ledger): follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       x.status = "submitted"; x.result = `Submitted: AR follow up on ${mdy(fu)}`;
     } else {
@@ -10362,7 +10369,7 @@ async function ledgerCron(env) {
   // an older month's Fax entry ledger is still read, every half hour for 3 months, while a row waits on the desk, the client or a fix:
   // the claim is often worked after the month ends, and its status is written back into the month's own file
   const back3 = addDays(month + "-01", -80).slice(0, 7);
-  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?))
+  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND client_id IN (SELECT id FROM clients) AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?))
       OR (kind = 'fax' AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND r.status <> 'submitted')))
     ORDER BY COALESCE(last_sync_at, 0) LIMIT 3`, ...months, Date.now() - LEDGER_SYNC_MS, back3, month, Date.now() - 1800000);
   if (list.length) {
@@ -13917,7 +13924,8 @@ const OPS = {
       ...["team_task_files", "team_task_updates", "team_task_people"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE task_id IN (SELECT id FROM team_tasks WHERE client_id = ?)`).bind(ex.id)),
       env.DB.prepare("DELETE FROM note_template_log WHERE template_id IN (SELECT id FROM note_templates WHERE client_id = ?)").bind(ex.id),
       // Everything else kept per client: the escalation tracker, shares, RACI, insurance limits, month-end, snapshots, notices, team tasks, holds and the rest.
-      ...["escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
+      env.DB.prepare("DELETE FROM ev_folder_files WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ?)").bind(ex.id),
+      ...["ev_folders", "ev_reminders", "apt_plans", "escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
         "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds", "auto_alloc_runs"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
       env.DB.prepare("DELETE FROM claims WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM batches WHERE client_id = ?").bind(ex.id),
