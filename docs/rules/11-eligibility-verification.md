@@ -82,7 +82,8 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
 - **A new month.** Last month's links move to the card's history. Last month's folders are still read **until the
   5th** (late entries), then kept as history only. The new month's folder is **found by name** when it sits next to
   last month's and is named the same way ("Appointments Dec 2026" to "Appointments Jan 2027"; "2026-12" and
-  "December" work too). Until this month's appointment sheets folder is there, the card is red and the client's EV
+  "December" work too, and "12. December" to "01. January"). In January it also looks under the new year's folder
+  ("2026 › Great Falls › 12. December" to "2027 › Great Falls › 01. January"). Until this month's appointment sheets folder is there, the card is red and the client's EV
   supervisors get a bell line and an email **each morning from 9 AM** (India time), once a day, until it is added.
 - An EV-only client is left out of AR places: no AR QA tracker, no posting or submission ledgers on its card.
 - Who may set the folders: admins and the client's supervisors (not view-only shares). Every change is in the

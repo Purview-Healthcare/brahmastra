@@ -316,6 +316,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 ## Fax entry ledger (owner, 21 Dec 2026, server 2.202.0 / page 2.218.0)
 - For clients that get claims by fax (REC first). Admin makes it on the client card > Ledgers > Make Fax entry ledger. It sits in the client's Submission OneDrive folder.
 - Data entry types each claim by hand. Entered By = their Emp ID. Insurance is typed (no dropdown). No Assigned to column; no payer routing. Claims go to the client's Submission person like other clients.
-- Brahmastra syncs every 2 minutes. Test mode: only checks rows. Live: each good row goes to the Submission desk (same patient + DOS = linked to the claim already there).
+- Brahmastra syncs every 2 minutes. Test mode: only checks rows. Live: each good row goes to the Submission desk (same patient + DOS = linked to the claim already there). The same claim typed twice is one claim.
 - Submitter works the claim on the desk (Submitted / Need Client Assistance / Need AR Assistance / Pending). Brahmastra writes status, date, comment and the submitter's Emp ID into the locked purple columns.
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
+- After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.

@@ -238,6 +238,24 @@ S("6. A new month: last month kept and still read until the 5th, the new folder 
   ok("after the 5th last month's folder is history only", (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE patient = 'Test Patient Too Late'"))[0].n === 0);
 }
 
+S("6b. New year: folders kept by year (2026 > Great Falls > 12. December) are found under 2027 (22 Dec 2026)");
+{
+  folder("y26", "2026", "cl2"); folder("gf26", "Great Falls", "y26"); folder("d26", "12. December", "gf26");
+  folder("y27", "2027", "cl2"); folder("gf27", "Great Falls", "y27"); folder("j27", "01. January", "gf27");
+  folder("br27", "Brambleton", "y27"); folder("j27b", "01. January", "br27");   // the other town's January must not be taken
+  Date.now = () => Date.UTC(2027, 0, 6, 6, 0); await relog();
+  await sql("DELETE FROM ev_folders WHERE client_id = ?", cid2);
+  await sql("INSERT INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES ('evy', ?, '', '2026-12', 'prod', '', 'd1', 'd26', '12. December', '', 'hand', 'Test', 1)", cid2);
+  await cron();
+  const f = await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid2);
+  ok("January is found under 2027, same town", f.length === 1 && f[0].item_id === "j27" && f[0].name === "01. January" && f[0].found_by === "auto", f);
+  // the next month in the same year: "01. January" to "02. February"
+  folder("f27", "02. February", "gf27"); Date.now = () => Date.UTC(2027, 1, 2, 6, 0); await relog(); await cron();
+  const f2 = await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-02'", cid2);
+  ok("and February next to January", f2.length === 1 && f2[0].item_id === "f27", f2);
+  Date.now = () => Date.UTC(2027, 0, 6, 5, 0); await relog();
+}
+
 S("7. Taking a folder off; AR places leave EV-only clients out");
 {
   const f = (await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid))[0];
