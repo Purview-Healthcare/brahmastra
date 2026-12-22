@@ -42,6 +42,8 @@ ok("signing in stops it", hook.includes("if (stop) stop();") && /cancelAnimation
 ok("clicks pass through, and the box is in front", /\.xm-scene,\.xm-scene \*,\.xm-top,\.xm-top \*\{pointer-events:none\}/.test(css) && css.includes(".login .box{position:relative;z-index:1}"));
 ok("still with reduce motion, and nothing is loaded from outside", xm.includes("prefers-reduced-motion: reduce") && css.includes(".xm-still .xm-hop") && !/https?:\/\/(?!www\.w3\.org)/.test(xm));
 
+ok("Santa's sleigh crosses once, then goes; not with reduce motion (2.230.0)", xm.includes("if (still || !cv.animate) return;") && xm.includes("onfinish = () => el.remove()") && /\.xm-fly\{position:absolute/.test(css) && css.includes("@keyframes slBob"));
+
 S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
 ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
 

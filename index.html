@@ -825,6 +825,13 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .xm-snowed{animation:xmSnow 13s ease-in 1.5s both}@keyframes xmSnow{from{opacity:0}to{opacity:1}}
 .xm-tw{animation:xmTw 1.6s ease-in-out infinite alternate}@keyframes xmTw{0%,25%{opacity:1}100%{opacity:.18}}
 @keyframes xmHop{0%,72%,100%{transform:none}78%{transform:translateY(-4px) rotate(-3deg)}84%{transform:none}90%{transform:translateY(-2px) rotate(2deg)}}
+/* 2.230.0 Santa's sleigh */
+.xm-fly{position:absolute;left:0;top:0;will-change:transform}.sl{position:absolute;overflow:visible}.sl-bob{animation:slBob .54s ease-in-out infinite alternate}@keyframes slBob{from{transform:translateY(-2.5px)}to{transform:translateY(2.5px)}}
+.sl-f1{animation:slF .54s ease-in-out infinite alternate}.sl-f2{animation:slF .54s ease-in-out -.18s infinite alternate}@keyframes slF{from{transform:rotate(-62deg)}to{transform:rotate(18deg)}}
+.sl-b1{animation:slB .54s ease-in-out infinite alternate}.sl-b2{animation:slB .54s ease-in-out -.18s infinite alternate}@keyframes slB{from{transform:rotate(58deg)}to{transform:rotate(-12deg)}}
+.sl-wave{transform-box:view-box;transform-origin:100px 68px;animation:slW .45s ease-in-out infinite alternate}@keyframes slW{from{transform:rotate(-16deg)}to{transform:rotate(12deg)}}
+.sl-tip{transform-box:view-box;transform-origin:98px 24px;animation:slT .6s ease-in-out infinite alternate}@keyframes slT{from{transform:rotate(-7deg)}to{transform:rotate(9deg)}}
+.sl-tw{animation:slTw .7s ease-in-out infinite alternate}@keyframes slTw{from{opacity:1}to{opacity:.12}}
 .xm-still .xm-hop,.xm-still .xm-tw,.xm-still .xm-snowed{animation:none}
 .xm-scene:not(:empty)~.box .login-ver{align-self:center;background:var(--card);border-radius:8px;padding:2px 10px}
 @media print{.xm-scene,.xm-top{display:none}}
@@ -911,4 +918,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=8a5127c5df"></script></body></html>
+<script src="app/app.js?v=1cf7384fe9"></script></body></html>

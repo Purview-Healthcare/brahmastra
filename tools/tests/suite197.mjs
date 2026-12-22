@@ -1,4 +1,4 @@
-/* Suite 197 (owner, 22 Dec 2026, NAEC; 2.210.0 / page 2.230.0): the EV supervisor uploads the raw PMS "Appointment Status Report" every
+/* Suite 197 (owner, 22 Dec 2026, NAEC; 2.210.0 / page 2.231.0): the EV supervisor uploads the raw PMS "Appointment Status Report" every
    day; Brahmastra formats it and adds the appointments to the month's one EV sheet, where the verifiers work. No doubles, nothing a
    verifier typed is changed, only the client's EV supervisors and the admin. Made-up people only (a fake Microsoft Graph). */
 import { makeRig } from "./rig.mjs";

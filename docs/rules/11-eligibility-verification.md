@@ -166,7 +166,7 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
 
-## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.230.0)
+## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.231.0)
 
 Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The EV supervisor uploads the **raw PMS report**
 ("Appointment Status Report") every day, and Brahmastra adds the appointments to **one EV sheet a month**, where the verifiers work.
