@@ -127,6 +127,14 @@ S("5. The EV board");
   ok("a sheet nobody has started is not an error", !(await q("SELECT error FROM ev_folder_files")).some((f) => f.error), await q("SELECT name, error FROM ev_folder_files"));
 }
 
+S("5b. Where the sheet is, on the dashboard");
+{
+  const m = await A("dentalev.meta", { client_id: cl, month: "2027-01" }), s = (m.sheets || []).find((y) => y.month === "2027-01");
+  ok("the month's sheet with its link and its place in OneDrive", s && m.sheets[0].month === "2027-02" && s.file === "Sample Eye Care EV - January 2027.xlsx" && /^https:/.test(s.url)
+    && s.path.join("/") === "Brahmastra Clients/Sample Eye Care/Eligibility Verification/2027/01. January", m.sheets);
+  const other = (await A("clients.list")).clients.find((c) => c.id !== cl); ok("a client that never used the upload has no such card", (await A("dentalev.meta", { client_id: other.id })).sheets === null);
+}
+
 S("6. Who, and when it cannot");
 {
   const mk = async (first, role) => { const u = (await A("users.save", { first_name: first, last_name: "Sample", email: first.toLowerCase() + ".sample@purview-healthcare.com", designation: role === "supervisor" ? "Team Lead" : "Biller", role, capacity: 35, active: true })).user;
