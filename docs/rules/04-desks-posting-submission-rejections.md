@@ -292,17 +292,12 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 - **Owner said no (17 Dec 2026)**: no supervisor review before AR hands a claim to a desk; no "work the next" order for
   posters (they work as they want); no extra money checks in AR (Claim Paid without EOB already checks the math).
 
-## Submission routing (owner, 17 Dec 2026, server 2.190.0 / page 2.205.0)
+## Submission routing: removed (owner, 22 Dec 2026, server 2.207.0 / page 2.224.0)
 
-Owner (REC): "All Vision claims to Shreshta. All Medical claims to Pratik, except Meridian. All Meridian claims to Avinash. For both submission and AR resubmission." Type column (next to Insurance in the inventory file) says Vision or Medical. Vision payers: VSP, March Vision, Davis Vision, Spectera, Superior Vision. Medical: Medicare, Medicaid, Public Aid, All Kids, Avesis, Optum Health, Humana, UHC, Aetna, Meridian and every other payer. BCBS can be either: always the Type column.
+Owner: "I don't want it in workflow, delete this from our logic of Brahmastra." The Vision / Medical / Meridian routing of 17 Dec is gone, for every client. Every Submission claim goes to the client's Submission person (and backups), who may give it to someone on the team. Do not build it again unless the owner asks.
 
-- Set per client on the client card, People and desks, under Who does Submission: **Submission routing** (team lead or above; `clients.subRoutes`, `clients.sub_routes_json`). Off: every claim goes to the Submission person, as before.
-- First rule that fits wins: 1 a payer rule (the payer, carrier or plan name holds its words: Meridian), 2 the Type column (Vision / Medical), 3 Type empty and the payer can be either (BCBS list): held for the Submission person (pending, "Type needed"); they press Vision or Medical on the desk row (`handoffs.setType`) and it goes to that person at once, 4 Type empty: the Vision payer list, every other payer is Medical.
-- Only the Submission desk. AR billers are not routed. A rejected claim still goes to the Rejections person first, not routed.
-- AR resubmissions (Need to Resubmit, Need to submit): the hand-off is given (assigned) to the routed person. Its row says "Routed: why"; the claim history has a "Submission routing" line.
-- **Upload new submission claims** (desk page button; the client's Submission person, backups, team lead, admin; `desk.subUpload`): the page reads the file (claim #, patient, DOS, carrier / insurance, plan, Type, balance, location), shows a preview (who gets each claim, counts per person, held, skipped), then sends. Claims not in Brahmastra are added (Source "Submission file", Type kept) and go to the Submission desk, routed. No AR biller on them: when Submission completes, the claim waits for its follow-up date and then goes to the pool. A claim already in Brahmastra, twice in the file, or with no claim # (nor patient and DOS) is skipped.
-- A routed person switched off: the Submission person (and backup) have it, and the row says why.
-(Check: suite170.)
+- **Upload new submission claims** stays (desk page button; the client's Submission person, backups, team lead, admin; `desk.subUpload`): the page reads the file (claim #, patient, DOS, carrier / insurance, plan, Type, balance, location), shows a preview (new, skipped), then sends. Claims not in Brahmastra are added (Source "Submission file", Type kept) and go to the Submission person. No AR biller on them: when Submission completes, the claim waits for its follow-up date and then goes to the pool. A claim already in Brahmastra, twice in the file, or with no claim # (nor patient and DOS) is skipped.
+(Check: suite180.)
 
 ## Apply a review file (owner, 18 Dec 2026, server 2.190.0 / page 2.205.0)
 

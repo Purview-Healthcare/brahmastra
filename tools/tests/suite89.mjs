@@ -27,10 +27,12 @@ const graph = async (url, init = {}) => {
     const link = Buffer.from(r[1].replace(/_/g, "/").replace(/-/g, "+"), "base64").toString("utf8"), id = link.split("/").pop();
     return OD.items.has(id) ? J(OD.items.get(id)) : J({ error: "nf" }, 404);
   }
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return J({ value: OD.kids.get(r[1]) || [] });
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) return OD.gone === r[1] ? J({ error: { code: "itemNotFound", message: "The resource could not be found." } }, 404) : J({ value: OD.kids.get(r[1]) || [] });
   if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/content$/))) return OD.csv.has(r[1]) ? new Response(OD.csv.get(r[1]), { status: 200 }) : J({ error: "nf" }, 404);
   if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets$/))) return J({ value: (OD.sheets.get(r[1]) || []).map((s) => ({ id: s.id, name: s.name, visibility: s.hidden ? "Hidden" : "Visible" })) });
-  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange\(valuesOnly=true\)$/))) { const s = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); return s ? J({ values: s.values }) : J({ error: "nf" }, 404); }
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange\(valuesOnly=true\)$/))) { const s = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); if (s && s.big) return J({ error: { code: "RangeExceedsLimit", message: "The cell count in the range has exceeded the maximum supported number." } }, 400); return s ? J({ values: s.values }) : J({ error: "nf" }, 404); }
+  if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='A(\d+):CZ(\d+)'\)$/))) { const s = (OD.sheets.get(r[1]) || []).find((x) => x.id === r[2]); const n = Number(r[4]) - Number(r[3]) + 1;
+    return J({ values: Array.from({ length: n }, (_, i) => s.values[Number(r[3]) - 1 + i] || ["", ""]) }); }
   if ((r = p.match(/^\/drives\/d1\/items\/([^/]+)$/))) return OD.items.has(r[1]) ? J(OD.items.get(r[1])) : J({ error: "nf" }, 404);
   return J({ error: "not faked: " + m + " " + p }, 404);
 };
@@ -256,6 +258,38 @@ S("6b. New year: folders kept by year (2026 > Great Falls > 12. December) are fo
   Date.now = () => Date.UTC(2027, 0, 6, 5, 0); await relog();
 }
 
+S("6c. Next month's links added ahead; a sheet too big to send whole; a folder deleted in OneDrive (owner, 22 Dec 2026)");
+{
+  Date.now = () => Date.UTC(2026, 11, 22, 6, 0); await relog();
+  folder("cl3", "Ahead Dental", "root"); folder("a26", "12. December", "cl3"); folder("a27", "01. January", "cl3"); folder("y27v", "2027", "cl3");
+  file("ad", "Dec 21.xlsx", "a26", "d1"); OD.sheets.set("ad", [{ id: "s1", name: "S", big: true, values: [PROD_HEAD, ["2026-12-21", "EV901", "Test Patient P", "P", "Full", "Done", "0:20"], ...Array.from({ length: 2100 }, (_, i) => (i === 2099 ? ["2026-12-21", "EV902", "Test Patient Last", "P", "Full", "Done", "0:20"] : ["", "", ""]))] }]);
+  file("aj", "Jan 04.xlsx", "a27", "j1"); OD.sheets.set("aj", [{ id: "s1", name: "S", values: [PROD_HEAD, ["2027-01-04", "EV901", "Test Patient Q", "P", "Full", "Done", "0:20"]] }]);
+  const cid3 = (await A("clients.save", { name: "Ahead Dental", locations: ["North"], profile: { scope: ["ev"], targets: { ev: 30 }, tat: {}, resp: { ev: { lead: me.id, backup: sups[0].id } } } })).client.id;
+  const cnt = async (m) => (await rows("SELECT COUNT(*) AS n FROM dentalev_rows WHERE client_id = ? AND month = ? AND issue = ''", cid3, m))[0].n;
+  await A("evfolders.save", { client_id: cid3, kind: "prod", month: "2026-12", link: linkOf("a26") });
+  await A("evfolders.read", { client_id: cid3, force: true });
+  ok("a sheet too big to send whole is read in parts, to its last row", (await cnt("2026-12")) === 2, await rows("SELECT name, rows_n, error FROM ev_folder_files WHERE name = 'Dec 21.xlsx'"));
+  const s = await A("evfolders.save", { client_id: cid3, kind: "prod", month: "2027-01", link: linkOf("a27") });
+  await A("evfolders.read", { client_id: cid3, force: true }); await cron();
+  const l = await A("evfolders.list", { client_id: cid3 });
+  ok("January's link saved in December: December's folder and rows stay", s.ahead && l.month === "2026-12" && l.next === "2027-01" && l.folders.length === 1 && l.folders[0].name === "12. December" && l.next_folders.length === 1 && l.next_folders[0].name === "01. January" && (await cnt("2026-12")) === 2, l);
+  ok("January's sheets are not read before the 1st", (await cnt("2027-01")) === 0 && l.next_folders[0].read_at == null);
+  const far = await tryOp(() => A("evfolders.save", { client_id: cid3, kind: "prod", month: "2027-02", link: linkOf("a27") }));
+  ok("only one month ahead", !far.ok && /next month/.test(far.e), far.e);
+  // the folder is deleted in OneDrive: said in plain words, rows stay
+  OD.kids.delete("a26"); const real = OD.gone; OD.gone = "a26";
+  await A("evfolders.read", { client_id: cid3, force: true });
+  const g = (await A("evfolders.list", { client_id: cid3 })).folders[0];
+  ok("a deleted folder says so in plain words; its rows stay", /^Folder not found in OneDrive/.test(g.read_error) && (await cnt("2026-12")) === 2, g.read_error);
+  // QA kept in a year folder and one already named January go on by themselves
+  await sql("INSERT INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES ('evq', ?, '', '2026-12', 'qa', 'x', 'd1', 'y27v', '2027', '', '', 'Test', 1)", cid3);
+  Date.now = () => Date.UTC(2027, 0, 1, 6, 0); await relog(); await cron();
+  const j = await rows("SELECT kind, name, found_by, item_id FROM ev_folders WHERE client_id = ? AND month = '2027-01' ORDER BY kind", cid3);
+  ok("on the 1st: January is read; the year folder goes on", (await cnt("2027-01")) === 1 && j.length === 2 && j[0].item_id === "a27" && j[1].item_id === "y27v" && j[1].found_by === "auto", j);
+  OD.gone = real; Date.now = () => Date.UTC(2027, 0, 6, 5, 0); await relog();
+  ok("the card has the month to pick and Add next month's links", /aria-label="Month"/.test(src) && /Add \{nl\} folder links/.test(src));
+}
+
 S("7. Taking a folder off; AR places leave EV-only clients out");
 {
   const f = (await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid))[0];
@@ -275,7 +309,7 @@ S("8. The rules are written down");
 Date.now = realNow;
 S("Change a saved folder (2.133.1)");
 {
-  ok("each saved folder has Change: another link, or another location / sheet type", /title="Paste another folder link, or move it to another location" onClick=\{\(\) => setEdit\(\{ location_id: f\.location_id \|\| "", kind: f\.kind, link: f\.link \|\| "", from: f \}\)\}>Change<\/button>/.test(src));
+  ok("each saved folder has Change: another link, or another location / sheet type", /title="Paste another folder link, or move it to another location" onClick=\{\(\) => setEdit\(\{ location_id: f\.location_id \|\| "", kind: f\.kind, link: f\.link \|\| "", month: f\.month, from: f \}\)\}>Change<\/button>/.test(src));
   ok("moved to another place: the old folder is taken off, so no sheet counts twice", /edit\.from && \(\(edit\.from\.location_id \|\| ""\) !== \(edit\.location_id \|\| ""\) \|\| edit\.from\.kind !== edit\.kind\)\) await rpc\("evfolders\.remove", \{ id: edit\.from\.id \}\)/.test(src));
   ok("a new link for the same place replaces the old one (one folder per place, month and kind)", /SELECT id FROM ev_folders WHERE client_id = \? AND location_id = \? AND month = \? AND kind = \?/.test(W));
 }

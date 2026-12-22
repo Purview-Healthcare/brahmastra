@@ -220,7 +220,12 @@ ok("a team lead cannot delete a client outside their span", !r.ok && /not one of
   r = await T(async () => TI("clients.delete", { id: t2.id, confirm: "Tina Temp Clinic" }));
   ok("the team lead deletes a client in their span", r.ok && !(await A("clients.list")).clients.some((c) => c.id === t2.id), r);
 }
+{ const DB = rig.backend.env.DB; // 22 Dec 2026 (seen live): a deleted client's EV folders stayed and were read every hour
+  await DB.prepare("INSERT INTO ev_folders (id, client_id, month, kind, item_id, set_at) VALUES ('evtmp', ?, '2026-12', 'prod', 'x', 1)").bind(tmp.id).run();
+  await DB.prepare("INSERT INTO ev_folder_files (folder_id, item_id) VALUES ('evtmp', 'f1')").run(); }
 r = await T(async () => A("clients.delete", { id: tmp.id, confirm: "Temp Delete Clinic" }));
+{ const DB = rig.backend.env.DB, n = async (q) => (await DB.prepare(q).first()).n;
+  ok("its EV folders go with it", (await n("SELECT COUNT(*) AS n FROM ev_folders WHERE id = 'evtmp'")) === 0 && (await n("SELECT COUNT(*) AS n FROM ev_folder_files WHERE folder_id = 'evtmp'")) === 0); }
 ok("the admin deletes it", r.ok && !(await A("clients.list")).clients.some((c) => c.id === tmp.id), r);
 ok("and the audit trail records it", (await A("audit.list", {})).rows.some((x) => x.action === "client.delete" && /Temp Delete Clinic/.test(x.detail)));
 
