@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.230.0";
+const APP_VERSION = "2.231.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2273,6 +2273,11 @@ const HELP_TOPICS = [
       "EV clients: each verifier's form counts, totals and averages with and without RV, achieved % and QA.",
       "The email goes by 11 PM US Eastern on working days to the team lead and backups; managers, the VP and the RACI Accountable, Consulted and Informed get a copy.",
       "Client card > Day summary: see who gets it, preview it, send yourself a test, and change a biller's targets (QA 98% by default) with a reason."] },
+  { id: "evappt", t: "Upload the PMS appointment report (EV)", k: "naec raw appointment status report pms upload format monthly ev sheet appointments vision", who: "The client's EV supervisors and the admin", f: "l",
+    s: ["Work > Eligibility Verification > pick the client > Upload appointments. Drop the raw report as the PMS gives it: no formatting first.",
+      "Press Upload to the sheet. Brahmastra says the data is uploaded and gives the link of the month's sheet in OneDrive: the verifiers work there. No patient name is shown in Brahmastra.",
+      "Upload every day: only new appointments are added. What a verifier typed is never changed. One the PMS cancelled gets Cancelled in Row Note.",
+      "Non-patient, cancelled and deleted appointments are left out."] },
   { id: "evfolders", t: "EV client folders (appointment sheets and QA)", k: "eligibility verification ev dental appointment sheets folder qa folder month link onedrive new month reminder", who: "Team leads and up", f: "l",
     s: ["Adding a client with only Eligibility Verification: no follow-up, no AR target, no location needed. Set the daily EV target and Supervisor 2.",
       "Paste this month's appointment sheets folder link and QA folder link (whole client). A location with its own sheets can get its own folders.",
@@ -12496,7 +12501,7 @@ const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took 
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ev.apptUpload": "Uploaded a PMS appointment report", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
@@ -14042,6 +14047,106 @@ function EvDoneModal({ h, onClose, onDone }) {
     </Modal>
   );
 }
+/* The raw PMS report ("Appointment Status Report", owner 22 Dec 2026, NAEC), just as the PMS gives it: titles on top, blank and
+   merged cells everywhere, and each appointment on 2 to 4 rows (its date; doctor, patient and the rest; its time; a Note). Each
+   value belongs to the nearest column name, because the values sit a cell or two off their headers. Gives one record an
+   appointment, every one of them: the server says which are left out. */
+const PMS_HEADS = [["when", /^date\/time$/i], ["doctor", /^doctor$/i], ["patient", /^patient$/i], ["dob", /^birth date$/i], ["phone", /^phone$/i], ["service", /^service type$/i], ["status", /^status$/i], ["insurance", /^insurance$/i], ["vision", /^vision elig$/i], ["med", /^med elig$/i]];
+const pmsIso = (v) => { if (typeof v === "number") return v >= 10000 && v < 80000 ? new Date(Math.floor(v) * 86400000 - 25569 * 86400000).toISOString().slice(0, 10) : "";
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v == null ? "" : v).trim()); return m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31 ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : ""; };
+const pmsTime = (v) => { let mins = null;
+  if (typeof v === "number") { const f = v - Math.floor(v); if (v >= 0 && (v < 1 || f > 0)) mins = Math.round(f * 1440); }
+  else { const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?$/i.exec(String(v == null ? "" : v).trim()); if (m) mins = ((+m[1] % 12) + (/pm/i.test(m[3] || "") || (!m[3] && +m[1] >= 12) ? 12 : 0)) * 60 + +m[2]; }
+  return mins == null ? "" : `${(Math.floor(mins / 60) % 12) || 12}:${String(mins % 60).padStart(2, "0")} ${mins >= 720 ? "PM" : "AM"}`; };
+function pmsReportRead(sheets) {
+  for (const sh of sheets) {
+    let cols = null, cur = null, office = "", run = ""; const rows = [];
+    for (const r of sh.rows) {
+      const cells = r.map((v, i) => [i, v]).filter(([, v]) => v !== "" && v != null && String(v).trim() !== "");
+      if (!cells.length) continue;
+      const heads = cells.map(([i, v]) => { const h = PMS_HEADS.find(([, re]) => re.test(String(v).trim())); return h && [h[0], i]; }).filter(Boolean);
+      if (heads.length >= 6 && ["when", "patient", "status"].every((k) => heads.some((h) => h[0] === k))) { cols = heads; continue; }   // again on every printed page
+      const texts = cells.map(([, v]) => String(v).trim());
+      if (/^run date:?$/i.test(texts[0])) { run = pmsIso(cells[1] && cells[1][1]) || run; continue; }
+      if (!cols) continue;
+      if (/^office:?/i.test(texts[0])) { office = office || texts.join(" ").replace(/^office:?\s*/i, "").replace(/^\d+\s*-\s*/, ""); continue; }
+      const nt = texts.findIndex((t) => /^note:?$/i.test(t));
+      if (nt >= 0) { if (cur) cur.note = [cur.note, ...texts.slice(nt + 1)].filter(Boolean).join("\n"); continue; }
+      const got = {}; for (const [i, v] of cells) { const k = cols.reduce((a, b) => (Math.abs(b[1] - i) < Math.abs(a[1] - i) ? b : a))[0]; if (got[k] == null) got[k] = v; }
+      const day = pmsIso(got.when);
+      if (day) { cur = { day, time: "", doctor: "", patient: "", dob: "", phone: "", service: "", status: "", insurance: "", vision: "", med: "", note: "" }; rows.push(cur); }
+      if (!cur) continue;
+      const time = pmsTime(got.when); if (time) cur.time = cur.time || time;
+      if (got.patient != null && !cur.patient) for (const k of ["doctor", "patient", "phone", "service", "status", "insurance", "vision", "med"]) cur[k] = got[k] == null ? "" : String(got[k]).trim();
+      if (got.patient != null && !cur.dob) cur.dob = pmsIso(got.dob);
+    }
+    if (cols && rows.length) { const days = rows.map((x) => x.day).sort(); return { rows, office, run, from: days[0], to: days[days.length - 1] }; }
+  }
+  throw new Error("This is not the PMS Appointment Status Report. Upload the raw report as the PMS gives it, with Date/Time, Doctor, Patient and Status on top.");
+}
+/* Upload appointments (owner, 22 Dec 2026): the raw PMS report in, checked, then added to the month's EV sheet in OneDrive.
+   Only the client's EV supervisors and the admin see it (evappt.meta). */
+function EvUploadAppts({ clientId, client, meta }) {
+  const [file, setFile] = useState(null);
+  const [check, setCheck] = useState(null);
+  const [done, setDone] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [over, setOver] = useState(false);
+  const ref = useRef(null), turn = useRef(0);
+  const usd = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8) + "/" + iso.slice(0, 4) : "");
+  const send = (f) => ({ client_id: clientId, file: f.name, rows: f.rows.map(({ day, doctor, patient, dob, phone, service, status, insurance, note }) => ({ day, doctor, patient, dob, phone, service, status, insurance, note: String(note).slice(0, 1000) })) });
+  const read = async (f) => {
+    if (!f) return;
+    const my = ++turn.current; setErr(""); setCheck(null); setDone(null); setFile(null); setBusy("check");
+    try {
+      const got = { name: f.name, ...pmsReportRead(readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name)) };
+      if (my !== turn.current) return;
+      setFile(got); const r = await rpc("evappt.check", send(got)); if (my === turn.current) setCheck(r);
+    } catch (e) { if (my === turn.current) setErr(e.message); }
+    if (my === turn.current) setBusy("");
+  };
+  const add = async () => {
+    setBusy("add"); setErr("");
+    try { const r = await rpc("evappt.add", send(file)); setDone(r); setCheck(null); setFile(null); meta.reload(); } catch (e) { setErr(e.message); }
+    setBusy("");
+  };
+  const nothing = check && !check.add && !check.cancelled, files = (check ? check.months : []).map((m) => m.file.replace(/\.xlsx$/, "")).join(" and ");
+  const left = check ? [check.already && fmtInt(check.already) + " in the sheet already", check.nonpatient && fmtInt(check.nonpatient) + " not a patient", check.dead && fmtInt(check.dead) + " cancelled or deleted", check.repeat && fmtInt(check.repeat) + " listed twice", check.unread && fmtInt(check.unread) + " with no date or name"].filter(Boolean) : [];
+  return (
+    <div className="stack">
+      {done && <div className="card" role="status" style={{ borderLeft: "4px solid var(--green)" }}>
+        <h3 style={{ margin: 0 }}>{done.add || done.cancelled ? "Data uploaded to this sheet. Please start working." : "Nothing new in this report. The sheet is up to date."}</h3>
+        {done.months.filter((m) => m.url).map((m) => <div key={m.month} className="row mt" style={{ gap: 10, flexWrap: "wrap" }}><a className="btn primary" style={{ textDecoration: "none" }} href={m.url} target="_blank" rel="noreferrer">Open {m.file.replace(/\.xlsx$/, "")}</a>
+          <span className="muted">{plural(m.add, "new appointment")}{m.cancelled ? ", " + fmtInt(m.cancelled) + " marked Cancelled" : ""}</span></div>)}
+      </div>}
+      <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Upload the raw PMS report</h3><div className="sub">{client}: the Appointment Status Report just as it comes. No formatting first.</div></div>
+          <span className="tiny muted">Only {client}'s EV supervisors and the admin see this tab</span></div>
+        <div className={"inv-drop mt" + (file ? " all" : "") + (over ? " over" : "")} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) read(e.dataTransfer.files && e.dataTransfer.files[0]); }}>
+          {file ? <div><b>{file.name}</b><div className="tiny muted">{[file.office, "appointments " + usd(file.from) + " to " + usd(file.to), file.run && "run " + usd(file.run)].filter(Boolean).join(" · ")}</div></div>
+            : <div className="muted">Drop the Excel file here, or pick it.</div>}
+          <button className="btn" disabled={!!busy} onClick={() => ref.current && ref.current.click()}>{file || done ? "Choose another file" : "Choose file"}</button>
+          <input ref={ref} type="file" accept=".xlsx,.xls,.csv" aria-label="Raw PMS report" style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; read(f); }} />
+        </div>
+        {busy === "check" && <Spinner label="Reading the report and the month's sheet…" />}
+        <ErrorBox error={err} />
+        {check && <div className="row between mt" style={{ gap: 12, flexWrap: "wrap" }}>
+          <div><b>{nothing ? "Nothing new to upload" : plural(check.add, "new appointment") + " for " + files}</b>
+            <div className="tiny muted">{plural(check.report, "row")} in the report{left.length ? ". Left out: " + left.join(", ") : ""}.{check.cancelled ? " " + fmtInt(check.cancelled) + " will be marked Cancelled." : ""}</div></div>
+          {!nothing && <button className="btn primary" disabled={!!busy} onClick={add}>{busy === "add" ? "Uploading…" : "Upload to the sheet"}</button>}
+        </div>}
+      </div>
+      <div className="card"><h3 style={{ margin: 0 }}>Past uploads</h3>
+        {!meta.data || !meta.data.uploads.length ? <Empty>No report uploaded yet.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>Uploaded</th><th>By</th><th>Report</th><th>Appointments</th><th>Rows</th><th>Added</th><th>There already</th><th>Cancelled</th><th>Sheet</th></tr></thead>
+          <tbody>{meta.data.uploads.map((u) => <tr key={u.id}><td>{fmtWhen(u.at)}</td><td>{u.by_name}</td><td>{u.file_name}</td><td>{usd(u.from_day)} to {usd(u.to_day)}</td><td>{fmtInt(u.report_n)}</td><td><b>{fmtInt(u.added_n)}</b></td><td>{fmtInt(u.already_n)}</td><td>{fmtInt(u.cancelled_n)}</td>
+            <td>{u.sheets.map((x) => <div key={x.url}><a href={x.url} target="_blank" rel="noreferrer">{x.file.replace(/\.xlsx$/, "")}</a></div>)}</td></tr>)}</tbody></table></div>}
+      </div>
+    </div>
+  );
+}
 function EvView({ me }) {
   const [clientId, setClientId] = useState("");
   const [month, setMonth] = useState(devThisMonth());
@@ -14050,6 +14155,9 @@ function EvView({ me }) {
   const meta = useRpc("dentalev.meta", { client_id: clientId || undefined, month }, [clientId, month]);
   useEffect(() => { if (meta.data && !clientId && meta.data.client_id) setClientId(meta.data.client_id); }, [meta.data]);
   const sum = useRpc("dentalev.summary", { client_id: clientId, month, ...f }, [clientId, month, f.form, f.verifier, f.team, f.location], !!clientId);
+  const upl = useRpc("evappt.meta", { client_id: clientId }, [clientId], !!clientId);
+  const canUpload = !!(upl.data && upl.data.can);
+  useEffect(() => { if (tab === "upload" && upl.data && !upl.data.can) setTab("prod"); }, [tab, upl.data]);
   const M = meta.data;
   const reload = () => { meta.reload(); sum.reload(); };
   if (meta.error) return <ErrorBox error={meta.error} />;
@@ -14057,11 +14165,11 @@ function EvView({ me }) {
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
   const s = sum.data;
   const set = (k, v) => setF((x) => ({ ...x, [k]: x[k] === v ? "" : v }));
-  const TABS = [["prod", "Production"], ["qa", "Quality"], ...(me && (me.role === "supervisor" || me.is_admin) ? [["board", "Dental QA board"]] : []), ...(me && me.role === "supervisor" ? [["day", "Day summary"]] : []), ["conso", "Daily & conso"], ["issues", "Data issues" + (s && s.issues.total ? " (" + fmtInt(s.issues.total) + ")" : "")], ["files", "Files & targets"]];
+  const TABS = [["prod", "Production"], ["qa", "Quality"], ...(me && (me.role === "supervisor" || me.is_admin) ? [["board", "Dental QA board"]] : []), ...(me && me.role === "supervisor" ? [["day", "Day summary"]] : []), ["conso", "Daily & conso"], ["issues", "Data issues" + (s && s.issues.total ? " (" + fmtInt(s.issues.total) + ")" : "")], ["files", "Files & targets"], ...(canUpload ? [["upload", "Upload appointments"]] : [])];
   return (
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div><h1>Eligibility Verification</h1><div className="sub">The dental EV month: production against target, quality, and the rows behind both. The filters and the form type picked change everything on the page.</div></div>
+        <div><h1>Eligibility Verification</h1><div className="sub">The EV month: production against target, quality, and the rows behind both. The filters and the form type picked change everything on the page.</div></div>
         <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{TABS.map(([k, l]) => <button key={k} type="button" className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <div className="card" style={{ padding: "10px 14px" }}><div className="dev-filters">
@@ -14076,7 +14184,8 @@ function EvView({ me }) {
           return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
         {(f.form || f.verifier || f.team || f.location) && <button type="button" className="btn sm link" onClick={() => setF({ form: "", verifier: "", team: "", location: "" })}>Clear the filters</button>}
       </div></div>
-      {sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
+      {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={upl} /> : <Spinner label="Opening…" />)
+        : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
         : tab === "prod" ? <EvProd s={s} month={month} onForm={(x) => set("form", x)} />
         : tab === "qa" ? <EvQa s={s} />
         : tab === "board" ? <DentalEvBoard me={me} />
@@ -14099,14 +14208,16 @@ function EvProd({ s, month, onForm }) {
     const body = sortRows(v).map((x) => [x.emp_id, x.verifier, x.status, x.team, devHrs(x.tof), devHrs(x.brk), devHrs(x.idle), x.prod, x.days, x.avg, x.target, x.achieved == null ? "" : x.achieved, x.audits, x.qa == null ? "" : x.qa]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ...body]), "Production");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), "Form types");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
     XLSX.writeFile(wb, safeName("EV production - " + monthLabel(month) + ".xlsx"));
   };
-  const formSheet = () => [["User", "Employee ID", "Location", ...s.form_names, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
+  const stNames = s.statuses.map((x) => x.name), stLabel = (n) => (n === "(blank)" ? "No status" : n), two = s.by_status ? "Status by verifier" : "Form types";
+  const formSheet = () => (s.by_status ? [["User", "Employee ID", ...stNames.map(stLabel), "Total", "Present days", "Avg / day"],
+    ...v.map((x) => [x.verifier, x.emp_id, ...stNames.map((n) => x.sts[n] || 0), x.prod, x.present, x.avg_rv])] : [["User", "Employee ID", "Location", ...s.form_names, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
     ...v.map((x) => [x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...s.form_names.map((n) => x.forms[n] || 0),
-      x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent])];
-  const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), "Form types");
-    XLSX.writeFile(wb, safeName("EV form types - " + monthLabel(month) + ".xlsx")); };
+      x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent])]);
+  const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
+    XLSX.writeFile(wb, safeName((s.by_status ? "EV status by verifier - " : "EV form types - ") + monthLabel(month) + ".xlsx")); };
   // rows not counted because of a data issue, by person and reason, in red at the top (owner, 12 Dec 2026, 2.135.4)
   const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
   const miss = (s.issues.by_name || []).filter((x) => x.rows > 0), missN = miss.reduce((t, x) => t + x.rows, 0);
@@ -14141,6 +14252,17 @@ function EvProd({ s, month, onForm }) {
             <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
             <td>{fmtInt(x.audits)}</td><td><span className={"badge " + devQaTone(x.qa)}>{x.qa == null ? "–" : devNum(x.qa) + "%"}</span></td></tr>)}</tbody></table></div>}
       </div>
+      {s.by_status ? <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Appointment status by verifier</h3>
+          <div className="sub">Each person's month by the EV Status in the sheet: Active, Inactive and the rest, the days they were present and the average a day.</div></div>
+          <button className="btn sm" disabled={!v.length} onClick={dlForms}>⬇ Download</button></div>
+        {!v.length ? <Empty>Nothing yet.</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>User</th>{stNames.map((n) => <th key={n} className="r">{stLabel(n)}</th>)}<th className="r">Total</th><th className="r">Present days</th><th className="r">Avg / day</th></tr></thead>
+          <tbody>{v.map((x) => <tr key={x.key}><td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
+            {stNames.map((n) => <td key={n} className="r">{fmtInt(x.sts[n] || 0)}</td>)}
+            <td className="r"><b>{fmtInt(x.prod)}</b></td><td className="r">{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td><td className="r"><b>{devNum(x.avg_rv)}</b></td></tr>)}
+          <tr><th>Total</th>{s.statuses.map((x) => <th key={x.name} className="r">{fmtInt(x.count)}</th>)}<th className="r">{fmtInt(s.total)}</th><th className="r">{devNum(v.reduce((n, x) => n + x.present, 0), 1)}</th><th /></tr></tbody></table></div>}
+      </div> :
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Form types by verifier</h3>
           <div className="sub">Each person's month the way the team reads it: where the work was, each form type, the days they were present, and the month with Recently verified and without it. Urgent is for information only. Click a form type heading to filter the whole page.</div></div>
@@ -14165,7 +14287,7 @@ function EvProd({ s, month, onForm }) {
             <th style={{ textAlign: "right" }} className="dev-c1">{fmtInt(v.reduce((t2, x) => t2 + x.total_rv, 0))}</th><th />
             <th style={{ textAlign: "right" }} className="dev-c2">{fmtInt(v.reduce((t2, x) => t2 + x.total_no_rv, 0))}</th><th />
             <th style={{ textAlign: "right" }}>{fmtInt(v.reduce((t2, x) => t2 + x.urgent, 0))}</th></tr></tbody></table></div>}
-      </div>
+      </div>}
       <DevInsights list={devInsights(s)} />
       <div className="grid g2">
         <div className="card"><h3 style={{ margin: "0 0 6px" }}>Average a day against target</h3>
@@ -14263,6 +14385,7 @@ function EvRows({ s, clientId, month, f, only }) {
     [clientId, month, only, kind, f.verifier, f.form, f.location]);
   const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the verification day (2.141.0)
   const evRows = q.data ? q.data.rows.filter((r) => !dow.k || dowMatch(r.day, dow.k, dow.a, dow.b)) : [];
+  const names = !(q.data && q.data.no_patient);   // no patient name for a client on the PMS upload
   const dl = () => {
     const r = evRows; if (!r.length) return;
     const head = Object.keys(r[0]);
@@ -14284,13 +14407,13 @@ function EvRows({ s, clientId, month, f, only }) {
           <button className="btn sm" disabled={!evRows.length} onClick={dl}>⬇ Download</button></span></div>
         {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Spinner label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
         <div className="table-wrap mt"><table className="t"><thead>{kind === "qa"
-          ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th><th>Patient</th><th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
-          : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Patient</th><th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
+          ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th>{names && <th>Patient</th>}<th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
+          : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th>{names && <th>Patient</th>}<th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
           <tbody>{evRows.map((r, i) => kind === "qa"
-            ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td><td>{r.patient || "–"}</td>
+            ? <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.auditor || "–"}</td>{names && <td>{r.patient || "–"}</td>}
                 <td>{r.score == null ? "–" : devNum(r.score) + "%"}</td><td>{r.result || "–"}</td><td>{r.error || "–"}</td>
                 <td className="tiny">{only === "issues" ? <><span className="badge red">{r.issue}</span><EvSheetLink r={r} links={q.data.links} /></> : r.comments || ""}</td></tr>
-            : <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td><td>{r.patient || "–"}</td><td>{r.payer || "–"}</td>
+            : <tr key={i}><td>{r.day || "–"}</td><td>{r.emp_id || "–"}</td><td>{r.verifier || "–"}</td>{names && <td>{r.patient || "–"}</td>}<td>{r.payer || "–"}</td>
                 <td>{r.form_type || "–"}</td><td>{r.status || "–"}</td><td>{r.pat_type || "–"}</td><td>{r.mins ? devHrs(r.mins) : "–"}</td>
                 <td className="tiny">{only === "issues" ? <><span className="badge red">{r.issue}</span><EvSheetLink r={r} links={q.data.links} /></> : r.file}</td></tr>)}</tbody></table></div>}
         {q.data && q.data.rows.length >= 5000 && <div className="tiny muted mt">The first 5,000 rows. Download for the rest.</div>}
