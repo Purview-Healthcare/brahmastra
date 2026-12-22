@@ -44,6 +44,8 @@ ok("still with reduce motion, and nothing is loaded from outside", xm.includes("
 
 ok("Santa's sleigh crosses once, then goes; not with reduce motion (2.230.0)", xm.includes("if (still || !cv.animate) return;") && xm.includes("onfinish = () => el.remove()") && /\.xm-fly\{position:absolute/.test(css) && css.includes("@keyframes slBob"));
 
+ok("snow falls slowly (owner, 2.234.0)", snowSrc.includes("v: 0.085 + z * 0.075") && xm.includes("const v = .1 + z * .065"));
+
 S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
 ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
 
