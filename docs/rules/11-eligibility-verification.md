@@ -178,7 +178,7 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 - **Who**: only the client's EV supervisors (the accountable one and the two others) and the admin. The client needs Eligibility
   Verification ticked. A client on daily appointment sheets (Costa, Alpha) does not get the tab.
 - **The sheet**: Brahmastra Clients > (client) > Eligibility Verification > `{YYYY}` > `{NN}. {Month}` > "(client) EV - (Month YYYY).xlsx",
-  made on the first upload of the month (or in the month's own EV folder, when one is set). The EV board reads it from the 1st.
+  made on the first upload of the month (or in the month's own EV folder, when one is set).
   Blank sheet: `tools/apt/ev_month_template.py`.
 - **Filled from the PMS**: DOS, Patient Name (first name first), DOB, Visit Type, Provider, Primary and Secondary Insurance, and at the end
   Phone, PMS Status, PMS Note. The verifier fills the rest, with their **EMP ID**.
@@ -189,4 +189,6 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 - **Nothing a verifier typed is changed.** On a row already there only PMS Status is brought up to date, and an empty Row Note gets
   **Cancelled** when the PMS cancelled it (taken off again if it is booked again).
 - A row nobody has worked yet is **waiting**, not a data issue on the EV board.
+- **Worked ahead**: next month's sheet is read every hour from the first upload, not from the 1st. A row counts in the month of its
+  Work Date (January appointments verified on 22 December count in December).
 - Kept in Brahmastra: who uploaded, when, and the counts. Test: suite197.

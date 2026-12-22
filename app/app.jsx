@@ -14097,7 +14097,7 @@ function EvView({ me }) {
   return (
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div><h1>Eligibility Verification</h1><div className="sub">The dental EV month: production against target, quality, and the rows behind both. The filters and the form type picked change everything on the page.</div></div>
+        <div><h1>Eligibility Verification</h1><div className="sub">The EV month: production against target, quality, and the rows behind both. The filters and the form type picked change everything on the page.</div></div>
         <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{TABS.map(([k, l]) => <button key={k} type="button" className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <div className="card" style={{ padding: "10px 14px" }}><div className="dev-filters">

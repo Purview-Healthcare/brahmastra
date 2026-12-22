@@ -15,7 +15,7 @@ const fetchMock = async (url, init = {}) => {
   if (url.includes("graph.microsoft.com")) { const r = OD.call(url, init.method, init.body); return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json" } }); }
   return new Response("{}", { status: 404 });
 };
-const { app, backend, as, tryOp, sha } = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
+const { app, backend, as, tryOp, sha, worker, liveEnv } = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
 const DB = backend.env.DB, q = async (s, ...a) => (await DB.prepare(s).bind(...a).all()).results, x = (s, ...a) => DB.prepare(s).bind(...a).run();
 await app.seedDemo(() => {});
 const login = async (email) => as((await as(null)("auth.login", { email, passHash: await sha("brahmastra-demo") })).token);
@@ -101,6 +101,14 @@ S("4. The next day's upload");
 
 S("5. The EV board");
 {
+  // still December: the January sheet is worked ahead, and the board counts that work in the month it was done
+  grid[1][col("Work Date")] = serialOf("2026-12-22"); await x("UPDATE users SET emp_id = 'T100' WHERE id = ?", admin.id);
+  await A("evfolders.read", { client_id: cl, force: true });
+  ok("January's sheet is read in December (work done ahead)", (await A("dentalev.summary", { client_id: cl, month: "2026-12" })).total === 1, await q("SELECT month, day, issue FROM dentalev_rows WHERE client_id = ?", cl));
+  await x("DELETE FROM dentalev_rows WHERE client_id = ?", cl); await x("UPDATE ev_folder_files SET stamp = 'old'"); await x("UPDATE ev_folders SET read_at = NULL");
+  const ps = []; await worker.default.scheduled({ cron: "17 * * * *" }, { ...backend.env, ...liveEnv, MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps);
+  ok("the hourly job reads it in December too", (await A("dentalev.summary", { client_id: cl, month: "2026-12" })).total === 1, await q("SELECT month, read_at, read_error FROM ev_folders WHERE client_id = ?", cl));
+  grid[1][col("Work Date")] = serialOf("2027-01-02");
   clock = Date.UTC(2027, 0, 5, 9, 0); A = await login("supervisor@purview-healthcare.com");
   await x("UPDATE users SET emp_id = 'T100' WHERE id = ?", admin.id);
   const r = await A("evfolders.read", { client_id: cl, force: true });

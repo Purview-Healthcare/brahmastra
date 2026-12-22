@@ -6616,6 +6616,8 @@ const evFolderSay = (e) => { const m = String((e && e.message) || e);
 const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SET stamp = '' WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ? AND kind = ?)", clientId, kind);
 /* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
    the folder's kind. A file taken out of the folder takes its rows out too. */
+/* a client on the PMS upload works next month's sheet ahead of time, so its folder is read before the 1st too (one ? : next month) */
+const EVM_AHEAD = "(month = ? AND kind = 'prod' AND client_id IN (SELECT client_id FROM ev_appt_uploads))";
 async function evFolderRead(env, f, tok, { force = false } = {}) {
   f = await evFolderLabel(env, f);
   try {
@@ -6754,7 +6756,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   }
   // read what is due
   const months = [month, ...(dom <= 5 ? [prev] : [])];
-  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
+  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EVM_AHEAD}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, nextMonthISO(month), now - EV_FOLDER_READ_MS, readMax)) {
     try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
   }
   // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
@@ -16974,7 +16976,7 @@ const OPS = {
     const month = istISO(Date.now()).slice(0, 7), dom = Number(istISO(Date.now()).slice(8, 10));
     const months = [month, ...(dom <= 5 ? [prevMonthISO(month)] : [])];
     const tok = await graphAppToken(env), out = [];
-    for (const f of await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND month IN (${months.map(() => "?").join(",")})`, c.id, ...months)) {
+    for (const f of await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EVM_AHEAD})`, c.id, ...months, nextMonthISO(month))) {
       try { out.push({ id: f.id, ...(await evFolderRead(env, f, tok, { force: !!payload.force })) }); } catch (e) { out.push({ id: f.id, error: str((e && e.message) || e, 300) }); }
     }
     return { ok: true, folders: out };
