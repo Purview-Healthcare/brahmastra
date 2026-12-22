@@ -138,7 +138,7 @@ S("The page and the rules");
   ok("the desks: Team · compare beside Desk list and Ledger", /\["compare", "Team · compare"\]/.test(src) && /<DeskCompare me=\{me\} desk=\{desk\} \/>/.test(src) && />Past TAT now<\/th>/.test(src));
   ok("Third Eye gets the audits and the period before", /win\.handleQA\(/.test(src) && /win\.handleBaseProd\(/.test(src) && /win\.handleBaseQA\(/.test(src) && /"Error Parameters"/.test(src));
   // page 2.166.0 (owner): Live is its own tab and Reports one tab with four sub tabs (suite118)
-  ok("the bar: Work, Claims, Audit, Live, Reports, Manage (RACI in Manage)", /\["live", "Live"\], \["dashboard", "Reports"\]/.test(src) && /\{ g: "Manage", items: \[\["raci", "RACI"\], \.\.\.manage\] \}/.test(src));
+  ok("the bar: Work, Claims, Audit, Live, Reports, Workflow, Manage (RACI in Manage)", /\["live", "Live"\], \["dashboard", "Reports"\]/.test(src) && /\{ g: "Manage", items: \[\["raci", "RACI"\], \.\.\.manage\] \}/.test(src));
   ok("the rules say it", /No notes, no desk/.test(rules) && /AR SAAG/.test(rules) && /Team · compare/.test(rules) && /Reports tab/.test(rules) && /qa\.thirdEye/.test(rules) && /says where the claim goes/.test(rules));
 }
 
