@@ -65,11 +65,14 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   default; the quality target, 98% by default, 50% to 100%; each biller's audit stage; the QA tracker), 8 Who works each
   desk & RACI (Responsible team, Consulted and Informed), 9 AR billers & sharing, 10 Emails, 11 EV folders, 12 Ledgers & QA
   tracker.
-- **Add client is the same card as Edit profile** (owner, 16 Dec 2026, page 2.174.0): the same step list on the left and
-  steps 1 to 12 from the start. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
+- **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.237.0; replaces the numbered step list of 2.174.0 on Add
+  client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
+  target or TAT and its team lead (backups optional); Submission also asks who does the recheck. An empty needed box is red. A bar
+  that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
+  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
   Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
-- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0).
+- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.237.0).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
   later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in

@@ -500,24 +500,30 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await p.click('button:has-text("Add client")'); await t(600);
     const m = p.locator(".overlay .modal").first();
     ok("Create client is off until everything is filled", await m.locator('button:has-text("Create client")').isDisabled());
+    // 2.237.0 (owner, 22 Dec 2026): everything needed is in one box on top; the bar at the bottom names what is left
+    const left = async () => (await m.locator(".need-left").innerText()).replace(/\s+/g, " ");
+    ok("the needed box is on top and the bar names what is left", (await m.locator(".need-box").count()) === 1 && /^2 still needed: Client name Scope of work$/.test(await left()), await left());
+    ok("the bar is in view without scrolling", await m.locator(".stick-foot").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }));
     await m.locator('input[placeholder^="e.g. Dr. Montella"]').fill("Dr. Montella Eye Care");
     await m.locator('label.scope-opt:has-text("AR follow-up")').click(); await m.locator('label.scope-opt:has-text("Payment posting")').click();
+    ok("the optional steps are closed lines", (await m.locator("details.opt-fold").count()) >= 6 && (await m.locator("details.opt-fold[open]").count()) === 0);
+    await m.locator("#pstep-3 > summary").click(); await t(150);
     await m.locator('input[placeholder^="Location name"]').fill("Main Office"); await m.locator('button:has-text("Add")').first().click();
-    const tg = m.locator('input[placeholder="claims a day"]'); ok("no target box for Payment posting (AR only)", (await tg.count()) === 1, await tg.count()); await tg.nth(0).fill("45");
-    const tat = m.locator('input[placeholder="24"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
-    const row = (l) => m.locator('.row:has(> b:text-is("' + l + '"))');
-    await pick(row("AR follow-up"), "Tina Lead"); await pick(row("Payment posting"), "Snail Post");
-    // 2.174.0 (owner): Add client is the same card as Edit profile: the step list on the left and every step, 1 to 12
-    const nav = m.locator(".profile-nav");
-    ok("the new client card has the step list of Edit profile", (await nav.count()) === 1 && /7\. Quality & Audit/.test(await nav.innerText()) && /9\. AR billers & sharing/.test(await nav.innerText()) && /12\. Ledgers & QA tracker/.test(await nav.innerText()), (await nav.count()) && await nav.innerText());
-    ok("the must steps (1, 2, 4, 6) carry a Must tag (2.178.0)", (await nav.locator(".must-tag").count()) === 4);
+    const tg = m.locator('.need-num input[aria-label$=" target"]'); ok("no target box for Payment posting (AR only)", (await tg.count()) === 1, await tg.count()); await tg.nth(0).fill("45");
+    const tat = m.locator('.need-num input[aria-label$=" TAT"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
+    const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
+    await pick(row("AR follow-up"), "Tina Lead");
+    ok("a name in the bar goes to its box", /^1 still needed: Payment posting team lead$/.test(await left()) && (await m.locator(".need-chip").click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
+    await pick(row("Payment posting"), "Snail Post");
+    ok("all filled: the bar and the box say so", /Everything needed is filled/.test(await left()) && (await m.locator(".need-box.ok").count()) === 1);
+    for (const n of ["7", "9"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
     ok("steps 7 and 9 can be filled before Create client (QA people, AR billers)", (await m.locator('#pstep-7 .field:has-text("QA people")').count()) === 1 && (await m.locator('#pstep-9 .field:has-text("AR billers on this client")').count()) === 1);
     await m.locator("#pstep-9 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
     await m.locator('#pstep-7 input[type=number]').fill("97");
     await m.locator('button:has-text("Create client")').click(); await t(2500);
     ok("the client is created", /Dr\. Montella Eye Care/.test(await p.innerText(".main")));
     const after = p.locator(".overlay .modal").first();
-    ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
+    ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1 && (await after.locator(".profile-nav .must-tag").count()) === 4 && (await after.locator(".need-box").count()) === 0, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
     const made = (await rpc("clients.list")).clients.find((c) => c.name === "Dr. Montella Eye Care") || {};
     ok("the AR biller and the quality target typed before Create client are saved", (made.team || []).length === 1 && Math.abs((made.qa_target || 0) - 0.97) < 0.001, { team: made.team, qa_target: made.qa_target });
     await after.locator('button:has-text("Cancel")').click(); await t(400);
@@ -535,12 +541,13 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('label.scope-opt:has-text("Eligibility Verification")').click(); await t(400);
     ok("the form stays open (no crash back to Manage)", (await p.locator(".overlay .modal").count()) === 1 && /Smile Dental EV/.test(await m.locator('input[placeholder^="e.g. Dr. Montella"]').inputValue()));
     const body = await m.innerText();
-    ok("no follow-up for EV only, and no location needed", /None: EV has no follow-up/.test(body) && /Optional\. Only one place\? Leave it empty/.test(body), body.slice(0, 400));
-    ok("a daily EV target, 25 to start", (await m.locator('.field:has-text("Daily EV target") input').inputValue()) === "25");
-    const row = (l) => m.locator('.row:has(> b:text-is("Eligibility Verification"))');
+    ok("no location needed", /Only one place\? Leave it empty/.test(body), body.slice(0, 400));
+    ok("a daily EV target, 25 to start", (await m.locator("#need-num-ev input").inputValue()) === "25");
+    const row = () => m.locator('.need-desks tr[data-desk="ev"]');
     await pick(row(), "Tina Lead");
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
+    await m.locator("#pstep-5 > summary").click(); await t(200);
     // 2.156.0: Brahmastra makes the sheets is the default; the setup sheet buttons are there
     ok("step 5: Brahmastra makes the sheets is picked, with the working days", await m.locator('.apt-opt.on:has-text("Brahmastra makes the sheets")').count() === 1 && await m.locator('.apt-make-box .apt-day.on').count() === 5);
     ok("the new client setup sheet buttons", await m.locator('button:has-text("Download setup sheet")').count() === 1 && await m.locator('label:has-text("Fill from setup sheet") input[type=file]').count() === 1);
