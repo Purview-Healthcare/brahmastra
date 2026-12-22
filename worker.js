@@ -19404,7 +19404,7 @@ const OPS = {
       if (!people.has(k)) { const tgt = tmap.get(evKey(r.verifier));
         people.set(k, { key: k, emp_id: r.emp_id || (u && u.emp_id) || "", verifier: (u && u.name) || r.verifier, in_shastra: !!u,
           status: (u && u.roster_status) || "", team: teamOf(u), user_id: u ? u.id : null, days: new Set(), prod: 0, mins: 0,
-          forms: {}, locs: {}, rv: 0, urgent: 0, present: null, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
+          forms: {}, sts: {}, locs: {}, rv: 0, urgent: 0, present: null, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
       return people.get(k);
     };
     const byDay = new Map(), forms = new Map(), payers = new Map(), statuses = new Map(), weeks = new Map(), seen = new Set();
@@ -19413,6 +19413,7 @@ const OPS = {
       p.prod++; p.mins += num(r.mins, 0); if (r.day) p.days.add(r.day);
       const ft = r.form_type || "(blank)";
       p.forms[ft] = (p.forms[ft] || 0) + 1;
+      p.sts[r.status || "(blank)"] = (p.sts[r.status || "(blank)"] || 0) + 1;
       if (EV_RV.test(ft)) p.rv++;
       if (r.urgent) p.urgent++;
       if (r.location) p.locs[r.location] = (p.locs[r.location] || 0) + 1;
@@ -19461,7 +19462,7 @@ const OPS = {
         prod: p.prod, days, avg: round2(avgDay), mins: Math.round(p.mins), tof: p.tof == null ? null : p.tof, brk: p.brk == null ? null : p.brk, idle: p.idle == null ? null : p.idle,
         target: p.target, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
         qa: p.scored ? round2(p.score_sum / p.scored) : null, sample: p.prod ? round2((p.matched || p.audits) / p.prod) : null,
-        need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms,
+        need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms, sts: p.sts,
         /* The month the way the team reads it: the days they were present (Shastra, half days as 0.5; the days on the sheet
            when Shastra has nothing), the work with Recently verified and the work without it, and urgent for information. */
         locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
@@ -19471,6 +19472,7 @@ const OPS = {
     }).sort((a, b) => b.prod - a.prod || a.verifier.localeCompare(b.verifier));
     const issueCount = (c) => all_rows.filter((r) => r.issue === c).length + qa_all.filter((r) => r.issue === c).length;
     return { client_id, month, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
+      by_status: await evmNoNames(env, client_id),   // the second table counts the appointment status, not the form type (owner, 22 Dec 2026, NAEC)
       verifiers, form_names, locations, teams,
       days: [...byDay.entries()].map(([day, count]) => ({ day, count })).sort((a, b) => a.day.localeCompare(b.day)),
       forms: [...forms.entries()].map(([k, v]) => ({ name: k, count: v })).sort((a, b) => b.count - a.count),

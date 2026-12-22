@@ -1,4 +1,4 @@
-/* Suite 197 (owner, 22 Dec 2026, NAEC; 2.210.0 / page 2.227.0): the EV supervisor uploads the raw PMS "Appointment Status Report" every
+/* Suite 197 (owner, 22 Dec 2026, NAEC; 2.210.0 / page 2.230.0): the EV supervisor uploads the raw PMS "Appointment Status Report" every
    day; Brahmastra formats it and adds the appointments to the month's one EV sheet, where the verifiers work. No doubles, nothing a
    verifier typed is changed, only the client's EV supervisors and the admin. Made-up people only (a fake Microsoft Graph). */
 import { makeRig } from "./rig.mjs";
@@ -107,6 +107,8 @@ S("5. The EV board");
   ok("January's sheet is read in December (work done ahead)", (await A("dentalev.summary", { client_id: cl, month: "2026-12" })).total === 1, await q("SELECT month, day, issue FROM dentalev_rows WHERE client_id = ?", cl));
   await x("DELETE FROM dentalev_rows WHERE client_id = ?", cl); await x("UPDATE ev_folder_files SET stamp = 'old'"); await x("UPDATE ev_folders SET read_at = NULL");
   const ps = []; await worker.default.scheduled({ cron: "17 * * * *" }, { ...backend.env, ...liveEnv, MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps);
+  { const d = await A("dentalev.summary", { client_id: cl, month: "2026-12" }), p = d.verifiers[0];
+    ok("the board counts the appointment status by verifier", d.by_status === true && p.sts.Active === 1 && Object.values(p.sts).reduce((n, k) => n + k, 0) === p.prod, p); }
   ok("the hourly job reads it in December too", (await A("dentalev.summary", { client_id: cl, month: "2026-12" })).total === 1, await q("SELECT month, read_at, read_error FROM ev_folders WHERE client_id = ?", cl));
   grid[1][col("Work Date")] = serialOf("2027-01-02");
   clock = Date.UTC(2027, 0, 5, 9, 0); A = await login("supervisor@purview-healthcare.com");
@@ -117,6 +119,7 @@ S("5. The EV board");
   const seen = await A("dentalev.rows", { client_id: cl, month: "2027-01" }), qs = await A("dentalev.qaRows", { client_id: cl, month: "2027-01" });
   ok("the board's rows come without the patient's name", seen.rows.length === 1 && seen.no_patient === true && qs.no_patient === true && !/Maria/.test(JSON.stringify(seen)) && seen.rows[0].emp_id === "T100", seen);
   const u0 = await q("SELECT * FROM ev_appt_uploads WHERE client_id = ?", cl); await x("DELETE FROM ev_appt_uploads WHERE client_id = ?", cl);
+  ok("and its form types table", (await A("dentalev.summary", { client_id: cl, month: "2027-01" })).by_status === false);
   ok("a client without the PMS upload keeps its Patient column (Costa)", /Maria/.test(JSON.stringify(await A("dentalev.rows", { client_id: cl, month: "2027-01" }))));
   for (const u of u0) await x(`INSERT INTO ev_appt_uploads (${Object.keys(u).join(",")}) VALUES (${Object.keys(u).map(() => "?").join(",")})`, ...Object.values(u));
   grid[1][col("Verifier's EMP ID")] = ""; grid[1][col("EV Status")] = ""; grid[1][col("Work Date")] = "";

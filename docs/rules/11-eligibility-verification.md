@@ -166,7 +166,7 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
 
-## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.227.0)
+## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.230.0)
 
 Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The EV supervisor uploads the **raw PMS report**
 ("Appointment Status Report") every day, and Brahmastra adds the appointments to **one EV sheet a month**, where the verifiers work.
@@ -189,6 +189,8 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 - **Nothing a verifier typed is changed.** On a row already there only PMS Status is brought up to date, and an empty Row Note gets
   **Cancelled** when the PMS cancelled it (taken off again if it is booked again).
 - A row nobody has worked yet is **waiting**, not a data issue on the EV board.
+- **Dashboard** (owner, 22 Dec 2026): in place of "Form types by verifier" such a client gets **Appointment status by verifier**: a column for every
+  EV Status (Active, Inactive...), total, present days, average a day. Costa and the others keep the form types table.
 - **Worked ahead**: next month's sheet is read every hour from the first upload, not from the 1st. A row counts in the month of its
   Work Date (January appointments verified on 22 December count in December).
 - Kept in Brahmastra: who uploaded, when, and the counts. Test: suite197.
