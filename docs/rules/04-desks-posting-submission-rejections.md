@@ -152,6 +152,11 @@ comment from AR".
 - The ledger page has an **In AR inventory** column (where the claim is in AR now, with colours) and its filter. Filters always shown: search, Brahmastra result, next step, reason, patient, payer, In AR inventory, location, worked by. More filters: date worked and DOS ranges, payment type, denial code, balance left (posting); submission status, type, mode, rejection code (submission); supervisor decision, AR / TL answer, has a problem, assigned to, assignment (open / done / late), removed rows. Each filter is a chip with ×, Clear all, and the CSV has the filtered rows.
 - **Give rows to someone.** The supervisor (or a team lead) picks To check, Needs fixing or On hold rows and gives them to who worked each (the row's Emp ID) or all to one person, with a note (needed) and a fix-by time. The person gets a bell (claim number only, never the patient). They mark it Done with what they fixed; the supervisor and backups are told. After the next read of the sheet, a row that still has its problem **comes back** to the person (up to 3 times), with a bell. A row not done by its time tells the supervisor and backups once. "Assigned to me" shows a person's rows.
 
+**Done work stays counted (owner, 22 Dec 2026, 2.208.0 / page 2.225.0).** When a client is started fresh, its claims and hand-offs go, but the
+work a desk person finished stays counted: Done · 30 days, Completed, Assistance from AR, Download CSV, Team compare, the desk dashboard, Team status
+and the coaching card read it from the saved production rows. Such a row says it is from an older inventory and cannot be opened. When it was sent
+and due is not known, so it is left out of Within TAT and of a "Sent to the desk" date filter. (Check: suite196.)
+
 **Download CSV (2.120.1).** The Payment posting, Submission and Rejections pages download the claims the list shows (the
 same tab or card, client and sent dates, every page) in the saved layout of that desk's production file in OneDrive, with the same columns
 in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
