@@ -6544,6 +6544,25 @@ async function evFolderLabel(env, f) {
   const l = await one(env, "SELECT name FROM locations WHERE id = ?", f.location_id);
   return { ...f, location_name: (l && l.name) || "" };
 }
+/* One sheet's values. A sheet formatted down to its last row is too big for OneDrive to send whole (RangeExceedsLimit, seen on the
+   Brambleton sheets, Dec 2026): it is read 2,000 rows at a time (104 columns), until a part with nothing in it. */
+async function evSheetValues(tok, base) {
+  try { return ((await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=values")) || {}).values || []; }
+  catch (e) { if (!/RangeExceedsLimit/i.test(String(e && e.message))) throw e; }
+  const out = [];
+  for (let at = 1; at <= 20000; at += 2000) {
+    const v = ((await graphCall(tok, "GET", base + `/range(address='A${at}:CZ${at + 1999}')?$select=values`)) || {}).values || [];
+    const full = v.filter((r) => r.some((x) => x !== "" && x != null));
+    if (!full.length) break;
+    for (const r of full) out.push(r);
+  }
+  return out;
+}
+/* an EV folder error in plain words (the client card shows it) */
+const evFolderSay = (e) => { const m = String((e && e.message) || e);
+  return /itemNotFound|\(404/.test(m) ? "Folder not found in OneDrive: it was moved or deleted. Rows already read stay" : str(m, 300); };
+/* a sheet can sit in two months' folders (Dr Vontela: one sheet for the year): rows taken out with one folder are read again for the other */
+const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SET stamp = '' WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ? AND kind = ?)", clientId, kind);
 /* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
    the folder's kind. A file taken out of the folder takes its rows out too. */
 async function evFolderRead(env, f, tok, { force = false } = {}) {
@@ -6574,8 +6593,7 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
           const base = `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(k.id)}/workbook/worksheets`;
           const list = ((await graphCall(tok, "GET", base + "?$select=id,name,visibility")) || {}).value || [];
           for (const w of list.filter((w) => w.visibility !== "Hidden" && w.visibility !== "VeryHidden").slice(0, 12)) {
-            const u = await graphCall(tok, "GET", base + "/" + encodeURIComponent(w.id) + "/usedRange(valuesOnly=true)?$select=values");
-            sheets.push({ name: w.name, values: (u && u.values) || [] });
+            sheets.push({ name: w.name, values: await evSheetValues(tok, base + "/" + encodeURIComponent(w.id)) });
           }
         }
         await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, fileName);
@@ -6599,7 +6617,7 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
     await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now(), t.n || 0, t.r || 0, t.i || 0, f.id);
     return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN };
   } catch (e) {
-    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), str((e && e.message) || e, 300), f.id);
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), evFolderSay(e), f.id);
     throw e;
   }
 }
@@ -6631,6 +6649,7 @@ function evNextFolderName(name, fromMonth, toMonth) {
   if (hit && fy !== ty) s = s.replace(new RegExp("\\b" + fy + "\\b"), String(ty));
   return hit && s !== name ? s : null;
 }
+const evFolderGoesOn = (name, month) => String(name || "").trim() === month.slice(0, 4) || new RegExp("\\b" + EV_MONTHS[Number(month.slice(5)) - 1] + "\\b", "i").test(String(name || ""));
 /* The EV supervisors of a client: the accountable one and the two others (the EV responsible person and backups). */
 async function evSupervisors(env, clientId) {
   const c = await one(env, "SELECT ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", clientId);
@@ -6650,6 +6669,12 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
     const have = new Set((await all(env, "SELECT location_id || '|' || kind AS k FROM ev_folders WHERE client_id = ? AND month = ?", c.id, month)).map((r) => r.k));
     for (const old of await all(env, "SELECT * FROM ev_folders WHERE client_id = ? AND month = ?", c.id, prev)) {
       if (have.has(old.location_id + "|" + old.kind)) continue;
+      // last month's folder is already the new month's, or the year's one sheet ("01. January", "2027"): the same folder goes on
+      if (evFolderGoesOn(old.name, month)) {
+        await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,'auto','Brahmastra',?)`,
+          uuid(), c.id, old.location_id, month, old.kind, old.link, old.drive_id, old.item_id, old.name, old.web_url, now);
+        found++; continue;
+      }
       const want = evNextFolderName(old.name, prev, month); if (!want) continue;
       try {
         const it = await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(old.item_id)}?$select=parentReference`);
@@ -6735,7 +6760,7 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
     id, c.id, location_id, month, kind, link, it.drive_id, it.item_id, it.name, it.web_url, user.name || "", now);
   if (ex) { const old = await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", id); const f = await evFolderLabel(env, { location_id, kind });
     for (const o of old) await run(env, `DELETE FROM ${kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, c.id, evFolderFile(f, o.name));
-    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); }
+    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); if (old.length) await evReadAgain(env, c.id, kind); }
   await audit(env, user, "ev.folder", c.id, `${EV_KIND_NAME[kind]} folder for ${month}${location_id ? " (a location's own)" : ""} set to ${it.name}`);
   return { id, ...it };
 }
@@ -16585,18 +16610,22 @@ const OPS = {
     const files = {};
     for (const f of rows.filter((f) => f.month === month)) files[f.id] = await all(env, "SELECT name, read_at, rows_n, issues_n, error FROM ev_folder_files WHERE folder_id = ? ORDER BY name", f.id);
     const dom = Number(istISO(Date.now()).slice(8, 10));
-    return { client_id: c.id, month, prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
+    const next = nextMonthISO(istISO(Date.now()).slice(0, 7));
+    return { client_id: c.id, month, next, next_folders: rows.filter((f) => f.month === next).map(shape), prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
       history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => f.month === month && f.kind === "prod"),
       can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
   },
   "evfolders.save": async ({ env, user, payload, ctx }) => {
     const c = await evFolderClient(env, user, payload.client_id);
     const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
+    // next month's links can be saved ahead (owner, 22 Dec 2026); they are read from the 1st
+    const nowM = istISO(Date.now()).slice(0, 7);
+    if (month > nextMonthISO(nowM)) throw bad("Only this month's and next month's folder links can be added.");
     const r = await evFolderSave(env, user, c, { location_id: str(payload.location_id, 60), kind: payload.kind, month, link: payload.link, drive_id: payload.drive_id, item_id: payload.item_id });
     // the sheets are read after the answer (2.133.1); the hourly job reads any it did not finish
-    evReadLater(env, ctx, [r.id], null);
+    if (month <= nowM) evReadLater(env, ctx, [r.id], null);
     const read = null;
-    return { ok: true, folder: r, read };
+    return { ok: true, folder: r, read, ahead: month > nowM };
   },
   "evfolders.remove": async ({ env, user, payload }) => {
     const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", str(payload.id, 60));
@@ -16606,6 +16635,7 @@ const OPS = {
     for (const o of await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", f.id)) await run(env, `DELETE FROM ${f.kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(lf, o.name));
     await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", f.id);
     await run(env, "DELETE FROM ev_folders WHERE id = ?", f.id);
+    await evReadAgain(env, f.client_id, f.kind);
     await audit(env, user, "ev.folderRemove", c.id, `${EV_KIND_NAME[f.kind]} folder for ${f.month}${f.location_id ? " (a location's own)" : ""} taken off (${f.name}); its rows are out of the month`);
     return { ok: true };
   },

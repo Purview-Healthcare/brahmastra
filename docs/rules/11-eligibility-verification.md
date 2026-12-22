@@ -85,6 +85,11 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   "December" work too, and "12. December" to "01. January"). In January it also looks under the new year's folder
   ("2026 › Great Falls › 12. December" to "2027 › Great Falls › 01. January"). Until this month's appointment sheets folder is there, the card is red and the client's EV
   supervisors get a bell line and an email **each morning from 9 AM** (India time), once a day, until it is added.
+- **Next month ahead (owner, 22 Dec 2026, 2.207.0 / page 2.224.0).** *Add January 2027 folder links* saves next month's links any day
+  of this month (one month ahead, no more). This month's links and rows stay; the new ones show under their own month and are read
+  from the 1st. A folder already named for the new month, or for the year ("2027", one sheet for the year), goes on by itself.
+- **Too big, or gone.** A sheet formatted to its last row (OneDrive says RangeExceedsLimit) is read 2,000 rows at a time. A folder
+  deleted or moved in OneDrive says "Folder not found in OneDrive" on the card; rows already read stay.
 - An EV-only client is left out of AR places: no AR QA tracker, no posting or submission ledgers on its card.
 - Who may set the folders: admins and the client's supervisors (not view-only shares). Every change is in the
   change history ("Set a client's EV folder", "Took off a client's EV folder").

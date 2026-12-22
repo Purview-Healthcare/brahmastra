@@ -9460,23 +9460,27 @@ function ClientEvFolders({ c, me }) {
       let drive_id, item_id;
       // the person's own Microsoft sign-in opens the link first when it can (no pop-up); otherwise Brahmastra's does
       try { if (await msx.account()) { const it = await msItemFromLink(edit.link.trim()); drive_id = driveIdOf(it); item_id = it.id; } } catch (e) { /* the server tries */ }
-      const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: d.month, link: edit.link.trim(), drive_id, item_id });
+      const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: edit.month || d.month, link: edit.link.trim(), drive_id, item_id });
       // Change moved it to another location (or sheet type): the old place lets go of it, so its sheets are not counted twice
       if (edit.from && ((edit.from.location_id || "") !== (edit.location_id || "") || edit.from.kind !== edit.kind)) await rpc("evfolders.remove", { id: edit.from.id });
-      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
+      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · read from the 1st of " + monthLabel(edit.month) : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
       setEdit(null); q.reload();
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
   };
-  const remove = async (f) => { if (!window.confirm("Take the " + (f.kind === "qa" ? "QA" : "appointment sheets") + " folder " + f.name + " off " + ml + "? Its rows leave the month.")) return;
+  const remove = async (f) => { if (!window.confirm("Take the " + (f.kind === "qa" ? "QA" : "appointment sheets") + " folder " + f.name + " off " + monthLabel(f.month) + "? Its rows leave the month.")) return;
     setBusy(f.id); try { await rpc("evfolders.remove", { id: f.id }); toast("Folder taken off."); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
   const places = [{ id: "", name: "Whole client" }, ...d.locations];
-  const rowsFor = places.map((pl) => ({ pl, prod: d.folders.find((f) => f.location_id === pl.id && f.kind === "prod"), qa: d.folders.find((f) => f.location_id === pl.id && f.kind === "qa") }))
+  const placeRows = (fs) => places.map((pl) => ({ pl, prod: fs.find((f) => f.location_id === pl.id && f.kind === "prod"), qa: fs.find((f) => f.location_id === pl.id && f.kind === "qa") }))
     .filter((r) => !r.pl.id || r.prod || r.qa);
+  // next month's links can be added ahead (owner, 22 Dec 2026): this month's stay as they are
+  const rowsFor = placeRows(d.folders), nextF = d.next_folders || [], nl = d.next ? monthLabel(d.next) : "", editMonth = (edit && edit.month) || d.month;
+  const folderTable = (rs) => <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
+        <tbody>{rs.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>;
   const cell = (f) => !f ? <span className="tiny muted">–</span> : <span><span className="mono small">{f.name}</span>{f.found_by === "auto" && <span className="badge gray" title="Found by its name, like last month's">found</span>}{f.found_by === "plan" && <span className="badge gray" title="Made by Brahmastra from the sheet plan">made</span>}
-    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : "not read yet"}</div>
+    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : f.month > d.month ? "read from the 1st of " + monthLabel(f.month) : "not read yet"}</div>
     <div className="row" style={{ gap: 4, marginTop: 2 }}>{safeHref(f.web_url) && <a className="btn sm" href={safeHref(f.web_url)} target="_blank" rel="noopener">Open ↗</a>}<button className="btn sm" onClick={() => copyPath(f.web_url || f.link)}>Copy link</button>
-      {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", from: f })}>Change</button>}
+      {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", month: f.month, from: f })}>Change</button>}
       {d.can_edit && <button className="btn sm link" disabled={!!busy} onClick={() => remove(f)}>Remove</button>}</div></span>;
   return (
     <div className={"od-box mt8 ev-box" + (d.needs_prod ? " ev-need" : "")}>
@@ -9484,16 +9488,18 @@ function ClientEvFolders({ c, me }) {
         <span className="row" style={{ gap: 6 }}>{d.can_edit && d.folders.length > 0 && <button className="btn sm primary" disabled={!!busy} onClick={read}>{busy === "read" ? "Reading…" : "Read now"}</button>}
           <button className="btn sm" onClick={() => { location.hash = "#/dentalev"; }}>Open EV dashboard</button></span></div>
       {d.needs_prod && <div className="alert err mt8 ev-need-msg"><b>{ml} folder links needed.</b> Paste this month's appointment sheets folder (and QA folder) so {ml}'s EV production is counted. The supervisors are reminded every morning until it is added.</div>}
-      {rowsFor.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
-        <tbody>{rowsFor.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>}
+      {rowsFor.length > 0 && folderTable(rowsFor)}
+      {nextF.length > 0 && <div className="mt8 ev-next"><div className="small"><b>{nl}</b> <span className="muted">· added ahead</span></div>{folderTable(placeRows(nextF))}</div>}
       {(d.files && Object.values(d.files).some((fs) => fs.some((x) => x.error))) && <div className="tiny amber-ink mt8">Some sheets could not be read: {Object.values(d.files).flat().filter((x) => x.error).slice(0, 3).map((x) => x.name + " (" + x.error + ")").join("; ")}.</div>}
       {d.prev_read_until > 0 && <div className="tiny muted mt8">{monthLabel(d.prev)}'s folders are still read until the 5th (late entries), then kept as history.</div>}
       {d.can_edit && (edit ? <div className="ev-edit mt8 row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {d.next && <select className="input sm" aria-label="Month" value={editMonth} disabled={!!edit.from} onChange={(e) => setEdit({ ...edit, month: e.target.value })}><option value={d.month}>{ml}</option><option value={d.next}>{nl}</option></select>}
           <select className="input sm" value={edit.location_id} onChange={(e) => setEdit({ ...edit, location_id: e.target.value })}>{places.map((pl) => <option key={pl.id || "all"} value={pl.id}>{pl.id ? pl.name + " (own folder)" : "Whole client"}</option>)}</select>
           <select className="input sm" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}><option value="prod">Appointment sheets</option><option value="qa">QA sheets</option></select>
-          <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + ml + " OneDrive folder link (https://…)"} />
-          <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + ml + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
-        : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "" })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
+          <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + monthLabel(editMonth) + " OneDrive folder link (https://…)"} />
+          <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + monthLabel(editMonth) + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
+        : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.month })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
+          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read from the 1st"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
           {d.history.length > 0 && <button className="btn sm link" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}</div>)}
       {!d.can_edit && d.history.length > 0 && <button className="btn sm link mt8" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}
       {hist && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Month</th><th>Where</th><th>Folder</th><th>Rows</th></tr></thead>
