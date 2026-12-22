@@ -5,6 +5,7 @@ Brahmastra is the AR medical-billing app (server `worker.js` on Cloudflare Worke
 Right now: get the finished "round 3" work onto GitHub as a pull request, then live after the owner's OK.
 
 ## 02 Current state
+- **Update 22 Dec 2026: server 2.213.0 / page 2.236.0 (branch claude/ev-same-day-time).** Owner: same patient + day + time = duplicate; another time or day = new row. New last column Appt Time (evmTime, added to older sheets at the next upload), evmFinder / evmPlan match on it; the EV board's 'same work twice' key has the appointment (row_json.appt) for a PMS sheet. Test: suite197.
 - **Update 22 Dec 2026: page 2.235.0 (branch claude/santa-paths, no server change).** Owner: Santa crossed only once on the sign-in page; let him keep crossing on different paths. fly() in lib/christmas.js now has 5 PATHS (over, dive, far, climb, loop), a rest of 6 to 11 s between passes, and stops when the page closes. Test: suite78.
 - **Update 22 Dec 2026: page 2.234.0 (no server change).** Snow at half speed on the sign-in page and after sign in (owner: "snow fall's speed is too fast"). Sign-in page snow now lasts about 20 s; after sign in still 8 s. Some flakes are in the air from the start. Test: suite78.
 - **Update 22 Dec 2026: server 2.212.0 / page 2.233.0 (branch claude/ev-sheet-on-dashboard).** Owner: the sheet's location on the dashboard. dentalev.meta returns sheets (evmSheetList from ev_appt_uploads + ev_folders; null without uploads), page EvSheetCard on the EV tabs, and the location in EvUploadAppts' done message. Test: suite197.

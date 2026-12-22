@@ -1,6 +1,6 @@
 """Builds the blank monthly EV sheet Brahmastra fills from a raw PMS report (owner, 22 Dec 2026, NAEC): one sheet a month,
 "<Client> EV - January 2027.xlsx" in Brahmastra Clients / <Client> / Eligibility Verification / <YYYY> / <NN. Month>.
-The headers are the team's own EV form headers; the last three (Phone, PMS Status, PMS Note) come from the PMS report.
+The headers are the team's own EV form headers; the last four (Phone, PMS Status, PMS Note, Appt Time) come from the PMS report.
 Columns are matched by these names in worker.js (EVM_HEADERS): do not rename them. No patient data: the template is empty.
 Run: python3 tools/apt/ev_month_template.py"""
 import openpyxl, os, re, base64, io, json
@@ -22,13 +22,13 @@ STATUSES = ["Active", "Inactive", "Medical Inactive", "Member Not Eligible", "Se
 YN = ["Yes", "No", "N/A"]
 LISTS = [("Visit Type", VISITS), ("Yes / No", YN), ("Primary Insurance", PAYERS), ("Secondary Insurance", ["None"] + PAYERS), ("EV Status", STATUSES),
   ("Responsibility", ["MBC Responsibility", "Office Responsibility"]), ("Row Note", ["Added", "Recently Worked", "Cancelled"])]
-# (header, width, list, date, who fills it: pms = Brahmastra from the report, ver = the verifier, end = the three PMS columns)
+# (header, width, list, date, who fills it: pms = Brahmastra from the report, ver = the verifier, end = the four PMS columns)
 COLS = [("DOS", 12, None, 1, "pms"), ("Patient Name", 26, None, 0, "pms"), ("DOB", 12, None, 1, "pms"), ("Visit Type (Form Type)", 32, "Visit Type", 0, "pms"),
   ("Exam", 8, "Yes / No", 0, "ver"), ("Contact Lens Service", 11, "Yes / No", 0, "ver"), ("Lens", 8, "Yes / No", 0, "ver"), ("Frame", 8, "Yes / No", 0, "ver"), ("Contact Lens", 10, "Yes / No", 0, "ver"),
   ("Provider", 17, None, 0, "pms"), ("Primary Insurance", 27, "Primary Insurance", 0, "pms"), ("Auth for Exam and Contact Lens Services", 16, None, 0, "ver"),
   ("Auth for Frame, Lens, Contact Lens", 16, None, 0, "ver"), ("Secondary Insurance", 24, "Secondary Insurance", 0, "pms"), ("EV Status", 25, "EV Status", 0, "ver"), ("Notes", 55, None, 0, "ver"),
   ("Verifier's EMP ID", 13, None, 0, "ver"), ("Work Date", 12, None, 1, "ver"), ("Responsibility", 21, "Responsibility", 0, "ver"), ("Row Note", 15, "Row Note", 0, "ver"),
-  ("Phone", 14, None, 0, "end"), ("PMS Status", 14, None, 0, "end"), ("PMS Note", 40, None, 0, "end")]
+  ("Phone", 14, None, 0, "end"), ("PMS Status", 14, None, 0, "end"), ("PMS Note", 40, None, 0, "end"), ("Appt Time", 12, None, 0, "end")]
 COLOR = {"pms": "0E6E6E", "ver": "0F2A44", "end": "5B4A9A"}
 fill = lambda c: PatternFill("solid", fgColor=c)
 HF = Font(name="Arial", size=10, bold=True, color="FFFFFF"); BF = Font(name="Arial", size=10)
@@ -46,6 +46,7 @@ for i, (h, w, lst, date, who) in enumerate(COLS, 1):
         d.number_format = "mm/dd/yyyy"
         dv = DataValidation(type="date", operator="between", formula1="DATE(1900,1,1)", formula2="DATE(2100,12,31)", allow_blank=True, showErrorMessage=True, errorTitle="Date", error="Type a date like 01/15/2027.")
         ws.add_data_validation(dv); dv.add(rng)
+    if h == "Appt Time": d.number_format = "h:mm AM/PM"
     if lst:
         # the list may grow: a new payer goes at the bottom of its column on the hidden Lists tab (down to row 200)
         dv = DataValidation(type="list", formula1=f"Lists!${at[lst]}$2:${at[lst]}$200", allow_blank=True, showErrorMessage=True, errorTitle="Pick from the list", error="Pick a value from the list.")

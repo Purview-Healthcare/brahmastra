@@ -184,11 +184,15 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
   made on the first upload of the month (or in the month's own EV folder, when one is set).
   Blank sheet: `tools/apt/ev_month_template.py`.
 - **Filled from the PMS**: DOS, Patient Name (first name first), DOB, Visit Type, Provider, Primary and Secondary Insurance, and at the end
-  Phone, PMS Status, PMS Note. The verifier fills the rest, with their **EMP ID**.
+  Phone, PMS Status, PMS Note, Appt Time. The verifier fills the rest, with their **EMP ID**.
 - **Payers**: two plans ("VSP/CIGNA") are the medical one in Primary, the vision one in Secondary. Insurance empty: the plan the
   patient picked online ("Selected Insurance: VSP" in the note). Else it stays blank for the verifier.
 - **Left out**: non-patient appointments, and cancelled or deleted ones that are not in the sheet.
-- **No doubles**: an appointment is the same one by DOS, name and date of birth. Two visits by one patient on one day are one row.
+- **No doubles** (owner, 22 Dec 2026): the same patient, the same day and the same time is one appointment, however often it is uploaded.
+  The same patient at another time that day, or on another day of the month, is a new row. The time is in the last column, Appt Time;
+  a row made before that column takes the time of that patient's appointment at the next upload. An appointment moved to another
+  time is a new row; the old one says Cancelled only when the PMS report lists it as cancelled. The EV board counts such
+  repeat visits too (they are not "the same work twice").
 - **Nothing a verifier typed is changed.** On a row already there only PMS Status is brought up to date, and an empty Row Note gets
   **Cancelled** when the PMS cancelled it (taken off again if it is booked again).
 - A row nobody has worked yet is **waiting**, not a data issue on the EV board.
