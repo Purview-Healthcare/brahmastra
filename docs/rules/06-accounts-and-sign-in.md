@@ -193,3 +193,7 @@ Save, and deploy if the editor asks.
 - **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
   soft fade at the end, then stop. Only at sign in (not on a refresh), from 1 Dec to 6 Jan like Santa Sarthi, blue on Light and
   white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
+- **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
+  on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls for about 15
+  seconds and stays where it lands. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
+  does not fit, so only the gifts on the box and the snow show. If `lib/christmas.js` can't load, the page is the usual one.
