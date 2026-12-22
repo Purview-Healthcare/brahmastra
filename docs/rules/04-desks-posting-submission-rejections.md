@@ -320,3 +320,12 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Submitter works the claim on the desk (Submitted / Need Client Assistance / Need AR Assistance / Pending). Brahmastra writes status, date, comment and the submitter's Emp ID into the locked purple columns.
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
 - After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.
+
+## Submission inventory into the ledger (owner, 22 Dec 2026, NAEC, server 2.214.0 / page 2.236.0)
+- The Submission team lead uploads the client's raw submission inventory as it comes (Submission desk > "Upload inventory to the ledger"). Only the admin, the client's Submission person, its backups and the Submission team lead.
+- The TL ticks who gets the claims (ticked to start: who worked the client's Submission ledger lately). The new claims are split evenly by Emp ID; a payer's claims stay with one person where the counts allow. An Assign To column (Emp ID or name) in the file wins; a name not on the team is split evenly and said.
+- No doubles: a claim already in a Submission ledger, or uploaded before, is left out. A claim twice in the file is added once.
+- The rows go into this month's Submission ledger in OneDrive (made on the first upload). Filled: Claim #, Account # (Order No), Patient name, DOS, Location, Payer (Carrier), Billed, Submission type Fresh claim, Submitted by (Emp ID), Comment "Inventory MM/DD/YYYY · Type · Plan: X: to work". The team fills the rest as for any ledger row.
+- Until the team sets the Next step, the row shows "New inventory: to work" (not Needs fixing).
+- No patient names on the page: only claim #, payer, who it goes to, then "Claims added to this sheet. Please start working." with the ledger's link and place.
+- The old "Upload new submission claims" (claims on the desk) is unchanged.
