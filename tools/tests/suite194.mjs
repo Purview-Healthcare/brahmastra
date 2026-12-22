@@ -97,6 +97,10 @@ ok("it is listed as Fax entry ledger, in the Submission folder, Test mode", LF &
 ok("the file has the fax columns (Entered By, Patient Name, ... Row ID)", bookOf("fax").sheets.Ledger[1].join("|").includes("Entered By (Emp ID) *") && bookOf("fax").sheets.Ledger[1].includes("Row ID"));
 ok("no Assigned to column (owner)", !LAYOUT.fax.some((c) => /assign/i.test(c.h)));
 ok("the Submission person sees it, a poster does not", (await U.U1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax") && !(await U.P1.as("ledger.list", { client_id: cl.id })).ledgers.some((l) => l.kind === "fax"));
+{ // a ledger whose file was put in the folder by hand (plain address): the next sync gives it the team's edit link
+  await rows("UPDATE ledgers SET web_url = 'https://x-my.sharepoint.com/personal/a/_layouts/15/Doc.aspx?x=1' WHERE id = ?", LF.id);
+  await A("ledger.sync", { id: LF.id }); const u = (await rows("SELECT web_url FROM ledgers WHERE id = ?", LF.id))[0].web_url;
+  ok("a plain file address becomes the team's edit link at the next sync", /\/share\//.test(u), u); }
 const mk2 = await A("ledger.create", { client_id: cl.id, kind: "fax" });
 ok("asking again keeps the one there", !mk2.ledgers[0].made && mk2.ledgers[0].id === LF.id);
 const plain = await A("ledger.create", { client_id: cl.id });

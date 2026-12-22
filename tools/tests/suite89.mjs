@@ -276,6 +276,14 @@ S("6c. Next month's links added ahead; a sheet too big to send whole; a folder d
   ok("January's sheets are not read before the 1st", (await cnt("2027-01")) === 0 && l.next_folders[0].read_at == null);
   const far = await tryOp(() => A("evfolders.save", { client_id: cid3, kind: "prod", month: "2027-02", link: linkOf("a27") }));
   ok("only one month ahead", !far.ok && /next month/.test(far.e), far.e);
+  // this month taken off, next month's kept: the card is calm and nobody is reminded (owner, 22 Dec 2026, Costa)
+  { const f12 = await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2026-12'", cid3); await sql("DELETE FROM ev_folders WHERE client_id = ? AND month = '2026-12'", cid3);
+    const n0 = async () => (await rows("SELECT COUNT(*) AS n FROM ev_reminders WHERE client_id = ?", cid3))[0].n, was = await n0(); await cron();
+    const c1 = await A("evfolders.list", { client_id: cid3 });
+    ok("December off, January in: not red, no reminder", f12.length === 1 && !c1.needs_prod && c1.folders.length === 0 && c1.next_folders.length === 1 && (await n0()) === was, c1);
+    const f1 = await rows("SELECT * FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid3); await sql("DELETE FROM ev_folders WHERE client_id = ? AND month = '2027-01'", cid3); await cron();
+    ok("neither month in: red, and reminded", (await A("evfolders.list", { client_id: cid3 })).needs_prod && (await n0()) === was + 1);
+    for (const f of [...f12, ...f1]) await sql(`INSERT INTO ev_folders (${Object.keys(f).join(",")}) VALUES (${Object.keys(f).map(() => "?").join(",")})`, ...Object.values(f)); }
   // the folder is deleted in OneDrive: said in plain words, rows stay
   OD.kids.delete("a26"); const real = OD.gone; OD.gone = "a26";
   await A("evfolders.read", { client_id: cid3, force: true });

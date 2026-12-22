@@ -88,6 +88,7 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
 - **Next month ahead (owner, 22 Dec 2026, 2.207.0 / page 2.224.0).** *Add January 2027 folder links* saves next month's links any day
   of this month (one month ahead, no more). This month's links and rows stay; the new ones show under their own month and are read
   from the 1st. A folder already named for the new month, or for the year ("2027", one sheet for the year), goes on by itself.
+- **This month left out (owner, 22 Dec 2026, 2.209.0).** No folder this month but next month's is in: the card is not red and nobody is reminded.
 - **Too big, or gone.** A sheet formatted to its last row (OneDrive says RangeExceedsLimit) is read 2,000 rows at a time. A folder
   deleted or moved in OneDrive says "Folder not found in OneDrive" on the card; rows already read stay.
 - An EV-only client is left out of AR places: no AR QA tracker, no posting or submission ledgers on its card.
