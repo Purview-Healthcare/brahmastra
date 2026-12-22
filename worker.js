@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.208.0";
+const VERSION = "2.209.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6749,7 +6749,8 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   if (hour >= EV_REMIND_HOUR) {
     const today = istISO(now);
     for (const c of evClientsAll) {
-      if (await one(env, "SELECT 1 AS x FROM ev_folders WHERE client_id = ? AND month = ? AND kind = 'prod'", c.id, month)) continue;
+      // next month's folder is in already: this month was left out on purpose (owner, 22 Dec 2026, Costa)
+      if (await one(env, "SELECT 1 AS x FROM ev_folders WHERE client_id = ? AND month IN (?, ?) AND kind = 'prod'", c.id, month, nextMonthISO(month))) continue;
       if (await one(env, "SELECT 1 AS x FROM ev_reminders WHERE client_id = ? AND month = ? AND day = ?", c.id, month, today)) continue;
       await run(env, "INSERT OR IGNORE INTO ev_reminders (client_id, month, day) VALUES (?,?,?)", c.id, month, today);
       const ml = EV_MONTHS[Number(month.slice(5)) - 1];
@@ -9609,6 +9610,11 @@ async function ledgerSync(env, lg0, opt = {}) {
     return { ...jsonObj(lg0.sync_json), busy: true };
   try {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", lg0.id);
+    // a ledger file put in the folder by hand has only its plain address: the team gets the same edit link the others have
+    if (lg.item_id && /^https:\/\/[^/]+\.sharepoint\.com\/personal\//i.test(lg.web_url)) {
+      const tok = opt.tok || (opt.tok = await graphAppToken(env)), link = await odShareLink(tok, lg.drive_id, lg.item_id, "");
+      if (link) { lg.web_url = link; await run(env, "UPDATE ledgers SET web_url = ? WHERE id = ?", link, lg.id); }
+    }
     return await ledgerSyncOnce(env, lg, opt);
   } finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", lg0.id, t); }
 }
@@ -16680,7 +16686,7 @@ const OPS = {
     const dom = Number(istISO(Date.now()).slice(8, 10));
     const next = nextMonthISO(istISO(Date.now()).slice(0, 7));
     return { client_id: c.id, month, next, next_folders: rows.filter((f) => f.month === next).map(shape), prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
-      history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => f.month === month && f.kind === "prod"),
+      history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => (f.month === month || f.month === nextMonthISO(month)) && f.kind === "prod"),
       can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
   },
   "evfolders.save": async ({ env, user, payload, ctx }) => {
