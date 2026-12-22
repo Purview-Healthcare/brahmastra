@@ -1,6 +1,6 @@
-/* Suite 170 (owner, 17 Dec 2026): Submission routing (REC). Vision to one submission user, Medical to another, a payer
-   (Meridian) to a third, by the file's Type column, the Vision payer list when Type is empty, BCBS held for its Type. For AR
-   resubmissions and new submission claims (desk.subUpload). Made-up people and claims only. */
+/* Suite 180 (owner, 22 Dec 2026: "I don't want it in workflow, delete this from our logic"): the Vision / Medical / Meridian
+   routing of Submission claims is gone; every Submission claim (AR resubmission, new submission file) goes to the client's
+   Submission person. Also Upload new submission claims and Apply a review file. Made-up people and claims only. */
 import fs from "fs";
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -74,100 +74,47 @@ const give = async (name, n) => { const pool = (await A("claims.list", { client_
   await A("alloc.apply", { client_id: sun.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); return pool.map((c) => c.id); };
 const save = async (who, id, saag) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(), desk: true }); };
 const setPayer = (id, payer, type) => sql("UPDATE claims SET payer = ?, carrier = '', plan = '', raw_json = ? WHERE id = ?", payer, JSON.stringify(type == null ? {} : { Type: type }), id);
-const SIA = await firstIn("Sia Vision"), PETE = await firstIn("Pete Medical");
-const RULES = { on: true, vision: U("Sia Vision").id, medical: U("Pete Medical").id, payers: [{ match: "Meridian", to: U("Avi Meridian").id }],
-  vision_list: ["VSP", "March Vision", "Davis Vision", "Spectera", "Superior Vision"], either_list: ["BCBS"] };
-
-await part("Routing rules on the client profile", async () => {
-  const r0 = await T(() => AR("clients.subRoutes", { client_id: sun.id, rules: RULES }));
-  ok("a biller cannot set the routing", !r0.ok, r0);
-  const r = await TI("clients.subRoutes", { client_id: sun.id, rules: RULES });
-  ok("the team lead saves it: on, Vision, Medical, Meridian", r.rules.on && r.rules.vision === U("Sia Vision").id && r.rules.medical === U("Pete Medical").id && r.rules.payers[0].match === "Meridian", r.rules);
-  ok("default payer lists offered", r.defaults.vision_list.includes("VSP") && r.defaults.either_list.includes("BCBS"));
-  const bad = await T(() => TI("clients.subRoutes", { client_id: sun.id, rules: { ...RULES, vision: "nobody-like-this" } }));
-  ok("an unknown person is refused", !bad.ok, bad);
-});
 
 let ids = [];
-await part("AR resubmissions follow the routing (Submission desk only)", async () => {
-  ids = await give("Arun Agent", 8);
-  const plan = [["VSP", "Vision"], ["Meridian Health Plan", "Medical"], ["UHC", null], ["BCBS", null], ["BCBS of Illinois", "Vision"], ["Davis Vision", null], ["Aetna", "Medical"]];
-  for (let i = 0; i < plan.length; i++) await setPayer(ids[i], ...plan[i]);
-  for (let i = 0; i < plan.length; i++) await save(AR, ids[i], SAAG.resub);
+await part("No routing: every Submission claim goes to the client's Submission person", async () => {
+  for (const op of ["clients.subRoutes", "handoffs.setType"]) { const r = await T(() => A(op, { client_id: sun.id, id: "x", type: "Vision", rules: { on: true, vision: U("Sia Vision").id } })); ok(op + " is gone", !r.ok, r); }
+  ids = await give("Arun Agent", 5);
+  const plan = [["VSP", "Vision"], ["Meridian Health Plan", "Medical"], ["UHC", null], ["BCBS", null]];
+  for (let i = 0; i < plan.length; i++) { await setPayer(ids[i], ...plan[i]); await save(AR, ids[i], SAAG.resub); }
   const h = []; for (let i = 0; i < plan.length; i++) h.push(await openH(ids[i]));
-  ok("VSP, Type Vision: Sia (assigned)", h[0] && h[0].status === "assigned" && h[0].assigned_to === U("Sia Vision").id && /Type Vision/.test(h[0].route_why), h[0]);
-  ok("Meridian: Avi, whatever the Type", h[1] && h[1].assigned_to === U("Avi Meridian").id && /Meridian/.test(h[1].route_why), h[1]);
-  ok("UHC, Type empty: Pete (Medical payer)", h[2] && h[2].assigned_to === U("Pete Medical").id && h[2].route_type === "Medical", h[2]);
-  ok("BCBS, Type empty: held for the Submission person (pending, Quin)", h[3] && h[3].status === "pending" && !h[3].assigned_to && h[3].lead_id === U("Quin Submit").id && /Type needed/.test(h[3].route_why), h[3]);
-  ok("BCBS, Type Vision: Sia", h[4] && h[4].assigned_to === U("Sia Vision").id, h[4]);
-  ok("Davis Vision, Type empty: Sia (Vision list)", h[5] && h[5].assigned_to === U("Sia Vision").id && /Vision payer/.test(h[5].route_why), h[5]);
-  ok("Aetna, Type Medical: Pete", h[6] && h[6].assigned_to === U("Pete Medical").id, h[6]);
+  ok("Vision, Medical, Meridian, BCBS: all wait with Quin, given to nobody else", h.every((x) => x && x.status === "pending" && !x.assigned_to && x.lead_id === U("Quin Submit").id), h);
   ok("the biller stays the claim's biller on the hand-off", h[0].biller_id === U("Arun Agent").id);
-  const tl = await rows("SELECT kind, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'handoff_routed'", ids[0]).catch(() => []);
-  ok("the claim history says who and why", tl.length === 1 && tl[0].text === "Sia Vision", tl);
-  // a rejected claim goes to Rejections first: never routed
-  await setPayer(ids[7], "VSP", "Vision"); await save(AR, ids[7], SAAG.rej);
-  const rj = await openH(ids[7], "rejection");
-  ok("Claim Rejected: Rejections person as before, no routing", rj && rj.lead_id === U("Rex Reject").id && !rj.route_why, rj);
-});
-
-await part("Each person sees their own; the held one gets its Type", async () => {
-  const l = await call(SIA, "handoffs.list", { dept: "submission" });
-  const mine = l.rows.filter((r) => [ids[0], ids[4], ids[5]].includes(r.claim_id));
-  ok("Sia lists her 3 routed claims, with why", mine.length === 3 && mine.every((r) => r.route_why && r.can_close), l.rows.map((r) => [r.claim_id, r.route_why]));
-  const lp = await call(PETE, "handoffs.list", { dept: "submission" });
-  ok("Pete does not see Sia's", !lp.rows.some((r) => r.claim_id === ids[0]));
-  const held = await openH(ids[3]);
-  const no = await T(() => AR("handoffs.setType", { id: held.id, type: "Vision" }));
-  ok("a biller cannot pick the Type", !no.ok, no);
-  const r = await QU("handoffs.setType", { id: held.id, type: "Medical" });
-  const h2 = await openH(ids[3]);
-  ok("Quin picks Medical: given to Pete at once", r.to === U("Pete Medical").id && h2.status === "assigned" && h2.assigned_to === U("Pete Medical").id && h2.route_type === "Medical", h2);
-  ok("the claim keeps the Type", JSON.parse((await claim(ids[3])).raw_json).Type === "Medical");
-});
-
-await part("Switched off person, routing off", async () => {
-  await sql("UPDATE users SET active = 0 WHERE id = ?", U("Sia Vision").id);
-  const more = await give("Arun Agent", 2);
-  await setPayer(more[0], "VSP", "Vision"); await save(AR, more[0], SAAG.resub);
-  const h = await openH(more[0]);
-  ok("Sia switched off: the Submission person has it (pending), why says so", h && h.status === "pending" && h.lead_id === U("Quin Submit").id && /switched off/.test(h.route_why), h);
-  await sql("UPDATE users SET active = 1 WHERE id = ?", U("Sia Vision").id);
-  await TI("clients.subRoutes", { client_id: sun.id, rules: { ...RULES, on: false } });
-  await setPayer(more[1], "VSP", "Vision"); await save(AR, more[1], SAAG.resub);
-  const h2 = await openH(more[1]);
-  ok("routing off: as before (pending with Quin, no why)", h2 && h2.status === "pending" && !h2.assigned_to && !h2.route_why, h2);
-  await TI("clients.subRoutes", { client_id: sun.id, rules: RULES });
+  ok("no routing line in the history", (await rows("SELECT id FROM claim_events WHERE kind = 'handoff_routed'")).length === 0);
+  await setPayer(ids[4], "VSP", "Vision"); await save(AR, ids[4], SAAG.rej);
+  const rj = await openH(ids[4], "rejection");
+  ok("Claim Rejected: Rejections person, as before", rj && rj.lead_id === U("Rex Reject").id, rj);
+  const l = await call(QU, "handoffs.list", { dept: "submission" });
+  ok("Quin sees all 4 and can close them", ids.slice(0, 4).every((id) => l.rows.some((r) => r.claim_id === id && r.can_close)));
 });
 
 await part("Upload new submission claims", async () => {
-  const ex = await claim(ids[0]);
+  const ex = await claim(ids[0]), exH = (await hos(ids[0])).length;
   const file = [
     { row: 2, claim_no: "NS-90001", patient: "Test Patient One", dos: "2026-11-20", payer: "VSP", plan: "VSP Choice", type: "Vision", balance: "120.00" },
     { row: 3, claim_no: "NS-90002", patient: "Test Patient Two", dos: "2026-11-21", payer: "Meridian", plan: "Meridian Medicaid", type: "Medical", balance: "88" },
     { row: 4, claim_no: "NS-90003", patient: "Test Patient Three", dos: "2026-11-22", payer: "BCBS", plan: "BCBS PPO", type: "", balance: "50" },
-    { row: 5, claim_no: "NS-90004", patient: "Test Patient Four", dos: "2026-11-22", payer: "Humana", plan: "Humana Gold", type: "Medical", balance: "75" },
-    { row: 6, claim_no: "NS-90001", patient: "Test Patient One", dos: "2026-11-20", payer: "VSP", type: "Vision" },
-    { row: 7, claim_no: ex.claim_no, patient: ex.patient, dos: ex.dos, payer: "VSP", type: "Vision" },
-    { row: 8, claim_no: "", patient: "", dos: "", payer: "VSP", type: "Vision" }];
+    { row: 5, claim_no: "NS-90001", patient: "Test Patient One", dos: "2026-11-20", payer: "VSP", type: "Vision" },
+    { row: 6, claim_no: ex.claim_no, patient: ex.patient, dos: ex.dos, payer: "VSP", type: "Vision" },
+    { row: 7, claim_no: "", patient: "", dos: "", payer: "VSP", type: "Vision" }];
   const no = await T(() => AR("desk.subUpload", { client_id: sun.id, rows: file }));
   ok("a biller cannot upload", !no.ok, no);
   const pv = await QU("desk.subUpload", { client_id: sun.id, rows: file });
-  ok("preview: 4 new, 3 skipped (twice, already in, no claim #)", pv.preview && pv.counts.new === 4 && pv.counts.skipped === 3, pv.counts);
-  ok("preview: who gets what", pv.counts.per["Sia Vision"] === 1 && pv.counts.per["Avi Meridian"] === 1 && pv.counts.per["Pete Medical"] === 1 && pv.counts.held === 1, pv.counts);
+  ok("preview: 3 new for Quin, 3 skipped (twice, already in, no claim #)", pv.preview && pv.counts.new === 3 && pv.counts.skipped === 3 && pv.to_name === "Quin Submit", pv);
   ok("preview changes nothing", !(await row1("SELECT id FROM claims WHERE claim_no = 'NS-90001'")));
   const r = await QU("desk.subUpload", { client_id: sun.id, rows: file, apply: true });
-  const c1 = await row1("SELECT * FROM claims WHERE claim_no = 'NS-90001'"), h1 = c1 && await openH(c1.id);
-  ok("added: In process at Submission, given to Sia", c1 && c1.state === "in_process" && h1 && h1.assigned_to === U("Sia Vision").id, { c1: c1 && c1.state, h1 });
-  ok("no AR biller on a new submission claim", h1 && h1.biller_id == null, h1);
-  ok("the file's Type is kept on the claim", JSON.parse(c1.raw_json).Type === "Vision" && JSON.parse(c1.raw_json).Source === "Submission file");
-  const c3 = await row1("SELECT * FROM claims WHERE claim_no = 'NS-90003'"), h3 = await openH(c3.id);
-  ok("BCBS with no Type: held for Quin", h3 && h3.status === "pending" && h3.lead_id === U("Quin Submit").id, h3);
-  ok("the existing claim is untouched", (await claim(ids[0])).state === ex.state && (await hos(ids[0])).length === (await hos(ids[0])).length);
-  ok("counts after", r.counts.new === 4 && r.routed === 4, r.counts);
-  const done = await T(() => SIA("handoffs.close", { id: h1.id, outcome: "complete", proof: { date: nowIso(), ref: "BATCH-T170", inv_status: "Submitted", bucket: "Payer", claim_type: "Original", files: [] }, reason: "", note: "", seen: h1.status }));
-  const c1b = await claim(c1.id);
-  ok("Sia submits it: the claim goes to AR for follow-up (no biller: the pool after its follow-up)", done.ok && !["in_process"].includes(c1b.state), { done, state: c1b.state, fu: c1b.follow_up_on, a: c1b.assigned_to });
+  const hs = []; for (const n of ["NS-90001", "NS-90002", "NS-90003"]) { const c = await row1("SELECT * FROM claims WHERE claim_no = ?", n); hs.push([c, c && await openH(c.id)]); }
+  ok("added: In process at Submission, all with Quin, no AR biller", hs.every(([c, h]) => c && c.state === "in_process" && h && h.status === "pending" && !h.assigned_to && h.lead_id === U("Quin Submit").id && h.biller_id == null), hs);
+  const raw = JSON.parse(hs[0][0].raw_json);
+  ok("the file's Type is kept on the claim", raw.Type === "Vision" && raw.Source === "Submission file", raw);
+  ok("the claim already in Brahmastra is untouched", (await claim(ids[0])).state === ex.state && (await hos(ids[0])).length === exH);
+  ok("counts after", r.counts.new === 3 && r.counts.skipped === 3, r.counts);
+  const done = await T(() => QU("handoffs.close", { id: hs[0][1].id, outcome: "complete", proof: { date: nowIso(), ref: "BATCH-T180", inv_status: "Submitted", bucket: "Payer", claim_type: "Original", files: [] }, reason: "", note: "", seen: hs[0][1].status }));
+  ok("Quin submits it: the claim goes to AR", done.ok && (await claim(hs[0][0].id)).state !== "in_process", done);
   const again = await QU("desk.subUpload", { client_id: sun.id, rows: file.slice(0, 1), apply: true });
   ok("the same file again: skipped (already in)", again.counts.new === 0 && again.counts.skipped === 1);
 });
@@ -201,9 +148,9 @@ S("The page and the rules");
 {
   const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8"), WK = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("page: routing box, upload, Type picker, history line", /SubRoutesBox/.test(src) && /SubUploadBox/.test(src) && /handoffs\.setType/.test(src) && /handoff_routed/.test(src) && /ReviewFileBox/.test(src) && /claims\.reviewFile/.test(src));
-  ok("server: routing only for Submission (not Rejections)", /dept === "submission" && mode === "person" && lead (&& !opt.noRoute )?\? subRoutesOf\(cl\)/.test(WK));
-  ok("the rules say it", /## Submission routing/.test(rules));
+  ok("page: upload and review file stay, no routing box or Type picker", /SubUploadBox/.test(src) && /ReviewFileBox/.test(src) && !/SubRoutesBox/.test(src) && !/handoffs\.setType/.test(src));
+  ok("server: no routing left", !/subRoutesOf|subRouteFor|sub_routes_json|route_why/.test(WK));
+  ok("the rules say it was removed", /Submission routing: removed/.test(rules));
 }
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== suite180: ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
