@@ -165,3 +165,26 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   EV verifier (not supervisors), even with no rows, with clients, production, urgent, audited, sample %, QA score (average
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
+
+## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.227.0)
+
+Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The EV supervisor uploads the **raw PMS report**
+("Appointment Status Report") every day, and Brahmastra adds the appointments to **one EV sheet a month**, where the verifiers work.
+
+- **Where**: Work > Eligibility Verification > the client > **Upload appointments**. Steps: upload, check the counts, Add.
+  **Download formatted report** gives the clean table the team made by hand before.
+- **Who**: only the client's EV supervisors (the accountable one and the two others) and the admin. The client needs Eligibility
+  Verification ticked. A client on daily appointment sheets (Costa, Alpha) does not get the tab.
+- **The sheet**: Brahmastra Clients > (client) > Eligibility Verification > `{YYYY}` > `{NN}. {Month}` > "(client) EV - (Month YYYY).xlsx",
+  made on the first upload of the month (or in the month's own EV folder, when one is set). The EV board reads it from the 1st.
+  Blank sheet: `tools/apt/ev_month_template.py`.
+- **Filled from the PMS**: DOS, Patient Name (first name first), DOB, Visit Type, Provider, Primary and Secondary Insurance, and at the end
+  Phone, PMS Status, PMS Note. The verifier fills the rest, with their **EMP ID**.
+- **Payers**: two plans ("VSP/CIGNA") are the medical one in Primary, the vision one in Secondary. Insurance empty: the plan the
+  patient picked online ("Selected Insurance: VSP" in the note). Else it stays blank for the verifier.
+- **Left out**: non-patient appointments, and cancelled or deleted ones that are not in the sheet.
+- **No doubles**: an appointment is the same one by DOS, name and date of birth. Two visits by one patient on one day are one row.
+- **Nothing a verifier typed is changed.** On a row already there only PMS Status is brought up to date, and an empty Row Note gets
+  **Cancelled** when the PMS cancelled it (taken off again if it is booked again).
+- A row nobody has worked yet is **waiting**, not a data issue on the EV board.
+- Kept in Brahmastra: who uploaded, when, and the counts. No patient names. Test: suite197.
