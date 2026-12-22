@@ -190,3 +190,6 @@ Save, and deploy if the editor asks.
   in Cloudflare; each password is stored the stronger way at the person's next sign-in.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
   what was typed.
+- **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
+  soft fade at the end, then stop. Only at sign in (not on a refresh), from 1 Dec to 6 Jan like Santa Sarthi, blue on Light and
+  white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
