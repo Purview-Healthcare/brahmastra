@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.213.0";
+const VERSION = "2.214.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7935,6 +7935,42 @@ function raciMailPeople(ctx, c, depts) {
   (sv ? jsonList(sv.i_json).map((p) => p && p.id) : []).forEach((id) => add(cc, id, "informed"));
   return to.length ? { to, cc } : { to: cc, cc: [] };
 }
+/* The Workflow tab (owner, 22 Dec 2026: "a separate tab like workflow client wise, whatever is assign to them they will see it"):
+   the clients and the parts of their scope this person is set on, on the client card (the person, backup 1 or 2, or the one who
+   rechecks submitted claims), with the people and settings the chart shows. A manager also sees the clients of their own projects,
+   the admin and the VP every client. Names of the team and numbers only: no claims and no patients. */
+async function workflowMine(env, user) {
+  const all_ = !!(user.is_admin || user.access_all), manager = !all_ && user.roster_kind === "manager" && user.role === "supervisor";
+  const users = await all(env, "SELECT * FROM users WHERE active = 1"), nm = new Map(users.map((u) => [u.id, u.name]));
+  const evIds = new Set(await evMine(env, user)), desk = deskDepts(user), evo = evOnly(user);
+  const ledgers = new Set((await all(env, "SELECT DISTINCT client_id, kind FROM ledgers WHERE active = 1")).map((r) => r.client_id + "|" + r.kind));
+  const pms = new Set((await all(env, "SELECT DISTINCT client_id FROM ev_appt_uploads")).map((r) => r.client_id));
+  const out = [];
+  for (const c of await all(env, "SELECT * FROM clients WHERE active = 1 ORDER BY name")) {
+    const named = (k) => c[k + "_mode"] === "person" && !!c[k + "_lead"];
+    let scope = jsonList(c.scope_json).filter((k) => SERVICE_NAME[k]);
+    if (!scope.length) scope = SERVICES.map(([k]) => k).filter(named);   // an old client with no scope of work saved yet
+    const checker = c.submission_check_mode === "person" ? c.submission_check_person : null;
+    const team = manager && inScope(user, c.id) && canEditClient(user, c.id);
+    const as = (k) => {
+      if (c[k + "_mode"] === "person") {
+        if (c[k + "_lead"] === user.id) return "lead";
+        if ([c[k + "_backup"], c[k + "_backup2"]].includes(user.id)) return "backup";
+      }
+      if (k === "submission" && checker === user.id) return "check";
+      if (all_ || (k === "ev" && evIds.has(c.id))) return "team";
+      return team && (evo ? k === "ev" : !desk || desk.includes(k)) ? "team" : null;
+    };
+    const mine = SERVICES.filter(([k]) => scope.includes(k)).map(([k]) => ({ key: k, as: as(k) })).filter((x) => x.as);
+    if (!mine.length) continue;
+    const people = {};
+    for (const k of scope) people[k] = { lead: (named(k) && nm.get(c[k + "_lead"])) || "",
+      backups: c[k + "_mode"] === "person" ? [c[k + "_backup"], c[k + "_backup2"]].map((id) => nm.get(id)).filter(Boolean) : [], workers: deskResponsible(c, k, users).ids.map((id) => nm.get(id)).filter(Boolean) };
+    out.push({ id: c.id, name: c.name, scope, mine, people, checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
+      ledger: { posting: ledgers.has(c.id + "|posting"), submission: ledgers.has(c.id + "|submission"), fax: ledgers.has(c.id + "|fax") }, pms: pms.has(c.id) });
+  }
+  return { clients: out };
+}
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
@@ -8313,7 +8349,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$)/;
+const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -14042,6 +14078,7 @@ const OPS = {
     return { ok: true };
   },
 
+  "workflow.mine": async ({ env, user }) => workflowMine(env, user),
   /* ---- RACI tracker: who is Responsible, Accountable, Consulted and Informed on each client.
      Everyone from SME up can read it; team leads and up edit it; the VP is always informed. ---- */
   "raci.list": async ({ env, user, payload }) => {

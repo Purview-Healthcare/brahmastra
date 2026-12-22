@@ -11,8 +11,9 @@ const P = (o) => Object.assign({ emp_id: '', name: '', position: 'Agent', functi
 const FEED = [P({ emp_id: 'E1', name: 'Tina Lead', position: 'Team Lead', reports_to: 'Mo Manager', email: 'tina@purview-healthcare.com' }), P({ emp_id: 'E2', name: 'Arun Agent', email: 'arun@purview-healthcare.com' }),
   P({ emp_id: 'E4', name: 'Snail Post', department: 'Posting', reports_to: 'Paula PostLead', email: 'snail@purview-healthcare.com' }), P({ emp_id: 'E5', name: 'Mark Sub', department: 'Submission', reports_to: 'Sam SubLead', email: 'mark@purview-healthcare.com' }),
   P({ emp_id: 'E6', name: 'Paula PostLead', position: 'Team Lead', department: 'Posting', reports_to: 'Mo Manager', email: 'paula@purview-healthcare.com' }), P({ emp_id: 'E12', name: 'Sam SubLead', position: 'Team Lead', department: 'Submission', reports_to: 'Mo Manager', email: 'sam@purview-healthcare.com' }),
+  P({ emp_id: 'E13', name: 'Eva EvLead', position: 'Team Lead', department: 'Eligibility Verification', reports_to: 'Mo Manager', email: 'eva@purview-healthcare.com' }),
   P({ emp_id: 'E10', name: 'Mo Manager', position: 'Manager', department: 'All', project: '', reports_to: '', email: 'mo@purview-healthcare.com' })];
-const ROLES = [['admin', null], ['ar-lead', 'tina@purview-healthcare.com'], ['manager', 'mo@purview-healthcare.com'], ['biller', 'arun@purview-healthcare.com'], ['posting', 'snail@purview-healthcare.com'], ['submission', 'mark@purview-healthcare.com'], ['posting-lead', 'paula@purview-healthcare.com'], ['submission-lead', 'sam@purview-healthcare.com']];
+const ROLES = [['admin', null], ['ar-lead', 'tina@purview-healthcare.com'], ['manager', 'mo@purview-healthcare.com'], ['biller', 'arun@purview-healthcare.com'], ['posting', 'snail@purview-healthcare.com'], ['submission', 'mark@purview-healthcare.com'], ['posting-lead', 'paula@purview-healthcare.com'], ['submission-lead', 'sam@purview-healthcare.com'], ['ev-lead', 'eva@purview-healthcare.com']];
 const THEMES = (process.env.THEMES || 'light').split(',');
 (async () => {
   const PORT = Number(process.env.BROWSER_PORT) || 8766; // BROWSER_PORT lets two copies of the repo run their checks at once
@@ -57,6 +58,9 @@ const THEMES = (process.env.THEMES || 'light').split(',');
     const cl = (await window.__rpc('clients.list')).clients; const sun = cl.find((c) => /Sunrise/.test(c.name)); const us = (await window.__rpc('users.list')).users; const U = (n) => us.find((u) => u.name === n);
     await window.__rpc('clients.saveResponsibility', { client_id: sun.id, dept: 'posting', mode: 'person', lead: U('Snail Post').id, backup: U('Paula PostLead').id });
     await window.__rpc('clients.saveResponsibility', { client_id: sun.id, dept: 'submission', mode: 'person', lead: U('Mark Sub').id, backup: U('Sam SubLead').id });
+    // the Workflow tab shows each lead the clients they are set on: AR and EV as well
+    await window.__rpc('clients.saveResponsibility', { client_id: sun.id, dept: 'ar', mode: 'person', lead: U('Tina Lead').id });
+    await window.__rpc('clients.saveResponsibility', { client_id: sun.id, dept: 'ev', mode: 'person', lead: U('Eva EvLead').id });
     return out;
   }, FEED);
   await p.evaluate(() => window.__flush());
