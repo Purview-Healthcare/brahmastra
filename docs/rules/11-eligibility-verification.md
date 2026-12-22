@@ -175,6 +175,9 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
   **Upload to the sheet**, and the page says "Data uploaded to this sheet. Please start working." with the sheet's link.
 - **No patient names in Brahmastra** (owner, 22 Dec 2026): the page shows counts and the link only, and Daily & conso and Data issues have
   no Patient column for such a client. The names are in the OneDrive sheet. Brahmastra shows the EV dashboard, like Costa's.
+- **Where the sheet is** (owner, 22 Dec 2026): after an upload the message says the sheet's location. Every other EV tab of such a client
+  shows the picked month's sheet on top: its name, its place
+  in OneDrive, Open sheet and Open folder, and links to the other months. Everyone who sees the client's EV page sees it.
 - **Who**: only the client's EV supervisors (the accountable one and the two others), who is Consulted on the client's RACI (a team lead or up), and the admin. The client needs Eligibility
   Verification ticked. A client on daily appointment sheets (Costa, Alpha) does not get the tab.
 - **The sheet**: Brahmastra Clients > (client) > Eligibility Verification > `{YYYY}` > `{NN}. {Month}` > "(client) EV - (Month YYYY).xlsx",

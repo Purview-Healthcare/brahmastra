@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.211.0";
+const VERSION = "2.212.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7041,6 +7041,24 @@ const evmSay = (e) => (/\((423|409)|locked|EditModeCannotAcquireLock/i.test(Stri
 /* a client whose EV sheet is filled by the PMS upload: no patient name is sent to the page (owner, 22 Dec 2026) */
 const evmNoNames = async (env, clientId) => !!(await one(env, "SELECT 1 AS x FROM ev_appt_uploads WHERE client_id = ? LIMIT 1", clientId));
 const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, ...r }) => r), no_patient: true } : { rows });
+/* the monthly EV sheets the PMS upload filled, newest month first: the name, its link and where it is in OneDrive (owner, 22 Dec 2026:
+   "give the location of sheet in the dashboard"). null for a client that never used the upload. */
+async function evmSheetList(env, clientId) {
+  const ups = await all(env, "SELECT sheet_json, at, by_name FROM ev_appt_uploads WHERE client_id = ? ORDER BY at DESC LIMIT 1000", clientId);
+  if (!ups.length) return null;
+  const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId), by = new Map();
+  const fl = new Map((await all(env, "SELECT month, name, web_url, found_by FROM ev_folders WHERE client_id = ? AND kind = 'prod' AND location_id = ''", clientId)).map((f) => [f.month, f]));
+  for (const u of ups) for (const x of jsonList(u.sheet_json)) {
+    const m = /([A-Za-z]+) (\d{4})\.xlsx$/.exec(String((x && x.file) || "")), n = m ? EV_MONTHS.indexOf(m[1]) + 1 : 0;
+    if (!n || !httpsLink(x.url, 1000)) continue;
+    const month = m[2] + "-" + String(n).padStart(2, "0"); if (by.has(month)) continue;
+    const f = fl.get(month);
+    by.set(month, { month, file: x.file, url: x.url, at: u.at, by_name: u.by_name, folder_url: (f && httpsLink(f.web_url, 1000)) || "",
+      // Brahmastra's own folders by their full path; a folder picked by hand by its name
+      path: f && f.found_by !== "pms" ? [f.name || "The month's EV folder"] : [CLIENT_ROOT, odClientName(c), EV_ROOT, m[2], aptFill("{NN}. {Month}", Number(m[2]), n, 1)] });
+  }
+  return [...by.values()].sort((a, b) => (a.month < b.month ? 1 : -1));
+}
 /* the counts of a report, and with write also the rows in the sheet */
 async function evmRun(env, user, payload, write) {
   const c = await evmClient(env, user, payload.client_id), list = Array.isArray(payload.rows) ? payload.rows : [];
@@ -19370,6 +19388,7 @@ const OPS = {
        UNION ALL SELECT file, sheet, 'QA' AS kind, at, (issue <> '') AS bad FROM dentalev_qa WHERE client_id = ? AND month = ?)
       GROUP BY file, sheet, kind ORDER BY at DESC`, client_id, month, client_id, month);
     out.targets = await all(env, "SELECT verifier, target, why, by_user, at FROM dentalev_targets WHERE client_id = ? AND month = ? ORDER BY verifier", client_id, month);
+    out.sheets = await evmSheetList(env, client_id);
     return out;
   },
 
