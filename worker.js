@@ -542,8 +542,6 @@ const EXTRA_COLUMNS = {
     ["logo", "TEXT NOT NULL DEFAULT ''"],
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
     ["posting_tat_hours", "INTEGER"], ["submission_tat_hours", "INTEGER"], ["subcheck_hours", "INTEGER"],
-    // Submission routing (owner, 17 Dec 2026, REC): which submission user gets each claim, by payer and the file's Type column
-    ["sub_routes_json", "TEXT NOT NULL DEFAULT ''"],
     // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
@@ -563,8 +561,7 @@ const EXTRA_COLUMNS = {
     // when Shastra sends no exit date.
     ["off_at", "INTEGER"]],
   sessions: [["via", "TEXT NOT NULL DEFAULT 'password'"]],
-  // route_why / route_type: why Submission routing gave it to that person (owner, 17 Dec 2026)
-  handoffs: [["route_why", "TEXT NOT NULL DEFAULT ''"], ["route_type", "TEXT NOT NULL DEFAULT ''"], ["available_at", "INTEGER"], ["paused_at", "INTEGER"], ["client_answered_at", "INTEGER"],
+  handoffs: [["available_at", "INTEGER"], ["paused_at", "INTEGER"], ["client_answered_at", "INTEGER"],
     // Payment posting amounts that do not add up, sent by the poster to the posting supervisor (owner, 16 Dec 2026): JSON
     // {by, by_name, at, note, issue, proof}; the supervisor approves the amounts and posts it, or sends it on
     ["sup_review", "TEXT NOT NULL DEFAULT ''"],
@@ -6586,6 +6583,25 @@ async function evFolderLabel(env, f) {
   const l = await one(env, "SELECT name FROM locations WHERE id = ?", f.location_id);
   return { ...f, location_name: (l && l.name) || "" };
 }
+/* One sheet's values. A sheet formatted down to its last row is too big for OneDrive to send whole (RangeExceedsLimit, seen on the
+   Brambleton sheets, Dec 2026): it is read 2,000 rows at a time (104 columns), until a part with nothing in it. */
+async function evSheetValues(tok, base) {
+  try { return ((await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=values")) || {}).values || []; }
+  catch (e) { if (!/RangeExceedsLimit/i.test(String(e && e.message))) throw e; }
+  const out = [];
+  for (let at = 1; at <= 20000; at += 2000) {
+    const v = ((await graphCall(tok, "GET", base + `/range(address='A${at}:CZ${at + 1999}')?$select=values`)) || {}).values || [];
+    const full = v.filter((r) => r.some((x) => x !== "" && x != null));
+    if (!full.length) break;
+    for (const r of full) out.push(r);
+  }
+  return out;
+}
+/* an EV folder error in plain words (the client card shows it) */
+const evFolderSay = (e) => { const m = String((e && e.message) || e);
+  return /itemNotFound|\(404/.test(m) ? "Folder not found in OneDrive: it was moved or deleted. Rows already read stay" : str(m, 300); };
+/* a sheet can sit in two months' folders (Dr Vontela: one sheet for the year): rows taken out with one folder are read again for the other */
+const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SET stamp = '' WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ? AND kind = ?)", clientId, kind);
 /* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
    the folder's kind. A file taken out of the folder takes its rows out too. */
 async function evFolderRead(env, f, tok, { force = false } = {}) {
@@ -6616,8 +6632,7 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
           const base = `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(k.id)}/workbook/worksheets`;
           const list = ((await graphCall(tok, "GET", base + "?$select=id,name,visibility")) || {}).value || [];
           for (const w of list.filter((w) => w.visibility !== "Hidden" && w.visibility !== "VeryHidden").slice(0, 12)) {
-            const u = await graphCall(tok, "GET", base + "/" + encodeURIComponent(w.id) + "/usedRange(valuesOnly=true)?$select=values");
-            sheets.push({ name: w.name, values: (u && u.values) || [] });
+            sheets.push({ name: w.name, values: await evSheetValues(tok, base + "/" + encodeURIComponent(w.id)) });
           }
         }
         await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, fileName);
@@ -6641,7 +6656,7 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
     await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now(), t.n || 0, t.r || 0, t.i || 0, f.id);
     return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN };
   } catch (e) {
-    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), str((e && e.message) || e, 300), f.id);
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), evFolderSay(e), f.id);
     throw e;
   }
 }
@@ -6673,6 +6688,7 @@ function evNextFolderName(name, fromMonth, toMonth) {
   if (hit && fy !== ty) s = s.replace(new RegExp("\\b" + fy + "\\b"), String(ty));
   return hit && s !== name ? s : null;
 }
+const evFolderGoesOn = (name, month) => String(name || "").trim() === month.slice(0, 4) || new RegExp("\\b" + EV_MONTHS[Number(month.slice(5)) - 1] + "\\b", "i").test(String(name || ""));
 /* The EV supervisors of a client: the accountable one and the two others (the EV responsible person and backups). */
 async function evSupervisors(env, clientId) {
   const c = await one(env, "SELECT ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients WHERE id = ?", clientId);
@@ -6692,6 +6708,12 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
     const have = new Set((await all(env, "SELECT location_id || '|' || kind AS k FROM ev_folders WHERE client_id = ? AND month = ?", c.id, month)).map((r) => r.k));
     for (const old of await all(env, "SELECT * FROM ev_folders WHERE client_id = ? AND month = ?", c.id, prev)) {
       if (have.has(old.location_id + "|" + old.kind)) continue;
+      // last month's folder is already the new month's, or the year's one sheet ("01. January", "2027"): the same folder goes on
+      if (evFolderGoesOn(old.name, month)) {
+        await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,'auto','Brahmastra',?)`,
+          uuid(), c.id, old.location_id, month, old.kind, old.link, old.drive_id, old.item_id, old.name, old.web_url, now);
+        found++; continue;
+      }
       const want = evNextFolderName(old.name, prev, month); if (!want) continue;
       try {
         const it = await graphCall(await token(), "GET", `/drives/${encodeURIComponent(old.drive_id)}/items/${encodeURIComponent(old.item_id)}?$select=parentReference`);
@@ -6719,7 +6741,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   }
   // read what is due
   const months = [month, ...(dom <= 5 ? [prev] : [])];
-  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
+  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, now - EV_FOLDER_READ_MS, readMax)) {
     try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
   }
   // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
@@ -6777,7 +6799,7 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
     id, c.id, location_id, month, kind, link, it.drive_id, it.item_id, it.name, it.web_url, user.name || "", now);
   if (ex) { const old = await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", id); const f = await evFolderLabel(env, { location_id, kind });
     for (const o of old) await run(env, `DELETE FROM ${kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, c.id, evFolderFile(f, o.name));
-    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); }
+    await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", id); if (old.length) await evReadAgain(env, c.id, kind); }
   await audit(env, user, "ev.folder", c.id, `${EV_KIND_NAME[kind]} folder for ${month}${location_id ? " (a location's own)" : ""} set to ${it.name}`);
   return { id, ...it };
 }
@@ -6894,7 +6916,7 @@ async function aptTell(env, plan, text) {
 }
 /* every hour: each plan that is due makes next period's sheets; a run cut short (calls used up) goes on next hour */
 async function aptCron(env, { now = Date.now() } = {}) {
-  const plans = await all(env, "SELECT * FROM apt_plans WHERE active = 1 ORDER BY client_id, location_id");
+  const plans = await all(env, "SELECT * FROM apt_plans WHERE active = 1 AND client_id IN (SELECT id FROM clients) ORDER BY client_id, location_id");
   if (!plans.length) return { made: 0, done: 0 };
   let tok = null; const budget = { n: APT_CALLS_CRON }; let made = 0, done = 0;
   for (const p of plans) {
@@ -7439,47 +7461,6 @@ async function deskPeople(env, cl, dept) {
   if (!live.length) return null;
   return { lead: live[0], backup: live[1] || null };
 }
-/* ---- Submission routing (owner, 17 Dec 2026, REC: "Vision to Shreshta, Medical to Pratik except Meridian, Meridian to Avinash",
-   for new submission claims and AR resubmissions). Set on the client profile (clients.subRoutes), kept in clients.sub_routes_json:
-   { on, vision, medical, payers: [{ match, to }], vision_list, either_list }. First rule that fits wins:
-   1 a payer rule (the payer name holds its words: Meridian), 2 the file's Type column (Vision / Medical), 3 Type empty: a payer
-   that can be either (BCBS) is held for the Submission person to pick the Type, 4 Type empty: the Vision payer list, else Medical.
-   Only the Submission desk (not Rejections, not AR). A person switched off: the desk's own person and backup, as before. */
-const SUB_VISION_LIST = ["VSP", "March Vision", "Davis Vision", "Spectera", "Superior Vision"];
-const SUB_EITHER_LIST = ["BCBS", "Blue Cross", "Blue Shield", "Anthem", "Empire"];
-const subWords = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const subHas = (payer, name) => { const n = subWords(name); return !!n && (" " + subWords(payer) + " ").includes(" " + n + " "); };
-function subRoutesOf(cl) {
-  const r = jsonObj(cl && cl.sub_routes_json);
-  const list = (v, d) => (Array.isArray(v) ? v : d).map((x) => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 60);
-  return { on: !!r.on, vision: r.vision || null, medical: r.medical || null,
-    payers: (Array.isArray(r.payers) ? r.payers : []).map((x) => ({ match: String((x && x.match) || "").trim().slice(0, 60), to: (x && x.to) || null })).filter((x) => x.match && x.to).slice(0, 20),
-    vision_list: list(r.vision_list, SUB_VISION_LIST), either_list: list(r.either_list, SUB_EITHER_LIST) };
-}
-// the claim's Vision / Medical from the file's Type column ("" when empty or neither)
-const subTypeOf = (raw) => { const t = subWords(rawPick(raw && typeof raw === "object" ? raw : jsonObj(raw), "Type", "Claim Type", "Insurance Type", "Vision/Medical", "Medical/Vision")); return /vision/.test(t) ? "Vision" : /medical/.test(t) ? "Medical" : ""; };
-/* Who a claim goes to: { to, why, type, hold }. to null with hold: the Submission person picks the Type; to null without hold:
-   no rule fits (routing off, or nobody set for it), the desk's own person as before. */
-function subRouteFor(rt, claim, typeIn) {
-  if (!rt || !rt.on) return { to: null, why: "", type: "", hold: false };
-  const payer = [claim.payer, claim.carrier, claim.plan].filter(Boolean).join(" ");
-  const type = typeIn || subTypeOf(claim.raw_json);
-  const p = rt.payers.find((x) => subHas(payer, x.match));
-  if (p) return { to: p.to, why: `Payer ${p.match}`, type, hold: false };
-  if (type) { const to = type === "Vision" ? rt.vision : rt.medical; return { to, why: "Type " + type, type, hold: false }; }
-  const either = rt.either_list.find((n) => subHas(payer, n));
-  if (either) return { to: null, why: `${either}: Type needed, the Submission person picks it`, type: "", hold: true };
-  const vis = rt.vision_list.find((n) => subHas(payer, n));
-  if (vis) return { to: rt.vision, why: `Vision payer (${vis})`, type: "Vision", hold: false };
-  return { to: rt.medical, why: "Medical payer (not on the Vision list)", type: "Medical", hold: false };
-}
-/* The routed person when they can take it (active), else null (the desk's own person, as before). */
-async function subRouteLive(env, rt, claim, typeIn) {
-  const r = subRouteFor(rt, claim, typeIn);
-  if (!r.to) return r;
-  const u = await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", r.to);
-  return u ? { ...r, name: u.name } : { ...r, to: null, why: r.why + ": that person is switched off, so the Submission person has it" };
-}
 /* The desk an entry's SAAG action sends a claim to: Need to Post / Posting Correction to Payment posting, a resubmission or a
    paper claim to Submission (a rejected claim to the client's Rejections person first, when one is set), with the client's
    profile and the person set there (null when nobody active is set). dept is "" for an action that goes to no desk. */
@@ -7499,22 +7480,16 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   if (!dept) return null;
   const mode = cl ? cl[dept + "_mode"] : "";
   const lead = people ? people.lead : null;
-  const hs = [], routed = [];
-  // Submission routing (owner, 17 Dec 2026): the Submission desk only (a rejected claim at Rejections is not routed)
-  const rt = dept === "submission" && mode === "person" && lead && !opt.noRoute ? subRoutesOf(cl) : null;
+  const hs = [];
   for (const t of targets) {
     if (mode === "person" && lead) {
       const open = await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", t.id, dept);
       if (open) continue;
       const due = addWorkingHours(now, tatHours(cl, dept));
-      const c = rt && rt.on ? await one(env, "SELECT payer, carrier, plan, raw_json FROM claims WHERE id = ?", t.id) : null;
-      const r = c ? await subRouteLive(env, rt, c, opt.type && opt.type.get ? opt.type.get(t.id) || "" : "") : { to: null, why: "", type: "", hold: false };
       const biller = opt.noBiller ? null : billerId || user.id, hid = uuid();
-      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id,
-          assigned_to, assigned_at, route_why, route_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(hid, t.id, clientId, dept, r.to ? "assigned" : "pending", now, user.id, user.name, saag.action, due, lead, people.backup, biller,
-          r.to || null, r.to ? now : null, r.why || "", r.type || ""));
-      if (r.why) { hs.push(claimEvent(env, t.id, user, "handoff_routed", r.to ? r.name : "Submission person", { dept, why: r.why, type: r.type, hold: r.hold })); routed.push({ claim_id: t.id, to: r.to, name: r.name || "", why: r.why, hold: r.hold }); }
+      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id)
+          VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?)`)
+        .bind(hid, t.id, clientId, dept, now, user.id, user.name, saag.action, due, lead, people.backup, biller));
       // In process for AR while the department works it: off the biller's list, no follow-up, until it is done or sent back.
       hs.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '' WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], t.id));
       hs.push(claimEvent(env, t.id, user, "handoff_sent", DEPT_LABEL[dept], { dept, due_at: due }));
@@ -7524,9 +7499,7 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
   if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
-  // one routed person for all of them: their name is the one the biller is told (a single claim, the usual entry)
-  const one1 = routed.length && routed.every((x) => x.to && x.to === routed[0].to) ? routed[0].name : "";
-  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: one1 || leadName || "", routed };
+  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
 }
 /* Open hand-offs of someone who is switched off: they go to the backup, or to whoever the client's profile now names. */
 async function rerouteHandoffs(env, userId, clientId = null) {
@@ -9348,7 +9321,7 @@ function ledgerJudgeRow(kind, f, ctx) {
   for (const k of nums) P.push(`${{ billed: "Billed", allowed: "Allowed", paid: "Paid", adj: "Adjustment", ded: "Deductible", coins: "Co-insurance", copay: "Co-pay", pr: "Patient resp", wo: "Write-off", days: "Follow up after (days)" }[k]} is not a number`);
   const billedB = c ? (c.billed != null ? Number(c.billed) : Number(c.balance)) : null;
   const billedOk = () => { if (c && f.billed != null && !Number.isNaN(f.billed) && billedB != null && Math.abs(f.billed - billedB) > 0.005) P.push(`Billed ${money(f.billed)} is not Brahmastra's ${money(billedB)}`); };
-  const needReason = (why) => { if (!f.reason) P.push(`Pick the Reason (${why})`); };
+  const needReason = (why) => { if (!f.reason && !(ctx.ro && f.comment)) P.push(`Pick the Reason (${why})`); };
   const route = (reason, note, extra = {}) => ({ type: "toAR", reason, note, ...extra });
   const note = [f.reason, f.code ? "code " + f.code : "", f.comment].filter(Boolean).join(": ");
   const done = (status, result, act) => ({ status: P.length ? "problem" : status, result: P.length ? (status === "closed" || status === "submitted" ? "Kept open" : "Needs fixing") : result, problems: P, act: P.length ? null : act, claim: c, emp });
@@ -9604,6 +9577,12 @@ const LEDGER_ALIAS = {
   "Posted by (Emp ID)": ["postedbyempid", "empid", "employeeid", "empcode", "postedby"],
   "Date worked": ["dateworked", "workdate", "workedon", "date", "dow"],
 };
+/* 2.207.0: the production file's own Status words, read as the ledger's Next step (its rows come from the desk, or are typed the same
+   way). A "Posted" row whose amounts leave a balance waits for the supervisor, as a Posted - closed row does. Its Comment is the reason. */
+const LEDGER_RO_NEXT = {
+  posting: { posted: "Posted - closed", needassistancefromar: "Need AR assistance", needassistancefromclient: "Need client assistance", denied: "Denial", pending: "Poster to check", inprocess: "Poster to check" },
+  submission: { submitted: "Submitted - AR follow up", needassistancefromar: "Need AR assistance", needassistancefromclient: "Need client assistance", rejected: "Rejected - fix and resubmit", pending: "Submission to check", inprocess: "Submission to check" },
+};
 // the tab to read: "Payment posting" (the production file's posting tab) or the first tab; header row: the row (of the first 15) naming most columns
 async function ledgerReadOnlySheet(tok, lg) {
   const ws = ((await graphCall(tok, "GET", ledgerBase(lg) + "/worksheets?$select=name")) || {}).value || [];
@@ -9676,7 +9655,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const ix = await ledgerClaimIndex(env, lg.client_id);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
-  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null };
+  const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro };
   if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   let blank = 0;
   for (let i = hi + 1; i < vals.length; i++) {
@@ -9694,6 +9673,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
     const f = ledgerFields(lg.kind, team); f.rid = rid;
+    if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
     rows.push({ i, sheetRow: top + i, rid, team, hash, f, oldBack: backIdx.map((j) => (r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
@@ -10014,7 +9994,7 @@ async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
   if (st.length) await batchAll(env, st, 40);
   // one desk send per data entry person, so each claim says who entered it
   const byWho = new Map(); for (const a of add) { const k = a.who.id || ""; if (!byWho.has(k)) byWho.set(k, { who: a.who, ids: [] }); byWho.get(k).ids.push({ id: a.id }); }
-  for (const g of byWho.values()) await sendToDesk(env, g.who, cl.id, { action: "Need to submit", status: "", sub_status: "" }, g.ids, now, null, null, { noBiller: true, noRoute: true, noLedger: true });
+  for (const g of byWho.values()) await sendToDesk(env, g.who, cl.id, { action: "Need to submit", status: "", sub_status: "" }, g.ids, now, null, null, { noBiller: true, noLedger: true });
   if (add.length) await audit(env, { id: null, name: "Brahmastra" }, "ledger.fax", cl.id, `Fax entry ledger ${lg.title}: ${add.length} new claim${add.length === 1 ? "" : "s"} sent to the Submission desk`);
 }
 /* Live: close, mark submitted, or send to the AR team lead (desk.toAR, as Send claims to AR did) */
@@ -10043,7 +10023,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
         .bind(today, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note + " AR to review every CPT and close.").slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " AR to review every CPT and close.").slice(0, 2000), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted (supervisor, ledger): AR to review and close" : "Posted in the ledger: AR to review and close", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       a.rv = { kind: "posted", paid: act.paid, note: act.note, who };
       x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted, AR to review and close" : "Posted: AR to review and close";
@@ -10062,7 +10042,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
         cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
         f.billed, f.billed, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
       newBy.set(key, { id: cid }); nAdded++;
       x.claimId = cid; x.status = "submitted"; x.result = `Submitted: added to AR, follow up on ${mdy(fu)}`;
@@ -10075,7 +10055,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
           state_reason = CASE WHEN state = 'in_process' THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id, who.name, (line + act.note).slice(0, 2000), now));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", "Submitted (ledger): follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       x.status = "submitted"; x.result = `Submitted: AR follow up on ${mdy(fu)}`;
     } else {
@@ -10456,7 +10436,7 @@ async function ledgerCron(env) {
   // an older month's Fax entry ledger is still read, every half hour for 3 months, while a row waits on the desk, the client or a fix:
   // the claim is often worked after the month ends, and its status is written back into the month's own file
   const back3 = addDays(month + "-01", -80).slice(0, 7);
-  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?))
+  const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND client_id IN (SELECT id FROM clients) AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < ?))
       OR (kind = 'fax' AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND r.status <> 'submitted')))
     ORDER BY COALESCE(last_sync_at, 0) LIMIT 3`, ...months, Date.now() - LEDGER_SYNC_MS, back3, month, Date.now() - 1800000);
   if (list.length) {
@@ -14012,7 +13992,8 @@ const OPS = {
       ...["team_task_files", "team_task_updates", "team_task_people"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE task_id IN (SELECT id FROM team_tasks WHERE client_id = ?)`).bind(ex.id)),
       env.DB.prepare("DELETE FROM note_template_log WHERE template_id IN (SELECT id FROM note_templates WHERE client_id = ?)").bind(ex.id),
       // Everything else kept per client: the escalation tracker, shares, RACI, insurance limits, month-end, snapshots, notices, team tasks, holds and the rest.
-      ...["escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
+      env.DB.prepare("DELETE FROM ev_folder_files WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ?)").bind(ex.id),
+      ...["ev_folders", "ev_reminders", "apt_plans", "escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
         "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds", "auto_alloc_runs"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
       env.DB.prepare("DELETE FROM claims WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM batches WHERE client_id = ?").bind(ex.id),
@@ -16697,18 +16678,22 @@ const OPS = {
     const files = {};
     for (const f of rows.filter((f) => f.month === month)) files[f.id] = await all(env, "SELECT name, read_at, rows_n, issues_n, error FROM ev_folder_files WHERE folder_id = ? ORDER BY name", f.id);
     const dom = Number(istISO(Date.now()).slice(8, 10));
-    return { client_id: c.id, month, prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
+    const next = nextMonthISO(istISO(Date.now()).slice(0, 7));
+    return { client_id: c.id, month, next, next_folders: rows.filter((f) => f.month === next).map(shape), prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
       history: rows.filter((f) => f.month < month).slice(0, 36).map(shape), files, needs_prod: !rows.some((f) => f.month === month && f.kind === "prod"),
       can_edit: !user.scope || ((user.role === "supervisor" || [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) && canEditClient(user, c.id)) };
   },
   "evfolders.save": async ({ env, user, payload, ctx }) => {
     const c = await evFolderClient(env, user, payload.client_id);
     const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
+    // next month's links can be saved ahead (owner, 22 Dec 2026); they are read from the 1st
+    const nowM = istISO(Date.now()).slice(0, 7);
+    if (month > nextMonthISO(nowM)) throw bad("Only this month's and next month's folder links can be added.");
     const r = await evFolderSave(env, user, c, { location_id: str(payload.location_id, 60), kind: payload.kind, month, link: payload.link, drive_id: payload.drive_id, item_id: payload.item_id });
     // the sheets are read after the answer (2.133.1); the hourly job reads any it did not finish
-    evReadLater(env, ctx, [r.id], null);
+    if (month <= nowM) evReadLater(env, ctx, [r.id], null);
     const read = null;
-    return { ok: true, folder: r, read };
+    return { ok: true, folder: r, read, ahead: month > nowM };
   },
   "evfolders.remove": async ({ env, user, payload }) => {
     const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", str(payload.id, 60));
@@ -16718,6 +16703,7 @@ const OPS = {
     for (const o of await all(env, "SELECT name FROM ev_folder_files WHERE folder_id = ?", f.id)) await run(env, `DELETE FROM ${f.kind === "qa" ? "dentalev_qa" : "dentalev_rows"} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(lf, o.name));
     await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ?", f.id);
     await run(env, "DELETE FROM ev_folders WHERE id = ?", f.id);
+    await evReadAgain(env, f.client_id, f.kind);
     await audit(env, user, "ev.folderRemove", c.id, `${EV_KIND_NAME[f.kind]} folder for ${f.month}${f.location_id ? " (a location's own)" : ""} taken off (${f.name}); its rows are out of the month`);
     return { ok: true };
   },
@@ -17850,33 +17836,9 @@ const OPS = {
        in it: sent to AR, as Send claims to AR does (the team lead confirms it or gives it to a biller); a claim Posting already closed
          (posted) stays as it is
      Posting with a balance left needs the reason (the same list and rule as a posting on the desk). */
-  /* Submission routing on the client profile (owner, 17 Dec 2026, REC). Read: the rules, the default payer lists and who can be
-     picked (active people). Save (payload.rules): the admin or a team lead who can edit the client. */
-  "clients.subRoutes": async ({ env, user, payload }) => {
-    const c = await one(env, "SELECT id, name, sub_routes_json, submission_mode, submission_lead FROM clients WHERE id = ?", str(payload.client_id, 60));
-    if (!c) throw bad("Unknown client.");
-    if (!inScope(user, c.id)) throw outOfScope();
-    const people = await all(env, "SELECT id, name, emp_id FROM users WHERE active = 1 ORDER BY name");
-    if (payload.rules) {
-      if (!(user.is_admin || (user.role === "supervisor" && !isSME(user)))) throw denied("A team lead or above sets the Submission routing.");
-      editableOr(user, c.id);
-      const ids = new Set(people.map((u) => u.id)), pick = (v, what) => { const id = str(v, 60); if (!id) return null; if (!ids.has(id)) throw bad(`Pick an active person for ${what}.`); return id; };
-      const r = payload.rules, list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,\n]/)).map((x) => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 60);
-      const out = { on: !!r.on, vision: pick(r.vision, "Vision"), medical: pick(r.medical, "Medical"),
-        payers: (Array.isArray(r.payers) ? r.payers : []).slice(0, 20).map((x) => ({ match: String((x && x.match) || "").trim().slice(0, 60), to: pick(x && x.to, "the payer rule") })).filter((x) => x.match && x.to),
-        vision_list: list(r.vision_list), either_list: list(r.either_list) };
-      if (out.on && !out.vision && !out.medical && !out.payers.length) throw bad("Pick who gets Vision and Medical claims before switching routing on.");
-      await run(env, "UPDATE clients SET sub_routes_json = ? WHERE id = ?", JSON.stringify(out), c.id);
-      const nm = new Map(people.map((u) => [u.id, u.name]));
-      await audit(env, user, "client.subRoutes", c.id, `Submission routing ${out.on ? "on" : "off"}: ${out.payers.map((x) => x.match + " to " + nm.get(x.to)).concat(out.vision ? ["Vision to " + nm.get(out.vision)] : [], out.medical ? ["Medical to " + nm.get(out.medical)] : []).join(", ") || "nobody set"}`);
-    }
-    const cur = await one(env, "SELECT sub_routes_json FROM clients WHERE id = ?", c.id);
-    return { rules: subRoutesOf(cur), defaults: { vision_list: SUB_VISION_LIST, either_list: SUB_EITHER_LIST }, people,
-      desk_set: c.submission_mode === "person" && !!c.submission_lead, can_edit: !!(user.is_admin || (user.role === "supervisor" && !isSME(user) && canEditClient(user, c.id))) };
-  },
   /* Upload new submission claims (owner, 17 Dec 2026, REC): the client's new submission file, read by the page (claim #, patient,
-     DOS, insurance, plan, Type, balance, location). Claims not in Brahmastra yet are added and go to the Submission desk, each to
-     the person the client's routing names (subRouteFor). A claim already in Brahmastra is left as it is (AR sends it with its own
+     DOS, insurance, plan, Type, balance, location). Claims not in Brahmastra yet are added and go to the client's Submission person,
+     like every Submission claim (the Vision / Medical / payer routing was removed, owner, 22 Dec 2026). A claim already in Brahmastra is left as it is (AR sends it with its own
      entry). apply false: only the preview. Up to 500 rows a call (the page sends the file in parts). */
   "desk.subUpload": async ({ env, user, payload }) => {
     const cl = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60));
@@ -17888,15 +17850,15 @@ const OPS = {
     if (!people) throw bad(`${cl.name} has no active Submission person on its profile. Set one first (Clients & locations, Who does Submission).`);
     const rows = Array.isArray(payload.rows) ? payload.rows.slice(0, 500) : [];
     if (!rows.length) throw bad("The file has no rows.");
-    const rt = subRoutesOf(cl), apply = payload.apply === true, now = Date.now(), today = isoDate(payload.today) || isoToday();
+    const apply = payload.apply === true, now = Date.now(), today = isoDate(payload.today) || isoToday();
     const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ?", cl.id), locOf = (n) => { const k = normText(n); const l = k && locs.find((x) => normText(x.name) === k); return l ? l.id : null; };
     const names = new Map((await all(env, "SELECT id, name FROM users WHERE active = 1")).map((u) => [u.id, u.name]));
-    const seen = new Set(), out = [], add = [], typeMap = new Map();
+    const seen = new Set(), out = [], add = [];
     for (let i = 0; i < rows.length; i++) {
       const x = rows[i] || {}, row = Math.round(num(x.row, i + 2));
       const claim_no = str(x.claim_no, 80).trim(), patient = str(x.patient, 160).trim(), dos = isoDate(x.dos), payer = str(x.payer, 160).trim(), plan = str(x.plan, 160).trim();
-      const type0 = subWords(str(x.type, 40)), type = /vision/.test(type0) ? "Vision" : /medical/.test(type0) ? "Medical" : "";
-      const base = { row, claim_no, patient, payer, plan, type_file: str(x.type, 40).trim() };
+      const type0 = str(x.type, 40).trim(), type = /vision/i.test(type0) ? "Vision" : /medical/i.test(type0) ? "Medical" : type0;
+      const base = { row, claim_no, patient, payer, plan, type_file: type0 };
       const fp = fpKeyOf(patient, dos), key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : fp ? "fp:" + fp : "";
       if (!key) { out.push({ ...base, result: "skip", why: "No claim number (or patient and date of service)" }); continue; }
       if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
@@ -17905,55 +17867,28 @@ const OPS = {
       const ex = await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
         || (alt ? await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null);
       if (ex) { out.push({ ...base, result: "skip", why: "Already in Brahmastra: left as it is (AR sends it to Submission with its own entry)", claim_id: ex.id }); continue; }
-      const rawT = { Type: type || str(x.type, 40).trim() };
-      const r = subRouteFor(rt, { payer, plan, carrier: "", raw_json: rawT }, type);
-      const to = r.to && names.has(r.to) ? r.to : null;
-      out.push({ ...base, result: "new", to: to || null, to_name: to ? names.get(to) : "", why: r.why || "Routing is off: the Submission person", hold: r.hold, type: r.type });
+      out.push({ ...base, result: "new", to: people.lead, to_name: names.get(people.lead) || "", why: "The client's Submission person" });
       if (apply) {
         const billed = x.balance == null || x.balance === "" ? null : Number(String(x.balance).replace(/[$,\s]/g, ""));
         const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
         const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
         const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
-          Type: rawT.Type, Source: "Submission file", "Uploaded by": user.name || "", "Uploaded on": today };
+          Type: type, Source: "Submission file", "Uploaded by": user.name || "", "Uploaded on": today };
         const cid = uuid();
         add.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), str(x.account_no, 80).trim(), patient, payer, plan, dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
-        if (type) typeMap.set(cid, type);
       }
     }
-    const counts = { rows: rows.length, new: out.filter((o) => o.result === "new").length, skipped: out.filter((o) => o.result === "skip").length, held: out.filter((o) => o.result === "new" && !o.to).length, per: {} };
-    for (const o of out) if (o.result === "new" && o.to) counts.per[o.to_name] = (counts.per[o.to_name] || 0) + 1;
-    if (!apply) return { preview: true, rows: out, counts, routing_on: rt.on };
+    const counts = { rows: rows.length, new: out.filter((o) => o.result === "new").length, skipped: out.filter((o) => o.result === "skip").length };
+    if (!apply) return { preview: true, rows: out, counts, to_name: names.get(people.lead) || "" };
     const st = add.map((a) => env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, plan, dos, cpt, provider,
         billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
         inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
       VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,'','',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'','open','',?,?,?,?,?,'','New submission claim (file)')`).bind(...a.bind));
     for (const a of add) st.push(claimEvent(env, a.cid, user, "typed", "Submission", { dept: "submission", added: true, file: true }));
     if (st.length) await batchAll(env, st, 40);
-    let sent = null;
-    if (add.length) sent = await sendToDesk(env, user, cl.id, { action: "Need to submit", status: "", sub_status: "" }, add.map((a) => ({ id: a.cid })), now, null, null, { noBiller: true, type: typeMap });
-    await audit(env, user, "desk.subUpload", cl.id, `New submission claims: ${counts.new} added to the Submission desk (${Object.entries(counts.per).map(([n, k]) => n + " " + k).join(", ") || "the Submission person"}${counts.held ? `, ${counts.held} held for the Submission person` : ""}), ${counts.skipped} skipped`);
-    return { ok: true, rows: out, counts, routed: sent ? sent.routed.length : 0 };
-  },
-  /* A Submission hand-off held for its Type (BCBS with an empty Type column): the Submission person picks Vision or Medical; the
-     claim's Type is saved and the routing gives it to that person at once. */
-  "handoffs.setType": async ({ env, user, payload }) => {
-    const h = await one(env, "SELECT * FROM handoffs WHERE id = ?", str(payload.id, 60));
-    if (!h || h.dept !== "submission") throw bad("That Submission hand-off was not found.");
-    if (!["pending", "assigned"].includes(h.status)) throw bad("This hand-off is already closed.");
-    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id);
-    if (!(user.is_admin || h.lead_id === user.id || h.backup_id === user.id || deskSetOn(cl, "submission").includes(user.id) || leadFor(user, h.client_id))) throw denied("The Submission person or the team lead picks the Type.");
-    writableOr(user, h.client_id);
-    const type = payload.type === "Vision" ? "Vision" : payload.type === "Medical" ? "Medical" : "";
-    if (!type) throw bad("Pick Vision or Medical.");
-    const c = await one(env, "SELECT id, payer, carrier, plan, raw_json FROM claims WHERE id = ?", h.claim_id);
-    const raw = jsonObj(c.raw_json); raw.Type = type;
-    const r = await subRouteLive(env, subRoutesOf(cl), { ...c, raw_json: raw }, type), now = Date.now();
-    const st = [env.DB.prepare("UPDATE claims SET raw_json = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(raw), now, c.id)];
-    if (r.to) st.push(env.DB.prepare("UPDATE handoffs SET status = 'assigned', assigned_to = ?, assigned_at = ?, route_why = ?, route_type = ? WHERE id = ? AND status IN ('pending','assigned')").bind(r.to, now, r.why + " (picked by " + user.name + ")", type, h.id));
-    else st.push(env.DB.prepare("UPDATE handoffs SET route_why = ?, route_type = ? WHERE id = ?").bind(r.why || "Type " + type, type, h.id));
-    st.push(claimEvent(env, c.id, user, "handoff_routed", r.to ? r.name : "Submission person", { dept: "submission", why: (r.why || "Type " + type) + " (Type picked by " + user.name + ")", type, hold: false }));
-    await batchAll(env, st);
-    return { ok: true, to: r.to || null, to_name: r.name || "", why: r.why };
+    if (add.length) await sendToDesk(env, user, cl.id, { action: "Need to submit", status: "", sub_status: "" }, add.map((a) => ({ id: a.cid })), now, null, null, { noBiller: true });
+    await audit(env, user, "desk.subUpload", cl.id, `New submission claims: ${counts.new} added to the Submission desk, ${counts.skipped} skipped`);
+    return { ok: true, rows: out, counts, to_name: names.get(people.lead) || "" };
   },
   /* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. Each row says what to do: "exclude"
      (closed by the client or an earlier supervisor, not in the inventory: the claim is excluded with the reason) or "add" (in the

@@ -5479,7 +5479,6 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
             <ClientPeople c={c} ctx={ctx} dir={dir} ro={c.can_edit === false} onSaved={reload} focus={focusPeople} />
             <ResponsibilityRow c={c} dept="posting" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="submission" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
-            {((c.scope_of_work || []).includes("submission") || c.submission_mode === "person") && <SubRoutesBox c={c} me={me} />}
             <ResponsibilityRow c={c} dept="subcheck" ctx={ctx} onSaved={reload} me={me} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="rejection" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <AccessRow c={c} ctx={ctx} me={me} onSaved={reload} dir={dir} /></details>
@@ -9274,51 +9273,8 @@ const DESK_CSV_NAME = { posting: "Payment posting", submission: "Submission", re
 // the server's commentOk: a few words (8 characters, two words, a letter)
 const commentOkUI = (t) => { const x = String(t || "").trim(); return x.length >= 8 && x.split(/\s+/).filter((w) => w.length >= 2).length >= 2 && /[a-zA-Z]/.test(x); };
 const chunksUI = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
-/* ---- Submission routing (owner, 17 Dec 2026, REC) ----
-   Each claim that reaches the Submission desk (an AR resubmission, or a new claim from the client's submission file) goes to one
-   submission user: a payer rule first (Meridian), then the file's Type column (Vision / Medical), then, with Type empty, a payer that
-   can be either (BCBS) waits for the Submission person to pick the Type, else the Vision payer list (anything else is Medical).
-   The server decides (subRouteFor); the client card sets it (clients.subRoutes). */
-const SUB_TYPES = ["Vision", "Medical"];
-function SubRoutesBox({ c, me }) {
-  const [d, setD] = useState(null), [edit, setEdit] = useState(null), [busy, setBusy] = useState(false);
-  const load = () => rpc("clients.subRoutes", { client_id: c.id }).then(setD).catch(() => setD({ err: true }));
-  useEffect(() => { load(); }, [c.id]);
-  if (!d || d.err || !d.rules) return null;
-  const nm = (id) => ((d.people || []).find((u) => u.id === id) || {}).name || "";
-  const r = d.rules;
-  const line = r.on ? [...r.payers.map((x) => x.match + " → " + nm(x.to)), r.vision ? "Vision → " + nm(r.vision) : "", r.medical ? "Medical → " + nm(r.medical) : "", r.either_list.length ? r.either_list.join(", ") + " waits for its Type" : ""].filter(Boolean).join(" · ") : "";
-  const opts = (d.people || []).map((u) => ({ id: u.id, label: u.name + (u.emp_id ? " · " + u.emp_id : "") }));
-  const open = () => setEdit({ on: r.on || !line, vision: r.vision || "", medical: r.medical || "", payers: r.payers.length ? r.payers.map((x) => ({ ...x })) : [{ match: "", to: "" }],
-    vision_list: r.vision_list.join(", "), either_list: r.either_list.join(", ") });
-  const save = async () => {
-    setBusy(true);
-    try { await rpc("clients.subRoutes", { client_id: c.id, rules: { ...edit, payers: edit.payers.filter((x) => x.match.trim() && x.to) } }); toast("Submission routing saved."); setEdit(null); load(); }
-    catch (e) { toast(e.message, "err"); }
-    setBusy(false);
-  };
-  const E = (k, v) => setEdit({ ...edit, [k]: v });
-  return <div className="small mt8 sub-routes"><b>Submission routing:</b> {r.on ? <><span className="badge green">On</span> {line}</> : <span className="muted">off: every claim goes to the Submission person</span>}
-    {d.can_edit && <button className="btn sm link" onClick={open}>{r.on ? "Edit" : "Set up"}</button>}
-    {edit && <Modal title={"Submission routing · " + c.name} sub="Each claim that reaches the Submission desk (AR resubmissions and new submission claims) goes to one submission user. The first rule that fits wins." onClose={() => setEdit(null)}
-      footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={save}>Save</button></>}>
-      <label className="row" style={{ gap: 8, alignItems: "center", marginBottom: 10 }}><input type="checkbox" checked={edit.on} onChange={(e) => E("on", e.target.checked)} /> <b>Routing on</b><span className="muted small">off: every claim goes to the Submission person, as before</span></label>
-      <table className="t"><thead><tr><th>#</th><th>When</th><th>Goes to</th></tr></thead><tbody>
-        {edit.payers.map((x, i) => <tr key={"p" + i}><td>1</td><td>Payer name has <input className="input sm" style={{ width: 150 }} value={x.match} placeholder="Meridian" onChange={(e) => { const p = edit.payers.slice(); p[i] = { ...x, match: e.target.value }; E("payers", p); }} />
-          <div className="tiny muted">whatever the Type</div></td>
-          <td><Combo sm width={220} value={x.to || ""} options={opts} placeholder="Pick a person…" onChange={(v) => { const p = edit.payers.slice(); p[i] = { ...x, to: v }; E("payers", p); }} />
-            {edit.payers.length > 1 && <button className="btn sm link" onClick={() => E("payers", edit.payers.filter((_, j) => j !== i))}>Remove</button>}</td></tr>)}
-        <tr><td></td><td colSpan={2}><button className="btn sm link" onClick={() => E("payers", [...edit.payers, { match: "", to: "" }])}>+ Add a payer rule</button></td></tr>
-        <tr><td>2</td><td>Type column = <b>Vision</b></td><td><Combo sm width={220} value={edit.vision} options={opts} placeholder="Pick a person…" onChange={(v) => E("vision", v)} /></td></tr>
-        <tr><td>3</td><td>Type column = <b>Medical</b></td><td><Combo sm width={220} value={edit.medical} options={opts} placeholder="Pick a person…" onChange={(v) => E("medical", v)} /></td></tr>
-        <tr><td>4</td><td>Type empty and the payer can be either:<div><input className="input sm" style={{ width: 300 }} value={edit.either_list} onChange={(e) => E("either_list", e.target.value)} /></div></td><td><span className="badge amber">Waits for the Submission person to pick the Type</span></td></tr>
-        <tr><td>5</td><td>Type empty: Vision payers<div><input className="input sm" style={{ width: 300 }} value={edit.vision_list} onChange={(e) => E("vision_list", e.target.value)} /></div></td><td className="small">to the Vision person; every other payer to the Medical person</td></tr>
-      </tbody></table>
-      <div className="small muted mt8">Rejected claims still go to the Rejections person first. A person switched off: the Submission person and backup have it.</div>
-    </Modal>}</div>;
-}
-/* Upload new submission claims (owner, 17 Dec 2026): the client's new submission file. The page reads it, shows who gets each
-   claim (desk.subUpload, apply false), then sends them. Claims already in Brahmastra are left as they are. */
+/* Upload new submission claims (owner, 17 Dec 2026): the client's new submission file. The page reads it, shows what is
+   new (desk.subUpload, apply false), then sends them. Claims already in Brahmastra are left as they are. */
 const SUB_COLS = { claim_no: ["claim no", "claim #", "claim number", "claimid", "claim id", "uid", "invoice"], patient: ["patient name", "patient"], dos: ["service date", "servicedate", "dos", "date of service"],
   payer: ["carrier", "carriername", "carrier name", "insurance", "payer", "insurance name"], plan: ["plan", "plan name", "planname"], type: ["type", "claim type", "insurance type"],
   balance: ["insreceivable", "ins receivable", "outstanding balance", "balance", "totalbalance", "billed amount", "billed"], location: ["location", "office"], account_no: ["order no", "account #", "account no", "order id"] };
@@ -9348,9 +9304,9 @@ function SubUploadBox({ ctx, onClose, onDone }) {
   const run = async (apply) => {
     setBusy(true);
     try {
-      const parts = chunksUI(file.rows, 500), out = { rows: [], counts: { rows: 0, new: 0, skipped: 0, held: 0, per: {} } };
+      const parts = chunksUI(file.rows, 500), out = { rows: [], counts: { rows: 0, new: 0, skipped: 0 } };
       for (const part of parts) { const r = await rpc("desk.subUpload", { client_id: clientId, rows: part, apply, today: todayISO() });
-        out.rows.push(...r.rows); for (const k of ["rows", "new", "skipped", "held"]) out.counts[k] += r.counts[k] || 0; for (const [n, k] of Object.entries(r.counts.per || {})) out.counts.per[n] = (out.counts.per[n] || 0) + k; out.routing_on = r.routing_on; }
+        out.rows.push(...r.rows); for (const k of ["rows", "new", "skipped"]) out.counts[k] += r.counts[k] || 0; out.to_name = r.to_name; }
       if (apply) { setRes(out); toast(plural(out.counts.new, "claim") + " sent to the Submission desk."); onDone && onDone(); } else setPv(out);
     } catch (e) { toast(e.message, "err"); }
     setBusy(false);
@@ -9362,7 +9318,7 @@ function SubUploadBox({ ctx, onClose, onDone }) {
   };
   useEffect(() => { if (file && clientId) run(false); }, [file, clientId]);
   const shown = res || pv, c = shown && shown.counts;
-  return <Modal wide title="Upload new submission claims" sub="The client's new submission file. Each new claim goes to the Submission desk, to the person the client's Submission routing names. Claims already in Brahmastra are left as they are." onClose={onClose}
+  return <Modal wide title="Upload new submission claims" sub="The client's new submission file. Each new claim goes to the client's Submission person. Claims already in Brahmastra are left as they are." onClose={onClose}
     footer={<><button className="btn" onClick={onClose}>{res ? "Close" : "Cancel"}</button>{!res && <button className="btn primary" disabled={busy || !pv || !pv.counts.new} onClick={() => run(true)}>{pv ? "Send " + fmtInt(pv.counts.new) + " to the Submission desk" : "Send"}</button>}</>}>
     <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}><div style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={(v) => { setClientId(v); setPv(null); setRes(null); }} /></div>
       <button className="btn" onClick={() => inputRef.current && inputRef.current.click()}>{file ? "Pick another file" : "Pick the file"}</button>
@@ -9370,13 +9326,11 @@ function SubUploadBox({ ctx, onClose, onDone }) {
       {file && <span className="small muted">{file.name} · {file.sheet} · {plural(file.rows.length, "row")} read · Type column {file.col.type == null ? <b className="red-ink">not found</b> : "found"}</span>}</div>
     {busy && <div className="small muted mt8">Working…</div>}
     {shown && <>
-      {shown.routing_on === false && <div className="alert warn mt8">Submission routing is off for this client: every claim goes to the Submission person. Set it up on the client card (People and desks).</div>}
-      <div className="grid g4 mt8">{Object.entries(c.per).sort((a, b) => b[1] - a[1]).map(([n, k]) => <Kpi key={n} label={n} value={fmtInt(k)} tone="accent" />)}
-        {c.held > 0 && <Kpi label={shown.routing_on === false ? "Submission person" : "Held: Type needed"} value={fmtInt(c.held)} tone="warn" />}<Kpi label="Skipped" value={fmtInt(c.skipped)} sub="already in, twice, or no claim #" /></div>
+      <div className="grid g4 mt8"><Kpi label={shown.to_name || "Submission person"} value={fmtInt(c.new)} tone="accent" /><Kpi label="Skipped" value={fmtInt(c.skipped)} sub="already in, twice, or no claim #" /></div>
       {res && <div className="alert info mt8">{plural(c.new, "claim")} sent to the Submission desk.</div>}
       <div className="table-wrap mt8" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th>Row</th><th>Claim #</th><th>Patient</th><th>Insurance</th><th>Type (file)</th><th>Goes to</th><th>Why</th></tr></thead><tbody>
-        {shown.rows.map((x) => <tr key={x.row} className={x.result === "skip" ? "muted" : x.hold ? "row-sug" : ""}><td>{x.row}</td><td className="mono small">{x.claim_no || "–"}</td><td>{x.patient}</td><td className="small">{x.payer}{x.plan && x.plan !== x.payer ? <div className="tiny muted">{x.plan}</div> : null}</td>
-          <td className="small">{x.type_file || <span className="badge amber">empty</span>}</td>
+        {shown.rows.map((x) => <tr key={x.row} className={x.result === "skip" ? "muted" : ""}><td>{x.row}</td><td className="mono small">{x.claim_no || "–"}</td><td>{x.patient}</td><td className="small">{x.payer}{x.plan && x.plan !== x.payer ? <div className="tiny muted">{x.plan}</div> : null}</td>
+          <td className="small">{x.type_file || "–"}</td>
           <td>{x.result === "skip" ? <span className="badge gray">Skipped</span> : x.to_name ? <b>{x.to_name}</b> : <span className="badge amber">Submission person</span>}</td><td className="tiny muted">{x.why}</td></tr>)}
       </tbody></table></div></>}
   </Modal>;
@@ -9506,23 +9460,27 @@ function ClientEvFolders({ c, me }) {
       let drive_id, item_id;
       // the person's own Microsoft sign-in opens the link first when it can (no pop-up); otherwise Brahmastra's does
       try { if (await msx.account()) { const it = await msItemFromLink(edit.link.trim()); drive_id = driveIdOf(it); item_id = it.id; } } catch (e) { /* the server tries */ }
-      const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: d.month, link: edit.link.trim(), drive_id, item_id });
+      const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: edit.month || d.month, link: edit.link.trim(), drive_id, item_id });
       // Change moved it to another location (or sheet type): the old place lets go of it, so its sheets are not counted twice
       if (edit.from && ((edit.from.location_id || "") !== (edit.location_id || "") || edit.from.kind !== edit.kind)) await rpc("evfolders.remove", { id: edit.from.id });
-      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
+      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · read from the 1st of " + monthLabel(edit.month) : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
       setEdit(null); q.reload();
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
   };
-  const remove = async (f) => { if (!window.confirm("Take the " + (f.kind === "qa" ? "QA" : "appointment sheets") + " folder " + f.name + " off " + ml + "? Its rows leave the month.")) return;
+  const remove = async (f) => { if (!window.confirm("Take the " + (f.kind === "qa" ? "QA" : "appointment sheets") + " folder " + f.name + " off " + monthLabel(f.month) + "? Its rows leave the month.")) return;
     setBusy(f.id); try { await rpc("evfolders.remove", { id: f.id }); toast("Folder taken off."); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
   const places = [{ id: "", name: "Whole client" }, ...d.locations];
-  const rowsFor = places.map((pl) => ({ pl, prod: d.folders.find((f) => f.location_id === pl.id && f.kind === "prod"), qa: d.folders.find((f) => f.location_id === pl.id && f.kind === "qa") }))
+  const placeRows = (fs) => places.map((pl) => ({ pl, prod: fs.find((f) => f.location_id === pl.id && f.kind === "prod"), qa: fs.find((f) => f.location_id === pl.id && f.kind === "qa") }))
     .filter((r) => !r.pl.id || r.prod || r.qa);
+  // next month's links can be added ahead (owner, 22 Dec 2026): this month's stay as they are
+  const rowsFor = placeRows(d.folders), nextF = d.next_folders || [], nl = d.next ? monthLabel(d.next) : "", editMonth = (edit && edit.month) || d.month;
+  const folderTable = (rs) => <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
+        <tbody>{rs.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>;
   const cell = (f) => !f ? <span className="tiny muted">–</span> : <span><span className="mono small">{f.name}</span>{f.found_by === "auto" && <span className="badge gray" title="Found by its name, like last month's">found</span>}{f.found_by === "plan" && <span className="badge gray" title="Made by Brahmastra from the sheet plan">made</span>}
-    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : "not read yet"}</div>
+    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : f.month > d.month ? "read from the 1st of " + monthLabel(f.month) : "not read yet"}</div>
     <div className="row" style={{ gap: 4, marginTop: 2 }}>{safeHref(f.web_url) && <a className="btn sm" href={safeHref(f.web_url)} target="_blank" rel="noopener">Open ↗</a>}<button className="btn sm" onClick={() => copyPath(f.web_url || f.link)}>Copy link</button>
-      {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", from: f })}>Change</button>}
+      {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", month: f.month, from: f })}>Change</button>}
       {d.can_edit && <button className="btn sm link" disabled={!!busy} onClick={() => remove(f)}>Remove</button>}</div></span>;
   return (
     <div className={"od-box mt8 ev-box" + (d.needs_prod ? " ev-need" : "")}>
@@ -9530,16 +9488,18 @@ function ClientEvFolders({ c, me }) {
         <span className="row" style={{ gap: 6 }}>{d.can_edit && d.folders.length > 0 && <button className="btn sm primary" disabled={!!busy} onClick={read}>{busy === "read" ? "Reading…" : "Read now"}</button>}
           <button className="btn sm" onClick={() => { location.hash = "#/dentalev"; }}>Open EV dashboard</button></span></div>
       {d.needs_prod && <div className="alert err mt8 ev-need-msg"><b>{ml} folder links needed.</b> Paste this month's appointment sheets folder (and QA folder) so {ml}'s EV production is counted. The supervisors are reminded every morning until it is added.</div>}
-      {rowsFor.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
-        <tbody>{rowsFor.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>}
+      {rowsFor.length > 0 && folderTable(rowsFor)}
+      {nextF.length > 0 && <div className="mt8 ev-next"><div className="small"><b>{nl}</b> <span className="muted">· added ahead</span></div>{folderTable(placeRows(nextF))}</div>}
       {(d.files && Object.values(d.files).some((fs) => fs.some((x) => x.error))) && <div className="tiny amber-ink mt8">Some sheets could not be read: {Object.values(d.files).flat().filter((x) => x.error).slice(0, 3).map((x) => x.name + " (" + x.error + ")").join("; ")}.</div>}
       {d.prev_read_until > 0 && <div className="tiny muted mt8">{monthLabel(d.prev)}'s folders are still read until the 5th (late entries), then kept as history.</div>}
       {d.can_edit && (edit ? <div className="ev-edit mt8 row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {d.next && <select className="input sm" aria-label="Month" value={editMonth} disabled={!!edit.from} onChange={(e) => setEdit({ ...edit, month: e.target.value })}><option value={d.month}>{ml}</option><option value={d.next}>{nl}</option></select>}
           <select className="input sm" value={edit.location_id} onChange={(e) => setEdit({ ...edit, location_id: e.target.value })}>{places.map((pl) => <option key={pl.id || "all"} value={pl.id}>{pl.id ? pl.name + " (own folder)" : "Whole client"}</option>)}</select>
           <select className="input sm" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}><option value="prod">Appointment sheets</option><option value="qa">QA sheets</option></select>
-          <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + ml + " OneDrive folder link (https://…)"} />
-          <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + ml + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
-        : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "" })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
+          <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + monthLabel(editMonth) + " OneDrive folder link (https://…)"} />
+          <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + monthLabel(editMonth) + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
+        : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.month })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
+          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read from the 1st"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
           {d.history.length > 0 && <button className="btn sm link" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}</div>)}
       {!d.can_edit && d.history.length > 0 && <button className="btn sm link mt8" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}
       {hist && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Month</th><th>Where</th><th>Folder</th><th>Rows</th></tr></thead>
@@ -10469,8 +10429,6 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const shown = sort.sortRows(rows, { due_at: handoffDueKey });
   const pickCard = (k) => { setView("open"); setPick(pick === k ? "" : k); };
   const changed = () => { setSel(new Set()); q.reload(); refreshHandoffs && refreshHandoffs(); };
-  // Submission routing: the Submission person picks Vision or Medical for a claim held for its Type (BCBS with the Type empty)
-  const setType = async (h, type) => { setBusy(true); try { const r = await rpc("handoffs.setType", { id: h.id, type }); toast(r.to_name ? "Type " + type + ": given to " + r.to_name + "." : "Type " + type + " saved."); changed(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   // bulk (owner, 16 Dec 2026): tick claims (or all shown) and use the same choices each claim has, or give them all to one person
   const [sel, setSel] = useState(() => new Set());
   const selKey = useRef(fkey);
@@ -10517,7 +10475,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
-        {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubUp(true)} title="The client's new submission file: each new claim goes to the Submission desk, to the person its Submission routing names">⇪ Upload new submission claims</button>}
+        {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubUp(true)} title="The client's new submission file: each new claim goes to the client's Submission person">⇪ Upload new submission claims</button>}
         {subUp && <SubUploadBox ctx={ctx} onClose={() => setSubUp(false)} onDone={changed} />}
         <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ["compare", "Team · compare"]].map(([k, l]) =>
           <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
@@ -10603,9 +10561,6 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
               <td className="small">{isOpen && h.can_assign ? <Combo sm width={170} value={h.assigned_to || ""} onChange={(v) => assign(h, v)} placeholder="Assign to team…" disabled={busy}
                   options={[...team(h), ...ctx.users.filter((u) => u.id === me.id), ...(h.assigned_to && h.assigned_name ? [{ id: h.assigned_to, name: h.assigned_name }] : [])].filter((u, i, a) => a.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, label: u.id === me.id ? u.name + " (me)" : u.name }))} />
                 : h.assigned_name || (isOpen ? <span className="muted">with {h.lead_name}</span> : h.done_by_name)}
-                {h.route_why ? <div className="tiny muted" style={{ maxWidth: 220, marginTop: 3 }} title="Submission routing">Routed: {h.route_why}</div> : null}
-                {isOpen && h.dept === "submission" && h.status === "pending" && /Type needed/.test(h.route_why || "") && h.can_assign && <div className="row" style={{ gap: 4, marginTop: 4 }}>
-                  <span className="tiny">Type:</span>{SUB_TYPES.map((t) => <button key={t} className="btn sm" disabled={busy} onClick={() => setType(h, t)}>{t}</button>)}</div>}
                 {!isOpen && h.status === "complete" && <div className="tiny muted">{h.proof.ref}{h.proof.date ? " · " + fmtDate(h.proof.date) : ""}{h.proof.files && h.proof.files.length ? " · 📎 proof" : ""}</div>}
                 {!isOpen && (h.status === "assistance" || h.status === "rejected") && <div className="tiny" style={{ color: "var(--red-ink)" }}>{h.reason}</div>}</td>
               <td className="r">{!h.kept && <HandoffActions h={h} canClose={isOpen && h.can_close && !recheckLater(h)} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} />}</td>

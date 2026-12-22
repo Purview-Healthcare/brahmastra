@@ -116,8 +116,6 @@ ok("no claim was added in Test mode", (await rows("SELECT COUNT(*) AS n FROM cla
 ok("the sheet is protected again after the write", bookOf("fax").protected === true);
 
 S("Live: the rows go to the Submission desk as for every client");
-// a routing rule that would give Medical to someone else: the fax claims ignore it (owner: no Assigned to, no routing for this)
-await DB.prepare("UPDATE clients SET sub_routes_json = ? WHERE id = ?").bind(JSON.stringify({ on: true, vision: U.T1.id, medical: U.T1.id, meridian: U.T1.id }), cl.id).run();
 await A("ledger.setMode", { id: LF.id, mode: "live", note: "Owner checked the would-do rows, made-up" });
 later(); const s2 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
 ok("2 rows sent (3 and 7), 3 still to fix", s2.acted === 2 && s2.counts.desk === 2 && s2.counts.problem === 3, s2);
@@ -127,7 +125,7 @@ const raw3 = JSON.parse(k3.raw_json);
 ok("the fax details are on the claim (DOB, Ins ID, File, Page, Entered By, Source)", raw3.DOB === "03/08/1990" && raw3["Primary Ins ID#"] === "453905771" && raw3["File Name"] === "12.07.2026 01" && raw3["Page No."] === "1" && raw3["Entered By (Emp ID)"] === "D1" && raw3.Source === "Fax entry ledger", raw3);
 const h3 = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission'", k3.id))[0];
 ok("a Submission hand-off for the client's Submission person", h3 && h3.lead_id === U.U1.id && ["pending", "assigned"].includes(h3.status), h3);
-ok("not routed (no Assigned to, no routing rule used)", h3 && !h3.route_why && h3.assigned_to !== U.T1.id, h3 && [h3.route_why, h3.assigned_to]);
+ok("given to nobody else (no Assigned to)", h3 && !h3.assigned_to, h3 && h3.assigned_to);
 ok("the claim is In process, With Submission", k3.state === "in_process" && k3.handoff_status === "with_submission", [k3.state, k3.handoff_status]);
 const ev3 = await rows("SELECT * FROM claim_events WHERE claim_id = ? ORDER BY at", k3.id);
 ok("the history says who entered it (Dee Entry, Fax entry ledger)", ev3.some((e) => e.kind === "typed" && e.user_name === "Dee Entry" && e.text === "Fax entry ledger"), ev3.map((e) => [e.kind, e.user_name, e.text]));

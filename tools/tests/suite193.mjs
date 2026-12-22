@@ -194,6 +194,22 @@ S("Edit a ledger: point it at another Excel file");
   const s2 = await A("ledger.sync", { id: L3.id }).catch((e) => ({ e: String(e.message || e) }));
   const lr2 = await rows("SELECT rid FROM ledger_rows WHERE ledger_id = ? AND gone = 0 ORDER BY row_no", L3.id);
   ok("sync again: same row ids, nothing gone", s2.results && s2.results[0].ok && !s2.results[0].recent && JSON.stringify(lr2.map((x) => x.rid)) === JSON.stringify(lr.map((x) => x.rid)), { s2, lr2 });
+  // 22 Dec 2026 (seen live on REC and NAEC): the production file's own Status words were "not in the list", so every row was a problem
+  OD.books.set(prodF.id, { sheets: { "Payment posting": [PH, prow("INV-5101", 100, "Posted"), prow("INV-5102", 0, "Need assistance from AR"), prow("INV-5103", 100, "Something else")] } });
+  await unthrottle(); await A("ledger.sync", { id: L3.id });
+  const pw = await rows("SELECT claim_no, next_step, status, problem FROM ledger_rows WHERE ledger_id = ? AND gone = 0 ORDER BY row_no", L3.id);
+  ok("the production file's words are understood: Posted, Need assistance from AR (the Comment is the reason)", pw.length === 3 && pw[0].next_step === "Posted - closed" && pw[1].next_step === "Need AR assistance"
+    && !/not in the list|Pick the Reason/.test(pw[0].problem + pw[1].problem), pw);
+  ok("a word nobody knows is still a problem", pw[2].status === "problem" && /"Something else" is not in the list/.test(pw[2].problem), pw[2]);
+  // a past-months ledger turned Live, a row of someone who left (Emp ID not in Shastra): the sync failed on the claim's note
+  const pc = (await rows("SELECT id, claim_no, billed, balance FROM claims WHERE client_id = ? AND state = 'open' AND claim_no <> '' AND handoff_status = '' AND COALESCE(billed, balance) > 0 LIMIT 1", cl.id))[0], amt = pc.billed != null ? pc.billed : pc.balance;
+  const lrow = prow(pc.claim_no, amt, "Posted"); lrow[8] = amt; lrow[14] = amt; lrow[16] = 0; lrow[17] = "GONE1";
+  OD.books.set(prodF.id, { sheets: { "Payment posting": [PH, lrow] } });
+  await DB.prepare("UPDATE ledgers SET history = 1, mode = 'live', last_sync_at = NULL WHERE id = ?").bind(L3.id).run();
+  const s3 = await A("ledger.sync", { id: L3.id }).catch((e) => ({ e: String(e.message || e) }));
+  const nt = await rows("SELECT user_id, user_name FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 1", pc.id), ls = await rows("SELECT status, result, problem FROM ledger_rows WHERE ledger_id = ? AND gone = 0", L3.id);
+  ok("Live past ledger, Emp ID not in Shastra: synced, the note is Brahmastra's", s3.results && s3.results[0].ok && nt[0] && nt[0].user_id === "brahmastra" && ls[0].status === "closed", { s3, nt, ls });
+  await DB.prepare("UPDATE ledgers SET history = 0, mode = 'would' WHERE id = ?").bind(L3.id).run();
   await unthrottle();
   OD.books.set(prodF.id, { sheets: { "Payment posting": [["Totals"], ["x", "y"]] } });
   const e4 = await A("ledger.sync", { id: L3.id }).catch((e) => ({ e: String(e.message || e) }));
