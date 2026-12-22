@@ -87,7 +87,7 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   supervisors get a bell line and an email **each morning from 9 AM** (India time), once a day, until it is added.
 - **Next month ahead (owner, 22 Dec 2026, 2.207.0 / page 2.224.0).** *Add January 2027 folder links* saves next month's links any day
   of this month (one month ahead, no more). This month's links and rows stay; the new ones show under their own month and are read
-  from the 1st. A folder already named for the new month, or for the year ("2027", one sheet for the year), goes on by itself.
+  every hour from then on (2.214.0). A folder already named for the new month, or for the year ("2027", one sheet for the year), goes on by itself.
 - **This month left out (owner, 22 Dec 2026, 2.209.0).** No folder this month but next month's is in: the card is not red and nobody is reminded.
 - **Too big, or gone.** A sheet formatted to its last row (OneDrive says RangeExceedsLimit) is read 2,000 rows at a time. A folder
   deleted or moved in OneDrive says "Folder not found in OneDrive" on the card; rows already read stay.
@@ -114,7 +114,7 @@ before the month starts. The format does not change: each sheet is a copy of the
 - A file that is already there is **never written over**; a folder that is there is used, not made again.
 - The blank sheet must hold **no patients**: a sheet with any row under the headers is refused when the plan is saved.
 - The new month's folder becomes that month's **EV appointment sheets folder** (whole client or the plan's location;
-  shown as "made"), so the EV dashboard reads it from the 1st with no link to paste. A link someone set already is kept.
+  shown as "made"), so the EV dashboard reads it with no link to paste. A link someone set already is kept.
   A yearly plan does not change the EV folders.
 - **Bell**: the admins and the client's EV supervisors get "Appointment sheets ready for (month): (client · location),
   N sheets made". If OneDrive fails, one warning with the reason; Brahmastra tries again every hour until it works.
@@ -201,3 +201,22 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 - **Worked ahead**: next month's sheet is read every hour from the first upload, not from the 1st. A row counts in the month of its
   Work Date (January appointments verified on 22 December count in December).
 - Kept in Brahmastra: who uploaded, when, and the counts. Test: suite197.
+
+## Production counts on the DOW (server 2.214.0, page 2.237.0)
+
+Owner, 22 Dec 2026: "Dental users are working but dashboard not showing with live data. count user's production with the DOW".
+
+- **The day is the DOW.** In a sheet with a **DOW** column (Costa, Alpha, Dr Vontela, Brahmastra's own blank sheet) each row counts on its
+  DOW, in the DOW's month, never on the appointment date: January appointments verified on 22 December count on 22 December. A
+  sheet with no DOW column counts on its date as before (NAEC: Work Date).
+- **Worked ahead.** Next month's folders (appointment sheets and QA) are read every hour from the day their link is saved, for every client,
+  not from the 1st.
+- **Data issues.** A Status with an empty DOW, or a DOW that cannot be read, is **No DOW**; a DOW later than today is **DOW after today**. Both
+  are red in the month they are found, not counted, until the sheet is fixed.
+- **Pending appointments** (owner, same day: "add apt count without status & dow to see how many are still pending"). A row with no Status and
+  no DOW is pending, with or without an Emp ID. It is not a data issue. The Production tab has the count and a table by appointment
+  date and sheet (counted, pending, with and without an Emp ID; red when the date has passed; link to the sheet). This month's page shows
+  everything still pending, next month's sheets too; another month shows its own.
+- **Emp ID** typed with a space or dash ("PHC 100") is PHC100.
+- One patient with two appointments worked on the same DOW is two pieces of work.
+- Every sheet of the months being read was read once more after this change (EV_READER in the file's stamp). Test: suite199.
