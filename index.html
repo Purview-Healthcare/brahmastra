@@ -107,6 +107,24 @@ a{color:var(--tealink)}
 .nav .menu button.on{background:var(--soft);color:var(--tealink);font-weight:600}
 .nav .menu button:hover{background:var(--hover);color:var(--ink)}
 .main{max-width:1360px;margin:0 auto;padding:22px 20px 70px}
+/* Workflow tab: the client buttons and the flow chart */
+.wf-pick{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.wf-pick button{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:10px 16px;min-width:150px;max-width:100%;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
+.wf-pick button:hover{background:var(--hover)}.wf-pick button.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.wf-pick b{display:block;font-size:15px}.wf-pick span{font-size:12px;color:var(--slate)}
+.card.wf{padding:0;margin-bottom:16px}.card.wf>h2{font-size:15px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+.wf-scroll{overflow-x:auto;padding:14px 16px}.wf-c{position:relative;margin:0 auto}.wf-c svg{position:absolute;left:0;top:0;overflow:visible}
+.wf-c path.l{fill:none;stroke:var(--faint);stroke-width:1.6;stroke-linejoin:round}.wf-c path.h{fill:var(--faint)}
+.wf-n{position:absolute;box-sizing:border-box;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:9px 11px;display:flex;flex-direction:column;text-align:left;font-family:inherit;color:var(--ink);overflow:hidden}
+button.wf-n{cursor:pointer}button.wf-n:hover{background:var(--hover)}button.wf-n:focus-visible,.wf-pick button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.wf-n b{font-size:13.5px;line-height:1.25}.wf-n .d{font-size:12px;color:var(--body);line-height:1.35;margin-top:3px}
+.wf-n .w{font-size:11.5px;color:var(--slate);margin-top:auto;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wf-n.you,button.wf-n.you:hover{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal);background:linear-gradient(var(--soft),var(--soft)),var(--card)}.wf-n.you .w{color:var(--tealink)}
+.wf-n.end,button.wf-n.end:hover{background:var(--card2)}
+.wf-l{position:absolute;font-size:11.5px;font-weight:600;color:var(--slate);background:var(--card);padding:0 5px;transform:translate(-50%,-50%);white-space:nowrap}
+.wf-k{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--slate);padding:0 16px 14px;align-items:center}
+.wf-k i{display:inline-block;width:14px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line2);background:var(--card)}.wf-k i.you{border:2px solid var(--teal);background:var(--soft)}.wf-k i.end{background:var(--card2)}
+@media print{.wf-scroll{overflow:visible}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:18px 20px}
 .card.tight{padding:12px 14px}
 .mt{margin-top:14px}.mb{margin-bottom:14px}.mt8{margin-top:8px}.mt16{margin-top:16px}
@@ -918,4 +936,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=eb864c8fa3"></script></body></html>
+<script src="app/app.js?v=23e9c68288"></script></body></html>
