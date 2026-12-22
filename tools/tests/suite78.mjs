@@ -28,6 +28,13 @@ ok("Santa shows 1 Dec to 6 Jan only", santa(new Date(2026, 11, 1)) && santa(new 
 ok("Santa has the hat, beard, bell, sack and snow, and no bow", ["snHat", "snBeard", "snBell", "snSack", "snFlake"].every((c) => BS.includes('class="' + c + '"')) && !BS.includes("sbBow"));
 ok("the floating bot uses Santa in season", src.includes("__html: santaSeason() ? BOT_SANTA_SVG : BOT_FACE_SVG") && /@keyframes snRing/.test(css));
 
+S("Snow after sign in (owner, 22 Dec 2026, page 2.228.0)");
+const snow = vm.runInContext("LOGIN_SNOW", app), snowSrc = src.slice(src.indexOf("function loginSnow()"), src.indexOf("// never in the way of signing in"));
+ok("8 seconds, with a soft fade inside them", snow.secs === 8 && snow.fade > 0 && snow.fade < snow.secs, snow);
+ok("starts at sign in only, once in the page", src.split("loginSnow()").length === 3 && src.includes("setMe(u); loginSnow();"));
+ok("same dates as Santa, not with reduce motion, and it removes itself", snowSrc.includes("!santaSeason()") && snowSrc.includes("prefers-reduced-motion: reduce") && snowSrc.includes("if (t >= secs) { cv.remove(); return; }"));
+ok("clicks pass through, and it is not printed", /#login-snow\{[^}]*pointer-events:none/.test(css) && css.includes("@media print{#login-snow{display:none}}"));
+
 S("Sarthi bow (owner, 17 Dec 2026, page 2.196.0)");
 ok("a small pink bow on the right of the head", src.includes('<g class=\\"sbBow\\" transform=\\"translate(160 30) rotate(24)\\">'));
 

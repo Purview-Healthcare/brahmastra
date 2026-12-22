@@ -814,6 +814,8 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .help-fab{position:fixed;z-index:45;width:140px;height:140px;border-radius:18px;border:0;padding:0;display:flex;align-items:center;justify-content:center;background:transparent;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;animation:botBounce 1.6s ease-out .4s 1}
 @keyframes botBounce{0%{transform:translateY(0)}15%{transform:translateY(-14px)}30%{transform:translateY(0)}45%{transform:translateY(-8px)}60%,100%{transform:translateY(0)}}
 .help-fab .bf-face,.help-fab .bf-face svg{width:100%;height:100%}
+/* 2.228.0 snow after sign in: over everything, clicks pass through */
+#login-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999}@media print{#login-snow{display:none}}
 /* 2.227.0 Santa Sarthi: the bell rings, the hat nods, snow falls */
 .snBell{transform-box:fill-box;transform-origin:50% 0;animation:snRing .9s ease-in-out infinite}
 @keyframes snRing{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
@@ -895,4 +897,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=ed25a74e5c"></script></body></html>
+<script src="app/app.js?v=b10e33a346"></script></body></html>
