@@ -3522,8 +3522,9 @@ const STK_TH = ["th1", "th2", "th3", "th4", "th5"], STK_CF = ["cf1", "cf2", "cf3
 const StkChip = ({ n, lg }) => (n == null ? <span className="stk sn">–</span> : <span className={"stk s" + n + (lg ? " lg" : "")} title={"Stack " + n}>{n}</span>);
 const StkSc = ({ v, max }) => <span className={"sc " + (v >= max ? "full" : v > 0 ? "mid" : "zero")}>{stkN(v)}</span>;
 // a typed cell (yellow, dashed): "enter" while empty; a click opens it when the viewer may type it, else it only says who typed it
-function StkTyped({ text, empty, typed, can, onEdit, hint }) {
+function StkTyped({ text, empty, typed, can, onEdit, hint, plain }) {
   const tip = typed ? "Typed by " + typed.by + ", " + fmtWhen(typed.at) + (typed.note ? ": " + typed.note : "") : hint || "";
+  if (plain) return <span title={tip || undefined}>{empty ? "–" : text}</span>;   // worked out by Brahmastra, nobody types it
   if (!can) return <span className={"typed ro" + (empty ? " need" : "")} title={tip}>{empty ? "–" : text}</span>;
   return <button type="button" className={"typed" + (empty ? " need" : "")} title={tip} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{empty ? "enter" : text}</button>;
 }
@@ -3915,23 +3916,23 @@ function StackReportTab({ me, params }) {
   );
 }
 function StackAssocRow({ r, onOpen, onEdit }) {
-  const can = !!r.can_edit, s = r.s;
+  const can = !!r.can_edit, open = can && !r.ev, s = r.s;   // on EV only PKT is typed (owner, 23 Dec 2026)
   return (
     <tr className="click" onClick={onOpen}>
       <td className="muted">{r.rank}</td>
       <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title, r.left_on ? "left " + fmtDate(r.left_on) : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
       <td className="num">{r.tracked ? <>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}{r.extra ? <div className="tiny muted" title={stkExtraFiles(r) || undefined}>incl. {fmtInt(r.extra)} extra</div> : null}<div className="b">{stkPct(r.pct)}</div></>
-        : <StkTyped can={can} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
+        : <StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
           hint={r.ev ? "Counted from the EV sheets, against the daily target for the days present" : "Brahmastra has no work numbers for this role: the team lead types them"} onEdit={() => onEdit("prod")} />}</td>
       <td className="num"><StkSc v={s.prod} max={10} /></td>
-      <td className="num"><StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} /></td>
+      <td className="num"><StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint={r.ev ? (r.quality == null ? "No dental QA audit this month" : "From the dental QA, " + plural(r.quality_audits, "audit")) : ""} onEdit={() => onEdit("quality")} /></td>
       <td className="num"><StkSc v={s.qual} max={10} /></td>
       <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
       <td className="num"><StkSc v={s.att} max={10} /></td>
       <td className="num">{r.late}</td><td className="num"><StkSc v={s.late} max={1} /></td>
       <td className="num nw">{r.brk_avg == null ? "–" : <><b className={r.brk_avg > (r.brk_limit || 60) ? "red-ink" : ""}>{Math.round(r.brk_avg)}m</b><br /><span className="tiny muted">{Math.round(r.brk_break_avg)}m + {Math.round(r.brk_idle_avg)}m idle</span></>}</td>
       <td className="num">{r.brk}</td><td className="num"><StkSc v={s.brk} max={1} /></td>
-      <td><StkTyped can={can} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint="Yes unless the team lead changes it" onEdit={() => onEdit("tp")} /></td>
+      <td><StkTyped can={open} plain={!!r.ev} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint={r.ev ? "" : "Yes unless the team lead changes it"} onEdit={() => onEdit("tp")} /></td>
       <td className="num"><StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} /></td>
       <td className="num"><StkSc v={s.pkt} max={2} /></td>
       <td className="num">{stkHM(r.tos)}</td><td className="num"><StkSc v={s.tos} max={5} /></td>
@@ -3965,7 +3966,7 @@ function StackTlRow({ t, ticks, onOpen, onTick }) {
 /* How one person's month was worked out (drawing 2): each parameter, what Brahmastra found, the band that applied, the score
    and where it came from; their last months. Also the associate's own My stack card opens it. */
 function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
-  const s = r.s, can = !!(r.can_edit && onEdit);
+  const s = r.s, can = !!(r.can_edit && onEdit), open = can && !r.ev;
   const SRC = { b: <span className="src b">Brahmastra</span>, s: <span className="src s">Shastra</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
   const shastra = r.shastra === "ok" ? SRC.s : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span>;
@@ -3973,18 +3974,18 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
   const L = (name, found, applied, sc, max, from) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap"><StkSc v={sc} max={max} /> <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
   const prodFound = r.tracked ? (r.expected > 0 ? <>{stkN(r.achieved, 1)} {r.extra ? <>done (claims, team task items and <b>{fmtInt(r.extra)} extra production</b>)</> : "claims and task items done"} against {stkN(r.expected, 1)} expected = <b>{stkPct(r.pct)}</b><div className="tiny muted">the same numbers as Team status{r.avr_prod != null ? " · " + stkN(r.avr_prod, 1) + " a day done, " + stkN(r.avr_target, 1) + " a day expected" : ""}</div>
       {r.extra_files && r.extra_files.length ? <div className="tiny muted">Extra production from {stkExtraFiles(r)}</div> : null}</> : "No target on the days counted")
-    : <><StkTyped can={can} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.present, 1) + " days present" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
+    : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.present, 1) + " days present" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
   return (
     <Modal wide title={r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
       <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || (r.ev && !r.achieved_typed && !r.expected_typed) ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
-        {L("Quality", <StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "evqa" ? <span className="src b">Dental QA · {plural(r.quality_audits, "audit")}</span> : r.quality_from === "qa" ? <span className="src b">QA tracker</span> : typedSrc(r.quality_typed))}
+        {L("Quality", <StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "evqa" ? <span className="src b">Dental QA · {plural(r.quality_audits, "audit")}</span> : r.quality_from === "qa" ? <span className="src b">QA tracker</span> : r.ev ? <span className="src b">No QA audit yet</span> : typedSrc(r.quality_typed))}
         {L("Attendance", <>{r.al ? <>{stkN(r.al, 1)} {r.al === 1 ? "day" : "days"} of approved or sick leave ({stkDays(r.al_days)})</> : "No approved or sick leave"}{" · "}{r.lwp ? <span className="red-ink">{stkN(r.lwp, 1)} {r.lwp === 1 ? "day" : "days"} of leave without pay or absent ({stkDays(r.lwp_days)})</span> : "no leave without pay or absence"}<div className="tiny muted">{stkN(r.present, 1)} of {plural(r.working, "working day")} present · shrinkage {stkPct(r.shrink)}</div></>, r.why.att, s.att, 10, shastra)}
         {L("Late login", r.late ? <>Late on <b>{r.late}</b> {r.late === 1 ? "day" : "days"} ({stkDays(r.late_days)})</> : "No late login", r.why.late, s.late, 1, shastra)}
         {L("Breaks + idle", r.brk ? <>Breaks + idle over {r.brk_limit || 60} min on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + (x[2] != null ? x[2] + "m + " + x[3] + "m idle = " : "") + x[1] + "m").join(", ")}){r.brk_avg != null ? <> · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = <b>{Math.round(r.brk_avg)}m</b></> : null}</> : r.brk_avg != null ? <>No day over {r.brk_limit || 60} min · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = {Math.round(r.brk_avg)}m</> : "No day over the limit", r.why.brk, s.brk, 1, shastra)}
-        {L("Team player", <StkTyped can={can} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">Starts as Yes</span>)}
+        {L("Team player", <StkTyped can={open} plain={!!r.ev} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">{r.ev ? "Always Yes" : "Starts as Yes"}</span>)}
         {L("PKT %", <StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} />, r.why.pkt, s.pkt, 2, typedSrc(r.pkt_typed))}
         {L("Time on system", r.tos != null ? <>Average <b>{stkHM(r.tos)} min</b> a day over {plural(r.tos_days, "day")}</> : "No time on floor in Shastra", r.why.tos, s.tos, 5, shastra)}
       </tbody></table></div>
@@ -14487,7 +14488,7 @@ function EvStackCard({ s, me }) {
   return (
     <div className="card stk-card ev-stack">
       <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Stack rank</h3>
-        <div className="sub">Best first, on your stack sheet's rules: production, quality, attendance, others and time on system, out of 40. The team lead can type over the yellow cells. Click a person to see how it was worked out.</div></div>
+        <div className="sub">Best first, on your stack sheet's rules: production, quality, attendance, others and time on system, out of 40. Only PKT is typed, by the team lead; quality comes from the dental QA. Click a person to see how it was worked out.</div></div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" role="radiogroup" aria-label="Who is ranked">{[[true, "Whole EV team"], [false, "This client"]].map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={all === k} className={all === k ? "on" : ""} onClick={() => setAll(k)}>{l}</button>)}</div>
           <button className="btn sm" disabled={!d} onClick={() => setCrit(true)}>How it is worked out</button><button className="btn sm" disabled={!rows.length} onClick={dl}>⬇ Download</button></div></div>
       <ErrorBox error={q.error} />

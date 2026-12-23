@@ -8652,14 +8652,14 @@ async function stackLive(env, month, today, skip, span) {
       // time on system: the finished days with time on floor (a shift still open is not over yet)
       if (x.tof_min > 0 && !x.open) { tosSum += x.tof_min; tosN++; }
     }
-    const t = tsBy.get(u.id), tracked = !!t, aT = tracked ? null : T(u.id, "achieved"), eT = tracked ? null : T(u.id, "expected");
+    const t = tsBy.get(u.id), tracked = !!t;
     const present = working - al - lwp;
-    // someone on Eligibility Verification: the EV sheets fill the work and the QA (a typed value still wins)
-    const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null;
+    // someone on Eligibility Verification: the EV sheets fill the work and the QA, and only PKT is typed (owner, 23 Dec 2026)
+    const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null, aT = tracked || ev ? null : T(u.id, "achieved"), eT = tracked || ev ? null : T(u.id, "expected");
     const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : ev && present > 0 ? round2(ev.target * present) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
-    const qT = T(u.id, "quality"), qaU = evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
-    const tT = T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
+    const qT = ev ? null : T(u.id, "quality"), qaU = evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
+    const tT = ev ? null : T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
     const s = stackAssocScore({ pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos });
     const l = u.reports_to ? byId.get(u.reports_to) : null;
     // the extra production in Achieved (Team status's own part of it, on the same days), with the files it came from
@@ -8674,7 +8674,7 @@ async function stackLive(env, month, today, skip, span) {
       tp, tp_typed: tT, pkt, pkt_typed: pT, tos, tos_days: tosN, shastra: fl.state !== "ok" ? fl.state : seen ? "ok" : "none", s,
       why: { prod: stackApplied(R.prod, pct), qual: stackApplied(R.qual, quality), att: stackAttApplied(al, lwp), late: stackApplied(R.count, lateDays.length),
         brk: stackApplied(R.count, brkDays.length), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), tos: stackApplied(R.tos, tos), stack: stackApplied(R.stack, s.pct) },
-      to_enter: [...(!tracked && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
+      to_enter: [...(!tracked && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null && !ev ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
   });
   // the team leads: each one's whole team
   const leavers = await stackLeavers(env, users, first, last, last < today ? last : today);
@@ -12411,6 +12411,9 @@ const OPS = {
       // an associate is locked once their row is in a snapshot of the month, whichever team it was locked with (stackLockedIds)
       if (stackLockedIds(locks).has(id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
       if ((field === "achieved" || field === "expected") && isArBiller(who)) throw bad("Brahmastra works out " + who.name + "'s productivity (the same numbers as Team status), so it is not typed.");
+      // on Eligibility Verification only PKT is typed (owner, 23 Dec 2026): the rest comes from the EV sheets, the dental QA and Shastra
+      if (field !== "pkt" && !isArBiller(who) && (await evStackWork(env, first, last, month, await all(env, "SELECT id, emp_id, name, active FROM users"))).has(id))
+        throw bad("Only PKT is typed for " + who.name + ": Brahmastra fills the rest from the EV sheets, the dental QA and Shastra.");
     }
     const raw = payload.value == null ? "" : str(payload.value, 40).trim();
     let value = "";

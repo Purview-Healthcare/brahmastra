@@ -48,13 +48,15 @@ S("2. The stack rank");
   ok("everyone with EV work, on every EV client", d.rows.length === 3 && W.achieved === 160 && W.ev_clients.length === 2, d.rows.map((r) => [r.name, r.achieved]));
   ok("expected: the daily target for the days present", V.present > 0 && V.expected === 10 * V.present && Math.abs(V.pct - 200 / V.expected) < 1e-9, [V.present, V.expected]);
   ok("quality: the average dental QA score", V.quality === 0.995 && V.quality_from === "evqa" && V.s.qual === 10 && W.quality === 0.94 && W.s.qual === 6, [V.quality, W.quality]);
-  ok("no audit: empty, to be typed, never 0%", by.Nora.quality === null && by.Nora.to_enter.includes("quality"));
+  ok("no audit: empty, never 0%, and nothing to type but PKT", by.Nora.quality === null && by.Nora.to_enter.join() === "pkt", by.Nora.to_enter);
   ok("ranked by the percentage of 40", d.rows.map((r) => r.rank).join() === "1,2,3" && d.rows[0].id === V.id && d.rows.every((r, i, a) => !i || a[i - 1].s.pct >= r.s.pct) && d.lines.of === 40);
   const m = (await A("stack.month", { month: "2026-11" })).rows.find((r) => r.id === V.id);
   ok("the Stack report shows the same score", m.s.total === V.s.total && m.achieved === V.achieved && m.s.stack === V.s.stack);
-  await A("stack.save", { month: "2026-11", user_id: V.id, field: "quality", value: "90" }); await A("stack.save", { month: "2026-11", user_id: V.id, field: "pkt", value: "100" });
+  for (const [f, v] of [["quality", "90"], ["achieved", "1"], ["expected", "1"], ["tp", "no"]]) ok(f + " cannot be typed for EV", /Only PKT/.test(await deny(A("stack.save", { month: "2026-11", user_id: V.id, field: f, value: v }))));
+  await x("INSERT INTO stack_typed (subject_id, month, field, value, at) VALUES (?, '2026-11', 'quality', '0.5', 1)", V.id);
+  await A("stack.save", { month: "2026-11", user_id: V.id, field: "pkt", value: "100" });
   const t = (await A("dentalev.stack", { client_id: c1, month: "2026-11" })).rows.find((r) => r.id === V.id);
-  ok("a typed value wins, PKT counts", t.quality === 0.9 && t.quality_from === "typed" && t.s.pkt === 2, [t.quality, t.s.pkt]);
+  ok("PKT is typed and counts; an old typed quality is not used", t.quality === 0.995 && t.quality_from === "evqa" && t.s.pkt === 2, [t.quality, t.s.pkt]);
   ok("a month with no finished day has no rank yet", (await A("dentalev.stack", { client_id: c1, month: "2027-01" })).not_started === true);
   ok("a verifier does not see the rank", /team leads/.test(await deny((async () => { const u = await app.loginAs?.(id.Vera); return (u || as(await token(id.Vera)))("dentalev.stack", { client_id: c1, month: "2026-11" }); })())));
 }
