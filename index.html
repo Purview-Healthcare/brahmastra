@@ -583,6 +583,10 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .cmdk-overlay{padding-top:8px}.cmdk-foot span:last-child{display:none}
 }
 .fb-tab:hover{opacity:1;padding-left:11px}
+.fb-tab.wf-tab{top:auto;bottom:calc(56% + 10px);background:var(--card);color:var(--tealink);box-shadow:0 0 0 1.5px var(--teal),0 6px 18px rgba(0,0,0,.18);opacity:1}
+.hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
+@keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
+@media (max-width:760px){.fb-tab.wf-tab{bottom:178px}.hist.wf-panel{width:100vw;padding:14px 12px}}
 .fb-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .fb-file{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card2);height:104px;display:flex;align-items:center;justify-content:center}
 .fb-file img{width:100%;height:100%;object-fit:cover;display:block}.fb-file .pdf{font-weight:700;color:var(--slate);font-size:12px;padding:8px;text-align:center}
@@ -949,4 +953,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=ac8e936ef3"></script></body></html>
+<script src="app/app.js?v=1825f34274"></script></body></html>

@@ -2682,13 +2682,14 @@ function deskOf(me, ho) {
   if (!d.has("posting")) return "submission";
   return "both";
 }
+/* Workflow (owner, 23 Dec 2026): not on the bar; a tab on the right edge, like Feedback, that opens a panel over the page. For every
+   team lead and up, and anyone else set on a client card (a backup sees what the lead sees). */
+const wfHas = (me) => me.role === "supervisor" || (me.resp_clients || []).length > 0;
 /* The tabs, with the less-used screens grouped under Work and Manage so the bar stays one row. */
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and nothing else (the server allows them nothing else)
-  // Workflow (owner, 22 Dec 2026): every team lead and up, and anyone else set on a client card (a backup sees what the lead sees)
-  const wf = me.role === "supervisor" || (me.resp_clients || []).length ? [["workflow", "Workflow"]] : [];
-  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...(me.role === "supervisor" ? [["team", "Team targets"]] : []), ...wf, ...inbox];
+  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...(me.role === "supervisor" ? [["team", "Team targets"]] : []), ...inbox];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   const desk = deskOf(me, ho);
@@ -2700,12 +2701,12 @@ const navFor = (me, ho, fb, at, tk) => {
   // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
   if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
     return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ...(post && !isSmeUI(me) ? [["live", "Live"]] : []), ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
-    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, ...wf, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
+    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"], ...inbox];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
-    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"]];
+    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
   }
   // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
@@ -2717,7 +2718,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // Audit (2.139.0): one tab for AR quality, its sub tabs inside
   // owner, 15 Dec 2026 (later): Live is a tab of its own (the floor now, and Inventory); Reports is one tab with four sub tabs
   // (People - Stack Rank, SLA, Sasha's Third Eye; owner 16 Dec 2026: Compare is inside People - Stack Rank), nothing twice. RACI under Manage.
-  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], ...wf, { g: "Manage", items: [["raci", "RACI"], ...manage] }];
+  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], { g: "Manage", items: [["raci", "RACI"], ...manage] }];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
    (People and Quality): now only its own. Owner, 16 Dec 2026: no Compare tab (it showed Third Eye's Comparison twice). The
@@ -3007,7 +3008,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
   // Esc closes the profile menu and an open menu group.
   useEffect(() => { if (!menu && !openG) return undefined; const k = (e) => { if (e.key === "Escape") { setMenu(false); setOpenG(null); } };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [menu, openG]);
-  const [fbOpen, setFbOpen] = useState(false);
+  const [fbOpen, setFbOpen] = useState(false), [wfOpen, setWfOpen] = useState(false);
   const [guide, setGuide] = useState(null);   // Sarthi's Show me the way: the topic and the buttons to light up in turn
   // The menu takes a row of its own under the logo whenever it does not fit on one line beside the logo and the tools (a
   // tablet held upright, a half-screen window), instead of being squeezed into a narrow column; on a phone it always has one.
@@ -3083,6 +3084,8 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {me.role === "supervisor" && !deskOf(me, handoffs) && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
       {me.role === "supervisor" && !deskOf(me, handoffs) && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
+      {wfHas(me) && <button type="button" className="fb-tab wf-tab" onClick={() => setWfOpen(true)} title="How the work runs for each of your clients">Workflow</button>}
+      {wfOpen && <WorkflowPanel me={me} allowed={allowedViews} go={(v, p) => { setWfOpen(false); onGo(v, p); }} onClose={() => setWfOpen(false)} />}
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
       {fbOpen && <FeedbackModal page={pageLabel} onClose={() => setFbOpen(false)} />}
       <HelpBot me={me} nav={nav} view={view} allowed={allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} onGuide={(g) => setGuide({ ...g, key: Date.now() })} />
@@ -14563,17 +14566,17 @@ function WfChart({ name, chart, open }) {
     <div className="wf-k"><span><i className="you" />{mine ? "Your step" : "Supervisor's step"}</span><span><i />Someone else's step</span><span><i className="end" />The end</span><span>Click a box to open that page.</span></div></div>;
 }
 let WF_LAST = "";   // the client picked last, so Back from a page returns to the same chart
-function WorkflowView({ me, go, params, allowed }) {
+function WorkflowPanel({ me, go, allowed, onClose }) {
   const { data, error, loading } = useRpc("workflow.mine", {}, []);
-  const [pick, setPick] = useState((params && params.client_id) || WF_LAST);
+  const [pick, setPick] = useState(WF_LAST);
   const list = (data && data.clients) || [], c = list.find((x) => x.id === pick) || list[0], all = me.is_admin || me.access_all;
   const open = (pages) => { const p = pages.find(([v]) => allowed.includes(v)); return p ? () => go(p[0], p[1]) : null; };
-  return <div><h1>Workflow</h1><div className="sub">{all ? "How the work runs for each client. Pick a client." : "How the work runs for each client assigned to you. Pick a client."}</div>
+  return <SidePanel className="wf-panel" label="Workflow" onClose={onClose}><div className="row between"><div><h1>Workflow</h1><div className="sub">{all ? "How the work runs for each client. Pick a client." : "How the work runs for each client assigned to you. Pick a client."}</div></div><button type="button" className="btn" onClick={onClose}>Close</button></div>
     {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Spinner label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
       <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => { const own = x.mine.filter((m) => m.as !== "team"); return <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>
         <b>{x.name}</b><span>{own.length ? "You: " + wfSay(own) : wfSay(x.mine)}</span></button>; })}</div>
       {wfCharts(c).map((ch) => <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} />)}</>}
-  </div>;
+  </SidePanel>;
 }
 function EvView({ me, params, go }) {
   const [clientId, setClientId] = useState((params && params.client_id) || "");
@@ -17665,7 +17668,6 @@ function App() {
     : view === "roster" ? <RosterView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
     : view === "raci" ? <RaciView {...props} />
-    : view === "workflow" ? <WorkflowView {...props} allowed={allowed} />
     : view === "client" && me.role === "supervisor" ? <ClientView {...props} />
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />
