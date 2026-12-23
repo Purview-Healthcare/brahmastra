@@ -161,7 +161,7 @@ v = await PIA("pteam.status", { from: D(10, 1), to: D(10, 31), client_id: sun.id
 ok("one client: only what was posted on it", row("Bina Testperson", v).posted === 60000 && row("Asha Testperson", v).posted === 88408 && row("Chand Testperson", v).posted === 0, row("Bina Testperson", v));
 
 S("A poster's own target");
-r = await T(() => PIA("pteam.setTarget", { user_id: U("Bina Testperson").id, target: 5000, reason: "" })); ok("a reason is needed", !r.ok && /Say why/.test(r.e), r);
+r = await T(() => PIA("pteam.setTarget", { user_id: U("Bina Testperson").id, target: 5000, reason: "" })); ok("a reason is needed", !r.ok && /Write a comment/.test(r.e), r);
 r = await T(() => PIA("pteam.setTarget", { user_id: U("Bina Testperson").id, target: -1, reason: "new joiner" })); ok("a negative target is refused", !r.ok, r);
 r = await T(() => ASHA("pteam.setTarget", { user_id: U("Bina Testperson").id, target: 5000, reason: "x y z w" })); ok("a poster cannot set targets", !r.ok && r.status === 403, r);
 r = await T(() => PIA("pteam.setTarget", { user_id: U("Arun Testperson").id, target: 5000, reason: "x y z w" })); ok("not for an AR biller", !r.ok && /poster/.test(r.e), r);
