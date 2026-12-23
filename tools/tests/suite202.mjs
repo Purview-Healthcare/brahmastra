@@ -1,4 +1,4 @@
-/* Suite 202 (owner, 23 Dec 2026; 2.217.0 / page 2.243.0): the EV page's production breakdown month by month, and the dental team's
+/* Suite 202 (owner, 23 Dec 2026; 2.217.0 / page 2.244.0): the EV page's production breakdown month by month, and the dental team's
    stack rank on the owner's April stack sheet (the Stack report's own scores, fed by the EV sheets). Made-up people only. */
 import { makeRig } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
