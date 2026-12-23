@@ -108,14 +108,17 @@ a{color:var(--tealink)}
 .nav .menu button:hover{background:var(--hover);color:var(--ink)}
 .main{max-width:1360px;margin:0 auto;padding:22px 20px 70px}
 /* Workflow tab: the client buttons and the flow chart */
-.wf-pick{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
-.wf-pick button{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:10px 16px;min-width:150px;max-width:100%;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
-.wf-pick button:hover{background:var(--hover)}.wf-pick button.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
-.wf-pick b{display:block;font-size:15px}.wf-pick span{font-size:12px;color:var(--slate)}
-.card.wf{padding:0;margin-bottom:16px}.card.wf>h2{font-size:15px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+.wf-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.wf-head h1{font-size:19px;margin:0}.wf-head .btn{margin-left:auto}
+.wf-pick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.wf-pick button{border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:600;line-height:1.5;font-family:inherit;cursor:pointer;color:var(--body);max-width:100%}
+.wf-pick button:hover{background:var(--hover)}.wf-pick button.on{border-color:var(--teal);background:var(--soft);color:var(--tealink)}
+.wf-tabs{display:flex;gap:2px;flex-wrap:wrap;padding:4px 10px 0;border-bottom:1px solid var(--line)}
+.wf-tabs button{border:0;background:none;padding:9px 12px;font-size:13.5px;font-weight:600;font-family:inherit;color:var(--slate);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.wf-tabs button:hover{color:var(--ink)}.wf-tabs button.on{color:var(--tealink);border-bottom-color:var(--teal)}.wf-tabs button:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.card.wf{padding:0;margin-bottom:16px}
 .wf-scroll{overflow-x:auto;padding:14px 16px}.wf-c{position:relative;margin:0 auto}.wf-c svg{position:absolute;left:0;top:0;overflow:visible}
 .wf-c path.l{fill:none;stroke:var(--faint);stroke-width:1.6;stroke-linejoin:round}.wf-c path.h{fill:var(--faint)}
-.wf-n{position:absolute;box-sizing:border-box;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:9px 11px;display:flex;flex-direction:column;text-align:left;font-family:inherit;color:var(--ink);overflow:hidden}
+.wf-n{position:absolute;box-sizing:border-box;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:7px 11px;display:flex;flex-direction:column;text-align:left;font-family:inherit;color:var(--ink);overflow:hidden}
 button.wf-n{cursor:pointer}button.wf-n:hover{background:var(--hover)}button.wf-n:focus-visible,.wf-pick button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .wf-n b{font-size:13.5px;line-height:1.25}.wf-n .d{font-size:12px;color:var(--body);line-height:1.35;margin-top:3px}
 .wf-n .w{font-size:11.5px;color:var(--slate);margin-top:auto;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -583,6 +586,10 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .cmdk-overlay{padding-top:8px}.cmdk-foot span:last-child{display:none}
 }
 .fb-tab:hover{opacity:1;padding-left:11px}
+.fb-tab.wf-tab{top:auto;bottom:calc(56% + 10px);background:var(--card);color:var(--tealink);box-shadow:0 0 0 1.5px var(--teal),0 6px 18px rgba(0,0,0,.18);opacity:1}
+.hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:14px 20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
+@keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
+@media (max-width:760px){.fb-tab.wf-tab{bottom:178px}.hist.wf-panel{width:100vw;padding:14px 12px}}
 .fb-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .fb-file{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card2);height:104px;display:flex;align-items:center;justify-content:center}
 .fb-file img{width:100%;height:100%;object-fit:cover;display:block}.fb-file .pdf{font-weight:700;color:var(--slate);font-size:12px;padding:8px;text-align:center}
@@ -949,4 +956,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=69b54bfa43"></script></body></html>
+<script src="app/app.js?v=f8d2a52d96"></script></body></html>

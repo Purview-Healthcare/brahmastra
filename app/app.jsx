@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.246.0";
+const APP_VERSION = "2.247.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2154,7 +2154,7 @@ const HELP_TOPICS = [
       "The badge says Test mode? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
   { id: "workflow", t: "See how the work runs for a client (Workflow)", k: "workflow flow chart flowchart process steps diagram how work runs client scope who does what next box",
     who: "Everyone set on a client card, supervisors and up", f: "l dl d",
-    s: ["Open Workflow in the top bar and pick a client. You see only the clients and the work you are set on.",
+    s: ["Press the Workflow tab on the right edge, above Feedback. Pick a client, then a tab (AR, Submission, Payment posting, Eligibility Verification). You see only the clients and the work you are set on.",
       "Green boxes are your steps. White boxes are someone else's. Press a box to open that page.",
       "It follows the client card: change the person, a backup or the scope of work there and the chart changes."], to: [["workflow"]] },
   { id: "ledgereob", t: "Save the EOB of a denial (Posting ledger)", k: "eob denial denied upload attach file pdf folder onedrive path ledger posting poster denial eob missing supervisor review",
@@ -2456,6 +2456,7 @@ function helpNavSteps(v, nav, me) {
     const it = e.items.find(([x]) => x === v); if (it) return [{ l: e.g, k: "group" }, { l: it[1], k: "item" }];
   }
   if (v === "settings") return [{ l: me.name || me.email || "your name", k: "me" }, { l: "Settings", k: "item" }];
+  if (v === "workflow") return wfHas(me) ? [{ l: "Workflow", k: "page" }] : null;   // the side tab on the right edge
   const sub = REPORT_PAGES.find(([x]) => x === v) || LIVE_PAGES.find(([x]) => x === v);
   const topV = sub && (LIVE_PAGES.includes(sub) ? "live" : "dashboard");
   // Inventory (under Live) is AR's only: a posting lead's Live is their floor
@@ -2682,13 +2683,14 @@ function deskOf(me, ho) {
   if (!d.has("posting")) return "submission";
   return "both";
 }
+/* Workflow (owner, 23 Dec 2026): not on the bar; a tab on the right edge, like Feedback, that opens a panel over the page. For every
+   team lead and up, and anyone else set on a client card (a backup sees what the lead sees). */
+const wfHas = (me) => me.role === "supervisor" || (me.resp_clients || []).length > 0;
 /* The tabs, with the less-used screens grouped under Work and Manage so the bar stays one row. */
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and nothing else (the server allows them nothing else)
-  // Workflow (owner, 22 Dec 2026): every team lead and up, and anyone else set on a client card (a backup sees what the lead sees)
-  const wf = me.role === "supervisor" || (me.resp_clients || []).length ? [["workflow", "Workflow"]] : [];
-  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...(me.role === "supervisor" ? [["team", "Team targets"]] : []), ...wf, ...inbox];
+  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...(me.role === "supervisor" ? [["team", "Team targets"]] : []), ...inbox];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   const desk = deskOf(me, ho);
@@ -2700,12 +2702,12 @@ const navFor = (me, ho, fb, at, tk) => {
   // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
   if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
     return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ...(post && !isSmeUI(me) ? [["live", "Live"]] : []), ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
-    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, ...wf, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
+    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"], ...inbox];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
-    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"]];
+    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
   }
   // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
@@ -2717,7 +2719,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // Audit (2.139.0): one tab for AR quality, its sub tabs inside
   // owner, 15 Dec 2026 (later): Live is a tab of its own (the floor now, and Inventory); Reports is one tab with four sub tabs
   // (People - Stack Rank, SLA, Sasha's Third Eye; owner 16 Dec 2026: Compare is inside People - Stack Rank), nothing twice. RACI under Manage.
-  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], ...wf, { g: "Manage", items: [["raci", "RACI"], ...manage] }];
+  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], { g: "Manage", items: [["raci", "RACI"], ...manage] }];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
    (People and Quality): now only its own. Owner, 16 Dec 2026: no Compare tab (it showed Third Eye's Comparison twice). The
@@ -2747,7 +2749,7 @@ const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
 /* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
 const CMDK_ALSO = { workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
 /* The pages Ctrl+K offers: the bar, and for AR team leads and up the Reports and Live sub tabs by their own names. */
-const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([["settings", "Settings"]]);
+const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([...(wfHas(me) ? [["workflow", "Workflow"]] : []), ["settings", "Settings"]]);
   if (me.role !== "supervisor" || deskOf(me, handoffs) || !base.some(([k]) => k === "dashboard")) return base;
   const extra = [...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ["portfolio", "Live › Inventory"]];
   return base.filter(([k]) => k !== "dashboard").concat(extra); };
@@ -2994,7 +2996,7 @@ function NavMenu({ children }) {
   }, []);
   return <div ref={ref} className={"menu" + (flip ? " flip" : "")}>{children}</div>;
 }
-function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount, attention, handoffs, fb, notify, tasks, onGo, onSearch, onRefreshNotify, children }) {
+function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount, attention, handoffs, fb, notify, tasks, onGo, onSearch, onRefreshNotify, wfOpen, setWfOpen, children }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (!notify) return;
@@ -3083,9 +3085,11 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {me.role === "supervisor" && !deskOf(me, handoffs) && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
       {me.role === "supervisor" && !deskOf(me, handoffs) && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
+      {wfHas(me) && <button type="button" className="fb-tab wf-tab" onClick={() => setWfOpen(true)} title="How the work runs for each of your clients">Workflow</button>}
+      {wfOpen && <WorkflowPanel me={me} allowed={allowedViews} go={(v, p) => { setWfOpen(false); onGo(v, p); }} onClose={() => setWfOpen(false)} />}
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
       {fbOpen && <FeedbackModal page={pageLabel} onClose={() => setFbOpen(false)} />}
-      <HelpBot me={me} nav={nav} view={view} allowed={allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} onGuide={(g) => setGuide({ ...g, key: Date.now() })} />
+      <HelpBot me={me} nav={nav} view={view} allowed={wfHas(me) ? [...allowedViews, "workflow"] : allowedViews} desk={!!deskOf(me, handoffs)} onGo={onGo} onFeedback={() => setFbOpen(true)} onGuide={(g) => setGuide({ ...g, key: Date.now() })} />
       {guide && <SarthiGuide key={guide.key} guide={guide} onEnd={() => setGuide(null)} />}
     </div>
   );
@@ -14456,7 +14460,7 @@ function EvSheetCard({ sheets, month }) {
    its scope, people, TAT hours, ledgers and PMS upload. A box: id, column, row, title, text, who, the pages it opens (the first
    one this person may open is used), and `mine` (green) or `end` (grey). A link: from, to, words on it, "over" / "two". */
 const WF_NAME = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections", ev: "Eligibility Verification" };
-const WF_W = 206, WF_H = 104, WF_GY = 30;
+const WF_W = 206, WF_H = 90, WF_GY = 20;   // the tallest chart (AR, four rows) fits a laptop screen without scrolling
 const wfSay = (mine) => mine.map((m) => WF_NAME[m.key] + (m.as === "check" ? " (recheck)" : "")).join(", ");
 // who does a step: one or two names, else how many
 const wfWorkers = (c, k, one, many) => { const l = (c.people[k] && c.people[k].workers) || []; return l.length && l.length < 3 ? l.join(", ") : l.length ? l.length + " " + many : one; };
@@ -14546,7 +14550,7 @@ function wfCharts(c) {
   return out;
 }
 /* One chart: boxes on a grid, arrows drawn under them. Narrow screens scroll the chart sideways inside its card. */
-function WfChart({ name, chart, open }) {
+function WfChart({ name, chart, open, tabs, onTab }) {
   const box = useRef(null), [room, setRoom] = useState(1286);
   useEffect(() => { const f = () => { if (box.current) setRoom(box.current.clientWidth - 32); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const { nodes, links } = chart, W = WF_W, H = WF_H, N = Object.fromEntries(nodes.map((x) => [x.id, x]));
@@ -14563,7 +14567,7 @@ function WfChart({ name, chart, open }) {
     return { k: a + b, d: "M" + p.map((q) => q.join(" ")).join("L"), two, words, at };
   });
   const arrow = "wfa-" + chart.key, mine = nodes.some((x) => x.mine && /^You/.test(x.who));
-  return <div className="card wf" ref={box}><h2>{name} · {chart.title}</h2>
+  return <div className="card wf" ref={box}><div className="wf-tabs" role="group" aria-label={name + ": part of the work"}>{tabs.map(([k, l]) => <button type="button" key={k} className={k === chart.key ? "on" : ""} aria-pressed={k === chart.key} onClick={() => onTab(k)}>{l}</button>)}</div>
     <div className="wf-scroll" tabIndex={0} role="group" aria-label={name + ", " + chart.title + ": how the work runs"}><div className="wf-c" style={{ width: cw, height: ch }}>
       <svg width={cw} height={ch} aria-hidden="true"><defs><marker id={arrow} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path className="h" d="M0 0L8 4L0 8z" /></marker></defs>
         {lines.map((l) => <path key={l.k} className="l" d={l.d} markerEnd={`url(#${arrow})`} markerStart={l.two ? `url(#${arrow})` : undefined} />)}</svg>
@@ -14574,18 +14578,21 @@ function WfChart({ name, chart, open }) {
     </div></div>
     <div className="wf-k"><span><i className="you" />{mine ? "Your step" : "Supervisor's step"}</span><span><i />Someone else's step</span><span><i className="end" />The end</span><span>Click a box to open that page.</span></div></div>;
 }
-let WF_LAST = "";   // the client picked last, so Back from a page returns to the same chart
-function WorkflowView({ me, go, params, allowed }) {
+let WF_LAST = "", WF_TAB = "";   // the client and the scope picked last, so opening it again shows the same chart
+/* One row of small client buttons, one row of tabs for the parts of the scope, one chart (owner, 23 Dec 2026: no scrolling). */
+function WorkflowPanel({ me, go, allowed, onClose }) {
   const { data, error, loading } = useRpc("workflow.mine", {}, []);
-  const [pick, setPick] = useState((params && params.client_id) || WF_LAST);
+  const [pick, setPick] = useState(WF_LAST), [tab, setTab] = useState(WF_TAB);
   const list = (data && data.clients) || [], c = list.find((x) => x.id === pick) || list[0], all = me.is_admin || me.access_all;
+  const charts = c ? wfCharts(c) : [], ch = charts.find((x) => x.key === tab) || charts[0];
   const open = (pages) => { const p = pages.find(([v]) => allowed.includes(v)); return p ? () => go(p[0], p[1]) : null; };
-  return <div><h1>Workflow</h1><div className="sub">{all ? "How the work runs for each client. Pick a client." : "How the work runs for each client assigned to you. Pick a client."}</div>
+  const say = (x) => { const own = x.mine.filter((m) => m.as !== "team"); return own.length ? "You: " + wfSay(own) : wfSay(x.mine); };
+  return <SidePanel className="wf-panel" label="Workflow" onClose={onClose}>
+    <div className="wf-head"><h1>Workflow</h1><span className="sub">{all ? "How the work runs for each client." : "Your clients only."}</span><button type="button" className="btn sm" onClick={onClose}>Close</button></div>
     {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Spinner label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
-      <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => { const own = x.mine.filter((m) => m.as !== "team"); return <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>
-        <b>{x.name}</b><span>{own.length ? "You: " + wfSay(own) : wfSay(x.mine)}</span></button>; })}</div>
-      {wfCharts(c).map((ch) => <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} />)}</>}
-  </div>;
+      <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} title={say(x)} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>{x.name}</button>)}</div>
+      <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} tabs={charts.map((x) => [x.key, x.title])} onTab={(k) => { WF_TAB = k; setTab(k); }} /></>}
+  </SidePanel>;
 }
 function EvView({ me, params, go }) {
   const [clientId, setClientId] = useState((params && params.client_id) || "");
@@ -17555,7 +17562,9 @@ function App() {
   }, []);
   // Moving inside the app (the menu, the bell, Ctrl+K, a link on a page) while a form or pop-up holds typed text asks "Discard
   // what you typed?" first, as Back and Forward do: Keep editing stays, Discard moves on. Nothing typed (or saved): it just moves.
+  const [wfOpen, setWfOpen] = useState(false);   // the Workflow side tab: a panel over the page, never a page of its own
   const go = useCallback((view, params) => {
+    if (view === "workflow") { setWfOpen(true); return; }
     const g = typedLayerFor({ view: shownRef.current || navRef.current.view, params: navRef.current.params || null }, { view, params: params || null });
     if (g) { g.ask(() => goNow(view, params)); return; }
     goNow(view, params);
@@ -17677,7 +17686,6 @@ function App() {
     : view === "roster" ? <RosterView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
     : view === "raci" ? <RaciView {...props} />
-    : view === "workflow" ? <WorkflowView {...props} allowed={allowed} />
     : view === "client" && me.role === "supervisor" ? <ClientView {...props} />
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />
@@ -17690,7 +17698,7 @@ function App() {
     : <QueueView {...props} />;
   return (
     <>
-      <Shell me={me} view={view} attention={attention} handoffs={handoffs} fb={fb} notify={notify} tasks={tasks} onRefreshNotify={refreshNotify} onGo={go} onSearch={() => setPal(true)} setView={(v) => go(v)} onSignOut={signOut} onChangePassword={() => setPwOpen(true)} onDeleteAccount={() => setDelOpen(true)}>
+      <Shell me={me} view={view} wfOpen={wfOpen} setWfOpen={setWfOpen} attention={attention} handoffs={handoffs} fb={fb} notify={notify} tasks={tasks} onRefreshNotify={refreshNotify} onGo={go} onSearch={() => setPal(true)} setView={(v) => go(v)} onSignOut={signOut} onChangePassword={() => setPwOpen(true)} onDeleteAccount={() => setDelOpen(true)}>
         <React.Fragment key={view + JSON.stringify(nav.params || {})}><PageBoundary onHome={() => go(me.role === "supervisor" ? "dashboard" : "queue")}>{body}</PageBoundary></React.Fragment>
       </Shell>
       {mapAsk && <ProjectMapModal names={mapAsk.names} clients={mapAsk.clients} canCreate={!isSmeUI(me)} onCreate={(name) => { setMapAsk(null); setNewFor(name); }} onClose={() => { setMapAsk(null); }} onDone={async () => { setMapAsk(null); await reload(); checkPending(); }} />}

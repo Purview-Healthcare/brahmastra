@@ -93,9 +93,12 @@ for (const sc of [["rejection"], ["submission"], ["posting"], ["ev"], ["ar", "su
 
 S("3. The tab, and a team lead only on Eligibility Verification");
 await set({ scope_json: '["ar","ev"]', ev_mode: "person", ev_lead: id("Eva Verify") });
-const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app);
-const tab = async (X) => items(navFor((await X("auth.me")).user, await X("handoffs.count"), null, null, null)).filter(([k]) => k === "workflow").length;
-ok("admin, team lead, manager and EV team lead have the tab once", (await tab(A)) === 1 && (await tab(TI)) === 1 && (await tab(MO)) === 1 && (await tab(EV)) === 1);
+const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app), wfHas = vm.runInContext("wfHas", app), pagesOf = vm.runInContext("cmdkPages", app), stepsTo = vm.runInContext("helpNavSteps", app);
+const tab = async (X) => { const me = (await X("auth.me")).user, ho = await X("handoffs.count"), nav = navFor(me, ho, null, null, null);
+  if (items(nav).some(([k]) => k === "workflow")) return "on the bar";
+  const k = pagesOf(me, nav, ho).filter(([v]) => v === "workflow").length, st = stepsTo("workflow", nav, me);
+  return wfHas(me) && k === 1 && !!st ? 1 : !wfHas(me) && !k && !st ? 0 : "mixed"; };
+ok("admin, team lead, manager and EV team lead have the side tab, Ctrl+K and Sarthi know it, and it is not on the top bar", (await tab(A)) === 1 && (await tab(TI)) === 1 && (await tab(MO)) === 1 && (await tab(EV)) === 1);
 ok("a biller on no client card does not", (await tab(AR)) === 0);
 await set({ ar_backup: id("Arun Agent") }); ok("a biller who is the AR backup does", (await tab(AR)) === 1 && (await on(AR)) === "ar:backup"); await set({ ar_backup: null });
 ok("the EV team lead gets the EV chart of their client", (await on(EV)) === "ev:lead", await on(EV));
@@ -104,6 +107,8 @@ ok("and the page no longer waits on it (it stayed on Loading)", /rpc\("users\.li
 ok("they start on Eligibility Verification, not on AR's Reports", /const home = evOnlyUi\(me\) \? "dentalev"/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
 ok("not signed in: refused", !(await T(() => as(null)("workflow.mine"))).ok);
 { const t = JSON.stringify(await mineOf(A)); ok("no claim or patient in the answer", !/patient|claim_no|dob/i.test(t)); }
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+ok("one chart at a time: small client buttons, a tab for each part of the scope", /className="wf-tabs"/.test(src) && /charts\.find\(\(x\) => x\.key === tab\) \|\| charts\[0\]/.test(src) && !/wfCharts\(c\)\.map\(\(ch\)/.test(src));
 ok("the rules say so", /#### Workflow tab/.test(readmeAll()));
 
 const failed = results.filter((r) => !r.pass);
