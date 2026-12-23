@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.219.0";
+const VERSION = "2.220.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -475,6 +475,14 @@ const SCHEMA = [
      cats_json TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', submitted_at INTEGER, auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', work_day TEXT NOT NULL DEFAULT '', paid REAL,
      fixed_at INTEGER, fixed_note TEXT NOT NULL DEFAULT '', accepted_at INTEGER, rb_state TEXT NOT NULL DEFAULT '', rb_reason TEXT NOT NULL DEFAULT '', rb_at INTEGER, rb_note TEXT NOT NULL DEFAULT '',
      rb_by_name TEXT NOT NULL DEFAULT '', rb_verdict_at INTEGER, orig_cats_json TEXT, UNIQUE (audit_id, rid))`,
+  // the Submission audit (owner, 23 Dec 2026): one row an audited ledger row, on her tracker's 11 parameters
+  `CREATE TABLE IF NOT EXISTS sqa_audits (id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, rid TEXT NOT NULL, client_id TEXT NOT NULL, claim_id TEXT, claim_no TEXT NOT NULL DEFAULT '', row_json TEXT NOT NULL DEFAULT '{}',
+     submitter_id TEXT NOT NULL DEFAULT '', submitter_emp TEXT NOT NULL DEFAULT '', submitter_name TEXT NOT NULL DEFAULT '', work_day TEXT NOT NULL DEFAULT '', wrong_json TEXT NOT NULL DEFAULT '[]', score REAL NOT NULL DEFAULT 1,
+     critical INTEGER NOT NULL DEFAULT 0, error_type TEXT NOT NULL DEFAULT 'NA', sop_ref TEXT NOT NULL DEFAULT '', remarks TEXT NOT NULL DEFAULT '', rca TEXT NOT NULL DEFAULT '', auditor_id TEXT, auditor_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+     fixed_at INTEGER, fixed_note TEXT NOT NULL DEFAULT '', rb_state TEXT NOT NULL DEFAULT '', rb_reason TEXT NOT NULL DEFAULT '', rb_at INTEGER, rb_note TEXT NOT NULL DEFAULT '', rb_by_name TEXT NOT NULL DEFAULT '', rb_verdict_at INTEGER,
+     orig_json TEXT, UNIQUE (ledger_id, rid))`,
+  `CREATE INDEX IF NOT EXISTS idx_sqa_audits_who ON sqa_audits (submitter_id, work_day)`,
+  `CREATE INDEX IF NOT EXISTS idx_sqa_audits_client ON sqa_audits (client_id, work_day)`,
   `CREATE INDEX IF NOT EXISTS idx_pqa_lines_poster ON pqa_lines (poster_emp, submitted_at)`,
   `CREATE INDEX IF NOT EXISTS idx_pqa_lines_client ON pqa_lines (client_id, submitted_at)`,
 ];
@@ -3981,6 +3989,8 @@ const TYPED_MAX = {
   "pteam.setTarget": { reason: [300, "The reason"] },
   "team.setTargets": { reason: [300, "The comment"] },
   "clients.setDeskTarget": { reason: [300, "The comment"] },
+  "sqa.save": { sop_ref: [1000, "The SOP reference"], remarks: [1000, "The remarks"], rca: [1000, "The RCA"] },
+  "sqa.fixed": { note: [1000, "The note"] }, "sqa.rebut": { reason: [1500, "The reason"] }, "sqa.verdict": { note: [1500, "The answer"] },
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
@@ -8589,6 +8599,36 @@ function stackPostScore(x) {
   return { prod, qual, att, late, brk, tp, pkt, others, tos, total, pct, stack: stackBand(P.stack, pct) };
 }
 /* ---- posting stack rules: end ---- */
+/* ---- submission stack rules: begin ----
+   The Submission stack (owner, 23 Dec 2026: "submission stack report", her Nov stack file). Out of 40, as AR's: Productivity, Late login,
+   Breaks over, Team player, PKT, Time on system and the Stack lines use AR's bands above (the sheet's worked rows are the same). Three
+   things are the sheet's own: the 10 quality points come from the person's escalations in the month; a claim filed counts 1 and any
+   other row worked 0.5 (SUB_WORK_SQL); half a day of leave counts up to the next whole day (3.5 days score as 4). The team lead's:
+   Productivity is the whole team's claims done / expected, Quality the team's escalations, Shrinkage has its own lines. */
+const SSTACK_RULES = {
+  esc: { unit: "n", bands: [[">", 8, 0], [">=", 5, 6], [">=", 1, 8]], other: 10 },
+  leave: { unit: "days", bands: [[">", 5, 2], [">", 4, 4], [">", 3, 6], [">", 2, 8]], other: 10 },
+  tlEsc: { unit: "n", bands: [[">", 16, 0], [">=", 9, 6], [">=", 1, 8]], other: 10 },
+  tlShrink: { unit: "pct", bands: [[">=", 0.1651, 0], [">=", 0.1451, 2], [">=", 0.1251, 4], [">=", 0.1051, 6], [">=", 0.0851, 8]], other: 10 },
+};
+const stackSubAttendance = (al, lwp) => (lwp >= STACK_LWP_ZERO ? 0 : stackBand(SSTACK_RULES.leave, al + lwp));
+/* One Submission person's month: x as stackAssocScore, with esc (their escalations) in place of quality. */
+function stackSubScore(x) {
+  const s = stackAssocScore(x), qual = stackBand(SSTACK_RULES.esc, stackNum(x.esc) || 0), att = stackSubAttendance(stackNum(x.al) || 0, stackNum(x.lwp) || 0);
+  const total = s.prod + qual + att + s.others + s.tos, pct = total / STACK_OUT_OF;
+  return { ...s, qual, att, total, pct, stack: stackBand(STACK_RULES.stack, pct) };
+}
+/* A Submission team lead's month: x as stackTlScore, prod the team's done / expected, esc the team's escalations in place of quality. */
+function stackSubTlScore(x) {
+  const s = stackTlScore(x), qual = stackBand(SSTACK_RULES.tlEsc, stackNum(x.esc) || 0), shrink = stackBand(SSTACK_RULES.tlShrink, x.shrink);
+  const total = s.prod + qual + shrink + s.attr + s.adh + s.th + s.cf + s.add, pct = total / STACK_TL_OUT_OF;
+  return { ...s, qual, shrink, total, pct, stack: stackBand(STACK_RULES.tlStack, pct) };
+}
+const stackSubAttApplied = (al, lwp) => (lwp >= STACK_LWP_ZERO ? "LWP of half a day or more → 0" : "AL + LWP " + (al + lwp) + ": " + stackApplied(SSTACK_RULES.leave, al + lwp));
+/* ---- submission stack rules: end ---- */
+// what a row of a Submission ledger counts as work: 1 when the claim was filed (Next step, or with none the Status), else half
+const SUB_WORK_SQL = `CASE WHEN r.next_step LIKE 'Submitted%' OR (r.next_step = '' AND (r.data_json LIKE '%"Status":"Submitted%' OR r.data_json LIKE '%"Status":"Accepted%')) THEN 1.0 ELSE 0.5 END`;
+const subWorkOf = (next, status) => (/^Submitted/.test(next || "") || (!next && /^(Submitted|Accepted)/.test(status || "")) ? 1 : 0.5);
 
 /* ---- Stack report (Dashboard › Stack report): a month's rows ----
    Associates: every active biller (role user) who had joined by the last day counted, under the team lead they report to (as
@@ -8703,10 +8743,20 @@ async function stackLive(env, month, today, skip, span, shares) {
   // Submission and Eligibility Verification (no claims in Brahmastra): once a target is set on Manage › Team, their work and their
   // Expected (each day present × its target) fill Productivity by themselves; a typed one still wins (owner, 23 Dec 2026).
   // Someone with rows on the EV sheets: evStackWork gives the work, and here only the Expected
-  const deskT = {}; for (const k of ["submission", "ev"]) { const pl = await targetPlan(env, k, first, through); if (pl.any) { const ps = people.filter((u) => tgDeskOf({ ...u, active: 1 }) === k);
+  const deskT = {}; for (const k of ["submission", "ev"]) { const pl = await targetPlan(env, k, first, through); const ps = people.filter((u) => tgDeskOf({ ...u, active: 1 }) === k); if (pl.any || (k === "submission" && ps.length)) {
     deskT[k] = { plan: pl, work: await tgWork(env, k, first, through), base: await tgDeskMonth(env, k, ps, through, through.slice(0, 7), today) }; } }
-  const deskFill = (u, inDays, evBase) => { const x = deskT[tgDeskOf({ ...u, active: 1 })]; if (!x) return null; const d1 = inDays.map(([d]) => d).find((d) => x.plan.at(u.id, d) != null); if (!d1) return null;
-    const b = x.base.get(u.id), pe = planExpected(x.plan, u.id, inDays, evBase != null ? evBase : b && b.base != null ? b.base : x.plan.at(u.id, d1)); let n = 0; for (const w of (x.work.get(u.id) || new Map()).values()) n += w.n; return { achieved: n, expected: pe.total }; };
+  const deskFill = (u, inDays, evBase) => { const x = deskT[tgDeskOf({ ...u, active: 1 })]; if (!x) return null; const d1 = inDays.map(([d]) => d).find((d) => x.plan.at(u.id, d) != null), b = x.base.get(u.id);
+    // Submission with no target of their own: their work, against the client's Submission target when it has one (23 Dec 2026)
+    if (!d1) { if (tgDeskOf({ ...u, active: 1 }) !== "submission" || !x.work.has(u.id)) return null; let n = 0; for (const w of x.work.get(u.id).values()) n += w.n; return { achieved: n, expected: b && b.base != null ? round2(b.base * inDays.reduce((a, [, sh]) => a + sh, 0)) : null }; }
+    const pe = planExpected(x.plan, u.id, inDays, evBase != null ? evBase : b && b.base != null ? b.base : x.plan.at(u.id, d1)); let n = 0; for (const w of (x.work.get(u.id) || new Map()).values()) n += w.n; return { achieved: n, expected: pe.total }; };
+  // Submission people (owner, 23 Dec 2026): their quality points come from the escalations that are their error, and their audit's
+  // score is shown beside it
+  const subs = new Set(people.filter((u) => stackDeskOf(u) === "submission").map((u) => u.id)), escBy = new Map(), sqaBy = new Map();
+  if (subs.size) {
+    for (const e of await all(env, "SELECT e.error_by_id AS id, e.sr, e.day, cl.name AS client FROM escalations e LEFT JOIN clients cl ON cl.id = e.client_id WHERE e.is_error = 'Y' AND e.error_by_id IS NOT NULL AND e.day BETWEEN ? AND ? ORDER BY e.day", first, through))
+      if (subs.has(e.id)) { if (!escBy.has(e.id)) escBy.set(e.id, []); escBy.get(e.id).push({ sr: e.sr, day: e.day, client: e.client || "" }); }
+    for (const a of await all(env, "SELECT submitter_id AS id, COUNT(*) AS n, AVG(score) AS score FROM sqa_audits WHERE work_day BETWEEN ? AND ? GROUP BY submitter_id", first, through)) sqaBy.set(a.id, a);
+  }
   // shares (pstackLive): each person's working days and how much of each they were in, for a target that changes by day
   out.rows = people.map((u) => {
     const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null, gone = leftOn(u), upto = gone && gone < through ? gone : through;
@@ -8735,23 +8785,24 @@ async function stackLive(env, month, today, skip, span, shares) {
     const auto = tracked ? null : deskFill(u, inDays, ev ? ev.target : null);
     const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : auto ? auto.achieved : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : auto ? auto.expected : ev && present > 0 ? round2(ev.target * present) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
-    const qT = ev ? null : T(u.id, "quality"), qaU = evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
+    const sub = subs.has(u.id), escs = sub ? escBy.get(u.id) || [] : null, sqa = sub ? sqaBy.get(u.id) : null;
+    const qT = ev || sub ? null : T(u.id, "quality"), qaU = sub ? (sqa ? { sum: sqa.score * sqa.n, n: sqa.n } : null) : evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
     const tT = ev ? null : T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
-    const s = stackAssocScore({ pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos });
+    const sx = { pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos }, s = sub ? stackSubScore({ ...sx, esc: escs.length }) : stackAssocScore(sx);
     const l = u.reports_to ? byId.get(u.reports_to) : null;
     // the extra production in Achieved (Team status's own part of it, on the same days), with the files it came from
     const extra = tracked ? t.extra_done || 0 : 0, extraFiles = tracked ? (t.extra_files || []).filter((x) => x.n_done > 0 || x.edited)
       .map((x) => ({ id: x.id, name: x.name, n: x.n_done, file_n: x.file_done, edited: !!x.edited, edit_by: x.edit_by || "", edit_at: x.edit_at || null })) : [];
     return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", left_on: gone, title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
       tracked, auto: !!auto && !aT && !eT, ev: ev ? { n: ev.n, target: auto && auto.expected != null && present > 0 ? round2(auto.expected / present) : ev.target, by_day: !!auto, clients: ev.clients } : null, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
-      avr_target: present > 0 && expected != null ? expected / present : null, qa_target: tplan.qa(u.id, through), quality, quality_from: qT ? "typed" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
+      avr_target: present > 0 && expected != null ? expected / present : null, qa_target: tplan.qa(u.id, through), ...(sub ? { sub: true, esc: escs.length, escs } : {}), quality, quality_from: qT ? "typed" : sub && qaU ? "sqa" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
       late: lateDays.length, late_days: lateDays, brk: brkDays.length, brk_days: brkDays, adherence: lateDays.length + brkDays.length,
       brk_avg: biN ? (bkSum + idSum) / biN : null, brk_break_avg: biN ? bkSum / biN : null, brk_idle_avg: biN ? idSum / biN : null, brk_limit: STACK_BREAK_LIMIT_MIN,
       tp, tp_typed: tT, pkt, pkt_typed: pT, tos, tos_days: tosN, shastra: fl.state !== "ok" ? fl.state : seen ? "ok" : "none", s,
-      why: { prod: stackApplied(R.prod, pct), qual: stackApplied(R.qual, quality), att: stackAttApplied(al, lwp), late: stackApplied(R.count, lateDays.length),
+      why: { prod: stackApplied(R.prod, pct), qual: sub ? stackApplied(SSTACK_RULES.esc, escs.length) : stackApplied(R.qual, quality), att: sub ? stackSubAttApplied(al, lwp) : stackAttApplied(al, lwp), late: stackApplied(R.count, lateDays.length),
         brk: stackApplied(R.count, brkDays.length), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), tos: stackApplied(R.tos, tos), stack: stackApplied(R.stack, s.pct) },
-      to_enter: [...(!tracked && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null && !ev ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
+      to_enter: [...(!tracked && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null && !ev && !sub ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
   });
   // the team leads: each one's whole team
   const leavers = await stackLeavers(env, users, first, last, last < today ? last : today);
@@ -8761,11 +8812,13 @@ async function stackLive(env, month, today, skip, span, shares) {
     const pr = ms.map((m) => m.pct).filter((v) => v != null), qu = ms.map((m) => m.quality).filter((v) => v != null), sh = ms.map((m) => m.shrink).filter((v) => v != null);
     const lv = leavers.get(lid) || { n: 0, who: [], unknown: [] }, aT = lv.unknown.length ? T(lid, "attrition") : null, attrition = aT ? stackNum(aT.v) : lv.n;
     const ticks = Object.fromEntries(STACK_TICKS.map(([k]) => [k, T(lid, k)])), yes = (k) => !!(ticks[k] && ticks[k].v === "yes");
-    const prod = stackAvg(pr), quality = stackAvg(qu), shrink = stackAvg(sh), adherence = ms.reduce((a, m) => a + m.adherence, 0), addition = stackAvg(ms.map((m) => m.s.stack));
-    const s = stackTlScore({ prod, quality, shrink, attrition, adherence, th: [1, 2, 3, 4, 5].map((i) => yes("th" + i)), cf: [1, 2, 3, 4, 5].map((i) => yes("cf" + i)), addition });
-    return { id: lid, name: l.name || "", emp_id: l.emp_id || "", doj: l.doj || "", title: titleOf(l), scope: lid, team_n: ms.length,
+    // a team of Submission people only is scored on the Submission sheet's rules; a mixed team stays on AR's
+    const sub = ms.every((m) => m.sub), pw = ms.filter((m) => m.pct != null), got = pw.reduce((a, m) => a + m.achieved, 0), exp = pw.reduce((a, m) => a + m.expected, 0), esc = sub ? ms.reduce((a, m) => a + m.esc, 0) : 0;
+    const prod = sub ? (exp > 0 ? got / exp : null) : stackAvg(pr), quality = stackAvg(qu), shrink = stackAvg(sh), adherence = ms.reduce((a, m) => a + m.adherence, 0), addition = stackAvg(ms.map((m) => m.s.stack));
+    const s = (sub ? stackSubTlScore : stackTlScore)({ esc, prod, quality, shrink, attrition, adherence, th: [1, 2, 3, 4, 5].map((i) => yes("th" + i)), cf: [1, 2, 3, 4, 5].map((i) => yes("cf" + i)), addition });
+    return { id: lid, name: l.name || "", emp_id: l.emp_id || "", doj: l.doj || "", title: titleOf(l), scope: lid, team_n: ms.length, ...(sub ? { sub: true, esc, got, exp } : {}),
       prod, prod_n: pr.length, quality, qual_n: qu.length, shrink, shrink_n: sh.length, attrition, left: lv.who, left_unknown: lv.unknown, attrition_typed: aT, adherence, ticks, addition, s,
-      why: { prod: stackApplied(R.tlProd, prod), qual: stackApplied(R.tlQual, quality), shrink: stackApplied(R.tlShrink, shrink), attr: stackApplied(R.tlAttr, attrition),
+      why: { prod: stackApplied(R.tlProd, prod), qual: sub ? stackApplied(SSTACK_RULES.tlEsc, esc) : stackApplied(R.tlQual, quality), shrink: stackApplied(sub ? SSTACK_RULES.tlShrink : R.tlShrink, shrink), attr: stackApplied(R.tlAttr, attrition),
         adh: stackApplied(R.tlAdh, adherence), stack: stackApplied(R.tlStack, s.pct) },
       to_enter: [...STACK_TICKS.filter(([k]) => !ticks[k]).map(([k]) => k), ...(lv.unknown.length && !aT ? ["attrition"] : [])] };
   });
@@ -8912,6 +8965,19 @@ function stackCriteria() {
   };
 }
 
+/* The same for the Submission stack: AR's list, with the Submission sheet's own words and bands where they differ. */
+function stackSubCriteria() {
+  const c = stackCriteria(), B = (rule) => { const list = stackBandTexts(rule); return { bands: list.map((b) => b.text + ": " + b.score).join(" · "), list }; };
+  const put = (list, name, x) => list.map((y) => (y.name === name ? { ...y, ...x } : y));
+  c.assoc = put(c.assoc, "Productivity", { how: "Achieved / Expected for the month. Achieved: the rows on the Submission ledger with their Emp ID, by Date worked. A claim filed (Next step Submitted) counts 1; any other row worked (assistance, on hold, to check, rejected) counts 0.5. Expected: the daily target on Manage › Team for each day present. A number typed by the team lead wins." });
+  c.assoc = put(c.assoc, "Quality", { name: "Quality (escalations)", how: "The escalations of the month marked as this person's error on the Escalation tracker. The Submission audit's score is shown beside it; it gives no points.", ...B(SSTACK_RULES.esc) });
+  c.assoc = put(c.assoc, "Attendance", { how: "From Purview Shastra, on the working days: approved and sick leave are AL, leave without pay and absent are LWP. LWP of half a day or more scores 0; otherwise by AL + LWP, half a day counted up to the next whole day.", ...B(SSTACK_RULES.leave) });
+  c.tl = put(c.tl, "Productivity", { how: "The whole team's claims done / the whole team's expected." });
+  c.tl = put(c.tl, "Quality", { name: "Quality (escalations)", how: "The team's escalations of the month, added up.", ...B(SSTACK_RULES.tlEsc) });
+  c.tl = put(c.tl, "Shrinkage", B(SSTACK_RULES.tlShrink));
+  return c;
+}
+
 /* ---- Payment posting Stack report (owner, 16 Dec 2026: "here is the stack report of payment posting ... people stack, same like AR") ----
    The posters' month, on the owner's Posting Stack Sheet. People: the associates (role user) whose department, or an "also in"
    department, is Posting. Productivity: Achieved is the Paid they posted on the posting ledgers on the days counted (their Emp ID
@@ -9039,12 +9105,13 @@ async function pteamOwnTargets(env) {
 /* Whose targets a viewer sets: the billers and posters below them in the reporting chain (stackMine, as the Stack report); a
    backup with the lead's view (actingLead) the people of the clients they stand in for. others: how many of their people are on a
    desk with no target here (Submission works to the TAT, EV on its own screen). */
-/* Work a person by day and client: posting and Submission from the live ledgers' rows (Emp ID, Date worked), Eligibility Verification
+/* Work a person by day and client: posting and Submission from the live ledgers' rows (Emp ID, Date worked; a Submission claim filed
+   counts 1, any other row half: SUB_WORK_SQL), Eligibility Verification
    from the counted rows of the EV sheets. user id → day → { n, by: client id → n }. */
 async function tgWork(env, desk, from, to) {
   const rows = desk === "ev"
     ? await all(env, "SELECT client_id, day, emp_id, verifier, COUNT(*) AS n FROM dentalev_rows WHERE issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ? GROUP BY client_id, day, emp_id, verifier", from.slice(0, 7), to.slice(0, 7), from, to)
-    : await all(env, `SELECT l.client_id, r.work_day AS day, r.emp_id, '' AS verifier, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+    : await all(env, `SELECT l.client_id, r.work_day AS day, r.emp_id, '' AS verifier, ${desk === "submission" ? "SUM(" + SUB_WORK_SQL + ")" : "COUNT(*)"} AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
       WHERE r.gone = 0 AND l.kind = ? AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND r.emp_id <> '' GROUP BY l.client_id, r.work_day, r.emp_id`, desk, from, to);
   const out = new Map(); if (!rows.length) return out;
   const byEmp = new Map(), byName = new Map();
@@ -11021,6 +11088,36 @@ const pqaMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
 // Snehal was not named on the profiles and had no posting audit)
 const pqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "posting")
   || (!!user && user.role === "supervisor" && !isSME(user) && ["posting", "both"].includes(deskOf(user)) && inScope(user, clientId));
+/* ---- Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker): one ledger row at a time on 11 parameters, each right
+   or wrong. The score is the right ones out of 11; any of the first three wrong is critical and makes it 0. ---- */
+const SQA_PARAMS = [["facility", "Facility / Location Details", true], ["insurance", "Insurance", true], ["patient", "Correct patient / DOS", true], ["provider", "Provider"], ["cpt", "CPT / Procedure Codes"], ["icd", "ICD / Diagnosis Codes"],
+  ["modifier", "Modifier Validation"], ["charges", "Charges & Unit Validation"], ["demographics", "Demographics"], ["notes", "Notes"], ["pdf", "PDF in Teams"]].map(([key, name, critical]) => ({ key, name, critical: !!critical }));
+const SQA_BY = new Map(SQA_PARAMS.map((p) => [p.key, p])), SQA_TYPES = ["Critical", "Major", "Minor"];
+const sqaScore = (wrong) => { const critical = wrong.some((w) => SQA_BY.get(w.key).critical); return { critical, score: critical ? 0 : Math.round((SQA_PARAMS.length - wrong.length) / SQA_PARAMS.length * 1e4) / 1e4 }; };
+// who audits: the Submission supervisor named on the client, the client's team lead, the admin, and every Submission team lead on their clients
+const sqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "submission")
+  || (!!user && user.role === "supervisor" && !isSME(user) && ["submission", "both"].includes(deskOf(user)) && inScope(user, clientId));
+const sqaClients = async (env, user, clientId) => (await all(env, "SELECT id, name FROM clients WHERE active = 1 AND (id IN (SELECT client_id FROM ledgers WHERE kind = 'submission' AND active = 1) OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '[]' END) WHERE value = 'submission')) ORDER BY name"))
+  .filter((c) => (!clientId || c.id === clientId) && sqaAuditor(user, c.id));
+// the parts of a Submission ledger row the audit shows and keeps
+const sqaRow = (r) => { const d = jsonObj(r.data_json), v = (k) => str(d[k], 300); return { row_no: r.row_no, patient: v("Patient name"), dos: v("DOS"), location: v("Location"), payer: v("Payer"), cpt: v("CPT"), billed: v("Billed"), type: v("Submission type"),
+  mode: v("Mode"), status: v("Status"), next: r.next_step || "", comment: v("Comment"), account: v("Account # / MRN") }; };
+const sqaShow = (a) => { const { row_json, wrong_json, orig_json, ...x } = a; return { ...x, row: jsonObj(row_json), wrong: jsonListAny(wrong_json).map((w) => ({ ...w, name: (SQA_BY.get(w.key) || { name: w.key }).name })), before: orig_json ? jsonListAny(orig_json).map((w) => ({ ...w, name: (SQA_BY.get(w.key) || { name: w.key }).name })) : null }; };
+const sqaNotice = (env, userId, text, clientId, lead) => (userId ? run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), lead ? "qaaudit" : "deskqa", clientId || null, "sqa") : null);
+async function sqaMineRow(env, user, id) {
+  const emp = String(user.emp_id || "").toUpperCase(), a = await one(env, "SELECT * FROM sqa_audits WHERE id = ?", str(id, 60));
+  if (!a || !(a.submitter_id === user.id || (emp && a.submitter_emp === emp))) throw bad("Audit not found.");
+  return a;
+}
+/* the dates asked for (from, to), or a month; at most 92 days */
+function sqaDates(payload) {
+  const today = isoToday(), m = /^\d{4}-(0[1-9]|1[0-2])$/.test(payload.month || "") ? payload.month : today.slice(0, 7);
+  const from = isoDate(payload.from) || m + "-01", to = isoDate(payload.to) || stackMonthEnd(m);
+  if (from > to) throw bad("The first date comes after the second."); if (addDays(from, 92) < to) throw bad("Pick at most 92 days.");
+  return [from, to];
+}
+/* figures of some audits, as the tracker's daily and monthly summary */
+const sqaFig = (l) => { const n = l.length, clean = l.filter((a) => a.score >= 1).length; return { audited: n, clean, failed: n - clean, clean_pct: n ? Math.floor(clean / n * 1e4 + 1e-6) / 1e4 : null, score: n ? Math.floor(l.reduce((t, a) => t + a.score, 0) / n * 1e4 + 1e-6) / 1e4 : null, critical: l.filter((a) => a.critical).length }; };
 async function pqaNotice(env, userId, text, clientId) {
   if (userId) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), "deskqa", clientId || null, "pqa");
 }
@@ -11103,13 +11200,13 @@ function pqaFig(list) {
 }
 /* a desk's production: what each person posted (Paid, lines) or submitted (claims) on the days asked, by client */
 async function pqaProduction(env, kind, from, to, clientIds) {
-  const rows = await all(env, `SELECT r.emp_id, r.emp_name, r.work_day, r.data_json, l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+  const rows = await all(env, `SELECT r.emp_id, r.emp_name, r.work_day, r.data_json, r.next_step, l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
     WHERE r.gone = 0 AND l.kind = ? AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND r.emp_id <> ''${clientIds ? ` AND l.client_id IN ${IN_LIST}` : ""}`, kind, from, to, ...(clientIds ? [listArg(clientIds)] : []));
   const by = new Map();
   for (const r of rows) {
     const emp = String(r.emp_id).toUpperCase(), k = emp + "|" + r.client_id;
     if (!by.has(k)) by.set(k, { emp, name: r.emp_name || "", client_id: r.client_id, lines: 0, amount: 0, days: new Set() });
-    const x = by.get(k); x.lines++; x.days.add(r.work_day);
+    const x = by.get(k); x.lines += kind === "submission" ? subWorkOf(r.next_step, str(jsonObj(r.data_json).Status, 60)) : 1; x.days.add(r.work_day);
     if (kind === "posting") { const v = xlNum(jsonObj(r.data_json).Paid); x.amount = pqaMoney(x.amount + (v == null || Number.isNaN(v) ? 0 : v)); }
   }
   return [...by.values()].map((x) => ({ ...x, days: x.days.size }));
@@ -12706,6 +12803,7 @@ const OPS = {
     }
     const v = await stackView(env, user, span, month, today);
     await stackScoped(env, payload.scope, [v]);
+    if (payload.scope === "submission") v.criteria = stackSubCriteria();
     // the month list, for this viewer: "locked" when everyone they see on the month is locked (in a snapshot of it), "partly
     // locked" when some are; another span's lock says nothing here
     const lockedOf = new Map();
@@ -12750,9 +12848,9 @@ const OPS = {
       return { kind: "dates", label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), from, to: live.through < to ? live.through : to, rows, tls };
     };
     const slim = (x) => ({ kind: x.kind, label: x.label, from: x.from, to: x.to,
-      rows: x.rows.map((r) => ({ id: r.id, name: r.name, desk: r.desk, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, quality: r.quality, al: r.al, lwp: r.lwp,
+      rows: x.rows.map((r) => ({ id: r.id, name: r.name, desk: r.desk, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, quality: r.quality, ...(r.sub ? { sub: true, esc: r.esc } : {}), al: r.al, lwp: r.lwp,
         late: r.late, brk: r.brk, brk_avg: r.brk_avg, tos: r.tos, locked: !!r.locked, s: { total: r.s.total, pct: r.s.pct, stack: r.s.stack } })),
-      tls: x.tls.map((t) => ({ id: t.id, name: t.name, team_n: t.team_n, rank: t.rank, prod: t.prod, quality: t.quality, shrink: t.shrink, attrition: t.attrition, locked: !!t.locked,
+      tls: x.tls.map((t) => ({ id: t.id, name: t.name, team_n: t.team_n, rank: t.rank, prod: t.prod, quality: t.quality, ...(t.sub ? { sub: true, esc: t.esc } : {}), shrink: t.shrink, attrition: t.attrition, locked: !!t.locked,
         s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
     const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
     await stackScoped(env, payload.scope, [a, b]);
@@ -12789,6 +12887,7 @@ const OPS = {
       if (!mine.has(id)) throw denied(who.name + " is not on your team: only their own team lead, or a manager above them, types their Stack report values.");
       // an associate is locked once their row is in a snapshot of the month, whichever team it was locked with (stackLockedIds)
       if (stackLockedIds(locks).has(id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
+      if (field === "quality" && stackDeskOf(who) === "submission") throw bad("Quality is not typed for " + who.name + ": on the Submission stack its points come from the Escalation tracker.");
       if ((field === "achieved" || field === "expected") && isArBiller(who)) throw bad("Brahmastra works out " + who.name + "'s productivity (the same numbers as Team status), so it is not typed.");
       // on Eligibility Verification only PKT is typed (owner, 23 Dec 2026): the rest comes from the EV sheets, the dental QA and Shastra
       if (field !== "pkt" && !isArBiller(who) && (await evStackWork(env, first, last, month, await all(env, "SELECT id, emp_id, name, active FROM users"))).has(id))
@@ -17903,6 +18002,112 @@ const OPS = {
     if (!qt) throw bad("This month's QA tracker is not made yet. Press Make the QA tracker.");
     const f = await qaRead(env, qt);
     return { audits: f.audits, score: f.score, shown: qaShown({ state: f.audits ? "ok" : "in_process", score: f.score }) };
+  },
+  /* ---- Submission audit (2.220.0; owner, 23 Dec 2026): see SQA_PARAMS ---- */
+  "sqa.me": async ({ env, user }) => {
+    const cls = user.role === "supervisor" ? await sqaClients(env, user) : [], emp = String(user.emp_id || "").toUpperCase(), ids = listArg(cls.map((c) => c.id));
+    const n = cls.length ? await one(env, `SELECT SUM(CASE WHEN rb_state = 'raised' THEN 1 ELSE 0 END) AS rb, SUM(CASE WHEN score < 1 AND fixed_at IS NULL AND rb_state <> 'raised' THEN 1 ELSE 0 END) AS rw FROM sqa_audits WHERE client_id IN ${IN_LIST}`, ids) : null;
+    const mine = await one(env, "SELECT COUNT(*) AS n FROM sqa_audits WHERE submitter_id = ? OR (? <> '' AND submitter_emp = ?)", user.id, emp, emp);
+    return { params: SQA_PARAMS, types: SQA_TYPES, pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: cls.length > 0, clients: cls, mine: (mine && mine.n) || 0, rebuttals: (n && n.rb) || 0, rework: (n && n.rw) || 0 };
+  },
+  /* the claims to audit: the Submission ledgers' rows with an Emp ID, worked in the dates, newest first, 200 a page */
+  "sqa.list": async ({ env, user, payload }) => {
+    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (user.role !== "supervisor" || !cls.length) throw denied("The Submission audit is for the Submission team lead of a client.");
+    const [from, to] = sqaDates(payload), f = ["todo", "done", "wrong"].includes(payload.f) ? payload.f : "all", emp = str(payload.emp, 30).toUpperCase(), find = str(payload.q, 60).trim().toLowerCase(), page = Math.max(1, Math.min(500, Number(payload.page) || 1));
+    const base = `FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id LEFT JOIN sqa_audits a ON a.ledger_id = r.ledger_id AND a.rid = r.rid
+      WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.emp_id <> '' AND r.work_day >= ? AND r.work_day <= ? AND l.client_id IN ${IN_LIST}`, args = [from, to, listArg(cls.map((c) => c.id))];
+    const people = await all(env, `SELECT upper(r.emp_id) AS emp, MAX(r.emp_name) AS name, COUNT(*) AS n, SUM(CASE WHEN a.id IS NULL THEN 0 ELSE 1 END) AS audited, SUM(CASE WHEN a.score < 1 THEN 1 ELSE 0 END) AS wrong ${base} GROUP BY upper(r.emp_id)`, ...args);
+    const by = await pqaPeople(env, people.map((p) => p.emp));
+    const extra = (emp ? " AND upper(r.emp_id) = ?" : "") + (find ? " AND (instr(lower(r.claim_no), ?) > 0 OR instr(lower(r.data_json), ?) > 0)" : "") + (f === "todo" ? " AND a.id IS NULL" : f === "done" ? " AND a.id IS NOT NULL" : f === "wrong" ? " AND a.score < 1" : ""), ea = [...(emp ? [emp] : []), ...(find ? [find, find] : [])];
+    const total = await one(env, `SELECT COUNT(*) AS n ${base}${extra}`, ...args, ...ea);
+    const rows = await all(env, `SELECT r.ledger_id, r.rid, r.row_no, r.data_json, r.claim_no, r.next_step, r.work_day, upper(r.emp_id) AS emp, r.emp_name, l.client_id, a.id AS audit_id ${base}${extra} ORDER BY r.work_day DESC, r.ledger_id, r.row_no LIMIT 200 OFFSET ?`, ...args, ...ea, (page - 1) * 200);
+    const au = new Map((await all(env, `SELECT * FROM sqa_audits WHERE id IN ${IN_LIST}`, listArg(rows.map((r) => r.audit_id).filter(Boolean)))).map((a) => [a.id, a])), cn = new Map(cls.map((c) => [c.id, c.name]));
+    return { from, to, page, pages: Math.max(1, Math.ceil(total.n / 200)), total: total.n, people: people.map((p) => { const u = by.get(p.emp); return { ...p, name: u ? u.name : p.name || p.emp }; }).sort((a, b) => a.name.localeCompare(b.name)),
+      rows: rows.map((r) => { const u = by.get(r.emp), a = au.get(r.audit_id); return { ledger_id: r.ledger_id, rid: r.rid, client_id: r.client_id, client: cn.get(r.client_id) || "", claim_no: r.claim_no, work_day: r.work_day, emp: r.emp, name: u ? u.name : r.emp_name || r.emp, own: !!u && u.id === user.id, ...sqaRow(r), audit: a ? sqaShow(a) : null }; }) };
+  },
+  /* save an audit: one row, right or wrong on each parameter; or many rows at once when all of them are right */
+  "sqa.save": async ({ env, user, payload }) => {
+    const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 201).map((x) => ({ l: str(x && x.ledger_id, 60), r: str(x && x.rid, 60) })).filter((x) => x.l && x.r);
+    if (!items.length) throw bad("Pick a claim to audit."); if (items.length > 200) throw bad("Audit at most 200 claims at once.");
+    const wrong = []; for (const w of Array.isArray(payload.wrong) ? payload.wrong : []) { const p = w && SQA_BY.get(w.key); if (!p || wrong.some((x) => x.key === p.key)) continue;
+      const note = str(w.note, 5000).trim(); if (note.length > 600) throw bad(p.name + ": at most 600 characters."); if (!commentOk(note)) throw bad(p.name + ": write what is wrong, a few words at least."); wrong.push({ key: p.key, note }); }
+    if (wrong.length && items.length > 1) throw bad("An error is audited one claim at a time.");
+    const { critical, score } = sqaScore(wrong), type = !wrong.length ? "NA" : critical ? "Critical" : SQA_TYPES.includes(payload.error_type) ? payload.error_type : ""; if (!type) throw bad("Pick the error type.");
+    const t3 = ["sop_ref", "remarks", "rca"].map((k) => str(payload[k], 1000).trim()), now = Date.now(), stmts = [], told = [];
+    const rows = await all(env, `SELECT r.*, l.client_id FROM json_each(?) j JOIN ledger_rows r ON r.ledger_id = json_extract(j.value, '$.l') AND r.rid = json_extract(j.value, '$.r') JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0`, JSON.stringify(items));
+    if (rows.length !== new Set(items.map((x) => x.l + "|" + x.r)).size) throw bad("Some of these claims are no longer on the ledger. Refresh and try again.");
+    const by = await pqaPeople(env, rows.map((r) => String(r.emp_id).toUpperCase())), have = new Map((await all(env, `SELECT a.* FROM json_each(?) j JOIN sqa_audits a ON a.ledger_id = json_extract(j.value, '$.l') AND a.rid = json_extract(j.value, '$.r')`, JSON.stringify(items))).map((a) => [a.ledger_id + "|" + a.rid, a]));
+    for (const r of rows) {
+      const emp = String(r.emp_id || "").toUpperCase(), u = by.get(emp), old = have.get(r.ledger_id + "|" + r.rid);
+      if (!sqaAuditor(user, r.client_id)) throw denied("You do not audit this client's Submission work.");
+      if (!emp) throw bad("Claim " + (r.claim_no || "row " + r.row_no) + " has no Emp ID yet.");
+      if (u && u.id === user.id) throw denied("You cannot audit your own work.");
+      if (old && items.length > 1) throw bad("Claim " + (r.claim_no || "row " + r.row_no) + " is already audited: open it to change its audit.");
+      if (old && (old.rb_state || old.fixed_at)) throw bad("This audit was already answered by " + (old.submitter_name || "the person") + ", so it is closed.");
+      const id = old ? old.id : uuid();
+      stmts.push(env.DB.prepare(`INSERT INTO sqa_audits (id, ledger_id, rid, client_id, claim_id, claim_no, row_json, submitter_id, submitter_emp, submitter_name, work_day, wrong_json, score, critical, error_type, sop_ref, remarks, rca, auditor_id, auditor_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(ledger_id, rid) DO UPDATE SET wrong_json = excluded.wrong_json, score = excluded.score, critical = excluded.critical, error_type = excluded.error_type, sop_ref = excluded.sop_ref, remarks = excluded.remarks, rca = excluded.rca, auditor_id = excluded.auditor_id, auditor_name = excluded.auditor_name, at = excluded.at`)
+        .bind(id, r.ledger_id, r.rid, r.client_id, r.claim_id || null, r.claim_no || "", JSON.stringify(sqaRow(r)), u ? u.id : "", emp, u ? u.name : r.emp_name || "", r.work_day || "", JSON.stringify(wrong), score, critical ? 1 : 0, type, ...t3, user.id, user.name || "", now));
+      if (r.claim_id && wrong.length) stmts.push(claimEvent(env, r.claim_id, user, "sqa_audit", "Submission audit · Error: " + wrong.map((w) => SQA_BY.get(w.key).name).join(", ") + " · score " + Math.round(score * 100) + "%", { note: wrong.map((w) => w.note).join(" · ") }));
+      if (wrong.length && u) told.push([u.id, r]);
+    }
+    await batchAll(env, stmts);
+    for (const [id, r] of told) await sqaNotice(env, id, `${user.name} audited claim ${r.claim_no || "row " + r.row_no}: ${wrong.map((w) => SQA_BY.get(w.key).name).join(", ")}. Fix it or rebut within ${QA_REBUT_HOURS} working hours. My quality.`, r.client_id);
+    await audit(env, user, "sqa.audit", rows[0].client_id, rows.length === 1 ? `Submission audit · claim ${rows[0].claim_no || "row " + rows[0].row_no}: ${wrong.length ? wrong.map((w) => SQA_BY.get(w.key).name).join(", ") : "no error"}, score ${Math.round(score * 100)}%` : `Submission audit · ${rows.length} claims with no error`);
+    return { ok: true, saved: rows.length, score };
+  },
+  /* a person's own audits: this month's score, and the errors to fix or answer */
+  "sqa.mine": async ({ env, user }) => {
+    const emp = String(user.emp_id || "").toUpperCase(), month = isoToday().slice(0, 7), late = subWorkingHours(Date.now(), QA_REBUT_HOURS);
+    const list = await all(env, "SELECT a.*, c.name AS client FROM sqa_audits a LEFT JOIN clients c ON c.id = a.client_id WHERE a.submitter_id = ? OR (? <> '' AND a.submitter_emp = ?) ORDER BY a.at DESC LIMIT 2000", user.id, emp, emp);
+    return { pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, month: sqaFig(list.filter((a) => a.work_day.startsWith(month))), rows: list.filter((a) => a.score < 1 || a.rb_state).slice(0, 200).map((a) => ({ ...sqaShow(a), can_rebut: a.score < 1 && !a.rb_state && !a.fixed_at && a.at >= late })) };
+  },
+  "sqa.fixed": async ({ env, user, payload }) => {
+    const a = await sqaMineRow(env, user, payload.id);
+    if (a.score >= 1) throw bad("This claim has no error to fix."); if (a.rb_state === "raised") throw bad("Your rebuttal is waiting for the auditor."); if (a.fixed_at) throw bad("Already marked fixed.");
+    const note = str(payload.note, 1000).trim(); if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
+    await run(env, "UPDATE sqa_audits SET fixed_at = ?, fixed_note = ? WHERE id = ?", Date.now(), note, a.id);
+    if (a.claim_id) await claimEvent(env, a.claim_id, user, "sqa_fixed", "Submission audit · fixed", { note }).run();
+    await sqaNotice(env, a.auditor_id, `${user.name} fixed claim ${a.claim_no}. Audit › Submission › Rework.`, a.client_id, true);
+    return { ok: true };
+  },
+  "sqa.rebut": async ({ env, user, payload }) => {
+    const a = await sqaMineRow(env, user, payload.id);
+    if (a.score >= 1 && !a.rb_state) throw bad("This claim has no error to rebut."); if (a.rb_state) throw bad("This audit is already rebutted."); if (a.fixed_at) throw bad("You accepted this error: it is marked fixed.");
+    if (a.at < subWorkingHours(Date.now(), QA_REBUT_HOURS)) throw bad(`A rebuttal is raised within ${QA_REBUT_HOURS} working hours of the audit.`);
+    const reason = str(payload.reason, 1500).trim(); if (!commentOk(reason)) throw bad("Write why, a few words at least.");
+    await run(env, "UPDATE sqa_audits SET rb_state = 'raised', rb_reason = ?, rb_at = ? WHERE id = ?", reason, Date.now(), a.id);
+    if (a.claim_id) await claimEvent(env, a.claim_id, user, "sqa_rebut", "Submission audit · rebuttal sent to " + (a.auditor_name || "the auditor"), { reason }).run();
+    await sqaNotice(env, a.auditor_id, `${user.name} rebutted the audit of claim ${a.claim_no}: answer in Audit › Submission › Rebuttals.`, a.client_id, true);
+    return { ok: true, to: a.auditor_name || "" };
+  },
+  /* the auditor's answer: Agree takes the error off (the score is 100% again); Disagree keeps it and the fix */
+  "sqa.verdict": async ({ env, user, payload }) => {
+    const a = await one(env, "SELECT * FROM sqa_audits WHERE id = ? AND rb_state = 'raised'", str(payload.id, 60)); if (!a) throw bad("Rebuttal not found.");
+    if (!sqaAuditor(user, a.client_id)) throw denied("The Submission team lead of this client answers its rebuttals."); if (a.submitter_id === user.id) throw denied("You cannot judge your own rebuttal.");
+    const v = payload.verdict === "agree" ? "agreed" : payload.verdict === "disagree" ? "disagreed" : ""; if (!v) throw bad("Pick Agree or Disagree.");
+    const note = str(payload.note, 1500).trim(); if (!commentOk(note)) throw bad("Write why, a few words at least.");
+    if (v === "agreed") await run(env, "UPDATE sqa_audits SET orig_json = wrong_json, wrong_json = '[]', score = 1, critical = 0, error_type = 'NA' WHERE id = ?", a.id);
+    await run(env, "UPDATE sqa_audits SET rb_state = ?, rb_note = ?, rb_by_name = ?, rb_verdict_at = ? WHERE id = ?", v, note, user.name || "", Date.now(), a.id);
+    if (a.claim_id) await claimEvent(env, a.claim_id, user, "sqa_verdict", v === "agreed" ? "Submission audit · rebuttal agreed: error taken off" : "Submission audit · rebuttal not agreed", { note }).run();
+    await sqaNotice(env, a.submitter_id, `Your rebuttal on claim ${a.claim_no} was ${v === "agreed" ? "agreed: the error is taken off" : "not agreed: fix the claim"}. My quality.`, a.client_id);
+    await audit(env, user, "sqa.verdict", a.client_id, `Submission audit rebuttal ${v} · claim ${a.claim_no} (${a.submitter_name})`);
+    return { ok: true };
+  },
+  /* where it stands for the dates (by Date worked): each person, each day, what was wrong most, every audit for the Excel; and the open
+     rework and rebuttals, whatever their date */
+  "sqa.deck": async ({ env, user, payload }) => {
+    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (user.role !== "supervisor" || !cls.length) throw denied("The Submission audit is for the Submission team lead of a client.");
+    const [from, to] = sqaDates(payload), ids = listArg(cls.map((c) => c.id)), cn = new Map(cls.map((c) => [c.id, c.name])), show = (a) => ({ ...sqaShow(a), client: cn.get(a.client_id) || "" });
+    const list = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND work_day >= ? AND work_day <= ? ORDER BY work_day, submitter_name, at`, ids, from, to);
+    const open = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND (score < 1 OR rb_state <> '') ORDER BY at DESC LIMIT 500`, ids);
+    const worked = await all(env, `SELECT upper(r.emp_id) AS emp, MAX(r.emp_name) AS name, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.emp_id <> '' AND r.work_day >= ? AND r.work_day <= ? AND l.client_id IN ${IN_LIST} GROUP BY upper(r.emp_id)`, from, to, ids);
+    const us = await pqaPeople(env, worked.map((w) => w.emp)), wk = new Map(worked.map((w) => [w.emp, w])), g = (k) => { const m = new Map(); for (const a of list) { const x = k(a); if (!m.has(x)) m.set(x, []); m.get(x).push(a); } return m; };
+    const byEmp = g((a) => a.submitter_emp), emps = [...new Set([...wk.keys(), ...byEmp.keys()])], tally = new Map(); for (const a of list) for (const w of jsonListAny(a.wrong_json)) tally.set(w.key, (tally.get(w.key) || 0) + 1);
+    return { from, to, pass: QA_PASS, total: { ...sqaFig(list), worked: worked.reduce((t, w) => t + w.n, 0) }, wrong: SQA_PARAMS.map((p) => ({ ...p, n: tally.get(p.key) || 0 })),
+      people: emps.map((e) => { const l = byEmp.get(e) || [], u = us.get(e); return { emp: e, name: u ? u.name : (l[0] && l[0].submitter_name) || (wk.get(e) || {}).name || e, worked: wk.has(e) ? wk.get(e).n : 0, ...sqaFig(l), rework: l.filter((a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised").length }; }).sort((a, b) => a.name.localeCompare(b.name)),
+      days: [...g((a) => a.work_day + "|" + a.submitter_emp)].map(([, l]) => ({ day: l[0].work_day, emp: l[0].submitter_emp, name: l[0].submitter_name, ...sqaFig(l) })),
+      audits: list.map(show), rework: open.filter((a) => a.score < 1 && a.rb_state !== "raised").map(show), rebuttals: open.filter((a) => a.rb_state).map(show) };
   },
   /* ---- Posting audit, check-wise (2.172.0) ---- */
   /* what this person has here: an auditor (a posting supervisor of a client, or the admin), a poster, a submitter */
