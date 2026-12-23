@@ -550,7 +550,7 @@ and Team status.
   managers their span. (Check: suite114.)
 
 
-## Same in every scope (owner, 23 Dec 2026, server 2.219.0 / page 2.247.0)
+## Same in every scope (owner, 23 Dec 2026, server 2.219.0 / page 2.248.0)
 
 Owner: "if 20 members are reporting me, does not matter where they work, their stack rank should come to me"; "whatever is available for
 AR team lead, it should be available for all the team leads. If something is not there, mention in process"; "SLA and Live should have
@@ -558,7 +558,7 @@ their own dashboard, and all other reports can come under report"; the RACI is "
 rules 01, 03 and 04 that say where a page sits.
 
 - **One bar for every team lead, SME, manager and the admin**, whatever the scope: **Work ▾ · Claims · Audit · Live · SLA · Reports · Manage ▾**.
-  Workflow is not on it (owner, same day: a side tab like Feedback; until then Ctrl+K opens it).
+  Workflow is not on it: it is the side tab above Feedback (rules 03).
 - **Work ▾**: Needs attention (team tasks on it, for every scope), the scope's own page (Payment posting, Submission or Eligibility
   Verification), Escalation tracker, Files. The old desk Dashboard is a board on the desk page.
 - **Reports**: **People - Stack Rank**, **Sasha's Third Eye**, **Client 360 report**, **RACI**. SLA is not in it.

@@ -208,6 +208,25 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   });
 
   S("Dashboard");
+  // owner, 23 Dec 2026 (page 2.247.0): Workflow is a side tab like Feedback; small client buttons, one chart at a time
+  await step("workflow-tab", async () => {
+    await open("#/claims"); await p.click(".wf-tab"); await t(900);
+    ok("Workflow: a team lead on no client card sees no client, and is told why", !(await p.locator(".wf-pick button").count()) && /No client is assigned to you yet/.test(await p.innerText(".wf-panel")));
+    await as("admin");
+    await open("#/claims"); await t(2500);
+    ok("Workflow: a side tab above Feedback, on a page of any kind", (await p.locator(".wf-tab").count()) === 1 && (await p.locator(".wf-tab").boundingBox()).y < (await p.locator(".fb-tab:not(.wf-tab)").boundingBox()).y);
+    await p.click(".wf-tab"); await p.locator(".wf-panel .wf-n").first().waitFor({ timeout: 8000 });
+    ok("Workflow: the panel shows one chart, a client picked", (await p.locator(".wf-panel .card.wf").count()) === 1 && (await p.locator(".wf-pick button.on").count()) === 1);
+    const n = await p.locator(".wf-tabs button").count(); let one = n > 0;
+    for (let i = 0; i < n; i++) { await p.locator(".wf-tabs button").nth(i).click(); await t(150); one = one && (await p.locator(".wf-panel .card.wf").count()) === 1 && (await p.locator(".wf-tabs button.on").count()) === 1; }
+    ok("Workflow: each tab shows its own chart, still one", one, n);
+    await p.keyboard.press("Escape"); await t(300); ok("Workflow: Escape closes it, the page under it stays", !(await p.locator(".wf-panel").count()) && /#\/claims/.test(p.url()));
+    await p.keyboard.press("Control+k"); await t(400); await p.keyboard.type("workflow"); await t(500); await p.keyboard.press("Enter"); await t(900);
+    ok("Workflow: Ctrl+K opens it too", (await p.locator(".wf-panel").count()) === 1);
+    await p.locator(".wf-tabs button").first().click(); await t(200); await p.locator(".wf-panel button.wf-n").first().click(); await t(1500);
+    ok("Workflow: a box opens its page and the panel goes", !(await p.locator(".wf-panel").count()) && /client_?id=/i.test(p.url()), p.url());
+    await as("tina");
+  });
   await step("dashboard", async () => {
     // Live status: its own tab, right after Sasha's Third Eye
     await open("#/live"); await t(2500);

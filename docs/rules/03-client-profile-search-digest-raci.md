@@ -205,7 +205,7 @@ note, rebalance or team task for them, and no team task on that client.
 
 #### RACI (the first tab)
 
-Since 23 Dec 2026 (page 2.247.0) it is not a tab: it opens inside **Reports** (owner: "just as an FYI"), and from Ctrl+K.
+Since 23 Dec 2026 (page 2.248.0) it is not a tab: it opens inside **Reports** (owner: "just as an FYI"), and from Ctrl+K.
 
 Everyone from SME up (never billers) gets the **RACI** page: one row per client
 with who is **R**esponsible (does the work, the billers), **A**ccountable (owns
@@ -260,9 +260,11 @@ production against it on *My quality*.
 
 #### Workflow tab: how the work runs, client by client (2.214.0 / page 2.238.0, owner, 22 Dec 2026)
 
-- **Workflow** opens from Ctrl+K for every supervisor (team lead, SME and up; off the top bar since 23 Dec 2026, page 2.247.0, it becomes a
-  side tab), and is a tab for anyone else set on a client card.
-- It has a button for each client the person is set on, and nobody else's. The chart shows only their part of the work: AR,
+- **Workflow** is a side tab on the right edge, just above Feedback, on every page (page 2.247.0, owner, 23 Dec 2026: "like a feedback
+  tab instead of entire tab"). Not on the top bar. A click opens a panel over the page; Close, Esc or a click outside shuts it. For
+  every supervisor (team lead, SME and up), and for anyone else set on a client card. Ctrl+K and Sarthi open it too.
+- Small client buttons in one row, tabs for the parts of the scope below, one chart at a time. The chart fits a laptop, no scrolling.
+- It names only the clients the person is set on, and nobody else's. The tabs show only their part of the work: AR,
   Payment posting, Submission & Rejections, Eligibility Verification. The person who rechecks submitted claims sees Submission.
 - It follows the client card. Change the person, a backup or the scope of work there and the tab changes. Backup 1 and backup 2 see
   what the lead sees.
