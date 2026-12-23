@@ -9655,9 +9655,13 @@ const LEDGER_RESULT_TONE = { review: "amber", closed: "green", submitted: "green
 const LEDGER_STATUS_UI = { desk: "On the Submission desk", client: "Need Client Assistance", back: "Need AR Assistance", pending: "Pending", review: "Supervisor review", problem: "Kept open / needs fixing", would: "Test mode", todo: "From AR: to work", check: "To check", hold: "On hold", sent: "Sent to AR team lead", decided: "Supervisor decided",
   closed: "Closed", submitted: "Submitted", recorded: "Recorded only", gone: "Row deleted" };
 const LEDGER_KIND_UI = { posting: "Posting ledger", submission: "Submission ledger", fax: "Fax entry ledger" };
-/* 2.177.0 (owner, 16 Dec 2026): the Ledger board's tabs. Posting rows the poster sends to AR wait in Supervisor review; the supervisor
-   picks an action on each row (or for all picked) and they move on to Sent to AR, Sent to client or Closed. */
-const LEDGER_TABS = [["", "All rows"], ["review", "🔎 Supervisor review"], ["ar", "→ Sent to AR"], ["client", "✉ Sent to client"], ["closed", "✓ Closed"], ["fix", "⚠ Needs fixing"]];
+/* 2.246.0 (owner, 23 Dec 2026: "some cards, filters and all the claims, not this kind of dashboard", "keep it simple, client wise"):
+   one row of cards on the Ledger board, each a filter: [key, label, colour, which ledger, always shown]. A card not always shown is there
+   only when this client's ledger has such rows. Posting rows the poster sends to AR wait in Supervisor review (owner, 16 Dec 2026);
+   the supervisor picks an action on each row (or for all picked) and they move on to Sent to AR, Sent to client or Closed. */
+const LEDGER_TABS = [["", "All rows", "var(--teal)", "", true], ["paid", "Payments posted", "var(--green)", "posting", true], ["cb", "Charge backs", "var(--red)", "posting"],
+  ["submitted", "Submitted", "var(--green)", "submission", true], ["pending", "Not submitted yet", "var(--amber)", "submission", true], ["mbc", "MBC responsibility", "var(--blue)", "submission"], ["office", "Office responsibility", "var(--blue)", "submission"],
+  ["review", "Supervisor review", "var(--purple-ink)", "", false], ["ar", "Sent to AR", "var(--blue)", ""], ["client", "Sent to client", "var(--blue)", ""], ["closed", "Closed", "var(--green)", "posting"], ["fix", "Needs fixing", "var(--red)", "", true]];
 const ledgerTabOf = (r) => r.gone ? "" : r.status === "review" ? "review" : ["problem", "check", "hold"].includes(r.status) ? "fix"
   : ["sent", "decided"].includes(r.status) && /client/i.test(r.result || "") ? "client"
   : r.status === "sent" || (r.status === "decided" && /sent to AR/i.test(r.result || "")) ? "ar"
@@ -10213,7 +10217,7 @@ function LedgerModeModal({ l, onClose, onDone }) {
 const LEDGER_AR_UI = { review: ["Posted · pending AR review", "ara"], biller: ["Denial · pending biller review", "arr"], tl: ["With AR team lead", "arb"], open: ["Open in AR", "arx"],
   closed: ["Closed in AR", "arg"], would: ["Test mode: AR not changed", "arx"], none: ["Not in AR inventory", "arx"] };
 const LEDGER_F0 = { status: "", next: "", loc: "", who: "", q: "", reason: "", patient: "", payer: "", wfrom: "", wto: "", dfrom: "", dto: "", ptype: "", code: "", bal: "", sup: "", ans: "", prob: "",
-  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "", tab: "", pstat: "", resp: "", ckind: "", month: "", cb: "", sub: "", eob: "" };
+  gone: "hide", sstatus: "", stype: "", mode: "", ar: "", asg: "", asgst: "", tab: "", pstat: "", resp: "", ckind: "", month: "", eob: "" };
 const ledgerD = (r, k) => { const v = r.data && r.data[k]; return v == null ? "" : String(v).trim(); };
 /* 2.186.0 (owner, NAEC ledgers, 16 Dec 2026): the ledger console. A row's month (posting: Posted date, else Check / EFT date; submission:
    Submission date; else the day worked), a charge back (Paid below 0 or Payment type Charge back), submitted (Status Submitted / Accepted) */
@@ -10222,52 +10226,33 @@ const ledgerMonth = (r, posting) => ledgerDay(r, posting).slice(0, 7);
 const ledgerMonthLabel = (m) => { if (!m) return "no date"; const [y, mo] = m.split("-").map(Number); return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1] + " " + String(y).slice(2); };
 const ledgerIsCb = (r) => (ledgerNum(ledgerD(r, "Paid")) || 0) < 0 || /^charge\s*back$/i.test(ledgerD(r, "Payment type"));
 const ledgerIsSubmitted = (r) => /^(Submitted|Accepted)/i.test(ledgerD(r, "Status"));
+const ledgerAmt = (r, posting) => ledgerNum(ledgerD(r, posting ? "Paid" : "Billed")) || 0;
+/* is the row on this card? (the cards of LEDGER_TABS) */
+const ledgerOn = (r, k) => !k || (k === "paid" ? !ledgerIsCb(r) && ledgerAmt(r, true) > 0 : k === "cb" ? ledgerIsCb(r) : k === "submitted" ? ledgerIsSubmitted(r) : k === "pending" ? !ledgerIsSubmitted(r)
+  : k === "mbc" ? ledgerD(r, "Responsibility") === "MBC responsibility" : k === "office" ? ledgerD(r, "Responsibility") === "Office responsibility" : ledgerTabOf(r) === k);
 const fmtUsd0 = (n) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
+/* the months, carriers and kinds: off the page since 2.246.0, in the Breakdown popup. A bar, carrier or kind picked there filters the ledger. */
 function LedgerConsole({ rows, posting, f, setF }) {
   const live = rows.filter((r) => !r.gone);
-  if (!live.length) return null;
-  const num = (r, k) => ledgerNum(ledgerD(r, k)) || 0;
-  const amt = (r) => (posting ? num(r, "Paid") : num(r, "Billed"));
-  const sum = (xs) => xs.reduce((a, r) => a + amt(r), 0);
-  const claims = (xs) => new Set(xs.map((r) => r.claim_id || r.claim_no || "row:" + r.rid)).size;
+  if (!live.length) return <Empty>No row matches the filters.</Empty>;
+  const amt = (r) => ledgerAmt(r, posting);
   const tog = (k, v) => setF({ ...f, [k]: f[k] === v ? "" : v });
-  const box = (k, v, cls, l, big, sub) => <button key={l} type="button" className={"kpi lc-kpi " + cls + (k && f[k] === v ? " on" : "")} onClick={k ? () => tog(k, v) : undefined} disabled={!k} title={k ? "Show only these rows" : undefined}>
-    <div className="l">{l}</div><div className="v">{big}</div><div className="s">{sub}</div></button>;
   // by month: the last 12 months with rows (net paid for posting, rows for submission)
   const byM = new Map(); for (const r of live) { const m = ledgerMonth(r, posting); if (!m) continue; const x = byM.get(m) || { n: 0, v: 0 }; x.n++; x.v += amt(r); byM.set(m, x); }
   const months = [...byM.keys()].sort().slice(-12), mv = (m) => (posting ? byM.get(m).v : byM.get(m).n), top = Math.max(1, ...months.map((m) => Math.abs(mv(m))));
   const by = (fn) => { const m = new Map(); for (const r of live) { const k = fn(r) || ""; if (!k) continue; const x = m.get(k) || { n: 0, v: 0 }; x.n++; x.v += amt(r); m.set(k, x); } return [...m.entries()]; };
   const carriers = by((r) => r.payer).sort((a, b) => (posting ? b[1].v - a[1].v : b[1].n - a[1].n)).slice(0, 5);
-  let cards, side;
-  if (posting) {
-    const pay = live.filter((r) => !ledgerIsCb(r) && amt(r) > 0), cb = live.filter(ledgerIsCb), st = (v) => live.filter((r) => ledgerD(r, "Payment status") === v);
-    cards = [box("cb", "no", "good", "Payments posted", fmtUsd0(sum(pay)), plural(pay.length, "line")), box("cb", "yes", "bad", "Charge backs", fmtUsd0(sum(cb)), plural(cb.length, "line") + (live.length ? " · " + Math.round(cb.length / live.length * 100) + "% of lines" : "")),
-      box("", "", "accent", "Net posted", fmtUsd0(sum(live)), plural(claims(live), "claim")), box("pstat", "Posted", "", "Posted", fmtInt(st("Posted").length), "Payment status Posted"), box("pstat", "Resolved", "warn", "Resolved", fmtInt(st("Resolved").length), "Payment status Resolved")];
-    side = <div className="lc-list"><div className="lc-h">Quick picks</div>
-      <button type="button" className={f.cb === "yes" ? "on" : ""} onClick={() => tog("cb", "yes")}><span>Charge backs only</span><b className="badge red">{fmtInt(cb.length)}</b></button>
-      <button type="button" className={f.pstat === "Resolved" ? "on" : ""} onClick={() => tog("pstat", "Resolved")}><span>Resolved only</span><b className="badge amber">{fmtInt(st("Resolved").length)}</b></button>
-      <button type="button" className={f.pstat === "__none" ? "on" : ""} onClick={() => tog("pstat", "__none")}><span>No payment status</span><b className="badge">{fmtInt(live.filter((r) => !ledgerD(r, "Payment status")).length)}</b></button></div>;
-  } else {
-    const sub = live.filter(ledgerIsSubmitted), pend = live.filter((r) => !ledgerIsSubmitted(r)), rs = (v) => live.filter((r) => ledgerD(r, "Responsibility") === v), fix = live.filter((r) => r.status === "problem");
-    cards = [box("sub", "yes", "good", "Submitted", fmtInt(sub.length), fmtUsd0(sum(sub)) + " billed"), box("sub", "no", "warn", "Not submitted yet", fmtInt(pend.length), fmtUsd0(sum(pend)) + " billed"),
-      box("resp", "MBC responsibility", "", "MBC responsibility", fmtInt(rs("MBC responsibility").length), fmtUsd0(sum(rs("MBC responsibility")))),
-      box("resp", "Office responsibility", "", "Office responsibility", fmtInt(rs("Office responsibility").length), fmtUsd0(sum(rs("Office responsibility")))),
-      box("status", "problem", "bad", "Needs fixing", fmtInt(fix.length), "a problem in the row")];
-    const kinds = ["Exam", "Glasses", "Contact lens", "Voucher"].map((k) => [k, live.filter((r) => ledgerD(r, "Claim kind") === k).length]), none = live.filter((r) => !ledgerD(r, "Claim kind")).length;
-    const col = { Exam: "#2563eb", Glasses: "#0f766e", "Contact lens": "#7c3aed", Voucher: "#b45309" };
-    side = <div className="lc-list"><div className="lc-h">Claim kind</div>
-      <div className="lc-split">{kinds.filter(([, n]) => n).map(([k, n]) => <i key={k} style={{ width: (n / live.length * 100) + "%", background: col[k] }} title={k + ": " + n} />)}</div>
-      {[...kinds, ["__none", none]].filter(([, n]) => n).map(([k, n]) => <button key={k} type="button" className={f.ckind === k ? "on" : ""} onClick={() => tog("ckind", k)}><span>{k === "__none" ? "Not set" : k}</span><b className="badge">{fmtInt(n)}</b></button>)}
-      {rs("Medicare crossover").length + rs("Voucher claim").length > 0 && <div className="tiny muted mt4">Medicare crossover {rs("Medicare crossover").length} · Voucher claim {rs("Voucher claim").length}</div>}</div>;
-  }
+  const kindOf = posting ? "Payment status" : "Claim kind", key = posting ? "pstat" : "ckind";
+  const kinds = by((r) => ledgerD(r, kindOf)).sort((a, b) => b[1].n - a[1].n), none = live.filter((r) => !ledgerD(r, kindOf)).length;
+  const net = live.reduce((a, r) => a + amt(r), 0);
   return <div className="ledger-console mt8" aria-label="Ledger console">
-    <div className="lc-kpis">{cards}</div>
+    <div className="small"><b>{plural(live.length, "row")}</b> · {posting ? "net posted " : "billed "}<b>{fmtUsd0(net)}</b></div>
     <div className="lc-row">
       <div><div className="lc-h">{posting ? "Net posted by month" : "Rows by submission month"}{f.month && <button type="button" className="btn sm link" onClick={() => setF({ ...f, month: "" })}>All months</button>}</div>
         {months.length ? <div className="lc-bars">{months.map((m) => <button key={m} type="button" className={"lc-bar" + (f.month === m ? " on" : "") + (mv(m) < 0 ? " neg" : "")} onClick={() => tog("month", m)}
           title={ledgerMonthLabel(m) + ": " + (posting ? fmtUsd0(mv(m)) : plural(mv(m), "row"))}><i style={{ height: Math.max(3, Math.abs(mv(m)) / top * 80) + "%" }} /><span>{ledgerMonthLabel(m).split(" ")[0]}</span></button>)}</div> : <div className="tiny muted">No dates yet.</div>}</div>
       <div className="lc-list"><div className="lc-h">Top carriers{posting ? " (net)" : ""}</div>{carriers.map(([k, x]) => <button key={k} type="button" className={f.payer === k ? "on" : ""} onClick={() => tog("payer", k)}><span>{k}</span><b>{posting ? fmtUsd0(x.v) : fmtInt(x.n)}</b></button>)}</div>
-      {side}
+      <div className="lc-list"><div className="lc-h">{kindOf}</div>{[...kinds.map(([k, x]) => [k, x.n]), ...(none ? [["__none", none]] : [])].map(([k, n]) => <button key={k} type="button" className={f[key] === k ? "on" : ""} onClick={() => tog(key, k)}><span>{k === "__none" ? "Not set" : k}</span><b className="badge">{fmtInt(n)}</b></button>)}</div>
     </div></div>;
 }
 const ledgerNum = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v === "" || v == null || Number.isNaN(n) ? null : n; };
@@ -10286,6 +10271,23 @@ function LedgerEobCell({ r }) {
     {!list.length && !ledgerEobMissing(r) && <span className="tiny muted">–</span>}
   </div>;
 }
+/* 2.246.0 (owner, 23 Dec 2026: each client has its own submission process; "it is confusing to manage multiple clients"): someone with
+   more than one client starts on this list, one line a client with what waits on it, and opens one client's ledger at a time. */
+const ledgerNow = (ls, month) => ls.find((l) => !l.history && l.month === month) || ls.find((l) => !l.history) || ls[0] || null;
+function LedgerClients({ all, month, kind, onOpen }) {
+  const n = (l, ks) => ks.reduce((a, k) => a + ((l.counts || {})[k] || 0), 0);
+  const list = [...new Set(all.map((l) => l.client_id))].map((id) => { const ls = all.filter((l) => l.client_id === id), l = ledgerNow(ls, month);
+    return { l, rows: Object.values(l.counts || {}).reduce((a, b) => a + (Number(b) || 0), 0), review: n(l, ["review"]), fix: n(l, ["problem", "check", "hold"]) }; })
+    .sort((a, b) => (b.review + b.fix > 0) - (a.review + a.fix > 0) || a.l.client_name.localeCompare(b.l.client_name));
+  const num = (v, tone) => (v ? <span className={"badge " + tone}>{fmtInt(v)}</span> : <span className="muted">0</span>);
+  return <div className="table-wrap mt8"><table className="t ledger-clients"><thead><tr><th>Client</th><th>Ledger</th><th className="r">Rows</th>{kind === "posting" && <th className="r">Supervisor review</th>}<th className="r">Needs fixing</th><th>Last read</th><th /></tr></thead>
+    <tbody>{list.map(({ l, rows, review, fix }) => <tr key={l.client_id}>
+      <td><button type="button" className="btn link" onClick={() => onOpen(l.client_id)}><b>{l.client_name}</b></button></td>
+      <td className="small">{l.title} <span className={"badge " + (l.mode === "live" ? "green" : "amber")}>{l.mode === "live" ? "Live" : "Test mode"}</span></td>
+      <td className="r">{fmtInt(rows)}</td>{kind === "posting" && <td className="r">{num(review, "blue")}</td>}<td className="r">{num(fix, "red")}</td>
+      <td className="small">{(l.sync || {}).ok === false ? <span className="red-ink">{ledgerSyncLine(l)}</span> : l.last_sync_at ? fmtWhen(l.last_sync_at) : "not yet"}</td>
+      <td className="r"><button type="button" className="btn sm" onClick={() => onOpen(l.client_id)} aria-label={"Open " + l.client_name}>Open</button></td></tr>)}</tbody></table></div>;
+}
 function LedgerBoard({ ctx, me, kinds }) {
   const lq = useRpc("ledger.list", {}, []);
   const all0 = ((lq.data && lq.data.ledgers) || []).filter((l) => kinds.includes(l.kind));
@@ -10294,26 +10296,34 @@ function LedgerBoard({ ctx, me, kinds }) {
   const types = kinds.filter((k) => all0.some((l) => l.kind === k));
   const [kind0, setKind] = useState("");
   const kind = types.includes(kind0) ? kind0 : (all0.find((l) => l.id === lid) || {}).kind || types[0] || "";
-  const all = all0.filter((l) => l.kind === kind);
-  const lg = all.find((l) => l.id === lid) || all.find((l) => !l.history && l.month === (lq.data && lq.data.month)) || all[0] || null;
+  const allK = all0.filter((l) => l.kind === kind);
+  // then the client: with one client its ledger opens at once, with more the client list comes first
+  const clients = [...new Map(allK.map((l) => [l.client_id, l.client_name])).entries()];
+  const [cid0, setCid] = useState("");
+  const cid = clients.length === 1 ? clients[0][0] : clients.some(([id]) => id === cid0) ? cid0 : "";
+  const all = allK.filter((l) => l.client_id === cid);
+  const lg = all.find((l) => l.id === lid) || ledgerNow(all, lq.data && lq.data.month);
   const rq = useRpc("ledger.rows", lg ? { id: lg.id } : {}, [lg && lg.id], !!lg);
   const [f, setF0] = useState(LEDGER_F0);
   const [more, setMore] = useState(false);
   const [sel, setSel] = useState(new Set());
   const [busy, setBusy] = useState(false);
   const [acts, setActs] = useState({}), [many, setMany] = useState(false);
-  const [showConsole, setConsole] = useState(true);
+  const [showBreak, setBreak] = useState(false);
   const [dec, setDec] = useState(null), [asg, setAsg] = useState(false), [doneRow, setDoneRow] = useState(null), [openId, setOpenId] = useState("");
   const setF = (x) => { setF0(x); setSel(new Set()); };
+  // another client or ledger: its own values, so the filters start clean
+  const openClient = (id) => { setCid(id); setLid(""); setActs({}); setF(LEDGER_F0); };
   const rows0 = (rq.data && rq.data.rows) || [];
   const posting = lg ? lg.kind === "posting" : true;
   const qn = f.q.trim().toLowerCase(), pn = f.patient.trim().toLowerCase();
   const inRange = (d, a, b) => (!a || (d && d >= a)) && (!b || (d && d <= b));
-  const rows = rows0.filter((r) => (f.gone === "show" || !r.gone) && (!f.tab || ledgerTabOf(r) === f.tab) && (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc)
+  // the cards count the filters' rows without the card picked, so they stay put while one is picked
+  const base = rows0.filter((r) => (f.gone === "show" || !r.gone) && (!f.status || r.status === f.status) && (!f.next || r.next_step === f.next) && (!f.loc || r.location === f.loc)
     && (!f.who || (r.emp_name || r.emp_id) === f.who) && (!f.reason || ledgerD(r, "Reason") === f.reason) && (!pn || String(r.patient || "").toLowerCase().includes(pn)) && (!f.payer || r.payer === f.payer)
     && inRange(r.work_day, f.wfrom, f.wto) && inRange(r.dos, f.dfrom, f.dto) && (!f.ptype || ledgerD(r, "Payment type") === f.ptype) && (!f.code || ledgerCode(r) === f.code)
     && (!f.pstat || (f.pstat === "__none" ? !ledgerD(r, "Payment status") : ledgerD(r, "Payment status") === f.pstat)) && (!f.resp || ledgerD(r, "Responsibility") === f.resp) && (!f.ckind || (f.ckind === "__none" ? !ledgerD(r, "Claim kind") : ledgerD(r, "Claim kind") === f.ckind))
-    && (!f.month || ledgerMonth(r, posting) === f.month) && (!f.cb || (f.cb === "yes") === ledgerIsCb(r)) && (!f.sub || (f.sub === "yes") === ledgerIsSubmitted(r))
+    && (!f.month || ledgerMonth(r, posting) === f.month)
     && (!f.bal || (f.bal === "yes") === ((ledgerNum(ledgerD(r, "Balance left")) || 0) > 0.005)) && (!f.sup || (f.sup === "__none" ? !r.sup_dec : r.sup_dec === f.sup))
     && (!f.ans || (f.ans === "yes") === !!String(r.answer || "").trim()) && (!f.prob || (f.prob === "yes") === !!String(r.problem || "").trim())
     && (!f.sstatus || ledgerD(r, "Status") === f.sstatus) && (!f.stype || ledgerD(r, "Submission type") === f.stype) && (!f.mode || ledgerD(r, "Mode") === f.mode)
@@ -10321,18 +10331,19 @@ function LedgerBoard({ ctx, me, kinds }) {
     && (!f.asgst || (r.as_user && (f.asgst === "done" ? !!r.as_done : f.asgst === "late" ? !r.as_done && r.as_due && r.as_due < Date.now() : !r.as_done)))
     && (!f.eob || (f.eob === "missing" ? ledgerEobMissing(r) : (r.eobs || []).length > 0))
     && (!qn || [r.claim_no, r.patient, r.payer, r.problem, r.result, ledgerD(r, "Check / EFT #"), ledgerD(r, "Comment"), r.answer].some((x) => String(x || "").toLowerCase().includes(qn))));
+  const rows = f.tab ? base.filter((r) => ledgerOn(r, f.tab)) : base;
+  const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
+    .map(([k, l, c]) => { const xs = base.filter((r) => ledgerOn(r, k)); return { k, l, c, n: xs.length, amt: xs.reduce((a, r) => a + ledgerAmt(r, posting), 0) }; });
   const eobMissing = rows0.filter(ledgerEobMissing).length;
   const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
   const optsOf = (fn) => distinct(rows0.map(fn)).map((x) => [x, x]);
+  const withN = (ui, fn) => Object.keys(ui).map((k) => [k, rows0.filter((r) => fn(r) === k && (!r.gone || k === "gone")).length]).filter(([, n]) => n).map(([k, n]) => [k, (Array.isArray(ui[k]) ? ui[k][0] : ui[k]) + " (" + fmtInt(n) + ")"]);
   const claimsOf = (xs) => new Set(xs.map((r) => r.claim_id || "row:" + r.rid)).size;
-  const byStatus = Object.keys(LEDGER_STATUS_UI).map((k) => { const xs = rows0.filter((r) => r.status === k); return { k, n: xs.length, c: claimsOf(xs) }; }).filter((x) => x.n);
-  const arCount = (k) => rows0.filter((r) => !r.gone && r.ar && r.ar.key === k).length;
   const mineOpen = rows0.filter((r) => r.as_user === me.id && !r.as_done);
   const sync = async () => { if (!lg) return; setBusy(true); try { const r = await rpc("ledger.sync", { id: lg.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); lq.reload(); rq.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const pickable = (r) => ["problem", "check", "hold", "review"].includes(r.status) && !r.gone;
   const actOf = (r) => (acts[r.rid] && acts[r.rid].d) || (r.status === "review" ? "As the poster said" : "");
   const setAct = (r, k, v) => setActs({ ...acts, [r.rid]: { d: actOf(r), c: "", ...(acts[r.rid] || {}), [k]: v } });
-  const tabCount = (k) => rows0.filter((r) => !r.gone && (!k || ledgerTabOf(r) === k)).length;
   const toggle = (rid) => { const s = new Set(sel); s.has(rid) ? s.delete(rid) : s.add(rid); setSel(s); };
   const allOn = rows.filter(pickable).length > 0 && rows.filter(pickable).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(pickable).map((r) => r.rid)));
@@ -10343,7 +10354,7 @@ function LedgerBoard({ ctx, me, kinds }) {
       r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.emp_name || r.emp_id, r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", r.sup_name, r.answer])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
   const sup = rq.data && rq.data.supervisor, eobF = rq.data && rq.data.eob_folder;
   // the filters: [key, label, options] (only values this ledger has); the first ones always show, the rest under More filters
-  const sel1 = (k, l, opts, w) => <label key={k} className="ledger-f"><span className="tiny muted">{l}</span><select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={l} style={{ maxWidth: w || 190 }}>
+  const sel1 = (k, l, opts, w) => (opts.length || f[k]) && <label key={k} className="ledger-f"><span className="tiny muted">{l}</span><select className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} aria-label={l} style={{ maxWidth: w || 190 }}>
     <option value="">All</option>{opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
   const range = (a, b, l) => <label key={a} className="ledger-f"><span className="tiny muted">{l}</span><span className="row" style={{ gap: 4 }}><input className="input" type="date" value={f[a]} onChange={(e) => setF({ ...f, [a]: e.target.value })} aria-label={l + " from"} style={{ width: 140 }} /><span className="tiny muted">to</span><input className="input" type="date" value={f[b]} onChange={(e) => setF({ ...f, [b]: e.target.value })} aria-label={l + " to"} style={{ width: 140 }} /></span></label>;
   const yn = (k, l, a, b) => sel1(k, l, [["yes", a], ["no", b]], 130);
@@ -10351,7 +10362,7 @@ function LedgerBoard({ ctx, me, kinds }) {
   const chipLabels = { status: ["Result", (v) => LEDGER_STATUS_UI[v] || v], next: ["Next step"], loc: ["Location"], who: ["Worked by"], q: ["Search"], reason: ["Reason"], patient: ["Patient"], payer: ["Payer"], ptype: ["Payment type"], code: ["Code"],
     bal: ["Balance left"], sup: ["Supervisor decision", (v) => v === "__none" ? "not decided" : v], ans: ["AR / TL answer", (v) => v === "yes" ? "answered" : "waiting"], prob: ["Has a problem"], sstatus: ["Submission status"], stype: ["Submission type"], mode: ["Mode"],
     ar: ["In AR", (v) => (LEDGER_AR_UI[v] || [v])[0]], asg: ["Assigned to", (v) => v === "__none" ? "nobody" : v === me.id ? "me" : ((rows0.find((r) => r.as_user === v) || {}).as_name || v)], asgst: ["Assignment"], pstat: ["Payment status", (v) => v === "__none" ? "not set" : v], resp: ["Responsibility"], ckind: ["Claim kind", (v) => v === "__none" ? "not set" : v], month: ["Month", (v) => ledgerMonthLabel(v)],
-    cb: ["Charge backs", (v) => v === "yes" ? "only" : "left out"], sub: ["Submission", (v) => v === "yes" ? "submitted" : "not submitted yet"], eob: ["EOB", (v) => v === "missing" ? "EOB missing" : "uploaded"] };
+    tab: ["Card", (v) => (LEDGER_TABS.find(([k]) => k === v) || [v, v])[1]], eob: ["EOB", (v) => v === "missing" ? "EOB missing" : "uploaded"] };
   const chips = Object.keys(chipLabels).filter((k) => f[k]).map((k) => [k, chipLabels[k][0] + ": " + (chipLabels[k][1] ? chipLabels[k][1](f[k]) : f[k])]);
   if (f.wfrom || f.wto) chips.push(["w", `Worked ${f.wfrom ? fmtDate(f.wfrom) : "…"} to ${f.wto ? fmtDate(f.wto) : "…"}`]);
   if (f.dfrom || f.dto) chips.push(["d", `DOS ${f.dfrom ? fmtDate(f.dfrom) : "…"} to ${f.dto ? fmtDate(f.dto) : "…"}`]);
@@ -10364,10 +10375,13 @@ function LedgerBoard({ ctx, me, kinds }) {
       <div className="card tight">
         <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {types.length > 1 ? <select className="input" value={kind} onChange={(e) => { setKind(e.target.value); setLid(""); setSel(new Set()); }} aria-label="Ledger type" style={{ fontWeight: 600, width: "auto", minWidth: 170 }}>
+            {types.length > 1 ? <select className="input" value={kind} onChange={(e) => { setKind(e.target.value); setLid(""); setActs({}); setF(LEDGER_F0); }} aria-label="Ledger type" style={{ fontWeight: 600, width: "auto", minWidth: 170 }}>
               {types.map((k) => <option key={k} value={k}>{LEDGER_KIND_UI[k]}</option>)}</select> : <b className="small">{LEDGER_KIND_UI[kind]}</b>}
-            <select className="input" value={lg ? lg.id : ""} onChange={(e) => { setLid(e.target.value); setSel(new Set()); }} aria-label="Ledger" style={{ width: "auto", minWidth: 240 }}>
-              {all.map((l) => <option key={l.id} value={l.id}>{l.client_name} · {l.title}</option>)}</select>
+            {clients.length > 1 && <select className="input" value={cid} onChange={(e) => openClient(e.target.value)} aria-label="Client" style={{ width: "auto", minWidth: 200, fontWeight: 600 }}>
+              <option value="">All clients</option>{clients.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
+            {clients.length === 1 && <b className="small">{clients[0][1]}</b>}
+            {lg && (all.length > 1 ? <select className="input" value={lg.id} onChange={(e) => { setLid(e.target.value); setActs({}); setF(LEDGER_F0); }} aria-label="Ledger" style={{ width: "auto", minWidth: 150 }}>
+              {all.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select> : <span className="small">{lg.title}</span>)}
             {lg && <span className={"badge " + (lg.mode === "live" ? "green" : "amber")}>{lg.mode === "live" ? "Live" : "Test mode: nothing changes in AR yet"}</span>}
             {mineOpen.length > 0 && <button className={"chip-btn " + (f.asg === me.id ? "on" : "")} onClick={() => setF(f.asg === me.id ? { ...f, asg: "", asgst: "" } : { ...f, asg: me.id, asgst: "open" })}>Assigned to me: <b>{mineOpen.length}</b></button>}
           </div>
@@ -10378,39 +10392,34 @@ function LedgerBoard({ ctx, me, kinds }) {
             {posting && eobF && <button className="btn" onClick={() => copyPath(eobF.path)} title={eobF.path}>Copy EOB path</button>}
             <button className="btn" disabled={busy} onClick={sync} title="Brahmastra reads the ledger every 2 minutes; this reads it now">⟳ Sync now</button></div>}
         </div>
-        {lg && <div className="tiny muted mt8"><span className="mono">{lg.path}</span> · {ledgerSyncLine(lg)}</div>}
-        {lg && <div className="ledger-counts mt8">
-          <span className="ledger-count"><span className="l">Rows</span><b>{fmtInt(rows.length)}</b><span className="tiny muted">{rows.length === rows0.length ? "in the ledger" : "of " + fmtInt(rows0.length)}</span></span>
-          <span className="ledger-count"><span className="l">Claims</span><b>{fmtInt(claimsOf(rows))}</b><span className="tiny muted">{rows.length === rows0.length ? "different" : "of " + fmtInt(claimsOf(rows0))}</span></span>
-          {byStatus.map((x) => <button key={x.k} className={"ledger-stat " + (f.status === x.k ? "on" : "")} onClick={() => setF({ ...f, status: f.status === x.k ? "" : x.k })} title={plural(x.c, "claim")}>
-            <span className={"badge " + LEDGER_RESULT_TONE[x.k]}>{LEDGER_STATUS_UI[x.k]}</span><b className="small">{fmtInt(x.n)}</b></button>)}
-          <button type="button" className="btn sm link" onClick={() => setConsole(!showConsole)} aria-expanded={showConsole} style={{ marginLeft: "auto" }}>{showConsole ? "Hide console ▴" : "Show console ▾"}</button>
-        </div>}
-        {lg && showConsole && <LedgerConsole rows={rows} posting={posting} f={f} setF={setF} />}
+        {lg && <div className="tiny muted mt4" title={lg.path}>{ledgerSyncLine(lg)}</div>}
+        {!lg && <LedgerClients all={allK} month={lq.data && lq.data.month} kind={kind} onOpen={openClient} />}
       </div>
-      <div className="row top" style={{ gap: 12, alignItems: "flex-start" }}>
+      {lg && <div className="ledger-cards" role="group" aria-label="Ledger cards">{cards.map((x) => <button key={x.k || "all"} type="button" className={"claim-card" + (f.tab === x.k ? " on" : "")} style={{ "--cc": x.c }} aria-pressed={f.tab === x.k}
+        onClick={() => setF({ ...f, tab: f.tab === x.k ? "" : x.k, status: "" })}><span className="cc-l">{x.l}</span><span className="cc-n">{fmtInt(x.n)}</span><span className="cc-a">{fmtUsd0(x.amt)}{x.k ? "" : posting ? " net" : " billed"}</span></button>)}</div>}
+      {lg && <div className="row top" style={{ gap: 12, alignItems: "flex-start" }}>
         <div className="card tight" style={{ flex: 1, minWidth: 0 }}>
           <ErrorBox error={rq.error} />
-          <div className="ledger-tabs" role="tablist" aria-label="Ledger rows">{LEDGER_TABS.map(([k, l]) => <button key={k || "all"} type="button" role="tab" aria-selected={f.tab === k}
-            className={"ledger-tab" + (f.tab === k ? " on" : "") + (k === "fix" ? " fix" : "")} onClick={() => setF({ ...f, tab: k, status: "" })}>{l}<b>{fmtInt(tabCount(k))}</b></button>)}</div>
           {f.tab === "review" && <div className="tiny muted mt4">The poster sent these to AR. Nothing reaches AR until you pick an action: each row has its own (the poster's choice is set), or pick rows and press one button for all.{posting ? " A Denial row needs its EOB in the EOB folder (Claim # in the file name) before you can act on it." : ""}</div>}
-          <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 230 }} aria-label="Search the ledger" /></label>
-            {sel1("status", "Brahmastra result", Object.keys(LEDGER_STATUS_UI).filter((k) => rows0.some((r) => r.status === k)).map((k) => [k, LEDGER_STATUS_UI[k]]))}
-            {sel1("next", "Next step (action)", optsOf((r) => r.next_step))}
-            {sel1("reason", "Reason", optsOf((r) => ledgerD(r, "Reason")))}
-            <label className="ledger-f"><span className="tiny muted">Patient</span><input className="input" type="search" placeholder="type a name" value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })} style={{ width: 140 }} aria-label="Patient" /></label>
-            {sel1("payer", "Payer", optsOf((r) => r.payer))}
-            {sel1("ar", "In AR inventory", Object.keys(LEDGER_AR_UI).filter((k) => rows0.some((r) => r.ar && r.ar.key === k)).map((k) => [k, LEDGER_AR_UI[k][0]]))}
-            {sel1("loc", "Location", optsOf((r) => r.location))}
-            {sel1("who", "Worked by", optsOf((r) => r.emp_name || r.emp_id))}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim #, patient, payer, check #, comment…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} style={{ width: 190 }} aria-label="Search the ledger" /></label>
+            {sel1("status", "Brahmastra result", withN(LEDGER_STATUS_UI, (r) => r.status), 130)}
+            {sel1("next", "Next step (action)", optsOf((r) => r.next_step), 130)}
+            {sel1("reason", "Reason", optsOf((r) => ledgerD(r, "Reason")), 130)}
+            <label className="ledger-f"><span className="tiny muted">Patient</span><input className="input" type="search" placeholder="type a name" value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })} style={{ width: 110 }} aria-label="Patient" /></label>
+            {sel1("payer", "Payer", optsOf((r) => r.payer), 130)}
+            {sel1("ar", "In AR inventory", withN(LEDGER_AR_UI, (r) => r.ar && r.ar.key), 130)}
+            {sel1("loc", "Location", optsOf((r) => r.location), 130)}
+            {sel1("who", "Worked by", optsOf((r) => r.emp_name || r.emp_id), 130)}
             <button className="btn sm" onClick={() => setMore(!more)} aria-expanded={more}>More filters {more ? "▴" : "▾"}</button>
-            <button className="btn sm" disabled={!rows.length} onClick={csv} style={{ marginLeft: "auto" }}>Download CSV</button>
           </div>
           {more && <div className="row ledger-more" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label key="wk" className="ledger-f"><span className="tiny muted">Date worked (DOW)</span><DowFilter k={f.wk || (f.wfrom || f.wto ? "custom" : "")} a={f.wfrom} b={f.wto} never={false} onChange={(d) => { const sp = d.k === "custom" ? [d.a || "", d.b || ""] : dowSpan(d.k, d.a, d.b); setF({ ...f, wk: d.k, wfrom: sp ? sp[0] : "", wto: sp ? sp[1] : "" }); }} /></label>{range("dfrom", "dto", "DOS")}
             {posting ? <>{sel1("ptype", "Payment type", optsOf((r) => ledgerD(r, "Payment type")))}{sel1("code", "Denial code", optsOf(ledgerCode))}{yn("bal", "Balance left", "Yes", "No")}</>
               : <>{sel1("sstatus", "Submission status", optsOf((r) => ledgerD(r, "Status")))}{sel1("stype", "Submission type", optsOf((r) => ledgerD(r, "Submission type")))}{sel1("mode", "Mode", optsOf((r) => ledgerD(r, "Mode")))}{sel1("code", "Rejection code", optsOf(ledgerCode))}</>}
+            {sel1("month", posting ? "Posted month" : "Submission month", distinct(rows0.map((r) => ledgerMonth(r, posting))).map((m) => [m, ledgerMonthLabel(m)]))}
+            {posting ? rows0.some((r) => ledgerD(r, "Payment status")) && sel1("pstat", "Payment status", [...optsOf((r) => ledgerD(r, "Payment status")), ["__none", "Not set"]])
+              : <>{sel1("resp", "Responsibility", optsOf((r) => ledgerD(r, "Responsibility")))}{rows0.some((r) => ledgerD(r, "Claim kind")) && sel1("ckind", "Claim kind", [...optsOf((r) => ledgerD(r, "Claim kind")), ["__none", "Not set"]])}</>}
             {sel1("sup", "Supervisor decision", [["__none", "Not decided"], ...optsOf((r) => r.sup_dec)])}
             {yn("ans", "AR / TL answer", "Answered", "Waiting")}{yn("prob", "Has a problem", "Yes", "No")}
             {sel1("asg", "Assigned to", [["__none", "Nobody"], ...distinct(rows0.filter((r) => r.as_user).map((r) => r.as_user + "|" + r.as_name)).map((x) => x.split("|"))])}
@@ -10418,13 +10427,13 @@ function LedgerBoard({ ctx, me, kinds }) {
             <label className="ledger-f"><span className="tiny muted">Removed rows</span><select className="input" value={f.gone} onChange={(e) => setF({ ...f, gone: e.target.value })} aria-label="Removed rows"><option value="hide">Hide</option><option value="show">Show</option></select></label>
           </div>}
           <div className="row mt8" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            {[["review", "Posted · pending AR review"], ["biller", "Denial · pending biller review"], ["tl", "With AR team lead"], ["none", "Not in AR"]].map(([k, l]) => arCount(k) > 0 &&
-              <button key={k} className={"chip-btn " + LEDGER_AR_UI[k][1] + (f.ar === k ? " on" : "")} onClick={() => setF({ ...f, ar: f.ar === k ? "" : k })}>{l}: <b>{arCount(k)}</b></button>)}
+            <span className="small ledger-shown">Showing <b>{fmtInt(rows.length)}</b> {rows.length === rows0.length ? "" : "of " + fmtInt(rows0.length) + " "}rows · <b>{fmtInt(claimsOf(rows))}</b> claims</span>
             {posting && eobMissing > 0 && <button className={"chip-btn" + (f.eob === "missing" ? " on" : "")} style={{ borderColor: "var(--red-ink)", background: "var(--red-soft)", color: "var(--red-ink)" }} onClick={() => setF({ ...f, eob: f.eob === "missing" ? "" : "missing" })} title="Denial rows with no EOB in the EOB folder yet: the supervisor cannot act on them">EOB missing: <b>{eobMissing}</b></button>}
             {chips.map(([k, l]) => <span key={k} className="chip">{l}<button className="chip-x" onClick={() => unchip(k)} aria-label={"Remove " + l}>×</button></span>)}
             {chips.length > 0 && <button className="btn sm link" onClick={() => setF(LEDGER_F0)}>Clear all</button>}
+            <span className="row" style={{ gap: 6, marginLeft: "auto" }}><button className="btn sm" disabled={!rows0.length} onClick={() => setBreak(true)} title="By month, carrier and kind">Breakdown</button>
+              <button className="btn sm" disabled={!rows.length} onClick={csv}>Download CSV</button></span>
           </div>
-          {lg && !rows.some(pickable) && rows.length > 0 && <div className="tiny muted mt8" role="note">{lg.mode !== "live" ? "Test mode: no tick boxes and nothing goes to AR until the admin turns this ledger Live." : "No tick boxes here: they show only on Supervisor review, Kept open, To check and On hold rows."} To send any claim to AR or the client, set its Next step in the sheet to Need AR assistance or Need client assistance, then press Sync now.</div>}
           {sel.size > 0 && <div className="alert info row between mt8"><span><b>{plural(sel.size, "row")}</b> picked ({plural(claimsOf(picked), "claim")})</span>
             {sup ? <span className="row" style={{ gap: 6 }}>{picked.some((r) => actOf(r)) && <button className="btn sm primary" onClick={() => setMany(true)} title="Each picked row's own action, from its Action box">Do each row's action ({picked.filter((r) => actOf(r)).length})</button>}
               {picked.some((r) => r.status !== "review") && <button className="btn sm" onClick={() => setAsg(true)}>Assign to…</button>}
@@ -10439,7 +10448,7 @@ function LedgerBoard({ ctx, me, kinds }) {
               <td>{pickable(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
               <td className="small mono">{r.row_no}<div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setHist(r)} title="Everything that happened to this line, also with no AR claim">History</button></div></td>
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
-              <td className="small">{r.patient}</td><td className="small">{r.dos ? fmtDate(r.dos) : "–"}</td>
+              <td className="small">{r.patient}</td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}</td><td className="small">{ledgerNum(ledgerD(r, "Paid")) != null ? fmtMoney(ledgerNum(ledgerD(r, "Paid")), 2) : "–"}</td><td className="small">{r.next_step}</td><td className="small" style={{ maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}</td>
               {sup && rows.some(pickable) && <td>{pickable(r) && <div className="ledger-act">
                 <select className="input sm" value={actOf(r)} onChange={(e) => setAct(r, "d", e.target.value)} aria-label={"Action for row " + r.row_no}>
@@ -10457,9 +10466,12 @@ function LedgerBoard({ ctx, me, kinds }) {
                 {!r.as_done && (r.as_user === me.id || sup) && <button className="btn sm mt4" onClick={() => setDoneRow(r)}>Done…</button>}</> : <span className="tiny muted">–</span>}</td>
               <td className="tiny" style={{ maxWidth: 220 }}>{r.answer}</td></tr>; })}
               {rq.data && !rows.length && <tr><td colSpan={16}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+          {lg && !rows.some(pickable) && rows.length > 0 && <div className="tiny muted mt8" role="note">{lg.mode !== "live" ? "Test mode: no tick boxes and nothing goes to AR until the admin turns this ledger Live." : "No tick boxes here: they show only on Supervisor review, Kept open, To check and On hold rows."} To send any claim to AR or the client, set its Next step in the sheet to Need AR assistance or Need client assistance, then press Sync now.</div>}
           {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
         </div>
-      </div>
+      </div>}
+      {showBreak && <Modal wide title={"Breakdown: " + lg.client_name + " · " + lg.title} sub="Follows the filters. Pick a month, carrier or kind to filter the ledger." onClose={() => setBreak(false)}>
+        <LedgerConsole rows={rows} posting={posting} f={f} setF={(x) => { setF(x); setBreak(false); }} /></Modal>}
       {dec && <LedgerDecideModal lg={lg} decision={dec} rids={[...sel]} n={sel.size} onClose={() => setDec(null)} onDone={() => { setDec(null); setSel(new Set()); rq.reload(); lq.reload(); }} />}
       {many && <LedgerDecideModal lg={lg} rows={picked.filter((r) => actOf(r)).map((r) => ({ rid: r.rid, row: r.row_no, claim: r.claim_no, decision: actOf(r), poster: ledgerPosterSays(r), comment: ((acts[r.rid] && acts[r.rid].c) || "").trim() }))}
         onClose={() => setMany(false)} onDone={() => { setMany(false); setSel(new Set()); setActs({}); rq.reload(); lq.reload(); }} />}

@@ -177,14 +177,25 @@ S("The new columns are checked");
   ok("the board gets Payment status and Check / EFT date", r6.data["Payment status"] === "Resolved" && r6.data["Check / EFT date"] != null && r6.data["Check / EFT date"] !== "", r6.data);
 }
 
-S("The page: the ledger console");
+S("The page: cards, filters, then the rows; the console is the Breakdown popup (owner, 23 Dec 2026, 2.246.0)");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), html = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
-  ok("LedgerConsole on the Ledger board, with Hide / Show console", /function LedgerConsole\(\{ rows, posting, f, setF \}\)/.test(src) && /<LedgerConsole rows=\{rows\} posting=\{posting\} f=\{f\} setF=\{setF\} \/>/.test(src) && /Hide console/.test(src) && /Show console/.test(src));
-  ok("posting boxes: Payments posted, Charge backs, Net posted, Posted, Resolved", ["Payments posted", "Charge backs", "Net posted", "\"Posted\"", "\"Resolved\""].every((s) => src.includes(s)));
-  ok("submission boxes: Submitted, Not submitted yet, MBC / Office responsibility, Needs fixing", ["\"Submitted\"", "Not submitted yet", "MBC responsibility", "Office responsibility"].every((s) => src.includes(s)));
-  ok("every box and bar is a filter (month, charge back, submitted, payment status, responsibility, claim kind)", /pstat: "", resp: "", ckind: "", month: "", cb: "", sub: ""/.test(src) && /ledgerMonth\(r, posting\) === f\.month|f\.month/.test(src) && /ledgerIsCb/.test(src) && /ledgerIsSubmitted/.test(src));
-  ok("console styles", /\.ledger-console\{/.test(html) && /\.lc-kpis\{/.test(html) && /\.lc-bar\.neg i\{/.test(html));
+  ok("the console is off the page: only in the Breakdown popup", /function LedgerConsole\(\{ rows, posting, f, setF \}\)/.test(src) && (src.match(/<LedgerConsole /g) || []).length === 1 && /showBreak && <Modal wide title=\{"Breakdown: "/.test(src) && !/Hide console/.test(src) && !/Show console/.test(src));
+  ok("posting cards: Payments posted, Charge backs, Supervisor review, Needs fixing", ["Payments posted", "Charge backs", "Supervisor review", "Needs fixing"].every((s) => src.match(/const LEDGER_TABS = [\s\S]*?\]\];/)[0].includes(s)));
+  ok("submission cards: Submitted, Not submitted yet, MBC / Office responsibility", ["\"Submitted\"", "Not submitted yet", "MBC responsibility", "Office responsibility"].every((s) => src.match(/const LEDGER_TABS = [\s\S]*?\]\];/)[0].includes(s)));
+  ok("every card and bar is a filter (month, payment status, responsibility, claim kind, card)", /pstat: "", resp: "", ckind: "", month: ""/.test(src) && /ledgerMonth\(r, posting\) === f\.month/.test(src) && /ledgerIsCb/.test(src) && /ledgerIsSubmitted/.test(src) && /base\.filter\(\(r\) => ledgerOn\(r, f\.tab\)\)/.test(src));
+  {
+    // the cards' own rule, on made-up rows
+    const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+    const ledgerOn = new Function(cut("const LEDGER_TABS =", "const LEDGER_ACTS") + cut("const ledgerNum =", "const ledgerCode") + cut("const ledgerD =", "/* 2.186.0") + cut("const ledgerIsCb =", "const fmtUsd0") + "return ledgerOn;")();
+    const r = (status, data = {}, x = {}) => ({ status, data, gone: 0, result: "", ...x });
+    ok("a charge back is on Charge backs, not on Payments posted", ledgerOn(r("closed", { Paid: "-40" }), "cb") && !ledgerOn(r("closed", { Paid: "-40" }), "paid") && ledgerOn(r("closed", { Paid: "40" }), "paid"));
+    ok("Submitted and Not submitted yet split the rows", ledgerOn(r("submitted", { Status: "Accepted" }), "submitted") && !ledgerOn(r("submitted", { Status: "Accepted" }), "pending") && ledgerOn(r("problem", { Status: "Pending" }), "pending"));
+    ok("Needs fixing takes kept open, to check and on hold; All rows takes everything", ["problem", "check", "hold"].every((k) => ledgerOn(r(k), "fix")) && !ledgerOn(r("closed"), "fix") && ledgerOn(r("closed"), ""));
+    ok("Supervisor review and Sent to client", ledgerOn(r("review"), "review") && ledgerOn(r("sent", {}, { result: "Sent to client" }), "client") && !ledgerOn(r("sent", {}, { result: "Sent to client" }), "ar"));
+  }
+  ok("client wise: more than one client starts on the client list, one ledger at a time", /function LedgerClients\(/.test(src) && /clients\.length === 1 \? clients\[0\]\[0\]/.test(src) && /aria-label="Client"/.test(src));
+  ok("card and popup styles", /\.ledger-cards\{/.test(html) && /\.ledger-console\{/.test(html) && /\.lc-bar\.neg i\{/.test(html));
   ok("versions", /const VERSION = "2\.(?:(?:2\d\d|1(?:7[3-9]|[89]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:2\d\d|1(?:8[6-9]|9\d))\.\d+"/.test(src));
 }
 
