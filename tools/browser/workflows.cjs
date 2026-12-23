@@ -1106,7 +1106,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await tab("Production").click(); await t(2000);
     const pr = await p.innerText(".main");
     ok("the first table names the people from Shastra with their employee ID", /Verifier performance/.test(pr) && /Tina Lead/.test(pr) && /T1/.test(pr) && /Arun Agent/.test(pr), pr.slice(0, 300));
-    const t2 = p.locator('.main .card:has-text("Form types by verifier")').first();
+    const t2 = p.locator('.main .card:has-text("Production breakdown")').first();
     const t2txt = await t2.innerText();
     ok("the second table has the Excel columns", /\buser\b/i.test(t2txt) && /location/i.test(t2txt) && /present days/i.test(t2txt)
       && /total incl\. rv/i.test(t2txt) && /avg \/ day incl\. rv/i.test(t2txt) && /total excl\. rv/i.test(t2txt) && /urgent \(fyi\)/i.test(t2txt), t2txt.slice(0, 400));

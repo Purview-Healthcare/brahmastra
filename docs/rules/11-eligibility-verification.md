@@ -16,10 +16,17 @@ Shastra's floor feed, the same one Team status reads.
   rows with data issues), then:
   - **Verifier performance**: employee ID, name, status, team, time on, break, idle, production, days, a day,
     target, achieved, audited and QA score, sortable and downloadable.
-  - **Form types by verifier**: user, where the work was (each location with its count), a column for every form
-    type, the days present, then **Total incl. RV** and **Avg / day incl. RV**, **Total excl. RV** and
-    **Avg / day excl. RV**, and **Urgent (FYI)** last. Recently verified work is counted but kept out of the
-    "excl. RV" pair, because it is not a fresh verification. A click on a form-type heading filters the page.
+  - **Production breakdown** (owner, 23 Dec 2026, on their picture; it replaced Form types by verifier): the last 3 months one under
+    another (or 1, 6, 12), a line a person: where the work was (each location with its count, Brambleton as BM, Great Falls as GF),
+    a column for every form type, the days present (Shastra, a half day is 0.5), then **Total incl. RV** and **Avg / day incl. RV**,
+    **Total excl. RV** and **Avg / day excl. RV**, and **Urgent (FYI)** last. Recently verified work is counted but kept out of the
+    "excl. RV" pair, because it is not a fresh verification. The page's filters apply; a click on a form type filters the page.
+  - **Stack rank** (owner, 23 Dec 2026, on their April stack sheet; team leads and above, their own people): the Stack report's own
+    rows, scores (out of 40), typed values and locks, for everyone with counted EV work in the month on any EV client, best first
+    ("This client" shows only its people). Achieved is the work counted on the EV sheets, Expected the daily target for the days
+    present, Quality the month's average dental QA score. **Only PKT is typed** (owner, 23 Dec 2026): Achieved, Expected, Quality
+    and Team player (Yes) are closed on the page and on the server; no audit is an empty quality and scores 0. The Stack report (Reports, People - Stack Rank) shows
+    the same numbers. Someone who also works AR stays ranked on the Stack report only.
   - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest
     form type, repeat errors, how many audits are still needed), then average a day against target, the insurance
     mix, weekly production and the appointment statuses.

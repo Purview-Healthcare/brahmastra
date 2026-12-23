@@ -14,7 +14,11 @@ const OUT = process.env.OUT || "/tmp/shots";
   await p.evaluate(async () => {
     const c = (await window.__rpc("clients.list")).clients[0], me = (await window.__rpc("auth.me")).user;
     await window.__sql("UPDATE clients SET name = 'Sample Dental', scope_json = '[\"ar\",\"ev\"]', ev_mode = 'person', ev_lead = ? WHERE id = ?", me.id, c.id);
-    const us = (await window.__rpc("users.list")).users.filter((u) => u.role === "user").slice(0, 3); let k = 0; for (const u of us) await window.__sql("UPDATE users SET emp_id = ? WHERE id = ?", "EV90" + (++k), u.id);
+    const us = (await window.__rpc("users.list")).users.filter((u) => u.role === "user").slice(0, 3); let k = 0; for (const u of us) await window.__sql("UPDATE users SET emp_id = ?, department = 'Eligibility Verification' WHERE id = ?", "EV90" + (++k), u.id);
+    const FT = ["Full Form", "Full Form", "Full Form", "Short Form", "Recently Verified", "Terminated"], prev = (b) => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - b); return d.toISOString().slice(0, 7); };
+    for (const b of [2, 1]) for (const [loc, z] of [["Brambleton", 0], ["Great Falls", 1]]) { const rows = [];
+      for (let i = 0; i < 700; i++) rows.push({ day: prev(b) + "-" + String(1 + (i % 28)).padStart(2, "0"), emp_id: "EV90" + (1 + (i * i + z) % 3), patient: "Past " + b + z + i, payer: "Test Payer", form_type: FT[(i + z) % 6], status: "Active", location: loc, urgent: i % 9 === 0 });
+      await window.__rpc("dentalev.upload", { client_id: c.id, month: prev(b), file: loc + " " + prev(b) + ".xlsx", sheet: "Sheet1", rows }); }
     const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10); let n = 0;
     for (const [loc, off, done] of [["North", -1, 37], ["North", 13, 30], ["South", 13, 28], ["North", 14, 12], ["South", 14, 9]]) {
       const rows = [];
@@ -22,6 +26,7 @@ const OUT = process.env.OUT || "/tmp/shots";
       await window.__rpc("dentalev.upload", { client_id: c.id, month: iso(off).slice(0, 7), file: loc + " Appointment " + iso(off) + ".xlsx", sheet: "Sheet1", rows });
     } });
   await p.evaluate(() => { location.hash = "#/dentalev"; }); await t(14000);
-  await p.screenshot({ path: path.join(OUT, "1-ev-pending.png") }); await p.setViewportSize({ width: 390, height: 844 }); await t(600); await p.screenshot({ path: path.join(OUT, "2-phone.png") });
+  await p.screenshot({ path: path.join(OUT, "1-ev-pending.png") }); for (const [h, f] of [["Production breakdown", "3-breakdown.png"], ["Stack rank", "4-stack.png"]]) { const c = p.locator(".main .card").filter({ has: p.locator("h3", { hasText: h }) }).first(); await c.scrollIntoViewIfNeeded(); await t(500); await c.screenshot({ path: path.join(OUT, f) }); }
+  await p.evaluate(() => scrollTo(0, 0)); await p.setViewportSize({ width: 390, height: 844 }); await t(600); await p.screenshot({ path: path.join(OUT, "2-phone.png") });
   console.log("wide?", await p.evaluate(() => document.documentElement.scrollWidth), "errors:", errs.slice(0, 4)); await b.close(); process.exit(0);
 })();
