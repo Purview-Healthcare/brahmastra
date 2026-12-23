@@ -238,7 +238,8 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
-- The Payment posting and Submission pages have a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
+- **Payment posting (owner, 23 Dec 2026, page 2.240.0):** no Team · compare on its tab. It is in the posting stack's Compare with: Last week, Last month, Pick month or Custom dates, each poster's stack and desk work (done, within TAT, past TAT now, back to AR) on one row. A poster's own week is on My performance. The desk columns count every client, also with a client picked.
+- The Submission page has a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
 
 ## Bulk choices and filters on the desk list (owner, 16 Dec 2026, 2.171.0 / page 2.184.0)
 - Owner: "Give option to take bulk actions on all the claims. The same we have in drop down of each claim. ... add some filters
@@ -258,6 +259,10 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 Owner: "Fix all, in posting want a performance report exactly like AR users and TLs dashboard for poster TL and users".
 
+- **One dashboard: Team status & Stack Rank (owner, 23 Dec 2026, page 2.240.0).** Team status and People - Stack Rank of posting are one page
+  with one filter bar and one row a poster: rank, Stack and total, then the work for the dates picked, then the month's points and the typed cells
+  (Team player, PKT, quality fallback). The stack is always the whole month the dates end in; picking a Month sets the dates. Team lead
+  stack, Compare with, Lock, Download Excel, CSV, Posted by day and Suggestions stay on it. Check by hand: tools/browser/shot-postboard.cjs.
 - **Team status for posting** (Dashboard of a posting team lead or manager; the admin: Reports > AR / Payment posting > Team status).
   One row a poster, under their team lead: $ target a day, $ posted (up to yesterday, or today when the dates are today),
   lines, attainment, desk work (completed, sent to AR, within TAT, open now, past due now), posting audit quality, Shastra
