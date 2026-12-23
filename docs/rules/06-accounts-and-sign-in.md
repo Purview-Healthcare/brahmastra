@@ -194,8 +194,8 @@ Save, and deploy if the editor asks.
   soft fade at the end, then stop. Only at sign in (not on a refresh), from 1 Dec to 6 Jan like Santa Sarthi, blue on Light and
   white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
-  on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly for about 20
-  seconds and stays where it lands. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
+  on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
+  whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
   does not fit, so only the gifts on the box and the snow show. If `lib/christmas.js` can't load, the page is the usual one.
   Santa crosses the sky in a sleigh with two reindeer, about 10 seconds a pass. He keeps coming back while the page is open, 6 to 11
   seconds after each pass, on 5 different paths in a mixed order (page 2.235.0).

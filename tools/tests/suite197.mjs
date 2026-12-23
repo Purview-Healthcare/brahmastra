@@ -65,12 +65,12 @@ const col = (h) => H.indexOf(h), cell = (row, h) => { const v = grid[row][col(h)
   file = OD.path("Brahmastra Clients", "Sample Eye Care", "Eligibility Verification", "2027", "01. January", "Sample Eye Care EV - January 2027.xlsx");
   ok("made in Eligibility Verification / 2027 / 01. January", r.add === 5 && !!file, r);
   grid = OD.sheet(file.id); H = grid[0];
-  ok("the team's headers, then Phone, PMS Status, PMS Note", H.length === 23 && H[0] === "DOS" && H[3] === "Visit Type (Form Type)" && H.includes("Verifier's EMP ID") && H.slice(-3).join() === "Phone,PMS Status,PMS Note", H);
+  ok("the team's headers, then Phone, PMS Status, PMS Note, Appt Time", H.length === 24 && H[0] === "DOS" && H[3] === "Visit Type (Form Type)" && H.includes("Verifier's EMP ID") && H.slice(-4).join() === "Phone,PMS Status,PMS Note,Appt Time" && Math.abs(cell(1, "Appt Time") - 615 / 1440) < 1e-6, H);
   ok("rows filled, dates as Excel dates", grid.length === 6 && cell(1, "DOS") === serialOf("2027-01-04") && cell(1, "DOB") === serialOf("1984-08-10") && cell(1, "Provider") === "Doctor Sample" && cell(1, "PMS Status") === "Scheduled", grid[1]);
   ok("the payer rules: medical first, one plan twice is one, the note's plan when blank", JSON.stringify([1, 2, 3, 4, 5].map((n) => [cell(n, "Primary Insurance"), cell(n, "Secondary Insurance")])) === JSON.stringify([["Aetna", "EyeMed"], ["1199 Local Benefit Fund", ""], ["VSP", ""], ["Fidelis Care", "Davis Vision"], ["Fidelis Care", "Davis Vision"]]), grid);
   ok("names and visit types as the team writes them", cell(1, "Patient Name") === "Maria Sample Example" && cell(2, "Patient Name") === "David Example" && cell(1, "Visit Type (Form Type)") === "Comprehensive Exam - New Pt" && cell(3, "Visit Type (Form Type)") === "92012 Intermediate Exam - Existing Pt", grid);
   ok("the answer has the sheet's link and no patient names", /^https:/.test(r.months[0].url) && !/Maria|David|Asha|Testcase|Twin/i.test(JSON.stringify(r)), r);
-  ok("no verifier column is ever written", OD.writes.every((w) => w.values.every((v) => ["Exam", "Lens", "EV Status", "Notes", "Verifier's EMP ID", "Work Date"].every((h) => v.length < 23 || v[col(h)] === null))));
+  ok("no verifier column is ever written", OD.writes.every((w) => w.values.every((v) => ["Exam", "Lens", "EV Status", "Notes", "Verifier's EMP ID", "Work Date"].every((h) => v.length < 24 || v[col(h)] === null))));
   const f = await q("SELECT month, kind, found_by, item_id FROM ev_folders WHERE client_id = ?", cl);
   ok("the month's EV folder is linked by itself", f.length === 1 && f[0].month === "2027-01" && f[0].found_by === "pms", f);
   ok("the upload is kept: counts, no patient names", (await q("SELECT * FROM ev_appt_uploads WHERE client_id = ?", cl)).length === 1 && !/Maria|David|Testcase/i.test(JSON.stringify(await q("SELECT * FROM ev_appt_uploads")) + JSON.stringify(await q("SELECT detail FROM audit_log WHERE action = 'ev.apptUpload'"))));
@@ -87,16 +87,39 @@ S("4. The next day's upload");
   next[1][5] = "Checked Out"; next[2][5] = "Canceled";
   next.push(["2027-01-07", "09:00", "HAND TYPED, HELEN", "5/5/1955", "92014 - Comprehensive Exam - Existing", "Scheduled"], ["2027-01-08", "09:00", "New, Nina", "6/6/1966", "Dilation", "Scheduled"], ["2027-01-08", "16:00", "New, Nina", "6/6/1966", "92310 - CL Fit New", "Scheduled"], ["2027-02-01", "09:00", "February, Fay", "7/7/1977", "92014 - Comprehensive Exam - Existing", "Scheduled", "MVP Healthcare"]);
   const r = await A("evappt.add", pay(read(next).rows));
-  ok("only the new ones are added, each to its own month", r.add === 2 && r.already === 5 && r.repeat === 1 && r.cancelled === 1 && r.months.length === 2, r);
+  ok("only the new ones are added, each to its own month", r.add === 3 && r.already === 5 && r.repeat === 0 && r.cancelled === 1 && r.months.length === 2, r);
   ok("the counts still add up to the report", r.report === r.nonpatient + r.unread + r.dead + r.already + r.repeat + r.add, r);
-  ok("the new row goes under the last one", grid.length === 8 && cell(7, "Patient Name") === "Nina New" && cell(7, "Primary Insurance") === "", grid.map((g) => g[1]));
+  ok("the new rows go under the last one, and the same patient at another time that day is a second row", grid.length === 9 && cell(8, "Patient Name") === "Nina New" && cell(7, "Appt Time") !== cell(8, "Appt Time") && cell(7, "Patient Name") === "Nina New" && cell(7, "Primary Insurance") === "", grid.map((g) => g[1]));
   ok("what the verifier typed stays", cell(1, "EV Status") === "Active" && cell(1, "Notes") === "Active for DOS" && cell(1, "Verifier's EMP ID") === "T100" && cell(1, "Primary Insurance") === "EyeMed" && cell(3, "Patient Name") === "Asha Rani Testcase");
   ok("PMS Status is brought up to date, and the cancelled one says Cancelled", cell(1, "PMS Status") === "Checked Out" && cell(2, "PMS Status") === "Canceled" && cell(2, "Row Note") === "Cancelled" && cell(1, "Row Note") === "");
   ok("twins are two people", cell(4, "Patient Name") === "Tom Twin" && cell(5, "Patient Name") === "Tim Twin");
   ok("February got its own sheet", !!OD.path("Brahmastra Clients", "Sample Eye Care", "Eligibility Verification", "2027", "02. February", "Sample Eye Care EV - February 2027.xlsx"));
   next[2][5] = "Confirmed";
   const again = await A("evappt.add", pay(read(next).rows));
-  ok("booked again: Cancelled comes off; the same report adds nothing", again.add === 0 && cell(2, "Row Note") === "" && cell(2, "PMS Status") === "Confirmed" && grid.length === 8, again);
+  ok("booked again: Cancelled comes off; the same report adds nothing", again.add === 0 && cell(2, "Row Note") === "" && cell(2, "PMS Status") === "Confirmed" && grid.length === 9, again);
+}
+
+S("4b. The same day uploaded again (owner, 22 Dec 2026)");
+{
+  const day = [["2027-01-11", "10:00", "Daily, Dora", "1/2/1980", "92014 - Comprehensive Exam - Existing", "Scheduled"], ["2027-01-12", "10:00", "Daily, Dora", "1/2/1980", "92014 - Comprehensive Exam - Existing", "Scheduled"], ["2027-01-12", "11:00", "Early, Ed", "3/4/1981", "Dilation", "Scheduled"]];
+  const n0 = grid.length, a = await A("evappt.add", pay(read(day).rows)); ok("two days: the same patient on both days is two rows", a.add === 3 && grid.length === n0 + 3, a);
+  const nxt = [...day.slice(1), ["2027-01-12", "11:00", "Early, Ed", "3/4/1981", "Dilation", "Scheduled"], ["2027-01-12", "15:30", "Early, Ed", "3/4/1981", "92310 - CL Fit New", "Scheduled"], ["2027-01-12", "16:00", "Fresh, Fran", "5/6/1982", "Dilation", "Scheduled"]];
+  const b = await A("evappt.add", pay(read(nxt).rows)); ok("the next day: only the new patient and the new time come in", b.add === 2 && b.already === 3 && grid.length === n0 + 5, b);
+  const c = await A("evappt.add", pay(read(nxt).rows)); ok("uploaded a third time: nothing", c.add === 0 && grid.length === n0 + 5, c);
+  nxt[1][5] = "Canceled"; nxt[2][5] = "Canceled"; await A("evappt.add", pay(read(nxt).rows));
+  const ed = grid.map((g, i) => i).filter((i) => cell(i, "Patient Name") === "Ed Early"); ok("one time cancelled: only that row says Cancelled", ed.length === 2 && cell(ed[0], "Row Note") === "Cancelled" && cell(ed[1], "Row Note") === "", ed.map((i) => grid[i]));
+  // a sheet from before the time was kept: the column is added, the times are filled in, nothing is doubled
+  const tc = col("Appt Time"); grid.forEach((g) => { g.length = Math.min(g.length, tc); }); grid.splice(ed[1], 1);
+  const n1 = grid.length, d = await A("evappt.add", pay(read(nxt.map((x) => [...x.slice(0, 5), "Scheduled"])).rows)); H = grid[0];
+  ok("an older sheet with no times: no doubles, the second time of the day is added", H[tc] === "Appt Time" && d.add === 1 && grid.length === n1 + 1 && Math.abs(cell(ed[0], "Appt Time") - 660 / 1440) < 1e-6, { d, h: H.slice(-3) });
+  // an old page still open sends no time: nothing is doubled
+  const e = await A("evappt.add", pay(read(nxt).rows.map(({ time, ...z }) => z))); ok("no time sent: nothing doubled", e.add === 0, e);
+  // the board: Dora's two days verified on one day are two verifications
+  const dora = grid.map((g, i) => i).filter((i) => cell(i, "Patient Name") === "Dora Daily"); for (const i of dora) { while (grid[i].length < H.length) grid[i].push(""); grid[i][col("EV Status")] = "Active"; grid[i][col("Verifier's EMP ID")] = "T100"; grid[i][col("Work Date")] = serialOf("2026-12-22"); }
+  await x("UPDATE users SET emp_id = 'T100' WHERE id = ?", admin.id); await A("evfolders.read", { client_id: cl, force: true });
+  const rowsD = await q("SELECT issue FROM dentalev_rows WHERE client_id = ? AND patient = 'Dora Daily'", cl); ok("two visits verified on one day both count on the board", rowsD.length === 2 && rowsD.every((z) => !z.issue), rowsD);
+  await x("DELETE FROM dentalev_rows WHERE client_id = ?", cl); await x("UPDATE users SET emp_id = NULL WHERE id = ?", admin.id).catch(() => x("UPDATE users SET emp_id = '' WHERE id = ?", admin.id));
+  grid.splice(n0); grid.forEach((g) => { if (g.length > H.length) g.length = H.length; });
 }
 
 S("5. The EV board");

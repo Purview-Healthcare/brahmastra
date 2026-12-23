@@ -1,5 +1,5 @@
 /* Pictures + checks of "Upload inventory to the ledger" on the Submission desk (owner, 22 Dec 2026, NAEC; run by hand).
-   Made-up people and patients only. OneDrive is a fake (the same as tests/suite199). Fails if a patient name shows on the page. */
+   Made-up people and patients only. OneDrive is a fake (the same as tests/suite200). Fails if a patient name shows on the page. */
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const XLSX = require("../node_modules/xlsx");
@@ -8,7 +8,7 @@ const OUT = process.env.OUT || "/tmp/shots";
 const REPO = path.resolve(__dirname, "..", "..");
 const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
 const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
-const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite199.mjs"), "utf8").match(/\/\/ ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
+const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite200.mjs"), "utf8").match(/\/\/ ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
 const { graph, OD } = new Function("LAYOUT", "Response", fake.replace("J({}, 204)", "J({})") + "\nreturn { graph, OD };")(LAYOUT, Response);
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
 const SUN = "Sunrise Eye Care";
