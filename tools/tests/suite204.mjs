@@ -1,4 +1,4 @@
-/* Suite 204 (2.219.0 / page 2.246.0; owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team
+/* Suite 204 (2.219.0 / page 2.247.0; owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team
    leads", "SLA and Live should have their own dashboard, and all other reports can come under report"): one bar for every team lead; the
    scope switch (people.scopes); Live, Out today, Share out and the coaching card in every scope; one AR + EV stack; and what stays closed:
    an EV team lead sees only claims sent to EV and only EV people. Made-up people only. */

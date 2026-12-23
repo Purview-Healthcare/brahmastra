@@ -52,22 +52,19 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   await p.evaluate((tk) => { window.__setToken(tk); sessionStorage.setItem("brahmastra2:token", tk); }, tok.pia); await p.reload(); await t(3000);
   await open("#/handoffs"); await t(1500);
   await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
-  await p.click('button:has-text("Hide console")').catch(() => {}); await t(500);
   await p.screenshot({ path: path.join(OUT, "1-poster-denial-eob-missing.png"), fullPage: true });
   // 2 the poster saved the EOB in the folder; the next sync found it (here: put in by hand, the demo has no OneDrive)
   await p.evaluate(async (tok) => { await window.__sql("INSERT INTO ledger_eobs (ledger_id, rid, item_id, claim_id, name, web_url, size, at) VALUES ('lg-pic','P0','it-1','',?, 'https://purview.sharepoint.example/eob/1', 52000, ?)", tok.cs0 + " CO-197.pdf", Date.now());
     await window.__sql("UPDATE ledger_rows SET result = 'Supervisor review: denial, EOB in the folder' WHERE ledger_id = 'lg-pic' AND rid = 'P0'"); await window.__flush(); }, tok);
   await p.reload(); await t(3000); await open("#/handoffs"); await t(1500);
   await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
-  await p.click('button:has-text("Hide console")').catch(() => {}); await t(500);
   await p.locator(".table-wrap").first().scrollIntoViewIfNeeded(); await t(300);
   await p.screenshot({ path: path.join(OUT, "2-poster-eob-found.png") });
   // 3 the supervisor: chip, blocked row
   await p.evaluate((tk) => { window.__setToken(tk); sessionStorage.setItem("brahmastra2:token", tk); }, tok.admin); await p.reload(); await t(3000);
   await open("#/handoffs?board=ledger"); await t(1500);
   await p.click('.seg2 button:has-text("Ledger")').catch(() => {}); await t(2500);
-  await p.click('button:has-text("Hide console")').catch(() => {}); await t(400);
-  await p.click('.ledger-tab:has-text("Supervisor review")').catch(() => {}); await t(800);
+  await p.click('.ledger-cards .claim-card:has-text("Supervisor review")').catch(() => {}); await t(800);
   await p.locator('input[aria-label="Pick row 3"]').check().catch(() => {}); await p.locator('input[aria-label="Pick row 4"]').check().catch(() => {}); await t(400);
   await p.screenshot({ path: path.join(OUT, "3-supervisor-review.png") });
   await p.click('button:has-text("Do each row\'s action")').catch(() => {}); await t(800);

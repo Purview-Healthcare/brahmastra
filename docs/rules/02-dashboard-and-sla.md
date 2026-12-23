@@ -550,7 +550,7 @@ and Team status.
   managers their span. (Check: suite114.)
 
 
-## Same in every scope (owner, 23 Dec 2026, server 2.219.0 / page 2.246.0)
+## Same in every scope (owner, 23 Dec 2026, server 2.219.0 / page 2.247.0)
 
 Owner: "if 20 members are reporting me, does not matter where they work, their stack rank should come to me"; "whatever is available for
 AR team lead, it should be available for all the team leads. If something is not there, mention in process"; "SLA and Live should have

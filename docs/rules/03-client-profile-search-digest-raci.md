@@ -205,7 +205,7 @@ note, rebalance or team task for them, and no team task on that client.
 
 #### RACI (the first tab)
 
-Since 23 Dec 2026 (page 2.246.0) it is not a tab: it opens inside **Reports** (owner: "just as an FYI"), and from Ctrl+K.
+Since 23 Dec 2026 (page 2.247.0) it is not a tab: it opens inside **Reports** (owner: "just as an FYI"), and from Ctrl+K.
 
 Everyone from SME up (never billers) gets the **RACI** page: one row per client
 with who is **R**esponsible (does the work, the billers), **A**ccountable (owns
@@ -260,7 +260,7 @@ production against it on *My quality*.
 
 #### Workflow tab: how the work runs, client by client (2.214.0 / page 2.238.0, owner, 22 Dec 2026)
 
-- **Workflow** opens from Ctrl+K for every supervisor (team lead, SME and up; off the top bar since 23 Dec 2026, page 2.246.0, it becomes a
+- **Workflow** opens from Ctrl+K for every supervisor (team lead, SME and up; off the top bar since 23 Dec 2026, page 2.247.0, it becomes a
   side tab), and is a tab for anyone else set on a client card.
 - It has a button for each client the person is set on, and nobody else's. The chart shows only their part of the work: AR,
   Payment posting, Submission & Rejections, Eligibility Verification. The person who rechecks submitted claims sees Submission.
