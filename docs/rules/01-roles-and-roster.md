@@ -37,6 +37,8 @@ it must be fixed in Shastra.
   Eligibility Verification is worked in Brahmastra: someone only on EV comes in and
   sees the EV screens (docs/rules/11-eligibility-verification.md), never the AR,
   Posting or Submission ones.
+- **One bar for every team lead and up since 23 Dec 2026** (rules 02, *Same in every scope*). The lines below on the bar are how it was
+  built up; what they say about who counts what still holds.
 - The top bar stays one row: **RACI** first, then SLA (Drishti and the scorecard, one
   click away all day), Sasha's Third Eye, Live status, Dashboard and Claims sit
   in front, the rest is grouped under **Work** (Needs attention, Posting & submission,
