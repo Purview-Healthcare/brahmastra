@@ -559,8 +559,15 @@ rules 01, 03 and 04 that say where a page sits.
 
 - **One bar for every team lead, SME, manager and the admin**, whatever the scope: **Work ▾ · Claims · Audit · Live · SLA · Reports · Manage ▾**.
   Workflow is not on it: it is the side tab above Feedback (rules 03).
+- **Payment posting and Submission team leads: the desk first, Claims inside Work (owner, 23 Dec 2026, page 2.250.0: "claim tab should be
+  under Work", "submission tab should be in front", "same for posting"; Claims is AR's list, they need it little).** Their bar:
+  **Payment posting** (or Submission, or Posting & submission) **· Work ▾ · Audit · Live · SLA · Reports · Manage ▾**. Work ▾: Needs
+  attention, Claims, Escalation tracker. AR, EV, managers and the admin keep the bar above.
+- **The desk page is one page (owner, 23 Dec 2026, page 2.250.0: "why do we have this desk list & dashboard two separate?").** Desk and
+  Ledger only. The old Dashboard is the **Team numbers** box over the list, for team leads: received, done, within TAT, average and back to
+  AR for the dates picked, on the client picked in the list; *By day, person, client* opens the rest. Old links to it still work.
 - **Work ▾**: Needs attention (team tasks on it, for every scope), the scope's own page (Payment posting, Submission or Eligibility
-  Verification), Escalation tracker. The old desk Dashboard is a board on the desk page.
+  Verification), Escalation tracker. For Payment posting and Submission see below.
 - **Files** is under **Manage ▾**, after Clients & locations, for every team lead and up (owner, 23 Dec 2026: "move this files to manage tab").
 - **Reports**: **People - Stack Rank**, **Sasha's Third Eye**, **Client 360 report**, **RACI**. SLA is not in it.
 - **The scope switch** (All my people · AR & EV · Payment posting · Submission) is on Stack Rank, Live and Audit. It shows only for someone
