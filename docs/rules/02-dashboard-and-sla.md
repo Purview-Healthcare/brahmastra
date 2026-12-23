@@ -568,6 +568,10 @@ rules 01, 03 and 04 that say where a page sits.
   scope; a team lead only the people who report to them.
 - **Stack Rank**: one stack for AR and EV, one for Payment posting. *All my people* ranks both by percentage (the totals differ).
   **Submission is In process**: the owner's format is to come. Until then its people show with their work numbers and no score.
+- **Expand and collapse** (owner, 23 Dec 2026): on every stack table, its compare, and Live, people sit under their team lead; a click on the team
+  lead's row opens or closes their people, Expand all and Collapse all do every team (useFolds, FoldAll, FoldRow). The rank stays the overall one.
+- **PKT is typed in every stack table** (owner, 23 Dec 2026: "PKT option should be editable"): a yellow PKT cell on All my people, AR & EV, Payment
+  posting and Submission too. Who may type it did not change: the person's own team lead, the managers above them and the admin, until the month is locked.
 - **Live**: every person in, working, idle, out, with Out today and Share out, for every scope (live.people, live.setOut, live.share). AR's Floor
   now and Inventory stay as they are. Share out moves only that desk's open claims, equally, oldest due first.
 - **Audit**: Payment posting audits posting, EV has the dental QA, AR has AR's. Submission audit is In process (its error list is to come).

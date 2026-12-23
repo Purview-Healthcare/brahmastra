@@ -3387,6 +3387,7 @@ function LivePage(props) {
 /* Someone's work today as their scope counts it: dollars posted, else claims or verifications. */
 const liveNum = (r, v) => (v == null ? "–" : r.unit === "$" ? fmtMoney(v) : fmtInt(v));
 function LivePeople({ scope }) {
+  const folds = useFolds();
   const q = useRpc("live.people", { scope }, [scope]), d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
   useEffect(() => { const x = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(x); }, [scope]);
   const [leadF, setLeadF] = useState(""), [outOf, setOutOf] = useState(null), [share, setShare] = useState(null), [coach, setCoach] = useState(null), [busy, setBusy] = useState(false);
@@ -3413,11 +3414,11 @@ function LivePeople({ scope }) {
       <Kpi label="Of today's target" value={t.pct == null ? "–" : t.pct + "%"} sub={t.pct == null ? "no target to count against" : "average of the people in today"} />
       <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " late"} tone={t.past_now ? "bad" : undefined} />
     </div>
-    {!rows.length ? <div className="card"><Empty>Nobody here yet. A person shows once Purview Shastra has them under you.</Empty></div> : <div className="card"><div className="table-wrap"><table className="t ts live-t">
+    {!rows.length ? <div className="card"><Empty>Nobody here yet. A person shows once Purview Shastra has them under you.</Empty></div> : <div className="card"><FoldAll f={folds} groups={groups} /><div className="table-wrap mt8"><table className="t ts live-t">
       <thead><tr><th>Team lead / person</th><th>Scope</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">On floor</th><th className="num">Done today</th><th className="num">Of target</th><th className="num">On desk</th><th></th></tr></thead>
       <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
-        <tr className="tlrow"><td colSpan={10}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "person", "people")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
-        {g.rows.map((r) => <tr key={r.id}>
+        <FoldRow f={folds} g={g} span={10} cls="tlrow"><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "person", "people")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></FoldRow>
+        {folds.open(g) && g.rows.map((r) => <tr key={r.id}>
           <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
           <td><DeskTag d={r.desk} /></td><td>{shCell(r)}</td>
           <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : r.now ? <div className="tiny muted">{r.now}</div> : null}</td>
@@ -3601,6 +3602,7 @@ function PostStackCompare({ a, b, isTl, client }) {
 }
 /* desk: a desk's people.compare rows, shown as four more columns on each person's row */
 function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }) {
+  const folds = useFolds();
   const d = q.data, deskBy = useMemo(() => new Map((desk || []).map((x) => [x.id, x])), [desk]);
   const pairs = useMemo(() => {
     if (!d) return [];
@@ -3645,14 +3647,15 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
       {!isTl && lines.length > 0 && <div className="stk-extra stk-changed"><div className="b" style={{ marginBottom: 6 }}>What changed <span className="tiny muted">· worst first</span></div>
         <div className="row" style={{ gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>{STK_READ.map(([t, l, c]) => { const xs = pairs.filter((x) => x.read && x.read.tone === t); return xs.length ? <div key={t} style={{ flex: "1 1 260px" }}>
           <div className={"cv-sec " + c} style={{ margin: "0 0 4px" }}>{l}</div>{xs.map((x) => <div key={x.id} className="small stk-read"><b>{x.name}</b>: {x.read.text}</div>)}</div> : null; })}</div></div>}
+      {!isTl && <FoldAll f={folds} groups={groups} />}
       <div className="table-wrap"><table className="t stk-t stk-cmp-t"><thead>{isTl
         ? <tr><th>Team lead</th><th className="r">Rank</th><th className="r">Productivity<small>team average</small></th><th className="r">Quality<small>team average</small></th><th className="r">Shrinkage</th><th className="r">Total<small>of {d.lines.tl_of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>
         : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">Quality</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th>
           {desk && <><th className="r pb-s">Desk<small>{deskNote}</small></th><th className="r">Within TAT</th><th className="r" title="Open with them now, past the TAT (on hold left out)">Past TAT<small>now</small></th><th className="r">Back to AR</th></>}</tr>}</thead>
         <tbody>{isTl ? pairs.map((x) => <StkCmpRow key={x.id} x={x} tl />)
           : groups.map((g) => { const av = (side) => { const xs = g.rows.map((x) => x[side]).filter(Boolean); return xs.length ? xs.reduce((s, r) => s + r.s.pct, 0) / xs.length : null; };
-            return <React.Fragment key={g.key || "none"}><tr className="lead-grp"><td colSpan={desk ? 15 : 11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></td></tr>
-              {g.rows.map((x) => <StkCmpRow key={x.id} x={x} desk={desk ? deskBy.get(x.id) || {} : null} />)}</React.Fragment>; })}</tbody></table></div>
+            return <React.Fragment key={g.key || "none"}><FoldRow f={folds} g={g} span={desk ? 15 : 11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></FoldRow>
+              {folds.open(g) && g.rows.map((x) => <StkCmpRow key={x.id} x={x} desk={desk ? deskBy.get(x.id) || {} : null} />)}</React.Fragment>; })}</tbody></table></div>
     </>}
   </div>;
 }
@@ -3942,6 +3945,7 @@ function ExtraFilesCard({ d, onOpen, onRemove }) {
   );
 }
 function StackReportTab({ me, params, scope = "arev" }) {
+  const folds = useFolds();
   // Compare with (owner, 16 Dec 2026): off, the month before, a picked month, or two date ranges
   const [cmp, setCmp] = useState(() => (params && STK_CMP.some(([k]) => k === params.cmp) ? params.cmp : "off")), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
   useEffect(() => { navKeep({ cmp: cmp === "off" ? undefined : cmp }); }, [cmp]);
@@ -4043,14 +4047,15 @@ function StackReportTab({ me, params, scope = "arev" }) {
         </div>
         {!isTl ? <>
           <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</div>
+          {rows.length > 0 && <FoldAll f={folds} groups={groups} />}
           {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
             <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
             <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
             <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
               return <React.Fragment key={g.key || "none"}>
-                <tr className="lead-grp"><td colSpan={20}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></td></tr>
-                {g.rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
+                <FoldRow f={folds} g={g} span={21}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></FoldRow>
+                {folds.open(g) && g.rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
               </React.Fragment>; })}</tbody></table></div>}
         </> : <>
           <div className="small muted">Each team lead's stack from their whole team's numbers, plus the ten ticks the manager confirms (kept with name and date). Click a team lead to see how it was worked out.</div>
@@ -4578,6 +4583,17 @@ function MyPostStackCard() {
     </>
   );
 }
+/* Expand and collapse (owner, 23 Dec 2026: "expand & collaps options in Stack table"): a click on a team lead's row opens or closes
+   their people, and FoldAll does it for every team. One rule for the stack tables, their compare and Live. */
+function useFolds() {
+  const [closed, setClosed] = useState({}), k = (g) => g.key || "none";
+  return { open: (g) => !closed[k(g)], toggle: (g) => setClosed((c) => ({ ...c, [k(g)]: !c[k(g)] })), all: (gs, open) => setClosed(open ? {} : Object.fromEntries(gs.map((g) => [k(g), true]))) };
+}
+const FoldAll = ({ f, groups }) => (groups.length ? <div className="row fold-all" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => f.all(groups, true)} title="Open every team lead's people">Expand all</button>
+  <button type="button" className="btn sm" onClick={() => f.all(groups, false)} title="Show only the team lead rows">Collapse all</button></div> : null);
+/* A team lead's row that opens and closes: f from useFolds, g the group. */
+const FoldRow = ({ f, g, span, cls, children }) => <tr className={(cls || "lead-grp") + " click"} onClick={() => f.toggle(g)}><td colSpan={span}>
+  <button type="button" className="fold-btn" aria-expanded={f.open(g)} aria-label={(f.open(g) ? "Collapse " : "Expand ") + g.name}><span className="caret">{f.open(g) ? "▾" : "▸"}</span></button> {children}</td></tr>;
 /* ---------- Reports › People - Stack Rank, every scope (owner, 23 Dec 2026: "if 20 members are reporting me, does not matter where
    they work, their stack rank should come to me in the stack rank dashboard"): All my people, AR & EV (one stack, out of 40), Payment
    posting (out of 35), Submission (in process until its format comes). An SME sees the work, not the stack, as before. ---------- */
@@ -4599,6 +4615,7 @@ const stkAllRows = (a, p) => { const post = p || [], has = new Set(post.map((r) 
 const STK_IN_PROCESS = <span className="badge amber" title="Submission has no stack score yet: the owner's format is to come">In process</span>;
 const stkDone = (r) => (r.achieved == null && r.expected == null ? "–" : r.desk === "posting" ? fmtMoney(r.achieved || 0) + " / " + (r.expected == null ? "–" : fmtMoney(r.expected)) : stkN(r.achieved, 1) + " / " + stkN(r.expected, 1));
 function StackAll({ me, params, openScope }) {
+  const folds = useFolds();
   const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
   const [cmp, setCmp] = useState(() => (params && STK_CMP.some(([k]) => k === params.cmp) ? params.cmp : "off")), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
   const [leadF, setLeadF] = useState(""), [person, setPerson] = useState(null), [edit, setEdit] = useState(null);
@@ -4610,12 +4627,12 @@ function StackAll({ me, params, openScope }) {
   if (q.error && !d) return <ErrorBox error={q.error} />;
   if (!d || (!p && !pq.error)) return <div className="card"><Spinner label="Working out the month…" /></div>;
   const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), scored = shown.filter((r) => r.scored), avg = scored.length ? scored.reduce((a, r) => a + r.s.pct, 0) / scored.length : null;
+  const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), groups = groupByLead(shown, true), scored = shown.filter((r) => r.scored), avg = scored.length ? scored.reduce((a, r) => a + r.s.pct, 0) / scored.length : null;
   const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" && p ? p : d;
   const of = (r) => (r.desk === "posting" && p ? p.lines.of : d.lines.of), op = (r) => (r.desk === "posting" ? "pstack.save" : "stack.save"), again = () => { q.reload(); pq.reload(); };
   const download = () => { try { const wb = XLSX.utils.book_new(), pc = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "AL", "LWP", "Late logins", "Days break over", "Total", "Out of", "%", "Stack"],
-      ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.al, r.lwp, r.late, r.brk, ...(r.scored ? [r.s.total, of(r), pc(r.s.pct), r.s.stack] : ["", "", "", "In process"])])]), "All my people");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "AL", "LWP", "Late logins", "Days break over", "PKT %", "Total", "Out of", "%", "Stack"],
+      ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.al, r.lwp, r.late, r.brk, pc(r.pkt), ...(r.scored ? [r.s.total, of(r), pc(r.s.pct), r.s.stack] : ["", "", "", "In process"])])]), "All my people");
     XLSX.writeFile(wb, safeName("Stack rank - all my people - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="card stack stk-card stk-all">
     <div className="stk-bar"><div className="stk-l">
@@ -4635,12 +4652,16 @@ function StackAll({ me, params, openScope }) {
           <Kpi label="Average" value={stkPct(avg)} sub="of everyone's percentage" />
           {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{scored.filter((r) => r.s.stack === k).length}</span>} />)}
         </div>
-        <div className="table-wrap"><table className="t stk-t"><thead><tr><th>#</th><th>Person</th><th>Scope</th><th>Team lead</th><th className="r nw">Productivity<small>done / expected</small></th><th className="r">Quality</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Total</th><th className="r">%</th><th>Stack</th></tr></thead>
-          <tbody>{shown.map((r) => <tr key={r.id} className={r.scored ? "click" : undefined} onClick={r.scored ? () => setPerson(r.id) : undefined}>
-            <td className="muted">{r.rank || "–"}</td><td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title].filter(Boolean).join(" · ")}</div></td><td><DeskTag d={r.desk} /></td><td className="small">{r.lead_name || "–"}</td>
+        <FoldAll f={folds} groups={groups} />
+        <div className="table-wrap"><table className="t stk-t"><thead><tr><th>#</th><th>Person</th><th>Scope</th><th className="r nw">Productivity<small>done / expected</small></th><th className="r">Quality</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r" title="Typed by the team lead or a manager above them">PKT %</th><th className="r">Total</th><th className="r">%</th><th>Stack</th></tr></thead>
+          <tbody>{groups.map((g) => { const sc = g.rows.filter((r) => r.scored); return <React.Fragment key={g.key || "none"}>
+            <FoldRow f={folds} g={g} span={12}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}{sc.length ? <> · team average {stkPct(sc.reduce((a, r) => a + r.s.pct, 0) / sc.length)} · average stack {stkN(sc.reduce((a, r) => a + r.s.stack, 0) / sc.length, 1)}</> : null}</span></FoldRow>
+            {folds.open(g) && g.rows.map((r) => <tr key={r.id} className={r.scored ? "click" : undefined} onClick={r.scored ? () => setPerson(r.id) : undefined}>
+            <td className="muted">{r.rank || "–"}</td><td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title].filter(Boolean).join(" · ")}</div></td><td><DeskTag d={r.desk} /></td>
             <td className="num">{stkDone(r)}<div className="b">{stkPct(r.pct)}</div></td><td className="num">{stkPct(r.quality)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td>
-            {r.scored ? <><td className="num b">{stkN(r.s.total)}<div className="tiny muted">of {of(r)}</div></td><td className="num b">{stkPct(r.s.pct)}</td><td><StkChip n={r.s.stack} /></td></> : <><td className="num muted">–</td><td className="num muted">–</td><td>{STK_IN_PROCESS}</td></>}</tr>)}</tbody></table></div>
-        <div className="tiny muted">Ranked by percentage: AR and EV are out of {d.lines.of}{p ? ", Payment posting out of " + p.lines.of : ""}. Click a person to see how it was worked out. PKT, locking the month and the team lead stack are on {shown.some((r) => r.desk === "ar" || r.desk === "ev") && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("arev")}>AR & EV</button>}{p && p.rows.length > 0 && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("posting")}>Payment posting</button></>}.</div>
+            <td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td>
+            {r.scored ? <><td className="num b">{stkN(r.s.total)}<div className="tiny muted">of {of(r)}</div></td><td className="num b">{stkPct(r.s.pct)}</td><td><StkChip n={r.s.stack} /></td></> : <><td className="num muted">–</td><td className="num muted">–</td><td>{STK_IN_PROCESS}</td></>}</tr>)}</React.Fragment>; })}</tbody></table></div>
+        <div className="tiny muted">Ranked by percentage: AR and EV are out of {d.lines.of}{p ? ", Payment posting out of " + p.lines.of : ""}. The number in front is the rank among all your people. Click a person to see how it was worked out. Yellow PKT cells are typed here. Locking the month and the team lead stack are on {shown.some((r) => r.desk === "ar" || r.desk === "ev") && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("arev")}>AR & EV</button>}{p && p.rows.length > 0 && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("posting")}>Payment posting</button></>}.</div>
       </>}</>}
     {cur && (cur.desk === "posting" ? <PostStackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />
       : <StackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />)}
@@ -4658,12 +4679,15 @@ function StackAllCompare({ a, b, leadF, post }) {
 function SubStack({ params }) {
   const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
   const q = useRpc("stack.month", { ...(month ? { month } : {}), scope: "submission" }, [month]), d = q.data;
+  const folds = useFolds(), [edit, setEdit] = useState(null), groups = groupByLead((d && d.rows) || [], true);
   return <div className="stack">
     <InProcess what="Submission stack rank and compare" now="The points and the rank are not set for Submission yet. Until then this is each person's work this month against their target." />
     <ErrorBox error={q.error} />{!d ? (q.error ? null : <Spinner label="Working out the month…" />) : <div className="card stack stk-card">
       <div className="stk-bar"><div className="stk-l"><div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label }))} /></Field></div></div></div>
-      {!d.rows.length ? <Empty>No Submission person reports to you this month.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr><th>Person</th><th>Team lead</th><th className="r nw">Productivity<small>claims done / expected</small></th><th className="r">%</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th>Stack</th></tr></thead>
-        <tbody>{d.rows.map((r) => <tr key={r.id}><td className="who"><b>{r.name}</b><div className="tiny muted">{r.emp_id}</div></td><td className="small">{r.lead_name || "–"}</td><td className="num">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}</td><td className="num b">{stkPct(r.pct)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td><td>{STK_IN_PROCESS}</td></tr>)}</tbody></table></div>}
+      {!d.rows.length ? <Empty>No Submission person reports to you this month.</Empty> : <><FoldAll f={folds} groups={groups} /><div className="table-wrap"><table className="t stk-t"><thead><tr><th>Person</th><th className="r nw">Productivity<small>claims done / expected</small></th><th className="r">%</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">PKT %</th><th>Stack</th></tr></thead>
+        <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}><FoldRow f={folds} g={g} span={8}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}</span></FoldRow>
+          {folds.open(g) && g.rows.map((r) => <tr key={r.id}><td className="who"><b>{r.name}</b><div className="tiny muted">{r.emp_id}</div></td><td className="num">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}</td><td className="num b">{stkPct(r.pct)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td><td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td><td>{STK_IN_PROCESS}</td></tr>)}</React.Fragment>)}</tbody></table></div></>}
+      {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
     </div>}
   </div>;
 }
@@ -4705,6 +4729,7 @@ function PosterCoach({ userId, onClose }) {
   );
 }
 function PostFloorNow({ me }) {
+  const folds = useFolds();
   const [leadId, setLeadId] = useState("");
   const q = useRpc("pteam.live", { lead_id: leadId || undefined }, [leadId]);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(t); }, [leadId]);
@@ -4729,11 +4754,11 @@ function PostFloorNow({ me }) {
           <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " past TAT"} tone={t.past_now ? "bad" : undefined} />
           <Kpi label="Not given to anyone" value={fmtInt(d.waiting.reduce((a, w) => a + w.n, 0))} sub={d.waiting.length ? d.waiting.map((w) => w.client_name + " " + w.n).join(" · ") : "every claim has a poster"} tone={d.waiting.some((w) => w.past) ? "warn" : undefined} />
         </div>
-        <div className="card"><div className="table-wrap"><table className="t ts">
+        <div className="card"><FoldAll f={folds} groups={groups} /><div className="table-wrap mt8"><table className="t ts">
           <thead><tr><th>Team lead / poster</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">Posted today</th><th className="num">On desk</th><th></th></tr></thead>
           <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
-            <tr className="tlrow"><td colSpan={7}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
-            {g.rows.map((r) => <tr key={r.id}>
+            <FoldRow f={folds} g={g} span={7} cls="tlrow"><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></FoldRow>
+            {folds.open(g) && g.rows.map((r) => <tr key={r.id}>
               <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r.id)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
               <td>{shCell(r)}</td>
               <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : null}</td>
@@ -4908,7 +4933,7 @@ function PostTeamStatus({ board, go }) {
           <Kpi label="Desk" value={fmtInt(t.completed)} sub={"posted" + (t.within_tat == null ? "" : " · " + t.within_tat + "% within TAT") + " · " + fmtInt(t.open_now) + " open, " + fmtInt(t.past_now) + " past TAT · " + fmtInt(t.to_ar) + " back to AR"} tone={t.past_now ? "bad" : undefined} />
           <Kpi label="On floor" value={fmtHM(t.on_floor_min)} sub={"of " + fmtHM(t.floor_needed_min) + " needed · " + (t.brk_over ? plural(t.brk_over, "day") + " breaks over 1 h" : "breaks fine")} />
         </div>
-        {board ? <PostStackTab board={{ month: stkMonth, client: clientId, lead: leadId, ids: new Set(rows.map((r) => r.id)), table: boardTable, tools: <button className="btn sm" onClick={csv}>⬇ CSV</button> }} /> : <div className="card">
+        {board ? <PostStackTab board={{ month: stkMonth, client: clientId, lead: leadId, ids: new Set(rows.map((r) => r.id)), table: boardTable, tools: <>{!d.self && groups.length > 0 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button><button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}<button className="btn sm" onClick={csv}>⬇ CSV</button></> }} /> : <div className="card">
           <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "My row" : "Team status by team lead"}</div>
             <div className="row" style={{ gap: 6 }}>{!d.self && groups.length > 1 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button>
               <button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}

@@ -62,6 +62,15 @@ S("3. Stack: AR and EV one, posting one, submission none yet");
 { const m = await SU("stack.month", { month, scope: "submission" }); ok("a Submission team lead's people are listed", names(m.rows) === "Sam Submitter,Sue Submitter", names(m.rows)); }
 ok("an AR team lead does not open the posting stack", await no(() => TI("pstack.month", { month })) || !(await TI("pstack.month", { month })).rows.length);
 
+{ const r = await T(() => SU("stack.save", { month, user_id: id("Sue Submitter"), field: "pkt", value: "92.5" })), row = (await SU("stack.month", { month, scope: "submission" })).rows.find((x) => x.name === "Sue Submitter");
+  ok("PKT of a Submission person is typed by their team lead", r.ok && row.pkt === 0.925 && row.can_edit, [r, row.pkt]); }
+{ await MO("stack.save", { month, user_id: id("Vic Verifier"), field: "pkt", value: "80" }); await MO("pstack.save", { month, user_id: id("Pia Poster"), field: "pkt", value: "70" }); await MO("stack.save", { month, user_id: id("Arun Agent"), field: "pkt", value: "60" });
+  const a = (await MO("stack.month", { month, scope: "arev" })).rows, p = (await MO("pstack.month", { month })).rows, v = (l, n) => l.find((x) => x.name === n).pkt;
+  ok("a manager types PKT for everyone below them: AR, EV and posting", v(a, "Vic Verifier") === 0.8 && v(a, "Arun Agent") === 0.6 && v(p, "Pia Poster") === 0.7); }
+ok("another team's lead cannot", await no(() => TI("stack.save", { month, user_id: id("Vic Verifier"), field: "pkt", value: "50" })));
+{ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), of = (f) => { const i = src.indexOf("function " + f + "("); return src.slice(i, src.indexOf("\n}\n", i)); };
+  ok("every stack table, its compare and Live open and close by team lead", ["StackAll", "StackReportTab", "StackCompareView", "SubStack", "LivePeople", "PostFloorNow"].every((f) => /<FoldAll /.test(of(f)) && /<FoldRow /.test(of(f)) && /folds\.open\(g\)/.test(of(f)))); }
+
 S("4. Live, Out today and Share out");
 { const l = await MO("live.people", { scope: "all" }), by = {}; for (const r of l.rows) by[r.desk] = (by[r.desk] || 0) + 1; ok("a manager's Live has everyone below them, every scope", ["ar", "ev", "posting", "submission"].every((k) => by[k] === 2), by); }
 ok("an EV team lead's Live: their verifiers", names((await EV("live.people", { scope: "ev" })).rows) === "Vera Verifier,Vic Verifier");
