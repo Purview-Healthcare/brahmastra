@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.218.0";
+const VERSION = "2.219.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -16752,7 +16752,7 @@ const OPS = {
   "handoffs.dashboard": async ({ env, user, payload }) => {
     const desk = user.is_admin ? null : userDesk(user);
     const dept = ["posting", "submission", "both"].includes(payload.dept) ? payload.dept : desk || "both";
-    const depts = DESK_DEPTS[dept];
+    const depts = evOnly(user) ? ["ev"] : DESK_DEPTS[dept];
     const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), now = Date.now();
     const w = [`h.dept IN (${depts.map(() => "?").join(",")})`], a = [...depts];
     if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
