@@ -162,6 +162,7 @@ S("7. Page");
 {
   const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
   ok("the button on the Submission desk page", /Upload inventory to the ledger/.test(APP) && /function SubLedgerUploadBox/.test(APP));
+  ok("only for NAEC: the button shows when the desk's client is NAEC, the box fixed to it", /const subLedClient = \(c\) => !!c && \/\\bNAEC\\b\/i/.test(APP) && /subLedClient\(ctx\.clients\.find\(\(c\) => c\.id === clientId\)\) && <button/.test(APP) && /<SubLedgerUploadBox ctx=\{ctx\} clientId=\{clientId\}/.test(APP));
   ok("the page reads Office and Assign To", /assign: \["assign to"/.test(APP) && /office: \["office"/.test(APP));
   ok("the done message and the ledger's place", /Claims added to this sheet\. Please start working\./.test(APP) && /OneDrive › \{done\.ledger\.path\}/.test(APP));
   const R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
