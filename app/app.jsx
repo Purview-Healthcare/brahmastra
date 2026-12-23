@@ -10972,20 +10972,11 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
         {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubUp(true)} title="The client's new submission file: each new claim goes to the client's Submission person">⇪ Upload new submission claims</button>}
         {subUp && <SubUploadBox ctx={ctx} onClose={() => setSubUp(false)} onDone={changed} />}
-<<<<<<< HEAD
         {(!desk || desk === "submission" || desk === "both") && subLedClient(ctx.clients.find((c) => c.id === clientId)) && <button className="btn sm" onClick={() => setSubLed(true)} title="The client's raw submission inventory: Brahmastra splits it by Emp ID and adds the rows to this month's Submission ledger, where the team works them">⇪ Upload inventory to the ledger</button>}
         {subLed && clientId && <SubLedgerUploadBox ctx={ctx} clientId={clientId} onClose={() => setSubLed(false)} />}
-        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ...(hasCompare ? [["compare", "Team · compare"]] : [])].map(([k, l]) =>
-          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
-      {board === "compare" ? <PeopleCompare me={me} own={me.role === "user"} scopeFixed="submission" startOn />
-        : board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
-=======
-        {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubLed(true)} title="The client's raw submission inventory: Brahmastra splits it by Emp ID and adds the rows to this month's Submission ledger, where the team works them">⇪ Upload inventory to the ledger</button>}
-        {subLed && <SubLedgerUploadBox ctx={ctx} onClose={() => setSubLed(false)} />}
         <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ...(desk && me.role === "supervisor" ? [["dash", "Dashboard"]] : [])].map(([k, l]) =>
           <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "dash" ? "What came in, what was done and how much within the TAT" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
       {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : board === "dash" ? <DeskDashboard ctx={ctx} desk={desk} onList={() => setBoard("desk")} /> : <>
->>>>>>> origin/main
       {desk && me.role !== "supervisor" && (["posting", "both"].includes(desk) ? <MyPostStackCard /> : <MyStackCard />)}
       {desk !== "posting" && <FaxLedgerStrip clientId={clientId} />}
       <div className="grid g6">
