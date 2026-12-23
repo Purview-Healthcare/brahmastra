@@ -273,7 +273,7 @@ S("6c. Next month's links added ahead; a sheet too big to send whole; a folder d
   await A("evfolders.read", { client_id: cid3, force: true }); await cron();
   const l = await A("evfolders.list", { client_id: cid3 });
   ok("January's link saved in December: December's folder and rows stay", s.ahead && l.month === "2026-12" && l.next === "2027-01" && l.folders.length === 1 && l.folders[0].name === "12. December" && l.next_folders.length === 1 && l.next_folders[0].name === "01. January" && (await cnt("2026-12")) === 2, l);
-  ok("January's sheets are not read before the 1st", (await cnt("2027-01")) === 0 && l.next_folders[0].read_at == null);
+  ok("January's sheets are read before the 1st too (owner, 22 Dec 2026, 2.214.0)", (await cnt("2027-01")) === 1 && l.next_folders[0].read_at > 0);
   const far = await tryOp(() => A("evfolders.save", { client_id: cid3, kind: "prod", month: "2027-02", link: linkOf("a27") }));
   ok("only one month ahead", !far.ok && /next month/.test(far.e), far.e);
   // this month taken off, next month's kept: the card is calm and nobody is reminded (owner, 22 Dec 2026, Costa)
