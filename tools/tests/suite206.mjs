@@ -19,6 +19,7 @@ console.log("\n## 1. The points, line by line (her sheet's worked rows)");
   ok("team lead: 55 with everything and the addition point", T({}).total === 55 && T({}).stack === 5, T({}));
   ok("team escalations 0, 8, 9, 16, 17: 10, 8, 6, 6, 0", [0, 8, 9, 16, 17].map((esc) => T({ esc }).qual).join() === "10,8,6,6,0");
   ok("shrinkage 8%, 10%, 12%, 14.14%, 16%, 17%: 10, 8, 6, 4, 2, 0", [0.08, 0.1, 0.12, 0.1414, 0.16, 0.17].map((shrink) => T({ shrink }).shrink).join() === "10,8,6,4,2,0", [0.08, 0.1, 0.12, 0.1414, 0.16, 0.17].map((shrink) => T({ shrink }).shrink));
+  ok("the leave lines in words", box.txt("leave").endsWith("up to 2 days=10"), box.txt("leave"));
   ok("the lines in words", box.txt("esc") === "more than 8=0|5 to 8=6|1 to 4=8|none=10", box.txt("esc")); }
 
 const P = (emp_id, name, department, reports_to, position = "Agent") => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2026-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });

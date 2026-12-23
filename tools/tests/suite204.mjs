@@ -70,7 +70,7 @@ ok("an AR team lead does not open the posting stack", await no(() => TI("pstack.
   ok("a manager types PKT for everyone below them: AR, EV and posting", v(a, "Vic Verifier") === 0.8 && v(a, "Arun Agent") === 0.6 && v(p, "Pia Poster") === 0.7); }
 ok("another team's lead cannot", await no(() => TI("stack.save", { month, user_id: id("Vic Verifier"), field: "pkt", value: "50" })));
 { const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), of = (f) => { const i = src.indexOf("function " + f + "("); return src.slice(i, src.indexOf("\n}\n", i)); };
-  ok("every stack table, its compare and Live open and close by team lead", ["StackAll", "StackReportTab", "StackCompareView", "SubStack", "LivePeople", "PostFloorNow"].every((f) => /<FoldAll /.test(of(f)) && /<FoldRow /.test(of(f)) && /folds\.open\(g\)/.test(of(f)))); }
+  ok("every stack table, its compare and Live open and close by team lead", ["StackAll", "StackReportTab", "StackCompareView", "LivePeople", "PostFloorNow"].every((f) => /<FoldAll /.test(of(f)) && /<FoldRow /.test(of(f)) && /folds\.open\(g\)/.test(of(f)))); }
 
 S("4. Live, Out today and Share out");
 { const l = await MO("live.people", { scope: "all" }), by = {}; for (const r of l.rows) by[r.desk] = (by[r.desk] || 0) + 1; ok("a manager's Live has everyone below them, every scope", ["ar", "ev", "posting", "submission"].every((k) => by[k] === 2), by); }

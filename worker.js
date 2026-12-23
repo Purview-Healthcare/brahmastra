@@ -8571,7 +8571,7 @@ function stackBandTexts(rule) {
     return { text, score: b[2] };
   });
   const top = below(rule.bands[rule.bands.length - 1]);
-  out.push({ text: rule.unit === "n" ? (top <= 0 ? "none" : "0 to " + f(top)) : "under " + f(rule.bands[rule.bands.length - 1][1]) + unit, score: rule.other });
+  out.push({ text: rule.unit === "n" ? (top <= 0 ? "none" : "0 to " + f(top)) : (rule.bands[rule.bands.length - 1][0] === ">" ? "up to " : "under ") + f(rule.bands[rule.bands.length - 1][1]) + unit, score: rule.other });
   return out;
 }
 function stackApplied(rule, v) { const i = stackBandAt(rule, v); if (i < 0) return "empty → 0"; const b = stackBandTexts(rule)[i]; return b.text + " → " + b.score; }

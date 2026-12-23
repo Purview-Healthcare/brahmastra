@@ -316,7 +316,7 @@ ok("the AR rules block is untouched by the posting block", SC.STACK_RULES.qual.b
 
 S("The page and the rules text");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), doc = fs.readFileSync(path.join(REPO, "docs/rules/02-dashboard-and-sla.md"), "utf8");
-ok("the Stack report has the scope switch: All my people, AR & EV, Payment posting, Submission (owner, 23 Dec 2026)", /s\.cur === "all" \? <StackAll/.test(src) && /s\.cur === "posting" \? <PostTeamStatus \{\.\.\.props\} board \/>/.test(src) && /s\.cur === "submission" \? <SubStack/.test(src) && /arev: "AR & EV"/.test(src));
+ok("the Stack report has the scope switch: All my people, AR & EV, Payment posting, Submission (owner, 23 Dec 2026)", /s\.cur === "all" \? <StackAll/.test(src) && /s\.cur === "posting" \? <PostTeamStatus \{\.\.\.props\} board \/>/.test(src) && /s\.cur === "submission" \? <StackReportTab \{\.\.\.props\} scope="submission"/.test(src) && /arev: "AR & EV"/.test(src));
 ok("Payment posting's Team status & Stack Rank is one page (owner, 23 Dec 2026), the same one for its team lead and the admin", (src.match(/<PostTeamStatus \{\.\.\.props\} board \/>/g) || []).length === 1 && !/PostingLeadDashboard|StackDeskSwitch/.test(src));
 ok("a poster's own card is on My quality and on the desk page, in place of the AR card", /\{post && <MyPostStackCard \/>\}/.test(src) && /\["posting", "both"\]\.includes\(desk\) \? <MyPostStackCard \/> : <MyStackCard \/>/.test(src));
 ok("the typed cells save to the posting stack's own op", /<StackEditModal op="pstack\.save"/.test(src) && /rpc\(op \|\| "stack\.save"/.test(src));
