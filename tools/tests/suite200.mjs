@@ -1,174 +1,105 @@
-/* Suite 200 (owner, 22 Dec 2026, NAEC; server 2.215.0 / page 2.241.0): the Submission team lead uploads the client's raw submission
-   inventory; Brahmastra splits the new claims by Emp ID among the people ticked and adds the rows to this month's Submission ledger,
-   where the team works them. No doubles, an Assign To column wins, no patient names sent back, only the Submission person, backups,
-   Submission team lead and admin. Made-up people and patients only (Testpatient; a fake Microsoft Graph). */
-import fs from "fs"; import path from "path";
-import { makeRig, REPO } from "./rig.mjs";
+/* Suite 200 (owner, 22 Dec 2026; 2.215.0 / page 2.241.0): dental EV production counts on the DOW, and next month's sheets are read
+   ahead: the team works January's appointments in December. Made-up people only (a fake Microsoft Graph). */
+import { makeRig } from "./rig.mjs";
+import { fakeOneDrive } from "./evmonth-kit.mjs";
+import { readmeAll } from "./readme.mjs";
+import { createRequire } from "module";
+const XLSX = createRequire(import.meta.url)("xlsx");
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
-const IST = 330 * 60000, atIST = (iso, hm) => Date.parse(iso + "T" + hm + ":00Z") - IST;
-let NOW = atIST("2026-12-22", "10:00");
-const realNow = Date.now; Date.now = () => ++NOW;
-const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
-// ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
-const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
-const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
-  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : /^Fax Entry Ledger/.test(name) ? "fax" : "";
-    OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
-  return it; };
-const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
-const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
-const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-const graph = async (url, init) => {
-  const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
-  OD.calls.push(m + " " + pth);
-  let r;
-  if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
-  if (m === "GET" && (r = pth.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child("root", r[1]); return it ? J(out(it)) : J({}, 404); }
-  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
-  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
-  if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); OD.books.get(it.id).bytes = init.body; return J(out(it), 201); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
-  const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
-  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
-    const rows = sheetOf(r[1], r[2]); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
-    const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
-    return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
-  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
-    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
-  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
-    const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
-    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
-    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
-  return J({ error: "fake graph: no route " + m + " " + pth }, 404);
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 900))); };
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger|QA|EV |Appointment)/.test(String(a[0]))) return; _log(...a); };
+const realNow = Date.now; let clock = Date.UTC(2026, 11, 22, 9, 0); Date.now = () => clock;
+const OD = fakeOneDrive();
+const fetchMock = async (url, init = {}) => {
+  if (url.includes("login.microsoftonline.com")) return new Response(JSON.stringify({ access_token: "t" }), { status: 200 });
+  if (url.includes("graph.microsoft.com")) { const r = OD.call(url, init.method, init.body); return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json" } }); }
+  return new Response("{}", { status: 404 });
 };
-const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
-const feed = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: "Sunrise Eye Care", email: "tina@purview-healthcare.com" }),
-  P({ emp_id: "B1", name: "Bea Biller", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "bea@purview-healthcare.com" }),
-  P({ emp_id: "U1", name: "Uma Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "uma@purview-healthcare.com" }),
-  P({ emp_id: "U2", name: "Udit Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "udit@purview-healthcare.com" }),
-  P({ emp_id: "U3", name: "Usha Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "usha@purview-healthcare.com" })];
-const fetchMock = async (url, init) => {
-  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
-  if (url.includes("graph.microsoft.com")) return graph(url, init);
-  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
-  return J({ ok: false }, 404);
-};
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger)/.test(String(a[0]))) return; _log(...a); };
-const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
-const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
-const DB = rig.backend.env.DB;
-const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+const { app, backend, as, sha, worker } = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
+const DB = backend.env.DB, q = async (s, ...a) => (await DB.prepare(s).bind(...a).all()).results, x = (s, ...a) => DB.prepare(s).bind(...a).run();
 await app.seedDemo(() => {});
-const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
-const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
-await A("roster.syncShastra");
-const users = (await A("users.list")).users, U = {};
-for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
-const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
-await DB.prepare("UPDATE clients SET submission_mode = 'person', submission_lead = ?, submission_backup = ? WHERE id = ?").bind(U.U1.id, U.U2.id, cl.id).run();
-const loc = (await rows("SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name LIMIT 1", cl.id))[0].name;
-const bookOf = () => [...OD.books.values()].find((b) => b.kind === "submission" && b.sheets);
-const col = (h) => LAYOUT.submission.find((x) => x.h === h).col - 1;
-const ledgerRows = () => bookOf().sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null));
-// the raw inventory, as the page reads it (subFileRows)
-const inv = (n, payer, o = {}) => ({ row: n + 1, claim_no: String(46600000 + n), account_no: String(65600000 + n), patient: "Testpatient Inv" + n, dos: "2026-12-1" + (n % 10), payer, plan: payer === "EYEMED" ? "EYEMED MANUAL PLAN" : payer,
-  type: payer === "AETNA" ? "Medical" : "Vision", balance: String(100 + n), location: loc, office: "0000 - SAMPLE OPTOMETRY PC", assign: "", ...o });
-const FILE = [inv(1, "EYEMED"), inv(2, "EYEMED"), inv(3, "AETNA"), inv(4, "AETNA"), inv(5, "DAVIS VISION"), inv(6, "DAVIS VISION")];
-const pay = (r, more = {}) => ({ client_id: cl.id, file: "NAEC Inventory 12.22.2026.xlsx", rows: r, people: [U.U1.id, U.U2.id, U.U3.id], ...more });
-
-S("1. Who may upload");
-{
-  const m = await A("subledger.meta", { client_id: cl.id });
-  ok("the admin can; the team lists the Submission people with Emp IDs", m.can && ["U1", "U2", "U3"].every((e) => m.team.some((u) => u.emp_id === e)) && !m.team.some((u) => u.emp_id === "B1"), m.team);
-  ok("ticked to start: the client's Submission person and backup", m.team.find((u) => u.emp_id === "U1").recent && m.team.find((u) => u.emp_id === "U2").recent && !m.team.find((u) => u.emp_id === "U3").recent);
-  ok("no ledger yet: made on the first upload", !m.ledger.there && m.ledger.month === "2026-12");
-  ok("the Submission person can", (await U.U1.as("subledger.meta", { client_id: cl.id })).can === true);
-  const b = await U.B1.as("subledger.meta", { client_id: cl.id }), c = await T(() => U.B1.as("subledger.check", pay(FILE)));
-  ok("an AR biller cannot (meta and check)", b.can === false && !c.ok && /Submission/.test(c.e), { b, c });
+const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
+const admin = (await A("auth.me")).user;
+const cl = (await A("clients.save", { name: "Sample Dental", locations: [], profile: { scope: ["ev"], targets: { ev: 30 }, tat: {}, resp: { ev: { lead: admin.id } } } })).client.id;
+for (const [f, e] of [["Vera", "EV901"], ["Victor", "EV902"]]) {
+  await A("users.save", { first_name: f, last_name: "Verifier", email: f.toLowerCase() + ".ev@purview-healthcare.com", designation: "Associate", role: "user", capacity: 40, active: true });
+  await x("UPDATE users SET emp_id = ? WHERE name = ?", e, f + " Verifier");
 }
+const cron = async () => { const w = []; await worker.default.scheduled({ cron: "0 * * * *" }, backend.env, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
+const sn = (iso) => Date.parse(iso + "T00:00:00Z") / 86400000 + 25569;
+const HEAD = ["DATE ", "ID", "Full Name", "Birth Date", "PIns_Name", "Insurance", "Form Type", "Status", "Patient Type", "Prefix", "Verifier's EMP ID", "DOW", "NOTES", "Auditior ID", "Audit Date", "Upload DATE"];
+const row = (o) => [o.appt ? sn(o.appt) : "", 1, o.p, "", "Test Payer", "", o.form || "Full Form", o.st || "", "", "", o.emp || "", typeof o.dow === "string" && /^\d{4}/.test(o.dow) ? sn(o.dow) : o.dow || "", "", "", "", ""];
+const jan = OD.addFolder(OD.addFolder(null, "x").id, "01. January");
+const sheet = [HEAD,
+  row({ appt: "2027-01-04", p: "Test A", emp: "EV901", dow: "2026-12-21", st: "Eligible" }),
+  row({ appt: "2027-01-04", p: "Test B", emp: "EV 901", dow: "2026-12-22" }),          // a space in the ID, no status
+  row({ appt: "2026-01-04", p: "Test C", emp: "EV902", dow: "12/22/2026" }),           // the appointment's year typed wrong, a typed DOW
+  row({ appt: "2027-01-04", p: "Test D", emp: "EV902", st: "Eligible" }),              // no DOW
+  row({ appt: "2027-01-04", p: "Test E", dow: "2026-12-22" }),                         // no Emp ID
+  row({ appt: "2027-01-04", p: "Test F", emp: "EV902", dow: "2027-12-22" }),           // a DOW after today
+  row({ appt: "2027-01-04", p: "Test G" }),                                            // pending: nobody touched it
+  row({ appt: "2027-01-04", p: "Test H", emp: "EV901" }),                              // pending: an Emp ID, no Status, no DOW
+  row({ appt: "2026-12-18", p: "Test I" }),                                            // pending, and its date has passed
+  ["", "", ", ", "", "", "", ""]];                                                                 // an empty row with the Full Name formula
+const f1 = OD.addFile(jan.id, "Sample Appointment 01-04-2027.xlsx", sheet); f1.eTag = "a";
+const f2 = OD.addFile(jan.id, "Sample Appointment 01-11-2027.xlsx", [HEAD, row({ appt: "2027-01-11", p: "Test A", emp: "EV901", dow: "2026-12-21", st: "Eligible" })]); f2.eTag = "b";
+await x("INSERT INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES ('jf', ?, '', '2027-01', 'prod', 'x', 'd1', ?, '01. January', 'https://od.example/jan', '', 'Test', 1)", cl, jan.id);
+const sum = (month) => A("dentalev.summary", { client_id: cl, month });
+const per = (s) => Object.fromEntries(s.verifiers.map((v) => [v.emp_id, v.prod])), days = (s) => Object.fromEntries(s.days.map((d) => [d.day, d.count]));
 
-S("2. Check: the split, nothing written");
+S("1. January's sheets, worked in December, are on December's dashboard");
 {
-  const c = await A("subledger.check", pay(FILE));
-  ok("6 new claims, 2 each", c.add === 6 && c.people.length === 3 && c.people.every((p) => p.n === 2), c.people);
-  const by = (cn) => c.lines.find((x) => x.claim_no === cn).emp_id;
-  ok("a payer's claims stay with one person", by("46600001") === by("46600002") && by("46600003") === by("46600004") && by("46600005") === by("46600006"), c.lines);
-  ok("no patient names are sent back", !/Testpatient/i.test(JSON.stringify(c)));
-  ok("nothing written by a check", !bookOf() && !(await rows("SELECT * FROM subled_claims")).length);
-  const none = await T(() => A("subledger.check", pay(FILE, { people: [] })));
-  ok("nobody ticked and nobody named: asked to tick", !none.ok && /Tick who gets the claims/.test(none.e), none);
+  await cron(); const s = await sum("2026-12");
+  ok("each verifier's work is counted", s.total === 4 && per(s).EV901 === 3 && per(s).EV902 === 1, per(s));
+  ok("on its DOW, not the appointment date", JSON.stringify(days(s)) === JSON.stringify({ "2026-12-21": 2, "2026-12-22": 2 }), days(s));
+  ok("one patient, two appointments, one DOW: two pieces of work", s.issues.dup === 0, s.issues);
+  ok("nothing is counted under January", (await sum("2027-01")).total === 0);
+  const b = await A("dentalev.board", { month: "2026-12" });
+  ok("the quality board has the same production", b.people.filter((p) => /^EV90/.test(p.emp_id)).map((p) => p.prod).sort().join() === "1,3", b.kpis);
 }
-
-S("3. Add: the rows in this month's Submission ledger");
-let LG;
+S("2. Rows that cannot count are shown, not lost");
 {
-  const r = await A("subledger.add", pay(FILE));
-  LG = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2026-12'", cl.id))[0];
-  ok("the ledger is made and 6 rows added", r.ok && r.add === 6 && LG && r.ledger.there && /Submission Ledger/.test(r.ledger.name), r);
-  const L = ledgerRows();
-  ok("6 rows in the sheet", L.length === 6, L.length);
-  const row1 = L.find((x) => x[col("Claim # / Invoice")] === "46600001");
-  ok("filled: claim #, order no, patient, DOS, location, payer, billed", row1 && row1[col("Account # / MRN")] === "65600001" && row1[col("Patient name")] === "Testpatient Inv1" && typeof row1[col("DOS")] === "number"
-    && row1[col("Location")] === loc && row1[col("Payer")] === "EYEMED" && row1[col("Billed")] === 101, row1);
-  ok("Submitted by (Emp ID) is the person it went to; Fresh claim", ["U1", "U2", "U3"].includes(row1[col("Submitted by (Emp ID)")]) && row1[col("Submission type")] === "Fresh claim");
-  ok("Comment: Inventory date, type and plan, to work", /^Inventory 12\/22\/2026 · Vision · Plan: EYEMED MANUAL PLAN: to work$/.test(row1[col("Comment")]), row1[col("Comment")]);
-  ok("the team's Next step, status and date are left empty", !row1[col("Next step")] && !row1[col("Status")] && !row1[col("Submission date")]);
-  ok("the sheet is protected again", bookOf().protected === true);
-  const up = await rows("SELECT * FROM subled_uploads");
-  ok("the upload is kept (counts and split, no patients)", up.length === 1 && up[0].added_n === 6 && !/Testpatient/.test(JSON.stringify(up)), up);
+  const s = await sum("2026-12");
+  ok("no DOW, a DOW after today and no Emp ID are red in December", s.issues.no_dow === 1 && s.issues.dow_ahead === 1 && s.issues.no_emp === 1 && s.issues.total === 3, s.issues);
+  const p = s.pending; ok("pending: no Status and no DOW, next month's sheets too", p.total === 3 && p.assigned === 1 && p.overdue === 1, p);
+  const g = p.rows.find((r) => r.day === "2027-01-04"); ok("by appointment date and sheet, with a link", p.rows[0].day === "2026-12-18" && g.pending === 2 && g.done === 2 && /^https:/.test(g.link), p.rows);
+  const j = await sum("2027-01"); ok("January's own page shows them, and no data issue", j.pending.total === 3 && j.issues.total === 0, [j.pending, j.issues]);
+  ok("pending is not on the Data issues tab", !(await A("dentalev.rows", { client_id: cl, month: "2027-01", only: "issues" })).rows.length);
 }
-
-S("4. No doubles");
+S("3. Live: a change in the sheet is on the dashboard at the next read");
 {
-  const again = await A("subledger.add", pay(FILE));
-  ok("the same file again adds nothing", again.add === 0 && again.already === 6 && ledgerRows().length === 6, again);
-  const twice = await A("subledger.check", pay([inv(7, "VSP"), inv(7, "VSP")]));
-  ok("the same claim twice in a file: once", twice.add === 1 && twice.repeat === 1, twice);
-  const bad = await A("subledger.check", pay([inv(8, "VSP", { claim_no: "", patient: "" })]));
-  ok("no claim # and no patient: left out", bad.add === 0 && bad.unread === 1, bad);
+  OD.sheet(f1.id)[4][11] = sn("2026-12-22"); f1.eTag = "a2"; clock += 3600000; await cron();
+  const s = await sum("2026-12"); ok("the DOW filled in: counted, no longer red", s.total === 5 && per(s).EV902 === 2 && s.issues.no_dow === 0, [per(s), s.issues]);
+  await x("UPDATE ev_folder_files SET stamp = 'b' WHERE item_id = ?", f2.id); await x("DELETE FROM dentalev_rows WHERE file LIKE '%01-11%'"); clock += 3600000; await cron();
+  ok("a sheet read the old way is read once more", (await sum("2026-12")).total === 5);
 }
-
-S("5. An Assign To column wins");
+S("4. Every 3 minutes, and Sync now");
 {
-  const r = await A("subledger.add", pay([inv(11, "VSP", { assign: "U3" }), inv(12, "VSP", { assign: "udit submitter" }), inv(13, "VSP", { assign: "Nobody Here" }), inv(14, "VSP")], { people: [U.U1.id] }));
-  const to = (cn) => r.lines.find((x) => x.claim_no === cn).emp_id;
-  ok("Emp ID and full name in the file give the claim to that person", to("46600011") === "U3" && to("46600012") === "U2", r.lines);
-  ok("a name not on the team is split to the ticked person, and said", to("46600013") === "U1" && r.unknown_names.includes("Nobody Here"), r);
-  ok("10 rows in the sheet now", ledgerRows().length === 10);
+  const minute = async () => { const w = []; await worker.default.scheduled({ cron: "* * * * *" }, { ...backend.env, DEMO: "" }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
+  const n = async () => (await sum("2026-12")).total, put = (r, tag) => { OD.sheet(f2.id).push(row(r)); f2.eTag = tag; };
+  await A("dentalev.sync", { client_id: cl }); const t0 = await n();
+  put({ appt: "2027-01-11", p: "Test J", emp: "EV902", dow: "2026-12-22", st: "Eligible" }, "c"); clock += 60000; await minute();
+  ok("a minute later: not due yet", (await n()) === t0);
+  clock += 120000; await minute(); ok("3 minutes after the last read: counted", (await n()) === t0 + 1, await q("SELECT read_at, read_error, reading_at FROM ev_folders"));
+  put({ appt: "2027-01-11", p: "Test K", emp: "EV902", dow: "2026-12-22", st: "Eligible" }, "d");
+  const r = await A("dentalev.sync", { client_id: cl }); ok("Sync now reads the changed sheet at once", r.read === 1 && (await n()) === t0 + 2, r);
+  ok("the page is told when the sheets were read", (await sum("2026-12")).sync.read_at === clock && (await sum("2026-12")).sync.folders === 1);
+  put({ appt: "2027-01-11", p: "Test L", emp: "EV902", dow: "2026-12-22", st: "Eligible" }, "e"); await x("UPDATE ev_folders SET reading_at = ? WHERE id = 'jf'", clock);
+  const b = await A("dentalev.sync", { client_id: cl }); ok("a read already running: not read twice at once", b.busy && b.read === 0 && (await n()) === t0 + 2, b);
+  clock += 6 * 60000; await minute(); ok("a read that was cut off does not block the next ones", (await n()) === t0 + 3 && (await q("SELECT reading_at FROM ev_folders WHERE id = 'jf'"))[0].reading_at === null);
+  const two = await Promise.all([A("dentalev.sync", { client_id: cl }), A("dentalev.sync", { client_id: cl })]); ok("two people press it together: nothing counts twice", two.every((v) => v.ok) && (await n()) === t0 + 3);
 }
-
-S("6. The ledger sync reads the rows as to work, not Needs fixing");
+S("5. The page reads a sheet the same way");
 {
-  NOW += 130000;
-  const s = (await A("ledger.sync", { id: LG.id })).results[0];
-  const res = ledgerRows().map((x) => x[col("Brahmastra result")]);
-  ok("sync reads 10 rows", s.ok && s.rows === 10, s);
-  ok("every row: New inventory: to work", res.every((x) => x === "New inventory: to work"), res);
-  // the submitter works a row: Submitted - AR follow up
-  const b = bookOf(), r0 = b.sheets.Ledger.findIndex((x) => x && x[col("Claim # / Invoice")] === "46600003");
-  Object.assign(b.sheets.Ledger[r0], { [col("Submission date")]: 46377, [col("Mode")]: "Electronic", [col("Status")]: "Submitted", [col("Next step")]: "Submitted - AR follow up", [col("Date worked")]: 46377 });
-  NOW += 130000; await A("ledger.sync", { id: LG.id });
-  const after = b.sheets.Ledger[r0][col("Brahmastra result")];
-  ok("a worked row is judged as any row (no longer to work)", after && after !== "New inventory: to work" && !/Needs fixing/.test(after), after);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet.map((r) => r.map((v) => (typeof v === "number" ? v : v)))), "Sheet1");
+  const r = app.devRead(XLSX.write(wb, { type: "array", bookType: "xlsx" }), "up.xlsx", "prod");
+  ok("the DOW is sent with the row", r.rows && r.rows[0].has_dow && r.rows[0].dow === "2026-12-21" && r.rows[2].dow === "2026-12-22", r.rows && r.rows.slice(0, 3));
+  ok("the rules say so", /Production counts on the DOW/.test(readmeAll()));
 }
-
-S("7. Page");
-{
-  const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
-  ok("the button on the Submission desk page", /Upload inventory to the ledger/.test(APP) && /function SubLedgerUploadBox/.test(APP));
-  ok("the page reads Office and Assign To", /assign: \["assign to"/.test(APP) && /office: \["office"/.test(APP));
-  ok("the done message and the ledger's place", /Claims added to this sheet\. Please start working\./.test(APP) && /OneDrive › \{done\.ledger\.path\}/.test(APP));
-  const R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
-  ok("the rule is written down", /Submission inventory into the ledger/.test(R));
-}
-
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);
+console.log = _log;
+if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
 process.exit(failed.length ? 1 : 0);

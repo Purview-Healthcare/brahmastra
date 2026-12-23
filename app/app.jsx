@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.241.0";
+const APP_VERSION = "2.242.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2286,7 +2286,7 @@ const HELP_TOPICS = [
   { id: "evfolders", t: "EV client folders (appointment sheets and QA)", k: "eligibility verification ev dental appointment sheets folder qa folder month link onedrive new month reminder", who: "Team leads and up", f: "l",
     s: ["Adding a client with only Eligibility Verification: no follow-up, no AR target, no location needed. Set the daily EV target and Supervisor 2.",
       "Paste this month's appointment sheets folder link and QA folder link (whole client). A location with its own sheets can get its own folders.",
-      "Brahmastra reads the sheets every hour; each row needs the employee ID. Press Read now on the client card to read at once.",
+      "Brahmastra reads the sheets every 3 minutes; each row needs the employee ID. Press Sync now on the Eligibility Verification page to read them at once.",
       "On a new month, add the new folder links on the client card (Add or change a folder link). Last month's are kept as history and read until the 5th.",
       "Until the new month's link is added, the card is red and the EV supervisors get a reminder every morning at 9 AM."], to: [["clients"]] },
 ];
@@ -7439,7 +7439,7 @@ function DaySummaryView({ me, clientId }) {
               <td className="r">{v.total_incl}</td><td className="r">{v.avg_incl}</td><td className="r">{v.total_excl}</td><td className="r">{v.avg_excl}</td><td className="r">{v.target}</td>
               <td><span className={"badge " + (v.achieved_incl >= 100 ? "green" : "amber")}>{dayPct(v.achieved_incl)}</span></td><td><span className={"badge " + (v.achieved_excl == null ? "gray" : v.achieved_excl >= 100 ? "green" : v.achieved_excl >= 80 ? "amber" : "red")}>{dayPct(v.achieved_excl)}</span></td>
               <td className="r">{v.qa_score == null ? "–" : <span className={"badge " + dayTone(v.qa_met)}>{v.qa_score}%</span>}</td></tr>)}
-              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every hour.</Empty></td></tr>}
+              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every 3 minutes.</Empty></td></tr>}
               {s.ev.verifiers.length > 0 && <tr className="tot"><td><b>Team</b></td>{s.ev.forms.map((f) => <td key={f} className="r"><b>{fmtInt(s.ev.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0))}</b></td>)}
                 <td className="r"><b>{s.ev.team.total_incl}</b></td><td></td><td className="r"><b>{s.ev.team.total_excl}</b></td><td></td><td className="r"><b>{s.ev.team.target}</b></td><td><b>{dayPct(s.ev.team.achieved_incl)}</b></td><td><b>{dayPct(s.ev.team.achieved_excl)}</b></td><td className="r"><b>{s.ev.team.qa_score == null ? "–" : s.ev.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
           <div className="tiny muted mt8">"Avg / day" is for the month so far.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div></div>
@@ -9657,7 +9657,7 @@ function ClientEvFolders({ c, me }) {
       const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: edit.month || d.month, link: edit.link.trim(), drive_id, item_id });
       // Change moved it to another location (or sheet type): the old place lets go of it, so its sheets are not counted twice
       if (edit.from && ((edit.from.location_id || "") !== (edit.location_id || "") || edit.from.kind !== edit.kind)) await rpc("evfolders.remove", { id: edit.from.id });
-      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · read from the 1st of " + monthLabel(edit.month) : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
+      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · reading " + monthLabel(edit.month) + "'s sheets now (work counts on its DOW)" : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
       setEdit(null); q.reload();
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
@@ -9672,7 +9672,7 @@ function ClientEvFolders({ c, me }) {
   const folderTable = (rs) => <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
         <tbody>{rs.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>;
   const cell = (f) => !f ? <span className="tiny muted">–</span> : <span><span className="mono small">{f.name}</span>{f.found_by === "auto" && <span className="badge gray" title="Found by its name, like last month's">found</span>}{f.found_by === "plan" && <span className="badge gray" title="Made by Brahmastra from the sheet plan">made</span>}
-    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : f.month > d.month ? "read from the 1st of " + monthLabel(f.month) : "not read yet"}</div>
+    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : "not read yet"}</div>
     <div className="row" style={{ gap: 4, marginTop: 2 }}>{safeHref(f.web_url) && <a className="btn sm" href={safeHref(f.web_url)} target="_blank" rel="noopener">Open ↗</a>}<button className="btn sm" onClick={() => copyPath(f.web_url || f.link)}>Copy link</button>
       {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", month: f.month, from: f })}>Change</button>}
       {d.can_edit && <button className="btn sm link" disabled={!!busy} onClick={() => remove(f)}>Remove</button>}</div></span>;
@@ -9694,7 +9694,7 @@ function ClientEvFolders({ c, me }) {
           <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + monthLabel(editMonth) + " OneDrive folder link (https://…)"} />
           <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + monthLabel(editMonth) + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
         : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.month })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
-          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read from the 1st"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
+          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read every 3 minutes from now on; work counts on its DOW"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
           {d.history.length > 0 && <button className="btn sm link" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}</div>)}
       {!d.can_edit && d.history.length > 0 && <button className="btn sm link mt8" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}
       {hist && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Month</th><th>Where</th><th>Folder</th><th>Rows</th></tr></thead>
@@ -13975,6 +13975,7 @@ function prodSheet(r) {
    Worker, which keeps one row per verification done. Nothing is read from a patient's name but the name itself,
    which is only used to match a QA line to the verification it audited. */
 const DEV_PROD_COLS = [
+  ["dow", "DOW", ["dow", "date of work", "day of work"]],
   ["emp_id", "Employee ID", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
   ["day", "Date", ["appointment date", "appt date", "app date", "date of appointment", "work date", "worked date", "date worked", "verification date", "verified date", "date verified", "verified on", "ev date", "date"]],
   ["verifier", "Verifier", ["verifier s name", "verifier name", "verifier", "verified by", "done by", "worked by", "checked by", "agent", "agent name", "associate", "user", "employee", "resource"]],
@@ -14040,22 +14041,25 @@ function devRead(bytes, name, kind) {
   if (!best || !best.t.rows.length) throw new Error("That file has no rows to read.");
   const { t, map, sheet } = best, txt = (r, k, n) => (map[k] ? crClean(r[map[k]]) : "").slice(0, n);
   const found = cols.filter(([k]) => map[k]).map(([k, l]) => [l, String(map[k])]);
-  if (!map.day || (!map.emp_id && !map.verifier)) {
+  if ((!map.day && !map.dow) || (!map.emp_id && !map.verifier)) {
     return { file: name, sheet, found, n: t.rows.length,
-      missing: [...(map.day ? [] : ["the date"]), ...(map.emp_id || map.verifier ? [] : ["the employee ID (or the verifier's name)"])] };
+      missing: [...(map.day || map.dow ? [] : ["the date"]), ...(map.emp_id || map.verifier ? [] : ["the employee ID (or the verifier's name)"])] };
   }
-  const dayOf = dateReader(t.rows.map((x) => x[map.day]));
+  const dayOf = dateReader(t.rows.map((x) => (map.day ? x[map.day] : "")));
+  // a sheet with a DOW column counts on its DOW (owner, 22 Dec 2026); the server decides, as for a sheet read from OneDrive
+  const dowOf = map.dow ? dateReader(t.rows.map((x) => x[map.dow])) : null;
   const rows = []; let flagged = 0;
   for (const x of t.rows) {
-    const day = dayOf(x[map.day]) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
-    if (!day || (!emp_id && !verifier)) flagged++;
+    const day = (map.day && dayOf(x[map.day])) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
+    const dow = dowOf ? { has_dow: true, dow: dowOf(x[map.dow]) || txt(x, "dow", 40) } : {};
+    if (!(dowOf ? dowOf(x[map.dow]) : day) || (!emp_id && !verifier)) flagged++;
     rows.push(kind === "qa"
       ? { day, emp_id, verifier, auditor: txt(x, "auditor", 120), patient: txt(x, "patient", 200), score: devScore(map.score ? x[map.score] : ""), result: txt(x, "result", 60), error: txt(x, "error", 300), comments: txt(x, "comments", 1000) }
-      : { day, emp_id, verifier, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
+      : { day, emp_id, verifier, ...dow, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
           pat_type: txt(x, "pat_type", 60), location: txt(x, "location", 120), mins: devMins(map.mins ? x[map.mins] : ""),
           urgent: devUrgent(map.urgent ? x[map.urgent] : "", txt(x, "form_type", 60) + " " + txt(x, "status", 60)) });
   }
-  const dated = rows.map((r) => r.day).filter(Boolean).sort();
+  const dated = rows.map((r) => (r.has_dow ? (/^\d{4}-\d{2}-\d{2}$/.test(r.dow) ? r.dow : "") : r.day)).filter(Boolean).sort();
   return { file: name, sheet, rows, n: rows.length, flagged, from: dated[0] || "", to: dated[dated.length - 1] || "", found };
 }
 const devPct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -14434,6 +14438,8 @@ function EvView({ me, params }) {
   useEffect(() => { if (tab === "upload" && upl.data && !upl.data.can) setTab("prod"); }, [tab, upl.data]);
   const M = meta.data;
   const reload = () => { meta.reload(); sum.reload(); };
+  // the numbers come again by themselves every 3 minutes (owner, 23 Dec 2026), as the sheets are read
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") sum.reload(); }, 180000); return () => clearInterval(t); }, [clientId, month]);
   if (meta.error) return <ErrorBox error={meta.error} />;
   if (!M) return <Spinner label="Loading Eligibility Verification…" />;
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
@@ -14458,6 +14464,7 @@ function EvView({ me, params }) {
           return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
         {(f.form || f.verifier || f.team || f.location) && <button type="button" className="btn sm link" onClick={() => setF({ form: "", verifier: "", team: "", location: "" })}>Clear the filters</button>}
       </div></div>
+      {tab !== "upload" && s && <EvSyncLine s={s} clientId={clientId} reload={reload} />}
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
@@ -14470,6 +14477,33 @@ function EvView({ me, params }) {
         : <EvFiles M={M} s={s} clientId={clientId} month={month} canEdit={M.can_edit} me={me} reload={reload} />}
     </div>
   );
+}
+/* When the sheets were last read, that it happens every 3 minutes, and Sync now to read them at once (owner, 23 Dec 2026). */
+function EvSyncLine({ s, clientId, reload }) {
+  const [busy, setBusy] = useState(false), y = s.sync || { folders: 0 };
+  const go = async () => { setBusy(true);
+    try { const r = await rpc("dentalev.sync", { client_id: clientId });
+      toast(r.errors.length ? "Some folders did not open: " + r.errors[0] : r.busy ? "The sheets are being read right now. The numbers follow in a minute." : (r.read ? "Synced: " + plural(r.read, "changed sheet") + " read." : "Synced: no sheet has changed.") + (r.left ? " The rest is read in the next minutes." : ""), r.errors.length ? "err" : undefined); reload(); }
+    catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return (
+    <div className="row between ev-sync" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="small muted">{y.folders ? <><b>Note:</b> Brahmastra reads the sheets every 3 minutes and this page refreshes by itself. {y.read_at ? "Last read " + fmtWhen(y.read_at) + "." : "Not read yet."} Need it now? Press Sync now.</>
+        : <span className="red-ink">No appointment sheets folder link is saved for this month or next month. Add it on the client card, EV folders.</span>}
+        {y.error ? <span className="red-ink"> {y.error}</span> : null}</div>
+      {y.folders > 0 && <button type="button" className="btn sm" disabled={busy} onClick={go}>{busy ? "Syncing…" : "Sync now"}</button>}</div>);
+}
+/* Appointments with no Status and no DOW, one line a sheet and appointment date, the nearest first (owner, 22 Dec 2026). */
+function EvPending({ p }) {
+  const [more, setMore] = useState(false);
+  const today = todayISO(), list = more ? p.rows : p.rows.slice(0, 8), name = (f) => String(f || "").replace(/^EV folder: /, "");
+  return (
+    <div className="card ev-pending"><h3 style={{ margin: 0 }}>Pending appointments by date</h3>
+      <div className="sub">No Status and no DOW in the sheet yet. Red: the appointment date has passed. Read from the sheets every 3 minutes.</div>
+      <div className="table-wrap mt"><table className="t"><thead><tr><th>Appointment date</th><th>Sheet</th><th className="r">Counted</th><th className="r">Pending</th><th className="r">Emp ID on it</th><th className="r">No Emp ID</th><th /></tr></thead>
+        <tbody>{list.map((x) => { const late = x.day && x.day < today; return <tr key={x.file + x.day}><td style={late ? { color: "var(--red-ink)", fontWeight: 700 } : undefined}>{x.day ? fmtDate(x.day) : "No date"}</td><td>{name(x.file)}</td>
+          <td className="r">{fmtInt(x.done)}</td><td className="r"><b>{fmtInt(x.pending)}</b></td><td className="r">{fmtInt(x.assigned)}</td><td className="r">{fmtInt(x.pending - x.assigned)}</td>
+          <td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : null}</td></tr>; })}</tbody></table></div>
+      {p.rows.length > 8 && <button type="button" className="btn sm mt" onClick={() => setMore(!more)}>{more ? "Show less" : "Show all " + p.rows.length + " dates"}</button>}</div>);
 }
 function EvProd({ s, month, onForm }) {
   const { Th, sortRows } = useTableSort("prod", "desc");
@@ -14494,23 +14528,27 @@ function EvProd({ s, month, onForm }) {
   const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
     XLSX.writeFile(wb, safeName((s.by_status ? "EV status by verifier - " : "EV form types - ") + monthLabel(month) + ".xlsx")); };
   // rows not counted because of a data issue, by person and reason, in red at the top (owner, 12 Dec 2026, 2.135.4)
-  const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
+  const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "no DOW": "no DOW (date of work) in the sheet", "DOW after today": "a DOW after today", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
   const miss = (s.issues.by_name || []).filter((x) => x.rows > 0), missN = miss.reduce((t, x) => t + x.rows, 0);
+  const pd = s.pending || { total: 0, rows: [] };
   return (
     <div className="stack">
       {missN > 0 && <div className="alert ev-miss" style={{ background: "var(--red-soft)", borderColor: "var(--red-line)", color: "var(--red-ink)" }}>
         <b>{plural(missN, "row")} not counted because of data issues.</b> Fix them in the sheet or in Shastra and they are counted at the next read.
         <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{miss.map((x) => <li key={x.issue + x.verifier}><b>{x.verifier || "No name"}</b>: {plural(x.rows, "row")} not counted, {missWhy[x.issue] || x.issue}</li>)}</ul>
         {(s.issues.files || []).length > 0 && <div style={{ marginTop: 6 }}><b>Sheets to fix:</b> {s.issues.files.slice(0, 6).map((x, i) => <span key={x.file}>{i ? " · " : ""}{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{x.file}</a> : x.file} ({x.rows})</span>)}{s.issues.files.length > 6 ? ` and ${s.issues.files.length - 6} more on the Data issues tab` : ""}</div>}</div>}
-      <div className="grid g5" style={{ gap: 12 }}>
+      <div className="grid" style={{ gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
         <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
+        <Kpi tone={pd.overdue ? "bad" : pd.total ? "warn" : "good"} label="Pending appointments" value={fmtInt(pd.total)}
+          sub={"no Status and no DOW" + (pd.total ? " · " + fmtInt(pd.total - pd.assigned) + " with no Emp ID" : "") + (pd.overdue ? " · " + fmtInt(pd.overdue) + " past their date" : "")} />
         <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
           sub={"target " + fmtInt(s.default_target) + " · " + devPct(monthTarget ? s.total / monthTarget : null) + " of the month's target"} />
         <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub={plural(audits, "audit") + " this month"} />
         <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
         <Kpi tone={s.issues.total ? "bad" : "good"} label="Rows with data issues" value={fmtInt(s.issues.total)}
-          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
+          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.no_dow ? " · " + fmtInt(s.issues.no_dow) + " no DOW" : "") + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
       </div>
+      {pd.total > 0 && <EvPending p={pd} />}
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance</h3>
           <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
@@ -14638,7 +14676,7 @@ function EvQa({ s }) {
 }
 /* Errors by sheet: each sheet with a data issue, how many of each kind, and a link to open it, so the team can sort them
    out sheet by sheet (owner, 12 Dec 2026, 2.135.6). */
-const EV_KINDS = [["not in Shastra", "Not on the team in Shastra"], ["not worked (no name, no status)", "Not worked"], ["no date", "No date"], ["no employee ID", "No name or ID"], ["the same work twice", "Twice"]];
+const EV_KINDS = [["not in Shastra", "Not on the team in Shastra"], ["not worked (no name, no status)", "Not worked"], ["no date", "No date"], ["no DOW", "No DOW"], ["DOW after today", "DOW after today"], ["no employee ID", "No name or ID"], ["the same work twice", "Twice"]];
 function EvSheetErrors({ files }) {
   const other = (k) => Object.entries(k || {}).filter(([n]) => !EV_KINDS.some(([x]) => x === n)).reduce((t, [, v]) => t + v, 0);
   return (
@@ -14672,7 +14710,7 @@ function EvRows({ s, clientId, month, f, only }) {
       {only === "issues" && <div className="card"><h3 style={{ margin: 0 }}>What could not be read</h3>
         <div className="sub">Nothing is ever thrown away. These rows are kept exactly as they came, left out of the counts, and listed here so they can be put right at source and the file uploaded again.</div>
         <div className="row mt" style={{ gap: 14, flexWrap: "wrap" }}>
-          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
+          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_dow || 0)}</b> no DOW</span><span className="small"><b>{fmtInt(s.issues.dow_ahead || 0)}</b> a DOW after today</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
           <span className="small"><b>{fmtInt(s.issues.not_in_shastra)}</b> an employee ID Shastra does not know</span><span className="small"><b>{fmtInt(s.issues.dup)}</b> the same work twice</span><span className="small"><b>{fmtInt(s.issues.not_worked || 0)}</b> a patient not worked (no name, no status)</span></div></div>}
       {only === "issues" && (s.issues.files || []).length > 0 && <EvSheetErrors files={s.issues.files} />}
       <div className="card">
