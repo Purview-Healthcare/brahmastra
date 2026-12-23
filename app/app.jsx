@@ -3542,8 +3542,9 @@ const STK_TH = ["th1", "th2", "th3", "th4", "th5"], STK_CF = ["cf1", "cf2", "cf3
 const StkChip = ({ n, lg }) => (n == null ? <span className="stk sn">–</span> : <span className={"stk s" + n + (lg ? " lg" : "")} title={"Stack " + n}>{n}</span>);
 const StkSc = ({ v, max }) => <span className={"sc " + (v >= max ? "full" : v > 0 ? "mid" : "zero")}>{stkN(v)}</span>;
 // a typed cell (yellow, dashed): "enter" while empty; a click opens it when the viewer may type it, else it only says who typed it
-function StkTyped({ text, empty, typed, can, onEdit, hint }) {
+function StkTyped({ text, empty, typed, can, onEdit, hint, plain }) {
   const tip = typed ? "Typed by " + typed.by + ", " + fmtWhen(typed.at) + (typed.note ? ": " + typed.note : "") : hint || "";
+  if (plain) return <span title={tip || undefined}>{empty ? "–" : text}</span>;   // worked out by Brahmastra, nobody types it
   if (!can) return <span className={"typed ro" + (empty ? " need" : "")} title={tip}>{empty ? "–" : text}</span>;
   return <button type="button" className={"typed" + (empty ? " need" : "")} title={tip} onClick={(e) => { e.stopPropagation(); onEdit(); }}>{empty ? "enter" : text}</button>;
 }
@@ -3935,23 +3936,23 @@ function StackReportTab({ me, params }) {
   );
 }
 function StackAssocRow({ r, onOpen, onEdit }) {
-  const can = !!r.can_edit, s = r.s;
+  const can = !!r.can_edit, open = can && !r.ev, s = r.s;   // on EV only PKT is typed (owner, 23 Dec 2026)
   return (
     <tr className="click" onClick={onOpen}>
       <td className="muted">{r.rank}</td>
       <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title, r.left_on ? "left " + fmtDate(r.left_on) : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
       <td className="num">{r.tracked ? <>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}{r.extra ? <div className="tiny muted" title={stkExtraFiles(r) || undefined}>incl. {fmtInt(r.extra)} extra</div> : null}<div className="b">{stkPct(r.pct)}</div></>
-        : <StkTyped can={can} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
-          hint={r.auto ? "Filled from their work and their targets on Manage › Team. A typed one wins" : "Brahmastra has no work numbers for this role: the team lead types them"} onEdit={() => onEdit("prod")} />}</td>
+        : <StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
+          hint={r.ev ? "Counted from the EV sheets, against the daily target for the days present" : r.auto ? "Filled from their work and their targets on Manage › Team. A typed one wins" : "Brahmastra has no work numbers for this role: the team lead types them"} onEdit={() => onEdit("prod")} />}</td>
       <td className="num"><StkSc v={s.prod} max={10} /></td>
-      <td className="num"><StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} /></td>
+      <td className="num"><StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint={r.ev ? (r.quality == null ? "No dental QA audit this month" : "From the dental QA, " + plural(r.quality_audits, "audit")) : ""} onEdit={() => onEdit("quality")} /></td>
       <td className="num"><StkSc v={s.qual} max={10} /></td>
       <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
       <td className="num"><StkSc v={s.att} max={10} /></td>
       <td className="num">{r.late}</td><td className="num"><StkSc v={s.late} max={1} /></td>
       <td className="num nw">{r.brk_avg == null ? "–" : <><b className={r.brk_avg > (r.brk_limit || 60) ? "red-ink" : ""}>{Math.round(r.brk_avg)}m</b><br /><span className="tiny muted">{Math.round(r.brk_break_avg)}m + {Math.round(r.brk_idle_avg)}m idle</span></>}</td>
       <td className="num">{r.brk}</td><td className="num"><StkSc v={s.brk} max={1} /></td>
-      <td><StkTyped can={can} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint="Yes unless the team lead changes it" onEdit={() => onEdit("tp")} /></td>
+      <td><StkTyped can={open} plain={!!r.ev} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint={r.ev ? "" : "Yes unless the team lead changes it"} onEdit={() => onEdit("tp")} /></td>
       <td className="num"><StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} /></td>
       <td className="num"><StkSc v={s.pkt} max={2} /></td>
       <td className="num">{stkHM(r.tos)}</td><td className="num"><StkSc v={s.tos} max={5} /></td>
@@ -3985,7 +3986,7 @@ function StackTlRow({ t, ticks, onOpen, onTick }) {
 /* How one person's month was worked out (drawing 2): each parameter, what Brahmastra found, the band that applied, the score
    and where it came from; their last months. Also the associate's own My stack card opens it. */
 function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
-  const s = r.s, can = !!(r.can_edit && onEdit);
+  const s = r.s, can = !!(r.can_edit && onEdit), open = can && !r.ev;
   const SRC = { b: <span className="src b">Brahmastra</span>, s: <span className="src s">Shastra</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
   const shastra = r.shastra === "ok" ? SRC.s : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span>;
@@ -3993,18 +3994,18 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
   const L = (name, found, applied, sc, max, from) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap"><StkSc v={sc} max={max} /> <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
   const prodFound = r.tracked ? (r.expected > 0 ? <>{stkN(r.achieved, 1)} {r.extra ? <>done (claims, team task items and <b>{fmtInt(r.extra)} extra production</b>)</> : "claims and task items done"} against {stkN(r.expected, 1)} expected = <b>{stkPct(r.pct)}</b><div className="tiny muted">the same numbers as Team status{r.avr_prod != null ? " · " + stkN(r.avr_prod, 1) + " a day done, " + stkN(r.avr_target, 1) + " a day expected" : ""}</div>
       {r.extra_files && r.extra_files.length ? <div className="tiny muted">Extra production from {stkExtraFiles(r)}</div> : null}</> : "No target on the days counted")
-    : <><StkTyped can={can} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
+    : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.present, 1) + " days present" + (r.ev.by_day ? ", from the targets on Manage › Team" : "") : r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
   return (
     <Modal wide title={r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
       <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
-        {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || r.auto ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
-        {L("Quality", <StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "qa" ? <span className="src b">QA tracker</span> : typedSrc(r.quality_typed))}
+        {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || r.auto || (r.ev && !r.achieved_typed && !r.expected_typed) ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
+        {L("Quality", <StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "evqa" ? <span className="src b">Dental QA · {plural(r.quality_audits, "audit")}</span> : r.quality_from === "qa" ? <span className="src b">QA tracker</span> : r.ev ? <span className="src b">No QA audit yet</span> : typedSrc(r.quality_typed))}
         {L("Attendance", <>{r.al ? <>{stkN(r.al, 1)} {r.al === 1 ? "day" : "days"} of approved or sick leave ({stkDays(r.al_days)})</> : "No approved or sick leave"}{" · "}{r.lwp ? <span className="red-ink">{stkN(r.lwp, 1)} {r.lwp === 1 ? "day" : "days"} of leave without pay or absent ({stkDays(r.lwp_days)})</span> : "no leave without pay or absence"}<div className="tiny muted">{stkN(r.present, 1)} of {plural(r.working, "working day")} present · shrinkage {stkPct(r.shrink)}</div></>, r.why.att, s.att, 10, shastra)}
         {L("Late login", r.late ? <>Late on <b>{r.late}</b> {r.late === 1 ? "day" : "days"} ({stkDays(r.late_days)})</> : "No late login", r.why.late, s.late, 1, shastra)}
         {L("Breaks + idle", r.brk ? <>Breaks + idle over {r.brk_limit || 60} min on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + (x[2] != null ? x[2] + "m + " + x[3] + "m idle = " : "") + x[1] + "m").join(", ")}){r.brk_avg != null ? <> · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = <b>{Math.round(r.brk_avg)}m</b></> : null}</> : r.brk_avg != null ? <>No day over {r.brk_limit || 60} min · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = {Math.round(r.brk_avg)}m</> : "No day over the limit", r.why.brk, s.brk, 1, shastra)}
-        {L("Team player", <StkTyped can={can} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">Starts as Yes</span>)}
+        {L("Team player", <StkTyped can={open} plain={!!r.ev} typed={r.tp_typed} text={(r.tp ? "Yes" : "No") + (r.tp_typed && r.tp_typed.note ? ": " + r.tp_typed.note : r.tp_typed ? "" : " (as it starts)")} onEdit={() => onEdit("tp")} />, r.why.tp, s.tp, 1, r.tp_typed ? typedSrc(r.tp_typed) : <span className="src m">{r.ev ? "Always Yes" : "Starts as Yes"}</span>)}
         {L("PKT %", <StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} />, r.why.pkt, s.pkt, 2, typedSrc(r.pkt_typed))}
         {L("Time on system", r.tos != null ? <>Average <b>{stkHM(r.tos)} min</b> a day over {plural(r.tos_days, "day")}</> : "No time on floor in Shastra", r.why.tos, s.tos, 5, shastra)}
       </tbody></table></div>
@@ -14617,7 +14618,7 @@ function EvView({ me, params, go }) {
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
-        : tab === "prod" ? <EvProd s={s} month={month} onForm={(x) => set("form", x)} />
+        : tab === "prod" ? <EvProd s={s} month={month} onForm={(x) => set("form", x)} me={me} />
         : tab === "qa" ? <EvQa s={s} />
         : tab === "board" ? <DentalEvBoard me={me} />
         : tab === "day" ? <DaySummaryView me={me} clientId={clientId} />
@@ -14654,7 +14655,78 @@ function EvPending({ p }) {
           <td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : null}</td></tr>; })}</tbody></table></div>
       {p.rows.length > 8 && <button type="button" className="btn sm mt" onClick={() => setMore(!more)}>{more ? "Show less" : "Show all " + p.rows.length + " dates"}</button>}</div>);
 }
-function EvProd({ s, month, onForm }) {
+/* Production breakdown (owner, 23 Dec 2026, on their picture): the months one under another, a line a person. */
+const EV_LOC_SHORT = { brambleton: "BM" };
+const evLoc = (n) => { const w = String(n || "").trim().split(/\s+/); return EV_LOC_SHORT[w.join(" ").toLowerCase()] || (w.length > 1 ? w.map((x) => x[0].toUpperCase()).join("") : n); };
+function EvBreakdown({ s, month, onForm }) {
+  const [n, setN] = useState(3), f = s.filters;
+  const q = useRpc("dentalev.months", { client_id: s.client_id, month, months: n, form: f.form, verifier: f.verifier, team: f.team, location: f.location }, [s, n]);
+  const d = q.data && q.data.client_id === s.client_id ? q.data : null, R = { textAlign: "right" }, cols = d ? d.form_names : [];
+  const sumOf = (rows, get) => rows.reduce((t, x) => t + get(x), 0);
+  const dl = () => { const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Month", "User", "Employee ID", "Location", ...cols, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
+      ...d.months.flatMap((m) => m.rows.map((x) => [monthLabel(m.month), x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...cols.map((c) => x.forms[c] || 0), x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent]))]), "Production breakdown");
+    XLSX.writeFile(wb, safeName("EV production breakdown - " + monthLabel(month) + ".xlsx")); };
+  return (
+    <div className="card">
+      <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Production breakdown</h3>
+        <div className="sub">Month by month: where each person worked, each form type, the days present, and the totals with and without Recently verified (RV). Urgent is for information only. Click a form type to filter the page.</div></div>
+        <div className="row" style={{ gap: 8 }}><select className="input sm" style={{ width: "auto" }} aria-label="Months shown" value={n} onChange={(e) => setN(Number(e.target.value))}>{[[1, "This month"], [3, "Last 3 months"], [6, "Last 6 months"], [12, "Last 12 months"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <button className="btn sm" disabled={!d || !d.months.length} onClick={dl}>⬇ Download</button></div></div>
+      <ErrorBox error={q.error} />
+      {!d ? (q.error ? null : <Spinner />) : !d.months.length ? <Empty>Nothing yet.</Empty> :
+      <div className="table-wrap mt"><table className="t dev-conso ev-bd"><thead><tr><th>User</th><th>Location</th>
+        {cols.map((c) => <th key={c} className="sort" style={R} title="Filter the page to this form type" onClick={() => onForm(c)}>{c}{f.form === c ? " ✓" : ""}</th>)}
+        <th style={R}>Present days</th><th style={R} className="dev-c1">Total incl. RV</th><th style={R} className="dev-c1">Avg / day incl. RV</th>
+        <th style={R} className="dev-c2">Total excl. RV</th><th style={R} className="dev-c2">Avg / day excl. RV</th><th style={R}>Urgent (FYI)</th></tr></thead>
+        <tbody>{d.months.map((m) => <React.Fragment key={m.month}>
+          <tr className="ev-bd-m"><td colSpan={cols.length + 8}><b>{monthLabel(m.month)}</b></td></tr>
+          {m.rows.map((x) => <tr key={x.key}><td className="nowrap"><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
+            <td className="nowrap" title={x.locs.map((l) => l.name + " " + l.count).join(" / ")}>{x.locs.length ? x.locs.map((l) => evLoc(l.name) + " " + fmtInt(l.count)).join(" / ") : <span className="muted">–</span>}</td>
+            {cols.map((c) => <td key={c} style={R}>{fmtInt(x.forms[c] || 0)}</td>)}
+            <td style={R}>{devNum(x.present, x.present % 1 ? 1 : 0)}{x.present_from === "sheet" ? <span className="tiny muted" title="Shastra has no attendance for this month: the days on the sheet"> (sheet)</span> : null}</td>
+            <td style={R} className="dev-c1"><b>{fmtInt(x.total_rv)}</b></td><td style={R} className="dev-c1"><b>{devNum(x.avg_rv)}</b></td>
+            <td style={R} className="dev-c2"><b>{fmtInt(x.total_no_rv)}</b></td><td style={R} className="dev-c2"><b>{devNum(x.avg_no_rv)}</b></td><td style={R} className="muted">{fmtInt(x.urgent)}</td></tr>)}
+          <tr className="ev-bd-t"><td><b>Total</b></td><td />{cols.map((c) => <td key={c} style={R}><b>{fmtInt(sumOf(m.rows, (x) => x.forms[c] || 0))}</b></td>)}
+            <td style={R}><b>{devNum(sumOf(m.rows, (x) => x.present), 1)}</b></td><td style={R} className="dev-c1"><b>{fmtInt(sumOf(m.rows, (x) => x.total_rv))}</b></td><td className="dev-c1" />
+            <td style={R} className="dev-c2"><b>{fmtInt(sumOf(m.rows, (x) => x.total_no_rv))}</b></td><td className="dev-c2" /><td style={R}><b>{fmtInt(sumOf(m.rows, (x) => x.urgent))}</b></td></tr>
+        </React.Fragment>)}</tbody></table></div>}
+    </div>);
+}
+/* The EV team's stack rank (owner, 23 Dec 2026): the Stack report's own rows and scores, the verifiers ranked among themselves. */
+function EvStackCard({ s, me }) {
+  const may = !!me.is_admin || canStack(me), [all, setAll] = useState(true), [person, setPerson] = useState(null), [edit, setEdit] = useState(null), [crit, setCrit] = useState(false);
+  const q = useRpc("dentalev.stack", { client_id: s.client_id, month: s.month }, [s.client_id, s.month], may);
+  if (!may) return null;
+  const d = q.data && q.data.client_id === s.client_id && q.data.month === s.month ? q.data : null;
+  const rows = d ? d.rows.filter((r) => all || r.ev_clients.some((c) => c.id === s.client_id)).map((r, i) => ({ ...r, rank: i + 1, title: r.ev_clients.map((c) => c.name).join(", ") })) : [];
+  const cur = person && rows.find((r) => r.id === person);
+  const dl = () => { const wb = XLSX.utils.book_new(), p2 = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Clients", "Achieved", "Expected", "Productivity %", "Score /10", "Quality %", "Score /10", "AL", "LWP", "Attendance /10", "Late logins", "Score /1", "Days break over", "Score /1", "Team player", "PKT %", "Score /2", "Time on system (min a day)", "Score /5", "Total /" + d.lines.of, "%", "Stack"],
+      ...rows.map((r) => [r.rank, r.emp_id, r.name, r.title, r.achieved, r.expected, p2(r.pct), r.s.prod, p2(r.quality), r.s.qual, r.al, r.lwp, r.s.att, r.late, r.s.late, r.brk, r.s.brk, r.tp ? "Yes" : "No", p2(r.pkt), r.s.pkt, r.tos == null ? "" : Math.round(r.tos), r.s.tos, r.s.total, p2(r.s.pct), r.s.stack])]), "Stack rank");
+    XLSX.writeFile(wb, safeName("EV stack rank - " + d.label + ".xlsx")); };
+  return (
+    <div className="card stk-card ev-stack">
+      <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Stack rank</h3>
+        <div className="sub">Best first, on your stack sheet's rules: production, quality, attendance, others and time on system, out of 40. Only PKT is typed, by the team lead; quality comes from the dental QA. Click a person to see how it was worked out.</div></div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" role="radiogroup" aria-label="Who is ranked">{[[true, "Whole EV team"], [false, "This client"]].map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={all === k} className={all === k ? "on" : ""} onClick={() => setAll(k)}>{l}</button>)}</div>
+          <button className="btn sm" disabled={!d} onClick={() => setCrit(true)}>How it is worked out</button><button className="btn sm" disabled={!rows.length} onClick={dl}>⬇ Download</button></div></div>
+      <ErrorBox error={q.error} />
+      {!d ? (q.error ? null : <Spinner label="Working out the month…" />) : !rows.length ? <Empty>{d.not_started ? "The rank starts after the first finished day of " + d.label + "." : "Nobody in your team has counted work in " + d.label + " yet."}</Empty> : <>
+        {d.current && <div className="small muted mt8">{d.label} is still under way: worked out up to {stkDay(d.through)}.</div>}
+        {d.floor.state !== "ok" && rows.some((r) => !r.locked) && <div className="alert warn small mt8">Purview Shastra's attendance is not in for these days: leave, late logins, breaks and time on system are empty.</div>}
+        <div className="table-wrap mt"><table className="t stk-t"><thead><tr>
+          <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
+          <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
+          <th>Team player</th><th className="r">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack</th></tr></thead>
+          <tbody>{rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r.id)} onEdit={(field) => setEdit({ r, field })} />)}</tbody></table></div></>}
+      {d && d.mixed.length > 0 && <div className="tiny muted mt8">Also working AR, so ranked on the Stack report: {d.mixed.join(", ")}.</div>}
+      {cur && <StackPersonModal r={cur} label={d.label} lines={d.lines} trend={[...(d.history[cur.id] || []), { month: d.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />}
+      {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
+      {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={null} onClose={() => setCrit(false)} />}
+    </div>);
+}
+function EvProd({ s, month, onForm, me }) {
   const { Th, sortRows } = useTableSort("prod", "desc");
   const v = s.verifiers, days = s.days.length;
   const audits = v.reduce((t, x) => t + x.audits, 0);
@@ -14725,31 +14797,8 @@ function EvProd({ s, month, onForm }) {
             <td className="r"><b>{fmtInt(x.prod)}</b></td><td className="r">{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td><td className="r"><b>{devNum(x.avg_rv)}</b></td></tr>)}
           <tr><th>Total</th>{s.statuses.map((x) => <th key={x.name} className="r">{fmtInt(x.count)}</th>)}<th className="r">{fmtInt(s.total)}</th><th className="r">{devNum(v.reduce((n, x) => n + x.present, 0), 1)}</th><th /></tr></tbody></table></div>}
       </div> :
-      <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Form types by verifier</h3>
-          <div className="sub">Each person's month the way the team reads it: where the work was, each form type, the days they were present, and the month with Recently verified and without it. Urgent is for information only. Click a form type heading to filter the whole page.</div></div>
-          <button className="btn sm" disabled={!v.length} onClick={dlForms}>⬇ Download</button></div>
-        {!v.length || !s.form_names.length ? <Empty>Nothing yet.</Empty> :
-        <div className="table-wrap mt"><table className="t dev-conso"><thead><tr><th>User</th><th>Location</th>
-          {s.form_names.map((n) => <th key={n} className="sort" style={{ textAlign: "right" }} title="Filter the page to this form type" onClick={() => onForm(n)}>{n}{s.filters.form === n ? " ✓" : ""}</th>)}
-          <th style={{ textAlign: "right" }}>Present days</th>
-          <th style={{ textAlign: "right" }} className="dev-c1">Total incl. RV</th><th style={{ textAlign: "right" }} className="dev-c1">Avg / day incl. RV</th>
-          <th style={{ textAlign: "right" }} className="dev-c2">Total excl. RV</th><th style={{ textAlign: "right" }} className="dev-c2">Avg / day excl. RV</th>
-          <th style={{ textAlign: "right" }} className="muted">Urgent (FYI)</th></tr></thead>
-          <tbody>{v.map((x) => <tr key={x.key}>
-            <td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
-            <td className="tiny">{x.locs.length ? x.locs.map((l) => l.name + " " + fmtInt(l.count)).join(" / ") : <span className="muted">–</span>}</td>
-            {s.form_names.map((n) => <td key={n} style={{ textAlign: "right" }}>{fmtInt(x.forms[n] || 0)}</td>)}
-            <td style={{ textAlign: "right" }}>{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td>
-            <td style={{ textAlign: "right" }} className="dev-c1"><b>{fmtInt(x.total_rv)}</b></td><td style={{ textAlign: "right" }} className="dev-c1"><b>{devNum(x.avg_rv)}</b></td>
-            <td style={{ textAlign: "right" }} className="dev-c2"><b>{fmtInt(x.total_no_rv)}</b></td><td style={{ textAlign: "right" }} className="dev-c2"><b>{devNum(x.avg_no_rv)}</b></td>
-            <td style={{ textAlign: "right" }} className="muted">{fmtInt(x.urgent)}</td></tr>)}
-          <tr><th>Total</th><th />{s.form_names.map((n) => <th key={n} style={{ textAlign: "right" }}>{fmtInt(v.reduce((t2, x) => t2 + (x.forms[n] || 0), 0))}</th>)}
-            <th style={{ textAlign: "right" }}>{devNum(v.reduce((t2, x) => t2 + x.present, 0), 1)}</th>
-            <th style={{ textAlign: "right" }} className="dev-c1">{fmtInt(v.reduce((t2, x) => t2 + x.total_rv, 0))}</th><th />
-            <th style={{ textAlign: "right" }} className="dev-c2">{fmtInt(v.reduce((t2, x) => t2 + x.total_no_rv, 0))}</th><th />
-            <th style={{ textAlign: "right" }}>{fmtInt(v.reduce((t2, x) => t2 + x.urgent, 0))}</th></tr></tbody></table></div>}
-      </div>}
+        <EvBreakdown s={s} month={month} onForm={onForm} />}
+      <EvStackCard s={s} me={me} />
       <DevInsights list={devInsights(s)} />
       <div className="grid g2">
         <div className="card"><h3 style={{ margin: "0 0 6px" }}>Average a day against target</h3>
