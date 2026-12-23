@@ -238,7 +238,8 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
-- The Payment posting and Submission pages have a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
+- **Payment posting (owner, 23 Dec 2026, page 2.243.0):** no Team · compare on its tab. It is in the posting stack's Compare with: Last week, Last month, Pick month or Custom dates, each poster's stack and desk work (done, within TAT, past TAT now, back to AR) on one row. A poster's own week is on My performance. The desk columns count every client, also with a client picked.
+- The Submission page has a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
 
 ## Bulk choices and filters on the desk list (owner, 16 Dec 2026, 2.171.0 / page 2.184.0)
 - Owner: "Give option to take bulk actions on all the claims. The same we have in drop down of each claim. ... add some filters
@@ -258,6 +259,10 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 Owner: "Fix all, in posting want a performance report exactly like AR users and TLs dashboard for poster TL and users".
 
+- **One dashboard: Team status & Stack Rank (owner, 23 Dec 2026, page 2.243.0).** Team status and People - Stack Rank of posting are one page
+  with one filter bar and one row a poster: rank, Stack and total, then the work for the dates picked, then the month's points and the typed cells
+  (Team player, PKT, quality fallback). The stack is always the whole month the dates end in; picking a Month sets the dates. Team lead
+  stack, Compare with, Lock, Download Excel, CSV, Posted by day and Suggestions stay on it. Check by hand: tools/browser/shot-postboard.cjs.
 - **Team status for posting** (Dashboard of a posting team lead or manager; the admin: Reports > AR / Payment posting > Team status).
   One row a poster, under their team lead: $ target a day, $ posted (up to yesterday, or today when the dates are today),
   lines, attainment, desk work (completed, sent to AR, within TAT, open now, past due now), posting audit quality, Shastra
@@ -265,7 +270,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 - **My performance**: a poster's own row and their $ posted by day (a tab of their own).
 - **A poster's own target**: the team lead (or a manager above) sets $ a day for one poster, with a reason; 0 goes back to the
   client's target. Every change is kept. Team status and the posting stack use it.
-- **Floor now** (posting team leads): each poster working / idle / out / not started, their open desk claims and past due,
+- **Live** (posting team leads; its own tab on the bar since 23 Dec 2026, page 2.243.0, as AR has; it was Dashboard > Floor now): each poster working / idle / out / not started, their open desk claims and past due,
   claims nobody has been given yet. **Out today** with a reason. **Share out**: an absent poster's open desk claims go to the
   client's posters who are in today, the same number each, the oldest due first; each claim's history and each receiver
   gets a line.
@@ -275,7 +280,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
   rebuttal). **No error**: a new update came; no score change. Both need a why and a to do, have a fix-by time, put the
   line on the poster's Assigned to me, send a bell, and add a line to the claim's timeline when the claim is in AR. The
   board shows every earlier return of the line.
-- **Coaching card** (name on Floor now, or "Coaching card" on Team status): last 30 days, $ posted a day against the target,
+- **Coaching card** (name on Live, or "Coaching card" on Team status): last 30 days, $ posted a day against the target,
   quality, returns, desk work, attendance, and 1:1 notes (1:1, praise, concern, goal). Never shown to the poster.
 - **Note templates for posters**: Manage > Note templates has "For: AR billers / Posters / Submission". A posting or
   submission team lead writes and changes only their own desk's. Posters pick one with "Insert a template" under the
@@ -320,3 +325,12 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Submitter works the claim on the desk (Submitted / Need Client Assistance / Need AR Assistance / Pending). Brahmastra writes status, date, comment and the submitter's Emp ID into the locked purple columns.
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
 - After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.
+
+## Submission inventory into the ledger (owner, 22 Dec 2026, NAEC, server 2.216.0 / page 2.242.0)
+- The Submission team lead uploads the client's raw submission inventory as it comes (Submission desk > "Upload inventory to the ledger"). Only the admin, the client's Submission person, its backups and the Submission team lead.
+- The TL ticks who gets the claims (ticked to start: who worked the client's Submission ledger lately). The new claims are split evenly by Emp ID; a payer's claims stay with one person where the counts allow. An Assign To column (Emp ID or name) in the file wins; a name not on the team is split evenly and said.
+- No doubles: a claim already in a Submission ledger, or uploaded before, is left out. A claim twice in the file is added once.
+- The rows go into this month's Submission ledger in OneDrive (made on the first upload). Filled: Claim #, Account # (Order No), Patient name, DOS, Location, Payer (Carrier), Billed, Submission type Fresh claim, Submitted by (Emp ID), Comment "Inventory MM/DD/YYYY · Type · Plan: X: to work". The team fills the rest as for any ledger row.
+- Until the team sets the Next step, the row shows "New inventory: to work" (not Needs fixing).
+- No patient names on the page: only claim #, payer, who it goes to, then "Claims added to this sheet. Please start working." with the ledger's link and place.
+- The old "Upload new submission claims" (claims on the desk) is unchanged.
