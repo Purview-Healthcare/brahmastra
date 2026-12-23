@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.250.0";
+const APP_VERSION = "2.251.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2232,7 +2232,7 @@ const HELP_TOPICS = [
     s: ["Open Reports, then Client 360 report (beside Sasha's Third Eye).", "Pick the client. Press Open Client 360 for the one page view.", "It shows the health line, AR, over 90, SLA, requests waiting on the client and the month-end checklist.",
       "Client call pack (PDF) prints it for a meeting."], to: [["c360report"]] },
   { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l dl",
-    s: ["Open Reports, then People - Stack Rank.", "It shows each person's month in points and a Stack from 5 to 0.", "Submission has no score yet: it says In process."], to: [["dashboard"]] },
+    s: ["Open Reports, then People - Stack Rank.", "It shows each person's month in points and a Stack from 5 to 0.", "Submission: a claim filed counts 1, any other row 0.5, and the quality points come from escalations."], to: [["dashboard"]] },
   { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
     s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]], p: ["Entries", "Download CSV"] },
   { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
@@ -3485,7 +3485,7 @@ function DeskCoach({ userId, onClose }) {
       <div className="c3-kpis">
         <Kpi tone="accent" label={(ev ? "Verifications" : "Claims") + " a day"} value={stkN(d.avg_per_day, 1)} sub={"on " + plural(d.worked_days, "day") + " worked" + (tg != null ? " · target " + fmtInt(tg) : "")} />
         <Kpi label="Done · 30 days" value={fmtInt(d.done)} sub={d.attain == null ? "no target to count against" : d.attain + "% of target"} />
-        <Kpi label="Quality" value={d.quality == null ? "–" : d.quality + "%"} sub={ev ? (d.audits ? plural(d.audits, "audit") : "nothing audited") : "Submission audit: in process"} />
+        <Kpi label="Quality" value={d.quality == null ? "–" : d.quality + "%"} sub={d.audits ? plural(d.audits, "audit") : "nothing audited"} />
         <Kpi label="Desk" value={fmtInt(d.handled)} sub={"claims handled · " + fmtInt(d.to_ar) + " back to AR" + (d.within_tat != null ? " · " + d.within_tat + "% in TAT" : "")} />
         <Kpi label="Open now" value={fmtInt(d.open_now)} sub={fmtInt(d.past_now) + " past TAT"} tone={d.past_now ? "bad" : undefined} />
         <Kpi label="Marked out" value={fmtInt(d.out_days)} sub="days, by the team lead" />
@@ -3581,15 +3581,18 @@ function stkCmpSpec(cmp, d, vs, cdx) {
 }
 // the measures a person is compared on: [label, key, kind (pct, pts, n, min), lower is better]
 const STK_CMP_M = [["Productivity", "pct", "pct"], ["Quality", "quality", "pct"], ["Late logins", "late", "n", true], ["Days over 60 min", "brk", "n", true], ["Time on system", "tos", "min"], ["Leave days", "lv", "n", true]];
+// Submission: the 10 quality points come from the escalations (owner, 23 Dec 2026), so they are compared in place of the quality %
+const STK_CMP_S = STK_CMP_M.map((m) => (m[1] === "quality" ? ["Escalations", "esc", "esc", true] : m)), stkMeasures = (x) => ((x.a || x.b).sub ? STK_CMP_S : STK_CMP_M);
+const stkEsc = (n) => plural(n, "escalation");
 const stkLv = (r) => (r ? (r.al || 0) + (r.lwp || 0) : null);
 const stkVal = (r, k) => (!r ? null : k === "lv" ? stkLv(r) : r[k]);
-const stkShow = (v, kind) => (v == null ? "–" : kind === "pct" ? stkPct(v) : kind === "min" ? mins(v) : stkN(v, 1));
+const stkShow = (v, kind) => (v == null ? "–" : kind === "pct" ? stkPct(v) : kind === "min" ? mins(v) : kind === "esc" ? stkN(v, 0) + " esc." : stkN(v, 1));
 // a change in words: "Productivity ▼6.4 pts"
 const stkMove = (l, a, b, kind) => { const d = a - b; return l + " " + (d > 0 ? "▲" : "▼") + (kind === "pct" ? (Math.abs(d) * 100).toFixed(1) + " pts" : kind === "min" ? Math.round(Math.abs(d)) + "m" : stkN(Math.abs(d), 1)); };
 function stkRead(x) {
   const { a, b } = x;
   if (!a || !b) return { tone: a ? "new" : "gone", text: a ? "new this period" : "not in this period" };
-  const moves = STK_CMP_M.map(([l, k, kind, lower]) => { const va = stkVal(a, k), vb = stkVal(b, k); if (va == null || vb == null) return null;
+  const moves = stkMeasures(x).map(([l, k, kind, lower]) => { const va = stkVal(a, k), vb = stkVal(b, k); if (va == null || vb == null) return null;
     const d = va - vb, size = kind === "pct" ? d * 100 : kind === "min" ? d / 10 : d; if (Math.abs(size) < (kind === "pct" ? 0.5 : 1)) return null;
     return { good: lower ? d < 0 : d > 0, size: Math.abs(size), text: stkMove(l, va, vb, kind) }; }).filter(Boolean);
   const ds = a.s.stack - b.s.stack, dt = a.s.total - b.s.total;
@@ -3642,20 +3645,23 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
   const lines = STK_READ.map(([t, l]) => [l, pairs.filter((x) => x.read && x.read.tone === t)]).filter(([, xs]) => xs.length);
   const text = lines.map(([l, xs]) => l + ":\n" + xs.map((x) => "- " + x.name + ": " + x.read.text).join("\n")).join("\n\n");
   const copy = async () => { try { await navigator.clipboard.writeText(text); toast("Copied for your 1:1s."); } catch (e) { toast("Could not copy: select the list and copy it.", "err"); } };
+  // everyone here is on the Submission stack: the Quality column is Escalations. In a mixed list (All my people) each row says which it is
+  const allSub = pairs.length > 0 && pairs.every((x) => (x.a || x.b).sub), anySub = pairs.some((x) => (x.a || x.b).sub);
   const excel = () => {
+    const xm = allSub ? STK_CMP_S : anySub ? [...STK_CMP_M.slice(0, 2), STK_CMP_S[1], ...STK_CMP_M.slice(2)] : STK_CMP_M;
     const g = (r, k) => { const v = stkVal(r, k); return v == null ? "" : k === "pct" || k === "quality" ? Math.round(v * 1e4) / 100 : Math.round(v * 10) / 10; };
-    const head = isTl ? ["Team lead", "Team", "Rank before", "Rank now", "Productivity % before", "now", "Quality % before", "now", "Shrinkage % before", "now", "Total before", "now", "% before", "now", "Stack before", "now"]
-      : ["Person", "Team lead", "Rank before", "Rank now", ...STK_CMP_M.flatMap(([l]) => [l + " before", "now"]), "Total before", "now", "% before", "now", "Stack before", "now", "What changed", ...(desk ? ["Desk done before", "now", "Within TAT % before", "now", "Past TAT now", "Back to AR before", "now", "Desk read", "Next step"] : [])];
+    const head = isTl ? ["Team lead", "Team", "Rank before", "Rank now", "Productivity % before", "now", ...(allSub ? ["Escalations before", "now"] : ["Quality % before", "now"]), "Shrinkage % before", "now", "Total before", "now", "% before", "now", "Stack before", "now"]
+      : ["Person", "Team lead", "Rank before", "Rank now", ...xm.flatMap(([l]) => [l + " before", "now"]), "Total before", "now", "% before", "now", "Stack before", "now", "What changed", ...(desk ? ["Desk done before", "now", "Within TAT % before", "now", "Past TAT now", "Back to AR before", "now", "Desk read", "Next step"] : [])];
     const deskCells = (k) => { const v = (y, f) => (k && k[y] && k[y][f] != null ? k[y][f] : ""); return [v("b", "done"), v("a", "done"), v("b", "tat"), v("a", "tat"), k ? k.past_now || 0 : "", v("b", "sent_back"), v("a", "sent_back"), k ? k.read : "", k ? k.next : ""]; };
     const body = pairs.map((x) => { const s = (r, k) => (r ? r.s[k] : ""), rk = (r) => (r ? r.rank : ""), p = (r, k) => (r && r[k] != null ? Math.round(r[k] * 1e4) / 100 : "");
-      return isTl ? [x.name, (x.a || x.b).team_n, rk(x.b), rk(x.a), p(x.b, "prod"), p(x.a, "prod"), p(x.b, "quality"), p(x.a, "quality"), p(x.b, "shrink"), p(x.a, "shrink"), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack")]
-        : [x.name, x.lead_name, rk(x.b), rk(x.a), ...STK_CMP_M.flatMap(([, k]) => [g(x.b, k), g(x.a, k)]), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack"), x.read ? x.read.text : "", ...(desk ? deskCells(deskBy.get(x.id)) : [])]; });
+      return isTl ? [x.name, (x.a || x.b).team_n, rk(x.b), rk(x.a), p(x.b, "prod"), p(x.a, "prod"), ...(allSub ? [x.b ? x.b.esc : "", x.a ? x.a.esc : ""] : [p(x.b, "quality"), p(x.a, "quality")]), p(x.b, "shrink"), p(x.a, "shrink"), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack")]
+        : [x.name, x.lead_name, rk(x.b), rk(x.a), ...xm.flatMap(([, k]) => [g(x.b, k), g(x.a, k)]), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack"), x.read ? x.read.text : "", ...(desk ? deskCells(deskBy.get(x.id)) : [])]; });
     try { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Compare");
       XLSX.writeFile(wb, safeName((fileTitle || "Stack compare") + " - " + d.a.label + " against " + d.b.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
-  const groups = isTl ? [] : groupByLead(pairs, true);
+  const groups = isTl ? [] : groupByLead(pairs, true), QH = allSub ? "Escalations" : "Quality";
   return <div className="stack stk-compare">
     <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-      <div className="small muted">{span(d.a)} against {span(d.b)}{d.a.kind === "dates" || d.b.kind === "dates" ? " · dates worked out for those days only (a locked month never changes); PKT, Quality and Team player are the month's typed values" : ""} · each cell: before → <b>now</b> and the change · green is the better direction</div>
+      <div className="small muted">{span(d.a)} against {span(d.b)}{d.a.kind === "dates" || d.b.kind === "dates" ? " · dates worked out for those days only (a locked month never changes); " + (allSub ? "PKT and Team player" : "PKT, Quality and Team player") + " are the month's typed values" : ""} · each cell: before → <b>now</b> and the change · green is the better direction</div>
       <div className="row" style={{ gap: 6 }}><button className="btn sm" disabled={!pairs.length} onClick={excel}>⬇ Excel of the compare</button>{!isTl && <button className="btn sm" disabled={!text} onClick={copy}>Copy for 1:1s</button>}</div>
     </div>
     {!pairs.length ? <Empty>Nobody here for these dates.</Empty> : <>
@@ -3670,8 +3676,8 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
           <div className={"cv-sec " + c} style={{ margin: "0 0 4px" }}>{l}</div>{xs.map((x) => <div key={x.id} className="small stk-read"><b>{x.name}</b>: {x.read.text}</div>)}</div> : null; })}</div></div>}
       {!isTl && <FoldAll f={folds} groups={groups} />}
       <div className="table-wrap"><table className="t stk-t stk-cmp-t"><thead>{isTl
-        ? <tr><th>Team lead</th><th className="r">Rank</th><th className="r">Productivity<small>team average</small></th><th className="r">Quality<small>team average</small></th><th className="r">Shrinkage</th><th className="r">Total<small>of {d.lines.tl_of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>
-        : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">Quality</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th>
+        ? <tr><th>Team lead</th><th className="r">Rank</th><th className="r">Productivity<small>{allSub ? "team done / expected" : "team average"}</small></th><th className="r">{QH}<small>{allSub ? "the team's" : "team average"}</small></th><th className="r">Shrinkage</th><th className="r">Total<small>of {d.lines.tl_of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>
+        : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">{QH}</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th>
           {desk && <><th className="r pb-s">Desk<small>{deskNote}</small></th><th className="r">Within TAT</th><th className="r" title="Open with them now, past the TAT (on hold left out)">Past TAT<small>now</small></th><th className="r">Back to AR</th></>}</tr>}</thead>
         <tbody>{isTl ? pairs.map((x) => <StkCmpRow key={x.id} x={x} tl />)
           : groups.map((g) => { const av = (side) => { const xs = g.rows.map((x) => x[side]).filter(Boolean); return xs.length ? xs.reduce((s, r) => s + r.s.pct, 0) / xs.length : null; };
@@ -3686,9 +3692,9 @@ function StkCmpRow({ x, tl, desk }) {
   const stack = <td><span className="row nw" style={{ gap: 5 }}><StkChip n={b ? b.s.stack : null} /><span className="muted">→</span><StkChip n={a ? a.s.stack : null} /></span><StkMoved a={a ? a.s.stack : null} b={b ? b.s.stack : null} /></td>;
   const tot = <><StkCell a={a ? a.s.total : null} b={b ? b.s.total : null} num /><StkCell a={a ? a.s.pct : null} b={b ? b.s.pct : null} kind="pct" /></>;
   if (tl) return <tr><td className="who"><b>{x.name}</b><div className="tiny muted">{plural((a || b).team_n, "person", "people")}</div></td>{rank}
-    <StkCell a={v(a, "prod")} b={v(b, "prod")} kind="pct" /><StkCell a={v(a, "quality")} b={v(b, "quality")} kind="pct" /><StkCell a={v(a, "shrink")} b={v(b, "shrink")} kind="pct" lower />{tot}{stack}</tr>;
+    <StkCell a={v(a, "prod")} b={v(b, "prod")} kind="pct" />{(a || b).sub ? <StkCell a={v(a, "esc")} b={v(b, "esc")} kind="esc" lower /> : <StkCell a={v(a, "quality")} b={v(b, "quality")} kind="pct" />}<StkCell a={v(a, "shrink")} b={v(b, "shrink")} kind="pct" lower />{tot}{stack}</tr>;
   return <tr><td className="who"><b>{x.name}</b>{x.read && x.read.tone !== "same" ? <div className={"tiny " + (x.read.tone === "bad" ? "red-ink" : x.read.tone === "warn" ? "amber-ink" : x.read.tone === "good" ? "green-ink" : "muted")}>{x.read.tone === "bad" ? "Do today" : x.read.tone === "warn" ? "This week" : x.read.tone === "good" ? "Keep going" : x.read.text}</div> : null}</td>{rank}
-    {STK_CMP_M.filter(([, k]) => k !== "lv").slice(0, 2).map(([, k, kind, lower]) => <StkCell key={k} a={v(a, k)} b={v(b, k)} kind={kind} lower={lower} />)}
+    {stkMeasures(x).slice(0, 2).map(([, k, kind, lower]) => <StkCell key={k} a={v(a, k)} b={v(b, k)} kind={kind} lower={lower} />)}
     <StkCell a={v(a, "lv")} b={v(b, "lv")} lower num /><StkCell a={v(a, "late")} b={v(b, "late")} lower num /><StkCell a={v(a, "brk")} b={v(b, "brk")} lower num /><StkCell a={v(a, "tos")} b={v(b, "tos")} kind="min" />{tot}{stack}
     {desk && <><td className="num pb-s">{cmpCell(desk.a, desk.b, "done")}{desk.read && <div className="tiny muted" title={desk.next || ""}>{desk.read}</div>}</td><td className="num">{cmpCell(desk.a, desk.b, "tat", { fmt: (v) => v + "%", pts: true })}</td>
       <td className={"num b " + (desk.past_now ? "red-ink" : "")}>{desk.past_now || 0}</td><td className="num">{cmpCell(desk.a, desk.b, "sent_back", { lower: true })}</td></>}</tr>;
@@ -3984,7 +3990,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
   const tls = useMemo(() => (d ? d.tls.filter((t) => (!leadF || t.id === leadF) && (!clientF || t.title === clientF || d.rows.some((r) => r.lead_id === t.id && r.title === clientF))) : []), [d, leadF, clientF]);
   if (q.error && !d) return <ErrorBox error={q.error} />;
   if (!d) return <div className="card"><Spinner label="Working out the month…" /></div>;
-  const showTl = d.manager || d.tls.length > 0, isTl = showTl && view === "tl", mon = d.label.split(" ")[0];
+  const sub = scope === "submission", showTl = d.manager || d.tls.length > 0, isTl = showTl && view === "tl", mon = d.label.split(" ")[0];
   const leads = [...new Map(d.rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const clients = [...new Set(d.rows.map((r) => r.title).filter(Boolean))].sort();
   // reload the month on screen (with none picked, the server's default month moves on once this one is locked)
@@ -4040,7 +4046,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
           {!empty && chip}
           <button className="btn sm" onClick={() => setCrit(true)}>How it is worked out</button>
           <button className="btn sm" disabled={empty} onClick={download}>Download Excel</button>
-          {d.extra && d.extra.can_upload && <button className="btn sm stk-xbtn" disabled={!msSupported()} onClick={() => setXPick(true)}
+          {!sub && d.extra && d.extra.can_upload && <button className="btn sm stk-xbtn" disabled={!msSupported()} onClick={() => setXPick(true)}
             title={msSupported() ? "Count work done outside Brahmastra from a production file in OneDrive" : "Microsoft sign in only works when the app is opened from " + MS_CFG.redirectUri}>Extra production</button>}
           {d.can_lock && <button className="btn sm primary" onClick={() => setAsk("lock")}>Lock {mon}</button>}
           {d.can_unlock && <button className="btn sm danger" onClick={() => setAsk("unlock")}>Unlock {mon}</button>}
@@ -4067,10 +4073,10 @@ function StackReportTab({ me, params, scope = "arev" }) {
           <Kpi label="To enter" value={<span className={toEnter ? "amber-ink" : ""}>{toEnter}</span>} sub={toEnter ? stkEnterParts(te, isTl).join(", ").replace(/ to (confirm|type)/g, "") + (isTl ? "" : " missing") : allLocked ? "the month is locked" : "nothing missing"} />
         </div>
         {!isTl ? <>
-          <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</div>
+          <div className="small muted">{sub ? "Yellow cells are typed by the team lead (PKT %, Team player). Everything else fills itself: work from the Submission ledger (a claim filed counts 1, any other row worked 0.5); escalations from the Escalation tracker, with the audit score under them; attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out." : null}{sub ? null : <>Yellow cells are typed by the team lead (PKT %, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</>}</div>
           {rows.length > 0 && <FoldAll f={folds} groups={groups} />}
           {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
-            <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
+            <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>audit score</small></> : "Quality"}</th><th className="r">/10</th>
             <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
             <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
@@ -4081,7 +4087,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
         </> : <>
           <div className="small muted">Each team lead's stack from their whole team's numbers, plus the ten ticks the manager confirms (kept with name and date). Click a team lead to see how it was worked out.</div>
           {!tls.length ? <Empty>{d.manager ? "No team lead here for this selection." : "Your own row shows here once " + d.label + " is locked."}</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
-            <th>#</th><th>Team lead</th><th className="r">Team</th><th className="r">Productivity<small>team average</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
+            <th>#</th><th>Team lead</th><th className="r">Team</th><th className="r">Productivity<small>{sub ? "team done / expected" : "team average"}</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>the team's</small></> : "Quality"}</th><th className="r">/10</th>
             <th className="r">Shrinkage</th><th className="r">/10</th><th className="r">Attrition<small>people left</small></th><th className="r">/5</th><th className="r">Adherence<small>late + breaks</small></th><th className="r">/5</th>
             <th>Team handling</th><th className="r">/5</th><th>Client forefront</th><th className="r">/5</th><th className="r" title="The average of the team members' Stacks, added to the total as it is">Addition<small>average stack</small></th><th className="r">Total<small>of 50</small></th><th className="r">%</th><th>Stack</th></tr></thead>
             <tbody>{tls.map((t) => <StackTlRow key={t.id} t={t} ticks={d.ticks} onOpen={() => setLead(t)} onTick={() => setTick(t)} />)}</tbody></table></div>}
@@ -4089,7 +4095,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
           <div className="tiny muted">Team handling: {d.ticks.filter(([k]) => k[0] === "t").map((x) => x[1]).join(" · ")}. Client forefront: {d.ticks.filter(([k]) => k[0] === "c").map((x) => x[1]).join(" · ")}.</div>
         </>}
       </>}
-      <ExtraFilesCard d={d} onOpen={setXOpen} onRemove={setXDel} />
+      {!sub && <ExtraFilesCard d={d} onOpen={setXOpen} onRemove={setXDel} />}
       </>}
       {xOpen && <ExtraFileModal file={xOpen} onClose={() => setXOpen(null)} onChanged={again} />}
       {xPick && <OneDrivePicker onClose={() => setXPick(false)} onPick={pickExtra} accept={(n) => /\.(xlsx|csv)$/i.test(n || "")} what="Excel (.xlsx) or CSV" />}
@@ -4100,7 +4106,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
       {curLead && <StackLeadModal t={curLead} label={d.label} lines={d.lines} ticks={d.ticks} onTick={() => setTick(curLead)} onClose={() => setLead(null)} />}
       {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={reload} />}
       {tick && <StackTicksModal month={d.month} label={d.label} t={tick} ticks={d.ticks} onClose={() => setTick(null)} onSaved={reload} />}
-      {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={d.extra ? d.extra.files : null} onClose={() => setCrit(false)} />}
+      {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={!sub && d.extra ? d.extra.files : null} sheet={sub ? "November stack" : ""} onClose={() => setCrit(false)} />}
       {ask === "lock" && <StackLockModal d={d} onClose={() => setAsk("")} onDone={() => { setAsk(""); again(); }} />}
       {ask === "unlock" && <StackUnlockModal d={d} onClose={() => setAsk("")} onDone={() => { setAsk(""); again(); }} />}
     </div>
@@ -4117,7 +4123,8 @@ function StackAssocRow({ r, onOpen, onEdit }) {
         : <StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
           hint={r.ev ? "Counted from the EV sheets, against the daily target for the days present" : r.auto ? "Filled from their work and their targets on Manage › Team. A typed one wins" : "Brahmastra has no work numbers for this role: the team lead types them"} onEdit={() => onEdit("prod")} />}</td>
       <td className="num"><StkSc v={s.prod} max={10} /></td>
-      <td className="num"><StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint={r.ev ? (r.quality == null ? "No dental QA audit this month" : "From the dental QA, " + plural(r.quality_audits, "audit")) : ""} onEdit={() => onEdit("quality")} /></td>
+      {r.sub ? <td className="num" title="Escalations of the month that are their error. The audit score gives no points."><b className={r.esc ? "red-ink" : ""}>{r.esc}</b><div className="tiny muted">{r.quality == null ? "no audit" : stkPct(r.quality) + " in " + plural(r.quality_audits, "audit")}</div></td>
+        : <td className="num"><StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint={r.ev ? (r.quality == null ? "No dental QA audit this month" : "From the dental QA, " + plural(r.quality_audits, "audit")) : ""} onEdit={() => onEdit("quality")} /></td>}
       <td className="num"><StkSc v={s.qual} max={10} /></td>
       <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
       <td className="num"><StkSc v={s.att} max={10} /></td>
@@ -4141,8 +4148,8 @@ function StackTlRow({ t, ticks, onOpen, onTick }) {
       <td className="muted">{t.rank}</td>
       <td className="who"><b>{t.name}</b><div className="tiny muted">{[t.emp_id, t.title].filter(Boolean).join(" · ")}</div></td>
       <td className="num">{t.team_n}</td>
-      <td className="num b">{stkPct(t.prod)}</td><td className="num"><StkSc v={s.prod} max={10} /></td>
-      <td className="num">{stkPct(t.quality)}</td><td className="num"><StkSc v={s.qual} max={10} /></td>
+      <td className="num b">{t.sub ? <><span className="small muted">{stkN(t.got, 1)} / {stkN(t.exp, 1)}</span><br /></> : null}{stkPct(t.prod)}</td><td className="num"><StkSc v={s.prod} max={10} /></td>
+      <td className="num">{t.sub ? <><b className={t.esc ? "red-ink" : ""}>{t.esc}</b><div className="tiny muted">{t.quality == null ? "no audit" : "audit " + stkPct(t.quality)}</div></> : stkPct(t.quality)}</td><td className="num"><StkSc v={s.qual} max={10} /></td>
       <td className="num">{stkPct(t.shrink)}</td><td className="num"><StkSc v={s.shrink} max={10} /></td>
       <td className="num">{t.left_unknown.length ? <StkTyped can={t.can_tick} empty={!t.attrition_typed} typed={t.attrition_typed} text={String(t.attrition)} onEdit={onTick}
         hint={"Brahmastra cannot tell: " + t.left_unknown.join(", ") + " left with no exit date; the manager types the count"} /> : t.attrition}</td>
@@ -4164,16 +4171,18 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
   const shastra = r.shastra === "ok" ? SRC.s : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span>;
   const next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, need = next != null ? stkNeed(next, lines.of, true) : 0, short = Math.round((need - s.total) * 100) / 100;
   const L = (name, found, applied, sc, max, from) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap"><StkSc v={sc} max={max} /> <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
+  const subWork = r.sub ? <div className="tiny muted">from the Submission ledger, by Date worked: a claim filed counts 1, any other row worked 0.5</div> : null;
   const prodFound = r.tracked ? (r.expected > 0 ? <>{stkN(r.achieved, 1)} {r.extra ? <>done (claims, team task items and <b>{fmtInt(r.extra)} extra production</b>)</> : "claims and task items done"} against {stkN(r.expected, 1)} expected = <b>{stkPct(r.pct)}</b><div className="tiny muted">the same numbers as Team status{r.avr_prod != null ? " · " + stkN(r.avr_prod, 1) + " a day done, " + stkN(r.avr_target, 1) + " a day expected" : ""}</div>
       {r.extra_files && r.extra_files.length ? <div className="tiny muted">Extra production from {stkExtraFiles(r)}</div> : null}</> : "No target on the days counted")
-    : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.present, 1) + " days present" + (r.ev.by_day ? ", from the targets on Manage › Team" : "") : r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
+    : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.present, 1) + " days present" + (r.ev.by_day ? ", from the targets on Manage › Team" : "") : r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div>{subWork}</>;
   return (
     <Modal wide title={r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
       <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || r.auto || (r.ev && !r.achieved_typed && !r.expected_typed) ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
-        {L("Quality", <StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "evqa" ? <span className="src b">Dental QA · {plural(r.quality_audits, "audit")}</span> : r.quality_from === "qa" ? <span className="src b">QA tracker</span> : r.ev ? <span className="src b">No QA audit yet</span> : typedSrc(r.quality_typed))}
+        {r.sub ? L("Quality", <><b>{r.esc ? stkEsc(r.esc) : "No escalation"}</b>{r.esc ? <> that {r.esc === 1 ? "is" : "are"} their error ({(r.escs || []).map((e) => stkDay(e.day) + (e.client ? ", " + e.client : "")).join("; ")})</> : " that is their error this month"}<div className="tiny muted">{r.quality == null ? "No Submission audit this month" : "Submission audit: " + stkPct(r.quality) + " in " + plural(r.quality_audits, "claim") + ". Shown only, it gives no points"}</div></>, r.why.qual, s.qual, 10, <span className="src b">Escalation tracker</span>)
+          : L("Quality", <StkTyped can={open} plain={!!r.ev} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} onEdit={() => onEdit("quality")} />, r.why.qual, s.qual, 10, r.quality_from === "evqa" ? <span className="src b">Dental QA · {plural(r.quality_audits, "audit")}</span> : r.quality_from === "qa" ? <span className="src b">QA tracker</span> : r.ev ? <span className="src b">No QA audit yet</span> : typedSrc(r.quality_typed))}
         {L("Attendance", <>{r.al ? <>{stkN(r.al, 1)} {r.al === 1 ? "day" : "days"} of approved or sick leave ({stkDays(r.al_days)})</> : "No approved or sick leave"}{" · "}{r.lwp ? <span className="red-ink">{stkN(r.lwp, 1)} {r.lwp === 1 ? "day" : "days"} of leave without pay or absent ({stkDays(r.lwp_days)})</span> : "no leave without pay or absence"}<div className="tiny muted">{stkN(r.present, 1)} of {plural(r.working, "working day")} present · shrinkage {stkPct(r.shrink)}</div></>, r.why.att, s.att, 10, shastra)}
         {L("Late login", r.late ? <>Late on <b>{r.late}</b> {r.late === 1 ? "day" : "days"} ({stkDays(r.late_days)})</> : "No late login", r.why.late, s.late, 1, shastra)}
         {L("Breaks + idle", r.brk ? <>Breaks + idle over {r.brk_limit || 60} min on <b>{r.brk}</b> {r.brk === 1 ? "day" : "days"} ({r.brk_days.map((x) => stkDay(x[0]) + ": " + (x[2] != null ? x[2] + "m + " + x[3] + "m idle = " : "") + x[1] + "m").join(", ")}){r.brk_avg != null ? <> · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = <b>{Math.round(r.brk_avg)}m</b></> : null}</> : r.brk_avg != null ? <>No day over {r.brk_limit || 60} min · a day on average {Math.round(r.brk_break_avg)}m break + {Math.round(r.brk_idle_avg)}m idle = {Math.round(r.brk_avg)}m</> : "No day over the limit", r.why.brk, s.brk, 1, shastra)}
@@ -4200,8 +4209,10 @@ function StackLeadModal({ t, label, lines, ticks, onTick, onClose }) {
       <div className="row between stk-head"><div className="small muted">{t.locked ? "Locked: this is the month as it was locked." : "Draft."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.tl_of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th></tr></thead><tbody>
-        {L("Productivity", <>The team's average productivity: <b>{stkPct(t.prod)}</b> ({plural(t.prod_n, "person", "people")} with a percentage)</>, t.why.prod, s.prod, 10)}
-        {L("Quality", t.quality != null ? <>The average quality of {plural(t.qual_n, "person", "people")} with one: <b>{stkPct(t.quality)}</b></> : "Nobody on the team has a quality % yet", t.why.qual, s.qual, 10)}
+        {t.sub ? L("Productivity", <>The whole team's work: {stkN(t.got, 1)} done against {stkN(t.exp, 1)} expected = <b>{stkPct(t.prod)}</b></>, t.why.prod, s.prod, 10)
+          : L("Productivity", <>The team's average productivity: <b>{stkPct(t.prod)}</b> ({plural(t.prod_n, "person", "people")} with a percentage)</>, t.why.prod, s.prod, 10)}
+        {t.sub ? L("Quality", <><b>{t.esc ? stkEsc(t.esc) : "No escalation"}</b> on the team this month{t.quality != null ? <div className="tiny muted">The team's audit score is {stkPct(t.quality)}. Shown only, it gives no points</div> : null}</>, t.why.qual, s.qual, 10)
+          : L("Quality", t.quality != null ? <>The average quality of {plural(t.qual_n, "person", "people")} with one: <b>{stkPct(t.quality)}</b></> : "Nobody on the team has a quality % yet", t.why.qual, s.qual, 10)}
         {L("Shrinkage", <>The team's average shrinkage: <b>{stkPct(t.shrink)}</b></>, t.why.shrink, s.shrink, 10)}
         {L("Attrition", <>{t.left.length ? <>{t.left.map((x) => x.name + " (" + stkDay(x.day) + ")").join(", ")} left</> : "Nobody left"}{t.left_unknown.length ? <div className="tiny amber-ink">Brahmastra cannot tell for {t.left_unknown.join(", ")} (switched off with no exit date){t.attrition_typed ? ": the manager typed " + t.attrition + " (" + stkTyped(t.attrition_typed) + ")" : ": the manager types the count"}</div> : null}</>, t.why.attr, s.attr, 5)}
         {L("Adherence", <>The team's late logins and breaks over: <b>{t.adherence}</b></>, t.why.adh, s.adh, 5)}
@@ -4275,12 +4286,12 @@ function StackTicksModal({ month, label, t, ticks, onClose, onSaved, op }) {
   );
 }
 /* "How it is worked out": the bands in plain words, read-only (there is no criteria editing). */
-function StackCriteriaModal({ criteria, label, files, onClose }) {
+function StackCriteriaModal({ criteria, label, files, sheet, onClose }) {
   const part = (title, list) => <><h3 className="mt">{title}</h3><div className="table-wrap"><table className="t stk-crit"><thead><tr><th>Parameter</th><th className="r">Out of</th><th>How</th><th>Score</th></tr></thead>
     <tbody>{list.map((c) => <tr key={c.name}><td className="b nowrap">{c.name}{c.group ? <div className="tiny muted">{c.group}</div> : null}</td><td className="num">{c.max}</td><td className="small">{c.how}</td>
       <td className="small nowrap">{c.list && c.list.length ? <div className="bands">{c.list.map((b) => <div key={b.text}>{b.text} → <b>{stkN(b.score)}</b></div>)}</div> : c.bands || "added as it is"}</td></tr>)}</tbody></table></div></>;
   return (
-    <Modal wide title="How it is worked out" sub="The owner's rules, as her April sheet works them out. They are the same for the whole floor and cannot be changed here." onClose={onClose}>
+    <Modal wide title="How it is worked out" sub={"The owner's rules, as her " + (sheet || "April") + " sheet works them out. They are the same for the whole floor and cannot be changed here."} onClose={onClose}>
       {part("Associate stack: Productivity 10, Quality 10, Attendance 10, Others 5, Time on system 5; total of 40", criteria.assoc)}
       {part("Team lead stack: total out of 50", criteria.tl)}
       {files && <><h3 className="mt">Extra production counted for {label}</h3>
@@ -4338,7 +4349,7 @@ function stackWorkbook(d, rows, tls) {
   HEAD.forEach((h, i) => put(st, 1, i, h));
   const ordered = groupByLead(rows, true).flatMap((g) => g.rows);
   ordered.forEach((r, i) => { const R = 2 + i, s = r.s;
-    [[month, MON], [r.emp_id], [r.name], [serial(r.doj), DAY], [r.title], [r.achieved], [r.expected], [stkCut(r.pct), PCT], [r.avr_prod, DEC], [r.avr_target, DEC], [s.prod], [stkCut(r.quality), PCT], [null], [s.qual],
+    [[month, MON], [r.emp_id], [r.name], [serial(r.doj), DAY], [r.title], [r.achieved], [r.expected], [stkCut(r.pct), PCT], [r.avr_prod, DEC], [r.avr_target, DEC], [s.prod], ...(r.sub ? [[r.esc], [0]] : [[stkCut(r.quality), PCT], [null]]), [s.qual],
       [r.al], [r.lwp], [r.al + r.lwp], [r.working], [r.present], [stkCut(r.shrink), PCT], [s.att], [r.late], [s.late], [r.brk], [s.brk], [r.adherence], [r.tp ? "Yes" : "No"], [s.tp], [stkCut(r.pkt), PCT], [s.pkt], [s.others],
       [r.tos == null ? null : r.tos / 1440, TIME], [s.tos], [s.total], [stkCut(s.pct), PCT], [s.stack]].forEach(([v, z], col) => put(st, R, col, v, z)); });
   // the TL STACK under it
@@ -4617,23 +4628,21 @@ const FoldRow = ({ f, g, span, cls, children }) => <tr className={(cls || "lead-
   <button type="button" className="fold-btn" aria-expanded={f.open(g)} aria-label={(f.open(g) ? "Collapse " : "Expand ") + g.name}><span className="caret">{f.open(g) ? "▾" : "▸"}</span></button> {children}</td></tr>;
 /* ---------- Reports › People - Stack Rank, every scope (owner, 23 Dec 2026: "if 20 members are reporting me, does not matter where
    they work, their stack rank should come to me in the stack rank dashboard"): All my people, AR & EV (one stack, out of 40), Payment
-   posting (out of 35), Submission (in process until its format comes). An SME sees the work, not the stack, as before. ---------- */
+   posting (out of 35), Submission (out of 40, on her Nov stack file). An SME sees the work, not the stack, as before. ---------- */
 function StackPage(props) {
   const { me, params, go } = props, kind = leadKind(me), s = useScopePick(me, params, "stack");
   if (!canStack(me)) return kind === "ar" ? <TeamStatusTab {...props} /> : kind === "ev" ? <InProcess what="The team's numbers for an EV subject matter expert" now="The stack is for team leads and above. Production and quality are on the EV page." go={() => go("dentalev")} goLabel="Open Eligibility Verification" /> : <DeskDashboard {...props} desk={kind} />;
   if (!s.ready) return <Spinner label="Loading…" />;
   return <div className="stack">
     <ScopeSwitch s={s} />
-    <React.Fragment key={s.cur}>{s.cur === "all" ? <StackAll {...props} openScope={s.set} /> : s.cur === "posting" ? <PostTeamStatus {...props} board /> : s.cur === "submission" ? <SubStack {...props} /> : <StackReportTab {...props} />}</React.Fragment>
+    <React.Fragment key={s.cur}>{s.cur === "all" ? <StackAll {...props} openScope={s.set} /> : s.cur === "posting" ? <PostTeamStatus {...props} board /> : s.cur === "submission" ? <StackReportTab {...props} scope="submission" /> : <StackReportTab {...props} />}</React.Fragment>
   </div>;
 }
 /* Everyone who reports to the viewer on one list: AR and EV from stack.month, posters from pstack.month, ranked by their percentage
-   (each scope has its own total, so points are not compared). Submission people show their work; their stack is in process. */
+   (each scope has its own total, so points are not compared). */
 const stkAllRows = (a, p) => { const post = p || [], has = new Set(post.map((r) => r.id));
-  const all = [...a.filter((r) => !has.has(r.id)), ...post.map((r) => ({ ...r, desk: "posting" }))].map((r) => ({ ...r, scored: r.desk !== "submission" }));
-  all.sort((x, y) => (y.scored ? 1 : 0) - (x.scored ? 1 : 0) || (x.scored ? y.s.pct - x.s.pct : (y.pct == null ? -1 : y.pct) - (x.pct == null ? -1 : x.pct)) || x.name.localeCompare(y.name));
-  let n = 0; return all.map((r) => ({ ...r, rank: r.scored ? ++n : null })); };
-const STK_IN_PROCESS = <span className="badge amber" title="Submission has no stack score yet: the owner's format is to come">In process</span>;
+  const all = [...a.filter((r) => !has.has(r.id)), ...post.map((r) => ({ ...r, desk: "posting" }))];
+  return all.sort((x, y) => y.s.pct - x.s.pct || x.name.localeCompare(y.name)).map((r, i) => ({ ...r, rank: i + 1 })); };
 const stkDone = (r) => (r.achieved == null && r.expected == null ? "–" : r.desk === "posting" ? fmtMoney(r.achieved || 0) + " / " + (r.expected == null ? "–" : fmtMoney(r.expected)) : stkN(r.achieved, 1) + " / " + stkN(r.expected, 1));
 function StackAll({ me, params, openScope }) {
   const folds = useFolds();
@@ -4648,12 +4657,12 @@ function StackAll({ me, params, openScope }) {
   if (q.error && !d) return <ErrorBox error={q.error} />;
   if (!d || (!p && !pq.error)) return <div className="card"><Spinner label="Working out the month…" /></div>;
   const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), groups = groupByLead(shown, true), scored = shown.filter((r) => r.scored), avg = scored.length ? scored.reduce((a, r) => a + r.s.pct, 0) / scored.length : null;
+  const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), groups = groupByLead(shown, true), avg = shown.length ? shown.reduce((a, r) => a + r.s.pct, 0) / shown.length : null;
   const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" && p ? p : d;
   const of = (r) => (r.desk === "posting" && p ? p.lines.of : d.lines.of), op = (r) => (r.desk === "posting" ? "pstack.save" : "stack.save"), again = () => { q.reload(); pq.reload(); };
   const download = () => { try { const wb = XLSX.utils.book_new(), pc = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "AL", "LWP", "Late logins", "Days break over", "PKT %", "Total", "Out of", "%", "Stack"],
-      ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.al, r.lwp, r.late, r.brk, pc(r.pkt), ...(r.scored ? [r.s.total, of(r), pc(r.s.pct), r.s.stack] : ["", "", "", "In process"])])]), "All my people");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "Escalations", "AL", "LWP", "Late logins", "Days break over", "PKT %", "Total", "Out of", "%", "Stack"],
+      ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.sub ? r.esc : "", r.al, r.lwp, r.late, r.brk, pc(r.pkt), r.s.total, of(r), pc(r.s.pct), r.s.stack])]), "All my people");
     XLSX.writeFile(wb, safeName("Stack rank - all my people - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="card stack stk-card stk-all">
     <div className="stk-bar"><div className="stk-l">
@@ -4671,18 +4680,18 @@ function StackAll({ me, params, openScope }) {
         <div className="grid stk-kpis">
           <Kpi label="People" value={fmtInt(shown.length)} sub={["ar", "ev", "posting", "submission"].map((k) => [k, shown.filter((r) => r.desk === k).length]).filter(([, n]) => n).map(([k, n]) => n + " " + DESK_TAG[k][0]).join(" · ")} tone="accent" />
           <Kpi label="Average" value={stkPct(avg)} sub="of everyone's percentage" />
-          {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{scored.filter((r) => r.s.stack === k).length}</span>} />)}
+          {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{shown.filter((r) => r.s.stack === k).length}</span>} />)}
         </div>
         <FoldAll f={folds} groups={groups} />
         <div className="table-wrap"><table className="t stk-t"><thead><tr><th>#</th><th>Person</th><th>Scope</th><th className="r nw">Productivity<small>done / expected</small></th><th className="r">Quality</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r" title="Typed by the team lead or a manager above them">PKT %</th><th className="r">Total</th><th className="r">%</th><th>Stack</th></tr></thead>
-          <tbody>{groups.map((g) => { const sc = g.rows.filter((r) => r.scored); return <React.Fragment key={g.key || "none"}>
-            <FoldRow f={folds} g={g} span={12}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}{sc.length ? <> · team average {stkPct(sc.reduce((a, r) => a + r.s.pct, 0) / sc.length)} · average stack {stkN(sc.reduce((a, r) => a + r.s.stack, 0) / sc.length, 1)}</> : null}</span></FoldRow>
-            {folds.open(g) && g.rows.map((r) => <tr key={r.id} className={r.scored ? "click" : undefined} onClick={r.scored ? () => setPerson(r.id) : undefined}>
+          <tbody>{groups.map((g) => { const sc = g.rows; return <React.Fragment key={g.key || "none"}>
+            <FoldRow f={folds} g={g} span={12}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(sc.reduce((a, r) => a + r.s.pct, 0) / sc.length)} · average stack {stkN(sc.reduce((a, r) => a + r.s.stack, 0) / sc.length, 1)}</span></FoldRow>
+            {folds.open(g) && g.rows.map((r) => <tr key={r.id} className="click" onClick={() => setPerson(r.id)}>
             <td className="muted">{r.rank || "–"}</td><td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title].filter(Boolean).join(" · ")}</div></td><td><DeskTag d={r.desk} /></td>
-            <td className="num">{stkDone(r)}<div className="b">{stkPct(r.pct)}</div></td><td className="num">{stkPct(r.quality)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td>
+            <td className="num">{stkDone(r)}<div className="b">{stkPct(r.pct)}</div></td><td className="num">{r.sub ? <span className={r.esc ? "red-ink" : ""}>{stkEsc(r.esc)}</span> : stkPct(r.quality)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td>
             <td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td>
-            {r.scored ? <><td className="num b">{stkN(r.s.total)}<div className="tiny muted">of {of(r)}</div></td><td className="num b">{stkPct(r.s.pct)}</td><td><StkChip n={r.s.stack} /></td></> : <><td className="num muted">–</td><td className="num muted">–</td><td>{STK_IN_PROCESS}</td></>}</tr>)}</React.Fragment>; })}</tbody></table></div>
-        <div className="tiny muted">Ranked by percentage: AR and EV are out of {d.lines.of}{p ? ", Payment posting out of " + p.lines.of : ""}. The number in front is the rank among all your people. Click a person to see how it was worked out. Yellow PKT cells are typed here. Locking the month and the team lead stack are on {shown.some((r) => r.desk === "ar" || r.desk === "ev") && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("arev")}>AR & EV</button>}{p && p.rows.length > 0 && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("posting")}>Payment posting</button></>}.</div>
+            <td className="num b">{stkN(r.s.total)}<div className="tiny muted">of {of(r)}</div></td><td className="num b">{stkPct(r.s.pct)}</td><td><StkChip n={r.s.stack} /></td></tr>)}</React.Fragment>; })}</tbody></table></div>
+        <div className="tiny muted">Ranked by percentage: AR, EV and Submission are out of {d.lines.of}{p ? ", Payment posting out of " + p.lines.of : ""}. The number in front is the rank among all your people. Click a person to see how it was worked out. Yellow PKT cells are typed here. Locking the month and the team lead stack are on {shown.some((r) => r.desk === "ar" || r.desk === "ev") && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("arev")}>AR & EV</button>}{p && p.rows.length > 0 && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("posting")}>Payment posting</button></>}{shown.some((r) => r.desk === "submission") && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("submission")}>Submission</button></>}.</div>
       </>}</>}
     {cur && (cur.desk === "posting" ? <PostStackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />
       : <StackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />)}
@@ -4692,25 +4701,9 @@ function StackAll({ me, params, openScope }) {
 /* All my people's compare: the AR & EV and the posting compares put together, ranked again on each side. */
 function StackAllCompare({ a, b, leadF, post }) {
   const key = JSON.stringify([a, b]), q = useRpc("stack.compare", { a, b }, [key]), pq = useRpc("pstack.compare", { a, b }, [key], post);
-  const data = useMemo(() => { if (!q.data || (post && !pq.data)) return null; const side = (k) => ({ ...q.data[k], rows: stkAllRows(q.data[k].rows, pq.data ? pq.data[k].rows : []).filter((r) => r.scored) });
+  const data = useMemo(() => { if (!q.data || (post && !pq.data)) return null; const side = (k) => ({ ...q.data[k], rows: stkAllRows(q.data[k].rows, pq.data ? pq.data[k].rows : []) });
     return { ...q.data, a: side("a"), b: side("b"), lines: { ...q.data.lines, of: post ? q.data.lines.of + ", posting " + pq.data.lines.of : q.data.lines.of } }; }, [q.data, pq.data, post]);
   return <StackCompareView q={{ data, error: q.error || pq.error }} leadF={leadF} clientF="" fileTitle="All my people compare" />;
-}
-/* Submission: who did how much this month against the target. The score, the rank and the compare come with the owner's format. */
-function SubStack({ params }) {
-  const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
-  const q = useRpc("stack.month", { ...(month ? { month } : {}), scope: "submission" }, [month]), d = q.data;
-  const folds = useFolds(), [edit, setEdit] = useState(null), groups = groupByLead((d && d.rows) || [], true);
-  return <div className="stack">
-    <InProcess what="Submission stack rank and compare" now="The points and the rank are not set for Submission yet. Until then this is each person's work this month against their target." />
-    <ErrorBox error={q.error} />{!d ? (q.error ? null : <Spinner label="Working out the month…" />) : <div className="card stack stk-card">
-      <div className="stk-bar"><div className="stk-l"><div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label }))} /></Field></div></div></div>
-      {!d.rows.length ? <Empty>No Submission person reports to you this month.</Empty> : <><FoldAll f={folds} groups={groups} /><div className="table-wrap"><table className="t stk-t"><thead><tr><th>Person</th><th className="r nw">Productivity<small>claims done / expected</small></th><th className="r">%</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">PKT %</th><th>Stack</th></tr></thead>
-        <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}><FoldRow f={folds} g={g} span={8}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}</span></FoldRow>
-          {folds.open(g) && g.rows.map((r) => <tr key={r.id}><td className="who"><b>{r.name}</b><div className="tiny muted">{r.emp_id}</div></td><td className="num">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}</td><td className="num b">{stkPct(r.pct)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td><td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td><td>{STK_IN_PROCESS}</td></tr>)}</React.Fragment>)}</tbody></table></div></>}
-      {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
-    </div>}
-  </div>;
 }
 /* ---------- Posting Floor now (server pteam.live): who is in, working or idle, posted today, the desk; Out today and Share out ---------- */
 /* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): last 30 days, $ posted a day against the target,
@@ -9157,6 +9150,8 @@ function HistEvent({ it, onEdit, onFile }) {
     case "handoff_assist": dot = D("#FDEAEA", "⚑"); title = (it.text || "Department") + " needs assistance" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">back on the biller's list · in the team lead's Needs attention</div></>; break;
     case "pqa_audit": case "pqa_fixed": case "pqa_rebut": case "pqa_verdict": { const d = it.data || {}; dot = D(it.kind === "pqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "pqa_audit" ? "✗" : "✓"); title = (it.text || "Posting audit") + who;
       body = <div className="x">{d.check_no ? <div>Check / EFT {d.check_no}{d.poster ? " · posted by " + d.poster : ""}</div> : null}{(d.errors || []).map((e, i) => <div key={i}><b>{e.name}:</b> {e.note}</div>)}{d.note || d.reason ? <div>{d.note || d.reason}</div> : null}</div>; break; }
+    case "sqa_audit": case "sqa_fixed": case "sqa_rebut": case "sqa_verdict": { const d = it.data || {}; dot = D(it.kind === "sqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "sqa_audit" ? "✗" : "✓"); title = (it.text || "Submission audit") + who;
+      body = d.note || d.reason ? <div className="x">{d.note || d.reason}</div> : null; break; }
     default: dot = D("#EEF1F0", "•"); title = it.kind + who; body = it.text ? <div className="x">{it.text}</div> : null;
   }
   return <div className="hev">{dot}<div className="r1"><div className="t">{title}</div><span className="tm">{fmtWhen(it.at)}</span></div>{body}</div>;
@@ -9164,7 +9159,7 @@ function HistEvent({ it, onEdit, onFile }) {
 const HIST_ORDER_KEY = "brahmastra:history-order";
 /* Owner, 16 Dec 2026: the timeline is split in two so it does not get messy. Audit = QA audits, rework, rebuttals, verdicts and
    supervisor returns marked as an error. Operations = everything else. An error return shows in both: it moved the claim too. */
-const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict", "pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict"]);
+const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict", "pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict", "sqa_audit", "sqa_fixed", "sqa_rebut", "sqa_verdict"]);
 const histIsAudit = (it) => HIST_AUDIT_KINDS.has(it.kind) || (it.kind === "returned_to_biller" && it.data && it.data.kind === "error");
 const histIsOps = (it) => !HIST_AUDIT_KINDS.has(it.kind);
 function ClaimHistory({ claimId, claim, me, version, audit }) {
@@ -13044,7 +13039,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
     </div>
   );
 }
-const AUDIT_LABEL = { "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+const AUDIT_LABEL = { "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
@@ -13251,7 +13246,7 @@ function QaErrBadges({ errors }) {
 }
 /* ---------- Audit, every scope (owner, 23 Dec 2026: "the audit should be available for everyone in the same manner"): one tab with
    the scope switch and the same sub tabs in the same order. AR: the billers' audit. Eligibility Verification: the dental QA. Payment
-   posting: the check-wise audit. Submission: its production; the audit itself is in process. Who audits what does not change. ---------- */
+   posting: the check-wise audit. Submission: claim by claim on her tracker's 11 points. Who audits what does not change. ---------- */
 function AuditPage(props) {
   const { me, params, handoffs } = props, s = useScopePick(me, params, "audit", handoffs);
   return <div className="stack">
@@ -13269,15 +13264,185 @@ function EvAudit({ me, go }) {
     {tab === "dash" ? <DentalEvBoard me={me} /> : <InProcess what={l + " for the EV audit"} now="The EV audit keeps the score and the errors today, not a rebuttal or a rework list." go={() => go("dentalev")} goLabel="Open Eligibility Verification" />}
   </div>;
 }
+/* ---------- Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker): each claim on the Submission ledger against
+   11 parameters, right or wrong. Score = the right ones out of 11; a wrong Facility, Insurance or Patient / DOS is critical and makes it
+   0%. The auditors are the Submission team leads of the client and the admin. Ops: sqa.*; the Excel has her tracker's sheets. ---------- */
+const SQA_FILTERS = [["todo", "To audit"], ["done", "Audited"], ["wrong", "With an error"], ["all", "All"]], SQA_TYPE_TONE = { Critical: "red", Major: "amber", Minor: "gray" };
+const sqaScoreUi = (a) => <span className={"badge " + (a.score >= 0.98 ? "green" : a.score >= 0.8 ? "amber" : "red")}>{stkPct(a.score)}</span>;
+const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"] : a.rb_state === "agreed" ? ["green", "Rebuttal agreed"] : a.score >= 1 ? ["green", "No error"] : a.fixed_at ? ["green", "Fixed " + fmtWhen(a.fixed_at)] : ["red", a.rb_state === "disagreed" ? "To fix (rebuttal not agreed)" : "To fix"]);
+const SqaState = ({ a }) => { const [c, l] = sqaState(a); return <span className={"badge " + c}>{l}</span>; };
+const sqaWrong = (a) => (a.wrong.length ? a.wrong : a.before || []);
+const SqaWrong = ({ a }) => <>{sqaWrong(a).map((w) => <div key={w.key} className="small"><b>{w.name}:</b> {w.note}</div>)}{a.remarks ? <div className="tiny muted">Remarks: {a.remarks}</div> : null}</>;
+const sqaCsv = (a) => ({ Claim: a.claim_no, Patient: a.row.patient || "", Client: a.client || "", "Worked by": a.submitter_name, "Date worked": a.work_day, Wrong: sqaWrong(a).map((w) => w.name).join(", "), "What is wrong": sqaWrong(a).map((w) => w.note).join(" · "), "Error type": a.error_type, Score: stkPct(a.score),
+  Remarks: a.remarks, RCA: a.rca, "SOP reference": a.sop_ref, Auditor: a.auditor_name, Audited: fmtWhen(a.at), Rebuttal: a.rb_reason, Answer: a.rb_note ? a.rb_by_name + ": " + a.rb_note : "", "Fixed note": a.fixed_note, State: sqaState(a)[1] });
+function SqaPeriod({ month, setMonth, clientId, setClientId, clients }) {
+  return <><Field label="Month"><input type="month" className="input sm" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
+    {clients.length > 1 && <Field label="Client"><select className="input sm" value={clientId} onChange={(e) => setClientId(e.target.value)}><option value="">All my clients ({clients.length})</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}</>;
+}
 function SubAudit(props) {
-  const [tab, setTab] = useState("dash"), [n, setN] = useState(0), q = useRpc("pqa.me", {}, [n]), d = q.data;
+  const q = useRpc("sqa.me", {}, []), d = q.data, [n, setN] = useState(0), [open, setOpen] = useState(null), [tab, setTab] = useState((props.params && props.params.tab) || "");
+  const again = () => { setN((x) => x + 1); q.reload(); };
+  const subs = !d ? [] : [...(d.auditor ? [["todo", "Claims"], ["dash", "Dashboard"], ["rebut", "Rebuttals", d.rebuttals, "red"], ["rework", "Rework", d.rework, "amber"]] : []), ...(d.mine ? [["mine", "My quality"]] : []), ["errors", "Error list"]];
+  const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
   return <div className="stack">
-    <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">Submission: production against the target. The Submission audit comes once its error list is set.</div>
-      <div className="seg2" style={{ flexWrap: "wrap" }}>{AUDIT_SUBS.map(([k, x]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{x}</button>)}</div></div>
-    <InProcess what="Submission audit" now="AR, Payment posting and EV have an audit today. Submission needs its own error list first." />
+    <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">Submission quality, claim by claim, on your tracker's 11 points. Score: the right ones out of 11. A wrong Facility, Insurance or Patient / DOS makes it 0%. Pass {d ? Math.round(d.pass * 100) : 98}%.</div>
+      <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l, c, tone]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}{c ? <span className={"badge " + tone} style={{ marginLeft: 6 }}>{c}</span> : null}</button>)}</div></div>
     <ErrorBox error={q.error} />
-    {tab === "dash" && (d ? d.sub_lead && <PqaDeck meta={d} kind="submission" setTab={() => {}} go={props.go} onChanged={() => setN(n + 1)} /> : q.error ? null : <Spinner />)}
+    {!d ? (q.error ? null : <Spinner />) : <>
+      {!d.auditor && <div className="alert info small">The Submission audit is done by the Submission team lead of the client. You audit no Submission client.</div>}
+      {cur === "todo" ? <SqaClaims meta={d} version={n} onOpen={setOpen} onChanged={again} /> : cur === "dash" ? <SqaDash meta={d} version={n} setTab={setTab} go={props.go} onOpen={setOpen} />
+        : cur === "rebut" || cur === "rework" ? <SqaAnswers key={cur} what={cur} version={n} onOpen={setOpen} onChanged={again} /> : cur === "mine" ? <SqaMine onChanged={again} /> : <SqaErrorList params={d.params} />}
+      {open && <SqaModal meta={d} r={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); again(); }} />}</>}
   </div>;
+}
+/* the claims worked on the Submission ledgers, newest first: tick many and mark them No error, or open one */
+function SqaClaims({ meta, version, onOpen, onChanged }) {
+  const [month, setMonth] = useState(todayISO().slice(0, 7)), [clientId, setClientId] = useState(""), [emp, setEmp] = useState(""), [f, setF] = useState("todo"), [page, setPage] = useState(1), [find, setFind] = useState(""), [text, setText] = useState(""), [tick, setTick] = useState({}), [busy, setBusy] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { if (find !== text) { setText(find); setPage(1); } }, 350); return () => clearTimeout(t); }, [find]);
+  useEffect(() => setTick({}), [month, clientId, emp, f, page, text]);
+  const q = useRpc("sqa.list", { month, client_id: clientId || undefined, emp: emp || undefined, f, q: text || undefined, page }, [month, clientId, emp, f, page, text, version]), d = q.data, rows = (d && d.rows) || [], key = (r) => r.ledger_id + "|" + r.rid;
+  const free = rows.filter((r) => !r.audit && !r.own), ticked = free.filter((r) => tick[key(r)]), to1 = (set) => (v) => { set(v); setPage(1); };
+  const clean = async () => { setBusy(true); try { const x = await rpc("sqa.save", { items: ticked.map((r) => ({ ledger_id: r.ledger_id, rid: r.rid })), wrong: [] }); toast(plural(x.saved, "claim") + " audited: no error."); setTick({}); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <div className="stack">
+    <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <SqaPeriod month={month} setMonth={to1(setMonth)} clientId={clientId} setClientId={to1(setClientId)} clients={meta.clients} />
+      <Field label="Person"><select className="input sm" value={emp} onChange={(e) => to1(setEmp)(e.target.value)}><option value="">Everyone</option>{((d && d.people) || []).map((p) => <option key={p.emp} value={p.emp}>{p.name} ({p.audited} of {p.n} audited)</option>)}</select></Field>
+      <Field label="Find"><input className="input sm" value={find} placeholder="Claim #, patient, payer" onChange={(e) => setFind(e.target.value)} /></Field>
+      <div className="seg2">{SQA_FILTERS.map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => to1(setF)(k)}>{l}</button>)}</div>
+      <CsvBtn rows={rows} name={"Submission audit claims " + month} style={{ marginLeft: "auto" }} title="The claims on this page" make={(r) => ({ Claim: r.claim_no, Patient: r.patient, DOS: r.dos, Client: r.client, Location: r.location, Payer: r.payer, CPT: r.cpt, Billed: r.billed, "Next step": r.next, Status: r.status, Comment: r.comment, "Worked by": r.name, "Date worked": r.work_day,
+        Audit: r.audit ? sqaState(r.audit)[1] : "Not audited", Score: r.audit ? stkPct(r.audit.score) : "", Wrong: r.audit ? r.audit.wrong.map((w) => w.name + ": " + w.note).join(" · ") : "" })} />
+    </div>
+    <ErrorBox error={q.error} />
+    {!d ? (q.error ? null : <Spinner />) : <div className="card tight">
+      <div className="row" style={{ gap: 8, minHeight: 32 }}>{ticked.length ? <><b className="small">{plural(ticked.length, "claim")} ticked</b><button className="btn sm primary" disabled={busy} onClick={clean}>✓ No error on {ticked.length === 1 ? "it" : "all " + ticked.length}</button><button className="btn sm link" onClick={() => setTick({})}>Clear</button></>
+        : <span className="small muted">{plural(d.total, "claim")}. Checked and all right? Tick them and press No error. Found something wrong? Open the claim.</span>}</div>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all on this page" disabled={!free.length} checked={free.length > 0 && ticked.length === free.length} onChange={(e) => setTick(e.target.checked ? Object.fromEntries(free.map((r) => [key(r), true])) : {})} /></th>
+        <th>Claim #</th><th>Patient</th><th>Client</th><th>Payer</th><th className="r">Billed</th><th>Next step</th><th>Worked by</th><th>Audit</th><th></th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={key(r)} className="click" onClick={() => onOpen(r)}><td onClick={(e) => e.stopPropagation()}>{!r.audit && !r.own && <input type="checkbox" aria-label={"Tick claim " + r.claim_no} checked={!!tick[key(r)]} onChange={(e) => setTick((x) => ({ ...x, [key(r)]: e.target.checked }))} />}</td>
+          <td className="mono small">{r.claim_no || "row " + r.row_no}</td><td>{r.patient}<div className="tiny muted">DOS {r.dos ? fmtDate(r.dos) : "–"}</div></td><td className="small">{r.client}<div className="tiny muted">{r.location}</div></td><td className="small">{r.payer}</td><td className="num">{r.billed ? fmtMoney(Number(String(r.billed).replace(/[$,\s]/g, "")) || 0, 2) : "–"}</td>
+          <td className="small">{r.next || r.status || "–"}</td><td className="small">{r.name}<div className="tiny muted">{fmtDate(r.work_day)}</div></td>
+          <td>{r.audit ? <>{sqaScoreUi(r.audit)} <SqaState a={r.audit} />{r.audit.wrong.length ? <div className="tiny muted">{r.audit.wrong.map((w) => w.name).join(", ")}</div> : null}</> : r.own ? <span className="badge gray" title="Nobody audits their own work">Your own</span> : <span className="badge gray">Not audited</span>}</td>
+          <td><button className={"btn sm" + (r.audit || r.own ? " link" : "")}>{r.audit || r.own ? "Open" : "Audit"}</button></td></tr>)}
+          {!rows.length && <tr><td colSpan={10}><Empty>{f === "todo" && !text ? "Nothing left to audit here." : "No claim in this selection."}</Empty></td></tr>}</tbody></table></div>
+      <Pager page={page} pageSize={200} total={d.total} onPage={setPage} /></div>}
+  </div>;
+}
+/* one claim on the 11 points. r: a row of sqa.list, or an audit (its kept row) */
+function SqaModal({ meta, r, onClose, onSaved }) {
+  const a = r.audit, [bad, setBad] = useState(() => Object.fromEntries(((a && a.wrong) || []).map((w) => [w.key, w.note]))), [type, setType] = useState((a && a.error_type !== "NA" && a.error_type !== "Critical" && a.error_type) || "");
+  const [t3, setT3] = useState({ sop_ref: (a && a.sop_ref) || "", remarks: (a && a.remarks) || "", rca: (a && a.rca) || "" }), [busy, setBusy] = useState(false), [touched, setTouched] = useState(false);
+  const ed = !r.own && !(a && (a.rb_state || a.fixed_at)), keys = Object.keys(bad), crit = meta.params.some((p) => p.critical && p.key in bad), score = crit ? 0 : (meta.params.length - keys.length) / meta.params.length;
+  const left = keys.filter((k) => !commentOkUI(bad[k])).length, needType = keys.length > 0 && !crit && !type;
+  const mark = (k, wrong) => { setTouched(true); setBad((b) => { const x = { ...b }; if (wrong) x[k] = x[k] || ""; else delete x[k]; return x; }); };
+  const save = async () => { setBusy(true); try { await rpc("sqa.save", { items: [{ ledger_id: r.ledger_id, rid: r.rid }], wrong: keys.map((k) => ({ key: k, note: bad[k] })), error_type: crit ? "Critical" : type, ...t3 });
+    toast(keys.length ? "Saved: " + stkPct(score) + ". " + r.name + " is told what to fix." : "Saved: no error."); onSaved(); } catch (e) { toast(e.message, "err"); setBusy(false); } };
+  const info = [["DOS", r.dos && fmtDate(r.dos)], ["Location", r.location], ["Payer", r.payer], ["CPT", r.cpt], ["Billed", r.billed], ["Account # / MRN", r.account], ["Type", r.type], ["Mode", r.mode], ["Status", r.status], ["Next step", r.next]].filter((x) => x[1]);
+  return <Modal wide title={"Claim " + (r.claim_no || "row " + r.row_no) + (r.patient ? " · " + r.patient : "")} sub={[r.client, "worked by " + r.name, r.work_day && fmtDate(r.work_day)].filter(Boolean).join(" · ")} onClose={onClose} unsaved={!busy && touched}
+    footer={ed ? <><span className="small" style={{ marginRight: "auto" }}>Score: <b className={score >= 0.98 ? "green-ink" : "red-ink"}>{stkPct(score)}</b> <span className="muted">{keys.length ? meta.params.length - keys.length + " of " + meta.params.length + " right" + (crit ? ", a critical one is wrong" : "") : "everything right"}</span>
+        {left ? <b className="red-ink"> · Write what is wrong on {plural(left, "point")}</b> : needType ? <b className="red-ink"> · Pick the error type</b> : null}</span>
+      <button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || left > 0 || needType} onClick={save}>{busy ? "Saving…" : keys.length ? "Save audit" : "Save: no error"}</button></> : <button className="btn" onClick={onClose}>Close</button>}>
+    <div className="sqa-info">{info.map(([k, v]) => <div key={k}><div className="tiny muted">{k}</div><div className="small">{v}</div></div>)}</div>
+    {r.comment ? <div className="small mt8"><span className="muted">Comment on the ledger:</span> {r.comment}</div> : null}
+    {!ed && <div className="alert info small mt8">{r.own ? "This is your own work: someone else audits it." : "Answered by " + r.name + ", so this audit is closed."}</div>}
+    {ed ? <div className="sqa-list mt8">{meta.params.map((p) => { const wrong = p.key in bad; return <div key={p.key} className={"sqa-p" + (wrong ? " bad" : "")}>
+        <div className="row between" style={{ flexWrap: "nowrap", gap: 8 }}><span className="small b">{p.name}{p.critical && <span className="badge red" style={{ marginLeft: 6 }} title="Wrong here makes the score 0%">Critical</span>}</span>
+          <div className="seg2" role="radiogroup" aria-label={p.name}>{[[false, "Right"], [true, "Wrong"]].map(([v, l]) => <button key={l} type="button" role="radio" aria-checked={wrong === v} className={wrong === v ? "on" : ""} onClick={() => mark(p.key, v)}>{l}</button>)}</div></div>
+        {wrong && <textarea className="input mt8" rows={2} autoFocus maxLength={600} aria-label={p.name + ": what is wrong"} aria-required="true" value={bad[p.key]} placeholder="What is wrong (must)" style={commentOkUI(bad[p.key]) ? undefined : { borderColor: "var(--red)" }} onChange={(e) => { setTouched(true); setBad((b) => ({ ...b, [p.key]: e.target.value })); }} />}</div>; })}</div>
+      : a ? <div className="stack mt8" style={{ gap: 6 }}><div className="row" style={{ gap: 6 }}>{sqaScoreUi(a)}<SqaState a={a} />{a.error_type !== "NA" && <span className={"badge " + SQA_TYPE_TONE[a.error_type]}>{a.error_type}</span>}</div><SqaWrong a={a} /></div> : null}
+    {ed && keys.length > 0 && <div className="grid g2 mt8"><Field label="Error type">{crit ? <span className="badge red">Critical</span> : <div className="seg2" role="radiogroup" aria-label="Error type">{["Major", "Minor"].map((x) => <button key={x} type="button" role="radio" aria-checked={type === x} className={type === x ? "on" : ""} onClick={() => setType(x)}>{x}</button>)}</div>}</Field>
+      <Field label="SOP reference (optional)"><input className="input" maxLength={1000} value={t3.sop_ref} onChange={(e) => setT3({ ...t3, sop_ref: e.target.value })} /></Field>
+      <Field label="RCA: why it happened (optional)"><input className="input" maxLength={1000} value={t3.rca} onChange={(e) => setT3({ ...t3, rca: e.target.value })} /></Field></div>}
+    {ed ? <Field label="Remarks (optional)"><textarea className="input" rows={2} maxLength={1000} value={t3.remarks} onChange={(e) => { setTouched(true); setT3({ ...t3, remarks: e.target.value }); }} /></Field>
+      : a ? <div className="small mt8">{a.rca ? <div><b>RCA:</b> {a.rca}</div> : null}{a.sop_ref ? <div><b>SOP reference:</b> {a.sop_ref}</div> : null}{a.fixed_note ? <div><b>Fixed:</b> {a.fixed_note}</div> : null}{a.rb_reason ? <div><b>Rebuttal:</b> {a.rb_reason}</div> : null}{a.rb_note ? <div><b>Answer ({a.rb_by_name}):</b> {a.rb_note}</div> : null}</div> : null}
+    {a && <div className="tiny muted mt8">Audited by {a.auditor_name}, {fmtWhen(a.at)}.</div>}
+  </Modal>;
+}
+// an audit from the dashboard, the rework or the rebuttals, in the shape the pop-up reads
+const sqaAsRow = (a) => ({ ...a.row, ledger_id: a.ledger_id, rid: a.rid, claim_no: a.claim_no, client: a.client, name: a.submitter_name, work_day: a.work_day, audit: a });
+function SqaDash({ meta, version, setTab, go, onOpen }) {
+  const [month, setMonth] = useState(todayISO().slice(0, 7)), [clientId, setClientId] = useState(""), [view, setView] = useState("people");
+  const q = useRpc("sqa.deck", { month, client_id: clientId || undefined }, [month, clientId, version]), d = q.data, t = d && d.total, pq = useRpc("pqa.me", {}, []), top = d ? d.wrong.filter((w) => w.n).sort((a, b) => b.n - a.n) : [], max = top.length ? top[0].n : 1;
+  const waiting = d ? d.rebuttals.filter((a) => a.rb_state === "raised").length : 0, todo = d ? d.rework.filter((a) => !a.fixed_at).length : 0;
+  const download = () => { try { XLSX.writeFile(sqaWorkbook(d, month, meta.params), safeName("QA Audit Tracker Submission " + monthLabel(month) + (clientId ? " " + (meta.clients.find((c) => c.id === clientId) || {}).name : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  const fig = (x) => <><td className="num">{x.audited}</td><td className="num">{x.clean}</td><td className="num">{x.failed ? <b className="red-ink">{x.failed}</b> : 0}</td><td className="num">{x.critical ? <b className="red-ink">{x.critical}</b> : 0}</td><td className="num">{stkPct(x.clean_pct)}</td><td className="num">{x.score == null ? "–" : sqaScoreUi(x)}</td></>;
+  const heads = <><th className="r">Audited</th><th className="r">Clean</th><th className="r">Failed</th><th className="r">Critical</th><th className="r">Clean %</th><th className="r">Score</th></>;
+  return <div className="stack">
+    <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}><SqaPeriod month={month} setMonth={setMonth} clientId={clientId} setClientId={setClientId} clients={meta.clients} /><span style={{ flex: 1 }} />
+      <button className="btn" disabled={!d || !d.audits.length} onClick={download} title="Your tracker's sheets, filled from Brahmastra">⬇ Excel (your tracker)</button></div>
+    <ErrorBox error={q.error} />
+    {!d ? (q.error ? null : <Spinner />) : <>
+      <div className="grid sqa-kpis">
+        <Kpi label="Team score" value={stkPct(t.score)} sub={"pass " + Math.round(d.pass * 100) + "% · average of the audits"} tone={t.score != null && t.score < d.pass ? "bad" : t.score != null ? "good" : undefined} />
+        <Kpi label="Audited" value={fmtInt(t.audited)} sub={"of " + plural(t.worked, "claim") + " worked"} tone="accent" onClick={() => setTab("todo")} />
+        <Kpi label="Clean" value={stkPct(t.clean_pct)} sub={t.clean + " clean · " + t.failed + " failed"} />
+        <Kpi label="Critical" value={fmtInt(t.critical)} sub="score 0%" tone={t.critical ? "bad" : undefined} />
+        <Kpi label="To fix" value={fmtInt(todo)} sub="open now, any month" tone={todo ? "warn" : undefined} onClick={() => setTab("rework")} />
+        <Kpi label="Rebuttals waiting" value={fmtInt(waiting)} sub="for your answer" tone={waiting ? "warn" : undefined} onClick={() => setTab("rebut")} />
+      </div>
+      <div className="grid g2" style={{ alignItems: "start" }}>
+        <div className="card tight"><div className="row between"><h3>{view === "people" ? "Each person" : "Each day"}</h3><div className="seg2">{[["people", "By person"], ["days", "By day"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div></div>
+          <div className="table-wrap mt8"><table className="t">{view === "people" ? <><thead><tr><th>Person</th><th className="r">Worked</th>{heads}</tr></thead><tbody>{d.people.map((p) => <tr key={p.emp}><td><b>{p.name}</b>{p.rework ? <div className="tiny amber-ink">{p.rework} to fix</div> : null}</td><td className="num">{p.worked}</td>{fig(p)}</tr>)}{!d.people.length && <tr><td colSpan={8}><Empty>Nobody worked a Submission ledger this month.</Empty></td></tr>}</tbody></>
+            : <><thead><tr><th>Date worked</th><th>Person</th>{heads}</tr></thead><tbody>{[...d.days].reverse().map((x) => <tr key={x.day + x.emp}><td className="nw">{fmtDate(x.day)}</td><td>{x.name}</td>{fig(x)}</tr>)}{!d.days.length && <tr><td colSpan={8}><Empty>Nothing audited yet.</Empty></td></tr>}</tbody></>}</table></div></div>
+        <div className="card tight"><h3>What was wrong most</h3>{top.length ? <div className="sqa-top mt8">{top.map((w) => <div key={w.key}><div className="row between small"><span>{w.name}{w.critical && <span className="badge red" style={{ marginLeft: 6 }}>Critical</span>}</span><b>{w.n}</b></div><div className="tatline"><i style={{ width: w.n / max * 100 + "%", background: w.critical ? "var(--red)" : "var(--teal)" }} /></div></div>)}</div> : <Empty>{d.audits.length ? "No error found." : "Nothing audited yet."}</Empty>}</div>
+      </div>
+    </>}
+    <h3>Production against the target</h3>
+    {pq.data ? pq.data.sub_lead && <PqaDeck meta={pq.data} kind="submission" setTab={() => {}} go={go} onChanged={pq.reload} /> : <><ErrorBox error={pq.error} />{!pq.error && <Spinner />}</>}
+  </div>;
+}
+/* the rebuttals to answer and the errors to fix, open first, whatever their month */
+function SqaAnswers({ what, version, onOpen, onChanged }) {
+  const q = useRpc("sqa.deck", {}, [version]), reb = what === "rebut", [say, setSay] = useState(null), open = (a) => (reb ? a.rb_state === "raised" : !a.fixed_at);
+  const rows = [...((q.data && (reb ? q.data.rebuttals : q.data.rework)) || [])].sort((a, b) => (open(b) ? 1 : 0) - (open(a) ? 1 : 0));
+  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+    <div className="row" style={{ gap: 8 }}><div className="small muted">{reb ? "Agree takes the error off: the score is 100% again. Disagree keeps it, and the claim is still to fix." : "Every error goes to the person who worked the claim. It is done once they fix it and click Fixed it."}</div><CsvBtn rows={rows} name={reb ? "Submission audit rebuttals" : "Submission audit rework"} style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
+    <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Person</th><th>Client</th><th>What is wrong</th><th className="r">Score</th><th>{reb ? "Rebuttal" : "Fix"}</th><th>State</th><th></th></tr></thead>
+      <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td>{a.submitter_name}<div className="tiny muted">{fmtDate(a.work_day)}</div></td><td className="small">{a.client}</td><td><SqaWrong a={a} /></td><td className="num">{sqaScoreUi(a)}</td>
+        <td className="small">{reb ? a.rb_reason : a.fixed_note || "–"}{reb && a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td><SqaState a={a} /></td>
+        <td className="nw"><button className="btn sm link" onClick={() => onOpen(sqaAsRow(a))}>Open</button>{reb && a.rb_state === "raised" && <button className="btn sm" onClick={() => setSay(a)}>Answer</button>}</td></tr>)}
+        {q.data && !rows.length && <tr><td colSpan={8}><Empty>{reb ? "No rebuttal." : "Nothing to fix."}</Empty></td></tr>}</tbody></table></div>
+    {say && <PqaSayModal title={"Rebuttal · claim " + say.claim_no} sub={say.submitter_name + ": " + say.rb_reason} label="Your answer: why" extra={[["disagree", "Disagree", ""], ["agree", "Agree (take the error off)", "primary"]]} onClose={() => setSay(null)}
+      onSay={async (note, verdict) => { await rpc("sqa.verdict", { id: say.id, verdict, note }); toast("Answer saved."); onChanged(); }} />}</div>;
+}
+/* a submitter's own audits: the month's score, and their errors to fix or rebut */
+function SqaMine({ onChanged }) {
+  const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
+  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  const act = async (op, a, extra) => { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); }, todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", m = d.month;
+  return <div className="stack">
+    <div className="grid g4"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
+      <Kpi label="To fix" value={fmtInt(d.rows.filter(todo).length)} sub="fix the claim, then Fixed it" tone={d.rows.some(todo) ? "bad" : undefined} /><Kpi label="My rebuttals waiting" value={fmtInt(d.rows.filter((a) => a.rb_state === "raised").length)} sub={"within " + d.rebut_hours + " working hours of the audit"} /></div>
+    <div className="card tight"><div className="row" style={{ gap: 8 }}><h3>My audited claims with an error</h3><CsvBtn rows={d.rows} name="My submission audit" style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Client</th><th>What is wrong</th><th className="r">Score</th><th>Audited</th><th>State</th><th></th></tr></thead>
+        <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.row.patient}</td><td className="small">{a.client}</td><td><SqaWrong a={a} />{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td className="num">{sqaScoreUi(a)}</td>
+          <td className="small">{fmtWhen(a.at)} · {a.auditor_name}</td><td><SqaState a={a} /></td><td className="nw">{todo(a) && <button className="btn sm" onClick={() => setSay({ how: "fixed", a })}>Fixed it</button>} {a.can_rebut && <button className="btn sm" onClick={() => setSay({ how: "rebut", a })}>Rebut</button>}</td></tr>)}
+          {!d.rows.length && <tr><td colSpan={8}><Empty>No error found on your claims.</Empty></td></tr>}</tbody></table></div></div>
+    {say && (say.how === "fixed" ? <PqaSayModal title={"Fixed · claim " + say.a.claim_no} sub="Fix the claim first." label="What you fixed" onClose={() => setSay(null)} onSay={async (note) => { await act("sqa.fixed", say.a, { note }); toast("Marked fixed."); }} />
+      : <PqaSayModal title={"Rebut · claim " + say.a.claim_no} sub="Your rebuttal goes straight to the auditor." label="Why the claim is right" onClose={() => setSay(null)} onSay={async (reason) => { await act("sqa.rebut", say.a, { reason }); toast("Rebuttal sent."); }} />)}
+  </div>;
+}
+const SqaErrorList = ({ params }) => <div className="card tight"><div className="row" style={{ gap: 8 }}><div><b>Submission error list</b> <span className="tiny muted">(the 11 points of your Submission QA tracker)</span></div><CsvBtn rows={params} name="Submission audit error list" style={{ marginLeft: "auto" }} make={(p) => ({ Point: p.name, "If it is wrong": p.critical ? "Critical: score 0%" : "One of 11 off" })} /></div>
+  <div className="table-wrap mt8"><table className="t"><thead><tr><th>#</th><th>Point</th><th>If it is wrong</th></tr></thead><tbody>{params.map((p, i) => <tr key={p.key}><td className="muted">{i + 1}</td><td><b>{p.name}</b></td><td>{p.critical ? <span className="badge red">Critical: score 0%</span> : <span className="small">one of 11 off (9.09%); the auditor picks Major or Minor</span>}</td></tr>)}</tbody></table></div></div>;
+/* Her QA tracker, filled: Master_Scorecard, Daily_Lean_Audit, Daily_Summary_Tracker, User_Monthly_Summary, Rebuttal_Tracker, in her
+   columns and order. PIP Required has no rule on her sheet, so it is left empty. */
+function sqaWorkbook(d, month, params) {
+  const day = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? { t: "n", v: Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000), z: "mm/dd/yyyy" } : String(iso || ""); }, at = (ms) => (ms ? day(istISOOf(ms)) : "");
+  const pc = (v) => (v == null ? "" : { t: "n", v: stkCut(v), z: "0.00%" }), money = (v) => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return v !== "" && v != null && isFinite(n) ? n : v || ""; };
+  const ROW = ["DOS", "Patient", "Invoice", "Insurance", "Balance", "Location", "Type", "Status", "Comment"], P = "Submission", uid = (a) => [a.row.account, a.claim_no].filter(Boolean).join("-") || "Row " + a.row.row_no;
+  const row = (a) => [day(a.row.dos), a.row.patient || "", a.claim_no, a.row.payer || "", money(a.row.billed), a.row.location || "", a.row.type || "", a.row.status || a.row.next || "", a.row.comment || ""];
+  const wb = XLSX.utils.book_new(), add = (name, head, body) => { const ws = XLSX.utils.aoa_to_sheet([head, ...body]); ws["!cols"] = head.map((h) => ({ wch: Math.max(10, Math.min(24, h.length + 3)) })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  const lean = (a) => (a.wrong.length ? "No" : "Yes");
+  add("Master_Scorecard", ["UID", "DOW", "Worked by", ...ROW, "Audit Date", "Auditor Name", "Process", ...params.map((p) => p.name), "Score Awarded", "Error Type", "SOP Reference", "Remarks", "RCA"],
+    d.audits.map((a) => [uid(a), day(a.work_day), a.submitter_name, ...row(a), at(a.at), a.auditor_name, P, ...params.map((p) => (a.wrong.some((w) => w.key === p.key) ? 0 : 1)), pc(a.score), a.error_type, a.sop_ref, [...a.wrong.map((w) => w.name + ": " + w.note), a.remarks].filter(Boolean).join(" · "), a.rca]));
+  add("Daily_Lean_Audit", ["UID", "DOW", "Agent Name", ...ROW, "DOA", "Auditor Name", "Process", "Clean Audit", "Final Score %", "Status", "Critical Error", "Remarks"],
+    d.audits.map((a) => [uid(a), day(a.work_day), a.submitter_name, ...row(a), at(a.at), a.auditor_name, P, lean(a), pc(a.score), a.wrong.length ? "Fail" : "Pass", a.critical ? "Yes" : "No", [...a.wrong.map((w) => w.name + ": " + w.note), a.remarks].filter(Boolean).join(" · ")]));
+  const by = new Map(); for (const a of d.audits) { const k = istISOOf(a.at) + "|" + a.submitter_emp; if (!by.has(k)) by.set(k, []); by.get(k).push(a); }
+  add("Daily_Summary_Tracker", ["DOA", "Agent Name", "Process", "Total Audits", "Clean Audits", "Failed Audits", "Score"], [...by].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([k, l]) => { const c = l.filter((a) => !a.wrong.length).length; return [day(k.split("|")[0]), l[0].submitter_name, P, l.length, c, l.length - c, pc(l.reduce((t, a) => t + a.score, 0) / l.length)]; }));
+  add("User_Monthly_Summary", ["Month", "Agent Name", "Process", "Total Audits", "Clean Audits", "Failed Audits", "Average Score %", "Critical Errors", "Quality Status", "PIP Required (Yes/No)"],
+    d.people.filter((p) => p.audited).map((p) => [monthLabel(month), p.name, P, p.audited, p.clean, p.failed, pc(p.clean_pct), p.critical, p.clean_pct >= d.pass ? "Pass" : "Fail", ""]));
+  add("Rebuttal_Tracker", ["UID", "DOW", "Agent Name", ...ROW, "Audit Date", "Auditor Name", "Process", "Rebuttal Raised Date", "Rebuttal Reason", "QA Decision", "Final Decision", "Closure Date", "Status"],
+    d.rebuttals.filter((a) => a.work_day >= d.from && a.work_day <= d.to).map((a) => { const s = { raised: "Open", agreed: "Accepted", disagreed: "Rejected" }[a.rb_state]; return [uid(a), day(a.work_day), a.submitter_name, ...row(a), at(a.at), a.auditor_name, P, at(a.rb_at), a.rb_reason, a.rb_note, s === "Open" ? "" : s, at(a.rb_verdict_at), s]; }));
+  return wb;
 }
 function QualityAuditView(props) {
   const { me } = props;
@@ -13952,15 +14117,15 @@ function DeskQaView(props) {
   const { me } = props;
   const q = useRpc("pqa.me", {}, []), d = q.data;
   const subs = !d ? [] : [...(d.auditor ? [["checks", "Checks"], ["deck", "Dashboard"], ["rebut", "Rebuttals"], ["rework", "Rework"]] : []),
-    ...(d.poster && !d.auditor ? [["mine", "My quality"], ["checks", "My checks"]] : d.submitter && !d.sub_lead ? [["mine", "My production"]] : []), ...(d.auditor && d.poster ? [["mine", "My quality"]] : []), ...(d.auditor || me.is_admin ? [["errors", "Error list"]] : [])];
+    ...(d.poster && !d.auditor ? [["mine", "My quality"], ["checks", "My checks"]] : d.submitter && !d.sub_lead ? [["mine", "My quality"]] : []), ...(d.auditor && d.poster ? [["mine", "My quality"]] : []), ...(d.auditor || me.is_admin ? [["errors", "Error list"]] : [])];
   const [tab, setTab] = useState((props.params && props.params.tab) || "");
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
-  const [open, setOpen] = useState(null), [n, setN] = useState(0);
+  const [open, setOpen] = useState(null), [n, setN] = useState(0), subOnly = !!d && d.submitter && !d.poster && !d.auditor;
   const again = () => { setN((x) => x + 1); q.reload(); };
   return (
     <div className="stack">
       <div className="row between" style={{ alignItems: "flex-end" }}>
-        <div>{props.embedded ? null : <h1>Posting audit</h1>}<div className="sub">Payment posting quality, check by check: the check amount against what was posted, each line on the tracker's 20 error categories. Like AR, each error takes its weight off the line's score (a fatal one makes it 0%); quality = the average line score. Pass {d ? Math.round(d.pass * 100) : 98}%. The deep reports are in Sasha's Third Eye.</div></div>
+        <div>{props.embedded ? null : <h1>{subOnly ? "My quality" : "Posting audit"}</h1>}{subOnly ? <div className="sub">Your Submission work: the claims you worked against your target, and the audit of them on 11 points.</div> : <div className="sub">Payment posting quality, check by check: the check amount against what was posted, each line on the tracker's 20 error categories. Like AR, each error takes its weight off the line's score (a fatal one makes it 0%); quality = the average line score. Pass {d ? Math.round(d.pass * 100) : 98}%. The deep reports are in Sasha's Third Eye.</div>}</div>
         <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <ErrorBox error={q.error} />
@@ -13970,7 +14135,7 @@ function DeskQaView(props) {
         : cur === "rework" ? <PqaList key={"w" + n} what="rework" onChanged={again} onOpen={setOpen} />
         : cur === "rebut" ? <PqaList key={"r" + n} what="rebuttals" onChanged={again} onOpen={setOpen} />
         : cur === "errors" ? <PqaErrorList cats={d.cats} admin={!!me.is_admin} onSaved={again} />
-        : <PqaMine key={"m" + n} meta={d} me={me} onChanged={again} onOpen={setOpen} />}
+        : <><PqaMine key={"m" + n} meta={d} me={me} onChanged={again} onOpen={setOpen} />{d.submitter && <SqaMine onChanged={again} />}</>}
       {open && <PqaCheckModal ledgerId={open.ledger_id} k={open.key} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); again(); }} />}
     </div>
   );
@@ -13991,7 +14156,7 @@ function PqaDeck({ meta, kind, setTab, go, onChanged }) {
   const [period, setPeriod] = useState("month"), [clientId, setClientId] = useState("");
   const q = useRpc("pqa.deck", { kind, period, client_id: clientId || undefined }, [kind, period, clientId]), d = q.data, post = kind === "posting";
   const cls = meta.clients.filter((c) => c[kind] || c[kind + "_target"]), t = (d && d.total) || {}, gaps = ((d && d.targets) || []).filter((x) => !x.target);
-  const val = (v) => (post ? fmtMoney(v) : fmtInt(v));
+  const val = (v) => (post ? fmtMoney(v) : stkN(v, 1));
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
       <div className="seg2">{[["month", "This month"], ["week", "Last 7 days"], ["today", "Today"]].map(([k, l]) => <button key={k} className={period === k ? "on" : ""} onClick={() => setPeriod(k)}>{l}</button>)}</div>
@@ -14022,7 +14187,7 @@ function PqaDeck({ meta, kind, setTab, go, onChanged }) {
             <td className="num">{period === "today" ? "" : <>{val(p.done)}<span className="tiny muted"> · {plural(p.days, "day")}</span></>}</td><td className="num">{period === "today" ? "" : p.pct == null ? "–" : <span className={"badge " + (p.pct >= 100 ? "green" : p.pct >= 85 ? "amber" : "red")}>{p.pct}%</span>}</td>
             {post && <><td className="num">{p.audited}</td><td className="num">{p.errors}</td><td className="num">{p.score == null ? "–" : <span className={"badge " + (p.score >= d.pass ? "green" : p.score >= 0.95 ? "amber" : "red")}>{qaPctUi(p.score)}</span>}</td><td className="num">{p.rework_open}</td><td className="num">{p.rebuttals}</td></>}</tr>)}
             {!d.posters.length && <tr><td colSpan={post ? 11 : 6}><Empty>No ledger row with an Emp ID in these dates.</Empty></td></tr>}</tbody></table></div>
-        <div className="tiny muted mt8">{post ? "Production is the Paid posted on the ledger by the Date worked, against the target of each day worked (their own from Manage › Team, else the client's). " : "Production is the claims on the Submission ledger by the Date worked, against the target of each day worked (their own from Manage › Team, else the client's). "}Trends, repeat errors and the stack rank are in the reports.</div></div>
+        <div className="tiny muted mt8">{post ? "Production is the Paid posted on the ledger by the Date worked, against the target of each day worked (their own from Manage › Team, else the client's). " : "Production is the claims on the Submission ledger by the Date worked (a claim filed counts 1, any other row worked 0.5), against the target of each day worked (their own from Manage › Team, else the client's). "}Trends, repeat errors and the stack rank are in the reports.</div></div>
       <div className="card tight"><h3>Targets</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th>{post ? "Payment posting target" : "Submission target"}</th></tr></thead>
         <tbody>{d.targets.map((c) => <tr key={c.id} style={c.target ? undefined : { background: "var(--amber-soft, #FFF4E0)" }}><td><b>{c.name}</b></td><td><DeskTargetCell client={c} kind={kind} target={c.target} onSaved={() => { q.reload(); onChanged && onChanged(); }} /></td></tr>)}</tbody></table></div></div>
     </>}
@@ -14156,18 +14321,18 @@ function PqaMine({ meta, onChanged, onOpen }) {
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
-    {post && <MyPostStackCard />}
+    {post && <MyPostStackCard />}{sub && !post && <MyStackCard />}
     <div className="grid g4">
       {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target != null ? fmtMoney(P.target) : "Not set"} sub={P.own_target ? P.why + " · " + P.why_by : P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
         <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
         <Kpi label="My quality this month" value={qaPctUi(d.month.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(d.month.audited, "line") + " audited · " + plural(d.month.errors, "error")} tone={d.month.score != null && d.month.score < d.pass ? "bad" : "good"} />
         <Kpi label="Rework to do" value={fmtInt(d.rows.filter((a) => a.status === "Error" && !a.fixed_at && a.rb_state !== "raised").length)} tone={d.rows.some((a) => a.status === "Error" && !a.fixed_at && a.rb_state !== "raised") ? "bad" : undefined} sub="fix the line on the ledger, then Fixed it" />
         <Kpi label="My rebuttals waiting" value={fmtInt(d.rows.filter((a) => a.rb_state === "raised").length)} sub={"within " + meta.rebut_hours + " working hours of the audit"} /></>}
-      {sub && <><Kpi label="Submitted today" value={fmtInt(S.today_lines)} sub="claims on the Submission ledger" tone="accent" /><Kpi label="My submission target a day" value={S.target != null ? fmtInt(S.target) : "Not set"} sub={S.own_target ? S.why + " · " + S.why_by : S.target ? "claims a day" : "your supervisor sets it on the client"} tone={S.target ? undefined : "warn"} />
-        <Kpi label="Submission production today" value={pct(S.today_lines, S.target)} sub={fmtInt(S.month_lines) + " this month"} tone={S.target && S.today_lines >= S.target ? "good" : undefined} /></>}
+      {sub && <><Kpi label="Submitted today" value={stkN(S.today_lines, 1)} sub="claims on the Submission ledger" tone="accent" /><Kpi label="My submission target a day" value={S.target != null ? fmtInt(S.target) : "Not set"} sub={S.own_target ? S.why + " · " + S.why_by : S.target ? "claims a day" : "your supervisor sets it on the client"} tone={S.target ? undefined : "warn"} />
+        <Kpi label="Submission production today" value={pct(S.today_lines, S.target)} sub={stkN(S.month_lines, 1) + " this month"} tone={S.target && S.today_lines >= S.target ? "good" : undefined} /></>}
     </div>
     {[["posting", P, post], ["submission", S, sub]].filter((x) => x[2] && x[1].clients.length > 1).map(([kind, X]) => <div key={kind} className="card tight"><h3>{kind === "posting" ? "Posting" : "Submission"} by client</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th className="r">Today</th><th className="r">Target a day</th><th className="r">This month</th></tr></thead>
-      <tbody>{X.clients.map((c) => <tr key={c.client_id}><td>{c.client_name}</td><td className="num">{kind === "posting" ? fmtMoney(c.today_amount) : fmtInt(c.today_lines)}</td><td className="num">{c.target ? (kind === "posting" ? fmtMoney(c.target) : fmtInt(c.target)) : <span className="badge amber">not set</span>}</td><td className="num">{kind === "posting" ? fmtMoney(c.month_amount) : fmtInt(c.month_lines)}</td></tr>)}</tbody></table></div></div>)}
+      <tbody>{X.clients.map((c) => <tr key={c.client_id}><td>{c.client_name}</td><td className="num">{kind === "posting" ? fmtMoney(c.today_amount) : stkN(c.today_lines, 1)}</td><td className="num">{c.target ? (kind === "posting" ? fmtMoney(c.target) : fmtInt(c.target)) : <span className="badge amber">not set</span>}</td><td className="num">{kind === "posting" ? fmtMoney(c.month_amount) : stkN(c.month_lines, 1)}</td></tr>)}</tbody></table></div></div>)}
     {post && <div className="card tight"><div className="row" style={{ gap: 8 }}><h3>My audited lines with an error or an FYI</h3>
       <CsvBtn rows={d.rows} name="My posting audit lines" style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Error: pqaErrText(a), Score: a.score == null ? "" : qaPctUi(a.score), "What is wrong": ((a.cats || []).length ? a.cats : a.before || []).map((c) => c.note).filter(Boolean).join(" · "),
         Answer: a.rb_note ? (a.rb_by_name || "") + ": " + a.rb_note : "", Audited: fmtWhen(a.submitted_at), Auditor: a.auditor_name || "", State: pqaStateText(a) })} /></div>
