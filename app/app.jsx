@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.240.0";
+const APP_VERSION = "2.243.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2057,8 +2057,11 @@ const HELP_TOPICS = [
   { id: "urgentbiller", t: "What the red Urgent tag means", k: "urgent tag red top first priority", who: "Billers", f: "b",
     s: ["Your team lead gave you this claim as urgent.", "It sits at the top of My day. Work the next claim opens it first.", "Once you work it, it is no longer urgent. Its history says it was given as urgent."], to: [["queue"]] },
   { id: "target", t: "Daily target and the +10 rule", k: "daily target limit quota how many claims per day capacity plus 10 cap", who: "Everyone on AR", f: "b l",
-    s: ["Each biller can be given their daily target and 10 more in one day. A target of 25 gets up to 35.", "The target is the client's AR follow-up target on its profile. Without one, it is the person's Claims per day on Team.",
+    s: ["Each biller can be given their daily target and 10 more in one day. A target of 25 gets up to 35.", "The target is the one set on Manage, then Team: the day's own, else the usual one. Without one, it is the client's AR follow-up target.",
       "A team lead can set an exact number on Team (Claims to assign a day). That number wins.", "Urgent claims come on top and are not counted."], to: [["team"]] },
+  { id: "daytarget", t: "Set or change a person's target", k: "target set change daily target inflow quota production quality qa stack poster biller supervisor today more less", who: "Team leads and up", f: "l",
+    s: ["Open Manage, then Team.", "Usual target and QA target hold every day until you change them.", "Pick the day, and type a number under it when that day is different. Empty means the usual target.",
+      "Or type the day's inflow, tick who works it, and press Split.", "Say why, then press Save targets.", "The month's target is the sum of its days, so a small day and a big day both count fairly."], to: [["team"]] },
   { id: "locations", t: "Which billers work each client and location", k: "map billers location team who works today billers & today's team allocate open claims now switch automatic", who: "Team leads and up", f: "l",
     s: ["Open Manage, then Clients & locations, then the Billers & today's team tab.", "Each client and location lists the billers mapped to it.", "A location with no billers of its own uses the client's billers.",
       "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
@@ -2261,7 +2264,7 @@ const HELP_TOPICS = [
   { id: "password", t: "Change or reset my password", k: "password change reset forgot set new", who: "Everyone", f: "b l d dl",
     s: ["Open Settings from your name at the top right.", "Use Password & sign-in to change it.", "Forgot it? On the sign-in screen press Forgot it?, or ask your team lead for a sign-in code."], to: [["settings"]], p: ["Password & sign-in"] },
   { id: "signincode", t: "Give someone a sign-in code or reset a password", k: "sign-in code reset password team member locked out help login", who: "Team leads and up", f: "l dl",
-    s: ["Open Manage, then Team.", "Find the person.", "Press Sign-in code or Reset password.", "The pop-up says how they use it."], to: [["team"]] },
+    s: ["Open Manage, then Team, then Accounts & sign-in.", "Find the person.", "Press Sign-in code or Reset password.", "The pop-up says how they use it."], to: [["team"]] },
   { id: "theme", t: "Dark mode, theme and text size", k: "dark mode theme navy gold light colour color text size bigger font settings", who: "Everyone", f: "b l d dl",
     s: ["Open Settings from your name at the top right.", "Under Appearance pick Light, Navy, Gold or Match my computer. Navy and Gold are dark.", "Pick the text size: Normal or Larger.",
       "It is saved to your account, so it follows you to any computer."], to: [["settings"]], p: ["Appearance"] },
@@ -4594,12 +4597,10 @@ function PostTeamStatus({ ctx, me, go }) {
   const q = useRpc("pteam.status", { from: span && span[0], to: span && span[1], client_id: clientId || undefined, lead_id: leadId || undefined },
     [clientId, leadId, span && span[0], span && span[1]], !!(span && span[0]));
   const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
-  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null);
+  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null);
   const word = rangeText(range).toLowerCase(), groups = groupByLead(rows, d && !d.self);
   const sg = (d && d.suggestions) || { today: [], week: [], good: [] };
   const saveNote = async () => { setBusy(true); try { await rpc("pteam.saveNote", { user_id: edit.r.id, start_date: edit.start || "", end_date: edit.end || "", comment: edit.comment || "" }); toast("Saved for " + edit.r.name + "."); setEdit(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
-  const saveTgt = async () => { setBusy(true); try { await rpc("pteam.setTarget", { user_id: tgt.r.id, target: tgt.value === "" ? 0 : Number(tgt.value), reason: tgt.reason || "" }); toast("Target saved for " + tgt.r.name + "."); setTgt(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
-  const logQ = useRpc("pteam.targetLog", { user_id: tgt && tgt.r.id }, [tgt && tgt.r.id], !!tgt);
   const copy = async () => {
     const block = (title, list) => list.length ? title + "\n" + list.map((x) => "- " + x.who + (x.lead ? " (" + x.lead + ")" : "") + ": " + x.seen + ". " + x.do).join("\n") : "";
     const text = ["Posting team status, " + word, block("Do today", sg.today), block("This week", sg.week), block("Keep going", sg.good)].filter(Boolean).join("\n\n");
@@ -4629,14 +4630,14 @@ function PostTeamStatus({ ctx, me, go }) {
     <td className="small nowrap">{r.doj ? fmtDate(r.doj) : <span className="muted">–</span>}{r.left_on ? <div className="tiny muted">left {fmtDate(r.left_on)}</div> : null}</td>
     <td><span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span></td>
     <td className="num">{r.target == null ? <span className="tiny amber-ink" title={r.target_missing.length ? "No posting target for " + r.target_missing.join(", ") : "Nothing posted yet"}>{r.target_missing.length ? "Not set" : "–"}</span> : fmtMoney(r.target)}
-      {r.target_own ? <div className="tiny muted" title={"Set by " + r.target_own.by + ": " + r.target_own.reason}>own target</div> : null}
-      {r.can_act ? <div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setTgt({ r, value: r.target_own ? String(r.target_own.target) : "", reason: "" })}>change</button></div> : null}</td>
+      {r.target_own ? <div className="tiny muted" title={"Set by " + r.target_own.by + ": " + r.target_own.reason}>{r.target_by_day ? "average a day" : r.target_own.day ? "set for the day" : "own target"}</div> : null}
+      {r.can_act ? <div><button type="button" className="btn link tiny" style={{ padding: 0 }} title="Manage › Team › Targets" onClick={() => go("team")}>change</button></div> : null}</td>
     <td className="num"><b>{fmtMoney(r.posted)}</b><div className="tiny muted">{plural(r.lines, "line")}</div></td>
     <td className="num">{attainStamp(r.attain)}<div className="tiny muted">{r.attain == null ? "" : basisTxt(r)}</div></td>
     <td className="num">{fmtInt(r.completed)}<div className="tiny muted">{r.within_tat == null ? "" : r.within_tat + "% within TAT"}</div></td>
     <td className="num">{r.past_now ? <span className="badge red">{r.past_now} past</span> : null}{r.open_now ? <div className="tiny muted">{r.open_now} open</div> : !r.past_now ? <span className="muted">–</span> : null}</td>
     <td className="num">{r.to_ar ? fmtInt(r.to_ar) : <span className="muted">–</span>}</td>
-    <td className="num">{qStamp(r.quality, d.quality_goal)}<div className="tiny muted">{r.audited ? plural(r.audited, "line") + (r.errors ? " · " + plural(r.errors, "error") : "") : "not audited"}{r.rework_open ? " · " + r.rework_open + " to fix" : ""}</div></td>
+    <td className="num">{qStamp(r.quality, r.qa_target ? r.qa_target / 100 : d.quality_goal)}<div className="tiny muted">{r.qa_target ? "target " + r.qa_target + "% · " : ""}{r.audited ? plural(r.audited, "line") + (r.errors ? " · " + plural(r.errors, "error") : "") : "not audited"}{r.rework_open ? " · " + r.rework_open + " to fix" : ""}</div></td>
     <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div></td>
     <td className="num">{r.break_min == null ? <span className="muted">–</span> : fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? <div className="tiny amber-ink">{plural(r.brk_over, "day")} over 1 h</div> : null}</td>
     <td className="num">{[r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ") || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} days in</div></td>
@@ -4680,7 +4681,7 @@ function PostTeamStatus({ ctx, me, go }) {
                   <td className="num">{gr.some((r) => r.on_floor_min != null) ? fmtHM(gr.reduce((a, r) => a + (r.on_floor_min || 0), 0)) : <span className="muted">–</span>}</td><td colSpan={4}></td></tr>}
                 {(isOpen || d.self) && gr.map((r) => <Row key={r.id} r={r} />)}
               </React.Fragment>; })}</tbody></table></div>
-          <div className="tiny muted mt8"><b>Posted</b> is the Paid on the posting ledgers under the person's Emp ID. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target a day times the days present in Purview Shastra. <b>Quality</b> is the posting audit: the average line score (each error takes its weight off), pass {pctQ(d.quality_goal)}%.</div>
+          <div className="tiny muted mt8"><b>Posted</b> is the Paid on the posting ledgers under the person's Emp ID. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target of each day present in Purview Shastra (set on Manage › Team; a day's own target wins). <b>Quality</b> is the posting audit: the average line score (each error takes its weight off), pass {pctQ(d.quality_goal)}%.</div>
         </div>
         <div className="grid g2-1">
           <div className="card"><h3>Posted by day</h3><div className="small muted mb">{d.self ? "Your" : "The team's"} Paid on the ledgers, {word}</div>
@@ -4705,14 +4706,6 @@ function PostTeamStatus({ ctx, me, go }) {
           <Field label="Comment"><textarea className="input" rows={3} maxLength={500} value={edit.comment || ""} onChange={(e) => setEdit({ ...edit, comment: e.target.value })} /></Field>
         </div></Modal>}
       {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
-      {tgt && <Modal title={"Target · " + tgt.r.name} sub="$ posted a day. Empty goes back to the client's target. A reason is needed; every change is kept." narrow onClose={() => setTgt(null)}
-        footer={<><button className="btn" onClick={() => setTgt(null)}>Cancel</button><button className="btn primary" disabled={busy || String(tgt.reason || "").trim().length < 4} onClick={saveTgt}>Save</button></>}>
-        <div className="stack">
-          <Field label="$ a day" hint={"Now: " + (tgt.r.target == null ? "not set" : fmtMoney(tgt.r.target)) + (tgt.r.target_own ? " (own target)" : " (the client's)")}><input className="input" type="number" min="0" step="1" value={tgt.value} onChange={(e) => setTgt({ ...tgt, value: e.target.value })} placeholder="Client's target" /></Field>
-          <Field label="Why"><input className="input" maxLength={300} value={tgt.reason} onChange={(e) => setTgt({ ...tgt, reason: e.target.value })} placeholder="New joiner, senior poster, a harder client..." /></Field>
-          {logQ.data && logQ.data.rows.length > 0 && <div><div className="hub-l b small mb">History</div><div className="stack" style={{ gap: 4 }}>{logQ.data.rows.map((x, i) => <div key={i} className="small">
-            <b>{x.target > 0 ? fmtMoney(x.target) : "client's target"}</b> · {x.reason} <span className="tiny muted">· {x.by_name}, {fmtWhen(x.at)}</span></div>)}</div></div>}
-        </div></Modal>}
     </div>
   );
 }
@@ -7493,10 +7486,10 @@ function ClientDaySummary({ c, me }) {
       {T && T.rows.length > 0 && <div className="mt8"><div className="small"><b>Targets for each biller</b> <span className="tiny muted">production a day and QA score · the client's default: {T.prod_default ? T.prod_default + " a day" : "the biller's own capacity"}, QA {T.qa_default}%</span></div>
         <div className="table-wrap mt8"><table className="t"><thead><tr><th>Biller</th><th>Status</th><th className="r">Production target</th><th className="r">QA target</th><th>Last change</th><th></th></tr></thead>
           <tbody>{T.rows.map((r) => <tr key={r.user_id}><td>{r.name}{r.kind === "ev" ? <span className="badge gray" style={{ marginLeft: 6 }}>EV</span> : null}</td><td className="small">{r.status || "–"}</td>
-            <td className="r">{r.kind === "ev" ? <span className="tiny muted">EV screen</span> : <span className={r.prod != null ? "day-own" : ""}>{r.prod != null ? r.prod : r.prod_default}</span>}</td>
-            <td className="r"><span className={r.qa != null ? "day-own" : ""}>{(r.qa != null ? r.qa : T.qa_default) + "%"}</span></td>
+            <td className="r">{r.kind === "ev" ? <span className="tiny muted">EV screen</span> : r.team_prod != null ? <span className="day-own" title="Set on Manage › Team">{r.team_prod}</span> : <span className={r.prod != null ? "day-own" : ""}>{r.prod != null ? r.prod : r.prod_default}</span>}</td>
+            <td className="r"><span className={r.team_qa != null || r.qa != null ? "day-own" : ""}>{(r.team_qa != null ? r.team_qa : r.qa != null ? r.qa : T.qa_default) + "%"}</span></td>
             <td className="tiny muted">{r.at ? fmtWhen(r.at) + " · " + r.by_name + " · “" + r.reason + "”" : "client default"}</td>
-            <td className="r">{T.can_edit && !r.self && <button className="btn sm" onClick={() => setEdit({ user_id: r.user_id, name: r.name, kind: r.kind, prod: r.prod != null ? String(r.prod) : "", qa: r.qa != null ? String(r.qa) : "", reason: "" })}>Change</button>}</td></tr>)}</tbody></table></div>
+            <td className="r">{r.team_prod != null ? <button className="btn sm link" onClick={() => { location.hash = "#/team"; }}>Set on Team</button> : T.can_edit && !r.self && <button className="btn sm" onClick={() => setEdit({ user_id: r.user_id, name: r.name, kind: r.kind, prod: r.prod != null ? String(r.prod) : "", qa: r.qa != null ? String(r.qa) : "", reason: "" })}>Change</button>}</td></tr>)}</tbody></table></div>
         {T.log.length > 0 && <button className="btn sm link mt8" onClick={() => setLog(!log)}>{log ? "Hide the changes" : "Every change (" + T.log.length + ")"}</button>}
         {log && <div className="table-wrap mt8"><table className="t"><thead><tr><th>When</th><th>Biller</th><th>What</th><th>From</th><th>To</th><th>Why</th><th>By</th></tr></thead>
           <tbody>{T.log.map((l, i) => <tr key={i}><td className="small">{fmtWhen(l.at)}</td><td>{l.user_name}</td><td>{l.what}</td><td>{l.from_v}</td><td>{l.to_v}</td><td className="small">{l.reason}</td><td className="small">{l.by_name}</td></tr>)}</tbody></table></div>}
@@ -11520,7 +11513,116 @@ function RosterSyncButton({ onDone }) {
     </div>
   );
 }
-function TeamView({ ctx, reload, me }) {
+/* ---------- Manage › Team: each person's targets (server team.targets), set by their own team lead ----------
+   Usual target and QA target hold until they are changed; the day's target is for the picked day (or each working day up to the
+   second date) and wins over the usual one. Inflow: type what came in, tick who works it, and it is split by the usual targets. */
+const tgFmt = (desk, n) => (n == null ? "not set" : desk === "posting" ? fmtMoney(n, n % 1 ? 2 : 0) : fmtInt(n));
+/* total split over people by weight, in whole claims or whole dollars, adding up to the total exactly (largest remainder) */
+function tgSplit(total, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0), raw = weights.map((w) => (sum > 0 ? total * w / sum : total / weights.length)), out = raw.map(Math.floor);
+  const cents = total - Math.floor(total); let left = Math.floor(total) - out.reduce((a, b) => a + b, 0);
+  raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  if (cents > 0 && out.length) out[0] = Math.round((out[0] + cents) * 100) / 100;
+  return out;
+}
+function TeamTargets({ me }) {
+  const [day, setDay] = useState(todayISO()), [to, setTo] = useState(""), [desk, setDesk] = useState(""), [lead, setLead] = useState(""), [find, setFind] = useState("");
+  const [draft, setDraft] = useState({}), [pick, setPick] = useState({}), [inflow, setInflow] = useState(""), [split, setSplit] = useState(null), [why, setWhy] = useState(""), [busy, setBusy] = useState(false), [hist, setHist] = useState(null);
+  const q = useRpc("team.targets", { day }, [day], !!day), d = q.data;
+  const all = (d && d.rows) || [], desks = [...new Set(all.map((r) => r.desk))], dk = desks.includes(desk) ? desk : desks.includes("posting") ? "posting" : desks[0] || "";
+  const ofDesk = all.filter((r) => r.desk === dk), leads = [...new Map(ofDesk.filter((r) => r.lead_id).map((r) => [r.lead_id, r.lead_name])).entries()];
+  const ql = find.trim().toLowerCase(), rows = ofDesk.filter((r) => (!lead || r.lead_id === lead) && (!ql || (r.name + " " + r.emp_id + " " + r.lead_name + " " + r.status).toLowerCase().includes(ql)));
+  const post = dk === "posting", unit = post ? "$" : "claims", many = !!to && to > day, dayTxt = d && day === d.today && !many ? "Today" : many ? fmtDate(day) + " to " + fmtDate(to) : fmtDate(day);
+  const isOn = (r) => (pick[r.id] === undefined ? !r.out && !r.locked : pick[r.id]), on = rows.filter((r) => isOn(r) && !r.locked);
+  const orig = (r, k) => (k === "day" ? (r.day_target == null ? "" : String(r.day_target)) : k === "qa" ? String(r.qa) : r.usual == null ? "" : String(r.usual));
+  const val = (r, k) => { const x = draft[r.id]; return x && x[k] !== undefined ? x[k] : orig(r, k); };
+  const put = (r, k, v) => setDraft((x) => ({ ...x, [r.id]: { ...(x[r.id] || {}), [k]: v } }));
+  const diff = (r, k) => String(val(r, k)).trim() !== orig(r, k);
+  const usualCh = all.filter((r) => diff(r, "usual") || diff(r, "qa")), dayCh = all.filter((r) => diff(r, "day") || (many && draft[r.id] && draft[r.id].day !== undefined));
+  const changed = new Set([...usualCh, ...dayCh].map((r) => r.id)).size;
+  const dayOf = (r) => { const v = String(val(r, "day")).trim(); return v !== "" ? Number(v) : String(val(r, "usual")).trim() === "" ? null : Number(val(r, "usual")); };
+  const sum = (f) => rows.reduce((a, r) => a + (Number(f(r)) || 0), 0), dayTotal = sum((r) => (r.out ? 0 : dayOf(r))), done = sum((r) => r.done), mDone = sum((r) => (r.month_expected ? r.month_done : 0)), mExp = sum((r) => r.month_expected);
+  const wipe = () => { setDraft({}); setInflow(""); setSplit(null); setWhy(""); };
+  const doSplit = () => {
+    const n = Number(inflow), w = on.map((r) => Number(val(r, "usual")) || 0), parts = tgSplit(post ? n : Math.round(n), w.some((x) => !x) ? w.map(() => 1) : w);
+    setDraft((x) => { const y = { ...x }; on.forEach((r, i) => { y[r.id] = { ...(y[r.id] || {}), day: String(parts[i]) }; }); return y; });
+    setSplit({ n, ids: on.map((r) => r.id) }); if (!why.trim()) setWhy("Inflow " + tgFmt(dk, n) + (post ? "" : " claims"));
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      if (usualCh.length) await rpc("team.setTargets", { kind: "usual", day, reason: why.trim(), rows: usualCh.map((r) => ({ user_id: r.id, prod: val(r, "usual"), qa: val(r, "qa") })) });
+      if (dayCh.length) await rpc("team.setTargets", { kind: "day", day, to: many ? to : undefined, reason: why.trim(), inflow: split && dayCh.every((r) => split.ids.includes(r.id)) ? split.n : undefined, rows: dayCh.map((r) => ({ user_id: r.id, prod: val(r, "day") })) });
+      toast("Targets saved for " + plural(changed, "person", "people") + "."); wipe(); q.reload();
+    } catch (e) { toast(e.message, "err"); q.reload(); }
+    setBusy(false);
+  };
+  const box = (r, k, w, ph) => <input className={"input sm num tg-in" + (diff(r, k) ? " tg-new" : "")} style={{ width: w }} type="number" min={k === "qa" ? 50 : k === "day" ? 0 : 1} max={k === "qa" ? 100 : post ? 1000000 : 999} step={k === "qa" ? 0.5 : "any"} disabled={r.locked || busy}
+    aria-label={(k === "day" ? "Target for the day, " : k === "qa" ? "QA target, " : "Usual target, ") + r.name} placeholder={ph} value={val(r, k)} onChange={(e) => put(r, k, e.target.value)} />;
+  return (
+    <div className="stack">
+      <div className="card tight row tg-bar" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
+        {desks.length > 1 && <div className="seg2" role="tablist" aria-label="Desk">{[["posting", "Payment posting"], ["ar", "AR"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={dk === k} className={dk === k ? "on" : ""} disabled={changed > 0 && dk !== k} title={changed > 0 && dk !== k ? "Save or clear your changes first" : ""} onClick={() => { setDesk(k); setLead(""); setPick({}); setInflow(""); }}>{l}</button>)}</div>}
+        <Field label="Day"><input className="input sm" type="date" value={day} disabled={changed > 0} title={changed > 0 ? "Save or clear your changes first" : ""} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setTo(""); setPick({}); } }} /></Field>
+        <Field label="Until (optional)"><input className="input sm" type="date" min={day} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        {leads.length > 1 && <Field label="Team lead"><Combo sm width={190} value={lead} onChange={setLead} placeholder="All team leads" options={[{ id: "", label: "All team leads" }, ...leads.map(([id, n]) => ({ id, label: n }))]} /></Field>}
+        <Field label="Find"><input className="input sm" style={{ width: 170 }} placeholder="name or Emp ID" value={find} onChange={(e) => setFind(e.target.value)} /></Field>
+        <div className="tg-inflow"><Field label={"Inflow for the day (" + unit + ")"}><div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+          <input className="input sm num" style={{ width: 120 }} type="number" min={0} placeholder={post ? "e.g. 10000" : "e.g. 120"} value={inflow} onChange={(e) => setInflow(e.target.value)} />
+          <button type="button" className="btn sm" disabled={!(Number(inflow) > 0) || !on.length || busy} onClick={doSplit} title="Shares it between the ticked people by their usual targets. You can still change any number.">Split between {on.length}</button></div></Field></div>
+      </div>
+      <ErrorBox error={q.error} />
+      {changed > 0 && <div className="card tight tg-save row between" role="region" aria-label="Save targets"><b>{plural(changed, "person", "people")} changed</b>
+        <input className="input sm" style={{ flex: 1, minWidth: 180 }} maxLength={300} placeholder="Why (needed): inflow, OJT, new client…" aria-label="Why" value={why} onChange={(e) => setWhy(e.target.value)} />
+        <button type="button" className="btn sm" disabled={busy} onClick={wipe}>Clear</button><button type="button" className="btn sm primary" disabled={busy || why.trim().length < 4} onClick={save}>{busy ? "Saving…" : "Save targets"}</button></div>}
+      {!d && !q.error ? <Spinner label="Loading…" /> : d && !all.length ? <div className="card"><Empty>No billers or posters report to you in Purview Shastra.</Empty></div> : d && <>
+        {!d.work_day && !many && <div className="alert warn">{fmtDate(day)} is a weekend or a holiday: no target is counted on it.</div>}
+        <div className="grid g4">
+          <Kpi tone="accent" label={"Target · " + dayTxt} value={tgFmt(dk, dayTotal)} sub={plural(rows.filter((r) => !r.out).length, "person", "people") + (post ? "" : " · claims") + (many ? ", each day" : "")} />
+          <Kpi label={"Done · " + fmtDate(day)} value={day > d.today ? "–" : tgFmt(dk, done)} sub={day > d.today ? "not started" : dayTotal ? Math.round(done / dayTotal * 100) + "% of the day's target" : "no target"} />
+          <Kpi label={d.month_label} value={mExp ? Math.round(mDone / mExp * 1000) / 10 + "%" : "–"} sub={mExp ? tgFmt(dk, mDone) + " of " + tgFmt(dk, mExp) + " up to yesterday" : "nothing to count yet"} tone={mExp && mDone / mExp < 0.9 ? "warn" : undefined} />
+          <Kpi label="Changed for the day" value={rows.filter((r) => r.day_target != null).length} sub={"of " + plural(rows.length, "person", "people") + "; the rest have their usual target"} />
+        </div>
+        <div className="card">
+          <div className="table-wrap"><table className="t tg-table"><thead><tr><th style={{ width: 28 }}><input type="checkbox" aria-label="Tick everyone" checked={rows.length > 0 && rows.every((r) => r.locked || isOn(r))} onChange={(e) => setPick((x) => ({ ...x, ...Object.fromEntries(rows.map((r) => [r.id, e.target.checked])) }))} /></th>
+            <th>Name</th><th>Status</th><th className="num">Usual target<div className="tiny muted">{unit} a day</div></th><th className="num">QA target<div className="tiny muted">%</div></th>
+            <th className="num">{dayTxt}<div className="tiny muted">empty = usual</div></th><th className="num">Done</th><th className="num">{d.month_label.split(" ")[0]}<div className="tiny muted">up to yesterday</div></th><th></th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id} className={r.out ? "tg-out" : ""}>
+              <td><input type="checkbox" aria-label={"Split to " + r.name} disabled={r.locked} checked={!r.locked && isOn(r)} onChange={(e) => setPick((x) => ({ ...x, [r.id]: e.target.checked }))} /></td>
+              <td><b>{r.name}</b><div className="tiny muted"><span className="mono">{r.emp_id || "no Emp ID"}</span>{leads.length > 1 && r.lead_name ? " · " + r.lead_name : ""}</div></td>
+              <td><span className={"badge " + (TS_STATUS_TONE[r.status === "Working" ? "Production" : r.status] || "gray")}>{r.status === "Working" ? "Production" : r.status}</span>{r.out ? <> <span className="badge gray">Out</span></> : null}</td>
+              <td className="num">{box(r, "usual", 100, "not set")}</td><td className="num">{box(r, "qa", 72)}</td>
+              <td className="num">{box(r, "day", 100, tgFmt(dk, r.usual))}{r.day_target != null && !diff(r, "day") ? <div className="tiny muted" title={r.day_reason + " · " + r.day_by}>{r.day_reason}</div> : null}</td>
+              <td className="num">{r.done == null ? <span className="muted">–</span> : <><b>{tgFmt(dk, r.done)}</b>{r.target ? <div className="tiny muted">{Math.round(r.done / r.target * 100)}%</div> : null}</>}</td>
+              <td className="num">{r.locked ? <span className="badge gray" title="The month's stack is locked: the admin can unlock it">locked</span> : r.month_pct == null ? <span className="muted">–</span> : <>{attainStamp(r.month_pct)}<div className="tiny muted">{tgFmt(dk, r.month_done)} of {tgFmt(dk, r.month_expected)}</div></>}</td>
+              <td className="r"><button type="button" className="btn sm link" onClick={() => setHist(r)}>History</button></td></tr>)}
+              {!rows.length && <tr><td colSpan={9} className="muted">Nobody matches.</td></tr>}</tbody></table></div>
+          <div className="tiny muted mt8">Name, Emp ID and status come from Purview Shastra. A changed usual or QA target counts from {fmtDate(day)}; the days before keep theirs. A month's target is the sum of its days, on Team status, Live, the Stack report, My day and allocation.{d.others ? " " + plural(d.others, "person", "people") + " on Submission or Eligibility Verification " + (d.others === 1 ? "is" : "are") + " not listed: those desks have no target here." : ""}</div>
+        </div>
+      </>}
+      {hist && <TargetHistory r={hist} onClose={() => setHist(null)} />}
+    </div>);
+}
+function TargetHistory({ r, onClose }) {
+  const q = useRpc("team.targetHistory", { user_id: r.id }, [r.id]), rows = (q.data && q.data.rows) || [];
+  return (
+    <Modal title={"Targets · " + r.name} sub="Every change, newest first." onClose={onClose}><ErrorBox error={q.error} />
+      {!q.data && !q.error ? <Spinner label="Loading…" /> : !rows.length ? <Empty>No change yet.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>For</th><th className="num">Target</th><th className="num">QA</th><th>Why</th><th>By</th></tr></thead>
+        <tbody>{rows.map((x, i) => <tr key={i}><td>{x.kind === "day" ? fmtDate(x.day) : "Usual, from " + fmtDate(x.day)}</td><td className="num">{x.prod == null ? "usual" : tgFmt(x.desk, x.prod)}{x.inflow != null ? <div className="tiny muted">of {tgFmt(x.desk, x.inflow)} inflow</div> : null}</td>
+          <td className="num">{x.qa == null ? "–" : x.qa + "%"}</td><td className="small">{x.reason}</td><td className="small">{x.by_name}<div className="tiny muted">{fmtWhen(x.at)}</div></td></tr>)}</tbody></table></div>}
+    </Modal>);
+}
+/* Team: the targets first; the accounts (sign-in codes, passwords, the profile) on their own tab. */
+function TeamView(props) {
+  const [tab, setTab] = useState(props.params && props.params.tab === "accounts" ? "accounts" : "targets");
+  return (
+    <div className="stack">
+      <div className="row between"><div><h1>Team</h1><div className="sub">{tab === "targets" ? "Set each person's production and QA target. Change it for a day when the inflow changes." : "Accounts, sign-in codes and passwords."}</div></div><RosterSyncButton onDone={props.reload} /></div>
+      <div className="seg2" role="tablist" aria-label="Team" style={{ alignSelf: "flex-start" }}>{[["targets", "Targets"], ["accounts", "Accounts & sign-in"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === "targets" ? <TeamTargets me={props.me} /> : <TeamAccounts {...props} />}
+    </div>);
+}
+function TeamAccounts({ ctx, reload, me }) {
   const [edit, setEdit] = useState(null);
   const [find, setFind] = useState("");
   const [tempPw, setTempPw] = useState(null);
@@ -11573,8 +11675,7 @@ function TeamView({ ctx, reload, me }) {
     { projects: (u) => projectsText(u.projects), role: (u) => (u.is_admin ? "Admin" : u.role === "supervisor" ? "Team lead" : "Biller"), status: (u) => (u.active ? (u.roster_status || "active") : "zz inactive") });
   return (
     <div className="stack">
-      <div className="row between"><div><h1>Team</h1><div className="sub">Team leads upload and allocate; billers work their day list one claim at a time.</div></div>
-        <RosterSyncButton onDone={reload} />
+      <div className="row between"><h3>Accounts</h3>
         <div className="row"><input className="input sm" style={{ width: 220 }} placeholder="find a person, project, manager…" value={find} onChange={(e) => setFind(e.target.value)} />{me.is_admin && <button className="btn primary" onClick={() => setEdit({ first_name: "", last_name: "", email: "", designation: "Biller", role: "user", capacity: 35, active: true, tempPw: false, projects_text: "", reports_to: "" })}>Add team member</button>}</div></div>
       <div className={"card tight row between " + (info.data && !info.data.email ? "" : "")} style={info.data && !info.data.email ? { borderLeft: "4px solid var(--amber)" } : { borderLeft: "4px solid var(--green)" }}>
         <div className="small">
@@ -11614,7 +11715,7 @@ function TeamView({ ctx, reload, me }) {
             {edit.id && <PersonClientAccess userId={edit.id} ctx={ctx} me={me} />}
             <Field label="Reports to"><Combo value={edit.reports_to || ""} onChange={(v) => setEdit({ ...edit, reports_to: v })} placeholder="Nobody here" options={[{ id: "", label: "Nobody here" }, ...ctx.users.filter((u) => u.id !== edit.id && u.role === "supervisor").map((u) => ({ id: u.id, label: u.name, sub: u.designation || undefined }))]} /></Field>
             {edit.id && <div className="tiny muted">People from the roster: changes here last until the next roster load, which shows any difference before applying.</div>}
-            <Field label="Daily target (claims a day)" hint={wholeIn(edit.capacity, 1, 500) ? "1 to 500 · their pace and Team status count against it" : <span className="red-ink">Claims per day must be a whole number from 1 to 500.</span>}><input className="input" type="number" min={1} max={500} step={1} value={edit.capacity} onChange={(e) => setEdit({ ...edit, capacity: e.target.value })} /></Field>
+            {!edit.id && <Field label="Daily target (claims a day)" hint={wholeIn(edit.capacity, 1, 500) ? "1 to 500 · their pace and Team status count against it" : <span className="red-ink">Claims per day must be a whole number from 1 to 500.</span>}><input className="input" type="number" min={1} max={500} step={1} value={edit.capacity} onChange={(e) => setEdit({ ...edit, capacity: e.target.value })} /></Field>}
             <Field label="Claims to assign a day" hint={edit.assign_per_day == null || String(edit.assign_per_day).trim() === "" ? "Blank: the client's AR follow-up target (or their daily target) and 10 more" : wholeIn(edit.assign_per_day, 1, 500) ? "Allocation gives them up to this many claims a day" : <span className="red-ink">Claims to assign a day must be a whole number from 1 to 500, or left blank.</span>}>
               <input className="input" type="number" min={1} max={500} step={1} placeholder="blank: target and 10 more" value={edit.assign_per_day == null ? "" : edit.assign_per_day} onChange={(e) => setEdit({ ...edit, assign_per_day: e.target.value })} /></Field>
             {edit.id && <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (inactive people cannot sign in or receive claims)</label>}
@@ -17024,7 +17125,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
   const s = summary.data;
   /* "Due" = when this claim should be done: parked claims on their follow-up date; the rest in list order,
      a day's worth (the biller's claims per day) at a time: Today, Tomorrow, in 2 days... */
-  const cap = Math.max(1, Number(me.capacity) || 35);
+  const cap = Math.max(1, Number(s && s.target ? s.target.n : me.capacity) || 35);
   const allRows = list.data ? list.data.rows : [];
   const dueOf = useMemo(() => myDayDue(allRows, cap, today), [allRows, cap, today]);
   const rows = useMemo(() => allRows.filter((r) => { if (!f.due) return true; const d = dueOf[r.id] ? dueOf[r.id].days : 0; return f.due === "today" ? d === 0 : f.due === "tomorrow" ? d === 1 : d >= 2; }), [allRows, f.due, dueOf]);
@@ -17046,7 +17147,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
       {s && (
         <div className="grid g4">
           <Kpi label="Ready to work" value={fmtInt(s.ready.n)} sub={<>{s.urgent ? <><span className="red-ink"><b>{fmtInt(s.urgent)} urgent</b> at the top</span> · </> : null}{fmtMoney(s.ready.amt) + (s.waiting ? ` · ${fmtInt(s.waiting)} parked until follow-up` : "")}</>} tone="accent" />
-          <Kpi label="Worked today" value={fmtInt(s.done_today.n)} sub={fmtMoney(s.done_today.amt) + " touched"} tone="good" />
+          <Kpi label="Worked today" value={fmtInt(s.done_today.n)} sub={<>{s.target ? <b title={s.target.reason || ""}>of {fmtInt(s.target.n)} target{s.target.own_day ? " (today only)" : ""} · </b> : null}{fmtMoney(s.done_today.amt) + " touched"}</>} tone="good" />
           <Kpi label="Skipped (back of the line)" value={fmtInt(s.skipped)} sub="come up again after the rest" tone={s.skipped ? "warn" : ""} />
           <div className="kpi"><div className="l">By client</div>{(s.by_client || []).slice(0, 3).map((c, i) => <div key={i} className="small"><b>{c.client_name}</b>{c.location_name ? <span className="muted"> · {c.location_name}</span> : null} <span className="mono muted">{fmtInt(c.n)}</span></div>)}{!(s.by_client || []).length && <div className="small muted">Nothing assigned.</div>}</div>
         </div>

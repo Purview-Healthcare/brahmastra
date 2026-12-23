@@ -574,3 +574,20 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
 
 - On the Quality and People pages, Brahmastra hands Sasha's Third Eye everything it reads, with no upload: the production and the roster (as before), **the Audit tab's audits** as its QA sheet (qa.thirdEye: the QA tracker's Audit Data columns, Format A "Name (F|M|NF)" Yes/No per error, the counts, deduction and score, and the Error Parameters tab), and **the period before** (the same length just before the dates picked): its production and its audits, for Third Eye's Comparison.
 - AR only (the audits are AR's); team leads and up, their own clients.
+
+### Targets by day: Manage › Team (2.217.0, owner, 23 Dec 2026)
+- A team lead sees only their own billers and posters (a manager everyone below them, the admin everyone, a backup the people of
+  the clients they stand in for): name, Emp ID and status from Purview Shastra, the usual target, the QA target, the target of the
+  picked day, what was done that day, and the month. The accounts, sign-in codes and passwords are on the tab **Accounts & sign-in**.
+- **Usual target** ($ a day for a poster, claims a day for an AR biller) and **QA target** hold from the picked day until changed.
+  The days before keep theirs.
+- **The day's target** is for one day (or each working day up to a second date) and wins over the usual one; empty goes back to it,
+  0 means nothing is expected. **Inflow**: type what came in, tick who works it, press Split: it is shared by the usual targets.
+- A month's Expected is the **sum of its days' targets** on the days present (a half day counts half). A $4,000 day finished is
+  100%, and so is a $10,000 day. Team status, the date ranges, Live, the Stack report (AR and posting), the coaching card, My day,
+  the day summary and allocation (the day's target and 10 more) all read it.
+- Order: the day's target, then the usual one, then what was there before (AR: the client's target for allocation, else Claims per
+  day; posting: the person's own target, else the clients' targets).
+- A reason is needed, nobody sets their own, every change is kept (History, Audit trail). From last month to two months ahead; never
+  in a month whose stack is locked for the person. No target on a weekend or a holiday (AR's Overtime day takes the usual one).
+- The QA target is shown and judged on posting Team status and the day summary. The stack's quality points keep the sheet's bands.
