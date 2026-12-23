@@ -8658,7 +8658,7 @@ async function stackLive(env, month, today, skip, span) {
     const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null;
     const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : ev && present > 0 ? round2(ev.target * present) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
-    const qT = T(u.id, "quality"), qaU = evQ ? null : qaP.get(u.id), quality = qT ? stackNum(qT.v) : evQ ? ev.quality : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
+    const qT = T(u.id, "quality"), qaU = evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
     const tT = T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
     const s = stackAssocScore({ pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos });
     const l = u.reports_to ? byId.get(u.reports_to) : null;
@@ -8667,7 +8667,7 @@ async function stackLive(env, month, today, skip, span) {
       .map((x) => ({ id: x.id, name: x.name, n: x.n_done, file_n: x.file_done, edited: !!x.edited, edit_by: x.edit_by || "", edit_at: x.edit_at || null })) : [];
     return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", left_on: gone, title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
       tracked, ev: ev ? { n: ev.n, target: ev.target, clients: ev.clients } : null, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
-      avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: qT ? 0 : evQ ? ev.qa_n : qaU ? qaU.n : 0, quality_typed: qT,
+      avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
       late: lateDays.length, late_days: lateDays, brk: brkDays.length, brk_days: brkDays, adherence: lateDays.length + brkDays.length,
       brk_avg: biN ? (bkSum + idSum) / biN : null, brk_break_avg: biN ? bkSum / biN : null, brk_idle_avg: biN ? idSum / biN : null, brk_limit: STACK_BREAK_LIMIT_MIN,
