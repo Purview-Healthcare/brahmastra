@@ -42,7 +42,7 @@ ok("signing in stops it", hook.includes("if (stop) stop();") && /cancelAnimation
 ok("clicks pass through, and the box is in front", /\.xm-scene,\.xm-scene \*,\.xm-top,\.xm-top \*\{pointer-events:none\}/.test(css) && css.includes(".login .box{position:relative;z-index:1}"));
 ok("still with reduce motion, and nothing is loaded from outside", xm.includes("prefers-reduced-motion: reduce") && css.includes(".xm-still .xm-hop") && !/https?:\/\/(?!www\.w3\.org)/.test(xm));
 
-ok("Santa keeps crossing on 5 paths; not with reduce motion, and it stops when the page closes (2.235.0)", xm.includes("if (still || !cv.animate || !alive) return;") && ["over", "dive", "far", "climb", "loop"].every((n) => xm.includes("    " + n + ": () =>")) && xm.includes("el.remove(); if (alive) flyer = setTimeout(fly,") && xm.includes("clearTimeout(flyer)") && /\.xm-fly\{position:absolute/.test(css) && css.includes("@keyframes slBob"));
+ok("Santa keeps crossing on 6 paths, back after about 1 second; not with reduce motion, and it stops when the page closes (2.239.0)", xm.includes("if (still || !cv.animate || !alive) return;") && ["over", "dive", "far", "climb", "loop", "back"].every((n) => xm.includes("    " + n + ": () =>")) && xm.includes("el.remove(); if (alive) flyer = setTimeout(fly, 400)") && xm.includes("clearTimeout(flyer)") && /\.xm-fly\{position:absolute/.test(css) && css.includes("@keyframes slBob"));
 
 ok("the sign-in page snow never stops while the page is open (owner, 2.237.0)", xm.includes("s.born += ROUND; s.y = -20;") && xm.includes("return !still;") && !xm.includes("s.dead"));
 ok("snow falls slowly (owner, 2.234.0)", snowSrc.includes("v: 0.085 + z * 0.075") && xm.includes("const v = .1 + z * .065"));

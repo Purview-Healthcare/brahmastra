@@ -321,7 +321,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
 - After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.
 
-## Submission inventory into the ledger (owner, 22 Dec 2026, NAEC, server 2.215.0 / page 2.239.0)
+## Submission inventory into the ledger (owner, 22 Dec 2026, NAEC, server 2.215.0 / page 2.241.0)
 - The Submission team lead uploads the client's raw submission inventory as it comes (Submission desk > "Upload inventory to the ledger"). Only the admin, the client's Submission person, its backups and the Submission team lead.
 - The TL ticks who gets the claims (ticked to start: who worked the client's Submission ledger lately). The new claims are split evenly by Emp ID; a payer's claims stay with one person where the counts allow. An Assign To column (Emp ID or name) in the file wins; a name not on the team is split evenly and said.
 - No doubles: a claim already in a Submission ledger, or uploaded before, is left out. A claim twice in the file is added once.
