@@ -24,7 +24,7 @@ Shastra's floor feed, the same one Team status reads.
   - **Stack rank** (owner, 23 Dec 2026, on their April stack sheet; team leads and above, their own people): the Stack report's own
     rows, scores (out of 40), typed values and locks, for everyone with counted EV work in the month on any EV client, best first
     ("This client" shows only its people). Achieved is the work counted on the EV sheets, Expected the daily target for the days
-    present, Quality the month's average dental QA score. **Only PKT is typed** (owner, 23 Dec 2026): Achieved, Expected, Quality
+    present (the targets set by day on Manage › Team when the person has one), Quality the month's average dental QA score. **Only PKT is typed** (owner, 23 Dec 2026): Achieved, Expected, Quality
     and Team player (Yes) are closed on the page and on the server; no audit is an empty quality and scores 0. The Stack report (Reports, People - Stack Rank) shows
     the same numbers. Someone who also works AR stays ranked on the Stack report only.
   - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest

@@ -57,6 +57,10 @@ S("2. The stack rank");
   await A("stack.save", { month: "2026-11", user_id: V.id, field: "pkt", value: "100" });
   const t = (await A("dentalev.stack", { client_id: c1, month: "2026-11" })).rows.find((r) => r.id === V.id);
   ok("PKT is typed and counts; an old typed quality is not used", t.quality === 0.995 && t.quality_from === "evqa" && t.s.pkt === 2, [t.quality, t.s.pkt]);
+  // a target set by day on Manage > Team (2.218.0): Expected is the sum of the days, a day without one counts the client's own
+  await x("INSERT INTO team_targets (user_id, desk, kind, day, prod, reason, by_id, by_name, at) VALUES (?,'ev','day','2026-11-03',30,'big inflow',?,?,1)", V.id, admin.id, "Lead");
+  const dt = (await A("dentalev.stack", { client_id: c1, month: "2026-11" })).rows.find((r) => r.id === V.id);
+  ok("one day's target on Manage > Team moves only that day's Expected, the work stays", dt.expected === V.expected + 20 && dt.achieved === 200 && dt.ev.by_day === true, [dt.expected, V.expected, dt.achieved]);
   ok("a month with no finished day has no rank yet", (await A("dentalev.stack", { client_id: c1, month: "2027-01" })).not_started === true);
   ok("a verifier does not see the rank", /team leads/.test(await deny((async () => { const u = await app.loginAs?.(id.Vera); return (u || as(await token(id.Vera)))("dentalev.stack", { client_id: c1, month: "2026-11" }); })())));
 }
