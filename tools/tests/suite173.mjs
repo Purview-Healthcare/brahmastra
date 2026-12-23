@@ -105,7 +105,7 @@ if (tok && tok.token) { const e = await tryOp(() => as(tok.token)("dentalev.boar
 else ok("a verifier cannot open the board (server check)", /"dentalev\.board"[\s\S]{0,120}user\.role !== "supervisor" && !user\.is_admin/.test(W));
 
 S("3. The page");
-ok("Audit has a Dental EV tab for leads and the admin", /\["dental", "Dental EV"\]/.test(src) && /cur === "dental" \? <DentalEvBoard me=\{me\} \/>/.test(src));
+ok("Audit has the dental EV board under Eligibility Verification (owner, 23 Dec 2026: the scope switch)", /s\.cur === "ev" \? <EvAudit/.test(src) && /<DentalEvBoard me=\{me\} \/>/.test(src));
 ok("EV view has Dental QA board", /\["board", "Dental QA board"\]/.test(src) && /tab === "board" \? <DentalEvBoard me=\{me\} \/>/.test(src));
 ok("no audit shows the red flag, not 0%", /QA not done · no quality score/.test(src) && /tr\.dq-noqa td/.test(html) && /\.dq-flag\{/.test(html));
 ok("the page reads the same QA columns (client, fatal, non fatal)", /\["client", "Client"/.test(src) && /\["nonfatal", "Non fatal"/.test(src) && /\["fatal", "Fatal"/.test(src));

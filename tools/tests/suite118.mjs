@@ -14,16 +14,16 @@ const subsM = src.match(/const REPORT_SUBS = \{([\s\S]*?)\};/);
 const subs = subsM ? [...subsM[1].matchAll(/\["(\w+)", "([^"]+)"\]/g)].map((m) => m[2]) : [];
 
 S("The bar");
-ok("Work, Claims, Audit, Live, Reports, Workflow (owner, 22 Dec 2026), Manage", /\[\{ g: "Work", items: work \}, \["claims", "Claims"\], \["qaaudit", "Audit"\], \["live", "Live"\], \["dashboard", "Reports"\], \.\.\.wf, \{ g: "Manage"/.test(src));
+ok("one bar for every team lead (owner, 23 Dec 2026): Work, Claims, Audit, Live, SLA, Reports, Manage", /\[\{ g: "Work", items: work \}, \["claims", "Claims"\], \["qaaudit", "Audit"\], \["live", "Live"\], \["sla", "SLA"\], \["dashboard", "Reports"\], \{ g: "Manage"/.test(src));
 ok("no Reports drop-down menu any more", !/\{ g: "Reports"/.test(src));
 
 S("Reports: three sub tabs");
-ok("People - Stack Rank, SLA, Sasha's Third Eye, Client 360 report (no Compare tab)", pages.map((x) => x[1]).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report");
+ok("People - Stack Rank, Sasha's Third Eye, Client 360 report, RACI (no Compare tab, no SLA)", pages.map((x) => x[1]).join("|") === "People - Stack Rank|Sasha's Third Eye|Client 360 report|RACI");
 ok("Sasha's Third Eye only once among the sub tabs and their inner tabs", [...pages.map((x) => x[1]), ...subs].filter((l) => l === "Sasha's Third Eye").length === 2 && !/dashboard: \[\["scorecard"/.test(src));
 ok("no label shows twice", (() => { const l = pages.map((x) => x[1]); return new Set(l).size === l.length; })());
 ok("Client 360 report is its own sub tab beside Sasha's Third Eye (owner 17 Dec 2026), not inside SLA", !/sla: \[\["sla", "SLA"\]/.test(src) && /page === "c360report" \? <DashClientReport/.test(src) && /dashTab\(nav\.params\) === "report" \? "c360report"/.test(src));
-ok("People - Stack Rank shows the Stack report with its Compare with", /<StackReportTab \{\.\.\.props\} \/>/.test(src) && /const STK_CMP = \[\["off", "Off"\], \["last", "Last month"\], \["pick", "Pick month"\], \["dates", "Custom dates"\]\];/.test(src) && !/noCompare \/>/.test(src.replace(/<InventoryStatusTab \{\.\.\.props\} noCompare \/>/g, "")));
-ok("the pages inside Reports keep the Reports tab lit", /const REPORT_VIEWS = \["sla", "thirdeye", "c360report", "compare", "insights"\];/.test(src) && /REPORT_VIEWS\.includes\(view\) \? "dashboard"/.test(src));
+ok("People - Stack Rank shows the Stack report with its Compare with", /<StackReportTab \{\.\.\.props\} \/>/.test(src) && /const STK_CMP = \[\["off", "Off"\], \["week", "Last week"\], \["last", "Last month"\], \["pick", "Pick month"\], \["dates", "Custom dates"\]\];/.test(src) && !/noCompare \/>/.test(src.replace(/<InventoryStatusTab \{\.\.\.props\} noCompare \/>/g, "")));
+ok("the pages inside Reports keep the Reports tab lit", /const REPORT_VIEWS = \["thirdeye", "c360report", "raci", "compare", "insights"\];/.test(src) && /REPORT_VIEWS\.includes\(view\) \? "dashboard"/.test(src));
 
 S("Compare: one place for each");
 ok("no Compare page, no Insights page any more", !/function CompareAllView/.test(src) && !/function InsightsView/.test(src));
@@ -32,9 +32,9 @@ ok("a month under way against the same days of the other month", /if \(!d\.curre
 ok("an old Compare or Insights link opens People - Stack Rank on Last month", /\(view === "compare" \|\| view === "insights"\) && me\.role === "supervisor" \? <ReportsPage \{\.\.\.props\} page="dashboard" params=\{\{ \.\.\.\(props\.params \|\| \{\}\), cmp: "last" \}\} \/>/.test(src));
 
 S("Live: its own tab");
-ok("a posting team lead has Live on the bar too: the posters right now, no longer a Dashboard tab (owner, 23 Dec 2026)", /post && !isSmeUI\(me\) \? \[\["live", "Live"\]\] : \[\]/.test(src) && /<PostLivePage \{\.\.\.props\} \/>/.test(src) && !/\["floor", "Floor now"\]/.test(src));
+ok("every team lead has Live; Payment posting's is the posters right now, no longer a Dashboard tab (owner, 23 Dec 2026)", /s\.cur === "posting" \? <PostFloorNow \{\.\.\.props\} \/> : <LivePeople scope=\{s\.cur\} \/>/.test(src) && !/\["floor", "Floor now"\]/.test(src));
 ok("Floor now and Inventory", /const LIVE_PAGES = \[\["live", "Floor now"[^\]]*\], \["portfolio", "Inventory"/.test(src));
-ok("Live › Inventory has the inventory compare", /\{cur\[0\] === "portfolio" \? <InventoryStatusTab \{\.\.\.props\} \/> :/.test(src) && /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src));
+ok("Live › Inventory has the inventory compare", /\{page === "portfolio" \? <InventoryStatusTab \{\.\.\.props\} \/> :/.test(src) && /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src));
 ok("an old Portfolio link lights Live", /portfolio: "live"/.test(src) && /view === "portfolio" && me\.role === "supervisor" \? <LivePage \{\.\.\.props\} page="portfolio" \/>/.test(src));
 
 S("Ctrl+K and the rules");

@@ -56,7 +56,7 @@ const path = (id, me, nav) => (steps(T_(id), T_(id).to[0], nav, me) || []).map((
 ok("biller: I am new -> My day, then Work the next claim", path("newbiller", biller, navB) === "top:My day > page:Work the next claim", path("newbiller", biller, navB));
 ok("team lead: Allocate -> Work menu, Inventory & allocation (one page, Allocate is part 2)", path("allocate", lead, navL) === "group:Work > item:Inventory & allocation", path("allocate", lead, navL));
 ok("team lead: undo an upload -> Work menu, Inventory & allocation, Past uploads / undo a file", path("undo", lead, navL) === "group:Work > item:Inventory & allocation > page:Past uploads / undo a file", path("undo", lead, navL));
-ok("team lead: SLA is a Reports sub tab", JSON.stringify(navSteps("sla", navL, lead)) === JSON.stringify([{ l: "Reports", k: "top" }, { l: "SLA", k: "page" }]), navSteps("sla", navL, lead));
+ok("team lead: SLA is a tab of its own (owner, 23 Dec 2026); RACI is a Reports sub tab", JSON.stringify(navSteps("sla", navL, lead)) === JSON.stringify([{ l: "SLA", k: "top" }]) && JSON.stringify(navSteps("raci", navL, lead)) === JSON.stringify([{ l: "Reports", k: "top" }, { l: "RACI", k: "page" }]), navSteps("raci", navL, lead));
 ok("Settings: your name at the top right, then Settings, then Appearance", path("theme", biller, navB) === "me:Aisha Verma > item:Settings > page:Appearance", path("theme", biller, navB));
 ok("a page this person cannot open has no path (and no loop)", navSteps("live", navB, biller) === null && navSteps("portfolio", navB, biller) === null && navSteps("nope", navL, lead) === null);
 const topics = T.filter((t) => t.p);

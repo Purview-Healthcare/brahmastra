@@ -220,9 +220,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/dashboard"); await t(3500); await p.locator(".stk-card").first().waitFor({ timeout: 15000 }).catch(() => {}); await t(800);
     // owner, 15 Dec 2026 (page 2.166.0): Live its own tab; Reports one tab, nothing twice. Owner, 16 Dec 2026 (page 2.180.0): no Compare tab, the compare is on People - Stack Rank
     ok("Reports › People - Stack Rank opens on the Stack report (Compare with off)", (await p.locator(".stk-card").count()) === 1 && !(await p.locator(".stk-compare").count()) && /Compare with/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Client 360 report)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report", await p.locator(".rep-nav button").allInnerTexts());
+    ok("Reports: four sub tabs (People - Stack Rank, Sasha's Third Eye, Client 360 report, RACI)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|Sasha's Third Eye|Client 360 report|RACI", await p.locator(".rep-nav button").allInnerTexts());
     ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
-    ok("the bar: Work, Claims, Audit, Live, Reports, Workflow, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Workflow\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
+    ok("the bar: Work, Claims, Audit, Live, SLA, Reports, Manage (owner, 23 Dec 2026)", /^Work ▾\s*Claims\s*Audit\s*Live\s*SLA\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
     await p.locator('.stk-cmp-seg button:has-text("Last month")').click(); await t(4000);
     { const tx = await p.innerText(".main");
       ok("People - Stack Rank › Compare with Last month: before → now, stack moved, the Reports tab lit", (await p.locator(".stk-compare").count()) === 1 && /Stack moved/i.test(tx) && /Excel of the compare/i.test(tx) && /against/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 400)); }
@@ -248,12 +248,14 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     }
     await open("#/sla"); await t(3500);
     ok("the SLA tab is one embedded app: Drishti's tabs with SLA scorecard and Monday digest beside them", (await p.locator(".ws-tabs button").allInnerTexts()).map((x) => x.trim()).slice(-2).join("|") === "SLA scorecard|Monday digest" && (await p.locator(".rh-iframe").count()) === 1, await p.locator(".ws-tabs button").allInnerTexts());
-    ok("Reports › SLA has no inner tabs; Client 360 report is a sub tab beside Sasha's Third Eye", (await p.locator(".dash-subtabs button").count()) === 0 && (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report" && /on/.test(await p.locator('.rep-nav button:has-text("SLA")').getAttribute("class")));
+    ok("SLA is its own tab, lit, with no inner tabs and not inside Reports", (await p.locator(".dash-subtabs button").count()) === 0 && (await p.locator(".rep-nav").count()) === 0 && /active/.test(await p.locator('.nav > button:has-text("SLA")').getAttribute("class")));
     await as("sasha"); await open("#/live"); await t(2500);
     const later = p.locator('button:has-text("Later")'); if (await later.count()) { await later.first().click(); await t(500); }
+    ok("the VP's Live opens on all their people, under each team lead, with the scope switch", (await p.locator(".live-t .tlrow").count()) > 1 && /All my people/.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 200));
+    await open("#/live?scope=ar"); await t(2500);
     ok("the VP gets the team lead filter", /team lead/i.test(await p.locator(".dash-filters").innerText()));
     ok("the VP sees billers grouped by team lead", (await p.locator(".dash-team .lead-grp").count()) > 0);
-    ok("SLA is inside Reports; no Portfolio & SLA, no My day & reports tab", !(await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) && (await p.locator(".nav > button").filter({ hasText: /^Reports$/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
+    ok("SLA and Reports are on the bar; no Portfolio & SLA, no My day & reports tab", (await p.locator(".nav > button").filter({ hasText: /^SLA$/ }).count()) === 1 && (await p.locator(".nav > button").filter({ hasText: /^Reports$/ }).count()) === 1 && !(await p.locator('.nav > button:has-text("Portfolio")').count()) && !(await p.locator('.nav > button:has-text("My day")').count()));
     const nm = (await p.locator(".dash-team .biller-link").first().innerText()).replace(/[\s›]+$/, "");
     await p.locator(".dash-team .biller-link").first().click(); await t(2500);
     ok("a biller's name opens their claims", /#\/claims/.test(p.url()) && (await p.innerText(".main")).includes(nm), { url: p.url(), nm });

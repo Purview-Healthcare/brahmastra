@@ -107,7 +107,7 @@ S("Every Payment posting team lead audits posting on their clients, named on the
   ok("her Posting audit opens (Where it stands)", !(await err(PI("pqa.deck", { kind: "posting" }))), await err(PI("pqa.deck", { kind: "posting" })));
   ok("and Check-wise", !(await err(PI("pqa.checks", {}))), await err(PI("pqa.checks", {})));
   const page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-  ok("a Payment posting team lead's bar: Audit opens the Posting audit", /\.\.\.\(post \? \[\["deskqa", "Audit"\]\] : \[\]\)/.test(page));
+  ok("a Payment posting team lead's Audit tab opens the Posting audit, not AR's", /\["ar", kind === "ar" \|\| !!me\.qa_auditor\]/.test(page) && /\["posting", !!me\.is_admin \|\| own\("posting"\)/.test(page));
 }
 
 S("Nobody audits their own work; Responsible stays out");

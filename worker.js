@@ -1872,6 +1872,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 const fileNameOf = (cl, scope, month) => `${cl.code || cl.name} - ${FILE_LABEL[scope]} production - ${MONTH_SHORT[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}.xlsx`;
 function filesScopesFor(user, clientId) {
   if (user.is_admin) return FILE_SCOPES;
+  if (evOnly(user)) return null;   // AR, posting and submission files hold patients' rows that are not EV's
   const desk = deskOf(user);
   if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return null; return desk === "both" ? ["posting", "submission"] : [desk]; }
   if (!inScope(user, clientId)) return null;
@@ -9846,12 +9847,13 @@ const ledgerBase = (lg) => `/drives/${encodeURIComponent(lg.drive_id)}/items/${e
 /* who may see a client's ledgers of a kind: the admin, the desk people of that kind on the client, AR people in scope (to read) */
 function ledgerKindsFor(user, clientId) {
   if (user.is_admin) return LEDGER_KINDS_ALL;
+  if (evOnly(user)) return [];
   const desk = deskOf(user);
   if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return []; return desk === "both" ? LEDGER_KINDS_ALL : desk === "submission" ? ["submission", "fax"] : [desk]; }
   return inScope(user, clientId) ? LEDGER_KINDS_ALL : [];
 }
 /* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
-const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
+const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (!evOnly(u) && u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
   || (!deskOf(u) && canEditClient(u, clientId)))));
 /* 2.197.0 (owner, 21 Dec 2026): the client's EOB folder (OneDrive › Brahmastra Clients › client › Production › Payment posting ›
    EOB, and the folders in it). A file belongs to a Denial row when its name has the row's Claim # (letters and digits, 4 or more).
@@ -11464,7 +11466,8 @@ const OPS = {
 
   /* ---- users (supervisor) ---- */
   "users.list": async ({ env, user }) => {
-    const users = await visibleUsers(env, user);
+    // someone only on EV: the EV people only (owner, 23 Dec 2026: an EV team lead gives team tasks and picks people as AR's does)
+    const users = (await visibleUsers(env, user)).filter((u) => !evOnly(user) || deskMate(user, u));
     // in_span: the people who are theirs (Edit, Sign-in code, Reset password, coaching); the rest are seen through a client only
     const span = user.scope ? new Set((await accountSpan(env, user)).map((u) => u.id)) : null;
     // Claims per day: the target of today (Manage › Team), which is what allocation and My day use
@@ -12935,16 +12938,16 @@ const OPS = {
   },
   /* Posting floor now (see pteamLive), Out today and Share out (see pteamShare). */
   "pteam.live": async ({ env, user, payload }) => pteamLive(env, user, payload),
-  /* Which scopes the viewer's people work in, for the scope switch on Reports, Live and Audit (owner, 23 Dec 2026). own: their own. */
+  /* Which scopes the viewer's people work in, for the scope switch on Reports, Live and Audit (owner, 23 Dec 2026). n: active
+     people a scope. own: the viewer's own scope. */
   "people.scopes": async ({ env, user }) => {
     if (user.role !== "supervisor") throw denied("This is for team leads and above.");
-    const span = await stackSpan(env, user), post = (await pstackSees(env, user)) ? await pstackSpan(env, user) : new Set(), n = { ar: 0, ev: 0, posting: 0, submission: 0 };
-    const at = (await tgPeople(env, user)).people;   // EV and Submission people of the clients they lead on the client card too
-    const more = new Set(at.map((u) => u.id));
+    const dk = deskOf(user), own = evOnly(user) ? "ev" : dk === "both" ? "posting" : dk || "ar", mgr = isManagerUp(user);
+    const mine = await stackMine(env, user), span = await stackSpan(env, user), post = (await pstackSees(env, user)) ? await pstackSpan(env, user) : new Set(), n = { ar: 0, ev: 0, posting: 0, submission: 0 };
+    // a team lead's own scope as their stack lists it; another scope only for the people who report to them (a manager: their whole span)
     for (const u of await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1")) { const d = stackDeskOf(u);
-      if (d === "posting") { if (post.has(u.id)) n.posting++; } else if (span.has(u.id) || more.has(u.id)) n[d]++; }
-    const dk = deskOf(user), own = evOnly(user) ? "ev" : dk === "both" ? "posting" : dk || "ar";
-    return { n, own, both: dk === "both", all: isManagerUp(user) };
+      if (d === "posting" ? post.has(u.id) : mine.has(u.id) || ((mgr || d === own || (dk === "both" && d === "submission")) && span.has(u.id))) n[d]++; }
+    return { n, own, both: dk === "both", all: mgr };
   },
   /* Live for every scope, the same columns (livePeople): scope all, ev or submission. AR's own floor is team.huddle, posting's pteam.live. */
   "live.people": async ({ env, user, payload }) => livePeople(env, user, payload),

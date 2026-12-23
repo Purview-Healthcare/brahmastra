@@ -2222,17 +2222,17 @@ const HELP_TOPICS = [
   { id: "outtoday", t: "Mark someone out today and share their claims", k: "out today leave absent half day rebalance reallocate not logged in sick", who: "Team leads and up", f: "l",
     s: ["Open Live status and find the person.", "Press Out today and give a reason.", "Press Rebalance to share their untouched claims equally between the people who are in.",
       "In after all gives the day back."], to: [["live"]] },
-  { id: "teamstatus", t: "Team status", k: "team status dashboard production attainment target report people", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Team status.", "Pick the client, team lead and dates (Today, This week, This month, Custom).", "See each person's work against the target."], to: [["dashboard", { tab: "team" }]] },
+  { id: "teamstatus", t: "Team status", k: "team status dashboard production attainment target report people", who: "Team leads and up", f: "l dl",
+    s: ["Open Reports, then People - Stack Rank.", "Pick the month and the client.", "See each person's work against the target. A manager picks the scope on top: All my people, AR & EV, Payment posting or Submission."], to: [["dashboard"]] },
   { id: "invstatus", t: "Inventory status", k: "inventory status dashboard aging ar over 90 where claims stand", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Inventory status.", "See where every claim stands today, client by client.", "It shows what to work first to meet the SLA this month."], to: [["dashboard", { tab: "inventory" }]] },
+    s: ["Open Live, then Inventory.", "See where every claim stands today, client by client.", "It shows what to work first to meet the SLA this month."], to: [["portfolio"]] },
   { id: "deskdash", t: "Desk dashboard", k: "dashboard desk posting submission needs you now received submitted", who: "Payment posting and Submission team leads", f: "dl",
-    s: ["Open Dashboard.", "Needs you now lists the first hand-offs by due time.", "It also shows why claims needed AR's help and, for Submission, rejections by code."], to: [["dashboard"]] },
-  { id: "client360", t: "Client 360 and the client report", k: "client 360 report health pdf call pack month end checklist", who: "Team leads, managers and the VP", f: "l",
+    s: ["Open Work, then your desk page, then Dashboard.", "Needs you now lists the first hand-offs by due time.", "It also shows why claims needed AR's help and, for Submission, rejections by code."], to: [["handoffs", { board: "dash" }]] },
+  { id: "client360", t: "Client 360 and the client report", k: "client 360 report health pdf call pack month end checklist", who: "Team leads, managers and the VP", f: "l dl",
     s: ["Open Reports, then Client 360 report (beside Sasha's Third Eye).", "Pick the client. Press Open Client 360 for the one page view.", "It shows the health line, AR, over 90, SLA, requests waiting on the client and the month-end checklist.",
       "Client call pack (PDF) prints it for a meeting."], to: [["c360report"]] },
-  { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Stack report.", "It shows each person's month in points and a Stack from 5 to 0."], to: [["dashboard", { tab: "stack" }]] },
+  { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l dl",
+    s: ["Open Reports, then People - Stack Rank.", "It shows each person's month in points and a Stack from 5 to 0.", "Submission has no score yet: it says In process."], to: [["dashboard"]] },
   { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
     s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]], p: ["Entries", "Download CSV"] },
   { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
@@ -2248,9 +2248,9 @@ const HELP_TOPICS = [
   { id: "digest", t: "Monday digest email", k: "monday digest email weekly summary manager", who: "Team leads and up", f: "l dl",
     s: ["Every Monday morning the digest email goes out.", "Open SLA, then Monday digest, to preview it or email yourself a copy.", "Turn it off or on in Settings, Email."], to: [["sla"]] },
   { id: "raci", t: "RACI page", k: "raci responsible accountable consulted informed missed tasks", who: "SMEs and up", f: "l dl",
-    s: ["Open RACI.", "One row per client: who is Responsible, Accountable, Consulted and Informed.", "Each row also counts missed tasks."], to: [["raci"]] },
+    s: ["Open Reports, then RACI.", "One row per client: who is Responsible, Accountable, Consulted and Informed.", "Each row also counts missed tasks."], to: [["raci"]] },
   { id: "roles", t: "Who sees what (roles)", k: "role roles access permission biller team lead admin manager see pages why can't", who: "Everyone", f: "b l d dl",
-    s: ["Billers see My day and My work.", "Team leads see Live status, Dashboard, Claims, Work and Manage for their own clients.", "Payment posting and Submission people see their desk.",
+    s: ["Billers see My day and My work.", "Every team lead has the same tabs: Work, Claims, Audit, Live, SLA, Reports and Manage, filled with their own team's work.", "Payment posting and Submission people see their desk.",
       "Settings has What you can see. It explains why you see what you see."], to: [["settings"]] },
   { id: "search", t: "Search for a page, client or claim (Ctrl+K)", k: "search find ctrl k claim number patient account page jump", who: "Everyone", f: "b l d dl",
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
@@ -2699,7 +2699,7 @@ const navFor = (me, ho, fb, at, tk) => {
   const desk = deskOf(me, ho);
   // One bar for every team lead and up (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the
   // team leads"): AR, Payment posting, Submission and EV get the same tabs in the same order, filled with their own people and work.
-  // SLA and Live are tabs of their own; RACI and the other reports are inside Reports. Under Work and Manage, AR's own screens
+  // Workflow is not on this bar: the owner wants it as a side tab, like Feedback (23 Dec 2026). SLA and Live are tabs of their own; RACI and the other reports are inside Reports. Under Work and Manage, AR's own screens
   // (inventory, SAAG reference, TFL) show for AR only: the desks work on what is handed to them.
   if (me.role === "supervisor") {
     const kind = leadKind(me), ar = kind === "ar";
@@ -2708,7 +2708,7 @@ const navFor = (me, ho, fb, at, tk) => {
       ...(ar ? [["inventory", "Inventory & allocation"]] : []), ...evTab(me, ho), ["escalations", "Escalation tracker"], ["files", "Files"], ...(ar && at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
     // Client 360 is not on the menu: it opens from Reports › Client 360 report and from a client's name or link
     const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
-    return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["sla", "SLA"], ["dashboard", "Reports"], ...wf, { g: "Manage", items: manage }];
+    return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["sla", "SLA"], ["dashboard", "Reports"], { g: "Manage", items: manage }];
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
@@ -2734,7 +2734,7 @@ const navItems = (nav) => nav.flatMap((x) => (Array.isArray(x) ? [x] : x.items))
    menu), and the pages the menu reaches under another name. The app's pages and the bell read this one list, so a bell line
    (the month-end steps past due open Client 360) shows for everyone who can open its page. */
 const openableViews = (me, nav, handoffs) => [...navItems(nav).map((x) => x[0]), "settings", "mytasks", ...(me.role !== "supervisor" ? [] : [...(evOnlyUi(me) ? [] : ["digest", "client"]),
-  ...REPORT_VIEWS, ...Object.keys(LEAD_ALIAS), ...(leadKind(me) === "ar" ? Object.keys(NAV_ALIAS) : ["locations", "teamtoday"])])];
+  "workflow", ...REPORT_VIEWS, ...Object.keys(LEAD_ALIAS), ...(leadKind(me) === "ar" ? Object.keys(NAV_ALIAS) : ["locations", "teamtoday"])])];
 // every project: the Vice President, or an Assistant Vice President under their own title
 /* A person's email as the page shows it: never the made-up address Brahmastra keeps for someone the roster has no email for. */
 const NO_EMAIL = "no email in Purview Shastra";
@@ -2747,7 +2747,7 @@ const CMDK_ALSO = { raci: "RACI responsible accountable consulted informed", qaa
 /* The pages Ctrl+K offers: the bar, and for AR team leads and up the Reports and Live sub tabs by their own names. */
 const cmdkPages = (me, nav) => { const base = navItems(nav).concat([["settings", "Settings"]]);
   if (me.role !== "supervisor") return base;
-  const extra = [...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ...(leadKind(me) === "ar" ? [["portfolio", "Live › Inventory"]] : [])];
+  const extra = [["workflow", "Workflow"], ...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ...(leadKind(me) === "ar" ? [["portfolio", "Live › Inventory"]] : [])];
   return base.filter(([k]) => k !== "dashboard").concat(extra); };
 function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const [q, setQ] = useState("");
@@ -3021,7 +3021,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
   });
   const nav = navFor(me, handoffs, fb, attention, tasks);
-  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
+  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "workflow" ? "Workflow" : view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
   // Client 360 is off the menu (it opens from Dashboard › Client 360 report): the Dashboard tab stays lit on it
   const navKey = view === "client" ? "dashboard" : me.role === "supervisor" ? (REPORT_VIEWS.includes(view) ? "dashboard" : view === "digest" ? "sla" : LEAD_ALIAS[view] || NAV_ALIAS[view] || view) : view;
   useEffect(() => { document.title = pageLabel + " · Brahmastra"; }, [pageLabel]);
@@ -3313,9 +3313,10 @@ function useScopePick(me, params, page, handoffs) {
   const kind = leadKind(me), n = sc.n || {}, own = (k) => k === kind || (kind === "both" && (k === "posting" || k === "submission")), has = (k) => !!me.is_admin || own(k) || n[k] > 0;
   let list;
   if (page === "stack") list = [["arev", has("ar") || has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
-  // AR's own floor and AR's audit are for AR's team leads (and the client's QA person); a desk's team lead audits their own desk
+  // AR's own floor and AR's audit are for AR's team leads (and the client's QA person); a desk's team lead audits their own
+  // desk; a manager of posters opens the Posting audit (the server says what they may do in it)
   else if (page === "live") list = [["ar", kind === "ar"], ["ev", has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
-  else list = [["ar", kind === "ar" || !!me.qa_auditor], ["ev", has("ev") || !!(handoffs && handoffs.ev_sup)], ["posting", !!me.is_admin || own("posting")], ["submission", has("submission")]];
+  else list = [["ar", kind === "ar" || !!me.qa_auditor], ["ev", has("ev") || !!(handoffs && handoffs.ev_sup)], ["posting", !!me.is_admin || own("posting") || (!!sc.all && n.posting > 0)], ["submission", has("submission")]];
   list = list.filter(([, on]) => on).map(([k]) => k);
   if (page !== "audit" && (list.length > 1 || (page === "live" && kind !== "ar" && n.ar > 0))) list = ["all", ...list];
   const mine = page === "stack" && (kind === "ar" || kind === "ev") ? "arev" : kind === "both" ? "posting" : kind;
@@ -3532,6 +3533,8 @@ const canStack = (me) => !!me && me.role === "supervisor" && !isSmeUI(me);
    month) or Custom dates (two date ranges, worked out for those days with the month's typed values). Each cell before → now,
    rank and stack moves, and What changed (worst first, copy for 1:1s). Server: stack.compare. ---------- */
 const STK_CMP = [["off", "Off"], ["week", "Last week"], ["last", "Last month"], ["pick", "Pick month"], ["dates", "Custom dates"]];
+const stkMonthAdd = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const stkMonthEnd = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 // Custom dates start on this month's finished days against the same days of last month
 function stkCmpDates(cd) {
   const t = todayISO(), y = addDaysISO(t, -1), af = cd.af || (y.slice(0, 7) + "-01"), at = cd.at || y;
@@ -4594,16 +4597,16 @@ function StackAll({ me, params, openScope }) {
   const [cmp, setCmp] = useState(() => (params && STK_CMP.some(([k]) => k === params.cmp) ? params.cmp : "off")), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
   const [leadF, setLeadF] = useState(""), [person, setPerson] = useState(null), [edit, setEdit] = useState(null);
   const q = useRpc("stack.month", month ? { month } : {}, [month]), d = q.data;
-  const pq = useRpc("pstack.month", { month: d ? d.month : "" }, [d && d.month], !!d), p = pq.data;
+  const pq = useRpc("pstack.month", { month: d ? d.month : "" }, [d && d.month], !!d), p = pq.data && d && pq.data.month === d.month ? pq.data : null;
   useEffect(() => { navKeep({ cmp: cmp === "off" ? undefined : cmp }); }, [cmp]);
   useEffect(() => { if (d && d.month) navKeep({ month: d.month }); }, [d && d.month]);
-  const rows = useMemo(() => (d ? stkAllRows(d.rows, p && p.month === d.month ? p.rows : []) : []), [d, p]);
+  const rows = useMemo(() => (d ? stkAllRows(d.rows, p ? p.rows : []) : []), [d, p]);
   if (q.error && !d) return <ErrorBox error={q.error} />;
-  if (!d || (pq.loading && !p)) return <div className="card"><Spinner label="Working out the month…" /></div>;
+  if (!d || (!p && !pq.error)) return <div className="card"><Spinner label="Working out the month…" /></div>;
   const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), scored = shown.filter((r) => r.scored), avg = scored.length ? scored.reduce((a, r) => a + r.s.pct, 0) / scored.length : null;
-  const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" ? p : d;
-  const of = (r) => (r.desk === "posting" ? p.lines.of : d.lines.of), op = (r) => (r.desk === "posting" ? "pstack.save" : "stack.save"), again = () => { q.reload(); pq.reload(); };
+  const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" && p ? p : d;
+  const of = (r) => (r.desk === "posting" && p ? p.lines.of : d.lines.of), op = (r) => (r.desk === "posting" ? "pstack.save" : "stack.save"), again = () => { q.reload(); pq.reload(); };
   const download = () => { try { const wb = XLSX.utils.book_new(), pc = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "AL", "LWP", "Late logins", "Days break over", "Total", "Out of", "%", "Stack"],
       ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.al, r.lwp, r.late, r.brk, ...(r.scored ? [r.s.total, of(r), pc(r.s.pct), r.s.stack] : ["", "", "", "In process"])])]), "All my people");
@@ -15275,7 +15278,11 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
     </div>
   );
 }
-function FilesView({ ctx, me, handoffs }) {
+function FilesView(props) {
+  if (evOnlyUi(props.me)) return <div className="stack"><h1>Files</h1><InProcess what="Files for Eligibility Verification" now="The AR, Payment posting and Submission month files are here for their teams. The EV sheets are on the EV page, Files." go={() => props.go("dentalev")} goLabel="Open Eligibility Verification" /></div>;
+  return <FilesList {...props} />;
+}
+function FilesList({ ctx, me, handoffs }) {
   const [tree, setTree] = useState(null);
   const [err, setErr] = useState(null);
   const [open, setOpen] = useState({});

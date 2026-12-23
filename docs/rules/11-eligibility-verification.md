@@ -1,7 +1,8 @@
 # Eligibility Verification (the dental EV team)
 
-The EV team's own screens, under **Work › Eligibility Verification**. Someone only on EV sees nothing else: the
-server allows them the EV screens, Settings and Feedback and refuses the AR, Posting and Submission work. Admins
+The EV team's own screens, under **Work › Eligibility Verification**. A biller only on EV sees nothing else: the
+server allows them the EV screens, Settings and Feedback and refuses the AR, Posting and Submission work. An EV team lead
+has the same bar and reports as every team lead, on EV people and claims sent to EV (rules 02, *Same in every scope*). Admins
 and anyone on EV reach it from the Work menu. Each person sees the clients their roster projects put them on, and
 a manager also every project of the people below them, the same span as everywhere else in Brahmastra.
 

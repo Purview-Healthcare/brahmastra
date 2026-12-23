@@ -259,6 +259,8 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 Owner: "Fix all, in posting want a performance report exactly like AR users and TLs dashboard for poster TL and users".
 
+- **Where these pages sit since page 2.246.0**: rules 02, *Same in every scope*. Stack Rank is in Reports, Live and Audit are tabs, for every
+  scope in the same place.
 - **One dashboard: Team status & Stack Rank (owner, 23 Dec 2026, page 2.243.0).** Team status and People - Stack Rank of posting are one page
   with one filter bar and one row a poster: rank, Stack and total, then the work for the dates picked, then the month's points and the typed cells
   (Team player, PKT, quality fallback). The stack is always the whole month the dates end in; picking a Month sets the dates. Team lead
