@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.242.0";
+const APP_VERSION = "2.243.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2214,6 +2214,8 @@ const HELP_TOPICS = [
   { id: "live", t: "Live status (who is working now)", k: "live status floor now working idle who online today realtime", who: "Team leads and up", f: "l",
     s: ["Open Live status.", "Needs you lists escalations, client requests to send and missed tasks.", "Working now shows each biller, their claim and their pace against the target.",
       "Click a biller's name to open their claims."], to: [["live"]] },
+  { id: "postlive", t: "Live (which posters are working now)", k: "live floor now posters working idle out today share out posting", who: "Payment posting team leads", f: "dl",
+    s: ["Open Live.", "It shows each poster: working, idle, out or not started, what they posted today and their desk.", "Press Out today if someone is absent, then Share out to give their open claims to the others."], to: [["live"]] },
   { id: "outtoday", t: "Mark someone out today and share their claims", k: "out today leave absent half day rebalance reallocate not logged in sick", who: "Team leads and up", f: "l",
     s: ["Open Live status and find the person.", "Press Out today and give a reason.", "Press Rebalance to share their untouched claims equally between the people who are in.",
       "In after all gives the day back."], to: [["live"]] },
@@ -2453,6 +2455,8 @@ function helpNavSteps(v, nav, me) {
   if (v === "settings") return [{ l: me.name || me.email || "your name", k: "me" }, { l: "Settings", k: "item" }];
   const sub = REPORT_PAGES.find(([x]) => x === v) || LIVE_PAGES.find(([x]) => x === v);
   const topV = sub && (LIVE_PAGES.includes(sub) ? "live" : "dashboard");
+  // Inventory (under Live) is AR's only: a posting lead's Live is their floor
+  if (v === "portfolio" && !nav.some((e) => !Array.isArray(e) && e.items.some(([x]) => x === "inventory"))) return null;
   if (sub && topV !== v) { const top = helpNavSteps(topV, nav, me); return top ? [...top, { l: sub[1], k: "page" }] : null; }
   return NAV_ALIAS[v] && NAV_ALIAS[v] !== v ? helpNavSteps(NAV_ALIAS[v], nav, me) : null;
 }
@@ -2689,9 +2693,10 @@ const navFor = (me, ho, fb, at, tk) => {
   // RACI first, in front of SLA
   // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
   // owner, 18 Dec 2026: a Payment posting team lead audits their posting team (the Posting audit: checks, ledger lines, the posting
+  // owner, 23 Dec 2026: a posting lead has Live too, as AR has: the posters right now (PostLivePage; it was Dashboard > Floor now)
   // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
   if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
-    return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
+    return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ...(post && !isSmeUI(me) ? [["live", "Live"]] : []), ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
     { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, ...wf, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
@@ -2714,7 +2719,7 @@ const navFor = (me, ho, fb, at, tk) => {
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
    (People and Quality): now only its own. Owner, 16 Dec 2026: no Compare tab (it showed Third Eye's Comparison twice). The
    people compare and What changed (the old Insights) are People - Stack Rank's Compare with; the inventory compare is on Live ›
-   Inventory; the quality compare is Third Eye's Comparison; Posting and Submission keep Team · compare on their desk pages. */
+   Inventory; the quality compare is Third Eye's Comparison; Submission keeps Team · compare on its desk page, posting's is on its Stack Rank. */
 const REPORT_PAGES = [["dashboard", "People - Stack Rank", "How is each person doing?"], ["sla", "SLA", "How is each client?"],
   ["thirdeye", "Sasha's Third Eye", "What errors, which auditors?"], ["c360report", "Client 360 report", "What goes to the client?"]];
 /* The pages that open inside Reports (the Reports tab stays lit on them); compare and insights are old links: they open People
@@ -2766,7 +2771,7 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const results = [];
   pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
-  if (needle && me.role === "supervisor" && can("live")) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
+  if (needle && me.role === "supervisor" && can("live") && !deptDesk(me).desk) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
   results.sort((a, b) => CMDK_ORDER.indexOf(a.kind) - CMDK_ORDER.indexOf(b.kind));
   const pick = (r) => { if (!r) return; onClose(); r.run(); };
@@ -3383,6 +3388,8 @@ const canStack = (me) => !!me && me.role === "supervisor" && !isSmeUI(me);
    month) or Custom dates (two date ranges, worked out for those days with the month's typed values). Each cell before → now,
    rank and stack moves, and What changed (worst first, copy for 1:1s). Server: stack.compare. ---------- */
 const STK_CMP = [["off", "Off"], ["last", "Last month"], ["pick", "Pick month"], ["dates", "Custom dates"]];
+// the posting stack's: also this week against last week (it was the desk page's Team · compare)
+const PSTK_CMP = [STK_CMP[0], ["week", "Last week"], ...STK_CMP.slice(1)];
 const stkMonthAdd = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const stkMonthEnd = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 // Custom dates start on this month's finished days against the same days of last month
@@ -3394,6 +3401,7 @@ function stkCmpDates(cd) {
 // the two sides: a month as the report has it; a month under way against the same days of the other month
 function stkCmpSpec(cmp, d, vs, cdx) {
   if (cmp === "off") return { a: null, b: null };
+  if (cmp === "week") { const x = cmpSpans("week", "lastweek", {}); return { a: { from: x.a[0], to: x.a[1] }, b: { from: x.b[0], to: x.b[1] } }; }
   if (cmp === "dates") return { a: { from: cdx.af, to: cdx.at }, b: { from: cdx.bf, to: cdx.bt } };
   const other = cmp === "pick" ? vs : stkMonthAdd(d.month, -1);
   if (!d.current) return { a: { month: d.month }, b: { month: other } };
@@ -3432,14 +3440,19 @@ function StackCompare({ a, b, isTl, leadF, clientF }) {
   const q = useRpc("stack.compare", { a, b }, [key]);
   return <StackCompareView q={q} isTl={isTl} leadF={leadF} clientF={clientF} />;
 }
-// the Payment posting stack's compare (pstack.compare, with the picked client): the same data shape, the same view
+/* The Payment posting stack's compare (pstack.compare, with the picked client): the same data shape, the same view. Owner, 23 Dec
+   2026: the desk page's Team · compare is in it: each person's desk work (people.compare) for the same two periods. */
 function PostStackCompare({ a, b, isTl, client }) {
   const key = JSON.stringify([a, b, client || ""]);
   const q = useRpc("pstack.compare", { a, b, ...(client ? { client_id: client } : {}) }, [key]);
-  return <StackCompareView q={q} isTl={isTl} leadF="" clientF="" fileTitle="Payment posting stack compare" />;
+  // the desk's days: the dates asked for (today counts, as on the desk), or the month's finished days on both sides
+  const s = q.data, days = (x, y) => (x && x.from ? [x.from, x.to] : y ? [y.from, y.to < y.from ? y.from : y.to] : []), A = days(a, s && s.a), B = days(b, s && s.b);
+  const dq = useRpc("people.compare", { scope: "posting", a_from: A[0], a_to: A[1], b_from: B[0], b_to: B[1] }, [[...A, ...B].join()], !!s && !isTl);
+  return <><ErrorBox error={dq.error} /><StackCompareView q={q} isTl={isTl} leadF="" clientF="" fileTitle="Payment posting stack compare" desk={(dq.data && dq.data.rows) || []} deskNote={client ? "every client" : "claims done"} /></>;
 }
-function StackCompareView({ q, isTl, leadF, clientF, fileTitle }) {
-  const d = q.data;
+/* desk: a desk's people.compare rows, shown as four more columns on each person's row */
+function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }) {
+  const d = q.data, deskBy = useMemo(() => new Map((desk || []).map((x) => [x.id, x])), [desk]);
   const pairs = useMemo(() => {
     if (!d) return [];
     const list = isTl ? ["tls", "id"] : ["rows", "id"], A = new Map(d.a[list[0]].map((r) => [r.id, r])), B = new Map(d.b[list[0]].map((r) => [r.id, r]));
@@ -3460,10 +3473,11 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle }) {
   const excel = () => {
     const g = (r, k) => { const v = stkVal(r, k); return v == null ? "" : k === "pct" || k === "quality" ? Math.round(v * 1e4) / 100 : Math.round(v * 10) / 10; };
     const head = isTl ? ["Team lead", "Team", "Rank before", "Rank now", "Productivity % before", "now", "Quality % before", "now", "Shrinkage % before", "now", "Total before", "now", "% before", "now", "Stack before", "now"]
-      : ["Person", "Team lead", "Rank before", "Rank now", ...STK_CMP_M.flatMap(([l]) => [l + " before", "now"]), "Total before", "now", "% before", "now", "Stack before", "now", "What changed"];
+      : ["Person", "Team lead", "Rank before", "Rank now", ...STK_CMP_M.flatMap(([l]) => [l + " before", "now"]), "Total before", "now", "% before", "now", "Stack before", "now", "What changed", ...(desk ? ["Desk done before", "now", "Within TAT % before", "now", "Past TAT now", "Back to AR before", "now", "Desk read", "Next step"] : [])];
+    const deskCells = (k) => { const v = (y, f) => (k && k[y] && k[y][f] != null ? k[y][f] : ""); return [v("b", "done"), v("a", "done"), v("b", "tat"), v("a", "tat"), k ? k.past_now || 0 : "", v("b", "sent_back"), v("a", "sent_back"), k ? k.read : "", k ? k.next : ""]; };
     const body = pairs.map((x) => { const s = (r, k) => (r ? r.s[k] : ""), rk = (r) => (r ? r.rank : ""), p = (r, k) => (r && r[k] != null ? Math.round(r[k] * 1e4) / 100 : "");
       return isTl ? [x.name, (x.a || x.b).team_n, rk(x.b), rk(x.a), p(x.b, "prod"), p(x.a, "prod"), p(x.b, "quality"), p(x.a, "quality"), p(x.b, "shrink"), p(x.a, "shrink"), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack")]
-        : [x.name, x.lead_name, rk(x.b), rk(x.a), ...STK_CMP_M.flatMap(([, k]) => [g(x.b, k), g(x.a, k)]), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack"), x.read ? x.read.text : ""]; });
+        : [x.name, x.lead_name, rk(x.b), rk(x.a), ...STK_CMP_M.flatMap(([, k]) => [g(x.b, k), g(x.a, k)]), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack"), x.read ? x.read.text : "", ...(desk ? deskCells(deskBy.get(x.id)) : [])]; });
     try { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Compare");
       XLSX.writeFile(wb, safeName((fileTitle || "Stack compare") + " - " + d.a.label + " against " + d.b.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   const groups = isTl ? [] : groupByLead(pairs, true);
@@ -3484,15 +3498,16 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle }) {
           <div className={"cv-sec " + c} style={{ margin: "0 0 4px" }}>{l}</div>{xs.map((x) => <div key={x.id} className="small stk-read"><b>{x.name}</b>: {x.read.text}</div>)}</div> : null; })}</div></div>}
       <div className="table-wrap"><table className="t stk-t stk-cmp-t"><thead>{isTl
         ? <tr><th>Team lead</th><th className="r">Rank</th><th className="r">Productivity<small>team average</small></th><th className="r">Quality<small>team average</small></th><th className="r">Shrinkage</th><th className="r">Total<small>of {d.lines.tl_of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>
-        : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">Quality</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>}</thead>
+        : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">Quality</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th>
+          {desk && <><th className="r pb-s">Desk<small>{deskNote}</small></th><th className="r">Within TAT</th><th className="r" title="Open with them now, past the TAT (on hold left out)">Past TAT<small>now</small></th><th className="r">Back to AR</th></>}</tr>}</thead>
         <tbody>{isTl ? pairs.map((x) => <StkCmpRow key={x.id} x={x} tl />)
           : groups.map((g) => { const av = (side) => { const xs = g.rows.map((x) => x[side]).filter(Boolean); return xs.length ? xs.reduce((s, r) => s + r.s.pct, 0) / xs.length : null; };
-            return <React.Fragment key={g.key || "none"}><tr className="lead-grp"><td colSpan={11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></td></tr>
-              {g.rows.map((x) => <StkCmpRow key={x.id} x={x} />)}</React.Fragment>; })}</tbody></table></div>
+            return <React.Fragment key={g.key || "none"}><tr className="lead-grp"><td colSpan={desk ? 15 : 11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></td></tr>
+              {g.rows.map((x) => <StkCmpRow key={x.id} x={x} desk={desk ? deskBy.get(x.id) || {} : null} />)}</React.Fragment>; })}</tbody></table></div>
     </>}
   </div>;
 }
-function StkCmpRow({ x, tl }) {
+function StkCmpRow({ x, tl, desk }) {
   const { a, b } = x, v = (r, k) => stkVal(r, k);
   const rank = <td className="num"><b>{a ? a.rank : "–"}</b><div className="tiny">{a && b ? (b.rank - a.rank ? <span className={(b.rank > a.rank ? "green-ink" : "red-ink") + " b"}>{b.rank > a.rank ? "▲" : "▼"} {Math.abs(b.rank - a.rank)}</span> : <span className="muted">=</span>) : null} <span className="muted">was {b ? b.rank : "–"}</span></div></td>;
   const stack = <td><span className="row nw" style={{ gap: 5 }}><StkChip n={b ? b.s.stack : null} /><span className="muted">→</span><StkChip n={a ? a.s.stack : null} /></span><StkMoved a={a ? a.s.stack : null} b={b ? b.s.stack : null} /></td>;
@@ -3501,7 +3516,9 @@ function StkCmpRow({ x, tl }) {
     <StkCell a={v(a, "prod")} b={v(b, "prod")} kind="pct" /><StkCell a={v(a, "quality")} b={v(b, "quality")} kind="pct" /><StkCell a={v(a, "shrink")} b={v(b, "shrink")} kind="pct" lower />{tot}{stack}</tr>;
   return <tr><td className="who"><b>{x.name}</b>{x.read && x.read.tone !== "same" ? <div className={"tiny " + (x.read.tone === "bad" ? "red-ink" : x.read.tone === "warn" ? "amber-ink" : x.read.tone === "good" ? "green-ink" : "muted")}>{x.read.tone === "bad" ? "Do today" : x.read.tone === "warn" ? "This week" : x.read.tone === "good" ? "Keep going" : x.read.text}</div> : null}</td>{rank}
     {STK_CMP_M.filter(([, k]) => k !== "lv").slice(0, 2).map(([, k, kind, lower]) => <StkCell key={k} a={v(a, k)} b={v(b, k)} kind={kind} lower={lower} />)}
-    <StkCell a={v(a, "lv")} b={v(b, "lv")} lower num /><StkCell a={v(a, "late")} b={v(b, "late")} lower num /><StkCell a={v(a, "brk")} b={v(b, "brk")} lower num /><StkCell a={v(a, "tos")} b={v(b, "tos")} kind="min" />{tot}{stack}</tr>;
+    <StkCell a={v(a, "lv")} b={v(b, "lv")} lower num /><StkCell a={v(a, "late")} b={v(b, "late")} lower num /><StkCell a={v(a, "brk")} b={v(b, "brk")} lower num /><StkCell a={v(a, "tos")} b={v(b, "tos")} kind="min" />{tot}{stack}
+    {desk && <><td className="num pb-s">{cmpCell(desk.a, desk.b, "done")}{desk.read && <div className="tiny muted" title={desk.next || ""}>{desk.read}</div>}</td><td className="num">{cmpCell(desk.a, desk.b, "tat", { fmt: (v) => v + "%", pts: true })}</td>
+      <td className={"num b " + (desk.past_now ? "red-ink" : "")}>{desk.past_now || 0}</td><td className="num">{cmpCell(desk.a, desk.b, "sent_back", { lower: true })}</td></>}</tr>;
 }
 const stkPct = (v) => (v == null || !isFinite(v) ? "–" : Math.floor(v * 1e4 + 1e-6) / 100 + "%");
 const stkCut = (v) => (v == null || !isFinite(v) ? null : Math.floor(v * 1e4 + 1e-6) / 1e4);
@@ -4207,23 +4224,24 @@ function MyStackCard() {
    (MyPostStackCard). */
 const PSTK_TE = [["target", "posting target", "posting targets"], ["quality", "quality", "qualities"], ["pkt", "PKT score", "PKT scores"]];
 const pstkEnter = (te) => PSTK_TE.filter(([k]) => te[k]).map(([k, one, many]) => plural(te[k], one, many)).join(", ");
-function PostStackTab({ me }) {
-  const [month, setMonth] = useState("");
+/* board (owner, 23 Dec 2026: Team status and Stack Rank as one dashboard): the month, client and team lead come from the page's own
+   filters, and the poster table is the page's one table (board.table), with the stack's points in it. */
+function PostStackTab({ board }) {
   // one client (owner, 16 Dec 2026): the people who posted on it, with that client's Paid, Expected and audit
-  const [client, setClient] = useState("");
-  const q = useRpc("pstack.month", { ...(month ? { month } : {}), ...(client ? { client_id: client } : {}) }, [month, client]), d = q.data;
+  const { month, client, lead: leadId, ver, ids, table, tools } = board;
+  const q = useRpc("pstack.month", { month, ...(client ? { client_id: client } : {}) }, [month, client, ver]), d = q.data;
   const [person, setPerson] = useState(null), [edit, setEdit] = useState(null), [crit, setCrit] = useState(false), [ask, setAsk] = useState(""), [busy, setBusy] = useState(false);
   // the team lead stack (AR's formula on the posters' numbers), and Compare with, as on the AR report
   const [view, setView] = useState("assoc"), [lead, setLead] = useState(null), [tick, setTick] = useState(null);
   const [cmp, setCmp] = useState("off"), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
-  if (q.error && !d) return <ErrorBox error={q.error} />;
-  if (!d) return <div className="card"><Spinner label="Working out the month…" /></div>;
-  const rows = d.rows, mon = d.label.split(" ")[0], lk = d.lock, allLocked = lk.people > 0 && lk.locked === lk.people, by0 = lk.by[0], tm = d.team;
-  const again = () => { if (month !== d.month) setMonth(d.month); else q.reload(); };
+  if (q.error && !d) return <div className="card stack"><ErrorBox error={q.error} />{table(null)}</div>;
+  if (!d) return <div className="card stack"><Spinner label="Working out the month…" />{table(null)}</div>;
+  const rows = d.rows, mon = d.label.split(" ")[0], lk = d.lock, allLocked = lk.people > 0 && lk.locked === lk.people, by0 = lk.by[0];
+  const again = q.reload;
   const cur = person && rows.find((r) => r.id === person.id);
   const tls = d.tls || [], showTl = d.manager || tls.length > 0, isTl = showTl && view === "tl", curLead = lead && tls.find((t) => t.id === lead.id);
   const tlEnter = (d.to_enter.ticks || 0) + (d.to_enter.attrition || 0), tlAvg = tls.length ? tls.reduce((a, t) => a + t.s.pct, 0) / tls.length : null;
-  const picked = d.client, clientOpts = [...(d.clients || []), ...(picked && !(d.clients || []).some((c) => c.id === picked.id) ? [picked] : [])];
+  const picked = d.client;
   const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx);
   const toEnter = d.to_enter.target + d.to_enter.quality + d.to_enter.pkt;
   const chip = picked ? <span className="badge amber stk-state">Live working · {picked.name}</span> : allLocked ? <span className="badge green stk-state">Locked by {by0.name}{lk.by.length > 1 ? " and others" : ""} on {stkDay(istISOOf(by0.at))}</span>
@@ -4236,9 +4254,7 @@ function PostStackTab({ me }) {
         <div className="stk-l">
           {showTl && <div className="seg2" role="tablist" aria-label="Which stack">{[["assoc", "Poster stack"], ["tl", "Team lead stack"]].map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={(isTl ? "tl" : "assoc") === k} className={(isTl ? "tl" : "assoc") === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}
-          {cmp !== "dates" && <div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>}
-          {clientOpts.length > 0 && <div className="stk-f"><Field label="Client"><Combo value={client} onChange={(v) => setClient(v || "")} placeholder="All clients" options={clientOpts.map((c) => ({ id: c.id, label: c.name }))} /></Field></div>}
-          <Field label="Compare with"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Compare with">{STK_CMP.map(([k, l]) =>
+          <Field label="Compare with"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Compare with">{PSTK_CMP.map(([k, l]) =>
             <button key={k} type="button" role="radio" aria-checked={cmp === k} className={cmp === k ? "on" : ""} onClick={() => setCmp(k)}>{l}</button>)}</div></Field>
           {cmp === "pick" && <div className="stk-f"><Field label="Against"><Combo value={vsM || stkMonthAdd(d.month, -1)} clearable={false} onChange={(v) => v && setVsM(v)}
             options={d.months.filter((m) => m.month !== d.month).map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>}
@@ -4247,6 +4263,7 @@ function PostStackTab({ me }) {
           {cmp === "off" && rows.length > 0 && chip}
           <button className="btn sm" onClick={() => setCrit(true)}>How it is worked out</button>
           {cmp === "off" && <button className="btn sm" disabled={!rows.length} onClick={download}>Download Excel</button>}
+          {cmp === "off" && !isTl && tools}
           {cmp === "off" && d.can_lock && <button className="btn sm primary" onClick={() => setAsk("lock")}>Lock {mon}</button>}
           {cmp === "off" && d.can_unlock && <button className="btn sm danger" onClick={() => setAsk("unlock")}>Unlock {mon}</button>}
         </div>
@@ -4258,6 +4275,7 @@ function PostStackTab({ me }) {
         <Field label="from"><input className="input" type="date" value={cdx.bf} max={todayISO()} onChange={(e) => setCd({ ...cdx, bf: e.target.value })} /></Field>
         <Field label="to"><input className="input" type="date" value={cdx.bt} max={todayISO()} onChange={(e) => setCd({ ...cdx, bt: e.target.value })} /></Field></div>}
       {picked && <div className="small muted">Only {picked.name}: the live working, not the locked numbers. A locked month is saved for all clients.</div>}
+      {leadId && (cmp !== "off" || isTl) && <div className="small muted">The team lead filter works on the poster table only: this lists everyone you see.</div>}
       {cmp !== "off" ? <PostStackCompare a={spec.a} b={spec.b} isTl={isTl} client={client} /> : <>
       <ErrorBox error={q.error} />
       {d.current && <div className="small muted">{d.label} is still under way: worked out on its finished days, up to {stkDay(d.through)}.</div>}
@@ -4278,26 +4296,9 @@ function PostStackTab({ me }) {
           <tbody>{tls.map((t) => <StackTlRow key={t.id} t={t} ticks={d.ticks} onOpen={() => setLead(t)} onTick={() => setTick(t)} />)}</tbody></table></div>}
         <div className="row small muted stk-legend"><span><span className="tick y">✓</span> Yes, ticked by the manager</span><span><span className="tick n">✕</span> No</span><span><span className="tick e" /> not ticked yet (counts as No)</span></div>
         <div className="tiny muted">Team handling: {d.ticks.filter(([k]) => k[0] === "t").map((x) => x[1]).join(" · ")}. Client forefront: {d.ticks.filter(([k]) => k[0] === "c").map((x) => x[1]).join(" · ")}.</div>
-      </> : !rows.length ? <Empty>{picked ? "Nobody posted on " + picked.name + " in this month." : "Nobody on the Payment posting stack for this month."}</Empty> : <>
-        <div className="grid stk-kpis">
-          <Kpi label="People listed" value={fmtInt(rows.length)} sub="Payment posting" tone="accent" />
-          <Kpi label="Team average" value={stkPct(tm.score_pct)} sub={"of everyone's percentage · total of " + d.lines.of} />
-          {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{rows.filter((r) => r.s.stack === k).length}</span>} />)}
-          <Kpi label="To enter" value={<span className={toEnter ? "amber-ink" : ""}>{toEnter}</span>} sub={toEnter ? pstkEnter(d.to_enter) + " missing" : allLocked ? "the month is locked" : "nothing missing"} />
-        </div>
-        <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, and quality when none of the person's lines was audited). Everything else fills itself: Paid posted from the posting ledgers, quality from the posting audit, attendance, late logins, breaks and time on floor from Purview Shastra. Click a person to see how each score was worked out.</div>
-        <div className="table-wrap"><table className="t stk-t"><thead><tr>
-          <th>#</th><th>Person</th><th className="r nw">Productivity<small>Paid posted / expected · %</small></th><th className="r">/10</th><th className="r">Quality<small>expected {stkPct(rows[0].quality_goal)}</small></th><th className="r">/10</th>
-          <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
-          <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r" title="Scored and shown, not added to the total">Time on floor<small>a day · not in total</small></th><th className="r">/5</th>
-          <th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack</th></tr></thead>
-          <tbody>{rows.map((r) => <PostStackRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
-            <tr className="lead-grp"><td /><td><b>Team</b><div className="tiny muted">{plural(tm.people, "person", "people")}</div></td>
-              <td className="num">{fmtMoney(tm.achieved)} / {tm.expected == null ? "–" : fmtMoney(tm.expected)}<div className="b">{stkPct(tm.pct)}</div></td><td />
-              <td className="num">{stkPct(tm.quality)}</td><td /><td className="num">{stkN(tm.al, 1)} · {stkN(tm.lwp, 1)}</td><td /><td className="num">{tm.late}</td><td /><td className="num">{tm.brk}</td><td /><td />
-              <td className="num">{stkPct(tm.pkt)}</td><td /><td className="num">{stkHM(tm.tos)}</td><td /><td className="num b">{stkN(tm.total)}</td><td className="num b">{stkPct(tm.score_pct)}</td><td className="num">{stkN(tm.stack, 1)}</td></tr>
-          </tbody></table></div>
-        <div className="tiny muted">The Team line adds up the money and the days, and averages the percentages, totals and Stacks.</div>
+      </> : <>
+        <PostStackStrip rows={leadId ? rows.filter((r) => ids.has(r.id)) : rows} label={d.label} of={d.lines.of} toEnter={toEnter} parts={pstkEnter(d.to_enter)} />
+        {table(d, { onOpen: setPerson, onEdit: (r, field) => setEdit({ r, field }) })}
       </>}
       </>}
       {curLead && <StackLeadModal t={curLead} label={d.label} lines={d.lines} ticks={d.ticks} onTick={() => setTick(curLead)} onClose={() => setLead(null)} />}
@@ -4319,29 +4320,14 @@ function PostStackTab({ me }) {
     </div>
   );
 }
-const pstkProd = (r) => (r.no_emp ? "No Emp ID, so no ledger rows are theirs" : r.target_missing && r.target_missing.length ? "No posting target on " + r.target_missing.join(", ") : !r.clients.length ? "Nothing posted on the days counted" : "");
-function PostStackRow({ r, onOpen, onEdit }) {
-  const can = !!r.can_edit, s = r.s, note = pstkProd(r);
-  return (
-    <tr className="click" onClick={onOpen}>
-      <td className="muted">{r.rank}</td>
-      <td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", r.left_on ? "left " + fmtDate(r.left_on) : "", r.locked ? "locked" : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
-      <td className="num">{fmtMoney(r.achieved)} / {r.expected == null ? <span className="amber-ink">not set</span> : fmtMoney(r.expected)}<div className="b">{stkPct(r.pct)}</div>{note && <div className="tiny amber-ink">{note}</div>}</td>
-      <td className="num"><StkSc v={s.prod} max={10} /></td>
-      <td className="num">{r.quality_from === "audit" ? <span title={plural(r.quality_audits, "line") + " audited, " + plural(r.quality_errors, "error")}>{stkPct(r.quality)}</span> : <StkTyped can={can} empty={r.quality == null} typed={r.quality_typed} text={stkPct(r.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={() => onEdit("quality")} />}</td>
-      <td className="num"><StkSc v={s.qual} max={10} /></td>
-      <td className="num">{stkN(r.al, 1)} · <span className={r.lwp ? "red-ink b" : ""}>{stkN(r.lwp, 1)}</span></td>
-      <td className="num"><StkSc v={s.att} max={10} /></td>
-      <td className="num">{r.late}</td><td className="num"><StkSc v={s.late} max={1} /></td>
-      <td className="num">{r.brk}</td><td className="num"><StkSc v={s.brk} max={1} /></td>
-      <td><StkTyped can={can} typed={r.tp_typed} text={r.tp ? "Yes" : "No"} hint="Yes unless the team lead changes it" onEdit={() => onEdit("tp")} /></td>
-      <td className="num"><StkTyped can={can} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => onEdit("pkt")} /></td>
-      <td className="num"><StkSc v={s.pkt} max={2} /></td>
-      <td className="num">{stkHM(r.tos)}</td><td className="num muted">{stkN(s.tos)}</td>
-      <td className="num b">{stkN(s.total)}</td><td className="num b">{stkPct(s.pct)}</td><td><StkChip n={s.stack} /></td>
-    </tr>
-  );
+/* The month's stacks in one line, above the one table. */
+function PostStackStrip({ rows, label, of, toEnter, parts }) {
+  const avg = rows.length ? rows.reduce((a, r) => a + r.s.pct, 0) / rows.length : null;
+  return <div className="row stk-strip"><span><span className="muted">Stack average, {label}</span> <b>{stkPct(avg)}</b> <span className="tiny muted">total of {of}</span></span>
+    {[5, 4, 3, 2, 1, 0].map((k) => <span key={k} className="row" style={{ gap: 6 }} title={"Posters on Stack " + k}><StkChip n={k} /><b>{rows.filter((r) => r.s.stack === k).length}</b></span>)}
+    <span className={toEnter ? "amber-ink" : "muted"}>{toEnter ? "To enter: " + parts : "Nothing to enter"}</span></div>;
 }
+const pstkProd = (r) => (r.no_emp ? "No Emp ID, so no ledger rows are theirs" : r.target_missing && r.target_missing.length ? "No posting target on " + r.target_missing.join(", ") : !r.clients.length ? "Nothing posted on the days counted" : "");
 /* How one poster's month was worked out: each parameter, what Brahmastra found, the band that applied, the score and where it
    came from. Also opened from the poster's own My posting stack card. */
 function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
@@ -4449,21 +4435,13 @@ function StackDeskSwitch(props) {
     <div className="stack">
       <div className="seg2" role="radiogroup" aria-label="Which team's stack" style={{ alignSelf: "flex-start" }}>{[["ar", "AR"], ["posting", "Payment posting"]].map(([k, l]) =>
         <button key={k} type="button" role="radio" aria-checked={which === k} className={which === k ? "on" : ""} onClick={() => setWhich(k)}>{l}</button>)}</div>
-      {which === "posting" ? <PostingPeople {...props} /> : <StackReportTab {...props} />}
+      {which === "posting" ? <PostTeamStatus {...props} board /> : <StackReportTab {...props} />}
     </div>
   );
 }
-/* The admin's Payment posting people: the stack, or Team status. */
-function PostingPeople(props) {
-  const [v, setV] = useState("stack");
-  return (<div className="stack">
-    <div className="seg2" role="tablist" aria-label="Payment posting" style={{ alignSelf: "flex-start" }}>{[["stack", "Stack"], ["team", "Team status"]].map(([k, l]) =>
-      <button key={k} type="button" role="tab" aria-selected={v === k} className={v === k ? "on" : ""} onClick={() => setV(k)}>{l}</button>)}</div>
-    {v === "team" ? <PostTeamStatus {...props} /> : <PostStackTab me={props.me} />}</div>);
-}
-/* The Payment posting team lead's Dashboard (owner, 17 Dec 2026: "exactly like AR users and TLs dashboard"): Team status (each
-   poster for the dates picked), People - Stack Rank (their posters' stack) and the desk dashboard. */
-const PLEAD_TABS = [["team", "Team status"], ["floor", "Floor now"], ["stack", "People - Stack Rank"], ["desk", "Desk dashboard"]];
+/* The Payment posting team lead's Dashboard. Owner, 23 Dec 2026: Team status and People - Stack Rank are one dashboard, one row a
+   poster (PostTeamStatus with board). The old ?tab=stack links open it. */
+const PLEAD_TABS = [["team", "Team status & Stack Rank"], ["desk", "Desk dashboard"]];
 function PostingLeadDashboard(props) {
   const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
   useEffect(() => { navKeep({ tab }); }, [tab]);
@@ -4471,10 +4449,18 @@ function PostingLeadDashboard(props) {
     <div className="stack">
       <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "stack" ? <><div><h1>People - Stack Rank</h1><div className="sub">Each poster's month in points and a Stack from 5 to 0, on the Payment posting stack sheet.</div></div><PostStackTab me={props.me} /></>
-        : tab === "floor" ? <><div><h1>Floor now</h1><div className="sub">Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><PostFloorNow {...props} /></>
-        : tab === "team" ? <><div><h1>Team status</h1><div className="sub">Each poster for the dates picked: $ posted against target, the desk, quality, time on floor, and what to do next.</div></div><PostTeamStatus {...props} /></>
+      {tab === "team" ? <><div><h1>Team status & Stack Rank</h1><div className="sub">One row a poster: their work for the dates picked, then their month in points and their Stack from 5 to 0.</div></div><PostTeamStatus {...props} board /></>
         : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* The Live tab of a Payment posting team lead (owner, 23 Dec 2026: "Floor now should be a new tab, Live, like AR"). */
+function PostLivePage(props) {
+  const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  return (
+    <div className="stack rep-page live-page">
+      <div className="row between top"><div><h1>Live</h1><div className="sub"><b>Who is in, what moves now?</b> Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><span className="small muted">{stamp}</span></div>
+      <PostFloorNow {...props} />
     </div>
   );
 }
@@ -4580,25 +4566,58 @@ function PosterDashboard(props) {
     <div className="stack">
       <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /></> : <DeskDashboard {...props} />}
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : <DeskDashboard {...props} />}
     </div>
   );
 }
 /* ---------- Posting Team status (server pteam.status): AR's Team status for the posting floor ---------- */
 const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
 const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
-function PostTeamStatus({ ctx, me, go }) {
+/* board: the team lead's and the admin's one dashboard, with the posting stack of the month the dates end in on each row. */
+/* One poster on the one dashboard: r their work for the dates picked (pteam.status), x their month in points (pstack.month). */
+function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
+  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 };
+  const pt = (v, max, cls, tip) => <td className={"num" + (cls || "") + (openIt ? " click" : "")} onClick={openIt} title={tip}>{s ? <StkSc v={v} max={max} /> : <span className="muted">–</span>}</td>;
+  const att = [r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ");
+  return <tr>
+    <td className="muted">{x ? x.rank : "–"}</td>
+    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={onDays} title={"Day by day for " + r.name}>{r.name}</button>
+      <div className="tiny muted">{[r.emp_id, r.doj ? "joined " + fmtDate(r.doj) : "", r.left_on ? "left " + fmtDate(r.left_on) : "", x && x.locked ? "locked" : ""].filter(Boolean).join(" · ")}{!r.emp_id && <span className="red-ink">No Emp ID</span>}</div>
+      {!["Production", "Working"].includes(r.status) && <span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span>}
+      {r.can_act && <button type="button" className="btn link tiny" style={link} onClick={onCoach} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
+    <td className="pb-s">{s ? <button type="button" className="btn link" style={link} onClick={openIt} title="How it was worked out"><StkChip n={s.stack} /></button> : <span className="muted">–</span>}</td>
+    <td className={"num b" + (openIt ? " click" : "")} onClick={openIt}>{s ? <>{stkN(s.total)}<div className="tiny muted">{stkPct(s.pct)}</div></> : "–"}</td>
+    <td className="num pb-s">{r.target == null ? <span className="tiny amber-ink" title={r.target_missing.length ? "No posting target for " + r.target_missing.join(", ") : "Nothing posted yet"}>{r.target_missing.length ? "Not set" : "–"}</span> : fmtMoney(r.target)}
+      {r.target_own && <div className="tiny muted" title={"Set by " + r.target_own.by + ": " + r.target_own.reason}>own target</div>}
+      {r.can_act && <div><button type="button" className="btn link tiny" style={link} onClick={onTarget}>change</button></div>}</td>
+    <td className="num"><b>{fmtMoney(r.posted)}</b><div className="tiny muted">{plural(r.lines, "line")}</div></td>
+    <td className="num" title={r.attain == null ? "" : basisTxt(r)}>{attainStamp(r.attain)}</td>
+    <td className="num">{fmtInt(r.completed)} done{r.within_tat != null && <div className="tiny muted">{r.within_tat}% in TAT</div>}{r.to_ar > 0 && <div className="tiny muted">{r.to_ar} back to AR</div>}{r.open_now > 0 && <div className="tiny muted">{r.open_now} open</div>}{r.past_now > 0 && <div className="tiny red-ink">{r.past_now} past TAT</div>}</td>
+    <td className="num">{qStamp(r.quality, goal)}<div className="tiny muted">{r.audited ? plural(r.audited, "line") : "not audited"}</div>{r.errors > 0 && <div className="tiny muted">{plural(r.errors, "error")}</div>}{r.rework_open > 0 && <div className="tiny amber-ink">{r.rework_open} to fix</div>}</td>
+    <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div>{r.break_min != null && <div className={"tiny " + (r.brk_over ? "amber-ink" : "muted")} title={r.brk_over ? plural(r.brk_over, "day") + " over 1 h" : "Breaks + idle"}>{fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? " · " + r.brk_over + " over" : ""}</div>}</td>
+    <td className="num">{att || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} in</div></td>
+    <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
+    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + " in the month · " + stkPct(x.pct) : "Not on this month's stack")}
+    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + " in the month" : "")}
+    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP in the month" : "")}
+    <td>{x ? <StkTyped can={can} typed={x.tp_typed} text={x.tp ? "Yes" : "No"} hint="Team player: Yes unless the team lead changes it" onEdit={typed("tp")} /> : null}
+      {x && <div className="pb-pkt"><StkTyped can={can} empty={x.pkt == null} typed={x.pkt_typed} text={stkPct(x.pkt)} hint="PKT score" onEdit={typed("pkt")} /></div>}</td>
+    {pt(s && s.others, 5, "", x ? x.late + " late · " + plural(x.brk, "day") + " breaks over" : "")}
+    <td className="pb-s">{r.can_act ? <button type="button" className="btn sm note-btn" title={r.comment || "Add a start, end or comment"} onClick={onNote}>{r.comment ? <span className="clamp3">{r.comment}</span> : "+ Note"}</button> : r.comment ? <span className="small clamp3" title={r.comment}>{r.comment}</span> : <span className="muted">–</span>}</td>
+  </tr>;
+}
+function PostTeamStatus({ board }) {
   const [clientId, setClientId] = useState(""), [leadId, setLeadId] = useState("");
   const [range, setRange] = useState(() => newRange("month"));
   const span = rangeSpan(range);
   const q = useRpc("pteam.status", { from: span && span[0], to: span && span[1], client_id: clientId || undefined, lead_id: leadId || undefined },
     [clientId, leadId, span && span[0], span && span[1]], !!(span && span[0]));
   const d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
-  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null);
+  const [closed, setClosed] = useState({}), [edit, setEdit] = useState(null), [tgt, setTgt] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(null), [coach, setCoach] = useState(null), [ver, setVer] = useState(0);
   const word = rangeText(range).toLowerCase(), groups = groupByLead(rows, d && !d.self);
   const sg = (d && d.suggestions) || { today: [], week: [], good: [] };
   const saveNote = async () => { setBusy(true); try { await rpc("pteam.saveNote", { user_id: edit.r.id, start_date: edit.start || "", end_date: edit.end || "", comment: edit.comment || "" }); toast("Saved for " + edit.r.name + "."); setEdit(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
-  const saveTgt = async () => { setBusy(true); try { await rpc("pteam.setTarget", { user_id: tgt.r.id, target: tgt.value === "" ? 0 : Number(tgt.value), reason: tgt.reason || "" }); toast("Target saved for " + tgt.r.name + "."); setTgt(null); q.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
+  const saveTgt = async () => { setBusy(true); try { await rpc("pteam.setTarget", { user_id: tgt.r.id, target: tgt.value === "" ? 0 : Number(tgt.value), reason: tgt.reason || "" }); toast("Target saved for " + tgt.r.name + "."); setTgt(null); q.reload(); setVer((v) => v + 1); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
   const logQ = useRpc("pteam.targetLog", { user_id: tgt && tgt.r.id }, [tgt && tgt.r.id], !!tgt);
   const copy = async () => {
     const block = (title, list) => list.length ? title + "\n" + list.map((x) => "- " + x.who + (x.lead ? " (" + x.lead + ")" : "") + ": " + x.seen + ". " + x.do).join("\n") : "";
@@ -4622,6 +4641,31 @@ function PostTeamStatus({ ctx, me, go }) {
         {x.items.map((it, i) => <div key={i} className={i ? "mt8" : ""}><div className="small muted">{it.seen}</div><div className="sgdo">→ {it.do}</div></div>)}</div></li>)}</ul> : <div className="small muted" style={{ padding: "4px 10px" }}>Nothing here.</div>}</div>; };
   const basisTxt = (r) => r.attain_basis === "done" ? fmtMoney(r.posted_done) + " of " + fmtMoney(r.expected_done) + " to yesterday" : fmtMoney(r.posted_today) + " of " + fmtMoney(r.expected_today) + " today";
   const maxDay = Math.max(1, ...((d && d.by_day) || []).map((x) => x.amount));
+  // the stack's month: the month the dates end in; picking a month sets the dates to it
+  const stkMonth = span ? span[1].slice(0, 7) : todayISO().slice(0, 7), thisMonth = todayISO().slice(0, 7);
+  const pickMonth = (m) => setRange(m === thisMonth ? newRange("month") : { key: "custom", from: m + "-01", to: addDaysISO(stkMonthAdd(m, 1) + "-01", -1) });
+  const monthOpts = Array.from({ length: 13 }, (_, i) => stkMonthAdd(thisMonth, -i)).map((m) => ({ id: m, label: STK_MON[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4) }));
+  const groupSum = (gr) => { const g = gr.filter((r) => r.attain != null), sum = (l, f) => l.reduce((a, r) => a + (f(r) || 0), 0), n = sum(gr, (r) => r.audited);
+    const x = sum(g, (r) => (r.attain_basis === "done" ? r.expected_done : r.expected_today)), p = sum(g, (r) => (r.attain_basis === "done" ? r.posted_done : r.posted_today));
+    return { posted: sum(gr, (r) => r.posted), attain: x > 0 ? Math.round(p / x * 1000) / 10 : null, completed: sum(gr, (r) => r.completed), past: sum(gr, (r) => r.past_now), quality: n ? (n - sum(gr, (r) => r.errors)) / n : null,
+      floor: gr.some((r) => r.on_floor_min != null) ? sum(gr, (r) => r.on_floor_min) : null }; };
+  const boardTable = (sd, act) => { const by = new Map(((sd && sd.rows) || []).map((x) => [x.id, x])), rankOf = (r) => (by.has(r.id) ? by.get(r.id).rank : 9999);
+    return <><div className="table-wrap"><table className="t stk-t pboard"><thead>
+      <tr className="pb-grp"><th colSpan={2} /><th colSpan={2} className="pb-s">Stack{sd ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
+      <tr><th title="Rank in the month's stack">#</th><th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
+        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
+        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
+        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>
+      <tbody>{groups.map((g) => { const key = g.key || "none", isOpen = !closed[key], gs = groupSum(g.rows), st = g.rows.map((r) => by.get(r.id)).filter(Boolean), av = (f) => (st.length ? st.reduce((a, x) => a + f(x), 0) / st.length : null);
+        return <React.Fragment key={key}>
+          <tr className="lead-grp click" onClick={() => setClosed((c) => ({ ...c, [key]: isOpen }))}><td>{isOpen ? "▾" : "▸"}</td><td><b>{g.name}</b><div className="tiny muted">{plural(g.rows.length, "poster")}</div></td>
+            <td className="pb-s" title="The team's average Stack">{st.length ? stkN(av((x) => x.s.stack), 1) : null}</td><td className="num b" title="The team's average total">{st.length ? <>{stkN(av((x) => x.s.total))}<div className="tiny muted">{stkPct(av((x) => x.s.pct))}</div></> : null}</td><td className="pb-s" />
+            <td className="num b">{fmtMoney(gs.posted)}</td><td className="num">{attainStamp(gs.attain)}</td><td className="num">{fmtInt(gs.completed)}{gs.past ? <div className="tiny red-ink">{gs.past} past TAT</div> : null}</td><td className="num">{qStamp(gs.quality, d.quality_goal)}</td>
+            <td className="num">{fmtHM(gs.floor)}</td><td colSpan={2} /><td colSpan={5} className="pb-s" /><td className="pb-s" /></tr>
+          {isOpen && [...g.rows].sort((a, b) => rankOf(a) - rankOf(b)).map((r) => <PostBoardRow key={r.id} r={r} x={by.get(r.id)} act={act} goal={d.quality_goal} basisTxt={basisTxt} onDays={() => setOpen(r)} onCoach={() => setCoach(r.id)}
+            onTarget={() => setTgt({ r, value: r.target_own ? String(r.target_own.target) : "", reason: "" })} onNote={() => setEdit({ r, start: r.start_date, end: r.end_date, comment: r.comment })} />)}
+        </React.Fragment>; })}</tbody></table></div>
+      <div className="tiny muted"><b>Work</b> follows the dates picked. <b>Stack</b> is always the whole month the dates end in{sd ? " (" + sd.label + ")" : ""}. Click a Stack or its points to see how each score was worked out. Yellow cells are typed by the team lead. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target a day times the days present. <b>Quality</b> is the posting audit, pass {pctQ(d.quality_goal)}%.</div></>; };
   const Row = ({ r }) => <tr>
     <td>{d.self ? <b>{r.name}</b> : <><span className="child">•</span><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => setOpen(r)} title={"Day by day for " + r.name}>{r.name}</button></>}
       {r.emp_id ? <div className="tiny muted mono">{r.emp_id}</div> : <div className="tiny red-ink">No Emp ID</div>}
@@ -4650,6 +4694,7 @@ function PostTeamStatus({ ctx, me, go }) {
         {d && !d.self && <div style={{ minWidth: 220 }}><Field label="Client"><Combo value={clientId} onChange={setClientId} placeholder="All clients" options={(d.clients || []).map((c) => ({ id: c.id, label: c.name }))} /></Field></div>}
         {d && d.can_pick_lead && <div style={{ minWidth: 210 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div>}
         <DateRange value={range} onChange={setRange} />
+        {board && <div style={{ minWidth: 150 }}><Field label="Month"><Combo value={stkMonth} clearable={false} onChange={(v) => v && pickMonth(v)} options={monthOpts} /></Field></div>}
       </div>
       <ErrorBox error={q.error} />
       {!d && !q.error ? <Spinner label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>{d.self ? "Nothing for you in these dates yet." : "No posters here for this selection."}</Empty></div> : d && <>
@@ -4662,7 +4707,7 @@ function PostTeamStatus({ ctx, me, go }) {
           <Kpi label="Desk" value={fmtInt(t.completed)} sub={"posted" + (t.within_tat == null ? "" : " · " + t.within_tat + "% within TAT") + " · " + fmtInt(t.open_now) + " open, " + fmtInt(t.past_now) + " past TAT · " + fmtInt(t.to_ar) + " back to AR"} tone={t.past_now ? "bad" : undefined} />
           <Kpi label="On floor" value={fmtHM(t.on_floor_min)} sub={"of " + fmtHM(t.floor_needed_min) + " needed · " + (t.brk_over ? plural(t.brk_over, "day") + " breaks over 1 h" : "breaks fine")} />
         </div>
-        <div className="card">
+        {board ? <PostStackTab board={{ month: stkMonth, client: clientId, lead: leadId, ver, ids: new Set(rows.map((r) => r.id)), table: boardTable, tools: <button className="btn sm" onClick={csv}>⬇ CSV</button> }} /> : <div className="card">
           <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "My row" : "Team status by team lead"}</div>
             <div className="row" style={{ gap: 6 }}>{!d.self && groups.length > 1 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button>
               <button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}
@@ -4681,7 +4726,7 @@ function PostTeamStatus({ ctx, me, go }) {
                 {(isOpen || d.self) && gr.map((r) => <Row key={r.id} r={r} />)}
               </React.Fragment>; })}</tbody></table></div>
           <div className="tiny muted mt8"><b>Posted</b> is the Paid on the posting ledgers under the person's Emp ID. <b>Attainment</b> counts the days up to yesterday when the dates have any (today alone counts today), against the $ target a day times the days present in Purview Shastra. <b>Quality</b> is the posting audit: the average line score (each error takes its weight off), pass {pctQ(d.quality_goal)}%.</div>
-        </div>
+        </div>}
         <div className="grid g2-1">
           <div className="card"><h3>Posted by day</h3><div className="small muted mb">{d.self ? "Your" : "The team's"} Paid on the ledgers, {word}</div>
             {d.by_day.length ? <div className="stack" style={{ gap: 6 }}>{d.by_day.map((x) => <div key={x.day} className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
@@ -10616,7 +10661,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [act, setAct] = useState(null);
   const [busy, setBusy] = useState(false);
   // the desk's two boards: the hand-offs (Desk list) and the month's ledger (Ledger)
-  const [board, setBoard] = useState(params && ["ledger", "compare"].includes(params.board) ? params.board : "desk");
+  // Team · compare is Submission's only: posting's is on Team status & Stack Rank, Compare with (owner, 23 Dec 2026)
+  const hasCompare = desk !== "posting";
+  const [board, setBoard] = useState(params && (params.board === "ledger" || (params.board === "compare" && hasCompare)) ? params.board : "desk");
   const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
   const rows = (pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0).filter((h) => dowMatch(h.done_at, dow.k, dow.a, dow.b));
@@ -10675,9 +10722,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
         {subUp && <SubUploadBox ctx={ctx} onClose={() => setSubUp(false)} onDone={changed} />}
         {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubLed(true)} title="The client's raw submission inventory: Brahmastra splits it by Emp ID and adds the rows to this month's Submission ledger, where the team works them">⇪ Upload inventory to the ledger</button>}
         {subLed && <SubLedgerUploadBox ctx={ctx} onClose={() => setSubLed(false)} />}
-        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ["compare", "Team · compare"]].map(([k, l]) =>
+        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ...(hasCompare ? [["compare", "Team · compare"]] : [])].map(([k, l]) =>
           <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
-      {board === "compare" ? <DeskCompare me={me} desk={desk} />
+      {board === "compare" ? <PeopleCompare me={me} own={me.role === "user"} scopeFixed="submission" startOn />
         : board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
       {desk && me.role !== "supervisor" && (["posting", "both"].includes(desk) ? <MyPostStackCard /> : <MyStackCard />)}
       {desk !== "posting" && <FaxLedgerStrip clientId={clientId} />}
@@ -12324,16 +12371,8 @@ const cmpCell = (a, b, f, o = {}) => { const x = a && a[f], y = b && b[f];
   const show = (v) => (v == null ? "–" : o.fmt ? o.fmt(v) : fmtInt(v));
   return <span className="nw"><span className="muted">{show(y)} →</span> <b>{show(x)}</b> {x != null && y != null ? <CmpChange a={x} b={y} lowerBetter={o.lower} pts={o.pts} /> : null}</span>; };
 const mins = (v) => (v == null ? "–" : Math.floor(v / 60) + "h " + String(Math.round(v % 60)).padStart(2, "0"));
-/* The desk pages' Team · compare (owner, 15 Dec 2026): the desk's people this period against the one before (done, within TAT,
-   past TAT now, sent back to AR, a read and the next step). A desk person sees their own row; the desk lead and team leads the desk. */
-function DeskCompare({ me, desk }) {
-  const both = !desk || desk === "both";
-  const [scope, setScope] = useState(desk === "submission" ? "submission" : "posting");
-  return <div className="stack">
-    {both && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} type="button" className={scope === k ? "on" : ""} onClick={() => setScope(k)}>{l}</button>)}</div>}
-    <PeopleCompare key={scope} me={me} own={me.role === "user"} scopeFixed={scope} startOn />
-  </div>;
-}
+/* scopeFixed: the Submission page's Team · compare (done, within TAT, past TAT now, sent back to AR; a desk person sees their own
+   row), a poster's own on My performance, a biller's own on My day. Posting's team compare is on the posting stack's Compare with. */
 function PeopleCompare({ me, own, scopeFixed, startOn }) {
   const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own || startOn ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
   const [cus, setCus] = useState({}), [open, setOpen] = useState(null);
@@ -17443,6 +17482,7 @@ function App() {
     : view === "dashboard" ? <ReportsPage {...props} page={dashTab(nav.params) === "report" ? "c360report" : "dashboard"} />
     : view === "portfolio" && me.role === "supervisor" ? <LivePage {...props} page="portfolio" />
     : (view === "compare" || view === "insights") && me.role === "supervisor" ? <ReportsPage {...props} page="dashboard" params={{ ...(props.params || {}), cmp: "last" }} />
+    : view === "live" && me.role === "supervisor" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostLivePage {...props} />
     : (view === "live" || view === "teamtoday") && me.role === "supervisor" ? <LivePage {...props} page="live" />
     : view === "attention" ? <AttentionView {...props} />
     : view === "mytasks" ? <MyTasksView {...props} />

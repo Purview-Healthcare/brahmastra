@@ -147,7 +147,7 @@ S("The page and the rules");
   ok("Stack: Breaks + idle column and the days-over box; PKT %", /Breaks \+ idle<small>a day: break \+ idle<\/small>/.test(src) && /label="Breaks \+ idle over 60 min"/.test(src) && />PKT %<\/th>/.test(src));
   // page 2.166.0 (owner): the team leads' compares moved to Reports › Compare (suite118); the Dashboard hub keeps its own
   ok("Inventory compare on Inventory status (the Dashboard hub and Live › Inventory)", /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src) && /<InventoryStatusTab \{\.\.\.props\} \/> :/.test(src) && /"Week vs last week"/.test(src));
-  ok("Compare people on the desks' Team · compare and on a biller's My day; the team leads' compare is on the Stack report", /<PeopleCompare key=\{scope\} me=\{me\}/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src) && /<StackCompare a=\{spec\.a\} b=\{spec\.b\}/.test(src));
+  ok("Compare people on Submission's Team · compare and on a biller's My day; the team leads' compare is on the Stack report", /<PeopleCompare me=\{me\} own=\{me\.role === "user"\} scopeFixed="submission" startOn \/>/.test(src) && /<PeopleCompare me=\{me\} own scopeFixed="ar" \/>/.test(src) && /<StackCompare a=\{spec\.a\} b=\{spec\.b\}/.test(src));
   ok("the rules say it", /One team page/.test(rules) && /Breaks \+ idle/.test(rules) && /Compare people/.test(rules) && /Inventory status › Compare/.test(rules) && /Compare with/.test(rules));
 }
 

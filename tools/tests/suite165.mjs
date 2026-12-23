@@ -317,7 +317,7 @@ ok("the AR rules block is untouched by the posting block", SC.STACK_RULES.qual.b
 S("The page and the rules text");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), doc = fs.readFileSync(path.join(REPO, "docs/rules/02-dashboard-and-sla.md"), "utf8");
 ok("the admin's Stack report has the AR / Payment posting switch", /me\.is_admin \? <StackDeskSwitch \{\.\.\.props\} \/> : <StackReportTab \{\.\.\.props\} \/>/.test(src) && /\[\["ar", "AR"\], \["posting", "Payment posting"\]\]/.test(src));
-ok("the posting team lead's Dashboard has People - Stack Rank", /<PostingLeadDashboard \{\.\.\.props\} desk=/.test(src) && /\["stack", "People - Stack Rank"\]/.test(src));
+ok("the posting team lead's Dashboard has Team status & Stack Rank as one page (owner, 23 Dec 2026), the admin's Reports the same one", /<PostingLeadDashboard \{\.\.\.props\} desk=/.test(src) && /\["team", "Team status & Stack Rank"\]/.test(src) && !/\["stack", "People - Stack Rank"\]/.test(src) && (src.match(/<PostTeamStatus \{\.\.\.props\} board \/>/g) || []).length === 2);
 ok("a poster's own card is on My quality and on the desk page, in place of the AR card", /\{post && <MyPostStackCard \/>\}/.test(src) && /\["posting", "both"\]\.includes\(desk\) \? <MyPostStackCard \/> : <MyStackCard \/>/.test(src));
 ok("the typed cells save to the posting stack's own op", /<StackEditModal op="pstack\.save"/.test(src) && /rpc\(op \|\| "stack\.save"/.test(src));
 ok("the Excel download is there", /postStackWorkbook\(d\)/.test(src) && /"Payment posting stack - "/.test(src));
@@ -327,7 +327,7 @@ ok("the rules say it", /Payment posting stack/.test(doc) && /out of 35/.test(doc
 ok("the posting stack has the team lead stack: the Poster / Team lead switch, AR's row, lead pop-up and ticks pop-up saving to pstack.save",
   /\["assoc", "Poster stack"\], \["tl", "Team lead stack"\]/.test(src) && /<StackTicksModal op="pstack\.save"/.test(src) && /rpc\(op \|\| "stack\.save", \{ month, user_id: t\.id, field: k/.test(src) && /curLead && <StackLeadModal t=\{curLead\} label=\{d\.label\} lines=\{d\.lines\} ticks=\{d\.ticks\} onTick=\{\(\) => setTick\(curLead\)\} onClose=\{\(\) => setLead\(null\)\} \/>\}\s*\{tick && <StackTicksModal op=/.test(src));
 ok("Compare with uses AR's compare on the posting op", /<PostStackCompare a=\{spec\.a\} b=\{spec\.b\} isTl=\{isTl\} client=\{client\} \/>/.test(src) && /useRpc\("pstack\.compare", \{ a, b, \.\.\.\(client \? \{ client_id: client \} : \{\}\) \}/.test(src) && /useRpc\("stack\.compare", \{ a, b \}/.test(src));
-ok("the client picker asks the server for one client, and says the locked numbers are for all clients", /useRpc\("pstack\.month", \{ \.\.\.\(month \? \{ month \} : \{\}\), \.\.\.\(client \? \{ client_id: client \} : \{\}\) \}, \[month, client\]\)/.test(src) && /A locked month is saved for all clients\./.test(src));
+ok("the client picker asks the server for one client, and says the locked numbers are for all clients", /useRpc\("pstack\.month", \{ month, \.\.\.\(client \? \{ client_id: client \} : \{\}\) \}, \[month, client, ver\]\)/.test(src) && /A locked month is saved for all clients\./.test(src));
 ok("the Excel has the team lead stack", /"TL STACK: Payment posting"/.test(src) && /"TL Stack"\);\s*\}\s*return wb;/.test(src));
 ok("the rules say the three: the team lead stack, Compare with and the client filter", /Posting team lead stack/.test(doc) && /out of 50/.test(doc) && /Compare with/.test(doc.slice(doc.indexOf("Payment posting stack"))) && /Client filter/.test(doc) && !/so there is none yet/.test(doc));
 
