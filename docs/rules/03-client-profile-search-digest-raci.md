@@ -252,3 +252,16 @@ Payment posting (the Paid on the Posting ledger), **claims a day, each person** 
 client. While one is not set, the client card and the desk's *Where it stands* page highlight it with **Set target**. The
 desk's supervisor on the client, a team lead of the client, or the admin types it. Every poster and submitter sees their
 production against it on *My quality*.
+
+#### Workflow tab: how the work runs, client by client (2.214.0 / page 2.238.0, owner, 22 Dec 2026)
+
+- **Workflow** is its own tab in the top bar for every supervisor (team lead, SME and up), and for anyone else set on a client card.
+- It has a button for each client the person is set on, and nobody else's. The chart shows only their part of the work: AR,
+  Payment posting, Submission & Rejections, Eligibility Verification. The person who rechecks submitted claims sees Submission.
+- It follows the client card. Change the person, a backup or the scope of work there and the tab changes. Backup 1 and backup 2 see
+  what the lead sees.
+- A manager also sees the clients of their own projects. The admin and the VP see every client and every part of the work.
+- Green box = the viewer's own step (for the admin and managers: the supervisor's step). White = someone else's. Grey = the end.
+  A click on a box opens that page, when the person may open it.
+- The chart uses the client's own settings: names, TAT hours, monthly ledgers, the fax ledger, the PMS report upload.
+- Names of the team only. No claims and no patients.

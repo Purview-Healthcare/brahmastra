@@ -1,89 +1,111 @@
-/* Suite 199 (owner, 22 Dec 2026; 2.214.0 / page 2.238.0): dental EV production counts on the DOW, and next month's sheets are read
-   ahead: the team works January's appointments in December. Made-up people only (a fake Microsoft Graph). */
-import { makeRig } from "./rig.mjs";
-import { fakeOneDrive } from "./evmonth-kit.mjs";
+/* Suite 199 (2.214.0 / page 2.238.0; owner, 22 Dec 2026: "a separate tab like workflow client wise, whatever is assign to them they will
+   see it"): Workflow shows each person only the clients and the parts of the scope they are set on, on the client card; a backup sees
+   what the lead sees; the admin sees all; the charts follow the card. Also: a team lead only on EV no longer waits on "Loading". Made-up
+   people only. */
+import vm from "vm"; import fs from "fs"; import path from "path";
+import { makeRig, REPO } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
-import { createRequire } from "module";
-const XLSX = createRequire(import.meta.url)("xlsx");
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 900))); };
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger|QA|EV |Appointment)/.test(String(a[0]))) return; _log(...a); };
-const realNow = Date.now; let clock = Date.UTC(2026, 11, 22, 9, 0); Date.now = () => clock;
-const OD = fakeOneDrive();
-const fetchMock = async (url, init = {}) => {
-  if (url.includes("login.microsoftonline.com")) return new Response(JSON.stringify({ access_token: "t" }), { status: 200 });
-  if (url.includes("graph.microsoft.com")) { const r = OD.call(url, init.method, init.body); return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json" } }); }
-  return new Response("{}", { status: 404 });
-};
-const { app, backend, as, sha, worker } = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s" }, fetchMock });
-const DB = backend.env.DB, q = async (s, ...a) => (await DB.prepare(s).bind(...a).all()).results, x = (s, ...a) => DB.prepare(s).bind(...a).run();
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
+const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
+const SUN = "Sunrise Eye Care";
+const feed = [
+  P({ emp_id: "M1", name: "Mona Manager", position: "Manager", project: SUN, email: "mona@purview-healthcare.com" }),
+  P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: SUN, reports_to: "Mona Manager", email: "tina@purview-healthcare.com" }),
+  P({ emp_id: "S1", name: "Sam Expert", position: "SME", project: SUN, reports_to: "Tina Lead", email: "sam@purview-healthcare.com" }),
+  P({ emp_id: "A1", name: "Arun Agent", project: SUN, reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
+  P({ emp_id: "A2", name: "Bela Agent", project: SUN, reports_to: "Tina Lead", email: "bela@purview-healthcare.com" }),
+  P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pia@purview-healthcare.com" }),
+  P({ emp_id: "D2", name: "Pete Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pete@purview-healthcare.com" }),
+  P({ emp_id: "X1", name: "Asha Acting", position: "Acting SME", department: "Submission", project: "Other Clinic", reports_to: "Mona Manager", email: "asha@purview-healthcare.com" }),
+  P({ emp_id: "X2", name: "Omar Acting", position: "Acting SME", project: "Other Clinic", reports_to: "Mona Manager", email: "omar@purview-healthcare.com" }),
+  P({ emp_id: "X3", name: "Sue Submitter", department: "Submission", project: "Other Clinic", reports_to: "Mona Manager", email: "sue@purview-healthcare.com" }),
+  P({ emp_id: "V1", name: "Eva Verify", position: "Team Lead", department: "Eligibility Verification", project: "Other Clinic", reports_to: "Mona Manager", email: "eva@purview-healthcare.com" }),
+  P({ emp_id: "D3", name: "Polly Poster", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "polly@purview-healthcare.com" }),
+];
+const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
+const fetchMock = async (url) => { if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed }); return J({ ok: false, error: "not here" }, 404); };
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
+const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
+const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
+const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+const row1 = async (q, ...a) => (await rows(q, ...a))[0];
 await app.seedDemo(() => {});
-const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
-const admin = (await A("auth.me")).user;
-const cl = (await A("clients.save", { name: "Sample Dental", locations: [], profile: { scope: ["ev"], targets: { ev: 30 }, tat: {}, resp: { ev: { lead: admin.id } } } })).client.id;
-for (const [f, e] of [["Vera", "EV901"], ["Victor", "EV902"]]) {
-  await A("users.save", { first_name: f, last_name: "Verifier", email: f.toLowerCase() + ".ev@purview-healthcare.com", designation: "Associate", role: "user", capacity: 40, active: true });
-  await x("UPDATE users SET emp_id = ? WHERE name = ?", e, f + " Verifier");
-}
-const cron = async () => { const w = []; await worker.default.scheduled({ cron: "0 * * * *" }, backend.env, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
-const sn = (iso) => Date.parse(iso + "T00:00:00Z") / 86400000 + 25569;
-const HEAD = ["DATE ", "ID", "Full Name", "Birth Date", "PIns_Name", "Insurance", "Form Type", "Status", "Patient Type", "Prefix", "Verifier's EMP ID", "DOW", "NOTES", "Auditior ID", "Audit Date", "Upload DATE"];
-const row = (o) => [o.appt ? sn(o.appt) : "", 1, o.p, "", "Test Payer", "", o.form || "Full Form", o.st || "", "", "", o.emp || "", typeof o.dow === "string" && /^\d{4}/.test(o.dow) ? sn(o.dow) : o.dow || "", "", "", "", ""];
-const jan = OD.addFolder(OD.addFolder(null, "x").id, "01. January");
-const sheet = [HEAD,
-  row({ appt: "2027-01-04", p: "Test A", emp: "EV901", dow: "2026-12-21", st: "Eligible" }),
-  row({ appt: "2027-01-04", p: "Test B", emp: "EV 901", dow: "2026-12-22" }),          // a space in the ID, no status
-  row({ appt: "2026-01-04", p: "Test C", emp: "EV902", dow: "12/22/2026" }),           // the appointment's year typed wrong, a typed DOW
-  row({ appt: "2027-01-04", p: "Test D", emp: "EV902", st: "Eligible" }),              // no DOW
-  row({ appt: "2027-01-04", p: "Test E", dow: "2026-12-22" }),                         // no Emp ID
-  row({ appt: "2027-01-04", p: "Test F", emp: "EV902", dow: "2027-12-22" }),           // a DOW after today
-  row({ appt: "2027-01-04", p: "Test G" }),                                            // pending: nobody touched it
-  row({ appt: "2027-01-04", p: "Test H", emp: "EV901" }),                              // pending: an Emp ID, no Status, no DOW
-  row({ appt: "2026-12-18", p: "Test I" }),                                            // pending, and its date has passed
-  ["", "", ", ", "", "", "", ""]];                                                                 // an empty row with the Full Name formula
-const f1 = OD.addFile(jan.id, "Sample Appointment 01-04-2027.xlsx", sheet); f1.eTag = "a";
-const f2 = OD.addFile(jan.id, "Sample Appointment 01-11-2027.xlsx", [HEAD, row({ appt: "2027-01-11", p: "Test A", emp: "EV901", dow: "2026-12-21", st: "Eligible" })]); f2.eTag = "b";
-await x("INSERT INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES ('jf', ?, '', '2027-01', 'prod', 'x', 'd1', ?, '01. January', 'https://od.example/jan', '', 'Test', 1)", cl, jan.id);
-const sum = (month) => A("dentalev.summary", { client_id: cl, month });
-const per = (s) => Object.fromEntries(s.verifiers.map((v) => [v.emp_id, v.prod])), days = (s) => Object.fromEntries(s.days.map((d) => [d.day, d.count]));
+const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
+const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users; const U = (n) => { const u = users.find((x) => x.name === n); if (!u) throw new Error("no user " + n); return u; };
+const firstIn = async (name) => { const u = U(name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); return as((await login(u.email, "pw-" + u.email)).token); };
+const sun = (await A("clients.list")).clients.find((c) => c.name === SUN);
+const TI = await firstIn("Tina Lead"), PI = await firstIn("Pia Poster"), AR = await firstIn("Arun Agent"), OM = await firstIn("Omar Acting"), MO = await firstIn("Mona Manager"), EV = await firstIn("Eva Verify");
+const set = (cols) => sql(`UPDATE clients SET ${Object.keys(cols).map((k) => k + " = ?").join(", ")} WHERE id = ?`, ...Object.values(cols), sun.id);
+const id = (n) => (n ? U(n).id : null);
+const NONE = Object.fromEntries(["ar", "posting", "submission", "rejection", "ev"].flatMap((d) => [[d + "_mode", ""], [d + "_lead", null], [d + "_backup", null], [d + "_backup2", null]]).concat([["submission_check_mode", "biller"], ["submission_check_person", null]]));
+await sql("UPDATE clients SET ar_mode = '', ar_lead = NULL, ar_backup = NULL, ar_backup2 = NULL");
+await set({ ...NONE, scope_json: '["ar","posting","submission","rejection","ev"]' });
+const mineOf = async (X) => (await X("workflow.mine")).clients;
+const on = async (X) => { const c = (await mineOf(X)).find((x) => x.id === sun.id); return c ? c.mine.map((m) => m.key + ":" + m.as).join(",") : ""; };
 
-S("1. January's sheets, worked in December, are on December's dashboard");
-{
-  await cron(); const s = await sum("2026-12");
-  ok("each verifier's work is counted", s.total === 4 && per(s).EV901 === 3 && per(s).EV902 === 1, per(s));
-  ok("on its DOW, not the appointment date", JSON.stringify(days(s)) === JSON.stringify({ "2026-12-21": 2, "2026-12-22": 2 }), days(s));
-  ok("one patient, two appointments, one DOW: two pieces of work", s.issues.dup === 0, s.issues);
-  ok("nothing is counted under January", (await sum("2027-01")).total === 0);
-  const b = await A("dentalev.board", { month: "2026-12" });
-  ok("the quality board has the same production", b.people.filter((p) => /^EV90/.test(p.emp_id)).map((p) => p.prod).sort().join() === "1,3", b.kpis);
-}
-S("2. Rows that cannot count are shown, not lost");
-{
-  const s = await sum("2026-12");
-  ok("no DOW, a DOW after today and no Emp ID are red in December", s.issues.no_dow === 1 && s.issues.dow_ahead === 1 && s.issues.no_emp === 1 && s.issues.total === 3, s.issues);
-  const p = s.pending; ok("pending: no Status and no DOW, next month's sheets too", p.total === 3 && p.assigned === 1 && p.overdue === 1, p);
-  const g = p.rows.find((r) => r.day === "2027-01-04"); ok("by appointment date and sheet, with a link", p.rows[0].day === "2026-12-18" && g.pending === 2 && g.done === 2 && /^https:/.test(g.link), p.rows);
-  const j = await sum("2027-01"); ok("January's own page shows them, and no data issue", j.pending.total === 3 && j.issues.total === 0, [j.pending, j.issues]);
-  ok("pending is not on the Data issues tab", !(await A("dentalev.rows", { client_id: cl, month: "2027-01", only: "issues" })).rows.length);
-}
-S("3. Live: a change in the sheet is on the dashboard at the next read");
-{
-  OD.sheet(f1.id)[4][11] = sn("2026-12-22"); f1.eTag = "a2"; clock += 3600000; await cron();
-  const s = await sum("2026-12"); ok("the DOW filled in: counted, no longer red", s.total === 5 && per(s).EV902 === 2 && s.issues.no_dow === 0, [per(s), s.issues]);
-  await x("UPDATE ev_folder_files SET stamp = 'b' WHERE item_id = ?", f2.id); await x("DELETE FROM dentalev_rows WHERE file LIKE '%01-11%'"); clock += 3600000; await cron();
-  ok("a sheet read the old way is read once more", (await sum("2026-12")).total === 5);
-}
-S("4. The page reads a sheet the same way");
-{
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet.map((r) => r.map((v) => (typeof v === "number" ? v : v)))), "Sheet1");
-  const r = app.devRead(XLSX.write(wb, { type: "array", bookType: "xlsx" }), "up.xlsx", "prod");
-  ok("the DOW is sent with the row", r.rows && r.rows[0].has_dow && r.rows[0].dow === "2026-12-21" && r.rows[2].dow === "2026-12-22", r.rows && r.rows.slice(0, 3));
-  ok("the rules say so", /Production counts on the DOW/.test(readmeAll()));
-}
-Date.now = realNow;
+S("1. Only what they are set on");
+ok("a team lead on no client card sees no client", (await mineOf(TI)).length === 0, await mineOf(TI));
+await set({ ar_mode: "person", ar_lead: id("Tina Lead"), posting_mode: "person", posting_lead: id("Pia Poster"), submission_mode: "person", submission_lead: id("Sue Submitter") });
+ok("the AR person sees AR of that client, nothing else", (await on(TI)) === "ar:lead" && (await mineOf(TI)).length === 1, await mineOf(TI));
+ok("the posting person sees Payment posting only", (await on(PI)) === "posting:lead", await on(PI));
+ok("a biller on no card sees nothing", (await mineOf(AR)).length === 0);
+ok("an SME on no card sees nothing", (await mineOf(OM)).length === 0);
+await set({ ar_backup: id("Omar Acting"), rejection_mode: "person", rejection_lead: id("Pete Poster"), rejection_backup2: null, ar_backup2: id("Arun Agent") });
+ok("backup 1 sees what the person sees", (await on(OM)) === "ar:backup", await on(OM));
+ok("backup 2, a biller, too", (await on(AR)) === "ar:backup", await on(AR));
+await set({ ar_backup: null, ar_backup2: null });
+ok("taken off the card, it goes", (await on(OM)) === "" && (await on(AR)) === "");
+await set({ submission_check_mode: "person", submission_check_person: id("Omar Acting") });
+ok("who rechecks submitted claims sees Submission", (await on(OM)) === "submission:check", await on(OM));
+{ const a = await mineOf(A), n = (await rows("SELECT id FROM clients WHERE active = 1 AND scope_json NOT IN ('', '[]')")).length, c = a.find((x) => x.id === sun.id);
+  ok("the admin sees every client and every part of its scope", a.length >= n && c.mine.length === 5, { got: a.length, n, mine: c.mine }); }
+ok("a manager sees the clients of their own projects", (await on(MO)).split(",").length === 5 && (await mineOf(MO)).every((c) => c.id === sun.id), await on(MO));
+await set({ scope_json: '["posting","submission"]' });
+ok("AR out of the scope of work: the AR person has nothing here", (await on(TI)) === "", await on(TI));
+await set({ scope_json: '["ar","posting","submission","rejection","ev"]' });
+
+S("2. The charts follow the client card");
+const charts = vm.runInContext("wfCharts", app), one = async (X, k) => { const c = (await mineOf(X)).find((x) => x.id === sun.id); return { c, ch: charts(c).find((x) => x.key === k), all: charts(c).map((x) => x.key) }; };
+const box = (ch, b) => ch.nodes.find((x) => x.id === b);
+{ const { ch, all } = await one(TI, "ar"); ok("the AR person gets the AR chart only", all.join() === "ar", all);
+  ok("their own steps are green and say You", ["inv", "give", "att", "dec"].every((b) => box(ch, b).mine && box(ch, b).who === "You"), ch.nodes);
+  ok("someone else's step is not green", !box(ch, "post").mine && !box(ch, "work").mine);
+  ok("the claims box opens Claims on that client", box(ch, "work").pages[0][0] === "claims" && box(ch, "work").pages[0][1].clientId === sun.id); }
+await set({ ar_backup: id("Omar Acting"), submission_check_mode: "biller", submission_check_person: null });
+{ const { ch } = await one(OM, "ar"); ok("a backup: the same boxes green, and whose backup", box(ch, "att").mine && box(ch, "att").who === "You, backup for Tina Lead", box(ch, "att")); }
+await set({ scope_json: '["ar"]' });
+{ const { ch } = await one(TI, "ar"); ok("AR only: no Submission or Payment posting box", !box(ch, "sub") && !box(ch, "post") && /not in our scope/.test(box(ch, "cl").d), ch.nodes.map((x) => x.id)); }
+await set({ scope_json: '["ar","posting","submission","rejection","ev"]', ar_backup: null, posting_tat_hours: 12 });
+{ const { ch } = await one(PI, "posting"); ok("posting without a ledger: the desk chart, with the client's own TAT", !box(ch, "rev") && /12 working hours/.test(box(ch, "do").d), box(ch, "do")); }
+await sql("INSERT INTO ledgers (id, client_id, kind, month, created_at) VALUES ('wf-l', ?, 'posting', '2026-12', 1)", sun.id);
+{ const { ch } = await one(PI, "posting"); ok("with a Posting ledger: the ledger chart and Supervisor review", box(ch, "rev") && box(ch, "rev").mine, ch.nodes.map((x) => x.id)); }
+{ const c = (await mineOf(A)).find((x) => x.id === sun.id), a = charts(c); ok("the admin gets one chart for each team, with the real names", a.map((x) => x.key).join() === "ar,submission,posting,ev" && box(a[0], "inv").who === "Tina Lead", a.map((x) => x.key));
+  const bad = []; for (const ch of a) { const ids = new Set(ch.nodes.map((x) => x.id)), at = new Set(ch.nodes.map((x) => x.col + ":" + x.row)); if (at.size !== ch.nodes.length) bad.push(ch.key + " boxes on top of each other"); ch.links.forEach(([x, y]) => { if (!ids.has(x) || !ids.has(y)) bad.push(ch.key + " " + x + ">" + y); }); }
+  ok("every arrow joins two boxes, no box on another", !bad.length, bad); }
+for (const sc of [["rejection"], ["submission"], ["posting"], ["ev"], ["ar", "submission"], ["ar", "posting"], ["ar", "ev"]]) {
+  await set({ scope_json: JSON.stringify(sc) }); const a = charts((await mineOf(A)).find((x) => x.id === sun.id));
+  ok("scope " + sc.join(" + ") + ": drawn, arrows whole", a.length === sc.length && a.every((ch) => { const ids = new Set(ch.nodes.map((x) => x.id)); return ch.links.every(([x, y]) => ids.has(x) && ids.has(y)); }), a.map((x) => x.key)); }
+
+S("3. The tab, and a team lead only on Eligibility Verification");
+await set({ scope_json: '["ar","ev"]', ev_mode: "person", ev_lead: id("Eva Verify") });
+const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app);
+const tab = async (X) => items(navFor((await X("auth.me")).user, await X("handoffs.count"), null, null, null)).filter(([k]) => k === "workflow").length;
+ok("admin, team lead, manager and EV team lead have the tab once", (await tab(A)) === 1 && (await tab(TI)) === 1 && (await tab(MO)) === 1 && (await tab(EV)) === 1);
+ok("a biller on no client card does not", (await tab(AR)) === 0);
+await set({ ar_backup: id("Arun Agent") }); ok("a biller who is the AR backup does", (await tab(AR)) === 1 && (await on(AR)) === "ar:backup"); await set({ ar_backup: null });
+ok("the EV team lead gets the EV chart of their client", (await on(EV)) === "ev:lead", await on(EV));
+ok("the server still keeps the team list from them", !(await T(() => EV("users.list"))).ok);
+ok("and the page no longer waits on it (it stayed on Loading)", /rpc\("users\.list"\)\.catch\(\(\) => \(\{ users: \[\] \}\)\)/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
+ok("they start on Eligibility Verification, not on AR's Reports", /const home = evOnlyUi\(me\) \? "dentalev"/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
+ok("not signed in: refused", !(await T(() => as(null)("workflow.mine"))).ok);
+{ const t = JSON.stringify(await mineOf(A)); ok("no claim or patient in the answer", !/patient|claim_no|dob/i.test(t)); }
+ok("the rules say so", /#### Workflow tab/.test(readmeAll()));
+
 const failed = results.filter((r) => !r.pass);
-console.log = _log;
-if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
 process.exit(failed.length ? 1 : 0);

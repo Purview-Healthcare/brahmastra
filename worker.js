@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.214.0";
+const VERSION = "2.215.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -305,7 +305,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS shastra_alerts (user_id TEXT NOT NULL, day TEXT NOT NULL, by_id TEXT NOT NULL, state TEXT NOT NULL, until_at INTEGER, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (user_id, day, by_id))`,
   // EV folders (2.131.0): each month's OneDrive folder of appointment sheets (prod) or QA sheets, for the whole client
-  // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every hour
+  // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every 3 minutes
   // the day summary (2.132.0): a biller's own targets on a client and their change log, Needs attention counts at each summary, the summaries sent
   `CREATE TABLE IF NOT EXISTS biller_targets (client_id TEXT NOT NULL, user_id TEXT NOT NULL, prod INTEGER, qa REAL, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS biller_target_log (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, from_v TEXT NOT NULL DEFAULT '', to_v TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
@@ -465,6 +465,7 @@ const SCHEMA = [
 /* Columns added after the first release. ensureReady() adds any that an
    existing database is missing, so upgrades need no manual migration. */
 const EXTRA_COLUMNS = {
+  ev_folders: [["reading_at", "INTEGER"]],   // a read is running (one at a time a folder), 2.215.0
   // one sync of a ledger at a time (2.125.1): the time the running sync took the ledger
   ledgers: [["sync_lock", "INTEGER"], ["locked_v", "INTEGER NOT NULL DEFAULT 0"]],
   // a Without EOB row for the Posting ledger: the typed line's amounts, check / EFT and the biller (owner, 16 Dec 2026)
@@ -6496,7 +6497,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
 }
 /* ---- EV folders (2.131.0) ----
    An EV client keeps one OneDrive folder of appointment sheets (production) and one of QA sheets each month, for the whole
-   client or, when a location keeps its own sheets, for that location. Brahmastra reads every sheet in them every hour (only
+   client or, when a location keeps its own sheets, for that location. Brahmastra reads every sheet in them every 3 minutes (only
    the files that changed), matches the columns by their names as the page does (DEV_PROD_COLS / DEV_QA_COLS in app.jsx: keep
    the two in step) and keeps the rows as an upload would. A row from a location's own folder counts for that location. Last
    month's folders are still read until the 5th (late entries). On the 1st the new month needs its links: Brahmastra looks for
@@ -6601,7 +6602,9 @@ function evRowsFromValues(values, kind) {
   }
   return { rows, cols: Object.keys(map).length, waiting };
 }
-const EV_FOLDER_READ_MS = 50 * 60000, EV_FILES_MAX = 40, EV_REMIND_HOUR = 9;
+// every 3 minutes (owner, 23 Dec 2026): the every-minute run reads a folder whose last read is older than this. At most
+// EV_FILES_RUN changed files are read in one run (D1 allows 1,000 calls a run); the rest are read a minute later.
+const EV_FOLDER_READ_MS = 170000, EV_FILES_RUN = 25, EV_LOCK_MS = 5 * 60000, EV_FILES_MAX = 40, EV_REMIND_HOUR = 9;
 const EV_KIND_NAME = { prod: "Appointment sheets", qa: "QA sheets" };
 const evFolderFile = (f, name) => "EV folder: " + (f.location_name ? f.location_name + " / " : "") + name;
 const evShareId = (link) => "u!" + btoa(unescape(encodeURIComponent(String(link).trim()))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
@@ -6641,13 +6644,22 @@ const evFolderSay = (e) => { const m = String((e && e.message) || e);
 const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SET stamp = '' WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ? AND kind = ?)", clientId, kind);
 /* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
    the folder's kind. A file taken out of the folder takes its rows out too. */
-/* The team works next month's sheets ahead of time (January's appointments in December), so next month's folders are read every hour
+/* The team works next month's sheets ahead of time (January's appointments in December), so next month's folders are read every 3 minutes
    from the day their link is saved, for every client (owner, 22 Dec 2026, 2.214.0; before: only the PMS upload's). One ? : next month */
 const EV_AHEAD = "month = ?";
 // in each file's stamp: a new number reads every sheet once more after the way of reading changed (2: the DOW, 2.214.0)
 const EV_READER = "2:";
-async function evFolderRead(env, f, tok, { force = false } = {}) {
+async function evFolderRead(env, f, tok, { force = false, budget = null } = {}) {
   f = await evFolderLabel(env, f);
+  // one read of a folder at a time: two at once (the timer and Sync now) would write its rows twice
+  // Read now, and the read after a link is saved (force), wait up to 20 seconds for the one that is running
+  let mine = false;
+  for (let i = 0; !mine && i < (force ? 40 : 1); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 500));
+    const lock = await run(env, "UPDATE ev_folders SET reading_at = ? WHERE id = ? AND (reading_at IS NULL OR reading_at < ?)", Date.now(), f.id, Date.now() - EV_LOCK_MS);
+    mine = ((lock && lock.meta && lock.meta.changes) || 0) > 0;
+  }
+  if (!mine) return { files: f.files_n || 0, rows: f.rows_n || 0, issues: f.issues_n || 0, read: 0, busy: true };
   try {
     tok = tok || await graphAppToken(env);
     const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(f.item_id)}/children?$top=200&$select=id,name,file,folder,eTag,lastModifiedDateTime`)) || {}).value || [];
@@ -6658,10 +6670,11 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
       await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(f, old.name));
       await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ? AND item_id = ?", f.id, id);
     }
-    let readN = 0;
+    let readN = 0, left = false;
     for (const k of files) {
       const stamp = EV_READER + String(k.eTag || k.lastModifiedDateTime || ""), old = before.get(k.id);
       if (!force && old && old.stamp === stamp && !old.error) continue;
+      if (budget) { if (budget.n <= 0) { left = true; break; } budget.n--; }
       const fileName = evFolderFile(f, k.name);
       let rowsN = 0, issuesN = 0, waitingN = 0, error = "";
       try {
@@ -6696,12 +6709,12 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
       readN++;
     }
     const t = (await one(env, "SELECT COUNT(*) AS n, COALESCE(SUM(rows_n),0) AS r, COALESCE(SUM(issues_n),0) AS i FROM ev_folder_files WHERE folder_id = ?", f.id)) || {};
-    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now(), t.n || 0, t.r || 0, t.i || 0, f.id);
-    return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN };
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now() - (left ? EV_FOLDER_READ_MS + 1000 : 0), t.n || 0, t.r || 0, t.i || 0, f.id);
+    return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN, left };
   } catch (e) {
     await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), evFolderSay(e), f.id);
     throw e;
-  }
+  } finally { await run(env, "UPDATE ev_folders SET reading_at = NULL WHERE id = ?", f.id); }
 }
 /* A simple CSV reader (quotes, commas, new lines inside quotes). */
 function csvRows(text) {
@@ -6750,6 +6763,17 @@ async function evMine(env, user) {
   return cls.filter((c) => (c.ev_mode === "person" && [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) || consulted(c)).map((c) => c.id);
 }
 const evMay = async (env, user, clientId) => !!user.is_admin || (await evMine(env, user)).includes(clientId);
+/* The folders due a read: this month's, next month's, and last month's until the 5th. From the every-minute run, each folder every
+   3 minutes (only the files that changed are opened); the hourly job calls it too. */
+async function evFoldersDue(env, { now = Date.now(), readMax = 6 } = {}) {
+  const month = istISO(now).slice(0, 7), dom = Number(istISO(now).slice(8, 10)), months = [month, ...(dom <= 5 ? [prevMonthISO(month)] : [])];
+  const due = await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EV_AHEAD}) AND client_id IN (SELECT id FROM clients WHERE active = 1) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, nextMonthISO(month), now - EV_FOLDER_READ_MS, readMax);
+  if (!due.length) return 0;
+  const tok = await graphAppToken(env), budget = { n: EV_FILES_RUN }; let read = 0;
+  for (const f of due) { if (budget.n <= 0) break;
+    try { await evFolderRead(env, f, tok, { budget }); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); } }
+  return read;
+}
 /* Every hour: the month's folders that are due (and last month's until the 5th), the new month's folders looked for by
    name, and the morning reminder for a client still missing this month's appointment sheets folder. */
 async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
@@ -6793,11 +6817,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
       } catch (e) { console.log("EV folder look-up: " + (e && e.message)); }
     }
   }
-  // read what is due
-  const months = [month, ...(dom <= 5 ? [prev] : [])];
-  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EV_AHEAD}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, nextMonthISO(month), now - EV_FOLDER_READ_MS, readMax)) {
-    try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
-  }
+  read = await evFoldersDue(env, { now, readMax });
   // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
   const hour = Number(new Date(now + IST_MIN * 60000).getUTCHours());
   if (hour >= EV_REMIND_HOUR) {
@@ -6824,7 +6844,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   return { found, read, reminded };
 }
 /* Who may set a client's EV folders: admins, and the supervisors on the client (not view-only shares). */
-/* read EV folders after the answer is sent (ctx.waitUntil); without ctx (or if cut short) read_at stays empty and the hourly job reads them */
+/* read EV folders after the answer is sent (ctx.waitUntil); without ctx (or if cut short) read_at stays empty and the every-minute run reads them */
 function evReadLater(env, ctx, ids, tok) {
   if (!ids.length || !ctx || typeof ctx.waitUntil !== "function") return;
   ctx.waitUntil((async () => {
@@ -7957,6 +7977,42 @@ function raciMailPeople(ctx, c, depts) {
   (sv ? jsonList(sv.i_json).map((p) => p && p.id) : []).forEach((id) => add(cc, id, "informed"));
   return to.length ? { to, cc } : { to: cc, cc: [] };
 }
+/* The Workflow tab (owner, 22 Dec 2026: "a separate tab like workflow client wise, whatever is assign to them they will see it"):
+   the clients and the parts of their scope this person is set on, on the client card (the person, backup 1 or 2, or the one who
+   rechecks submitted claims), with the people and settings the chart shows. A manager also sees the clients of their own projects,
+   the admin and the VP every client. Names of the team and numbers only: no claims and no patients. */
+async function workflowMine(env, user) {
+  const all_ = !!(user.is_admin || user.access_all), manager = !all_ && user.roster_kind === "manager" && user.role === "supervisor";
+  const users = await all(env, "SELECT * FROM users WHERE active = 1"), nm = new Map(users.map((u) => [u.id, u.name]));
+  const evIds = new Set(await evMine(env, user)), desk = deskDepts(user), evo = evOnly(user);
+  const ledgers = new Set((await all(env, "SELECT DISTINCT client_id, kind FROM ledgers WHERE active = 1")).map((r) => r.client_id + "|" + r.kind));
+  const pms = new Set((await all(env, "SELECT DISTINCT client_id FROM ev_appt_uploads")).map((r) => r.client_id));
+  const out = [];
+  for (const c of await all(env, "SELECT * FROM clients WHERE active = 1 ORDER BY name")) {
+    const named = (k) => c[k + "_mode"] === "person" && !!c[k + "_lead"];
+    let scope = jsonList(c.scope_json).filter((k) => SERVICE_NAME[k]);
+    if (!scope.length) scope = SERVICES.map(([k]) => k).filter(named);   // an old client with no scope of work saved yet
+    const checker = c.submission_check_mode === "person" ? c.submission_check_person : null;
+    const team = manager && inScope(user, c.id) && canEditClient(user, c.id);
+    const as = (k) => {
+      if (c[k + "_mode"] === "person") {
+        if (c[k + "_lead"] === user.id) return "lead";
+        if ([c[k + "_backup"], c[k + "_backup2"]].includes(user.id)) return "backup";
+      }
+      if (k === "submission" && checker === user.id) return "check";
+      if (all_ || (k === "ev" && evIds.has(c.id))) return "team";
+      return team && (evo ? k === "ev" : !desk || desk.includes(k)) ? "team" : null;
+    };
+    const mine = SERVICES.filter(([k]) => scope.includes(k)).map(([k]) => ({ key: k, as: as(k) })).filter((x) => x.as);
+    if (!mine.length) continue;
+    const people = {};
+    for (const k of scope) people[k] = { lead: (named(k) && nm.get(c[k + "_lead"])) || "",
+      backups: c[k + "_mode"] === "person" ? [c[k + "_backup"], c[k + "_backup2"]].map((id) => nm.get(id)).filter(Boolean) : [], workers: deskResponsible(c, k, users).ids.map((id) => nm.get(id)).filter(Boolean) };
+    out.push({ id: c.id, name: c.name, scope, mine, people, checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
+      ledger: { posting: ledgers.has(c.id + "|posting"), submission: ledgers.has(c.id + "|submission"), fax: ledgers.has(c.id + "|fax") }, pms: pms.has(c.id) });
+  }
+  return { clients: out };
+}
 /* What a client profile still needs, in plain words (empty when complete). */
 function profileGaps(c, locCount, activeIds) {
   const g = [], scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json);
@@ -8335,7 +8391,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$)/;
+const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -14064,6 +14120,7 @@ const OPS = {
     return { ok: true };
   },
 
+  "workflow.mine": async ({ env, user }) => workflowMine(env, user),
   /* ---- RACI tracker: who is Responsible, Accountable, Consulted and Informed on each client.
      Everyone from SME up can read it; team leads and up edit it; the VP is always informed. ---- */
   "raci.list": async ({ env, user, payload }) => {
@@ -19561,7 +19618,9 @@ const OPS = {
       const g = plines.get(d.file + "|" + d.appt); if (g && keep(d)) g.done++; }
     const pending = { total: pend.length, assigned: pend.filter((r) => r.emp_id || r.verifier).length, overdue: pend.filter((r) => r.day && r.day < isoToday()).length,
       rows: [...plines.values()].sort((a, b) => (a.day || "9").localeCompare(b.day || "9") || a.file.localeCompare(b.file)) };
-    return { client_id, month, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
+    const near = await all(env, `SELECT read_at, read_error FROM ev_folders WHERE client_id = ? AND item_id <> '' AND kind = 'prod' AND month IN ${IN_LIST}`, client_id, listArg([nowM, nextMonthISO(nowM)]));
+    const sync = { folders: near.length, read_at: near.reduce((m, f) => (f.read_at && (!m || f.read_at < m) ? f.read_at : m), 0), error: (near.find((f) => f.read_error) || {}).read_error || "" };
+    return { client_id, month, sync, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
       by_status: await evmNoNames(env, client_id),   // the second table counts the appointment status, not the form type (owner, 22 Dec 2026, NAEC)
       verifiers, form_names, locations, teams,
       days: [...byDay.entries()].map(([day, count]) => ({ day, count })).sort((a, b) => a.day.localeCompare(b.day)),
@@ -19584,6 +19643,20 @@ const OPS = {
             // how many of each kind of error in this sheet, so the team can sort them out sheet by sheet (owner, 2.135.6)
             kinds: all_rows.filter((r) => r.issue && r.file === file).reduce((m, r) => { m[r.issue] = (m[r.issue] || 0) + 1; return m; }, {}) })).sort((a, b) => b.rows - a.rows); })() },
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
+  },
+
+  /* Sync now on the EV page (owner, 23 Dec 2026): anyone who sees the client's EV page reads its sheets at once (the changed files). */
+  "dentalev.sync": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const month = isoToday().slice(0, 7), months = [month, nextMonthISO(month), ...(Number(isoToday().slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
+    const list = await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND month IN ${IN_LIST} ORDER BY kind, month`, client_id, listArg(months));
+    if (!list.length) throw bad("No EV folder link is saved for this client. A supervisor adds it on the client card, EV folders.");
+    const tok = await graphAppToken(env), budget = { n: EV_FILES_RUN }, out = { ok: true, folders: list.length, read: 0, busy: false, left: false, errors: [] };
+    for (const f of list) {
+      try { const r = await evFolderRead(env, f, tok, { budget }); out.read += r.read; out.busy = out.busy || !!r.busy; out.left = out.left || !!r.left; }
+      catch (e) { out.errors.push(evFolderSay(e)); }
+    }
+    return out;
   },
 
   /* The rows behind the month. `only` is "issues" for the Data issues screen (every row that could not be read), "ok" for
@@ -19782,6 +19855,8 @@ const WORKER = {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); }
+      // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
+      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute
       if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + (e && e.message)); } }
       if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + (e && e.message)); } }

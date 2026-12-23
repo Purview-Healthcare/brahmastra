@@ -14,7 +14,7 @@ const subsM = src.match(/const REPORT_SUBS = \{([\s\S]*?)\};/);
 const subs = subsM ? [...subsM[1].matchAll(/\["(\w+)", "([^"]+)"\]/g)].map((m) => m[2]) : [];
 
 S("The bar");
-ok("Work, Claims, Audit, Live, Reports, Manage", /\[\{ g: "Work", items: work \}, \["claims", "Claims"\], \["qaaudit", "Audit"\], \["live", "Live"\], \["dashboard", "Reports"\], \{ g: "Manage"/.test(src));
+ok("Work, Claims, Audit, Live, Reports, Workflow (owner, 22 Dec 2026), Manage", /\[\{ g: "Work", items: work \}, \["claims", "Claims"\], \["qaaudit", "Audit"\], \["live", "Live"\], \["dashboard", "Reports"\], \.\.\.wf, \{ g: "Manage"/.test(src));
 ok("no Reports drop-down menu any more", !/\{ g: "Reports"/.test(src));
 
 S("Reports: three sub tabs");

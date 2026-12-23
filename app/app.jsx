@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.238.0";
+const APP_VERSION = "2.239.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2149,6 +2149,11 @@ const HELP_TOPICS = [
       "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the AR biller confirms every CPT and closes. A claim not in AR is added when it is sent.",
       "Every step shows on the claim's history (timeline). The supervisor decides only here: Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns.",
       "The badge says Test mode? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
+  { id: "workflow", t: "See how the work runs for a client (Workflow)", k: "workflow flow chart flowchart process steps diagram how work runs client scope who does what next box",
+    who: "Everyone set on a client card, supervisors and up", f: "l dl d",
+    s: ["Open Workflow in the top bar and pick a client. You see only the clients and the work you are set on.",
+      "Green boxes are your steps. White boxes are someone else's. Press a box to open that page.",
+      "It follows the client card: change the person, a backup or the scope of work there and the chart changes."], to: [["workflow"]] },
   { id: "ledgereob", t: "Save the EOB of a denial (Posting ledger)", k: "eob denial denied upload attach file pdf folder onedrive path ledger posting poster denial eob missing supervisor review",
     who: "Payment posting people, posting supervisors", f: "d dl l",
     s: ["Poster: put the Denial row in the Excel ledger as always (Next step Denial, Reason, Denial code).",
@@ -2281,7 +2286,7 @@ const HELP_TOPICS = [
   { id: "evfolders", t: "EV client folders (appointment sheets and QA)", k: "eligibility verification ev dental appointment sheets folder qa folder month link onedrive new month reminder", who: "Team leads and up", f: "l",
     s: ["Adding a client with only Eligibility Verification: no follow-up, no AR target, no location needed. Set the daily EV target and Supervisor 2.",
       "Paste this month's appointment sheets folder link and QA folder link (whole client). A location with its own sheets can get its own folders.",
-      "Brahmastra reads the sheets every hour; each row needs the employee ID. Press Read now on the client card to read at once.",
+      "Brahmastra reads the sheets every 3 minutes; each row needs the employee ID. Press Sync now on the Eligibility Verification page to read them at once.",
       "On a new month, add the new folder links on the client card (Add or change a folder link). Last month's are kept as history and read until the 5th.",
       "Until the new month's link is added, the card is red and the EV supervisors get a reminder every morning at 9 AM."], to: [["clients"]] },
 ];
@@ -2674,7 +2679,9 @@ function deskOf(me, ho) {
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and nothing else (the server allows them nothing else)
-  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...inbox];
+  // Workflow (owner, 22 Dec 2026): every team lead and up, and anyone else set on a client card (a backup sees what the lead sees)
+  const wf = me.role === "supervisor" || (me.resp_clients || []).length ? [["workflow", "Workflow"]] : [];
+  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...wf, ...inbox];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   const desk = deskOf(me, ho);
@@ -2685,12 +2692,12 @@ const navFor = (me, ho, fb, at, tk) => {
   // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
   if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
     return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
-    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
+    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, ...wf, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"], ...inbox];
   if (me.role !== "supervisor") {
-    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
+    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ...wf, ["clients", "My clients"], ["files", "Files"]];
     return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
   }
   // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
@@ -2702,7 +2709,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // Audit (2.139.0): one tab for AR quality, its sub tabs inside
   // owner, 15 Dec 2026 (later): Live is a tab of its own (the floor now, and Inventory); Reports is one tab with four sub tabs
   // (People - Stack Rank, SLA, Sasha's Third Eye; owner 16 Dec 2026: Compare is inside People - Stack Rank), nothing twice. RACI under Manage.
-  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], { g: "Manage", items: [["raci", "RACI"], ...manage] }];
+  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], ...wf, { g: "Manage", items: [["raci", "RACI"], ...manage] }];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
    (People and Quality): now only its own. Owner, 16 Dec 2026: no Compare tab (it showed Third Eye's Comparison twice). The
@@ -2730,7 +2737,7 @@ const roleLabel = (me) => (me.is_admin ? "Admin" : me.access_all ? (me.designati
 /* ---------- Ctrl+K: jump to a page, a client, a person or a claim from anywhere ---------- */
 const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
 /* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
-const CMDK_ALSO = { portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
+const CMDK_ALSO = { workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
 /* The pages Ctrl+K offers: the bar, and for AR team leads and up the Reports and Live sub tabs by their own names. */
 const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([["settings", "Settings"]]);
   if (me.role !== "supervisor" || deskOf(me, handoffs) || !base.some(([k]) => k === "dashboard")) return base;
@@ -7393,7 +7400,7 @@ function DaySummaryView({ me, clientId }) {
               <td className="r">{v.total_incl}</td><td className="r">{v.avg_incl}</td><td className="r">{v.total_excl}</td><td className="r">{v.avg_excl}</td><td className="r">{v.target}</td>
               <td><span className={"badge " + (v.achieved_incl >= 100 ? "green" : "amber")}>{dayPct(v.achieved_incl)}</span></td><td><span className={"badge " + (v.achieved_excl == null ? "gray" : v.achieved_excl >= 100 ? "green" : v.achieved_excl >= 80 ? "amber" : "red")}>{dayPct(v.achieved_excl)}</span></td>
               <td className="r">{v.qa_score == null ? "–" : <span className={"badge " + dayTone(v.qa_met)}>{v.qa_score}%</span>}</td></tr>)}
-              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every hour.</Empty></td></tr>}
+              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every 3 minutes.</Empty></td></tr>}
               {s.ev.verifiers.length > 0 && <tr className="tot"><td><b>Team</b></td>{s.ev.forms.map((f) => <td key={f} className="r"><b>{fmtInt(s.ev.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0))}</b></td>)}
                 <td className="r"><b>{s.ev.team.total_incl}</b></td><td></td><td className="r"><b>{s.ev.team.total_excl}</b></td><td></td><td className="r"><b>{s.ev.team.target}</b></td><td><b>{dayPct(s.ev.team.achieved_incl)}</b></td><td><b>{dayPct(s.ev.team.achieved_excl)}</b></td><td className="r"><b>{s.ev.team.qa_score == null ? "–" : s.ev.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
           <div className="tiny muted mt8">"Avg / day" is for the month so far.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div></div>
@@ -9580,7 +9587,7 @@ function ClientEvFolders({ c, me }) {
           <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + monthLabel(editMonth) + " OneDrive folder link (https://…)"} />
           <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + monthLabel(editMonth) + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
         : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.month })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
-          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read every hour from now on; work counts on its DOW"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
+          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read every 3 minutes from now on; work counts on its DOW"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
           {d.history.length > 0 && <button className="btn sm link" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}</div>)}
       {!d.can_edit && d.history.length > 0 && <button className="btn sm link mt8" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}
       {hist && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Month</th><th>Where</th><th>Folder</th><th>Rows</th></tr></thead>
@@ -14172,8 +14179,144 @@ function EvSheetCard({ sheets, month }) {
     </div>
   );
 }
-function EvView({ me }) {
-  const [clientId, setClientId] = useState("");
+/* ---------- Workflow (owner, 22 Dec 2026): how the work runs, client by client, only for what this person is set on ----------
+   The server (workflow.mine) says which clients and which parts of the scope; the charts below are drawn from the client card:
+   its scope, people, TAT hours, ledgers and PMS upload. A box: id, column, row, title, text, who, the pages it opens (the first
+   one this person may open is used), and `mine` (green) or `end` (grey). A link: from, to, words on it, "over" / "two". */
+const WF_NAME = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections", ev: "Eligibility Verification" };
+const WF_W = 206, WF_H = 104, WF_GY = 30;
+const wfSay = (mine) => mine.map((m) => WF_NAME[m.key] + (m.as === "check" ? " (recheck)" : "")).join(", ");
+// who does a step: one or two names, else how many
+const wfWorkers = (c, k, one, many) => { const l = (c.people[k] && c.people[k].workers) || []; return l.length && l.length < 3 ? l.join(", ") : l.length ? l.length + " " + many : one; };
+function wfCharts(c) {
+  const as = Object.fromEntries(c.mine.map((m) => [m.key, m.as])), has = (k) => c.scope.includes(k);
+  const mine = (k) => ["lead", "backup", "team"].includes(as[k]);
+  const lead = (k) => (c.people[k] && c.people[k].lead) || "";
+  const sup = (k) => (as[k] === "lead" ? "You" : as[k] === "backup" ? "You" + (lead(k) ? ", backup for " + lead(k) : "") : lead(k) || WF_NAME[k] + " supervisor");
+  const biller = wfWorkers(c, "ar", "AR biller", "AR billers"), poster = wfWorkers(c, "posting", "Poster", "posters");
+  const subber = wfWorkers(c, "submission", "Submission person", "Submission people"), rejecter = wfWorkers(c, "rejection", "Rejections person", "Rejections people");
+  const evp = wfWorkers(c, "ev", "Verifier", "verifiers");
+  const id = c.id, P = { claims: ["claims", { clientId: id }], give: ["allocate", { clientId: id }], inv: ["inventory", { clientId: id }], att: ["attention", { client_id: id }],
+    post: ["handoffs", { client_id: id, dept: "posting" }], sub: ["handoffs", { client_id: id, dept: "submission" }], rej: ["handoffs", { client_id: id, dept: "rejection" }],
+    aud: ["qaaudit"], paud: ["deskqa"], ev: ["dentalev", { client_id: id }] };
+  const n = (key, col, row, t, d, who, pages, o) => ({ id: key, col, row, t, d, who, pages: pages || [], ...(o || {}) });
+  const S = (k) => ({ mine: mine(k) }), END = { end: true }, out = [];
+  const sub = has("submission"), post = has("posting"), ev = has("ev"), desks = sub || post;
+  if (mine("ar")) {
+    const nodes = [n("inv", 0, 1, "Inventory uploaded", "The client's claims file is loaded", sup("ar"), [P.inv], S("ar")),
+      n("give", 1, 1, "Claims given out", "The supervisor allocates, or the 5 PM run does", sup("ar"), [P.give], S("ar")),
+      n("work", 2, 1, "Biller works the claim", "Status, action and note", biller, [P.claims]),
+      n("pay", 3, 0, "Waiting on the payer", sub ? "A follow-up date is set" : "A date is set. A resubmit waits here 15 days too", biller, [P.claims]),
+      n("due", 4, 0, "Follow-up date comes", "The claim is ready to give out again", "Brahmastra", [P.give])];
+    const links = [["inv", "give"], ["give", "work"], ["work", "aud"], ["work", "pay"], ["pay", "due"], ["due", "give", "given out again", "over"]];
+    let r = 1;
+    if (sub) { nodes.push(n("sub", 3, r, "Submission", "Sends or resends the claim", subber, [P.sub, P.claims]), n("suba", 4, r, "Back with the biller", `Rechecked in ${c.tat.recheck} working hours, follow-up in 15 days`, biller, [P.claims])); links.push(["work", "sub"], ["sub", "suba"]); r++; }
+    if (post) { nodes.push(n("post", 3, r, "Payment posting", "Posts the payment", poster, [P.post, P.claims]), n("cl", 4, r, "Claim closed", "Paid in full. A balance left comes to Needs attention", "", [P.claims], END)); links.push(["work", "post"], ["post", "cl"]); r++; }
+    else { nodes.push(n("cl", 3, r, "Paid: claim closed", "Payment posting is not in our scope here", "", [P.claims], END)); links.push(["work", "cl"]); r++; }
+    nodes.push(n("att", 3, r, "Needs attention", desks ? "Biller asks for help, or a desk sends it back" : "Biller asks for help", sup("ar"), [P.att], S("ar")),
+      n("dec", 4, r, "Supervisor decides", "Give it to a biller" + (desks || ev ? ", a desk" : "") + " or the client", sup("ar"), [P.att], S("ar")),
+      n("aud", 2, r, "Audit", "A sample is checked. Errors go back to the biller", sup("ar") + " or QA", [P.aud], S("ar")));
+    links.push(["work", "att"], ["att", "dec"]);
+    out.push({ key: "ar", title: WF_NAME.ar, nodes, links });
+  }
+  if (as.submission || as.rejection) {
+    const led = c.ledger.submission || c.ledger.fax, checker = c.checker || biller, k = sub ? "submission" : "rejection", page = sub ? P.sub : P.rej, title = [sub && WF_NAME.submission, has("rejection") && WF_NAME.rejection].filter(Boolean).join(" & ");
+    const nodes = [n("ar", 0, 0, sub ? "AR sends a claim" : "Claim is rejected", sub ? "Need to submit or resubmit" : "AR sends it to Rejections", biller, [P.claims]),
+      n("do", 1, 1, sub ? "Claim is worked" : "Rejection is fixed", c.tat.submission + " working hours to finish", sub ? subber : rejecter, [page]),
+      n("done", 2, 0, sub ? "Submitted" : "Sent again", led ? "Date, type and mode are filled in" : "Marked Completed, with proof", sub ? subber : rejecter, [page]),
+      n("re", 3, 0, "Recheck", `Within ${c.tat.recheck} working hours: did the payer accept it?`, as.submission === "check" ? "You" : checker, [page], { mine: as.submission === "check" }),
+      n("ok", 4, 0, "Accepted", "Back to AR, follow-up in 15 days", biller, [P.claims], END),
+      n("rej", 3, 1, "Rejected", "The rejection is fixed, then sent again", has("rejection") ? (mine("rejection") ? sup("rejection") : rejecter) : subber, [has("rejection") ? P.rej : page], S("rejection")),
+      n("you", 1, 2, "Supervisor steps in", led ? "Rows with a problem and late claims: fix, assign or close" : "Late claims: assign to someone or put on hold", sup(k), [page], S(k)),
+      n("help", 2, 2, "Help needed", `From AR${ev ? ", EV" : ""} or the client. The answer comes back`, ev ? "AR, EV or client" : "AR or client", [page])];
+    const links = [["ar", "do"], ["do", "done"], ["do", "help"], ["do", "you", "", "two"], ["done", "re"], ["re", "ok"], ["re", "rej"], ["rej", "do", "send again"]];
+    if (sub && c.ledger.fax) nodes.push(n("new", 0, 2, "Fax claim comes in", "Typed in the Fax entry ledger", "Data entry", [page]));
+    else if (sub && c.ledger.submission) nodes.push(n("new", 0, 2, "New claim", "Typed in the Submission ledger", subber, [page]));
+    if (sub && led) links.push(["new", "do"]);
+    out.push({ key: "submission", title, nodes, links });
+  }
+  if (as.posting) {
+    const me_ = sup("posting"), Y = S("posting"), ar = biller, arSup = sup("ar"), ask = has("ar");
+    out.push(c.ledger.posting ? { key: "posting", title: WF_NAME.posting, nodes: [
+      n("ar", 0, 0, "AR sends a claim", "Need to post, or a posting correction", ar, [P.claims]),
+      n("eob", 0, 2, "Payment arrives", "Check, EFT or EOB from the payer", poster, [P.post]),
+      n("do", 1, 1, "Payment is posted", "In the Posting ledger", poster, [P.post]),
+      n("full", 2, 0, "Posted, nothing left", "Checks pass and the balance is $0", "Brahmastra", [P.post]),
+      n("conf", 3, 0, "AR confirms", "Every CPT is paid", ar, [P.claims]),
+      n("cl", 4, 0, "Claim closed", "Nothing more to do", "", [P.claims], END),
+      n("bal", 2, 1, "Not finished", "Balance left, denial, credit or help needed", poster, [P.post]),
+      n("rev", 3, 1, "Supervisor review", "Pick: send to AR, send to client, or close", me_, [P.post], Y),
+      n("toar", 4, 1, "AR works it", "Goes to the biller who has it, or the AR supervisor", ask ? arSup : "AR", [P.att, P.claims], END),
+      n("tocl", 4, 2, "Client answers", "Waits on the client", "Client", [P.post], END),
+      n("aud", 2, 2, "Posting audit", "A sample is checked. Errors go back to the poster", me_, [P.paud], Y)],
+      links: [["ar", "do"], ["eob", "do"], ["do", "full"], ["do", "bal"], ["do", "aud"], ["full", "conf"], ["conf", "cl"], ["bal", "rev"], ["rev", "toar"], ["rev", "tocl"]] }
+      : { key: "posting", title: WF_NAME.posting, nodes: [
+        n("ar", 0, 0, "AR sends a claim", "Need to post, or a posting correction", ar, [P.claims]),
+        n("do", 1, 0, "Payment is posted", `On the Payment posting page, in ${c.tat.posting} working hours`, poster, [P.post]),
+        n("full", 2, 0, "Paid in full", "The balance is $0", "Brahmastra", [P.post]), n("cl", 3, 0, "Claim closed", "Nothing more to do", "", [P.claims], END),
+        n("you", 1, 1, "Supervisor steps in", "Late claims: assign to someone or put on hold", me_, [P.post], Y),
+        n("bal", 2, 1, "Balance left", "Reason and next action are picked", poster, [P.post]),
+        n("toar", 3, 1, "AR supervisor", "Sees it in Needs attention", ask ? arSup : "AR", [P.att, P.claims], S("ar")), n("bk", 4, 1, "Biller works it", "First on the biller's list", ar, [P.claims], END),
+        n("aud", 0, 1, "Posting audit", "A sample is checked. Errors go back to the poster", me_, [P.paud], Y)],
+        links: [["ar", "do"], ["do", "full"], ["full", "cl"], ["do", "you", "", "two"], ["do", "bal"], ["bal", "toar"], ["toar", "bk"]] });
+  }
+  if (as.ev) {
+    const Y = S("ev"), v = [P.ev], nodes = [c.pms ? n("app", 0, 0, "PMS report uploaded", "The raw appointment report, every day", sup("ev"), v, Y) : n("app", 0, 0, "Appointment sheet saved", "In the client's OneDrive folder", "Team", v),
+      c.pms ? n("read", 1, 0, "Month sheet is filled", "New visits added. Cancelled and repeat visits left out", "Brahmastra", v) : n("read", 1, 0, "Brahmastra reads it", "Every hour, or on Read now", "Brahmastra", v),
+      n("ver", 2, 0, "Patient is verified", "Verifier fills the status and Emp ID", evp, v), n("prod", 3, 0, "Counted", "Against the daily target", "Brahmastra", v),
+      n("qa", 4, 0, "Quality check", "5% of each person's work is audited", "QA person", v),
+      n("bad", 1, 1, "Row not counted", "No date, no Emp ID or entered twice. Fix the sheet", sup("ev"), v, Y)];
+    const links = [["app", "read"], ["read", "ver"], ["ver", "prod"], ["prod", "qa"], ["read", "bad", "", "two"]];
+    const from = [has("ar") && "AR", (sub || has("rejection")) && "Submission"].filter(Boolean).join(" or ");
+    if (from) { nodes.push(n("clm", 2, 1, "Claim to check", "Sent by " + from, evp, v), n("ans", 3, 1, "Answer goes back", "To whoever asked", evp, v, END)); links.push(["clm", "ans"]); }
+    out.push({ key: "ev", title: WF_NAME.ev, nodes, links });
+  }
+  return out;
+}
+/* One chart: boxes on a grid, arrows drawn under them. Narrow screens scroll the chart sideways inside its card. */
+function WfChart({ name, chart, open }) {
+  const box = useRef(null), [room, setRoom] = useState(1286);
+  useEffect(() => { const f = () => { if (box.current) setRoom(box.current.clientWidth - 32); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const { nodes, links } = chart, W = WF_W, H = WF_H, N = Object.fromEntries(nodes.map((x) => [x.id, x]));
+  const cols = Math.max(...nodes.map((x) => x.col)) + 1, rows = Math.max(...nodes.map((x) => x.row)) + 1;
+  const GX = Math.max(36, Math.min(64, Math.floor((room - cols * W) / (cols - 1)))), top = links.some((l) => l[3] === "over") ? 34 : 6;
+  const X = (c) => c * (W + GX), Y = (r) => top + r * (H + WF_GY), cw = cols * W + (cols - 1) * GX, ch = Y(rows - 1) + H + 2, g = 4;
+  const lines = links.map(([a, b, words, how]) => {
+    const A = N[a], B = N[b], ax = X(A.col), ay = Y(A.row), bx = X(B.col), by = Y(B.row), two = how === "two";
+    let p, at;
+    if (how === "over") { p = [[ax + W / 2, ay], [ax + W / 2, 12], [bx + W / 2, 12], [bx + W / 2, by - g]]; at = [(ax + bx + W) / 2, 12]; }
+    else if (A.col === B.col) { const dn = B.row > A.row; p = [[ax + W / 2, dn ? ay + H + (two ? g : 0) : ay], [bx + W / 2, dn ? by - g : by + H + g]]; at = [ax + W / 2, dn ? (ay + H + by) / 2 : (by + H + ay) / 2]; }
+    else if (B.col > A.col) { const y1 = ay + H / 2, y2 = by + H / 2, m = bx - GX / 2; p = y1 === y2 ? [[ax + W, y1], [bx - g, y2]] : [[ax + W, y1], [m, y1], [m, y2], [bx - g, y2]]; at = [m, y2]; }
+    else { const y = ay + H / 2 + 26; p = [[ax, y], [bx + W + g, y]]; at = [(ax + bx + W) / 2, y]; }
+    return { k: a + b, d: "M" + p.map((q) => q.join(" ")).join("L"), two, words, at };
+  });
+  const arrow = "wfa-" + chart.key, mine = nodes.some((x) => x.mine && /^You/.test(x.who));
+  return <div className="card wf" ref={box}><h2>{name} · {chart.title}</h2>
+    <div className="wf-scroll" tabIndex={0} role="group" aria-label={name + ", " + chart.title + ": how the work runs"}><div className="wf-c" style={{ width: cw, height: ch }}>
+      <svg width={cw} height={ch} aria-hidden="true"><defs><marker id={arrow} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path className="h" d="M0 0L8 4L0 8z" /></marker></defs>
+        {lines.map((l) => <path key={l.k} className="l" d={l.d} markerEnd={`url(#${arrow})`} markerStart={l.two ? `url(#${arrow})` : undefined} />)}</svg>
+      {lines.filter((l) => l.words).map((l) => <div key={l.k} className="wf-l" style={{ left: l.at[0], top: l.at[1] }}>{l.words}</div>)}
+      {nodes.map((x) => { const to = open(x.pages), cls = "wf-n" + (x.mine ? " you" : x.end ? " end" : ""), st = { left: X(x.col), top: Y(x.row), width: W, height: H };
+        const inner = <><b>{x.t}</b><span className="d">{x.d}</span>{x.who ? <span className="w" title={x.who}>{x.who}</span> : null}</>;
+        return to ? <button type="button" key={x.id} className={cls} style={st} onClick={to}>{inner}</button> : <div key={x.id} className={cls} style={st}>{inner}</div>; })}
+    </div></div>
+    <div className="wf-k"><span><i className="you" />{mine ? "Your step" : "Supervisor's step"}</span><span><i />Someone else's step</span><span><i className="end" />The end</span><span>Click a box to open that page.</span></div></div>;
+}
+let WF_LAST = "";   // the client picked last, so Back from a page returns to the same chart
+function WorkflowView({ me, go, params, allowed }) {
+  const { data, error, loading } = useRpc("workflow.mine", {}, []);
+  const [pick, setPick] = useState((params && params.client_id) || WF_LAST);
+  const list = (data && data.clients) || [], c = list.find((x) => x.id === pick) || list[0], all = me.is_admin || me.access_all;
+  const open = (pages) => { const p = pages.find(([v]) => allowed.includes(v)); return p ? () => go(p[0], p[1]) : null; };
+  return <div><h1>Workflow</h1><div className="sub">{all ? "How the work runs for each client. Pick a client." : "How the work runs for each client assigned to you. Pick a client."}</div>
+    {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Spinner label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
+      <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => { const own = x.mine.filter((m) => m.as !== "team"); return <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>
+        <b>{x.name}</b><span>{own.length ? "You: " + wfSay(own) : wfSay(x.mine)}</span></button>; })}</div>
+      {wfCharts(c).map((ch) => <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} />)}</>}
+  </div>;
+}
+function EvView({ me, params }) {
+  const [clientId, setClientId] = useState((params && params.client_id) || "");
   const [month, setMonth] = useState(devThisMonth());
   const [tab, setTab] = useState("prod");
   const [f, setF] = useState({ form: "", verifier: "", team: "", location: "" });
@@ -14185,6 +14328,8 @@ function EvView({ me }) {
   useEffect(() => { if (tab === "upload" && upl.data && !upl.data.can) setTab("prod"); }, [tab, upl.data]);
   const M = meta.data;
   const reload = () => { meta.reload(); sum.reload(); };
+  // the numbers come again by themselves every 3 minutes (owner, 23 Dec 2026), as the sheets are read
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") sum.reload(); }, 180000); return () => clearInterval(t); }, [clientId, month]);
   if (meta.error) return <ErrorBox error={meta.error} />;
   if (!M) return <Spinner label="Loading Eligibility Verification…" />;
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
@@ -14209,6 +14354,7 @@ function EvView({ me }) {
           return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
         {(f.form || f.verifier || f.team || f.location) && <button type="button" className="btn sm link" onClick={() => setF({ form: "", verifier: "", team: "", location: "" })}>Clear the filters</button>}
       </div></div>
+      {tab !== "upload" && s && <EvSyncLine s={s} clientId={clientId} reload={reload} />}
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
@@ -14222,13 +14368,27 @@ function EvView({ me }) {
     </div>
   );
 }
+/* When the sheets were last read, that it happens every 3 minutes, and Sync now to read them at once (owner, 23 Dec 2026). */
+function EvSyncLine({ s, clientId, reload }) {
+  const [busy, setBusy] = useState(false), y = s.sync || { folders: 0 };
+  const go = async () => { setBusy(true);
+    try { const r = await rpc("dentalev.sync", { client_id: clientId });
+      toast(r.errors.length ? "Some folders did not open: " + r.errors[0] : r.busy ? "The sheets are being read right now. The numbers follow in a minute." : (r.read ? "Synced: " + plural(r.read, "changed sheet") + " read." : "Synced: no sheet has changed.") + (r.left ? " The rest is read in the next minutes." : ""), r.errors.length ? "err" : undefined); reload(); }
+    catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return (
+    <div className="row between ev-sync" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="small muted">{y.folders ? <><b>Note:</b> Brahmastra reads the sheets every 3 minutes and this page refreshes by itself. {y.read_at ? "Last read " + fmtWhen(y.read_at) + "." : "Not read yet."} Need it now? Press Sync now.</>
+        : <span className="red-ink">No appointment sheets folder link is saved for this month or next month. Add it on the client card, EV folders.</span>}
+        {y.error ? <span className="red-ink"> {y.error}</span> : null}</div>
+      {y.folders > 0 && <button type="button" className="btn sm" disabled={busy} onClick={go}>{busy ? "Syncing…" : "Sync now"}</button>}</div>);
+}
 /* Appointments with no Status and no DOW, one line a sheet and appointment date, the nearest first (owner, 22 Dec 2026). */
 function EvPending({ p }) {
   const [more, setMore] = useState(false);
   const today = todayISO(), list = more ? p.rows : p.rows.slice(0, 8), name = (f) => String(f || "").replace(/^EV folder: /, "");
   return (
     <div className="card ev-pending"><h3 style={{ margin: 0 }}>Pending appointments by date</h3>
-      <div className="sub">No Status and no DOW in the sheet yet. Red: the appointment date has passed. Read from the sheets every hour.</div>
+      <div className="sub">No Status and no DOW in the sheet yet. Red: the appointment date has passed. Read from the sheets every 3 minutes.</div>
       <div className="table-wrap mt"><table className="t"><thead><tr><th>Appointment date</th><th>Sheet</th><th className="r">Counted</th><th className="r">Pending</th><th className="r">Emp ID on it</th><th className="r">No Emp ID</th><th /></tr></thead>
         <tbody>{list.map((x) => { const late = x.day && x.day < today; return <tr key={x.file + x.day}><td style={late ? { color: "var(--red-ink)", fontWeight: 700 } : undefined}>{x.day ? fmtDate(x.day) : "No date"}</td><td>{name(x.file)}</td>
           <td className="r">{fmtInt(x.done)}</td><td className="r"><b>{fmtInt(x.pending)}</b></td><td className="r">{fmtInt(x.assigned)}</td><td className="r">{fmtInt(x.pending - x.assigned)}</td>
@@ -17098,8 +17258,8 @@ function App() {
     if (!me || me.must_change) return;
     try {
       const sup = me.role === "supervisor";
-      // someone only on EV may not call clients.list (AR's work): their screens start with no client list instead of loading forever
-      const [cl, us, st] = await Promise.all([evOnlyUi(me) ? rpc("clients.list").catch(() => ({ clients: [] })) : rpc("clients.list"), sup ? rpc("users.list") : Promise.resolve({ users: [] }), sup ? rpc("settings.get").catch(() => ({ settings: {} })) : Promise.resolve({ settings: {} })]);
+      // someone only on EV may not call clients.list, nor users.list as a team lead (AR's work): their screens start with no client list instead of loading forever
+      const [cl, us, st] = await Promise.all([evOnlyUi(me) ? rpc("clients.list").catch(() => ({ clients: [] })) : rpc("clients.list"), sup ? (evOnlyUi(me) ? rpc("users.list").catch(() => ({ users: [] })) : rpc("users.list")) : Promise.resolve({ users: [] }), sup ? rpc("settings.get").catch(() => ({ settings: {} })) : Promise.resolve({ settings: {} })]);
       setCtx({ clients: cl.clients, codes: [], users: us.users, settings: st.settings || {}, loaded: true });
     } catch (e) { toast(e.message, "err"); }
   }, [me && me.id, me && me.must_change, me && me.role]);
@@ -17157,8 +17317,10 @@ function App() {
   const allowed = openableViews(me, navFor(me, handoffs, fb, attention, tasks), handoffs);
   // an old Past TAT link (#/tat) opens Posting & submission, where the reminders are now (Needs attention when that tab is not there)
   const asked = nav.view === "tat" ? (allowed.includes("handoffs") ? "handoffs" : "attention") : nav.view;
-  const view = allowed.includes(asked) ? asked : (me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue");
-  shownRef.current = view; startRef.current = me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
+  // the start page; someone only on Eligibility Verification starts on it (the AR and desk pages refuse them)
+  const home = evOnlyUi(me) ? "dentalev" : me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
+  const view = allowed.includes(asked) ? asked : home;
+  shownRef.current = view; startRef.current = home;
   // A page this person cannot open (or a name that is not a page) shows their start page, and the address says so too.
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
@@ -17193,6 +17355,7 @@ function App() {
     : view === "roster" ? <RosterView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
     : view === "raci" ? <RaciView {...props} />
+    : view === "workflow" ? <WorkflowView {...props} allowed={allowed} />
     : view === "client" && me.role === "supervisor" ? <ClientView {...props} />
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />
