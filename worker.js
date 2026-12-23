@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.215.0";
+const VERSION = "2.216.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8391,7 +8391,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
@@ -8582,6 +8582,29 @@ async function stackLeavers(env, users, first, last, cutoff) {
 /* On a month's Stack report (first to through): an associate who has joined by then, here or gone on or after its first day. */
 const stackOn = (u, first, through) => !(isoDate(u.doj) && u.doj > through) && (!!u.active || (!!leftOn(u) && leftOn(u) >= first));
 const stackAvg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/* The Eligibility Verification work of each person between two days (owner, 23 Dec 2026, the dental team's stack rank): what counted on
+   the EV sheets for every client, their target a day (their own for the month, else the client's; on two clients, weighted by the
+   days on each) and their average dental QA score of the month. By user id. */
+async function evStackWork(env, first, through, month, users) {
+  const rows = await all(env, "SELECT client_id, emp_id, verifier, COUNT(*) AS n, COUNT(DISTINCT day) AS days FROM dentalev_rows WHERE issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ? GROUP BY client_id, emp_id, verifier", first.slice(0, 7), through.slice(0, 7), first, through);
+  const out = new Map(); if (!rows.length) return out;
+  const qa = await all(env, "SELECT emp_id, verifier, COUNT(*) AS n, SUM(score) AS total FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND month = ? GROUP BY emp_id, verifier", month);
+  const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [String(c.id), { name: c.name, target: num(jsonObj(c.targets_json).ev, 0) || 25 }]));
+  const own = new Map((await all(env, "SELECT client_id, verifier_key, target FROM dentalev_targets WHERE month = ?", month)).map((t) => [t.client_id + "|" + t.verifier_key, num(t.target, 0)]));
+  const byEmp = new Map(), byName = new Map();
+  for (const u of users) { const e = evEmpKey(u.emp_id); if (e && (!byEmp.has(e) || u.active)) byEmp.set(e, u.id); const k = evKey(u.name); if (k && (!byName.has(k) || u.active)) byName.set(k, u.id); }
+  const who = (r) => (r.emp_id && byEmp.get(evEmpKey(r.emp_id))) || byName.get(evKey(r.verifier)) || "";
+  for (const r of rows) {
+    const id = who(r); if (!id) continue;
+    const c = cls.get(String(r.client_id)) || { name: "", target: 25 }, p = out.get(id) || { n: 0, days: 0, sum: 0, clients: [], qa_n: 0, qa_sum: 0 };
+    p.n += r.n; p.days += r.days; p.sum += (own.get(r.client_id + "|" + evKey(r.verifier)) || c.target) * r.days;
+    const x = p.clients.find((y) => y.id === r.client_id); if (x) x.n += r.n; else p.clients.push({ id: r.client_id, name: c.name, n: r.n });
+    out.set(id, p);
+  }
+  for (const q of qa) { const p = out.get(who(q)); if (p) { p.qa_n += q.n; p.qa_sum += num(q.total, 0); } }
+  for (const p of out.values()) { p.target = p.days ? round2(p.sum / p.days) : null; p.quality = p.qa_n ? Math.floor(p.qa_sum / p.qa_n * 100 + 1e-6) / 1e4 : null; p.clients.sort((a, b) => b.n - a.n); }
+  return out;
+}
 /* The month's rows for the whole floor, worked out now. today: India's date. skip: the people already locked for the month (in a
    snapshot, whichever team they were locked with): left out of the rows and of every team's numbers, so nobody counts twice. */
 async function stackLive(env, month, today, skip, span) {
@@ -8609,7 +8632,7 @@ async function stackLive(env, month, today, skip, span) {
   const qaP = new Map();
   for (const r of await all(env, "SELECT stats_json FROM qa_trackers WHERE month = ? AND audits > 0", month)) for (const x of jsonObj(r.stats_json).by_user || []) {
     if (!x.user_id || x.score == null) continue; const p = qaP.get(x.user_id) || { sum: 0, n: 0 }; p.sum += x.score * x.audits; p.n += x.audits; qaP.set(x.user_id, p); }
-  const R = STACK_RULES;
+  const R = STACK_RULES, evBy = await evStackWork(env, first, through, month, users);
   out.rows = people.map((u) => {
     const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null, gone = leftOn(u), upto = gone && gone < through ? gone : through;
     let working = 0, al = 0, lwp = 0, tosSum = 0, tosN = 0, seen = 0, bkSum = 0, idSum = 0, biN = 0;
@@ -8630,9 +8653,12 @@ async function stackLive(env, month, today, skip, span) {
       if (x.tof_min > 0 && !x.open) { tosSum += x.tof_min; tosN++; }
     }
     const t = tsBy.get(u.id), tracked = !!t, aT = tracked ? null : T(u.id, "achieved"), eT = tracked ? null : T(u.id, "expected");
-    const achieved = tracked ? t.count_done : stackNum(aT && aT.v), expected = tracked ? t.target_done : stackNum(eT && eT.v);
-    const pct = expected > 0 && achieved != null ? achieved / expected : null, present = working - al - lwp;
-    const qT = T(u.id, "quality"), qaU = qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
+    const present = working - al - lwp;
+    // someone on Eligibility Verification: the EV sheets fill the work and the QA (a typed value still wins)
+    const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null;
+    const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : ev && present > 0 ? round2(ev.target * present) : null;
+    const pct = expected > 0 && achieved != null ? achieved / expected : null;
+    const qT = T(u.id, "quality"), qaU = evQ ? null : qaP.get(u.id), quality = qT ? stackNum(qT.v) : evQ ? ev.quality : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
     const tT = T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
     const s = stackAssocScore({ pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos });
     const l = u.reports_to ? byId.get(u.reports_to) : null;
@@ -8640,8 +8666,8 @@ async function stackLive(env, month, today, skip, span) {
     const extra = tracked ? t.extra_done || 0 : 0, extraFiles = tracked ? (t.extra_files || []).filter((x) => x.n_done > 0 || x.edited)
       .map((x) => ({ id: x.id, name: x.name, n: x.n_done, file_n: x.file_done, edited: !!x.edited, edit_by: x.edit_by || "", edit_at: x.edit_at || null })) : [];
     return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", left_on: gone, title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
-      tracked, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
-      avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
+      tracked, ev: ev ? { n: ev.n, target: ev.target, clients: ev.clients } : null, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
+      avr_target: present > 0 && expected != null ? expected / present : null, quality, quality_from: qT ? "typed" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: qT ? 0 : evQ ? ev.qa_n : qaU ? qaU.n : 0, quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
       late: lateDays.length, late_days: lateDays, brk: brkDays.length, brk_days: brkDays, adherence: lateDays.length + brkDays.length,
       brk_avg: biN ? (bkSum + idSum) / biN : null, brk_break_avg: biN ? bkSum / biN : null, brk_idle_avg: biN ? idSum / biN : null, brk_limit: STACK_BREAK_LIMIT_MIN,
@@ -19643,6 +19669,58 @@ const OPS = {
             // how many of each kind of error in this sheet, so the team can sort them out sheet by sheet (owner, 2.135.6)
             kinds: all_rows.filter((r) => r.issue && r.file === file).reduce((m, r) => { m[r.issue] = (m[r.issue] || 0) + 1; return m; }, {}) })).sort((a, b) => b.rows - a.rows); })() },
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
+  },
+
+  /* Production breakdown (owner, 23 Dec 2026, on their picture): month under month, each person's locations, form types, present
+     days and the totals with and without Recently verified. The months end at the one on the page; the page's filters apply. */
+  "dentalev.months": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user)), month = evMonth(payload.month);
+    const n = Math.min(12, Math.max(1, Math.round(num(payload.months, 3)))), from = stackMonthAdd(month, 1 - n);
+    const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
+    const { byEmp, byName } = await evPeople(env), whoOf = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
+    const raw = await all(env, "SELECT month, day, emp_id, verifier, form_type, location, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE client_id = ? AND month >= ? AND month <= ? AND issue = '' GROUP BY month, day, emp_id, verifier, form_type, location", client_id, from, month);
+    const people = new Map(), names = new Set();
+    for (const r of raw) {
+      const u = whoOf(r), k = (r.emp_id && String(r.emp_id).toUpperCase()) || evKey(r.verifier), ft = r.form_type || "(blank)"; if (!k) continue;
+      names.add(ft);
+      if ((fForm && r.form_type !== fForm) || (fWho && r.verifier !== fWho) || (fLoc && r.location !== fLoc) || (fTeam && ((u && u.reports_to_name) || "") !== fTeam)) continue;
+      const id = r.month + "|" + k, c = num(r.n, 0);
+      const p = people.get(id) || { month: r.month, key: k, user_id: u ? u.id : "", verifier: (u && u.name) || r.verifier, emp_id: r.emp_id || (u && u.emp_id) || "", days: new Set(), forms: {}, locs: {}, total: 0, rv: 0, urgent: 0 };
+      p.total += c; if (EV_RV.test(ft)) p.rv += c; p.urgent += num(r.urgent, 0); p.forms[ft] = (p.forms[ft] || 0) + c;
+      if (r.location) p.locs[r.location] = (p.locs[r.location] || 0) + c; if (r.day) p.days.add(r.day);
+      people.set(id, p);
+    }
+    // the days present: Shastra (a half day is 0.5); the days on the sheet when Shastra has nothing
+    const ids = [...new Set([...people.values()].map((p) => p.user_id).filter(Boolean))];
+    const fl = new Map((ids.length ? await all(env, `SELECT user_id, substr(day, 1, 7) AS month, SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
+      WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST} GROUP BY user_id, substr(day, 1, 7)`, from + "-01", month + "-31", listArg(ids)) : []).map((x) => [x.month + "|" + x.user_id, x.present]));
+    const months = new Map();
+    for (const p of people.values()) {
+      const f = p.user_id ? fl.get(p.month + "|" + p.user_id) : null, present = f ? round2(f) : p.days.size, x = months.get(p.month) || { month: p.month, rows: [] };
+      x.rows.push({ key: p.key, verifier: p.verifier, emp_id: p.emp_id, locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)), forms: p.forms,
+        present, present_from: f ? "shastra" : "sheet", total_rv: p.total, avg_rv: round2(p.total / (present || 1)), total_no_rv: p.total - p.rv, avg_no_rv: round2((p.total - p.rv) / (present || 1)), urgent: p.urgent });
+      months.set(p.month, x);
+    }
+    for (const x of months.values()) x.rows.sort((a, b) => b.total_rv - a.total_rv || a.verifier.localeCompare(b.verifier));
+    const at = (f) => { const i = [/full/i, /short/i, EV_RV, /terminat/i].findIndex((re) => re.test(f)); return i < 0 ? 9 : i; };
+    return { client_id, month, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), form_names: [...names].sort((a, b) => at(a) - at(b) || a.localeCompare(b)) };
+  },
+
+  /* The EV team's stack rank (owner, 23 Dec 2026, on their April stack sheet): the Stack report's own rows (same scores, same locks,
+     same typed values) of the people with work on the EV sheets, ranked among themselves. Team leads and above, their own span. */
+  "dentalev.stack": async ({ env, user, payload }) => {
+    if (!isStackLead(user) && !user.is_admin) throw denied("The stack rank is for team leads and above.");
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user)), month = evMonth(payload.month), today = istISO(Date.now());
+    const first = month + "-01", last = stackMonthEnd(month), through = last < today ? last : addDays(today, -1);
+    const none = { client_id, month, label: stackMonthLabel(month), through, current: last >= today, rows: [], mixed: [], history: {}, floor: { state: "off", error: "", unknown: 0 }, criteria: stackCriteria(), lines: stackLines() };
+    if (through < first) return { ...none, not_started: true };
+    const work = await evStackWork(env, first, through, month, await all(env, "SELECT id, emp_id, name, active FROM users"));
+    if (!work.size) return none;
+    const v = await stackView(env, user, await stackSpan(env, user), month, today), mine = v.rows.filter((r) => work.has(r.id));
+    // someone who also works AR is ranked on the Stack report with their claims, so they are named here, not ranked twice
+    const rows = mine.filter((r) => !r.tracked).map((r) => ({ ...r, ev_clients: work.get(r.id).clients }));
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    return { ...none, label: v.label, current: v.current, rows, mixed: mine.filter((r) => r.tracked).map((r) => r.name), history: Object.fromEntries(rows.filter((r) => v.history[r.id]).map((r) => [r.id, v.history[r.id]])), floor: v.floor };
   },
 
   /* Sync now on the EV page (owner, 23 Dec 2026): anyone who sees the client's EV page reads its sheets at once (the changed files). */
