@@ -14447,7 +14447,7 @@ function EvSheetCard({ sheets, month }) {
    its scope, people, TAT hours, ledgers and PMS upload. A box: id, column, row, title, text, who, the pages it opens (the first
    one this person may open is used), and `mine` (green) or `end` (grey). A link: from, to, words on it, "over" / "two". */
 const WF_NAME = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections", ev: "Eligibility Verification" };
-const WF_W = 206, WF_H = 104, WF_GY = 30;
+const WF_W = 206, WF_H = 90, WF_GY = 20;   // the tallest chart (AR, four rows) fits a laptop screen without scrolling
 const wfSay = (mine) => mine.map((m) => WF_NAME[m.key] + (m.as === "check" ? " (recheck)" : "")).join(", ");
 // who does a step: one or two names, else how many
 const wfWorkers = (c, k, one, many) => { const l = (c.people[k] && c.people[k].workers) || []; return l.length && l.length < 3 ? l.join(", ") : l.length ? l.length + " " + many : one; };
@@ -14537,7 +14537,7 @@ function wfCharts(c) {
   return out;
 }
 /* One chart: boxes on a grid, arrows drawn under them. Narrow screens scroll the chart sideways inside its card. */
-function WfChart({ name, chart, open }) {
+function WfChart({ name, chart, open, tabs, onTab }) {
   const box = useRef(null), [room, setRoom] = useState(1286);
   useEffect(() => { const f = () => { if (box.current) setRoom(box.current.clientWidth - 32); }; f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const { nodes, links } = chart, W = WF_W, H = WF_H, N = Object.fromEntries(nodes.map((x) => [x.id, x]));
@@ -14554,7 +14554,7 @@ function WfChart({ name, chart, open }) {
     return { k: a + b, d: "M" + p.map((q) => q.join(" ")).join("L"), two, words, at };
   });
   const arrow = "wfa-" + chart.key, mine = nodes.some((x) => x.mine && /^You/.test(x.who));
-  return <div className="card wf" ref={box}><h2>{name} · {chart.title}</h2>
+  return <div className="card wf" ref={box}><div className="wf-tabs" role="group" aria-label={name + ": part of the work"}>{tabs.map(([k, l]) => <button type="button" key={k} className={k === chart.key ? "on" : ""} aria-pressed={k === chart.key} onClick={() => onTab(k)}>{l}</button>)}</div>
     <div className="wf-scroll" tabIndex={0} role="group" aria-label={name + ", " + chart.title + ": how the work runs"}><div className="wf-c" style={{ width: cw, height: ch }}>
       <svg width={cw} height={ch} aria-hidden="true"><defs><marker id={arrow} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path className="h" d="M0 0L8 4L0 8z" /></marker></defs>
         {lines.map((l) => <path key={l.k} className="l" d={l.d} markerEnd={`url(#${arrow})`} markerStart={l.two ? `url(#${arrow})` : undefined} />)}</svg>
@@ -14565,17 +14565,20 @@ function WfChart({ name, chart, open }) {
     </div></div>
     <div className="wf-k"><span><i className="you" />{mine ? "Your step" : "Supervisor's step"}</span><span><i />Someone else's step</span><span><i className="end" />The end</span><span>Click a box to open that page.</span></div></div>;
 }
-let WF_LAST = "";   // the client picked last, so Back from a page returns to the same chart
+let WF_LAST = "", WF_TAB = "";   // the client and the scope picked last, so opening it again shows the same chart
+/* One row of small client buttons, one row of tabs for the parts of the scope, one chart (owner, 23 Dec 2026: no scrolling). */
 function WorkflowPanel({ me, go, allowed, onClose }) {
   const { data, error, loading } = useRpc("workflow.mine", {}, []);
-  const [pick, setPick] = useState(WF_LAST);
+  const [pick, setPick] = useState(WF_LAST), [tab, setTab] = useState(WF_TAB);
   const list = (data && data.clients) || [], c = list.find((x) => x.id === pick) || list[0], all = me.is_admin || me.access_all;
+  const charts = c ? wfCharts(c) : [], ch = charts.find((x) => x.key === tab) || charts[0];
   const open = (pages) => { const p = pages.find(([v]) => allowed.includes(v)); return p ? () => go(p[0], p[1]) : null; };
-  return <SidePanel className="wf-panel" label="Workflow" onClose={onClose}><div className="row between"><div><h1>Workflow</h1><div className="sub">{all ? "How the work runs for each client. Pick a client." : "How the work runs for each client assigned to you. Pick a client."}</div></div><button type="button" className="btn" onClick={onClose}>Close</button></div>
+  const say = (x) => { const own = x.mine.filter((m) => m.as !== "team"); return own.length ? "You: " + wfSay(own) : wfSay(x.mine); };
+  return <SidePanel className="wf-panel" label="Workflow" onClose={onClose}>
+    <div className="wf-head"><h1>Workflow</h1><span className="sub">{all ? "How the work runs for each client." : "Your clients only."}</span><button type="button" className="btn sm" onClick={onClose}>Close</button></div>
     {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Spinner label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
-      <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => { const own = x.mine.filter((m) => m.as !== "team"); return <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>
-        <b>{x.name}</b><span>{own.length ? "You: " + wfSay(own) : wfSay(x.mine)}</span></button>; })}</div>
-      {wfCharts(c).map((ch) => <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} />)}</>}
+      <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} title={say(x)} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>{x.name}</button>)}</div>
+      <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} tabs={charts.map((x) => [x.key, x.title])} onTab={(k) => { WF_TAB = k; setTab(k); }} /></>}
   </SidePanel>;
 }
 function EvView({ me, params, go }) {
