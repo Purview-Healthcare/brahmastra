@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.215.0";
+const VERSION = "2.216.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -329,6 +329,14 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ev_appt_uploads (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL DEFAULT '', to_day TEXT NOT NULL DEFAULT '', report_n INTEGER NOT NULL DEFAULT 0,
      added_n INTEGER NOT NULL DEFAULT 0, already_n INTEGER NOT NULL DEFAULT 0, cancelled_n INTEGER NOT NULL DEFAULT 0, sheet_json TEXT NOT NULL DEFAULT '[]', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_appt_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
+  // the submission inventory into the month's Submission ledger (2.214.0, owner 22 Dec 2026, NAEC): each upload (counts only), each claim
+  // put in a ledger this way (never twice), and one upload a client at a time
+  `CREATE TABLE IF NOT EXISTS subled_uploads (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, ledger_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0,
+     added_n INTEGER NOT NULL DEFAULT 0, already_n INTEGER NOT NULL DEFAULT 0, repeat_n INTEGER NOT NULL DEFAULT 0, unread_n INTEGER NOT NULL DEFAULT 0, people_json TEXT NOT NULL DEFAULT '[]',
+     by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS subled_claims (client_id TEXT NOT NULL, ckey TEXT NOT NULL, ledger_id TEXT NOT NULL DEFAULT '', emp_id TEXT NOT NULL DEFAULT '', upload_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+     PRIMARY KEY (client_id, ckey))`,
+  `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
      to_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS floor_days (user_id TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL DEFAULT '', tof_min INTEGER, idle_min INTEGER, locked_min INTEGER,
@@ -9695,6 +9703,8 @@ function ledgerJudgeRow(kind, f, ctx) {
   const emp = f.emp ? ctx.users.get(f.emp) : null;
   if (!ctx.history) { if (!f.emp) P.push("Emp ID missing: pick your Emp ID"); else if (!emp) P.push(`Emp ID ${f.emp} is not in Shastra`); }
   if (!f.next && /^From AR/.test(f.comment)) return { status: "todo", result: "From AR: to work", problems: [], act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
+  // 2.214.0: a row the submission inventory upload added, nobody worked yet
+  if (!f.next && kind === "submission" && SUBLED_NOTE.test(f.comment)) return { status: "todo", result: "New inventory: to work", problems: P.filter((x) => /^Emp ID/.test(x)), act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
   if (!f.next) return { status: "problem", result: "Needs fixing", problems: [...P, "Pick the Next step"], act: null };
   const L = LEDGER_LISTS[kind];
   if (!L.next.includes(f.next)) return { status: "problem", result: "Needs fixing", problems: [...P, `Next step "${f.next}" is not in the list`], act: null };
@@ -9826,6 +9836,118 @@ async function ledgerMake(env, user, clientId, kind, month, opt = {}) {
   try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); }
   if (user) await audit(env, user, "ledger.create", clientId, `${LEDGER_LABEL[kind]} ${label} made: ${path}`);
   return { ledger: lg, made: true };
+}
+/* ------------------------------------------------------------ the submission inventory into the month's Submission ledger (2.214.0)
+   Owner, 22 Dec 2026 (NAEC): "submission TL will just upload this for allocation in Brahmastra and claims will add in the sheet just
+   like having for EV". The Submission team lead uploads the client's raw submission inventory (UID, Claim No, Order No, Service Date,
+   Patient Name, Carrier, Plan, InsReceivable, Location, Type) as it comes. Brahmastra gives each new claim to one of the people the
+   lead ticks (even counts; a payer's claims stay together; an Assign To column in the file wins), and adds the rows to this month's
+   Submission ledger in OneDrive with the person's Emp ID in Submitted by (Emp ID). The team works the rows in the ledger (its drop
+   downs), and the ledger sync and its console count them as for any row. A claim is put in a ledger this way once: a later file that
+   lists it again leaves it out. A row nobody worked yet reads "New inventory: to work", not Needs fixing. */
+const SUBLED_MAX = 3000, SUBLED_LOCK_MS = 3 * 60000, SUBLED_NOTE = /^Inventory\b/;
+const subledKey = (claimNo, patient, dos) => { const c = String(claimNo || "").toLowerCase().replace(/\s+/g, ""); if (c && /\d/.test(c)) return "claim:" + c; const fp = fpKeyOf(patient, dos); return fp ? "fp:" + fp : ""; };
+const subledUs = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" + iso.slice(0, 4) : "");
+async function subledClient(env, user, clientId) {
+  const cl = await one(env, "SELECT * FROM clients WHERE id = ?", str(clientId, 60));
+  if (!cl) throw bad("Unknown client.");
+  if (!subledMay(user, cl)) throw denied("The client's Submission person, backups, Submission team lead or the admin upload the submission inventory.");
+  writableOr(user, cl.id);
+  if (!cl.active) throw bad(clientOffMsg(cl.name, "nothing was uploaded"));
+  return cl;
+}
+const subledMay = (user, cl) => !!user && !!cl && (user.is_admin || leadFor(user, cl.id) || deskSetOn(cl, "submission").includes(user.id) || ledgerSupervisorOk(user, cl.id, "submission"));
+/* who can get the claims: the Submission people (their department in Shastra) with an Emp ID; recent: on this client's Submission
+   ledgers in the last 45 days, or set as its Submission person or backup (ticked to start) */
+async function subledTeam(env, cl) {
+  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY name")).filter((u) => ["submission", "both"].includes(userDesk(u)));
+  const since = Date.now() - 45 * 86400000;
+  const recent = new Set((await all(env, `SELECT DISTINCT UPPER(r.emp_id) AS e FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.client_id = ? AND l.kind = 'submission' AND r.emp_id <> '' AND l.created_at >= ?`, cl.id, since - 31 * 86400000)).map((r) => r.e));
+  const set = new Set(deskSetOn(cl, "submission"));
+  return people.map((u) => ({ id: u.id, name: u.name, emp_id: String(u.emp_id).trim().toUpperCase(), recent: recent.has(String(u.emp_id).trim().toUpperCase()) || set.has(u.id) }));
+}
+const subledLedger = (env, clientId, month) => one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = ? AND history = 0 AND active = 1", clientId, month);
+/* Even counts: the claims sorted by payer then DOS, handed out in runs, so each person gets whole payers where the counts allow.
+   counts: what each person has from this file already (the Assign To column). */
+function subledSplit(rows, ids, counts) {
+  const order = rows.map((r, i) => ({ r, i })).sort((a, b) => (normText(a.r.payer) < normText(b.r.payer) ? -1 : normText(a.r.payer) > normText(b.r.payer) ? 1 : (a.r.dos || "") < (b.r.dos || "") ? -1 : (a.r.dos || "") > (b.r.dos || "") ? 1 : a.i - b.i));
+  const total = rows.length + ids.reduce((t, id) => t + (counts.get(id) || 0), 0), k = ids.length, quota = new Map();
+  // each person's share of the whole file, the extra ones to the people listed first
+  ids.forEach((id, j) => quota.set(id, Math.max(0, Math.floor(total / k) + (j < total % k ? 1 : 0) - (counts.get(id) || 0))));
+  const out = new Map(); let j = 0;
+  for (const { r } of order) {
+    while (j < k && !quota.get(ids[j])) j++;
+    const id = j < k ? ids[j] : ids.reduce((a, b) => ((counts.get(a) || 0) <= (counts.get(b) || 0) ? a : b));
+    out.set(r, id); if (j < k) quota.set(id, quota.get(id) - 1); counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return out;
+}
+async function subledRun(env, user, payload, write) {
+  const cl = await subledClient(env, user, payload.client_id);
+  const list = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!list.length) throw bad("The file has no rows.");
+  if (list.length > SUBLED_MAX) throw bad(`Upload at most ${SUBLED_MAX.toLocaleString("en-US")} claims at a time.`);
+  const team = await subledTeam(env, cl), byId = new Map(team.map((u) => [u.id, u])), byEmp = new Map(team.map((u) => [u.emp_id, u]));
+  const byName = new Map(); for (const u of team) { const k = normText(u.name); byName.set(k, byName.has(k) ? null : u); const f = normText(String(u.name).split(/\s+/)[0]); if (f) byName.set("first:" + f, byName.has("first:" + f) ? null : u); }
+  const picked = [...new Set((Array.isArray(payload.people) ? payload.people : []).map((x) => str(x, 60)))].filter((id) => byId.has(id));
+  const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", cl.id);
+  const locOf = (...names) => { for (const n of names) { const k = normText(n); if (!k) continue; const l = locs.find((x) => normText(x.name) === k) || locs.find((x) => k.includes(normText(x.name)) || normText(x.name).includes(k)); if (l) return l.name; } return locs.length === 1 ? locs[0].name : ""; };
+  const known = new Set((await all(env, "SELECT ckey FROM subled_claims WHERE client_id = ?", cl.id)).map((r) => r.ckey));
+  for (const r of await all(env, "SELECT r.claim_no FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.client_id = ? AND l.kind = 'submission' AND r.gone = 0 AND r.claim_no <> ''", cl.id)) known.add(subledKey(r.claim_no));
+  const today = isoToday(), month = today.slice(0, 7), seen = new Set(), add = [], counts = new Map();
+  const n = { rows: list.length, add: 0, already: 0, repeat: 0, unread: 0, named: 0, unnamed: 0 }, lines = [];
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i] && typeof list[i] === "object" ? list[i] : {}, row = Math.round(num(x.row, i + 2));
+    const r = { row, claim_no: str(x.claim_no, 80).trim(), account_no: str(x.account_no, 80).trim(), patient: str(x.patient, 160).trim(), dos: isoDate(x.dos) || "", payer: str(x.payer, 160).trim(), plan: str(x.plan, 160).trim(),
+      type: (() => { const t = str(x.type, 40).trim(); return /vision/i.test(t) ? "Vision" : /medical/i.test(t) ? "Medical" : t; })(), billed: xlNum(x.balance), location: str(x.location, 160).trim(), office: str(x.office, 160).trim(), assign: str(x.assign, 120).trim() };
+    const key = subledKey(r.claim_no, r.patient, r.dos);
+    if (!key || !r.patient) { n.unread++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "No claim # or no patient name" }); continue; }
+    if (seen.has(key)) { n.repeat++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "The same claim twice in the file" }); continue; }
+    seen.add(key);
+    if (known.has(key)) { n.already++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "In a Submission ledger already" }); continue; }
+    r.key = key;
+    if (r.assign) { const a = r.assign.toUpperCase(), k = normText(r.assign); r.to = byEmp.get(a) || byName.get(k) || byName.get("first:" + k) || null; if (r.to) { r.named = true; n.named++; counts.set(r.to.id, (counts.get(r.to.id) || 0) + 1); } else n.unnamed++; }
+    add.push(r);
+  }
+  const free = add.filter((r) => !r.to);
+  if (free.length && !picked.length) throw bad(`Tick who gets the claims (${plural5(free.length, "claim has", "claims have")} no one named in the file).`);
+  if (free.length) { const sp = subledSplit(free, picked, counts); for (const r of free) r.to = byId.get(sp.get(r)); }
+  n.add = add.length;
+  const per = new Map(); for (const r of add) per.set(r.to.id, (per.get(r.to.id) || 0) + 1);
+  const people = [...per].map(([id, c]) => ({ id, name: byId.get(id).name, emp_id: byId.get(id).emp_id, n: c })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  for (const r of add) lines.push({ row: r.row, claim_no: r.claim_no, payer: r.payer, result: "add", to_name: r.to.name, emp_id: r.to.emp_id, why: r.named ? "Named in the file" : r.assign ? `"${r.assign}" is not a Submission person: split evenly` : "Split evenly" });
+  lines.sort((a, b) => a.row - b.row);
+  let lg = await subledLedger(env, cl.id, month);
+  const where = { month, label: ledgerMonthLabel(month), name: lg ? lg.name : "", url: lg ? httpsLink(lg.web_url, 1000) || "" : "", path: lg ? lg.path : "", mode: lg ? lg.mode : "", there: !!lg };
+  const out = { ...n, people, lines: lines.slice(0, 3000), ledger: where, unknown_names: [...new Set(add.filter((r) => r.assign && !r.named).map((r) => r.assign))].slice(0, 20) };
+  if (!write || !add.length) return out;
+  if (!env.MS_CLIENT_SECRET) throw new ApiError(503, "Microsoft 365 is not set up on the server, so Brahmastra cannot open the Submission ledger.");
+  const now = Date.now();
+  const l = await run(env, "INSERT INTO subled_locks (client_id, at) VALUES (?,?) ON CONFLICT(client_id) DO UPDATE SET at = excluded.at WHERE at < ?", cl.id, now, now - SUBLED_LOCK_MS);
+  if (!(l && l.meta && l.meta.changes)) throw new ApiError(409, "Someone is uploading this client's submission inventory right now. Try again in a minute.");
+  try {
+    // a claim another upload put in a ledger while this file was being checked is left out
+    const again = new Set((await all(env, "SELECT ckey FROM subled_claims WHERE client_id = ?", cl.id)).map((r) => r.ckey));
+    const go = add.filter((r) => !again.has(r.key));
+    if (!lg) { lg = (await ledgerMake(env, user, cl.id, "submission", month)).ledger; }
+    const tok = await graphAppToken(env);
+    const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
+      "Submission type": "Fresh claim", "Submitted by (Emp ID)": r.to.emp_id,
+      Comment: `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}: to work`.slice(0, 300) }));
+    try { await ledgerWriteRows(env, tok, lg, recs); }
+    catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
+    const id = uuid();
+    const st = go.map((r) => env.DB.prepare("INSERT OR IGNORE INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at) VALUES (?,?,?,?,?,?)").bind(cl.id, r.key, lg.id, r.to.emp_id, id, now));
+    st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
+    await batchAll(env, st, 40);
+    await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    await audit(env, user, "subledger.add", cl.id, `Submission inventory ${str(payload.file, 200)}: ${go.length} claims added to ${lg.name || "the Submission ledger"} (${people.map((p) => p.emp_id + " " + p.n).join(", ")}); ${n.already} in a ledger already`.slice(0, 500));
+    out.add = go.length; out.already = n.already + (add.length - go.length);
+    out.ledger = { month, label: ledgerMonthLabel(month), name: lg.name, url: httpsLink(lg.web_url, 1000) || "", path: lg.path, mode: lg.mode, there: true };
+    out.ok = true;
+  } finally { await run(env, "DELETE FROM subled_locks WHERE client_id = ?", cl.id); }
+  return out;
 }
 /* rows typed by Brahmastra into a new ledger (the admin's import of a client's past ledgers, or AR sending a claim to a desk):
    the team columns only, after the last row with anything in it */
@@ -18296,6 +18418,19 @@ const OPS = {
     await audit(env, user, "desk.subUpload", cl.id, `New submission claims: ${counts.new} added to the Submission desk, ${counts.skipped} skipped`);
     return { ok: true, rows: out, counts, to_name: names.get(people.lead) || "" };
   },
+  /* ---- the submission inventory into the month's Submission ledger (2.214.0, owner 22 Dec 2026, NAEC) ---- */
+  "subledger.meta": async ({ env, user, payload }) => {
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!cl || !inScope(user, cl.id)) return { can: false };
+    if (!subledMay(user, cl)) return { can: false };
+    const month = isoToday().slice(0, 7), lg = await subledLedger(env, cl.id, month);
+    const ups = await all(env, "SELECT u.id, u.file_name, u.rows_n, u.added_n, u.already_n, u.repeat_n, u.unread_n, u.people_json, u.by_name, u.at, l.name AS ledger_name, l.web_url FROM subled_uploads u LEFT JOIN ledgers l ON l.id = u.ledger_id WHERE u.client_id = ? ORDER BY u.at DESC LIMIT 30", cl.id);
+    return { can: true, client_id: cl.id, client: cl.name, team: await subledTeam(env, cl),
+      ledger: { month, label: ledgerMonthLabel(month), there: !!lg, name: lg ? lg.name : "", url: lg ? httpsLink(lg.web_url, 1000) || "" : "", path: lg ? lg.path : "", mode: lg ? lg.mode : "" },
+      uploads: ups.map((u) => ({ id: u.id, file_name: u.file_name, rows_n: u.rows_n, added_n: u.added_n, already_n: u.already_n, repeat_n: u.repeat_n, unread_n: u.unread_n, people: jsonList(u.people_json), by_name: u.by_name, at: u.at, ledger_name: u.ledger_name || "", url: httpsLink(u.web_url, 1000) || "" })) };
+  },
+  "subledger.check": async ({ env, user, payload }) => subledRun(env, user, payload, false),
+  "subledger.add": async ({ env, user, payload }) => ({ ok: true, ...(await subledRun(env, user, payload, true)) }),
   /* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. Each row says what to do: "exclude"
      (closed by the client or an earlier supervisor, not in the inventory: the claim is excluded with the reason) or "add" (in the
      client's inventory but not in Brahmastra yet: added as a fresh open claim, to the pool). Rows are found by claim # (or patient
