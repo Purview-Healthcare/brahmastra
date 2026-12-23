@@ -103,6 +103,10 @@ const THEMES = (process.env.THEMES || 'light').split(',');
         }
       } else { await t(1900); await clearModals(); await perTab(tabs[i], i); }
     }
+    // the Workflow side tab: each chart of the first client, for everyone who has it
+    if (await p.locator('.wf-tab').count()) { await p.click('.wf-tab').catch(() => {}); await t(1200); const k = await p.locator('.wf-tabs button').count(); if (!(await p.locator('.wf-panel').count())) issues.push({ role, where: 'workflow', alerts: ['the side tab did not open'] });
+      for (let i = 0; i < k; i++) { await p.locator('.wf-tabs button').nth(i).click(); await t(250); const cut = await p.$$eval('.wf-n', (x) => x.filter((n) => n.scrollHeight > n.clientHeight + 1).map((n) => n.innerText.slice(0, 40))); if (cut.length) issues.push({ role, where: 'workflow', alerts: cut.map((x) => 'text cut in a box: ' + x) }); await note(role, 'workflow ' + i); }
+      console.log(`  [${theme}] ${role} side tab Workflow: ${k} chart(s)`); await p.keyboard.press('Escape'); await t(300); }
     await p.evaluate(() => { location.hash = '#/settings'; }); await t(2000); await note(role, 'settings');
     if (SHOTS && theme === 'light') await p.screenshot({ path: `${OUT}/${theme}-${role}-settings.png`, fullPage: true });
     await p.click('.topbar .btn.sm').catch(() => {}); await t(500);

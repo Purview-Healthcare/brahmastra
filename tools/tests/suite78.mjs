@@ -62,6 +62,8 @@ const body = src.slice(src.indexOf("const body = !ctx.loaded"), src.indexOf(": <
 const views = new Set([...body.matchAll(/view === "([a-z0-9]+)"/g)].map((m) => m[1]).concat(["queue"]));
 const alias = Object.keys(vm.runInContext("NAV_ALIAS", app));
 alias.forEach((a) => views.add(a));
+// Workflow is a side tab: go("workflow") opens its panel over the page (owner, 23 Dec 2026)
+if (/if \(view === "workflow"\) \{ setWfOpen\(true\); return; \}/.test(src) && /<WorkflowPanel /.test(src)) views.add("workflow");
 ok("the page list was read", views.size > 20 && views.has("allocate") && views.has("handoffs"), [...views]);
 const wrong = T.flatMap((t) => (t.to || []).filter(([v]) => !views.has(v)).map(([v]) => t.id + " -> " + v));
 ok("every Take me there page exists", !wrong.length, wrong);
