@@ -239,7 +239,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
 - **Payment posting (owner, 23 Dec 2026, page 2.243.0):** no Team · compare on its tab. It is in the posting stack's Compare with: Last week, Last month, Pick month or Custom dates, each poster's stack and desk work (done, within TAT, past TAT now, back to AR) on one row. A poster's own week is on My performance. The desk columns count every client, also with a client picked.
-- The Submission page has a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
+- **Submission (owner, 23 Dec 2026, page 2.245.0):** no Team · compare on its tab either (Desk list and Ledger only). Its numbers go in the Submission stack report, built when the owner shares the format. The server still has them (people.compare, scope submission): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR.
 
 ## Bulk choices and filters on the desk list (owner, 16 Dec 2026, 2.171.0 / page 2.184.0)
 - Owner: "Give option to take bulk actions on all the claims. The same we have in drop down of each claim. ... add some filters
