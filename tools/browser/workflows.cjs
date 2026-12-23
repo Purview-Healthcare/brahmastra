@@ -208,6 +208,21 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   });
 
   S("Dashboard");
+  // owner, 23 Dec 2026 (page 2.247.0): Workflow is a side tab like Feedback; small client buttons, one chart at a time
+  await step("workflow-tab", async () => {
+    await open("#/claims"); await t(2500);
+    ok("Workflow: a side tab above Feedback, on a page of any kind", (await p.locator(".wf-tab").count()) === 1 && (await p.locator(".wf-tab").boundingBox()).y < (await p.locator(".fb-tab:not(.wf-tab)").boundingBox()).y);
+    await p.click(".wf-tab"); await p.locator(".wf-panel .wf-n").first().waitFor({ timeout: 8000 });
+    ok("Workflow: the panel shows one chart, a client picked", (await p.locator(".wf-panel .card.wf").count()) === 1 && (await p.locator(".wf-pick button.on").count()) === 1);
+    const n = await p.locator(".wf-tabs button").count(); let one = n > 0;
+    for (let i = 0; i < n; i++) { await p.locator(".wf-tabs button").nth(i).click(); await t(150); one = one && (await p.locator(".wf-panel .card.wf").count()) === 1 && (await p.locator(".wf-tabs button.on").count()) === 1; }
+    ok("Workflow: each tab shows its own chart, still one", one, n);
+    await p.keyboard.press("Escape"); await t(300); ok("Workflow: Escape closes it, the page under it stays", !(await p.locator(".wf-panel").count()) && /#\/claims/.test(p.url()));
+    await p.keyboard.press("Control+k"); await t(400); await p.keyboard.type("workflow"); await t(500); await p.keyboard.press("Enter"); await t(900);
+    ok("Workflow: Ctrl+K opens it too", (await p.locator(".wf-panel").count()) === 1);
+    await p.locator(".wf-tabs button").first().click(); await t(200); await p.locator(".wf-panel button.wf-n").first().click(); await t(1500);
+    ok("Workflow: a box opens its page and the panel goes", !(await p.locator(".wf-panel").count()) && !/#\/claims/.test(p.url()), p.url());
+  });
   await step("dashboard", async () => {
     // Live status: its own tab, right after Sasha's Third Eye
     await open("#/live"); await t(2500);
@@ -222,7 +237,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Reports › People - Stack Rank opens on the Stack report (Compare with off)", (await p.locator(".stk-card").count()) === 1 && !(await p.locator(".stk-compare").count()) && /Compare with/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
     ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Client 360 report)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report", await p.locator(".rep-nav button").allInnerTexts());
     ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
-    ok("the bar: Work, Claims, Audit, Live, Reports, Workflow, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Workflow\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
+    ok("the bar: Work, Claims, Audit, Live, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
     await p.locator('.stk-cmp-seg button:has-text("Last month")').click(); await t(4000);
     { const tx = await p.innerText(".main");
       ok("People - Stack Rank › Compare with Last month: before → now, stack moved, the Reports tab lit", (await p.locator(".stk-compare").count()) === 1 && /Stack moved/i.test(tx) && /Excel of the compare/i.test(tx) && /against/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 400)); }
