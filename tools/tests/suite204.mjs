@@ -43,7 +43,7 @@ const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems
 const want = "Work,Claims,Audit,Live,SLA,Reports,Manage";
 for (const [n, X] of LEADS) { const me = (await X("auth.me")).user, nav = navFor(me, await X("handoffs.count"), null, null, null), bar = nav.map((x) => (Array.isArray(x) ? x[1] : x.g)).join(","), all = items(nav).map(([k]) => k);
   ok(n + ": " + want, bar === want, bar);
-  ok(n + ": Needs attention, Escalation tracker and Files under Work, no RACI or Workflow tab", ["attention", "escalations", "files"].every((k) => all.includes(k)) && !all.includes("raci") && !all.includes("workflow"), all);
+  ok(n + ": Needs attention and Escalation tracker under Work, Files under Manage, no RACI or Workflow tab", ["attention", "escalations"].every((k) => items([nav[0]]).some(([x]) => x === k)) && items([nav[nav.length - 1]]).some(([x]) => x === "files") && !items([nav[0]]).some(([x]) => x === "files") && !all.includes("raci") && !all.includes("workflow"), all);
   ok(n + ": no page twice", new Set(all).size === all.length, all); }
 { const seen = []; for (const [, X] of LEADS) seen.push(kindOf((await X("auth.me")).user)); ok("each login's own scope", seen.join() === "ar,posting,submission,ev,ar,ar", seen); }
 { const me = (await VI("auth.me")).user, nav = items(navFor(me, await VI("handoffs.count"), null, null, null)).map(([k]) => k); ok("a verifier's bar did not change", nav[0] === "dentalev" && !nav.includes("dashboard"), nav); }

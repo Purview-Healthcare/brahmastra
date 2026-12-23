@@ -2708,9 +2708,10 @@ const navFor = (me, ho, fb, at, tk) => {
     const kind = leadKind(me), ar = kind === "ar";
     // an AR backup (or accountable person) who is a biller: the team lead's menus, and their own My day and My work first (2.133.3)
     const work = [...(me.acting_lead ? USER_NAV : []), ["attention", "Needs attention"], ...(kind === "ev" ? [] : !ar ? [["handoffs", DESK[kind].tab]] : handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []),
-      ...(ar ? [["inventory", "Inventory & allocation"]] : []), ...evTab(me, ho), ["escalations", "Escalation tracker"], ["files", "Files"], ...(ar && at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
+      ...(ar ? [["inventory", "Inventory & allocation"]] : []), ...evTab(me, ho), ["escalations", "Escalation tracker"], ...(ar && at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
+    // Files is under Manage (owner, 23 Dec 2026: "move this files to manage tab")
     // Client 360 is not on the menu: it opens from Reports › Client 360 report and from a client's name or link
-    const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
+    const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["files", "Files"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
     return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["sla", "SLA"], ["dashboard", "Reports"], { g: "Manage", items: manage }];
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];

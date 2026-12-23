@@ -560,7 +560,8 @@ rules 01, 03 and 04 that say where a page sits.
 - **One bar for every team lead, SME, manager and the admin**, whatever the scope: **Work ▾ · Claims · Audit · Live · SLA · Reports · Manage ▾**.
   Workflow is not on it: it is the side tab above Feedback (rules 03).
 - **Work ▾**: Needs attention (team tasks on it, for every scope), the scope's own page (Payment posting, Submission or Eligibility
-  Verification), Escalation tracker, Files. The old desk Dashboard is a board on the desk page.
+  Verification), Escalation tracker. The old desk Dashboard is a board on the desk page.
+- **Files** is under **Manage ▾**, after Clients & locations, for every team lead and up (owner, 23 Dec 2026: "move this files to manage tab").
 - **Reports**: **People - Stack Rank**, **Sasha's Third Eye**, **Client 360 report**, **RACI**. SLA is not in it.
 - **The scope switch** (All my people · AR & EV · Payment posting · Submission) is on Stack Rank, Live and Audit. It shows only for someone
   whose people are in more than one scope (people.scopes); a team lead of one scope never sees it. A manager sees everyone below them in every
