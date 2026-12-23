@@ -500,7 +500,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await p.click('button:has-text("Add client")'); await t(600);
     const m = p.locator(".overlay .modal").first();
     ok("Create client is off until everything is filled", await m.locator('button:has-text("Create client")').isDisabled());
-    // 2.239.0 (owner, 22 Dec 2026): everything needed is in one box on top; the bar at the bottom names what is left
+    // 2.240.0 (owner, 22 Dec 2026): everything needed is in one box on top; the bar at the bottom names what is left
     const left = async () => (await m.locator(".need-left").innerText()).replace(/\s+/g, " ");
     ok("the needed box is on top and the bar names what is left", (await m.locator(".need-box").count()) === 1 && /^2 still needed: Client name Scope of work$/.test(await left()), await left());
     ok("the bar is in view without scrolling", await m.locator(".stick-foot").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }));
