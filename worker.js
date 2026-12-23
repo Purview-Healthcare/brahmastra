@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.219.0";
+const VERSION = "2.220.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -125,7 +125,7 @@ function claimsWhere(user, payload) {
   if (payload.q) { const q = likeAny(str(payload.q, 80).trim()); where.push(`(c.claim_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC} OR c.payer LIKE ?${LIKE_ESC})`); params.push(q, q, q, q); }
   // one date of service (the urgent allocation box's search, when the claim number is not known)
   if (payload.dos && isoDate(payload.dos)) { where.push("substr(c.dos, 1, 10) = ?"); params.push(isoDate(payload.dos)); }
-  if (payload.card) { if (!ownKey(CLAIM_CARD_SQL, payload.card)) throw bad("Unknown card."); const t = isoDate(payload.today) || isoToday(); const cs = CLAIM_CARD_SQL[payload.card](t);
+  if (payload.card) { const CS = claimCardSql(user); if (!ownKey(CS, payload.card)) throw bad("Unknown card."); const t = isoDate(payload.today) || isoToday(); const cs = CS[payload.card](t);
     where.push(cs[0]); params.push(...cs[1]); }
   return { where, params };
 }
@@ -139,6 +139,18 @@ const CLAIM_CARD_SQL = Object.assign(Object.create(null), {
   follow_up: (t) => ["c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?", [t]],
   not_done: (t) => [`c.assigned_to IS NOT NULL AND c.state IN ('assigned','in_progress') AND c.assigned_at < ? AND ${INV_NO_OPEN_HO}`, [istDayStartMs(t)]],
 });
+/* The same cards for someone only on Eligibility Verification, in their words (owner, 23 Dec 2026: "Verifiers"): their claims are the
+   ones sent to EV, so the cards count the EV hand-offs: sent today, answered today, not taken by a verifier yet, with a verifier,
+   and late (open past its TAT). */
+const EV_HO = (q) => `c.id IN (SELECT claim_id FROM handoffs WHERE dept = 'ev' AND ${q})`;
+const EV_CARD_SQL = Object.assign(Object.create(null), {
+  assigned_today: (t) => [EV_HO("created_at >= ?"), [istDayStartMs(t)]],
+  worked_today: (t) => [EV_HO("status NOT IN ('pending','assigned','client') AND done_at >= ?"), [istDayStartMs(t)]],
+  unassigned: () => [EV_HO("status = 'pending'"), []],
+  follow_up: () => [EV_HO("status = 'assigned'"), []],
+  not_done: () => [EV_HO("status IN ('pending','assigned') AND due_at < ?"), [Date.now()]],
+});
+const claimCardSql = (user) => (evOnly(user) ? EV_CARD_SQL : CLAIM_CARD_SQL);
 // An escalation waits for the team lead wherever the claim is: on a list, at a desk (in process), or closed by that same save.
 const ESCALATION_STATES = "('open','assigned','in_progress','completed','in_process','closed')";
 
@@ -8479,7 +8491,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats|summary)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|summary|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$|health\.)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|edit|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -9046,7 +9058,7 @@ async function tgWork(env, desk, from, to) {
     ? await all(env, "SELECT client_id, day, emp_id, verifier, COUNT(*) AS n FROM dentalev_rows WHERE issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ? GROUP BY client_id, day, emp_id, verifier", from.slice(0, 7), to.slice(0, 7), from, to)
     : await all(env, `SELECT l.client_id, r.work_day AS day, r.emp_id, '' AS verifier, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
       WHERE r.gone = 0 AND l.kind = ? AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND r.emp_id <> '' GROUP BY l.client_id, r.work_day, r.emp_id`, desk, from, to);
-  const out = new Map(); if (!rows.length) return out;
+  const out = new Map(); if (!rows.length) { if (desk === "submission") await tgDeskClaims(env, from, to, out); return out; }
   const byEmp = new Map(), byName = new Map();
   for (const u of await all(env, "SELECT id, emp_id, name FROM users ORDER BY active DESC")) { const e = String(u.emp_id || "").trim().toUpperCase(), k = evKey(u.name); if (e && !byEmp.has(e)) byEmp.set(e, u.id); if (k && !byName.has(k)) byName.set(k, u.id); }
   for (const r of rows) {
@@ -9055,7 +9067,25 @@ async function tgWork(env, desk, from, to) {
     const days = out.get(id), x = days.get(r.day) || { n: 0, by: new Map() };
     x.n += r.n; x.by.set(r.client_id, (x.by.get(r.client_id) || 0) + r.n); days.set(r.day, x);
   }
+  if (desk === "submission") await tgDeskClaims(env, from, to, out);
   return out;
+}
+/* Submission: the claims a person completed on the desk in Brahmastra count too (owner, 23 Dec 2026), by the day they were completed.
+   A claim that is also on the person's ledger rows of that day counts once. Rechecks are not claims submitted. */
+async function tgDeskClaims(env, from, to, out) {
+  const hs = await all(env, "SELECT claim_id, client_id, done_by, done_at FROM handoffs WHERE dept IN ('submission','rejection') AND status = 'complete' AND done_by IS NOT NULL AND done_at >= ? AND done_at <= ?", istDayStart(from), istDayEnd(to));
+  if (!hs.length) return;
+  const emp = new Map((await all(env, "SELECT id, emp_id FROM users WHERE emp_id <> ''")).map((u) => [u.id, String(u.emp_id).trim().toUpperCase()]));
+  const typed = new Set((await all(env, `SELECT r.claim_id, r.work_day, UPPER(r.emp_id) AS emp FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+    WHERE r.gone = 0 AND l.kind = 'submission' AND l.active = 1 AND r.work_day >= ? AND r.work_day <= ? AND COALESCE(r.claim_id, '') <> ''`, from, to)).map((r) => r.emp + "|" + r.work_day + "|" + r.claim_id));
+  const seen = new Set();
+  for (const h of hs) {
+    const d = istISO(h.done_at), k = h.done_by + "|" + d + "|" + h.claim_id; if (seen.has(k)) continue; seen.add(k);
+    if (emp.get(h.done_by) && typed.has(emp.get(h.done_by) + "|" + d + "|" + h.claim_id)) continue;
+    if (!out.has(h.done_by)) out.set(h.done_by, new Map());
+    const days = out.get(h.done_by), x = days.get(d) || { n: 0, by: new Map() };
+    x.n++; x.by.set(h.client_id, (x.by.get(h.client_id) || 0) + 1); days.set(d, x);
+  }
 }
 /* What a person was to do on the days they worked, counted on some clients only (ok: which): a target set on Manage › Team is for
    the whole day, so a client gets the part of it that the person's work there was of that day. A day with no target set there
@@ -9072,18 +9102,39 @@ function tgOnDays(plan, work, id, days, ok, base) {
 }
 /* Submission's and EV's part of Manage › Team: each person's usual target when none was set there (EV: their own of the month, else
    their client's; Submission: their client's), their work on the day, and the month's finished days against the days' targets. */
+/* The working days a person was in, first to upto, as the Stack report counts them (owner, 23 Dec 2026: "present days only from
+   Shastra"): [day, share], a half day of leave 0.5, a leave day 0; from the day they joined to the day they left. Shastra with
+   nothing for a day: the working day counts as present, as on the stack. */
+async function tgInDays(env, people, first, upto, today) {
+  const out = new Map(); if (!people.length || upto < first) return out;
+  let fl; try { fl = await shastraFloor(env, first, upto, today, IST_MIN); } catch (e) { fl = { byUser: new Map() }; }
+  for (const u of people) {
+    const doj = isoDate(u.doj), from = doj && doj > first ? doj : first, fd = fl.byUser ? fl.byUser.get(u.id) : null, gone = leftOn(u), to = gone && gone < upto ? gone : upto, days = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) if (isWorkDay(d)) { const x = fd && fd.get(d), k = x ? stackDay(x.status) : {}; days.push([d, 1 - (k.al || 0) - (k.lwp || 0)]); }
+    out.set(u.id, days);
+  }
+  return out;
+}
+/* What was expected on the days present: each day's own target, else base. null: no target at all for one of the days. */
+function tgExpected(plan, id, inDays, base) {
+  const pe = plan.any ? planExpected(plan, id, inDays, base) : null; if (pe) return pe.total;
+  const n = inDays.reduce((a, [, s]) => a + (s > 0 ? s : 0), 0);
+  return base != null && n > 0 ? pqaMoney(base * n) : null;
+}
 async function tgDeskMonth(env, desk, people, day, month, today) {
   const first = month + "-01", last = stackMonthEnd(month), upto = last < today ? last : addDays(today, -1), plan = await targetPlan(env, desk, first, last);
   const work = await tgWork(env, desk, first, last < today ? last : today), out = new Map();
   const cls = new Map((await all(env, "SELECT id, targets_json, scope_json FROM clients WHERE active = 1")).filter((c) => jsonList(c.scope_json).includes(desk) || deskTargetOf(c.targets_json, desk)).map((c) => [c.id, deskTargetOf(c.targets_json, desk) || (desk === "ev" ? 25 : null)]));
   const own = new Map(desk === "ev" ? (await all(env, "SELECT client_id, verifier_key, target FROM dentalev_targets WHERE month = ?", month)).map((t) => [t.client_id + "|" + t.verifier_key, t.target]) : []);
   const same = new Set([...cls.values()].filter((t) => t != null)), only = same.size === 1 ? [...same][0] : null;
+  const present = await tgInDays(env, people, first, upto, today);
   for (const u of people) {
     const days = work.get(u.id) || new Map(), n = new Map(); for (const x of days.values()) for (const [c, k] of x.by) n.set(c, (n.get(c) || 0) + k);
     const main = [...n].sort((a, b) => b[1] - a[1])[0], mine = main ? own.get(main[0] + "|" + evKey(u.name)) : null;
     const base = mine != null ? mine : main ? (cls.get(main[0]) != null ? cls.get(main[0]) : null) : only;
-    const past = [...days.keys()].filter((d) => d <= upto), got = past.reduce((a, d) => a + days.get(d).n, 0), pe = tgOnDays(plan, work, u.id, past, () => true, base);
-    out.set(u.id, { base, done: day > today ? null : (days.get(day) || { n: 0 }).n, got: past.length ? got : null, exp: pe ? pe.total : base != null && past.length ? base * past.length : null });
+    // Expected on the days present (Shastra), as the Stack report: a day in with no work still counts (owner, 23 Dec 2026)
+    const past = [...days.keys()].filter((d) => d <= upto), got = past.reduce((a, d) => a + days.get(d).n, 0), inD = present.get(u.id) || [], exp = tgExpected(plan, u.id, inD, base);
+    out.set(u.id, { base, done: day > today ? null : (days.get(day) || { n: 0 }).n, got: past.length || exp != null ? got : null, exp, present: inD.reduce((a, [, s]) => a + (s > 0 ? s : 0), 0) });
   }
   return out;
 }
@@ -12970,8 +13021,10 @@ const OPS = {
     const who = await deskWho(env, user, payload.user_id), desk = tgDeskOf(who), now = Date.now(), today = istISO(now), from = addDays(today, -29);
     const plan = await targetPlan(env, desk, from, today), work = (await tgWork(env, desk, from, today)).get(who.id) || new Map();
     const base = ((await tgDeskMonth(env, desk, [who], today, today.slice(0, 7), today)).get(who.id) || {}).base, at = (d) => { const t = plan.at(who.id, d); return t != null ? t : base == null ? null : base; };
-    const days = [...work].map(([day, x]) => ({ day, n: x.n, target: at(day) })).sort((a, b) => a.day.localeCompare(b.day)), past = days.filter((d) => d.day < today && d.target > 0);
-    const got = past.reduce((a, d) => a + d.n, 0), exp = past.reduce((a, d) => a + d.target, 0), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
+    const days = [...work].map(([day, x]) => ({ day, n: x.n, target: at(day) })).sort((a, b) => a.day.localeCompare(b.day));
+    // attainment on the finished days present (Shastra), as the Stack report: a day in with no work counts against the target
+    const inD = ((await tgInDays(env, [who], from, addDays(today, -1), today)).get(who.id) || []).filter(([d, s]) => s > 0 && at(d) > 0);
+    const got = days.filter((d) => d.day < today).reduce((a, d) => a + d.n, 0), exp = inD.reduce((a, [d, s]) => a + at(d) * s, 0), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
     const h = (await one(env, `SELECT SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? THEN 1 ELSE 0 END) AS open_now, SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? AND due_at < ? THEN 1 ELSE 0 END) AS past_now,
       SUM(CASE WHEN done_by = ? AND done_at >= ? THEN 1 ELSE 0 END) AS handled, SUM(CASE WHEN done_by = ? AND done_at >= ? AND done_at <= due_at THEN 1 ELSE 0 END) AS met, SUM(CASE WHEN done_by = ? AND done_at >= ? AND status IN ('back','assistance') THEN 1 ELSE 0 END) AS to_ar
       FROM handoffs WHERE dept IN (${q})`, who.id, who.id, now, who.id, istDayStart(from), who.id, istDayStart(from), who.id, istDayStart(from), ...depts)) || {};
@@ -12979,7 +13032,7 @@ const OPS = {
     const qa = desk === "ev" ? await all(env, "SELECT score FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND month >= ? AND ((emp_id <> '' AND UPPER(emp_id) = ?) OR verifier = ?)", from.slice(0, 7), String(who.emp_id || "").toUpperCase(), who.name) : [];
     const cn = await all(env, "SELECT id, at, kind, text, by_name, by_id FROM coach_notes WHERE user_id = ? ORDER BY at DESC LIMIT 40", who.id), l = who.reports_to ? await one(env, "SELECT name FROM users WHERE id = ?", who.reports_to) : null;
     return { person: { id: who.id, name: who.name, designation: who.designation || "", shift: who.shift || "", emp_id: who.emp_id || "", reports_to_name: l ? l.name : "" }, desk, unit: TG_UNIT[desk][0], from, to: today, target: at(today), days, done: days.reduce((a, d) => a + d.n, 0),
-      worked_days: days.length, avg_per_day: days.length ? Math.round(days.reduce((a, d) => a + d.n, 0) / days.length * 10) / 10 : 0, attain: exp > 0 ? Math.round(got / exp * 1000) / 10 : null,
+      worked_days: days.length, present_days: inD.reduce((a, [, s]) => a + s, 0), expected: exp > 0 ? pqaMoney(exp) : null, avg_per_day: days.length ? Math.round(days.reduce((a, d) => a + d.n, 0) / days.length * 10) / 10 : 0, attain: exp > 0 ? Math.round(got / exp * 1000) / 10 : null,
       open_now: h.open_now || 0, past_now: h.past_now || 0, handled: h.handled || 0, within_tat: h.handled ? Math.round((h.met || 0) / h.handled * 1000) / 10 : null, to_ar: h.to_ar || 0, out_days: outs.length,
       quality: qa.length ? pct1(qa.reduce((a, x) => a + x.score, 0) / qa.length) : null, audits: qa.length, notes: cn.map((n) => ({ ...n, mine: n.by_id === user.id })) };
   },
@@ -13057,7 +13110,7 @@ const OPS = {
       return { id: u.id, name: u.name, emp_id: u.emp_id || "", desk, status: String(u.roster_status || "").trim() || "Production", doj: u.doj || "", lead_id: u.reports_to || "", lead_name: users.get(u.reports_to) || "",
         usual, usual_set: !!ur, usual_from: ur ? ur.day : "", usual_reason: ur ? ur.reason : "", usual_by: ur ? ur.by_name : "", qa: desk === "submission" ? null : ur && ur.qa != null ? ur.qa : DAY_QA_TARGET,
         day_target: dr ? dr.prod : null, day_reason: dr ? dr.reason : "", day_by: dr ? dr.by_name : "", target: dr ? dr.prod : usual,
-        done, out: outs.has(u.id) || (!!x && x.out_today === "out" && day === today), month_done: got, month_expected: exp, month_pct: exp > 0 && got != null ? Math.round(got / exp * 1000) / 10 : null,
+        done, out: outs.has(u.id) || (!!x && x.out_today === "out" && day === today), month_done: got, month_expected: exp, month_pct: exp > 0 && got != null ? Math.round(got / exp * 1000) / 10 : null, month_present: z && z.present != null ? z.present : null,
         quality: x && desk === "posting" && m && m.quality != null ? pct1(m.quality * 100) : null, locked: locked(u.id, month) };
     }).sort((a, b) => a.desk.localeCompare(b.desk) || (a.lead_name || "~").localeCompare(b.lead_name || "~") || a.name.localeCompare(b.name));
     return { day, today, month, month_label: stackMonthLabel(month), work_day: isWorkDay(day), rows, others, all: mayAll, qa_default: DAY_QA_TARGET };
@@ -15422,14 +15475,16 @@ const OPS = {
   "claims.summary": async ({ env, user, payload }) => {
     const { where, params } = claimsWhere(user, { ...payload, card: "" });
     const t = isoDate(payload.today) || isoToday(), w = where.length ? "WHERE " + where.join(" AND ") : "";
-    const parts = [["total", ["1 = 1", []]], ["fresh", ["c.inventory_kind = 'fresh'", []]], ["worked", ["c.inventory_kind = 'worked'", []]],
-      ...Object.keys(CLAIM_CARD_SQL).map((k) => [k, CLAIM_CARD_SQL[k](t)])];
-    const at = CLAIM_CARD_SQL.assigned_today(t), wt = CLAIM_CARD_SQL.worked_today(t);
+    // someone only on EV: the cards count the EV hand-offs; fresh / worked are then waiting with EV / answered
+    const ev = evOnly(user), CS = claimCardSql(user), open = EV_HO("status IN ('pending','assigned')");
+    const parts = [["total", ["1 = 1", []]], ["fresh", [ev ? open : "c.inventory_kind = 'fresh'", []]], ["worked", [ev ? "NOT " + open : "c.inventory_kind = 'worked'", []]],
+      ...Object.keys(CS).map((k) => [k, CS[k](t)])];
+    const at = CS.assigned_today(t), wt = CS.worked_today(t);
     const sel = parts.map(([k, [q]]) => `SUM(CASE WHEN ${q} THEN 1 ELSE 0 END) AS ${k}_n, COALESCE(SUM(CASE WHEN ${q} THEN c.balance END), 0) AS ${k}_amt`).join(", ");
     const r = (await one(env, `SELECT ${sel}, COUNT(DISTINCT CASE WHEN ${at[0]} THEN c.assigned_to END) AS billers,
         SUM(CASE WHEN ${at[0]} AND ${wt[0]} THEN 1 ELSE 0 END) AS at_worked FROM claims c ${w}`,
       ...parts.flatMap(([, [, a]]) => [...a, ...a]), ...at[1], ...at[1], ...wt[1], ...params)) || {};
-    const out = { today: t, billers: r.billers || 0, assigned_worked: r.at_worked || 0 };
+    const out = { today: t, billers: r.billers || 0, assigned_worked: r.at_worked || 0, ev };
     for (const [k] of parts) out[k] = { n: r[k + "_n"] || 0, amt: r[k + "_amt"] || 0 };
     return out;
   },
@@ -19928,6 +19983,38 @@ const OPS = {
   /* ---- roster (admin): load the Purview Shastra export. dry_run shows what would change; nothing is written until it is applied. ---- */
   /* Pull the roster from Purview Shastra now (the same as the hourly run). */
   "roster.syncShastra": async ({ env, user }) => syncShastra(env, user.name || user.email),
+  /* Data health (owner, 23 Dec 2026), admin only: each client's ledgers and EV folders on one page, with the last read, the
+     error of that read, the rows with a problem and the rows whose Emp ID is not in Shastra. Counts only, no patient names. */
+  "health.data": async ({ env }) => {
+    const now = Date.now(), from = prevMonthISO(isoToday().slice(0, 7)), OLD = 24 * 3600000;
+    const cls = await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name");
+    const lgs = await all(env, "SELECT id, client_id, kind, month, title, mode, history, last_sync_at, sync_json, web_url FROM ledgers WHERE active = 1 ORDER BY kind, month DESC");
+    const cnt = new Map((await all(env, `SELECT r.ledger_id AS id, COUNT(*) AS n, SUM(CASE WHEN r.status = 'problem' THEN 1 ELSE 0 END) AS problem,
+      SUM(CASE WHEN r.emp_id = '' THEN 1 ELSE 0 END) AS no_emp,
+      SUM(CASE WHEN r.emp_id <> '' AND NOT EXISTS (SELECT 1 FROM users u WHERE UPPER(u.emp_id) = UPPER(r.emp_id)) THEN 1 ELSE 0 END) AS unknown_emp
+      FROM ledger_rows r WHERE r.gone = 0 GROUP BY r.ledger_id`)).map((r) => [r.id, r]));
+    const evs = await all(env, `SELECT f.client_id, f.month, f.kind, f.name, f.read_at, f.read_error, f.files_n, f.rows_n, f.issues_n, COALESCE(l.name, '') AS location
+      FROM ev_folders f LEFT JOIN locations l ON l.id = f.location_id WHERE f.month >= ? AND f.item_id <> '' ORDER BY f.month DESC, location, f.kind`, from);
+    const out = [];
+    for (const c of cls) {
+      const ledgers = lgs.filter((l) => l.client_id === c.id).map((l) => {
+        const sy = jsonObj(l.sync_json), n = cnt.get(l.id) || {}, error = sy.ok === false ? String(sy.error || "The last read failed.").slice(0, 300) : "";
+        // a past ledger is read once; a working one is read by itself, so a day with no read is worth a look
+        const old = !l.history && (!l.last_sync_at || now - l.last_sync_at > OLD);
+        return { id: l.id, kind: l.kind, month: l.month, title: l.title, mode: l.mode, history: !!l.history, web_url: l.web_url, last_sync_at: l.last_sync_at || null, error, old,
+          rows: n.n || 0, problem: n.problem || 0, no_emp: n.no_emp || 0, unknown_emp: n.unknown_emp || 0, bad: !!error || old || (n.unknown_emp || 0) > 0 };
+      });
+      const folders = evs.filter((f) => f.client_id === c.id).map((f) => {
+        const old = !f.read_at || now - f.read_at > OLD;
+        return { month: f.month, kind: f.kind, location: f.location, name: f.name, read_at: f.read_at || null, error: String(f.read_error || "").slice(0, 300), old,
+          files: f.files_n || 0, rows: f.rows_n || 0, issues: f.issues_n || 0, bad: !!f.read_error || old };
+      });
+      if (ledgers.length || folders.length) out.push({ id: c.id, name: c.name, ledgers, folders, bad: ledgers.filter((x) => x.bad).length + folders.filter((x) => x.bad).length });
+    }
+    const flat = out.flatMap((c) => [...c.ledgers, ...c.folders]);
+    return { at: now, clients: out, totals: { clients: out.length, sources: flat.length, bad: flat.filter((x) => x.bad).length, errors: flat.filter((x) => x.error).length,
+      old: flat.filter((x) => x.old).length, unknown_emp: out.reduce((n, c) => n + c.ledgers.reduce((m, l) => m + l.unknown_emp, 0), 0) } };
+  },
   "roster.meta": async ({ env }) => {
     const meta = await getSetting(env, "roster_meta", null);
     const extra = (await getSetting(env, "extra_emails", [])) || [];

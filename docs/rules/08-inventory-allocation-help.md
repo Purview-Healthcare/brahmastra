@@ -411,3 +411,4 @@ for this person (billers, team leads, Payment posting and Submission people each
 Each topic says who it is for and gives 2 to 6 short steps, and **Take me there** opens the page when this person can
 open it. With no match it offers **Send feedback** (the Feedback form). Esc or ✕ closes it. The help is a fixed list in
 the page (over 60 topics, no network call); the button is not printed and not in a feedback screenshot. (Check: suite78.)
+- The box is the same pick box as every other filter (2.250.0, owner, 23 Dec 2026), not the browser's own list.
