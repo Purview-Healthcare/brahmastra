@@ -414,8 +414,8 @@ client). Attendance, late logins, breaks, Team player, PKT and time on floor sta
 saved for all clients, so with a client picked the page shows the live working, read only, and says so. Compare with
 follows the picked client too. A team lead can pick only their own clients.
 
-**Who sees and types what.** The admin sees every poster (Reports › People - Stack Rank, the **AR / Payment posting**
-switch). A Payment posting team lead sees their own desk's people on their **Dashboard › Team status & Stack Rank** (one dashboard
+**Who sees and types what.** The admin sees every poster (Reports › People - Stack Rank, the scope
+switch). A Payment posting team lead sees their own desk's people on **Reports › People - Stack Rank** (one dashboard
 since 23 Dec 2026, page 2.243.0, see rules 04), and
 types PKT, Team player and the quality fallback for the people who report to them. A posting manager (or the admin)
 **locks** the month once it is over, one snapshot a person; the admin alone unlocks; both are in the audit trail. A
@@ -541,7 +541,7 @@ and Team status.
   snapshots (no file to upload): workable AR, open claims, over 90 days, unassigned (counted from 2.148.0 on), the claims added
   and closed in the period, a trend (the last 8 week ends, or 6 month ends), the age of the AR now against before, and each
   client's change; an Excel of it. Snapshots are kept daily for 45 days, then every Sunday and month end.
-- **Compare people:** on Submission's Team · compare, on the posting stack's Compare with (23 Dec 2026), and on a biller's My day (their own week). For AR team leads and up the compare is the Stack report's **Compare with** (below; page 2.180.0).
+- **Compare people:** on the posting stack's Compare with (23 Dec 2026), and on a biller's My day (their own week). For AR team leads and up the compare is the Stack report's **Compare with** (below; page 2.180.0).
   Each person, this period (this week, this month or custom) against the one before (last week, last month or dates), every
   measure: AR (claims worked, attainment, closed, QA score and errors from the in-app audits, the top error, sent back by the desks,
   late logins, breaks + idle, time on system, leave) or a desk (done, within TAT, sent back to AR). Each person has a **read and a
@@ -550,26 +550,59 @@ and Team status.
   managers their span. (Check: suite114.)
 
 
+## Same in every scope (owner, 23 Dec 2026, server 2.219.0 / page 2.248.0)
+
+Owner: "if 20 members are reporting me, does not matter where they work, their stack rank should come to me"; "whatever is available for
+AR team lead, it should be available for all the team leads. If something is not there, mention in process"; "SLA and Live should have
+their own dashboard, and all other reports can come under report"; the RACI is "just as an FYI". This replaces the parts below and in
+rules 01, 03 and 04 that say where a page sits.
+
+- **One bar for every team lead, SME, manager and the admin**, whatever the scope: **Work ▾ · Claims · Audit · Live · SLA · Reports · Manage ▾**.
+  Workflow is not on it: it is the side tab above Feedback (rules 03).
+- **Work ▾**: Needs attention (team tasks on it, for every scope), the scope's own page (Payment posting, Submission or Eligibility
+  Verification), Escalation tracker. The old desk Dashboard is a board on the desk page.
+- **Files** is under **Manage ▾**, after Clients & locations, for every team lead and up (owner, 23 Dec 2026: "move this files to manage tab").
+- **Reports**: **People - Stack Rank**, **Sasha's Third Eye**, **Client 360 report**, **RACI**. SLA is not in it.
+- **The scope switch** (All my people · AR & EV · Payment posting · Submission) is on Stack Rank, Live and Audit. It shows only for someone
+  whose people are in more than one scope (people.scopes); a team lead of one scope never sees it. A manager sees everyone below them in every
+  scope; a team lead only the people who report to them.
+- **Stack Rank**: one stack for AR and EV, one for Payment posting. *All my people* ranks both by percentage (the totals differ).
+  **Submission is In process**: the owner's format is to come. Until then its people show with their work numbers and no score.
+- **Expand and collapse** (owner, 23 Dec 2026): on every stack table, its compare, and Live, people sit under their team lead; a click on the team
+  lead's row opens or closes their people, Expand all and Collapse all do every team (useFolds, FoldAll, FoldRow). The rank stays the overall one.
+- **PKT is typed in every stack table** (owner, 23 Dec 2026: "PKT option should be editable"): a yellow PKT cell on All my people, AR & EV, Payment
+  posting and Submission too. Who may type it did not change: the person's own team lead, the managers above them and the admin, until the month is locked.
+- **Live**: every person in, working, idle, out, with Out today and Share out, for every scope (live.people, live.setOut, live.share). AR's Floor
+  now and Inventory stay as they are. Share out moves only that desk's open claims, equally, oldest due first.
+- **Audit**: Payment posting audits posting, EV has the dental QA, AR has AR's. Submission audit is In process (its error list is to come).
+  Nobody audits their own work, and a posting lead audits AR only when an auditor on the RACI.
+- **Coaching card**: a click on a name opens it in every scope (people.coach, people.coachNote).
+- **What a team lead of another scope still does not get**: AR's claims pool, Inventory & allocation, From ledger, repeat denials, the TFL / AFL and
+  SAAG pages. They hold patients of AR's work, and nothing in them is theirs.
+- **An EV team lead** (EV_LEAD_ALLOWED) now has the same pages. On Claims they see only claims sent to EV (evClaimSql); on the people list only EV
+  people; the AR, posting and submission month files and ledgers stay closed. **A biller on EV** sees what they saw before.
+- The **Client 360 report** opens for the Payment posting, Submission and EV team leads too, for their own clients.
+- Test: suite204.
+
 ## The Live tab and the Reports tab (owner, 15 Dec 2026, page 2.166.0)
 
 Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye showed twice: under People and under Quality).
 
-- The bar for AR team leads and up: **Work ▾ · Claims · Audit · Live · Reports · Manage ▾**. RACI stays under Manage.
+- The bar: see *Same in every scope* above (SLA is its own tab again, RACI is inside Reports).
 - **Live › Floor now** shows each person's **TOF, idle and break** today (their own working day so far) from Purview Shastra's floor feed, beside the Shastra column: idle only where Shastra Guard is on, a break over 60 minutes or idle of 30 minutes or more in amber, "–" when Shastra has nothing for them today (owner, 15 Dec 2026, server 2.152.0).
 - **Live** is a tab of its own (was Reports › Today, before that Live status). Two sub tabs: **Floor now** (who is in, what moves now; suggestions and roster checks stay on it; the escalations badge sits on the Live tab) and **Inventory** (was Dashboard › Inventory status).
-- **Reports** is one tab with four sub tabs (owner, 16 Dec 2026: the Compare tab is gone; 17 Dec 2026: Client 360 report is its own sub tab beside Sasha's Third Eye, page 2.197.0). Each report is in one place only (no duplicates):
+- **Reports** is one tab with sub tabs (owner, 16 Dec 2026: the Compare tab is gone; 17 Dec 2026: Client 360 report is its own sub tab beside Sasha's Third Eye, page 2.197.0). Each report is in one place only (no duplicates):
   - **People - Stack Rank**: the Stack report (Team status for those who cannot open it), with its **Compare with**.
-  - **SLA**: SLA (Drishti) only.
   - **Sasha's Third Eye**: Sasha's Third Eye, and for auditors the Audit dashboard and Audit reports.
   - **Client 360 report**: the client's report pack (page `#/c360report`; old links `#/dashboard?tab=report` and `#/sla?sub=c360` open it).
 - **No Compare tab (owner, 16 Dec 2026, server 2.166.0 / page 2.180.0).** It showed the same AR people compare as Sasha's Third Eye's Comparison (QA score, attainment, errors, this period against the one before). Each compare now lives in one place:
   - **People - Stack Rank › Compare with**: Off, Last month, Pick month or Custom dates. A month is the report as it stands (locked teams from their snapshot); a month still under way is compared with the same days of the other month; Custom dates are two date ranges (at most 92 days each, the last 12 months, up to today), worked out for those days only with the month's typed PKT, Quality and Team player (a locked month never changes). Each cell before → now and the change (green the better direction); rank and stack moves; tiles: stack moved, floor average, each stack's count, days over 60 min. **What changed** (was Insights): Do today (stack down), This week (same stack, total down), Keep going (up), with the biggest moves; Copy for 1:1s; an Excel of the compare. Works on the Team lead stack too (managers and up). Server: stack.compare (team leads and up, their span). (Check: suite114, suite118.)
   - **Live › Inventory**: the inventory compare (Inventory status › Compare, above).
   - **Sasha's Third Eye › Comparison**: the quality compare (error types, rework, repeats, auditors).
-  - **Submission**: Team · compare on its desk page. **Payment posting** (owner, 23 Dec 2026, page 2.243.0): on Team status & Stack Rank › Compare with, not on the Payment posting tab.
+  - **Submission**: none for now (owner, 23 Dec 2026, page 2.245.0: Team · compare taken off its page; it goes in the Submission stack report, format to come). **Payment posting** (owner, 23 Dec 2026, page 2.243.0): on Team status & Stack Rank › Compare with, not on the Payment posting tab.
 - Ctrl+K finds each sub tab by its name ("Reports › SLA", "Live › Inventory") and by old names: "dash" or "people" People - Stack Rank, "portfolio" Live › Inventory, "quality" Sasha's Third Eye, "Client 360" SLA, "today" or "team today" Live, "compare" or "insights" People - Stack Rank.
 - Old links still work: #/dashboard opens Reports › People - Stack Rank, #/live and #/teamtoday Live, #/portfolio Live › Inventory, #/thirdeye Sasha's Third Eye, #/sla SLA, #/compare and #/insights People - Stack Rank with Compare with on Last month.
-- The desk team leads (Payment posting, Submission) keep their own bar.
+- The desk and EV team leads have the same bar since 23 Dec 2026.
 
 ## Sasha's Third Eye fills by itself (owner, 15 Dec 2026)
 

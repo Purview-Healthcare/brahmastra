@@ -205,6 +205,8 @@ note, rebalance or team task for them, and no team task on that client.
 
 #### RACI (the first tab)
 
+Since 23 Dec 2026 (page 2.248.0) it is not a tab: it opens inside **Reports** (owner: "just as an FYI"), and from Ctrl+K.
+
 Everyone from SME up (never billers) gets the **RACI** page: one row per client
 with who is **R**esponsible (does the work, the billers), **A**ccountable (owns
 the outcome, the team lead), **C**onsulted (asked before decisions, the manager)

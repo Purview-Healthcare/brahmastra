@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.218.0";
+const VERSION = "2.219.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -102,7 +102,8 @@ function claimsWhere(user, payload) {
   { const dk = deskSql(user, "c.id"); const rc = [...(user.resp_clients || [])];
     if (dk && !ro) { if (rc.length) { where.push(`(${dk.replace(/^ AND /, "")} OR c.client_id IN ${IN_LIST})`); params.push(listArg(rc)); } else where.push(dk.replace(/^ AND /, "")); }
     // a claim a team lead gave to an AR person is not a desk person's to see (README), team leads with clients too
-    if (deskOf(user)) where.push(deskGivenAwaySql(user, "c.id").replace(/^ AND /, "")); }
+    if (deskOf(user)) where.push(deskGivenAwaySql(user, "c.id").replace(/^ AND /, ""));
+    if (evOnly(user)) where.push(evClaimSql(user, "c.id").replace(/^ AND /, "")); }
   if (payload.provider) { where.push("c.provider LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.provider, 80).trim())); }
   if (payload.cpt) { where.push("c.cpt LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.cpt, 40).trim())); }
   if (payload.payer_like) { where.push("c.payer LIKE ?" + LIKE_ESC); params.push(likeAny(str(payload.payer_like, 80).trim())); }
@@ -1871,6 +1872,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 const fileNameOf = (cl, scope, month) => `${cl.code || cl.name} - ${FILE_LABEL[scope]} production - ${MONTH_SHORT[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}.xlsx`;
 function filesScopesFor(user, clientId) {
   if (user.is_admin) return FILE_SCOPES;
+  if (evOnly(user)) return null;   // AR, posting and submission files hold patients' rows that are not EV's
   const desk = deskOf(user);
   if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return null; return desk === "both" ? ["posting", "submission"] : [desk]; }
   if (!inScope(user, clientId)) return null;
@@ -3982,6 +3984,9 @@ const TYPED_MAX = {
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
+  "people.coachNote": { text: [2000, "The note"] },
+  "live.setOut": { reason: [120, "The reason"] },
+  "live.share": { reason: [200, "The reason"] },
   "inventory.enrich": { note: [500, "The note"] },
   "users.save": { name: [120, "The name"], first_name: [60, "The first name"], last_name: [60, "The last name"] },
   "tasks.create": { title: [160, "The task name"] },
@@ -6298,7 +6303,7 @@ async function visibleUsers(env, user, mode) {
 /* The people whose account someone may act on (sign-in codes, password resets, edits, switching off, the Team list's "theirs"):
    their span, except that a Payment posting or Submission person (team leads and managers of a desk too) has only their own
    desk's people, never the AR floor's (V-07, R4-A). AR team leads, managers, the VP and the admin are as before. */
-const deskMate = (user, u) => { const d = deskOf(user); if (!d || u.id === user.id) return true; const ud = userDesk(u); return !!ud && (d === "both" || ud === "both" || ud === d); };
+const deskMate = (user, u) => { const d = deskOf(user); if (evOnly(user)) return u.id === user.id || isEvUser(u); if (!d || u.id === user.id) return true; const ud = userDesk(u); return !!ud && (d === "both" || ud === "both" || ud === d); };
 const accountSpan = async (env, user) => (await visibleUsers(env, user, "span")).filter((u) => deskMate(user, u));
 const inSpan = async (env, user, id) => !user.scope || (await accountSpan(env, user)).some((u) => u.id === id);
 // " AND col IN (...)" (the people of their own desk) for a desk person who sees people, "" for everyone else; deskPeopleArgs the list.
@@ -8450,14 +8455,18 @@ const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDept
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
 const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
+// An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
+// reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
+const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
+const evClaimSql = (user, col) => (evOnly(user) ? ` AND ${col} IN (SELECT claim_id FROM handoffs WHERE dept = 'ev')` : "");
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
 /* What is AR's and never a desk person's (team leads too), whatever the call: inventory, allocation and the claims pool, excluding or
    reprioritising claims and their log, Needs attention, My day, Live status and the day's team, the AR entries, Team allocations,
-   repeat denials, the Client 360 report and the AR Inventory report; and the AR floor's people: Team status (its rows, dates and
+   repeat denials and the AR Inventory report (the Client 360 report is every team lead's since 2.219.0); and the AR floor's people: Team status (its rows, dates and
    note, the claims activity), Out today, Rebalance, Reallocate equally, the not-logged-in alert and the coaching cards. */
-const DESK_NOT = /^(inventory\.|alloc\.|attention\.|queue\.|creport\.|denials\.|coach\.|claims\.(eligible|setState|setPriority|priorityLog)$|reports\.(arInventory|saveArInventory|work|desk)$|supervisor\.allocations$|team\.(huddle|today|saveToday|status|range|activity|saveNote|setOut|shareOut|sharePlan|rebalance|alertSnooze|alertDismiss)$)/;
+const DESK_NOT = /^(inventory\.|alloc\.|attention\.|queue\.|denials\.|coach\.|claims\.(eligible|setState|setPriority|priorityLog)$|reports\.(arInventory|saveArInventory|work|desk)$|supervisor\.allocations$|team\.(huddle|today|saveToday|status|range|activity|saveNote|setOut|shareOut|sharePlan|rebalance|alertSnooze|alertDismiss)$)/;
 const unreadable = (v, depth = 0) => v !== null && typeof v === "object" && depth < 10
   && (Object.prototype.hasOwnProperty.call(v, "toString") || Object.prototype.hasOwnProperty.call(v, "valueOf") || Object.values(v).some((x) => unreadable(x, depth + 1)));
 // name searches an hour from one address (auth.lookup): the whole office signs in through one address, a few searches a person
@@ -8785,7 +8794,10 @@ function stackLockPlan(live, span, locks) {
 }
 // the people a viewer sees on the Stack report: their span, and for a Payment posting or Submission person (a desk team lead)
 // only their own desk's people, never the AR billers of the same project (accountSpan, as Team status and the Team list)
-const stackSpan = async (env, user) => new Set((await accountSpan(env, user)).map((u) => u.id));
+// A manager of a desk (owner, 23 Dec 2026): everyone who reports to them, whatever scope they work in.
+const stackSpan = async (env, user) => { const out = new Set((await accountSpan(env, user)).map((u) => u.id));
+  if (isManagerUp(user) && (deskOf(user) || evOnly(user))) for (const id of await stackMine(env, user)) out.add(id);
+  return out; };
 /* Whose Stack report values a viewer may type or change (PKT, Quality, Team player, the fallbacks, the ticks and attrition), and
    whose extra production they may count, edit, pick or remove (decided by the owner, U-ACCESS): the people below them in the
    reporting chain, so a person's own team lead and every manager above them (the VP too); the VP and the admin everyone. Another
@@ -8803,6 +8815,26 @@ const NOT_MINE = "only their own team lead, or a manager above them, can change 
    (Shastra's day, as Team status counts it), later for a night shift whose working day runs on past it (dayRollMin, 09:00 for
    22:30 to 07:30). Until then the last day is still being worked, and a lock would leave it out. shifts: the people's shifts. */
 const stackOverAt = (month, shifts) => Date.parse(stackMonthAdd(month, 1) + "-01T00:00:00Z") - IST_MIN * 60000 + Math.max(300, ...shifts.map(dayRollMin)) * 60000;
+/* Which scope's stack a person is on (owner, 23 Dec 2026: AR and EV one report, Payment posting one, Submission one). */
+const stackDeskOf = (u) => tgDeskOf({ ...u, role: "user", active: 1 }) || (({ posting: "posting", both: "posting", submission: "submission" })[userDesk(u)]) || "ar";
+/* The rows and team leads of one scope of stack.month / stack.compare, ranked again. pick: "arev" (AR and EV) or "submission"; anything
+   else leaves the report as it was. A team lead stays when someone of their team is in the scope. */
+async function stackScoped(env, pick, sides) {
+  const by = new Map((await all(env, "SELECT id, department, departments_also FROM users")).map((u) => [u.id, stackDeskOf(u)])), dk = (id) => by.get(id) || "ar";
+  const ok = pick === "arev" ? (d) => d === "ar" || d === "ev" : pick === "submission" ? (d) => d === "submission" : null;
+  for (const v of sides) {
+    for (const r of v.rows) r.desk = dk(r.id);
+    if (!ok) continue;
+    const leads = new Set(v.rows.filter((r) => ok(r.desk)).map((r) => r.lead_id));
+    v.rows = v.rows.filter((r) => ok(r.desk)); v.rows.forEach((r, i) => { r.rank = i + 1; });
+    v.tls = v.tls.filter((t) => leads.has(t.id)); v.tls.forEach((t, i) => { t.rank = i + 1; });
+    if (v.to_enter) { const te = { pkt: 0, quality: 0, prod: 0, ticks: 0, attrition: 0 };
+      for (const r of v.rows) if (!r.locked) for (const k of r.to_enter) te[k]++;
+      for (const t of v.tls) if (!t.locked) for (const k of t.to_enter) te[k === "attrition" ? "attrition" : "ticks"]++;
+      v.to_enter = te; }
+    if (v.lock) { const sc = new Map(); for (const x of [...v.rows, ...v.tls]) sc.set(x.scope, !!x.locked || !!sc.get(x.scope)); v.lock.teams = sc.size; v.lock.locked = [...sc.values()].filter(Boolean).length; if (!v.lock.locked) v.lock.by = []; }
+  }
+}
 /* The month as one viewer sees it: locked teams from their snapshot, the rest worked out now. */
 async function stackView(env, user, span, month, today) {
   const mgr = isManagerUp(user), admin = !!user.is_admin, locks = await stackLocks(env, month);
@@ -8894,7 +8926,12 @@ const PSTACK_FIELDS = { pkt: "PKT score", tp: "Team player", quality: "Quality %
 const PSTACK_DENY = "The Payment posting Stack report is for the Payment posting team lead and the admin.";
 const pstackOn = (u) => !!u && u.role === "user" && rowDepts({ department: u.department, departments_also: u.departments_also }).some((d) => d.toLowerCase() === "posting");
 const pstackMay = (u) => !!u && (!!u.is_admin || (isStackLead(u) && ["posting", "both"].includes(deskOf(u))));
-const pstackSpan = async (env, user) => (user.is_admin ? new Set((await all(env, "SELECT id FROM users")).map((u) => u.id)) : stackSpan(env, user));
+/* Who sees the posting stack and Posting Team status (owner, 23 Dec 2026: "if 20 members are reporting me, does not matter where they
+   work"): besides the admin and a Payment posting team lead (pstackMay), any team lead or manager with a poster below them in the
+   reporting chain, and then those posters only. */
+const pstackSees = async (env, user) => { if (pstackMay(user)) return true; if (!isStackLead(user)) return false;
+  const mine = await stackMine(env, user); return (await all(env, "SELECT id, role, department, departments_also FROM users WHERE role = 'user'")).some((u) => mine.has(u.id) && pstackOn(u)); };
+const pstackSpan = async (env, user) => (user.is_admin ? new Set((await all(env, "SELECT id FROM users")).map((u) => u.id)) : pstackMay(user) ? stackSpan(env, user) : stackMine(env, user));
 const pstackLines = () => ({ assoc: PSTACK_RULES.stack.bands.map((b) => b[1]), of: PSTACK_OUT_OF, tl: STACK_RULES.tlStack.bands.map((b) => b[1]), tl_of: STACK_TL_OUT_OF });
 // what the manager types for a posting team lead: the ten ticks and, where Brahmastra cannot tell, the attrition (AR's own list)
 const PSTACK_TL_FIELDS = { attrition: "Attrition", ...Object.fromEntries(STACK_TICKS) };
@@ -9086,7 +9123,7 @@ function tplDeptOr(user, t) { const dk = deskOf(user); if (dk && dk !== "both" &
 const PTEAM_DENY = "Posting Team status is for the Payment posting team and its team leads.";
 /* the poster a posting team lead (or a manager above, or the admin) may coach; never yourself */
 async function pteamCoachWho(env, user, id0) {
-  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
   const id = str(id0, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
   if (!who || !pstackOn(who)) throw bad("Pick a poster.");
   if (id === user.id) throw denied("Your own coaching card is for your team lead.");
@@ -9094,7 +9131,7 @@ async function pteamCoachWho(env, user, id0) {
   return who;
 }
 async function pteamStatus(env, user, payload) {
-  const lead = pstackMay(user), self = !lead && pstackOn(user);
+  const lead = await pstackSees(env, user), self = !lead && pstackOn(user);
   if (!lead && !self) throw denied(PTEAM_DENY);
   const now = Date.now(), today = istISO(now), yday = addDays(today, -1);
   const from = isoDate(payload.from) || today.slice(0, 7) + "-01", to0 = isoDate(payload.to) || today, to = to0 > today ? today : to0;
@@ -9219,7 +9256,7 @@ async function pteamOutToday(env, ids, today) {
   return new Map((await all(env, `SELECT user_id, reason, by_name FROM attendance WHERE status = 'out' AND day = ? AND user_id IN ${IN_LIST}`, today, listArg(ids.length ? ids : [""]))).map((x) => [x.user_id, x]));
 }
 async function pteamLive(env, user, payload) {
-  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
   const now = Date.now(), today = istISO(now);
   const base = await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id });
   const ids = base.rows.map((r) => r.id), ida = listArg(ids.length ? ids : [""]);
@@ -9249,34 +9286,89 @@ async function pteamLive(env, user, payload) {
   return { at: now, today, rows, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), posted_today: base.totals.posted_today, attain: base.totals.attain,
     open_now: base.totals.open_now, past_now: base.totals.past_now }, waiting, shastra: live.state, leads: base.leads, can_pick_lead: base.can_pick_lead };
 }
+/* The Submission or EV person a team lead may mark out, share out from or coach: below them in the reporting chain; never themselves. */
+async function deskWho(env, user, id0) {
+  if (!isStackLead(user)) throw denied("This is for team leads and above.");
+  const id = str(id0, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
+  if (!who || !["submission", "ev"].includes(tgDeskOf(who))) throw bad("Pick a Submission or Eligibility Verification person.");
+  if (id === user.id) throw denied("Your own card is for your team lead.");
+  if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
+  return who;
+}
+/* Live, the same columns for every scope (owner, 23 Dec 2026: "live should be available for all the scope, all the supervisor in the
+   same manner"). AR's rows come from team.huddle and posting's from pteam.live, as on their own floors, only the viewer's own
+   people; Submission's work is its ledger rows of today, EV's the EV sheets' rows of today (the sheets carry no time, so an EV
+   person with work today reads Working and is never called idle). */
+async function livePeople(env, user, payload) {
+  if (user.role !== "supervisor") throw denied("Live is for team leads and above.");
+  const scope = ["all", "ev", "submission"].includes(payload.scope) ? payload.scope : "all", now = Date.now(), today = istISO(now), rows = [];
+  const mine = await stackMine(env, user), live = await shastraLive(env), users = new Map((await all(env, "SELECT * FROM users")).map((u) => [u.id, u]));
+  const span = await stackSpan(env, user), leadOf = (u) => { const l = u && u.reports_to ? users.get(u.reports_to) : null; return { lead_id: l ? l.id : "", lead_name: l ? l.name : "" }; };
+  let fl; try { fl = await shastraFloor(env, today, today, today, IST_MIN); } catch (e) { fl = { byUser: new Map() }; }
+  const floor = (id) => { const x = fl.byUser && fl.byUser.get(id) ? fl.byUser.get(id).get(today) : null; return x ? { on: x.tof_min == null ? null : x.tof_min, idle: x.idle_min == null ? null : x.idle_min, brk: x.break_min == null ? null : x.break_min } : null; };
+  const pct = (a, b) => (b > 0 && a != null ? Math.round(a / b * 1000) / 10 : null);
+  if (scope === "all") {
+    const h = await OPS["team.huddle"]({ env, user, payload: { today, tz_offset_min: IST_MIN } });
+    for (const r of h.rows) { const u = users.get(r.id); if (!u || !(user.is_admin || mine.has(r.id) || (!isManagerUp(user) && span.has(r.id)))) continue; const t = r.work_day ? r.capacity : null;
+      rows.push({ id: r.id, name: r.name, emp_id: u.emp_id || "", desk: "ar", ...leadOf(u), status: r.status, shastra: r.shastra, out: r.out, last_at: r.last, on_floor: floor(r.id), now: r.current ? (r.current.elsewhere ? "Another client's claim" : "Claim " + r.current.claim_no) : "",
+        done: r.worked, target: t, pct: pct(r.worked, t), unit: "claims", open_now: r.on_desk, past_now: r.carried, can_act: !!r.can_act }); }
+    if (await pstackSees(env, user)) for (const r of (await pteamLive(env, user, {})).rows) if (!rows.some((x) => x.id === r.id))
+      rows.push({ id: r.id, name: r.name, emp_id: r.emp_id, desk: "posting", lead_id: r.lead_id, lead_name: r.lead_name, status: r.status, shastra: r.shastra, out: r.out, last_at: r.last_at, on_floor: floor(r.id), now: "",
+        done: r.posted_today, target: r.target, pct: r.attain, unit: "$", open_now: r.open_now, past_now: r.past_now, can_act: r.can_act });
+  }
+  const people = (await tgPeople(env, user)).people;
+  for (const desk of ["ev", "submission"]) if (scope === "all" || scope === desk) {
+    const ps = people.filter((u) => tgDeskOf(u) === desk && !rows.some((x) => x.id === u.id)); if (!ps.length) continue;
+    const ida = listArg(ps.map((u) => u.id)), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
+    const plan = await targetPlan(env, desk, today, today), day = await tgDeskMonth(env, desk, ps, today, today.slice(0, 7), today), outs = await pteamOutToday(env, ps.map((u) => u.id), today);
+    const ho = new Map((await all(env, `SELECT assigned_to AS id, COUNT(*) AS n, SUM(CASE WHEN due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs WHERE dept IN (${q}) AND status IN ('pending','assigned','client') AND assigned_to IN ${IN_LIST} GROUP BY assigned_to`, now, ...depts, ida)).map((x) => [x.id, x]));
+    const doneAt = new Map((await all(env, `SELECT done_by AS id, MAX(done_at) AS at FROM handoffs WHERE dept IN (${q}) AND done_at >= ? AND done_by IN ${IN_LIST} GROUP BY done_by`, ...depts, istDayStart(today), ida)).map((x) => [x.id, x.at]));
+    const rowAt = desk === "ev" ? new Map() : new Map((await all(env, "SELECT UPPER(r.emp_id) AS emp, MAX(r.first_at) AS at FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND r.gone = 0 AND r.work_day = ? GROUP BY UPPER(r.emp_id)", today)).map((x) => [x.emp, x.at]));
+    for (const u of ps) {
+      const sh = live.state === "ok" ? liveState(live.byUser.get(u.id), u, now) : null, o = outs.get(u.id), d = day.get(u.id) || {}, done = d.done || 0, t0 = plan.at(u.id, today), target = !isWorkDay(today) ? null : t0 != null ? t0 : d.base == null ? null : d.base;
+      const last = Math.max(doneAt.get(u.id) || 0, (u.emp_id && rowAt.get(String(u.emp_id).toUpperCase())) || 0) || null, inNow = !!(sh && ["present", "late"].includes(sh.state));
+      const status = o || (sh && sh.off && !done) ? "out" : desk === "ev" ? (done || last ? "working" : "not_started") : last && now - last <= 30 * 60000 ? "working" : inNow && sh.in_at && now - sh.in_at > 30 * 60000 ? "idle" : last ? "working" : "not_started";
+      rows.push({ id: u.id, name: u.name, emp_id: u.emp_id || "", desk, ...leadOf(u), status, shastra: sh, out: o ? { reason: o.reason, by: o.by_name } : null, last_at: last, on_floor: floor(u.id), now: desk === "ev" && done ? "EV sheets" : "",
+        done, target, pct: pct(done, target), unit: TG_UNIT[desk][0], open_now: (ho.get(u.id) || {}).n || 0, past_now: (ho.get(u.id) || {}).past || 0, can_act: isStackLead(user) && u.id !== user.id && (user.is_admin || mine.has(u.id)) });
+    }
+  }
+  rows.sort((a, b) => (a.lead_name || "~").localeCompare(b.lead_name || "~") || a.name.localeCompare(b.name));
+  const n = (k) => rows.filter((r) => r.status === k).length, inRows = rows.filter((r) => r.status !== "out" && r.pct != null), sum = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
+  return { at: now, today, rows, shastra: live.state, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), pct: inRows.length ? Math.round(inRows.reduce((a, r) => a + r.pct, 0) / inRows.length * 10) / 10 : null, open_now: sum("open_now"), past_now: sum("past_now") } };
+}
 /* The plan (dry) or the move: each open desk claim of the absent poster (given to them, not yet done) goes to the posters of that
    claim's client who are in today (not marked out, not out in Shastra), the same number each, the one with the fewest first,
    the oldest due first. A client with nobody else in keeps its claims with the person, and says so. */
 async function pteamShare(env, user, payload) {
-  if (!pstackMay(user)) throw denied(PTEAM_DENY);
+  if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
   const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
   if (!who || !pstackOn(who)) throw bad("Pick a poster.");
   if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
+  return deskShare(env, user, payload, who, "posting");
+}
+/* the plan or the move for one desk: posting, or submission (its rechecks and rejections go along) */
+async function deskShare(env, user, payload, who, desk) {
+  const id = who.id, onDesk = desk === "posting" ? pstackOn : (u) => tgDeskOf(u) === "submission", inD = `h.dept IN (${DESK_DEPTS[desk].map((x) => "'" + x + "'").join(",")})`;
   const now = Date.now(), today = istISO(now);
-  const hs = await all(env, `SELECT h.*, cl.name AS client_name FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id WHERE h.dept = 'posting' AND h.status = 'assigned' AND h.assigned_to = ? ORDER BY h.due_at, h.rowid`, id);
+  const hs = await all(env, `SELECT h.*, cl.name AS client_name FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id WHERE ${inD} AND h.status = 'assigned' AND h.assigned_to = ? ORDER BY h.due_at, h.rowid`, id);
   const users = await all(env, "SELECT * FROM users"), team = await deskTeam(env), live = await shastraLive(env);
-  const posters = users.filter((u) => u.active && pstackOn(u) && u.id !== id);
+  const posters = users.filter((u) => u.active && onDesk(u) && u.id !== id);
   const outs = await pteamOutToday(env, posters.map((u) => u.id), today);
   const isIn = (u) => !outs.has(u.id) && !(live.state === "ok" && (liveState(live.byUser.get(u.id), u, now) || {}).off);
-  const load = new Map((await all(env, "SELECT assigned_to, COUNT(*) AS n FROM handoffs WHERE dept = 'posting' AND status = 'assigned' GROUP BY assigned_to")).map((x) => [x.assigned_to, x.n]));
+  const load = new Map((await all(env, `SELECT h.assigned_to, COUNT(*) AS n FROM handoffs h WHERE ${inD} AND h.status = 'assigned' GROUP BY h.assigned_to`)).map((x) => [x.assigned_to, x.n]));
   const byClient = new Map(); for (const h of hs) { if (!byClient.has(h.client_id)) byClient.set(h.client_id, []); byClient.get(h.client_id).push(h); }
   const moves = [], kept = [];
   for (const [cid, list] of byClient) {
     const cl = await one(env, "SELECT * FROM clients WHERE id = ?", cid);
     if (!user.is_admin && !canEditClient(user, cid)) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "not one of your clients to change" }); continue; }
-    const ids = new Set(deskTeamIds(cl, "posting", users)); for (const m of team) if (onDeskFor(m, "posting", cid)) ids.add(m.id);
+    const ids = new Set(deskTeamIds(cl, desk, users)); for (const m of team) if (onDeskFor(m, desk, cid)) ids.add(m.id);
     const cands = posters.filter((u) => ids.has(u.id) && isIn(u));
-    if (!cands.length) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "nobody else on this client's posting team is in today" }); continue; }
+    if (!cands.length) { kept.push({ client_id: cid, client_name: list[0].client_name || "", n: list.length, why: "nobody else on this client's " + desk + " team is in today" }); continue; }
     const got = new Map(cands.map((u) => [u.id, 0]));
     for (const h of list) {
       const to = cands.slice().sort((a, b) => got.get(a.id) - got.get(b.id) || (load.get(a.id) || 0) - (load.get(b.id) || 0) || a.name.localeCompare(b.name))[0];
       got.set(to.id, got.get(to.id) + 1); load.set(to.id, (load.get(to.id) || 0) + 1);
-      moves.push({ id: h.id, claim_id: h.claim_id, client_id: cid, client_name: h.client_name || "", to_id: to.id, to_name: to.name, assigned_at: h.assigned_at });
+      moves.push({ id: h.id, claim_id: h.claim_id, client_id: cid, client_name: h.client_name || "", to_id: to.id, to_name: to.name, assigned_at: h.assigned_at, dept: h.dept });
     }
   }
   const plan = { person: who.name, open: hs.length, moves: moves.length, to: Object.values(moves.reduce((a, m) => { (a[m.to_id] = a[m.to_id] || { id: m.to_id, name: m.to_name, n: 0 }).n++; return a; }, {})), kept };
@@ -9286,11 +9378,11 @@ async function pteamShare(env, user, payload) {
   for (const m of moves) {
     const r = await run(env, "UPDATE handoffs SET assigned_to = ?, assigned_at = ? WHERE id = ? AND status = 'assigned' AND assigned_to = ?", m.to_id, now, m.id, id);
     if (!changesOf(r)) continue; done++;
-    await claimEvent(env, m.claim_id, user, "handoff_assigned", m.to_name + " (shared out from " + who.name + ": " + reason + ")", { dept: "posting", from: id }).run();
+    await claimEvent(env, m.claim_id, user, "handoff_assigned", m.to_name + " (shared out from " + who.name + ": " + reason + ")", { dept: m.dept, from: id }).run();
   }
-  for (const t of plan.to) await ledgerNotice(env, t.id, plural5(t.n, "posting claim", "posting claims") + " shared to you from " + who.name + " (" + reason + ") by " + (user.name || "your team lead") + ".", null);
+  for (const t of plan.to) await ledgerNotice(env, t.id, plural5(t.n, desk + " claim", desk + " claims") + " shared to you from " + who.name + " (" + reason + ") by " + (user.name || "your team lead") + ".", null);
   if (payload.mark_out) await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`, id, today, reason, user.name || "", now);
-  await audit(env, user, "pteam.share", null, who.name + ": " + done + " posting claim(s) shared out (" + reason + ")");
+  await audit(env, user, "pteam.share", null, who.name + ": " + done + " " + desk + " claim(s) shared out (" + reason + ")");
   return { ok: true, ...plan, moved: done };
 }
 /* The team's line, as the sheet's last row: the sums, and the averages of the percentages. */
@@ -9419,7 +9511,7 @@ function pstackCriteria() {
    as dropped. Team leads for their own team; managers, the VP and the admin for their span; never an SME, a biller or a desk
    person. */
 const EXTRA_MAX_ROWS = 50000, EXTRA_MAX_GROUPS = 20000, EXTRA_NAME_MAX = 120, EXTRA_MAX_EDITS = 5000;
-const mayExtra = (u) => isStackLead(u) && !deskOf(u);
+const mayExtra = (u) => isStackLead(u) && !deskOf(u) && !evOnly(u);
 const EXTRA_DENIED = "Extra production is for team leads and above (not SMEs or desk people).";
 const EXTRA_ADD = "To add work, add it to the file in OneDrive and load it again.";
 const extraKey = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
@@ -9755,12 +9847,13 @@ const ledgerBase = (lg) => `/drives/${encodeURIComponent(lg.drive_id)}/items/${e
 /* who may see a client's ledgers of a kind: the admin, the desk people of that kind on the client, AR people in scope (to read) */
 function ledgerKindsFor(user, clientId) {
   if (user.is_admin) return LEDGER_KINDS_ALL;
+  if (evOnly(user)) return [];
   const desk = deskOf(user);
   if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return []; return desk === "both" ? LEDGER_KINDS_ALL : desk === "submission" ? ["submission", "fax"] : [desk]; }
   return inScope(user, clientId) ? LEDGER_KINDS_ALL : [];
 }
 /* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
-const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
+const ledgerSupervisorOk = (u, clientId, kind) => !!u && (u.is_admin || (!evOnly(u) && u.role === "supervisor" && ((u.resp_clients && u.resp_clients.has(clientId) && [kind, "both", null].includes(deskOf(u)))
   || (!deskOf(u) && canEditClient(u, clientId)))));
 /* 2.197.0 (owner, 21 Dec 2026): the client's EOB folder (OneDrive › Brahmastra Clients › client › Production › Payment posting ›
    EOB, and the folders in it). A file belongs to a Denial row when its name has the row's Claim # (letters and digits, 4 or more).
@@ -11373,7 +11466,8 @@ const OPS = {
 
   /* ---- users (supervisor) ---- */
   "users.list": async ({ env, user }) => {
-    const users = await visibleUsers(env, user);
+    // someone only on EV: the EV people only (owner, 23 Dec 2026: an EV team lead gives team tasks and picks people as AR's does)
+    const users = (await visibleUsers(env, user)).filter((u) => !evOnly(user) || deskMate(user, u));
     // in_span: the people who are theirs (Edit, Sign-in code, Reset password, coaching); the rest are seen through a client only
     const span = user.scope ? new Set((await accountSpan(env, user)).map((u) => u.id)) : null;
     // Claims per day: the target of today (Manage › Team), which is what allocation and My day use
@@ -12611,6 +12705,7 @@ const OPS = {
       month = mine.length && mine.every((u) => locked.has(u.id)) ? cur : prev;
     }
     const v = await stackView(env, user, span, month, today);
+    await stackScoped(env, payload.scope, [v]);
     // the month list, for this viewer: "locked" when everyone they see on the month is locked (in a snapshot of it), "partly
     // locked" when some are; another span's lock says nothing here
     const lockedOf = new Map();
@@ -12655,11 +12750,12 @@ const OPS = {
       return { kind: "dates", label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), from, to: live.through < to ? live.through : to, rows, tls };
     };
     const slim = (x) => ({ kind: x.kind, label: x.label, from: x.from, to: x.to,
-      rows: x.rows.map((r) => ({ id: r.id, name: r.name, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, quality: r.quality, al: r.al, lwp: r.lwp,
+      rows: x.rows.map((r) => ({ id: r.id, name: r.name, desk: r.desk, title: r.title || "", lead_id: r.lead_id || "", lead_name: r.lead_name || "", rank: r.rank, pct: r.pct, quality: r.quality, al: r.al, lwp: r.lwp,
         late: r.late, brk: r.brk, brk_avg: r.brk_avg, tos: r.tos, locked: !!r.locked, s: { total: r.s.total, pct: r.s.pct, stack: r.s.stack } })),
       tls: x.tls.map((t) => ({ id: t.id, name: t.name, team_n: t.team_n, rank: t.rank, prod: t.prod, quality: t.quality, shrink: t.shrink, attrition: t.attrition, locked: !!t.locked,
         s: { total: t.s.total, pct: t.s.pct, stack: t.s.stack } })) });
     const a = await side(payload.a, "this period"), b = await side(payload.b, "the period to compare with");
+    await stackScoped(env, payload.scope, [a, b]);
     return { a: slim(a), b: slim(b), lines: stackLines(), manager: mgr };
   },
   /* A value typed on the Stack report: PKT, Team player (with a reason) and, where Brahmastra has nothing, Achieved and
@@ -12780,7 +12876,7 @@ const OPS = {
      pstack.month: the month for the admin or a Payment posting team lead. With no month: the month before while it has posting
      work and someone on it is not locked yet, else this month. */
   "pstack.month": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PSTACK_DENY);
     const today = istISO(Date.now()), cur = today.slice(0, 7), span = await pstackSpan(env, user);
     let month = payload.month ? str(payload.month, 10) : "";
     if (month && !stackMonthOk(month)) throw bad("Pick a month.");
@@ -12806,7 +12902,7 @@ const OPS = {
      stands, locked people from their snapshot) or any dates ({from, to}: worked out now for those days). client_id: both sides
      for that client only. The same figures as AR's compare, for the viewer's posters. */
   "pstack.compare": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PSTACK_DENY);
     const today = istISO(Date.now()), cur = today.slice(0, 7), span = await pstackSpan(env, user), mgr = isManagerUp(user);
     const clientId = payload.client_id ? str(payload.client_id, 60) : "";
     if (clientId && !(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", clientId))) throw bad("Pick a client.");
@@ -12842,9 +12938,68 @@ const OPS = {
   },
   /* Posting floor now (see pteamLive), Out today and Share out (see pteamShare). */
   "pteam.live": async ({ env, user, payload }) => pteamLive(env, user, payload),
+  /* Which scopes the viewer's people work in, for the scope switch on Reports, Live and Audit (owner, 23 Dec 2026). n: active
+     people a scope. own: the viewer's own scope. */
+  "people.scopes": async ({ env, user }) => {
+    if (user.role !== "supervisor") throw denied("This is for team leads and above.");
+    const dk = deskOf(user), own = evOnly(user) ? "ev" : dk === "both" ? "posting" : dk || "ar", mgr = isManagerUp(user);
+    const mine = await stackMine(env, user), span = await stackSpan(env, user), post = (await pstackSees(env, user)) ? await pstackSpan(env, user) : new Set(), n = { ar: 0, ev: 0, posting: 0, submission: 0 };
+    // a team lead's own scope as their stack lists it; another scope only for the people who report to them (a manager: their whole span)
+    for (const u of await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1")) { const d = stackDeskOf(u);
+      if (d === "posting" ? post.has(u.id) : mine.has(u.id) || ((mgr || d === own || (dk === "both" && d === "submission")) && span.has(u.id))) n[d]++; }
+    return { n, own, both: dk === "both", all: mgr };
+  },
+  /* Live for every scope, the same columns (livePeople): scope all, ev or submission. AR's own floor is team.huddle, posting's pteam.live. */
+  "live.people": async ({ env, user, payload }) => livePeople(env, user, payload),
+  /* Out today, and Share out, for a Submission or EV person of theirs (posting: pteam.setOut, pteam.share; AR: team.setOut). */
+  "live.setOut": async ({ env, user, payload }) => {
+    const who = await deskWho(env, user, payload.user_id), day = istISO(Date.now());
+    if (payload.out === false) await run(env, "DELETE FROM attendance WHERE user_id = ? AND day = ?", who.id, day);
+    else await run(env, `INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?,?,'out',?,?,?) ON CONFLICT (user_id, day) DO UPDATE SET status = 'out', reason = excluded.reason, by_name = excluded.by_name, at = excluded.at`,
+      who.id, day, str(payload.reason, 120).trim(), user.name || "", Date.now());
+    return { ok: true, day };
+  },
+  "live.share": async ({ env, user, payload }) => {
+    const who = await deskWho(env, user, payload.user_id);
+    if (tgDeskOf(who) !== "submission") throw bad("Sharing out works for Submission and Payment posting claims. EV work is on the appointment sheets.");
+    return deskShare(env, user, payload, who, "submission");
+  },
+  /* The coaching card of a Submission or EV person: their last 30 days (work by day against the target, the desk, attendance) and
+     the 1:1 notes, as AR's coach.profile and posting's pteam.coach. */
+  "people.coach": async ({ env, user, payload }) => {
+    const who = await deskWho(env, user, payload.user_id), desk = tgDeskOf(who), now = Date.now(), today = istISO(now), from = addDays(today, -29);
+    const plan = await targetPlan(env, desk, from, today), work = (await tgWork(env, desk, from, today)).get(who.id) || new Map();
+    const base = ((await tgDeskMonth(env, desk, [who], today, today.slice(0, 7), today)).get(who.id) || {}).base, at = (d) => { const t = plan.at(who.id, d); return t != null ? t : base == null ? null : base; };
+    const days = [...work].map(([day, x]) => ({ day, n: x.n, target: at(day) })).sort((a, b) => a.day.localeCompare(b.day)), past = days.filter((d) => d.day < today && d.target > 0);
+    const got = past.reduce((a, d) => a + d.n, 0), exp = past.reduce((a, d) => a + d.target, 0), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
+    const h = (await one(env, `SELECT SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? THEN 1 ELSE 0 END) AS open_now, SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? AND due_at < ? THEN 1 ELSE 0 END) AS past_now,
+      SUM(CASE WHEN done_by = ? AND done_at >= ? THEN 1 ELSE 0 END) AS handled, SUM(CASE WHEN done_by = ? AND done_at >= ? AND done_at <= due_at THEN 1 ELSE 0 END) AS met, SUM(CASE WHEN done_by = ? AND done_at >= ? AND status IN ('back','assistance') THEN 1 ELSE 0 END) AS to_ar
+      FROM handoffs WHERE dept IN (${q})`, who.id, who.id, now, who.id, istDayStart(from), who.id, istDayStart(from), who.id, istDayStart(from), ...depts)) || {};
+    const outs = await all(env, "SELECT day FROM attendance WHERE user_id = ? AND day >= ? AND status = 'out'", who.id, from);
+    const qa = desk === "ev" ? await all(env, "SELECT score FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND month >= ? AND ((emp_id <> '' AND UPPER(emp_id) = ?) OR verifier = ?)", from.slice(0, 7), String(who.emp_id || "").toUpperCase(), who.name) : [];
+    const cn = await all(env, "SELECT id, at, kind, text, by_name, by_id FROM coach_notes WHERE user_id = ? ORDER BY at DESC LIMIT 40", who.id), l = who.reports_to ? await one(env, "SELECT name FROM users WHERE id = ?", who.reports_to) : null;
+    return { person: { id: who.id, name: who.name, designation: who.designation || "", shift: who.shift || "", emp_id: who.emp_id || "", reports_to_name: l ? l.name : "" }, desk, unit: TG_UNIT[desk][0], from, to: today, target: at(today), days, done: days.reduce((a, d) => a + d.n, 0),
+      worked_days: days.length, avg_per_day: days.length ? Math.round(days.reduce((a, d) => a + d.n, 0) / days.length * 10) / 10 : 0, attain: exp > 0 ? Math.round(got / exp * 1000) / 10 : null,
+      open_now: h.open_now || 0, past_now: h.past_now || 0, handled: h.handled || 0, within_tat: h.handled ? Math.round((h.met || 0) / h.handled * 1000) / 10 : null, to_ar: h.to_ar || 0, out_days: outs.length,
+      quality: qa.length ? pct1(qa.reduce((a, x) => a + x.score, 0) / qa.length) : null, audits: qa.length, notes: cn.map((n) => ({ ...n, mine: n.by_id === user.id })) };
+  },
+  "people.coachNote": async ({ env, user, payload }) => {
+    if (payload.remove) {
+      const n = await one(env, "SELECT * FROM coach_notes WHERE id = ?", str(payload.remove, 60));
+      if (!n) throw bad("That note is no longer there.");
+      await deskWho(env, user, n.user_id);
+      if (n.by_id !== user.id && !user.is_admin) throw denied("Only the person who wrote it can remove it.");
+      await run(env, "DELETE FROM coach_notes WHERE id = ?", n.id);
+      return { ok: true };
+    }
+    const who = await deskWho(env, user, payload.user_id), kind = ["one_to_one", "praise", "concern", "goal"].includes(payload.kind) ? payload.kind : "one_to_one", text = str(payload.text, 2000).trim();
+    if (!commentOk(text)) throw bad("Write what was discussed or agreed, a few words at least.");
+    await run(env, "INSERT INTO coach_notes (id, user_id, at, kind, text, by_id, by_name) VALUES (?,?,?,?,?,?,?)", uuid(), who.id, Date.now(), kind, text, user.id, user.name || "");
+    return { ok: true };
+  },
   "pteam.share": async ({ env, user, payload }) => pteamShare(env, user, payload),
   "pteam.setOut": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
     const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
     if (!who || !pstackOn(who)) throw bad("Pick a poster.");
     if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
@@ -12859,7 +13014,7 @@ const OPS = {
   /* A poster's own daily $ target (owner, 17 Dec 2026): by their own team lead or a manager above them (or the admin), never
      their own; a reason is needed; 0 or empty goes back to the client's target. Kept with who and when; the stack uses it too. */
   "pteam.setTarget": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
     const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
     if (!who || !pstackOn(who)) throw bad("Pick a poster.");
     if (id === user.id) throw denied("Nobody sets their own target.");
@@ -12957,12 +13112,12 @@ const OPS = {
   /* A poster's target history (newest first): for the team lead and the person. */
   "pteam.targetLog": async ({ env, user, payload }) => {
     const id = str(payload.user_id, 60);
-    if (!(id === user.id || (pstackMay(user) && (user.is_admin || (await pstackSpan(env, user)).has(id))))) throw denied(PTEAM_DENY);
+    if (!(id === user.id || ((await pstackSees(env, user)) && (user.is_admin || (await pstackSpan(env, user)).has(id))))) throw denied(PTEAM_DENY);
     return { rows: await all(env, "SELECT target, reason, by_name, at FROM pteam_targets WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT 50", id) };
   },
   /* The team lead's start, end and comment on a poster (the same note AR's Team status keeps), by their team lead or above. */
   "pteam.saveNote": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PTEAM_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
     const id = str(payload.user_id, 60), who = await one(env, "SELECT * FROM users WHERE id = ?", id);
     if (!who || !pstackOn(who)) throw bad("Pick a poster.");
     if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
@@ -13012,7 +13167,7 @@ const OPS = {
      audited in the month. By the person's own team lead or a manager above them, and the admin. Never on a locked month. An empty
      value takes it back. Kept in pstack_typed, apart from AR's typed values. */
   "pstack.save": async ({ env, user, payload }) => {
-    if (!pstackMay(user)) throw denied(PSTACK_DENY);
+    if (!(await pstackSees(env, user))) throw denied(PSTACK_DENY);
     const today = istISO(Date.now()), month = str(payload.month, 10), field = str(payload.field, 20), id = str(payload.user_id, 60);
     if (!stackMonthOk(month) || month > today.slice(0, 7)) throw bad("Pick a month that has started.");
     const tlField = Object.prototype.hasOwnProperty.call(PSTACK_TL_FIELDS, field);
@@ -13055,7 +13210,7 @@ const OPS = {
   /* Lock the posting month (managers and above, and the admin; once the month is over): each draft person the viewer sees is
      saved as they are now, one snapshot a person. The admin alone unlocks. */
   "pstack.lock": async ({ env, user, payload }) => {
-    if (!pstackMay(user) || !isManagerUp(user)) throw denied("Locking the month is for managers and above.");
+    if (!(await pstackSees(env, user)) || !isManagerUp(user)) throw denied("Locking the month is for managers and above.");
     const today = istISO(Date.now()), month = str(payload.month, 10);
     if (!stackMonthOk(month)) throw bad("Pick a month.");
     const label = stackMonthLabel(month), span = await pstackSpan(env, user);
@@ -14576,6 +14731,7 @@ const OPS = {
     if (!inScope(user, clientId)) throw outOfScope();
     const kind = ["ar", "posting", "submission"].includes(payload.kind) ? payload.kind : "ar";
     // desk people see the missed tasks of their own desk only, never AR's (claims on billers' lists)
+    if (evOnly(user)) throw denied("That is AR's work or a desk's. You are on Eligibility Verification.");
     if (deskDepts(user) && !deskDepts(user).includes(kind)) throw denied("That is AR's work or another desk's. Your desk is " + DESK_NAME[deskOf(user)] + ".");
     const now = Date.now(), since = now - 30 * 86400000;
     const dayStart = (() => { const t = isoDate(payload.today); const off = Math.round(num(payload.tz_offset_min, IST_MIN)); return t ? Date.parse(t + "T00:00:00Z") - off * 60000 : istDayStart(isoToday()); })();
@@ -15287,6 +15443,7 @@ const OPS = {
     // desk people: values from the claims sent to their desk (and the clients they are responsible for), as Claims lists them
     if (deskOf(user)) { const rc = [...(user.resp_clients || [])]; where.push(`(${deskSql(user, "id").replace(/^ AND /, "")}${rc.length ? ` OR client_id IN ${IN_LIST}` : ""})`); params.push(...(rc.length ? [listArg(rc)] : []));
       where.push(deskGivenAwaySql(user, "id").replace(/^ AND /, "")); }
+    if (evOnly(user)) where.push(evClaimSql(user, "id").replace(/^ AND /, ""));
     if (payload.client_id) { where.push("client_id = ?"); params.push(str(payload.client_id, 60)); }
     if (payload.location_id) { where.push("location_id = ?"); params.push(str(payload.location_id, 60)); }
     const w = where.join(" AND ");
@@ -15315,6 +15472,7 @@ const OPS = {
       where.push(`id IN (SELECT h.claim_id FROM handoffs h WHERE h.dept IN (${dd.map(() => "?").join(",")})${rc.length ? ` UNION SELECT k.id FROM claims k WHERE k.client_id IN ${IN_LIST}` : ""})`); params.push(...dd, ...(rc.length ? [listArg(rc)] : []));
  }
     if (deskOf(user)) where.push(`id IN (SELECT id FROM claims WHERE 1 = 1${deskGivenAwaySql(user, "id")})`);
+    if (evOnly(user)) where.push(evClaimSql(user, "id").replace(/^ AND /, ""));
     // Dashboard date range: only claims with activity in the window (loaded, refreshed, worked or closed then).
     if (payload.from_ms != null || payload.to_ms != null) { where.push("updated_at BETWEEN ? AND ?"); params.push(num(payload.from_ms, 0), num(payload.to_ms, Date.now())); }
     if (payload.client_id) { where.push("client_id = ?"); params.push(payload.client_id); }
@@ -16597,7 +16755,7 @@ const OPS = {
   "handoffs.dashboard": async ({ env, user, payload }) => {
     const desk = user.is_admin ? null : userDesk(user);
     const dept = ["posting", "submission", "both"].includes(payload.dept) ? payload.dept : desk || "both";
-    const depts = DESK_DEPTS[dept];
+    const depts = evOnly(user) ? ["ev"] : DESK_DEPTS[dept];
     const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), now = Date.now();
     const w = [`h.dept IN (${depts.map(() => "?").join(",")})`], a = [...depts];
     if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
@@ -20438,7 +20596,7 @@ async function handleRequest(request, env, ctx) {
         if (SUPERVISOR_OPS.test(op) && (!user || user.role !== "supervisor") && !(user && DESK_READ_OPS.test(op))) throw denied("Supervisor access is needed for this.");
         if (ADMIN_OPS.test(op) && (!user || !user.is_admin)) throw denied("Admin access is needed for this.");
         if (user && deskOf(user) && DESK_NOT.test(op)) throw denied("That is AR's work. Your desk is " + DESK_NAME[deskOf(user)] + ": you see the claims sent to it.");
-        if (user && evOnly(user) && !EV_ALLOWED.test(op)) throw denied("That is AR's work. You are on Eligibility Verification: you see the EV screens.");
+        if (user && evOnly(user) && !EV_ALLOWED.test(op) && !(user.role === "supervisor" && EV_LEAD_ALLOWED.test(op))) throw denied("That is AR's work. You are on Eligibility Verification: you see the EV screens.");
         if (user) {
           user.scope = await scopeOf(env, user);
           // an acting lead (a biller who is AR lead / backup, 2.133.3): the team lead's pages and actions see only the clients the

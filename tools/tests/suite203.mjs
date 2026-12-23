@@ -184,7 +184,8 @@ await evr(sun, D(11, 9), 20); await evr(sun, D(11, 10), 10); await evr(sun, TOD,
 const evs = async (c) => (await AD("dentalev.summary", { client_id: c.id, month: NOV })).verifiers.find((x) => x.emp_id === "EV-1");
 let e0 = await evs(sun); ok("before: the client's 20 a day", e0.target === 20 && !e0.target_by_day && e0.achieved === 0.6 && e0.on_team === true, e0);
 v = await EVL("team.targets", {}); ok("an EV team lead opens the Team page, their own verifiers only", v.rows.length === 1 && v.rows[0].id === eva && v.rows[0].desk === "ev" && v.rows[0].usual === 20 && v.rows[0].done === 12, v.rows);
-r = await T(() => EVL("users.list")); ok("but not the accounts", !r.ok && r.status === 403, r);
+r = (await EVL("users.list")).users; ok("the people list: EV people only (owner, 23 Dec 2026)", r.length > 0 && r.every((u) => /^(ev|eligibility verification)$/i.test(u.department || "")), r.map((u) => u.name + ":" + u.department));
+r = await T(() => EVL("users.resetPassword", { id: asha })); ok("and no account actions", !r.ok, r);
 r = await T(() => EVL("team.setTargets", day(TOD, asha, 5))); ok("nor another desk's people", !r.ok && r.status === 403, r);
 await EVL("team.setTargets", day(D(11, 10), eva, 10)); await EVL("team.setTargets", day(TOD, eva, 12));
 e0 = await evs(sun); ok("20 + 10 + half of today's 12 (two clients) = 36 of 36", e0.achieved === 1 && e0.target === 12 && e0.target_by_day && e0.target_today === 12, e0);

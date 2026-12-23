@@ -560,7 +560,7 @@ const refused = (r, re) => !r.ok && (r.status === 403 || r.status === 400) && (!
   for (const [op, p] of [["reports.arInventory", { client_id: sun.id }], ["reports.saveArInventory", { client_id: sun.id, name: "x", file_b64: "AAAA" }], ["claims.eligible", { client_id: sun.id }],
     ["claims.setState", { ids: [other], state: "excluded", reason: "made-up" }], ["claims.setPriority", { ids: [other], level: "top", category: "Other", comment: "a made-up reason here" }], ["claims.priorityLog", {}],
     ["attention.list", {}], ["attention.clientRequests", {}], ["queue.open", { id: other }], ["reports.work", { from_ms: 0, to_ms: now + 86400000 }], ["reports.desk", { from_ms: 0, to_ms: now + 86400000 }],
-    ["creport.get", { client_id: sun.id, from: "2026-10-01", to: "2026-10-31" }], ["team.huddle", {}], ["denials.repeats", {}], ["supervisor.allocations", {}], ["inventory.status", {}], ["alloc.unassign", { ids: [flagged] }]]) {
+    ["team.huddle", {}], ["denials.repeats", {}], ["supervisor.allocations", {}], ["inventory.status", {}], ["alloc.unassign", { ids: [flagged] }]]) {
     r = await T(() => PO(op, p));
     ok(`D-08: ${op} is refused (AR's work)`, blocked(r), r);
   }
@@ -622,7 +622,7 @@ const refused = (r, re) => !r.ok && (r.status === 403 || r.status === 400) && (!
   ok("D-08: and never lists the posting desk", r.ok && !has(r, "ho-post"), r);
 
   S("D-08: AR keeps everything");
-  for (const [op, p] of [["reports.arInventory", { client_id: sun.id }], ["claims.eligible", { client_id: sun.id }], ["attention.list", {}], ["claims.priorityLog", {}], ["team.huddle", {}], ["creport.get", { client_id: sun.id, from: "2026-10-01", to: "2026-10-31" }]]) {
+  for (const [op, p] of [["reports.arInventory", { client_id: sun.id }], ["claims.eligible", { client_id: sun.id }], ["attention.list", {}], ["claims.priorityLog", {}], ["team.huddle", {}]]) {
     r = await T(() => TI(op, p));
     ok(`D-08: an AR team lead still uses ${op}`, r.ok, r);
   }

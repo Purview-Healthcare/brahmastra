@@ -102,9 +102,9 @@ ok("admin, team lead, manager and EV team lead have the side tab, Ctrl+K and Sar
 ok("a biller on no client card does not", (await tab(AR)) === 0);
 await set({ ar_backup: id("Arun Agent") }); ok("a biller who is the AR backup does", (await tab(AR)) === 1 && (await on(AR)) === "ar:backup"); await set({ ar_backup: null });
 ok("the EV team lead gets the EV chart of their client", (await on(EV)) === "ev:lead", await on(EV));
-ok("the server still keeps the team list from them", !(await T(() => EV("users.list"))).ok);
+const evList = (await EV("users.list")).users; ok("their people lists hold EV people only (owner, 23 Dec 2026: an EV team lead has what AR's has)", evList.length > 0 && evList.every((u) => /^(ev|eligibility verification)$/i.test(u.department || "")), evList.map((u) => u.name + ":" + u.department));
 ok("and the page no longer waits on it (it stayed on Loading)", /rpc\("users\.list"\)\.catch\(\(\) => \(\{ users: \[\] \}\)\)/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
-ok("they start on Eligibility Verification, not on AR's Reports", /const home = evOnlyUi\(me\) \? "dentalev"/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
+ok("they start on Reports, as every team lead; an EV person who is not a team lead starts on Eligibility Verification", /const home = me\.role === "supervisor" \? "dashboard" : evOnlyUi\(me\) \? "dentalev"/.test(fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8")));
 ok("not signed in: refused", !(await T(() => as(null)("workflow.mine"))).ok);
 { const t = JSON.stringify(await mineOf(A)); ok("no claim or patient in the answer", !/patient|claim_no|dob/i.test(t)); }
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");

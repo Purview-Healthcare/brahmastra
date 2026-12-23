@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.247.0";
+const APP_VERSION = "2.248.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2205,7 +2205,7 @@ const HELP_TOPICS = [
     s: ["Open Work, then Needs attention, then Client requests.", "Send the request to the client (email, portal, call or fax).", "Press Mark sent to client.",
       "If the client has not answered in 3 working days, the claim comes back as Chase the client."], to: [["attention", { tab: "client" }]] },
   { id: "teamtasks", t: "Give a team task", k: "team task add task assign work list era batch eligibility", who: "Team leads, SMEs and up", f: "l dl",
-    s: ["Open Work, then Needs attention, then Team tasks. (Posting and Submission team leads: Work, then Team tasks.)", "Press + Add task.",
+    s: ["Open Work, then Needs attention, then Team tasks.", "Press + Add task.",
       "Fill the client, received from, scope, task, description, TAT and the task count.", "Pick who does it. The count is split evenly; you can change each share.",
       "Each person gets their share with a line in the bell."], to: [["attention", { tab: "tasks" }], ["teamtasks"]], p: ["+ Add task"] },
   { id: "mytasks", t: "Update a task from my team lead", k: "my tasks task update done completed help progress team lead", who: "Everyone", f: "b d",
@@ -2222,17 +2222,17 @@ const HELP_TOPICS = [
   { id: "outtoday", t: "Mark someone out today and share their claims", k: "out today leave absent half day rebalance reallocate not logged in sick", who: "Team leads and up", f: "l",
     s: ["Open Live status and find the person.", "Press Out today and give a reason.", "Press Rebalance to share their untouched claims equally between the people who are in.",
       "In after all gives the day back."], to: [["live"]] },
-  { id: "teamstatus", t: "Team status", k: "team status dashboard production attainment target report people", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Team status.", "Pick the client, team lead and dates (Today, This week, This month, Custom).", "See each person's work against the target."], to: [["dashboard", { tab: "team" }]] },
+  { id: "teamstatus", t: "Team status", k: "team status dashboard production attainment target report people", who: "Team leads and up", f: "l dl",
+    s: ["Open Reports, then People - Stack Rank.", "Pick the month and the client.", "See each person's work against the target. A manager picks the scope on top: All my people, AR & EV, Payment posting or Submission."], to: [["dashboard"]] },
   { id: "invstatus", t: "Inventory status", k: "inventory status dashboard aging ar over 90 where claims stand", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Inventory status.", "See where every claim stands today, client by client.", "It shows what to work first to meet the SLA this month."], to: [["dashboard", { tab: "inventory" }]] },
+    s: ["Open Live, then Inventory.", "See where every claim stands today, client by client.", "It shows what to work first to meet the SLA this month."], to: [["portfolio"]] },
   { id: "deskdash", t: "Desk dashboard", k: "dashboard desk posting submission needs you now received submitted", who: "Payment posting and Submission team leads", f: "dl",
-    s: ["Open Dashboard.", "Needs you now lists the first hand-offs by due time.", "It also shows why claims needed AR's help and, for Submission, rejections by code."], to: [["dashboard"]] },
-  { id: "client360", t: "Client 360 and the client report", k: "client 360 report health pdf call pack month end checklist", who: "Team leads, managers and the VP", f: "l",
+    s: ["Open Work, then your desk page, then Dashboard.", "Needs you now lists the first hand-offs by due time.", "It also shows why claims needed AR's help and, for Submission, rejections by code."], to: [["handoffs", { board: "dash" }]] },
+  { id: "client360", t: "Client 360 and the client report", k: "client 360 report health pdf call pack month end checklist", who: "Team leads, managers and the VP", f: "l dl",
     s: ["Open Reports, then Client 360 report (beside Sasha's Third Eye).", "Pick the client. Press Open Client 360 for the one page view.", "It shows the health line, AR, over 90, SLA, requests waiting on the client and the month-end checklist.",
       "Client call pack (PDF) prints it for a meeting."], to: [["c360report"]] },
-  { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l",
-    s: ["Open Dashboard, then Stack report.", "It shows each person's month in points and a Stack from 5 to 0."], to: [["dashboard", { tab: "stack" }]] },
+  { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l dl",
+    s: ["Open Reports, then People - Stack Rank.", "It shows each person's month in points and a Stack from 5 to 0.", "Submission has no score yet: it says In process."], to: [["dashboard"]] },
   { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
     s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]], p: ["Entries", "Download CSV"] },
   { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
@@ -2248,9 +2248,9 @@ const HELP_TOPICS = [
   { id: "digest", t: "Monday digest email", k: "monday digest email weekly summary manager", who: "Team leads and up", f: "l dl",
     s: ["Every Monday morning the digest email goes out.", "Open SLA, then Monday digest, to preview it or email yourself a copy.", "Turn it off or on in Settings, Email."], to: [["sla"]] },
   { id: "raci", t: "RACI page", k: "raci responsible accountable consulted informed missed tasks", who: "SMEs and up", f: "l dl",
-    s: ["Open RACI.", "One row per client: who is Responsible, Accountable, Consulted and Informed.", "Each row also counts missed tasks."], to: [["raci"]] },
+    s: ["Open Reports, then RACI.", "One row per client: who is Responsible, Accountable, Consulted and Informed.", "Each row also counts missed tasks."], to: [["raci"]] },
   { id: "roles", t: "Who sees what (roles)", k: "role roles access permission biller team lead admin manager see pages why can't", who: "Everyone", f: "b l d dl",
-    s: ["Billers see My day and My work.", "Team leads see Live status, Dashboard, Claims, Work and Manage for their own clients.", "Payment posting and Submission people see their desk.",
+    s: ["Billers see My day and My work.", "Every team lead has the same tabs: Work, Claims, Audit, Live, SLA, Reports and Manage, filled with their own team's work.", "Payment posting and Submission people see their desk.",
       "Settings has What you can see. It explains why you see what you see."], to: [["settings"]] },
   { id: "search", t: "Search for a page, client or claim (Ctrl+K)", k: "search find ctrl k claim number patient account page jump", who: "Everyone", f: "b l d dl",
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
@@ -2372,11 +2372,11 @@ const HELP_WORDS = [
   { w: "patient responsibility", a: "copay co-pay co pay deductible coinsurance co-insurance patient owes", m: "The part of the bill the patient pays, not the insurance: co-pay, deductible and co-insurance.", at: "On the EOB, and in the Claim Paid amounts." },
   { w: "CPT", full: "Procedure code", a: "cpt code procedure code service code line", m: "A code for the service the doctor did. Each line of a claim has one.", at: "On the claim's service lines and in the ledger." },
   { w: "aging", a: "age over 90 old claims days old turning 90", m: "How old a claim is, in days. Claims over 90 days are the hardest to collect, so they come first.", at: "Claims page filters (Turning 90 in 7 days) and Live, then Inventory.", to: [["claims"]] },
-  { w: "SLA", full: "Service Level Agreement", a: "service level agreement scorecard kpi drishti", m: "The scores Purview promised the client (how fast, how much collected). Drishti works them out.", at: "Reports, then SLA.", to: [["sla"]] },
+  { w: "SLA", full: "Service Level Agreement", a: "service level agreement scorecard kpi drishti", m: "The scores Purview promised the client (how fast, how much collected). Drishti works them out.", at: "The SLA tab.", to: [["sla"]] },
   { w: "Stack Rank", a: "stack ranking stack points ranking", m: "The monthly ranking of each person by points, from Stack 5 (best) to 0.", at: "Reports, then People - Stack Rank.", to: [["dashboard"]] },
   { w: "Shastra", a: "roster attendance emp id employee id", m: "Purview's people system: names, Emp IDs, who reports to whom, attendance and floor time.", at: "Brahmastra reads names and Emp IDs from it; you do not type them." },
   { w: "TOF", full: "Time on floor", a: "time on floor idle break floor time", m: "How long a person was working on their computer today. Idle is time with no activity; Break is break time.", at: "Team leads: Live, then Floor now.", to: [["live"]] },
-  { w: "RACI", a: "responsible accountable consulted informed", m: "Who is Responsible (does it), Accountable (owns it), Consulted (asked) and Informed (told) for each client.", at: "Manage, then RACI.", to: [["raci"]] },
+  { w: "RACI", a: "responsible accountable consulted informed", m: "Who is Responsible (does it), Accountable (owns it), Consulted (asked) and Informed (told) for each client.", at: "Reports, then RACI.", to: [["raci"]] },
   { w: "SME", full: "Subject matter expert", a: "sme backup senior expert", m: "A senior person who knows the work well and helps the team lead. A backup does the team lead's job when the lead is away.", at: "Shown on the client's card (Clients & locations)." },
   { w: "EV", full: "Eligibility Verification", a: "eligibility verification check insurance active verify", m: "Checking that the patient's insurance is active and what it covers, before the visit.", at: "The Eligibility Verification tab (EV team)." },
   { w: "credit", a: "overpayment over payment paid more refund", m: "The payer or patient paid more than the balance. It goes to the team lead to review.", at: "Payment posting: tick This is a credit / overpayment." },
@@ -2462,7 +2462,8 @@ function helpNavSteps(v, nav, me) {
   // Inventory (under Live) is AR's only: a posting lead's Live is their floor
   if (v === "portfolio" && !nav.some((e) => !Array.isArray(e) && e.items.some(([x]) => x === "inventory"))) return null;
   if (sub && topV !== v) { const top = helpNavSteps(topV, nav, me); return top ? [...top, { l: sub[1], k: "page" }] : null; }
-  return NAV_ALIAS[v] && NAV_ALIAS[v] !== v ? helpNavSteps(NAV_ALIAS[v], nav, me) : null;
+  const al = (me.role === "supervisor" && LEAD_ALIAS[v]) || NAV_ALIAS[v];
+  return al && al !== v ? helpNavSteps(al, nav, me) : null;
 }
 function helpSteps(t, dest, nav, me) {
   if (!dest) return null;
@@ -2631,6 +2632,8 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
 
 /* ---------- shell ---------- */
 // Older screen names still open, inside the merged tabs.
+// a team lead's pages that are inside another tab since 23 Dec 2026: the Posting audit on Audit, Team tasks on Needs attention
+const LEAD_ALIAS = { deskqa: "qaaudit", teamtasks: "attention" };
 const NAV_ALIAS = { allocate: "inventory", locations: "clients", queue: "mydesk", teamtoday: "live", portfolio: "live", reports: "claims" };
 const USER_NAV = [["queue", "My day"], ["history", "My work"]];
 /* A person deletes their own sign-in. Typing the email is the confirmation. */
@@ -2683,6 +2686,8 @@ function deskOf(me, ho) {
   if (!d.has("posting")) return "submission";
   return "both";
 }
+/* The scope a team lead's own login is for: ar (the admin and AR), ev, posting, submission, or both desks. */
+const leadKind = (me) => (evOnlyUi(me) ? "ev" : deskOf(me, null) || "ar");
 /* Workflow (owner, 23 Dec 2026): not on the bar; a tab on the right edge, like Feedback, that opens a panel over the page. For every
    team lead and up, and anyone else set on a client card (a backup sees what the lead sees). */
 const wfHas = (me) => me.role === "supervisor" || (me.resp_clients || []).length > 0;
@@ -2690,46 +2695,41 @@ const wfHas = (me) => me.role === "supervisor" || (me.resp_clients || []).length
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and nothing else (the server allows them nothing else)
-  if (evOnlyUi(me)) return [["dentalev", "Eligibility Verification"], ...(me.role === "supervisor" ? [["team", "Team targets"]] : []), ...inbox];
+  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], ...inbox];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   const desk = deskOf(me, ho);
-  // Posting and Submission work only on what is handed to them: no AR screens (SAAG, inventory, allocation, attention, TFL)
-  // RACI first, in front of SLA
-  // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
-  // owner, 18 Dec 2026: a Payment posting team lead audits their posting team (the Posting audit: checks, ledger lines, the posting
-  // owner, 23 Dec 2026: a posting lead has Live too, as AR has: the posters right now (PostLivePage; it was Dashboard > Floor now)
-  // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
-  if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
-    return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ...(post && !isSmeUI(me) ? [["live", "Live"]] : []), ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
-    { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
+  // One bar for every team lead and up (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the
+  // team leads"): AR, Payment posting, Submission and EV get the same tabs in the same order, filled with their own people and work.
+  // Workflow is the side tab (wfHas). SLA and Live are tabs of their own; RACI and the other reports are inside Reports.
+  // Under Work and Manage, AR's own screens
+  // (inventory, SAAG reference, TFL) show for AR only: the desks work on what is handed to them.
+  if (me.role === "supervisor") {
+    const kind = leadKind(me), ar = kind === "ar";
+    // an AR backup (or accountable person) who is a biller: the team lead's menus, and their own My day and My work first (2.133.3)
+    const work = [...(me.acting_lead ? USER_NAV : []), ["attention", "Needs attention"], ...(kind === "ev" ? [] : !ar ? [["handoffs", DESK[kind].tab]] : handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []),
+      ...(ar ? [["inventory", "Inventory & allocation"]] : []), ...evTab(me, ho), ["escalations", "Escalation tracker"], ...(ar && at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
+    // Files is under Manage (owner, 23 Dec 2026: "move this files to manage tab")
+    // Client 360 is not on the menu: it opens from Reports › Client 360 report and from a client's name or link
+    const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["files", "Files"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
+    return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["sla", "SLA"], ["dashboard", "Reports"], { g: "Manage", items: manage }];
+  }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
   if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
-  if (me.role !== "supervisor") {
-    const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
-    return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
-  }
-  // Team today is part of the Dashboard now; Claims (the inventory list) has its own tab; Needs attention sits under Work
-  // and its count also shows on the Dashboard tab.
-  // an AR backup (or accountable person) who is a biller: the team lead's menus, and their own My day and My work first (2.133.3)
-  const work = [...(me.acting_lead ? USER_NAV : []), ["attention", "Needs attention"], ...(handoffTab(me, ho) ? [["handoffs", "Posting & submission"]] : []), ["inventory", "Inventory & allocation"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho), ...(at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...(me.is_admin ? [["deskqa", "Posting audit"]] : []), ...mt];
-  // Client 360 is not on the menu: it opens from Dashboard › Client 360 report and from a client's name or link
-  const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["saag", "SAAG reference"], ["limits", "TFL / AFL"], ...(me.is_admin ? [["roster", "Roster"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
-  // Audit (2.139.0): one tab for AR quality, its sub tabs inside
-  // owner, 15 Dec 2026 (later): Live is a tab of its own (the floor now, and Inventory); Reports is one tab with four sub tabs
-  // (People - Stack Rank, SLA, Sasha's Third Eye; owner 16 Dec 2026: Compare is inside People - Stack Rank), nothing twice. RACI under Manage.
-  return [{ g: "Work", items: work }, ["claims", "Claims"], ["qaaudit", "Audit"], ["live", "Live"], ["dashboard", "Reports"], { g: "Manage", items: [["raci", "RACI"], ...manage] }];
+  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
+  return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
    (People and Quality): now only its own. Owner, 16 Dec 2026: no Compare tab (it showed Third Eye's Comparison twice). The
    people compare and What changed (the old Insights) are People - Stack Rank's Compare with; the inventory compare is on Live ›
-   Inventory; the quality compare is Third Eye's Comparison; Submission keeps Team · compare on its desk page, posting's is on its Stack Rank. */
-const REPORT_PAGES = [["dashboard", "People - Stack Rank", "How is each person doing?"], ["sla", "SLA", "How is each client?"],
-  ["thirdeye", "Sasha's Third Eye", "What errors, which auditors?"], ["c360report", "Client 360 report", "What goes to the client?"]];
+   Inventory; the quality compare is Third Eye's Comparison; posting's people compare is on its Stack Rank; Submission has none until its stack report (23 Dec 2026). */
+// owner, 23 Dec 2026: SLA has its own tab, and RACI (for information) is a report, the same for every team lead
+const REPORT_PAGES = [["dashboard", "People - Stack Rank", "How is each person doing?"], ["thirdeye", "Sasha's Third Eye", "What errors, which auditors?"],
+  ["c360report", "Client 360 report", "What goes to the client?"], ["raci", "RACI", "Who does what for each client?"]];
 /* The pages that open inside Reports (the Reports tab stays lit on them); compare and insights are old links: they open People
    - Stack Rank with Compare with on Last month. */
-const REPORT_VIEWS = ["sla", "thirdeye", "c360report", "compare", "insights"];
+const REPORT_VIEWS = ["thirdeye", "c360report", "raci", "compare", "insights"];
 /* The Live tab: the floor now, and Inventory (where the claims stand). */
 const LIVE_PAGES = [["live", "Floor now", "Who is in, what moves now?"], ["portfolio", "Inventory", "Where do the claims stand?"]];
 /* Every page in the bar, the ones inside the Work and Manage menus included. */
@@ -2737,8 +2737,8 @@ const navItems = (nav) => nav.flatMap((x) => (Array.isArray(x) ? [x] : x.items))
 /* Every page this person may open: the menu, Settings, My tasks, the Monday digest and Client 360 (team leads and up: off the
    menu), and the pages the menu reaches under another name. The app's pages and the bell read this one list, so a bell line
    (the month-end steps past due open Client 360) shows for everyone who can open its page. */
-const openableViews = (me, nav, handoffs) => [...navItems(nav).map((x) => x[0]), "settings", "mytasks", ...(me.role === "supervisor" ? ["digest", "client"] : []),
-  ...(me.role === "supervisor" && !deskOf(me, handoffs) ? [...Object.keys(NAV_ALIAS), ...REPORT_VIEWS] : [])];
+const openableViews = (me, nav, handoffs) => [...navItems(nav).map((x) => x[0]), "settings", "mytasks", ...(me.role !== "supervisor" ? [] : [...(evOnlyUi(me) ? [] : ["digest", "client"]),
+  ...REPORT_VIEWS, ...Object.keys(LEAD_ALIAS), ...(leadKind(me) === "ar" ? Object.keys(NAV_ALIAS) : ["locations", "teamtoday"])])];
 // every project: the Vice President, or an Assistant Vice President under their own title
 /* A person's email as the page shows it: never the made-up address Brahmastra keeps for someone the roster has no email for. */
 const NO_EMAIL = "no email in Purview Shastra";
@@ -2747,11 +2747,11 @@ const roleLabel = (me) => (me.is_admin ? "Admin" : me.access_all ? (me.designati
 /* ---------- Ctrl+K: jump to a page, a client, a person or a claim from anywhere ---------- */
 const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
 /* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
-const CMDK_ALSO = { workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
+const CMDK_ALSO = { raci: "RACI responsible accountable consulted informed", qaaudit: "Audit quality Posting audit Dental EV", attention: "Needs attention Team tasks Day summary", workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
 /* The pages Ctrl+K offers: the bar, and for AR team leads and up the Reports and Live sub tabs by their own names. */
 const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([...(wfHas(me) ? [["workflow", "Workflow"]] : []), ["settings", "Settings"]]);
-  if (me.role !== "supervisor" || deskOf(me, handoffs) || !base.some(([k]) => k === "dashboard")) return base;
-  const extra = [...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ["portfolio", "Live › Inventory"]];
+  if (me.role !== "supervisor") return base;
+  const extra = [...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ...(leadKind(me) === "ar" ? [["portfolio", "Live › Inventory"]] : [])];
   return base.filter(([k]) => k !== "dashboard").concat(extra); };
 function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const [q, setQ] = useState("");
@@ -2821,7 +2821,7 @@ function Bell({ notify, allowed, onGo }) {
   const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(BELL_KEY) || "{}") || {}; } catch (e) { return {}; } });
   const [was, setWas] = useState({});
   // a team lead's task notices open Needs attention › Team tasks, or the Team tasks tab of a Payment posting / Submission team lead
-  const toTasks = (x) => (x.view === "attention" && x.params && x.params.tab === "tasks" && !allowed.includes("attention") && allowed.includes("teamtasks") ? { ...x, view: "teamtasks" } : x);
+  const toTasks = (x) => x;
   const items = ((notify && notify.items) || []).map(toTasks).filter((x) => allowed.includes(x.view));
   const fresh = (x, s) => !(s[x.key] >= x.n);
   const unseen = items.filter((x) => fresh(x, seen));
@@ -3025,9 +3025,9 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
   });
   const nav = navFor(me, handoffs, fb, attention, tasks);
-  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
+  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "workflow" ? "Workflow" : view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
   // Client 360 is off the menu (it opens from Dashboard › Client 360 report): the Dashboard tab stays lit on it
-  const navKey = view === "client" ? "dashboard" : me.role === "supervisor" && !deskOf(me, handoffs) && REPORT_VIEWS.includes(view) ? "dashboard" : NAV_ALIAS[view] && me.role === "supervisor" ? NAV_ALIAS[view] : view;
+  const navKey = view === "client" ? "dashboard" : me.role === "supervisor" ? (REPORT_VIEWS.includes(view) ? "dashboard" : view === "digest" ? "sla" : LEAD_ALIAS[view] || NAV_ALIAS[view] || view) : view;
   useEffect(() => { document.title = pageLabel + " · Brahmastra"; }, [pageLabel]);
   const allowedViews = openableViews(me, nav, handoffs);
   useEffect(() => { if (!menu && !openG) return; const h = () => { setMenu(false); setOpenG(null); }; window.addEventListener("click", h); return () => window.removeEventListener("click", h); }, [menu, openG]);
@@ -3036,7 +3036,6 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
   const liveN = attention ? (attention.escalations || 0) + (attention.esc_open || 0) : 0;
   const navBadge = (k) => k === "attention" && attention && attention.n > 0 ? <span className={"badge " + (attention.overdue || attention.tasks_late ? "red" : "amber")} style={{ marginLeft: 6 }}>{attention.n}</span>
     : k === "live" && liveN > 0 ? <span className={"badge " + (attention.overdue || attention.esc_late ? "red" : "amber")} style={{ marginLeft: 6 }} title={[attention.esc_open ? plural(attention.esc_open, "open escalation") : "", attention.escalations ? plural(attention.escalations, "claim flagged by a biller", "claims flagged by billers") + " waiting for an answer" : ""].filter(Boolean).join(" and ")}>{liveN}</span>
-    : k === "teamtasks" && attention && attention.tasks > 0 ? <span className={"badge " + (attention.tasks_late || attention.tasks_help ? "red" : "amber")} style={{ marginLeft: 6 }}>{attention.tasks}</span>
     : k === "mytasks" && tasks && tasks.open > 0 ? <span className={"badge " + (tasks.late ? "red" : tasks.unseen ? "teal" : "amber")} style={{ marginLeft: 6 }} title={tasks.late ? tasks.late + " past the TAT" : tasks.unseen ? tasks.unseen + " new" : "to do"}>{tasks.open}</span>
     : k === "handoffs" && handoffs && handoffs.n > 0 ? <span className={"badge " + (handoffs.overdue ? "red" : "amber")} style={{ marginLeft: 6 }}>{handoffs.n}</span>
     : k === "feedback" && fb && fb.n > 0 ? <span className="badge amber" style={{ marginLeft: 6 }}>{fb.n}</span>
@@ -3082,8 +3081,8 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {handoffs && !handoffs.overdue && handoffs.due_soon > 0 && view !== "handoffs" && !(me.role === "supervisor" && notify && notify.past_tat > 0 && view !== "attention") && (
         <div className="tat-bar soon" onClick={() => setView("handoffs")}>⏱ {handoffs.due_soon} posting / submission hand-off{handoffs.due_soon > 1 ? "s have" : " has"} under 4 hours left on the TAT. Open {(DESK[deskOf(me, handoffs)] || { tab: "Posting & submission" }).tab} to finish {handoffs.due_soon > 1 ? "them" : "it"} on time.</div>
       )}
-      {me.role === "supervisor" && !deskOf(me, handoffs) && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
-      {me.role === "supervisor" && !deskOf(me, handoffs) && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
+      {me.role === "supervisor" && leadKind(me) === "ar" && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
+      {me.role === "supervisor" && leadKind(me) === "ar" && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
       {wfHas(me) && <button type="button" className="fb-tab wf-tab" onClick={() => setWfOpen(true)} title="How the work runs for each of your clients">Workflow</button>}
       {wfOpen && <WorkflowPanel me={me} allowed={allowedViews} go={(v, p) => { setWfOpen(false); onGo(v, p); }} onClose={() => setWfOpen(false)} />}
@@ -3177,9 +3176,20 @@ function CallTimeCard({ clientId, locId, rangeMs, rangeLabel }) {
     </div>
   );
 }
-/* The Payment posting / Submission dashboard (their team leads land here): what came in, what was done, within TAT,
+/* The desk's claims that cannot wait, by due time: on the desk dashboard and on the desk team lead's Needs attention. */
+function DeskUrgent({ d }) {
+  return (
+    <div className="card"><div className="row between"><h3>Needs you now</h3><span className="tiny muted">past the TAT · under {d.due_soon_hours} hours left · client not answered in 3 working days · returned {d.bounce_limit}+ times</span></div>
+          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Why</th><th>Claim</th><th>Client</th><th>With</th><th>Due</th></tr></thead>
+            <tbody>{d.attention.map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
+              <td><span className="mono small">{x.claim_no || "–"}</span><div className="tiny muted">{x.patient} · {DEPT_NAME[x.dept]}</div></td><td className="small">{x.client_name}</td><td className="small">{x.who || "–"}</td><td className="small">{fmtWhen(x.due_at)}</td></tr>)}
+              {!d.attention.length && <tr><td colSpan={5} className="muted">Nothing urgent. Everything is on time.</td></tr>}</tbody></table></div>
+          {d.attention_total > d.attention.length && <div className="tiny muted mt8">The first {fmtInt(d.attention.length)} of {fmtInt(d.attention_total)} by due time. The rest are on the desk list.</div>}</div>
+  );
+}
+/* The Payment posting / Submission dashboard (the Dashboard board of the desk's page): what came in, what was done, within TAT,
    by day, client and person. */
-function DeskDashboard({ ctx, desk, go }) {
+function DeskDashboard({ ctx, desk, go, onList }) {
   const [dr, setDr] = useState(() => newRange("month"));
   const [clientId, setClientId] = useState("");
   const [from, to] = rangeSpan(dr);
@@ -3207,7 +3217,7 @@ function DeskDashboard({ ctx, desk, go }) {
           <Kpi label="Within TAT" value={pct(t.met || 0, t.tat_n || 0)} sub={"average " + hrs(t.avg_hours) + " (working hours) to complete"} tone={t.tat_n && t.met / t.tat_n < 0.9 ? "warn" : undefined} />
           <Kpi label="Open now" value={fmtInt(t.open_now || 0)} sub={fmtInt(t.overdue_now || 0) + " past TAT · " + fmtInt(t.assist || 0) + " needed assistance"} tone={t.overdue_now ? "bad" : undefined} />
         </div>
-        {t.overdue_now > 0 && <div className="alert err row between"><span><b>{t.overdue_now} past the TAT.</b> Answer these first.</span><button className="btn sm" onClick={() => go("handoffs")}>Open {label}</button></div>}
+        {t.overdue_now > 0 && <div className="alert err row between"><span><b>{t.overdue_now} past the TAT.</b> Answer these first.</span><button className="btn sm" onClick={() => (onList ? onList() : go("handoffs"))}>Open {onList ? "the desk list" : label}</button></div>}
         <div className="grid g2-1">
           <div className="card"><h3>By day</h3><div className="small muted mb">Received and {verb}, {rangeText(dr)}</div>
             {d.by_day.length ? <div className="stack" style={{ gap: 6 }}>{d.by_day.map((x) => <div key={x.day} className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
@@ -3222,12 +3232,7 @@ function DeskDashboard({ ctx, desk, go }) {
         <div className="card"><h3>By client</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th className="r">Received</th><th className="r">{desk === "posting" ? "Posted" : desk === "submission" ? "Submitted" : "Completed"}</th><th className="r">Within TAT</th><th className="r">Open now</th><th className="r">Past TAT</th></tr></thead>
           <tbody>{d.by_client.map((c) => <tr key={c.client_name}><td><b>{c.client_name}</b></td><td className="num">{fmtInt(c.received)}</td><td className="num">{fmtInt(c.completed)}</td><td className="num">{pct(c.met, c.tat_n)}</td><td className="num">{fmtInt(c.open_now)}</td><td className="num">{c.overdue_now ? <span className="badge red">{c.overdue_now}</span> : "0"}</td></tr>)}
             {!d.by_client.length && <tr><td colSpan={6} className="muted">Nothing sent to {label} yet.</td></tr>}</tbody></table></div></div>
-        <div className="card"><div className="row between"><h3>Needs you now</h3><span className="tiny muted">past the TAT · under {d.due_soon_hours} hours left · client not answered in 3 working days · returned {d.bounce_limit}+ times</span></div>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Why</th><th>Claim</th><th>Client</th><th>With</th><th>Due</th></tr></thead>
-            <tbody>{d.attention.map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
-              <td><span className="mono small">{x.claim_no || "–"}</span><div className="tiny muted">{x.patient} · {DEPT_NAME[x.dept]}</div></td><td className="small">{x.client_name}</td><td className="small">{x.who || "–"}</td><td className="small">{fmtWhen(x.due_at)}</td></tr>)}
-              {!d.attention.length && <tr><td colSpan={5} className="muted">Nothing urgent. Everything is on time.</td></tr>}</tbody></table></div>
-          {d.attention_total > d.attention.length && <div className="tiny muted mt8">The first {fmtInt(d.attention.length)} of {fmtInt(d.attention_total)} by due time. The rest are on the desk list.</div>}</div>
+        <DeskUrgent d={d} />
         <div className="grid g2">
           <div className="card"><h3>Why claims needed AR's help</h3><div className="small muted mb">Need assistance from AR, {rangeText(dr)}, by reason</div>
             {d.back_reasons.length ? <Bars rows={d.back_reasons} labelOf={(r) => r.reason || "No reason"} valueOf={(r) => r.n} fmt={fmtInt} /> : <Empty>Nothing came back to AR in these dates.</Empty>}</div>
@@ -3293,24 +3298,60 @@ function LiveStatusView({ ctx, me, go, params, noHead }) {
     </div>
   );
 }
-/* ---------- Reports (owner, 15 Dec 2026, later): one tab, four sub tabs, each report in one place only ---------- */
-/* Owner, 17 Dec 2026: the Client 360 report is its own sub tab beside Sasha's Third Eye (it was inside SLA). */
-const REPORT_SUBS = { thirdeye: [["thirdeye", "Sasha's Third Eye"], ["audit", "Audit dashboard"], ["reports", "Audit reports"]] };
+/* ---------- One page for every scope (owner, 23 Dec 2026: "it should be same ... every scope, every login has different types of
+   dashboard right now. I want it one"): the scope switch on Reports › People - Stack Rank, Live and Audit. It shows only when the
+   viewer has people in more than one scope; All my people puts everyone who reports to them on one list, whatever scope. ---------- */
+const SCOPE_NAME = { all: "All my people", arev: "AR & EV", ar: "AR", ev: "Eligibility Verification", posting: "Payment posting", submission: "Submission" };
+const SCOPES_KEPT = { id: "", at: 0, d: null };
+/* Which scopes the viewer's people work in (server people.scopes), kept 5 minutes so moving between the tabs does not ask again. */
+function useScopes(me) {
+  const [kept] = useState(() => (SCOPES_KEPT.id === me.id && Date.now() - SCOPES_KEPT.at < 5 * 60000 ? SCOPES_KEPT.d : null));
+  const q = useRpc("people.scopes", {}, [me.id], !kept);
+  useEffect(() => { if (q.data) Object.assign(SCOPES_KEPT, { id: me.id, at: Date.now(), d: q.data }); }, [q.data]);
+  // no answer: the page still opens, on their own scope
+  return kept || q.data || (q.error ? { n: {}, all: false } : null);
+}
+/* The switch's choices for a page (stack, live or audit), and the one picked: the address's, else All for the admin and managers,
+   else the viewer's own scope. */
+function useScopePick(me, params, page, handoffs) {
+  const sc = useScopes(me), [pick, setPick] = useState((params && (params.scope || (page === "stack" && params.tab === "stack" ? "arev" : ""))) || "");
+  if (!sc) return { ready: false, list: [], cur: "", set: setPick };
+  const kind = leadKind(me), n = sc.n || {}, own = (k) => k === kind || (kind === "both" && (k === "posting" || k === "submission")), has = (k) => !!me.is_admin || own(k) || n[k] > 0;
+  let list;
+  if (page === "stack") list = [["arev", has("ar") || has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
+  // AR's own floor and AR's audit are for AR's team leads (and the client's QA person); a desk's team lead audits their own
+  // desk; a manager of posters opens the Posting audit (the server says what they may do in it)
+  else if (page === "live") list = [["ar", kind === "ar"], ["ev", has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
+  else list = [["ar", kind === "ar" || !!me.qa_auditor], ["ev", has("ev") || !!(handoffs && handoffs.ev_sup)], ["posting", !!me.is_admin || own("posting") || (!!sc.all && n.posting > 0)], ["submission", has("submission")]];
+  list = list.filter(([, on]) => on).map(([k]) => k);
+  if (page !== "audit" && (list.length > 1 || (page === "live" && kind !== "ar" && n.ar > 0))) list = ["all", ...list];
+  const mine = page === "stack" && (kind === "ar" || kind === "ev") ? "arev" : kind === "both" ? "posting" : kind;
+  const cur = list.includes(pick) ? pick : (sc.all || me.is_admin) && list[0] === "all" ? "all" : list.includes(mine) ? mine : list[0];
+  return { ready: true, list, cur, set: (k) => { setPick(k); navKeep({ scope: k }); } };
+}
+const ScopeSwitch = ({ s }) => (s.list.length < 2 ? null : <div className="seg2 scope-switch" role="radiogroup" aria-label="Scope" style={{ alignSelf: "flex-start", flexWrap: "wrap" }}>{s.list.map((k) =>
+  <button key={k} type="button" role="radio" aria-checked={s.cur === k} className={s.cur === k ? "on" : ""} onClick={() => s.set(k)}>{SCOPE_NAME[k]}</button>)}</div>);
+/* What a scope does not have yet, in its own place (owner, 23 Dec 2026: "if something is not there ... mention in process"). */
+const InProcess = ({ what, now, go, goLabel }) => <div className="card in-process"><div className="row" style={{ gap: 10, alignItems: "flex-start" }}><span className="badge amber">In process</span>
+  <div><b>{what}</b>{now && <div className="small muted">{now}</div>}{go && <button type="button" className="btn sm mt8" onClick={go}>{goLabel}</button>}</div></div></div>;
+/* ---------- Reports (owner, 15 Dec 2026, later): one tab, each report in one place only, the same for every team lead ---------- */
+/* Third Eye's Audit reports stay beside it; the Audit dashboard is on Audit › Dashboard only (it was here too). */
+const REPORT_SUBS = { thirdeye: [["thirdeye", "Sasha's Third Eye"], ["reports", "Audit reports"]] };
 function ReportsPage(props) {
-  const { page, go, me, params } = props;
+  const { page, go, me, params } = props, arAudit = leadKind(me) === "ar" || !!me.qa_auditor;
   const cur = REPORT_PAGES.find(([k]) => k === page) || REPORT_PAGES[0];
-  const qaa = useRpc("qaa.me", {}, [], page === "thirdeye");
+  const qaa = useRpc("qaa.me", {}, [], page === "thirdeye" && arAudit);
   const subsAll = REPORT_SUBS[page] || [];
-  const subs = subsAll.filter(([k]) => (k === "audit" || k === "reports" ? !!(qaa.data && qaa.data.auditor) : true));
+  const subs = subsAll.filter(([k]) => (k === "reports" ? !!(qaa.data && qaa.data.auditor) : true));
   const want = (params && params.sub) || "";
   const [sub, setSub] = useState(() => (subsAll.some(([k]) => k === want) ? want : (subsAll[0] || [])[0]));
   useEffect(() => { navKeep({ sub }); }, [sub]);
   const on = subs.some(([k]) => k === sub) ? sub : (subs[0] || [])[0];
   const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-  const body = page === "dashboard" ? (canStack(me) ? (me.is_admin ? <StackDeskSwitch {...props} /> : <StackReportTab {...props} />) : <TeamStatusTab {...props} />)
-    : page === "thirdeye" ? (on === "audit" && qaa.data ? <AuditDash meta={qaa.data} me={me} ctx={props.ctx} onAudit={() => go("qaaudit", { tab: "todo" })} /> : on === "reports" && qaa.data ? <AuditReports meta={qaa.data} /> : <ThirdEyeView {...props} />)
-    : page === "sla" ? <SlaView {...props} />
+  const body = page === "dashboard" ? <StackPage {...props} />
+    : page === "thirdeye" ? (on === "reports" && qaa.data ? <AuditReports meta={qaa.data} /> : <ThirdEyeView {...props} />)
     : page === "c360report" ? <DashClientReport {...props} />
+    : page === "raci" ? <RaciView {...props} />
     : null;
   return (
     <div className="stack rep-page">
@@ -3323,19 +3364,123 @@ function ReportsPage(props) {
     </div>
   );
 }
-/* ---------- Live (owner, 15 Dec 2026, later): a tab of its own, the floor now and Inventory ---------- */
+/* ---------- Live (owner, 15 Dec 2026, later; every scope 23 Dec 2026): a tab of its own. AR: the floor now and Inventory. Payment
+   posting: the posters (PostFloorNow). EV, Submission and All my people: one table with the same columns (LivePeople). ---------- */
 function LivePage(props) {
-  const { page, go } = props;
+  const { page, go, me, params } = props, p = params || {};
+  // a link that names a client or a team lead, and Inventory, are AR's floor
+  const arLink = leadKind(me) === "ar" && (page === "portfolio" || p.clientId || p.client_id);
+  const s = useScopePick(me, arLink && !p.scope ? { ...p, scope: "ar" } : p, "live"), ar = s.cur === "ar" || page === "portfolio";
   const cur = LIVE_PAGES.find(([k]) => k === page) || LIVE_PAGES[0];
   const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   return (
     <div className="stack rep-page live-page">
-      <div className="row between top"><div><h1>Live</h1><div className="sub"><b>{cur[2]}</b></div></div><span className="small muted">{stamp}</span></div>
-      <div className="seg2 live-subtabs" role="tablist" aria-label="Live" style={{ alignSelf: "flex-start" }}>{LIVE_PAGES.map(([k, l]) =>
-        <button key={k} type="button" role="tab" aria-selected={k === cur[0]} className={k === cur[0] ? "on" : ""} onClick={() => k !== cur[0] && go(k)}>{l}</button>)}</div>
-      <React.Fragment key={cur[0]}>{cur[0] === "portfolio" ? <InventoryStatusTab {...props} /> : <LiveStatusView {...props} noHead />}</React.Fragment>
+      <div className="row between top"><div><h1>Live</h1><div className="sub"><b>{(ar ? cur : LIVE_PAGES[0])[2]}</b></div></div><span className="small muted">{stamp}</span></div>
+      <ScopeSwitch s={{ ...s, cur: page === "portfolio" ? "ar" : s.cur, set: (k) => (page === "portfolio" && k !== "ar" ? go("live", { scope: k }) : s.set(k)) }} />
+      {ar && <div className="seg2 live-subtabs" role="tablist" aria-label="Live" style={{ alignSelf: "flex-start" }}>{LIVE_PAGES.map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={k === cur[0]} className={k === cur[0] ? "on" : ""} onClick={() => k !== cur[0] && go(k, k === "live" ? { scope: "ar" } : undefined)}>{l}</button>)}</div>}
+      <React.Fragment key={cur[0] + s.cur}>{page === "portfolio" ? <InventoryStatusTab {...props} /> : !s.ready ? <Spinner label="Loading…" /> : ar ? <LiveStatusView {...props} noHead />
+        : s.cur === "posting" ? <PostFloorNow {...props} /> : <LivePeople scope={s.cur} />}</React.Fragment>
     </div>
   );
+}
+/* Someone's work today as their scope counts it: dollars posted, else claims or verifications. */
+const liveNum = (r, v) => (v == null ? "–" : r.unit === "$" ? fmtMoney(v) : fmtInt(v));
+function LivePeople({ scope }) {
+  const folds = useFolds();
+  const q = useRpc("live.people", { scope }, [scope]), d = q.data, rows = (d && d.rows) || [], t = (d && d.totals) || {};
+  useEffect(() => { const x = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(x); }, [scope]);
+  const [leadF, setLeadF] = useState(""), [outOf, setOutOf] = useState(null), [share, setShare] = useState(null), [coach, setCoach] = useState(null), [busy, setBusy] = useState(false);
+  const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const groups = groupByLead(rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), true), desk = (r) => r.desk === "ev" || r.desk === "submission";
+  // each scope keeps its own rule for Out today and Share out: posting's, else the Submission and EV one; AR's are on the AR floor
+  const ops = (r) => (r.desk === "posting" ? ["pteam.setOut", "pteam.share"] : ["live.setOut", "live.share"]);
+  const doOut = async (r, out, reason) => { setBusy(true); try { await rpc(ops(r)[0], { user_id: r.id, out, reason: reason || "" }); toast(out ? r.name + " marked out today." : r.name + " is in today."); setOutOf(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const openShare = async (r) => { setShare({ r, plan: null, reason: r.out ? r.out.reason || "out today" : "out today", mark: !r.out }); try { const plan = await rpc(ops(r)[1], { user_id: r.id, dry: true }); setShare((x) => x && { ...x, plan }); } catch (e) { toast(e.message, "err"); setShare(null); } };
+  const doShare = async () => { setBusy(true); try { const x = await rpc(ops(share.r)[1], { user_id: share.r.id, reason: share.reason, mark_out: share.mark }); toast(plural(x.moved, "claim") + " shared out from " + share.r.name + "."); setShare(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  if (q.error && !d) return <ErrorBox error={q.error} />;
+  if (!d) return <Spinner label="Loading…" />;
+  return <div className="stack">
+    <div className="row dash-filters" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
+      {leads.length > 1 && <div style={{ minWidth: 210 }}><Field label="Team lead"><Combo value={leadF} onChange={setLeadF} placeholder="All team leads" options={leads.map(([id, l]) => ({ id, label: l }))} /></Field></div>}
+      <span className="badge teal live-badge">● Live · refreshes every 30 seconds</span></div>
+    <ErrorBox error={q.error} />
+    {d.shastra !== "ok" && <div className="small muted">{SH_OFF_NOTE[d.shastra] || "Purview Shastra status shows once its live feed answers."}</div>}
+    <div className="grid dash-k6">
+      <Kpi tone="accent" label="People" value={fmtInt(t.people)} sub={scope === "all" ? "everyone who reports to you" : SCOPE_NAME[scope]} />
+      <Kpi label="Working now" value={<span className="teal-ink">{fmtInt(t.working)}</span>} sub={fmtInt(t.not_started) + " not started yet"} />
+      <Kpi label="Idle now" value={<span className={t.idle ? "red-ink" : ""}>{fmtInt(t.idle)}</span>} sub="no work seen for 30 minutes" tone={t.idle ? "bad" : undefined} />
+      <Kpi label="Out today" value={fmtInt(t.out)} sub="leave, or marked out" />
+      <Kpi label="Of today's target" value={t.pct == null ? "–" : t.pct + "%"} sub={t.pct == null ? "no target to count against" : "average of the people in today"} />
+      <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " late"} tone={t.past_now ? "bad" : undefined} />
+    </div>
+    {!rows.length ? <div className="card"><Empty>Nobody here yet. A person shows once Purview Shastra has them under you.</Empty></div> : <div className="card"><FoldAll f={folds} groups={groups} /><div className="table-wrap mt8"><table className="t ts live-t">
+      <thead><tr><th>Team lead / person</th><th>Scope</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">On floor</th><th className="num">Done today</th><th className="num">Of target</th><th className="num">On desk</th><th></th></tr></thead>
+      <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
+        <FoldRow f={folds} g={g} span={10} cls="tlrow"><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "person", "people")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></FoldRow>
+        {folds.open(g) && g.rows.map((r) => <tr key={r.id}>
+          <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
+          <td><DeskTag d={r.desk} /></td><td>{shCell(r)}</td>
+          <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : r.now ? <div className="tiny muted">{r.now}</div> : null}</td>
+          <td className="small">{agoText(r.last_at) || "–"}</td>
+          <td className="num">{r.on_floor && r.on_floor.on != null ? <>{mins(r.on_floor.on)}<div className="tiny muted">{mins(r.on_floor.idle || 0)} idle · {mins(r.on_floor.brk || 0)} break</div></> : <span className="muted">–</span>}</td>
+          <td className="num">{liveNum(r, r.done)}<div className="tiny muted">{r.unit === "$" ? "posted" : r.unit}</div></td>
+          <td className="num">{r.pct == null ? <span className="muted">–</span> : <>{r.pct}%<div className="tiny muted">of {liveNum(r, r.target)}</div></>}</td>
+          <td className="num">{fmtInt(r.open_now)}{r.past_now ? <div><span className="badge red">{r.past_now} late</span></div> : null}</td>
+          <td className="r nowrap">{r.can_act && (desk(r) || r.desk === "posting") && <>{r.status === "out" && r.out ? <button className="btn sm" disabled={busy} onClick={() => doOut(r, false)}>In after all</button> : <button className="btn sm" disabled={busy} onClick={() => setOutOf({ r, reason: "" })}>Out today</button>}
+            {r.open_now > 0 && r.desk !== "ev" && <button className="btn sm" style={{ marginLeft: 6 }} disabled={busy} onClick={() => openShare(r)} title="Give their open desk claims to the others who are in">Share out</button>}</>}</td>
+        </tr>)}</React.Fragment>)}</tbody></table></div>
+      <div className="tiny muted mt8"><b>Done today:</b> claims for AR and Submission, dollars for Payment posting, verifications for EV, each against the person's own target. <b>Late:</b> past the TAT; for AR, left over from before today. The EV sheets carry no time, so an EV person is never called idle.</div></div>}
+    {outOf && <Modal title={"Out today · " + outOf.r.name} narrow onClose={() => setOutOf(null)} footer={<><button className="btn" onClick={() => setOutOf(null)}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => doOut(outOf.r, true, outOf.reason)}>Mark out</button></>}>
+      <Field label="Why (optional)"><input className="input" maxLength={120} value={outOf.reason} onChange={(e) => setOutOf({ ...outOf, reason: e.target.value })} placeholder="Sick, half day, client call..." /></Field>
+      <div className="small muted mt8">Their open claims stay with them until you press Share out.</div></Modal>}
+    {coach && <PersonCoach userId={coach.id} desk={coach.desk} onClose={() => setCoach(null)} />}
+    {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the people of each client's team who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
+      footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
+      {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
+        <div className="small">{plural(share.plan.open, "open claim")} with {share.r.name}.</div>
+        {share.plan.to.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Goes to</th><th className="num">Claims</th></tr></thead><tbody>{share.plan.to.map((x) => <tr key={x.id}><td>{x.name}</td><td className="num">{x.n}</td></tr>)}</tbody></table></div>}
+        {share.plan.kept.map((k) => <div key={k.client_id} className="alert warn small">{k.client_name}: {plural(k.n, "claim")} stay with {share.r.name}, {k.why}.</div>)}
+        <Field label="Why"><input className="input" maxLength={200} value={share.reason} onChange={(e) => setShare({ ...share, reason: e.target.value })} /></Field>
+        {!share.r.out && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={share.mark} onChange={(e) => setShare({ ...share, mark: e.target.checked })} /> Also mark {share.r.name} out today</label>}
+      </div>}</Modal>}
+  </div>;
+}
+const DESK_TAG = { ar: ["AR", "blue"], ev: ["EV", "teal"], posting: ["Posting", "green"], submission: ["Submission", "amber"] };
+const DeskTag = ({ d }) => <span className={"badge " + (DESK_TAG[d] || ["", "gray"])[1]}>{(DESK_TAG[d] || [d || "–"])[0]}</span>;
+/* The coaching card of anyone below a team lead, by their scope: AR's, posting's, or the Submission and EV one. */
+const PersonCoach = ({ userId, desk, onClose }) => (desk === "posting" ? <PosterCoach userId={userId} onClose={onClose} /> : desk === "ar" ? <CoachDrawer userId={userId} onClose={onClose} /> : <DeskCoach userId={userId} onClose={onClose} />);
+/* A Submission or EV person's coaching card (server people.coach): the last 30 days against the target, the desk, the EV audit, and
+   the 1:1 notes (never shown to the person). */
+function DeskCoach({ userId, onClose }) {
+  const q = useRpc("people.coach", { user_id: userId }, [userId]), d = q.data;
+  const [n, setN] = useState({ kind: "one_to_one", text: "" }), [busy, setBusy] = useState(false);
+  const add = async () => { setBusy(true); try { await rpc("people.coachNote", { user_id: userId, ...n }); setN({ kind: n.kind, text: "" }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const del = async (x) => { setBusy(true); try { await rpc("people.coachNote", { remove: x.id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const by = new Map(((d && d.days) || []).map((x) => [x.day, x])), slots = d ? Array.from({ length: 30 }, (_, i) => { const day = addDaysISO(d.to, i - 29); return by.get(day) || { day, n: 0 }; }) : [], tg = d && d.target, max = Math.max(1, tg || 0, ...slots.map((x) => x.n)), ev = d && d.desk === "ev";
+  return <Modal wide title={d ? "Coaching · " + d.person.name : "Coaching"} onClose={onClose}
+    sub={d ? [d.person.designation, d.person.emp_id, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, tg != null ? "target " + fmtInt(tg) + " " + d.unit + " a day" : "no target"].filter(Boolean).join(" · ") : ""}>
+    {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+      <div className="c3-kpis">
+        <Kpi tone="accent" label={(ev ? "Verifications" : "Claims") + " a day"} value={stkN(d.avg_per_day, 1)} sub={"on " + plural(d.worked_days, "day") + " worked" + (tg != null ? " · target " + fmtInt(tg) : "")} />
+        <Kpi label="Done · 30 days" value={fmtInt(d.done)} sub={d.attain == null ? "no target to count against" : d.attain + "% of target"} />
+        <Kpi label="Quality" value={d.quality == null ? "–" : d.quality + "%"} sub={ev ? (d.audits ? plural(d.audits, "audit") : "nothing audited") : "Submission audit: in process"} />
+        <Kpi label="Desk" value={fmtInt(d.handled)} sub={"claims handled · " + fmtInt(d.to_ar) + " back to AR" + (d.within_tat != null ? " · " + d.within_tat + "% in TAT" : "")} />
+        <Kpi label="Open now" value={fmtInt(d.open_now)} sub={fmtInt(d.past_now) + " past TAT"} tone={d.past_now ? "bad" : undefined} />
+        <Kpi label="Marked out" value={fmtInt(d.out_days)} sub="days, by the team lead" />
+      </div>
+      <div className="card tight"><div className="b small mb">{ev ? "Verifications" : "Claims"} a day, last 30 days</div>
+        {d.done ? <div className="coach-days">{slots.map((x) => <div key={x.day} title={fmtDate(x.day) + ": " + fmtInt(x.n)}><i style={{ height: (x.n ? Math.max(2, x.n / max * 100) : 0) + "%", background: tg == null || x.n >= tg ? "var(--teal)" : x.n >= tg * 0.8 ? "#E8A13C" : "#C94F4F" }} /></div>)}
+          {tg != null && <span className="coach-target" style={{ bottom: tg / max * 100 + "%" }} title={"target " + fmtInt(tg)} />}</div> : <Empty>Nothing done in the last 30 days.</Empty>}</div>
+      <div className="card tight"><div className="row between"><div className="b small">1:1 notes</div><span className="tiny muted">seen by team leads and up, never by the person</span></div>
+        <div className="row mt8" style={{ gap: 6, flexWrap: "wrap" }}><div className="seg2">{COACH_KIND.map(([k, l]) => <button key={k} className={n.kind === k ? "on" : ""} onClick={() => setN({ ...n, kind: k })}>{l}</button>)}</div></div>
+        <div className="row mt8" style={{ gap: 6 }}><textarea className="textarea" style={{ minHeight: 54, flex: 1 }} value={n.text} onChange={(e) => setN({ ...n, text: e.target.value })} placeholder="What was discussed, agreed or worth keeping in mind" />
+          <button className="btn primary" disabled={busy || n.text.trim().length < 8} onClick={add}>Add</button></div>
+        <TextLimit v={n.text} max={2000} />
+        {d.notes.map((x) => <div key={x.id} className="c3-log mt8"><b>{(COACH_KIND.find(([k]) => k === x.kind) || ["", x.kind])[1]} · {fmtWhen(x.at)} · {x.by_name}{x.mine && <button className="btn link sm" style={{ padding: "0 4px" }} disabled={busy} onClick={() => del(x)}>remove</button>}</b><div>{x.text}</div></div>)}
+        {!d.notes.length && <div className="tiny muted mt8">No notes yet.</div>}</div>
+    </div>}
+  </Modal>;
 }
 /* ---------- Dashboard: Team status, Inventory status, the Client 360 report and the Stack report ---------- */
 // 2.148.0 (owner): one team page. The Stack report comes first; Team status stays only for those who cannot open the Stack report
@@ -3376,7 +3521,7 @@ function DashClientReport({ ctx, me, go, params }) {
     <div className="stack" style={{ gap: 12 }}>
       <div className="row no-print dash-client" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <span style={{ minWidth: 280 }}><Combo value={cid} onChange={(v) => v && setCid(v)} clearable={false} options={active.map((c) => ({ id: c.id, label: c.name + (c.code ? " (" + c.code + ")" : "") }))} /></span>
-        <button className="btn sm" onClick={() => go("client", { client_id: cid })} title="Everything about this client: health, AR, month-end, call log">Open Client 360</button>
+        {!evOnlyUi(me) && <button className="btn sm" onClick={() => go("client", { client_id: cid })} title="Everything about this client: health, AR, month-end, call log">Open Client 360</button>}
       </div>
       {cid && <ClientReportStudio ctx={ctx} me={me} go={go} clientId={cid} />}
     </div>
@@ -3394,9 +3539,7 @@ const canStack = (me) => !!me && me.role === "supervisor" && !isSmeUI(me);
    own. Off, Last month, Pick month (each the report as it stands; a month still under way against the same days of the other
    month) or Custom dates (two date ranges, worked out for those days with the month's typed values). Each cell before → now,
    rank and stack moves, and What changed (worst first, copy for 1:1s). Server: stack.compare. ---------- */
-const STK_CMP = [["off", "Off"], ["last", "Last month"], ["pick", "Pick month"], ["dates", "Custom dates"]];
-// the posting stack's: also this week against last week (it was the desk page's Team · compare)
-const PSTK_CMP = [STK_CMP[0], ["week", "Last week"], ...STK_CMP.slice(1)];
+const STK_CMP = [["off", "Off"], ["week", "Last week"], ["last", "Last month"], ["pick", "Pick month"], ["dates", "Custom dates"]];
 const stkMonthAdd = (m, n) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const stkMonthEnd = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
 // Custom dates start on this month's finished days against the same days of last month
@@ -3442,9 +3585,9 @@ const StkCell = ({ a, b, kind, lower, num }) => {
 };
 const StkMoved = ({ a, b }) => (a == null || b == null ? <span className="tiny muted">{a == null ? "not now" : "new"}</span>
   : a > b ? <span className="tiny green-ink b">▲ up {a - b}</span> : a < b ? <span className="tiny red-ink b">▼ down {b - a}</span> : <span className="tiny muted">same</span>);
-function StackCompare({ a, b, isTl, leadF, clientF }) {
-  const key = JSON.stringify([a, b]);
-  const q = useRpc("stack.compare", { a, b }, [key]);
+function StackCompare({ a, b, isTl, leadF, clientF, scope }) {
+  const key = JSON.stringify([a, b, scope]);
+  const q = useRpc("stack.compare", { a, b, scope }, [key]);
   return <StackCompareView q={q} isTl={isTl} leadF={leadF} clientF={clientF} />;
 }
 /* The Payment posting stack's compare (pstack.compare, with the picked client): the same data shape, the same view. Owner, 23 Dec
@@ -3459,6 +3602,7 @@ function PostStackCompare({ a, b, isTl, client }) {
 }
 /* desk: a desk's people.compare rows, shown as four more columns on each person's row */
 function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }) {
+  const folds = useFolds();
   const d = q.data, deskBy = useMemo(() => new Map((desk || []).map((x) => [x.id, x])), [desk]);
   const pairs = useMemo(() => {
     if (!d) return [];
@@ -3503,14 +3647,15 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
       {!isTl && lines.length > 0 && <div className="stk-extra stk-changed"><div className="b" style={{ marginBottom: 6 }}>What changed <span className="tiny muted">· worst first</span></div>
         <div className="row" style={{ gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>{STK_READ.map(([t, l, c]) => { const xs = pairs.filter((x) => x.read && x.read.tone === t); return xs.length ? <div key={t} style={{ flex: "1 1 260px" }}>
           <div className={"cv-sec " + c} style={{ margin: "0 0 4px" }}>{l}</div>{xs.map((x) => <div key={x.id} className="small stk-read"><b>{x.name}</b>: {x.read.text}</div>)}</div> : null; })}</div></div>}
+      {!isTl && <FoldAll f={folds} groups={groups} />}
       <div className="table-wrap"><table className="t stk-t stk-cmp-t"><thead>{isTl
         ? <tr><th>Team lead</th><th className="r">Rank</th><th className="r">Productivity<small>team average</small></th><th className="r">Quality<small>team average</small></th><th className="r">Shrinkage</th><th className="r">Total<small>of {d.lines.tl_of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th></tr>
         : <tr><th>Person</th><th className="r">Rank</th><th className="r nw">Productivity<small>before → now</small></th><th className="r">Quality</th><th className="r">Leave<small>AL + LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">Time on system<small>a day</small></th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack<small>before → now</small></th>
           {desk && <><th className="r pb-s">Desk<small>{deskNote}</small></th><th className="r">Within TAT</th><th className="r" title="Open with them now, past the TAT (on hold left out)">Past TAT<small>now</small></th><th className="r">Back to AR</th></>}</tr>}</thead>
         <tbody>{isTl ? pairs.map((x) => <StkCmpRow key={x.id} x={x} tl />)
           : groups.map((g) => { const av = (side) => { const xs = g.rows.map((x) => x[side]).filter(Boolean); return xs.length ? xs.reduce((s, r) => s + r.s.pct, 0) / xs.length : null; };
-            return <React.Fragment key={g.key || "none"}><tr className="lead-grp"><td colSpan={desk ? 15 : 11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></td></tr>
-              {g.rows.map((x) => <StkCmpRow key={x.id} x={x} desk={desk ? deskBy.get(x.id) || {} : null} />)}</React.Fragment>; })}</tbody></table></div>
+            return <React.Fragment key={g.key || "none"}><FoldRow f={folds} g={g} span={desk ? 15 : 11}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(av("b"))} → <b>{stkPct(av("a"))}</b></span></FoldRow>
+              {folds.open(g) && g.rows.map((x) => <StkCmpRow key={x.id} x={x} desk={desk ? deskBy.get(x.id) || {} : null} />)}</React.Fragment>; })}</tbody></table></div>
     </>}
   </div>;
 }
@@ -3799,12 +3944,13 @@ function ExtraFilesCard({ d, onOpen, onRemove }) {
     </div>
   );
 }
-function StackReportTab({ me, params }) {
+function StackReportTab({ me, params, scope = "arev" }) {
+  const folds = useFolds();
   // Compare with (owner, 16 Dec 2026): off, the month before, a picked month, or two date ranges
   const [cmp, setCmp] = useState(() => (params && STK_CMP.some(([k]) => k === params.cmp) ? params.cmp : "off")), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
   useEffect(() => { navKeep({ cmp: cmp === "off" ? undefined : cmp }); }, [cmp]);
   const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
-  const q = useRpc("stack.month", month ? { month } : {}, [month]);
+  const q = useRpc("stack.month", month ? { month, scope } : { scope }, [month, scope]);
   const d = q.data;
   const [view, setView] = useState("assoc"), [leadF, setLeadF] = useState(""), [clientF, setClientF] = useState("");
   const [person, setPerson] = useState(null), [lead, setLead] = useState(null), [edit, setEdit] = useState(null), [tick, setTick] = useState(null), [crit, setCrit] = useState(false), [ask, setAsk] = useState("");
@@ -3886,7 +4032,7 @@ function StackReportTab({ me, params }) {
         <span className="muted b stk-against">against</span>
         <Field label="from"><input className="input" type="date" value={cdx.bf} max={todayISO()} onChange={(e) => setCd({ ...cdx, bf: e.target.value })} /></Field>
         <Field label="to"><input className="input" type="date" value={cdx.bt} max={todayISO()} onChange={(e) => setCd({ ...cdx, bt: e.target.value })} /></Field></div>}
-      {cmp !== "off" ? <StackCompare a={spec.a} b={spec.b} isTl={isTl} leadF={leadF} clientF={clientF} /> : <>
+      {cmp !== "off" ? <StackCompare a={spec.a} b={spec.b} isTl={isTl} leadF={leadF} clientF={clientF} scope={scope} /> : <>
       <ErrorBox error={q.error} />
       {d.current && <div className="small muted">{d.label} is still under way: worked out on its finished days, up to {stkDay(d.through)}.</div>}
       {!empty && d.floor.state !== "ok" && <div className="alert warn small">Purview Shastra's attendance is not in for these days ({d.floor.state === "off" ? "Shastra is not connected" : d.floor.error || "it did not answer"}): AL, LWP, late logins, breaks over and time on system are empty.</div>}
@@ -3901,14 +4047,15 @@ function StackReportTab({ me, params }) {
         </div>
         {!isTl ? <>
           <div className="small muted">Yellow cells are typed by the team lead (PKT %, Team player, quality, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</div>
+          {rows.length > 0 && <FoldAll f={folds} groups={groups} />}
           {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
             <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
             <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
             <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
               return <React.Fragment key={g.key || "none"}>
-                <tr className="lead-grp"><td colSpan={20}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></td></tr>
-                {g.rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
+                <FoldRow f={folds} g={g} span={21}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></FoldRow>
+                {folds.open(g) && g.rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r)} onEdit={(field) => setEdit({ r, field })} />)}
               </React.Fragment>; })}</tbody></table></div>}
         </> : <>
           <div className="small muted">Each team lead's stack from their whole team's numbers, plus the ten ticks the manager confirms (kept with name and date). Click a team lead to see how it was worked out.</div>
@@ -4262,7 +4409,7 @@ function PostStackTab({ board }) {
         <div className="stk-l">
           {showTl && <div className="seg2" role="tablist" aria-label="Which stack">{[["assoc", "Poster stack"], ["tl", "Team lead stack"]].map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={(isTl ? "tl" : "assoc") === k} className={(isTl ? "tl" : "assoc") === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}
-          <Field label="Compare with"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Compare with">{PSTK_CMP.map(([k, l]) =>
+          <Field label="Compare with"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Compare with">{STK_CMP.map(([k, l]) =>
             <button key={k} type="button" role="radio" aria-checked={cmp === k} className={cmp === k ? "on" : ""} onClick={() => setCmp(k)}>{l}</button>)}</div></Field>
           {cmp === "pick" && <div className="stk-f"><Field label="Against"><Combo value={vsM || stkMonthAdd(d.month, -1)} clearable={false} onChange={(v) => v && setVsM(v)}
             options={d.months.filter((m) => m.month !== d.month).map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>}
@@ -4436,41 +4583,113 @@ function MyPostStackCard() {
     </>
   );
 }
-/* Reports › People - Stack Rank for the admin: AR, or Payment posting. */
-function StackDeskSwitch(props) {
-  const [which, setWhich] = useState("ar");
-  return (
-    <div className="stack">
-      <div className="seg2" role="radiogroup" aria-label="Which team's stack" style={{ alignSelf: "flex-start" }}>{[["ar", "AR"], ["posting", "Payment posting"]].map(([k, l]) =>
-        <button key={k} type="button" role="radio" aria-checked={which === k} className={which === k ? "on" : ""} onClick={() => setWhich(k)}>{l}</button>)}</div>
-      {which === "posting" ? <PostTeamStatus {...props} board /> : <StackReportTab {...props} />}
-    </div>
-  );
+/* Expand and collapse (owner, 23 Dec 2026: "expand & collaps options in Stack table"): a click on a team lead's row opens or closes
+   their people, and FoldAll does it for every team. One rule for the stack tables, their compare and Live. */
+function useFolds() {
+  const [closed, setClosed] = useState({}), k = (g) => g.key || "none";
+  return { open: (g) => !closed[k(g)], toggle: (g) => setClosed((c) => ({ ...c, [k(g)]: !c[k(g)] })), all: (gs, open) => setClosed(open ? {} : Object.fromEntries(gs.map((g) => [k(g), true]))) };
 }
-/* The Payment posting team lead's Dashboard. Owner, 23 Dec 2026: Team status and People - Stack Rank are one dashboard, one row a
-   poster (PostTeamStatus with board). The old ?tab=stack links open it. */
-const PLEAD_TABS = [["team", "Team status & Stack Rank"], ["desk", "Desk dashboard"]];
-function PostingLeadDashboard(props) {
-  const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
-  useEffect(() => { navKeep({ tab }); }, [tab]);
-  return (
-    <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
-        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "team" ? <><div><h1>Team status & Stack Rank</h1><div className="sub">One row a poster: their work for the dates picked, then their month in points and their Stack from 5 to 0.</div></div><PostTeamStatus {...props} board /></>
-        : <DeskDashboard {...props} />}
-    </div>
-  );
+const FoldAll = ({ f, groups }) => (groups.length ? <div className="row fold-all" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => f.all(groups, true)} title="Open every team lead's people">Expand all</button>
+  <button type="button" className="btn sm" onClick={() => f.all(groups, false)} title="Show only the team lead rows">Collapse all</button></div> : null);
+/* A team lead's row that opens and closes: f from useFolds, g the group. */
+const FoldRow = ({ f, g, span, cls, children }) => <tr className={(cls || "lead-grp") + " click"} onClick={() => f.toggle(g)}><td colSpan={span}>
+  <button type="button" className="fold-btn" aria-expanded={f.open(g)} aria-label={(f.open(g) ? "Collapse " : "Expand ") + g.name}><span className="caret">{f.open(g) ? "▾" : "▸"}</span></button> {children}</td></tr>;
+/* ---------- Reports › People - Stack Rank, every scope (owner, 23 Dec 2026: "if 20 members are reporting me, does not matter where
+   they work, their stack rank should come to me in the stack rank dashboard"): All my people, AR & EV (one stack, out of 40), Payment
+   posting (out of 35), Submission (in process until its format comes). An SME sees the work, not the stack, as before. ---------- */
+function StackPage(props) {
+  const { me, params, go } = props, kind = leadKind(me), s = useScopePick(me, params, "stack");
+  if (!canStack(me)) return kind === "ar" ? <TeamStatusTab {...props} /> : kind === "ev" ? <InProcess what="The team's numbers for an EV subject matter expert" now="The stack is for team leads and above. Production and quality are on the EV page." go={() => go("dentalev")} goLabel="Open Eligibility Verification" /> : <DeskDashboard {...props} desk={kind} />;
+  if (!s.ready) return <Spinner label="Loading…" />;
+  return <div className="stack">
+    <ScopeSwitch s={s} />
+    <React.Fragment key={s.cur}>{s.cur === "all" ? <StackAll {...props} openScope={s.set} /> : s.cur === "posting" ? <PostTeamStatus {...props} board /> : s.cur === "submission" ? <SubStack {...props} /> : <StackReportTab {...props} />}</React.Fragment>
+  </div>;
 }
-/* The Live tab of a Payment posting team lead (owner, 23 Dec 2026: "Floor now should be a new tab, Live, like AR"). */
-function PostLivePage(props) {
-  const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-  return (
-    <div className="stack rep-page live-page">
-      <div className="row between top"><div><h1>Live</h1><div className="sub"><b>Who is in, what moves now?</b> Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><span className="small muted">{stamp}</span></div>
-      <PostFloorNow {...props} />
-    </div>
-  );
+/* Everyone who reports to the viewer on one list: AR and EV from stack.month, posters from pstack.month, ranked by their percentage
+   (each scope has its own total, so points are not compared). Submission people show their work; their stack is in process. */
+const stkAllRows = (a, p) => { const post = p || [], has = new Set(post.map((r) => r.id));
+  const all = [...a.filter((r) => !has.has(r.id)), ...post.map((r) => ({ ...r, desk: "posting" }))].map((r) => ({ ...r, scored: r.desk !== "submission" }));
+  all.sort((x, y) => (y.scored ? 1 : 0) - (x.scored ? 1 : 0) || (x.scored ? y.s.pct - x.s.pct : (y.pct == null ? -1 : y.pct) - (x.pct == null ? -1 : x.pct)) || x.name.localeCompare(y.name));
+  let n = 0; return all.map((r) => ({ ...r, rank: r.scored ? ++n : null })); };
+const STK_IN_PROCESS = <span className="badge amber" title="Submission has no stack score yet: the owner's format is to come">In process</span>;
+const stkDone = (r) => (r.achieved == null && r.expected == null ? "–" : r.desk === "posting" ? fmtMoney(r.achieved || 0) + " / " + (r.expected == null ? "–" : fmtMoney(r.expected)) : stkN(r.achieved, 1) + " / " + stkN(r.expected, 1));
+function StackAll({ me, params, openScope }) {
+  const folds = useFolds();
+  const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
+  const [cmp, setCmp] = useState(() => (params && STK_CMP.some(([k]) => k === params.cmp) ? params.cmp : "off")), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
+  const [leadF, setLeadF] = useState(""), [person, setPerson] = useState(null), [edit, setEdit] = useState(null);
+  const q = useRpc("stack.month", month ? { month } : {}, [month]), d = q.data;
+  const pq = useRpc("pstack.month", { month: d ? d.month : "" }, [d && d.month], !!d), p = pq.data && d && pq.data.month === d.month ? pq.data : null;
+  useEffect(() => { navKeep({ cmp: cmp === "off" ? undefined : cmp }); }, [cmp]);
+  useEffect(() => { if (d && d.month) navKeep({ month: d.month }); }, [d && d.month]);
+  const rows = useMemo(() => (d ? stkAllRows(d.rows, p ? p.rows : []) : []), [d, p]);
+  if (q.error && !d) return <ErrorBox error={q.error} />;
+  if (!d || (!p && !pq.error)) return <div className="card"><Spinner label="Working out the month…" /></div>;
+  const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), groups = groupByLead(shown, true), scored = shown.filter((r) => r.scored), avg = scored.length ? scored.reduce((a, r) => a + r.s.pct, 0) / scored.length : null;
+  const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" && p ? p : d;
+  const of = (r) => (r.desk === "posting" && p ? p.lines.of : d.lines.of), op = (r) => (r.desk === "posting" ? "pstack.save" : "stack.save"), again = () => { q.reload(); pq.reload(); };
+  const download = () => { try { const wb = XLSX.utils.book_new(), pc = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "AL", "LWP", "Late logins", "Days break over", "PKT %", "Total", "Out of", "%", "Stack"],
+      ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.al, r.lwp, r.late, r.brk, pc(r.pkt), ...(r.scored ? [r.s.total, of(r), pc(r.s.pct), r.s.stack] : ["", "", "", "In process"])])]), "All my people");
+    XLSX.writeFile(wb, safeName("Stack rank - all my people - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  return <div className="card stack stk-card stk-all">
+    <div className="stk-bar"><div className="stk-l">
+      {cmp !== "dates" && <div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>}
+      {leads.length > 1 && <div className="stk-f"><Field label="Team lead"><Combo value={leadF} onChange={setLeadF} placeholder="All team leads" options={leads.map(([id, l]) => ({ id, label: l }))} /></Field></div>}
+      <Field label="Compare with"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Compare with">{STK_CMP.map(([k, l]) =>
+        <button key={k} type="button" role="radio" aria-checked={cmp === k} className={cmp === k ? "on" : ""} onClick={() => setCmp(k)}>{l}</button>)}</div></Field>
+      {cmp === "pick" && <div className="stk-f"><Field label="Against"><Combo value={vsM || stkMonthAdd(d.month, -1)} clearable={false} onChange={(v) => v && setVsM(v)} options={d.months.filter((m) => m.month !== d.month).map((m) => ({ id: m.month, label: m.label }))} /></Field></div>}
+    </div><div className="stk-r">{cmp === "off" && <button className="btn sm" disabled={!shown.length} onClick={download}>Download Excel</button>}</div></div>
+    {cmp === "dates" && <div className="stk-l stk-cmp-dates">{[["af", "This: from"], ["at", "to"], ["bf", "against: from"], ["bt", "to"]].map(([k, l]) => <Field key={k} label={l}><input className="input" type="date" value={cdx[k]} max={todayISO()} onChange={(e) => setCd({ ...cdx, [k]: e.target.value })} /></Field>)}</div>}
+    <ErrorBox error={pq.error && rows.some((r) => r.desk === "posting") ? pq.error : ""} />
+    {cmp !== "off" ? <StackAllCompare a={spec.a} b={spec.b} leadF={leadF} post={!!p} /> : <>
+      {d.current && <div className="small muted">{d.label} is still under way: worked out on its finished days, up to {stkDay(d.through)}.</div>}
+      {!shown.length ? <Empty>Nobody here for this month yet.</Empty> : <>
+        <div className="grid stk-kpis">
+          <Kpi label="People" value={fmtInt(shown.length)} sub={["ar", "ev", "posting", "submission"].map((k) => [k, shown.filter((r) => r.desk === k).length]).filter(([, n]) => n).map(([k, n]) => n + " " + DESK_TAG[k][0]).join(" · ")} tone="accent" />
+          <Kpi label="Average" value={stkPct(avg)} sub="of everyone's percentage" />
+          {[5, 4, 3, 2, 1, 0].map((k) => <Kpi key={k} label={"Stack " + k} value={<span className="row" style={{ gap: 8 }}><StkChip n={k} />{scored.filter((r) => r.s.stack === k).length}</span>} />)}
+        </div>
+        <FoldAll f={folds} groups={groups} />
+        <div className="table-wrap"><table className="t stk-t"><thead><tr><th>#</th><th>Person</th><th>Scope</th><th className="r nw">Productivity<small>done / expected</small></th><th className="r">Quality</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r" title="Typed by the team lead or a manager above them">PKT %</th><th className="r">Total</th><th className="r">%</th><th>Stack</th></tr></thead>
+          <tbody>{groups.map((g) => { const sc = g.rows.filter((r) => r.scored); return <React.Fragment key={g.key || "none"}>
+            <FoldRow f={folds} g={g} span={12}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}{sc.length ? <> · team average {stkPct(sc.reduce((a, r) => a + r.s.pct, 0) / sc.length)} · average stack {stkN(sc.reduce((a, r) => a + r.s.stack, 0) / sc.length, 1)}</> : null}</span></FoldRow>
+            {folds.open(g) && g.rows.map((r) => <tr key={r.id} className={r.scored ? "click" : undefined} onClick={r.scored ? () => setPerson(r.id) : undefined}>
+            <td className="muted">{r.rank || "–"}</td><td className="who"><b>{r.name}</b><div className="tiny muted">{[r.emp_id, r.title].filter(Boolean).join(" · ")}</div></td><td><DeskTag d={r.desk} /></td>
+            <td className="num">{stkDone(r)}<div className="b">{stkPct(r.pct)}</div></td><td className="num">{stkPct(r.quality)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td>
+            <td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td>
+            {r.scored ? <><td className="num b">{stkN(r.s.total)}<div className="tiny muted">of {of(r)}</div></td><td className="num b">{stkPct(r.s.pct)}</td><td><StkChip n={r.s.stack} /></td></> : <><td className="num muted">–</td><td className="num muted">–</td><td>{STK_IN_PROCESS}</td></>}</tr>)}</React.Fragment>; })}</tbody></table></div>
+        <div className="tiny muted">Ranked by percentage: AR and EV are out of {d.lines.of}{p ? ", Payment posting out of " + p.lines.of : ""}. The number in front is the rank among all your people. Click a person to see how it was worked out. Yellow PKT cells are typed here. Locking the month and the team lead stack are on {shown.some((r) => r.desk === "ar" || r.desk === "ev") && <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("arev")}>AR & EV</button>}{p && p.rows.length > 0 && <> and <button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => openScope("posting")}>Payment posting</button></>}.</div>
+      </>}</>}
+    {cur && (cur.desk === "posting" ? <PostStackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />
+      : <StackPersonModal r={cur} label={d.label} lines={src.lines} trend={[...(src.history[cur.id] || []), { month: src.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />)}
+    {edit && <StackEditModal op={op(edit.r)} month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); again(); }} />}
+  </div>;
+}
+/* All my people's compare: the AR & EV and the posting compares put together, ranked again on each side. */
+function StackAllCompare({ a, b, leadF, post }) {
+  const key = JSON.stringify([a, b]), q = useRpc("stack.compare", { a, b }, [key]), pq = useRpc("pstack.compare", { a, b }, [key], post);
+  const data = useMemo(() => { if (!q.data || (post && !pq.data)) return null; const side = (k) => ({ ...q.data[k], rows: stkAllRows(q.data[k].rows, pq.data ? pq.data[k].rows : []).filter((r) => r.scored) });
+    return { ...q.data, a: side("a"), b: side("b"), lines: { ...q.data.lines, of: post ? q.data.lines.of + ", posting " + pq.data.lines.of : q.data.lines.of } }; }, [q.data, pq.data, post]);
+  return <StackCompareView q={{ data, error: q.error || pq.error }} leadF={leadF} clientF="" fileTitle="All my people compare" />;
+}
+/* Submission: who did how much this month against the target. The score, the rank and the compare come with the owner's format. */
+function SubStack({ params }) {
+  const [month, setMonth] = useState(() => (params && /^\d{4}-\d{2}$/.test(String(params.month || "")) ? params.month : ""));
+  const q = useRpc("stack.month", { ...(month ? { month } : {}), scope: "submission" }, [month]), d = q.data;
+  const folds = useFolds(), [edit, setEdit] = useState(null), groups = groupByLead((d && d.rows) || [], true);
+  return <div className="stack">
+    <InProcess what="Submission stack rank and compare" now="The points and the rank are not set for Submission yet. Until then this is each person's work this month against their target." />
+    <ErrorBox error={q.error} />{!d ? (q.error ? null : <Spinner label="Working out the month…" />) : <div className="card stack stk-card">
+      <div className="stk-bar"><div className="stk-l"><div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label }))} /></Field></div></div></div>
+      {!d.rows.length ? <Empty>No Submission person reports to you this month.</Empty> : <><FoldAll f={folds} groups={groups} /><div className="table-wrap"><table className="t stk-t"><thead><tr><th>Person</th><th className="r nw">Productivity<small>claims done / expected</small></th><th className="r">%</th><th className="r">Leave<small>AL · LWP</small></th><th className="r">Late login</th><th className="r">Days over<small>60 min</small></th><th className="r">PKT %</th><th>Stack</th></tr></thead>
+        <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}><FoldRow f={folds} g={g} span={8}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")}</span></FoldRow>
+          {folds.open(g) && g.rows.map((r) => <tr key={r.id}><td className="who"><b>{r.name}</b><div className="tiny muted">{r.emp_id}</div></td><td className="num">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}</td><td className="num b">{stkPct(r.pct)}</td><td className="num">{stkN(r.al, 1)} · {stkN(r.lwp, 1)}</td><td className="num">{r.late}</td><td className="num">{r.brk}</td><td className="num"><StkTyped can={!!r.can_edit} empty={r.pkt == null} typed={r.pkt_typed} text={stkPct(r.pkt)} onEdit={() => setEdit({ r, field: "pkt" })} /></td><td>{STK_IN_PROCESS}</td></tr>)}</React.Fragment>)}</tbody></table></div></>}
+      {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
+    </div>}
+  </div>;
 }
 /* ---------- Posting Floor now (server pteam.live): who is in, working or idle, posted today, the desk; Out today and Share out ---------- */
 /* A poster's coaching card (owner, 17 Dec 2026: AR's coaching card for posting): last 30 days, $ posted a day against the target,
@@ -4510,6 +4729,7 @@ function PosterCoach({ userId, onClose }) {
   );
 }
 function PostFloorNow({ me }) {
+  const folds = useFolds();
   const [leadId, setLeadId] = useState("");
   const q = useRpc("pteam.live", { lead_id: leadId || undefined }, [leadId]);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") q.reload(); }, 30000); return () => clearInterval(t); }, [leadId]);
@@ -4534,11 +4754,11 @@ function PostFloorNow({ me }) {
           <Kpi label="On desks" value={fmtInt(t.open_now)} sub={fmtInt(t.past_now) + " past TAT"} tone={t.past_now ? "bad" : undefined} />
           <Kpi label="Not given to anyone" value={fmtInt(d.waiting.reduce((a, w) => a + w.n, 0))} sub={d.waiting.length ? d.waiting.map((w) => w.client_name + " " + w.n).join(" · ") : "every claim has a poster"} tone={d.waiting.some((w) => w.past) ? "warn" : undefined} />
         </div>
-        <div className="card"><div className="table-wrap"><table className="t ts">
+        <div className="card"><FoldAll f={folds} groups={groups} /><div className="table-wrap mt8"><table className="t ts">
           <thead><tr><th>Team lead / poster</th><th>Shastra</th><th>Now</th><th>Last work seen</th><th className="num">Posted today</th><th className="num">On desk</th><th></th></tr></thead>
           <tbody>{groups.map((g) => <React.Fragment key={g.key || "none"}>
-            <tr className="tlrow"><td colSpan={7}><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></td></tr>
-            {g.rows.map((r) => <tr key={r.id}>
+            <FoldRow f={folds} g={g} span={7} cls="tlrow"><b>{g.name}</b> <span className="small muted">· {plural(g.rows.length, "poster")} · {g.rows.filter((r) => r.status === "working").length} working · {g.rows.filter((r) => r.status === "idle").length} idle · {g.rows.filter((r) => r.status === "out").length} out</span></FoldRow>
+            {folds.open(g) && g.rows.map((r) => <tr key={r.id}>
               <td><span className="child">•</span>{r.can_act ? <button type="button" className="btn link biller-link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setCoach(r.id)} title="Coaching card: last 30 days and the 1:1 notes">{r.name}</button> : <b>{r.name}</b>}{r.emp_id ? <span className="tiny muted mono"> {r.emp_id}</span> : null}</td>
               <td>{shCell(r)}</td>
               <td><span className={"badge " + (TT_STATUS[r.status] || ["gray"])[0]}>{(TT_STATUS[r.status] || ["", r.status])[1]}</span>{r.out ? <div className="tiny muted">{r.out.reason || "marked out"}{r.out.by ? " · " + r.out.by : ""}</div> : null}</td>
@@ -4713,7 +4933,7 @@ function PostTeamStatus({ board, go }) {
           <Kpi label="Desk" value={fmtInt(t.completed)} sub={"posted" + (t.within_tat == null ? "" : " · " + t.within_tat + "% within TAT") + " · " + fmtInt(t.open_now) + " open, " + fmtInt(t.past_now) + " past TAT · " + fmtInt(t.to_ar) + " back to AR"} tone={t.past_now ? "bad" : undefined} />
           <Kpi label="On floor" value={fmtHM(t.on_floor_min)} sub={"of " + fmtHM(t.floor_needed_min) + " needed · " + (t.brk_over ? plural(t.brk_over, "day") + " breaks over 1 h" : "breaks fine")} />
         </div>
-        {board ? <PostStackTab board={{ month: stkMonth, client: clientId, lead: leadId, ids: new Set(rows.map((r) => r.id)), table: boardTable, tools: <button className="btn sm" onClick={csv}>⬇ CSV</button> }} /> : <div className="card">
+        {board ? <PostStackTab board={{ month: stkMonth, client: clientId, lead: leadId, ids: new Set(rows.map((r) => r.id)), table: boardTable, tools: <>{!d.self && groups.length > 0 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button><button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}<button className="btn sm" onClick={csv}>⬇ CSV</button></> }} /> : <div className="card">
           <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="cv-sec" style={{ margin: 0 }}>{d.self ? "My row" : "Team status by team lead"}</div>
             <div className="row" style={{ gap: 6 }}>{!d.self && groups.length > 1 && <><button type="button" className="btn sm" onClick={() => setClosed({})}>Expand all</button>
               <button type="button" className="btn sm" onClick={() => setClosed(Object.fromEntries(groups.map((g) => [g.key || "none", true])))}>Collapse all</button></>}
@@ -5539,7 +5759,7 @@ function ClientsHub({ ctx, reload, go, me, initialTab, params }) {
   return (
     <div className="stack">
       <div className="row between"><div><h1>Clients & locations</h1><div className="sub">{tab === "clients" ? "Inventory is uploaded per client and location; allocation and reports follow the same split." : "Which billers work each client and location, who works each project today, and allocation on upload."}</div></div>
-        <div className="row" style={{ gap: 4 }}>{[["clients", "Clients & locations"], ["billers", "Billers & today's team"]].map(([k, l]) => <button key={k} className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div></div>
+        <div className="row" style={{ gap: 4 }}>{[["clients", "Clients & locations"], ...(evOnlyUi(me) ? [] : [["billers", "Billers & today's team"]])].map(([k, l]) => <button key={k} className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div></div>
       {tab === "clients" ? <ClientsView ctx={ctx} reload={reload} embedded me={me} go={go} params={params} /> : <LocationsView ctx={ctx} reload={reload} go={(v) => (v === "clients" ? setTab("clients") : go(v))} embedded />}
     </div>
   );
@@ -6765,6 +6985,7 @@ function FollowUpsPick({ value, onChange }) {
   </span>;
 }
 function ClaimsView({ ctx, params, me, initialTab }) {
+  const lk = leadKind(me);   // AR's buttons are AR's only
   const [revFile, setRevFile] = useState(false);
   const p = params || {};
   const [tab, setTab] = useState(initialTab === "entries" || p.tab === "entries" ? "entries" : "claims");
@@ -6813,13 +7034,13 @@ function ClaimsView({ ctx, params, me, initialTab }) {
   const users = ctx.users.filter((u) => u.active);
   return (
     <div className="stack">
-      <div className="row between"><div><h1>Claims</h1><div className="sub">{deskOf(me, null) ? "The claims billers and AR team leads sent to " + DESK[deskOf(me, null)].tab + " through their SAAG action." : tab === "entries" ? "Every entry the team wrote, with the claim it belongs to, for any dates. The CSV is the Production layout." : "Every claim on file, with filters, bulk actions and export. The CSV is the Production layout the team keeps."}</div></div>
-        <div className="row" style={{ gap: 8 }}>{!deskOf(me, null) && <><AllocationLogicButton /><button className="btn" onClick={() => setPrioLog(true)} title="Every priority change with its reason">Priority changes</button></>}
-          {!deskOf(me, null) && me.role === "supervisor" && <button className="btn" onClick={() => setRevFile(true)} title="A team lead's answered sheet: exclude closed claims, add missing ones">Apply a review file</button>}
+      <div className="row between"><div><h1>Claims</h1><div className="sub">{lk === "ev" ? "The claims AR and Submission sent to Eligibility Verification to check." : lk !== "ar" ? "The claims billers and AR team leads sent to " + DESK[lk].tab + " through their SAAG action." : tab === "entries" ? "Every entry the team wrote, with the claim it belongs to, for any dates. The CSV is the Production layout." : "Every claim on file, with filters, bulk actions and export. The CSV is the Production layout the team keeps."}</div></div>
+        <div className="row" style={{ gap: 8 }}>{lk === "ar" && <><AllocationLogicButton /><button className="btn" onClick={() => setPrioLog(true)} title="Every priority change with its reason">Priority changes</button></>}
+          {lk === "ar" && me.role === "supervisor" && <button className="btn" onClick={() => setRevFile(true)} title="A team lead's answered sheet: exclude closed claims, add missing ones">Apply a review file</button>}
           {revFile && <ReviewFileBox ctx={ctx} onClose={() => setRevFile(false)} onDone={() => q && q.reload && q.reload()} />}
-          {tab === "claims" && <><button className="btn" onClick={exportProduction} disabled={busy || !rows.length} title="One row per claim with its last entry, in the Production Conso columns">Download CSV</button><button className="btn link sm" onClick={exportCSV} disabled={busy || !rows.length} title="Brahmastra's own columns: priority, tier, state, assigned to, the SAAG fields">Brahmastra columns</button></>}</div></div>
-      {!deskOf(me, null) && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["claims", "Claims"], ["entries", "Entries"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>}
-      {tab === "entries" && !deskOf(me, null) ? <ReportsView ctx={ctx} embedded /> : <>
+          {tab === "claims" && <><button className="btn" hidden={lk === "ev"} onClick={exportProduction} disabled={busy || !rows.length} title="One row per claim with its last entry, in the Production Conso columns">Download CSV</button><button className={lk === "ev" ? "btn" : "btn link sm"} onClick={exportCSV} disabled={busy || !rows.length} title="Brahmastra's own columns: priority, tier, state, assigned to, the SAAG fields">{lk === "ev" ? "Download CSV" : "Brahmastra columns"}</button></>}</div></div>
+      {lk === "ar" && <div className="seg2" style={{ alignSelf: "flex-start" }}>{[["claims", "Claims"], ["entries", "Entries"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>}
+      {tab === "entries" && lk === "ar" ? <ReportsView ctx={ctx} embedded /> : <>
       <ClaimCards d={sumQ.data} card={f.card} onPick={(k) => set("card", k)} />
       <div className="card tight">
         <div className="grid g5">
@@ -6853,7 +7074,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           {q.data && <span className="small muted">{plural(q.data.total, "claim")} · {fmtMoney(q.data.amount)}</span>}
         </div>
       </div>
-      {sel.size > 0 && (
+      {sel.size > 0 && lk !== "ev" && (
         <div className="card tight row" style={{ background: "var(--soft)" }}>
           <b>{sel.size} selected</b>
           <Combo sm width={220} value={bulkUser} onChange={setBulkUser} placeholder="Assign to…" options={users.map((u) => ({ id: u.id, label: u.name, sub: u.designation || undefined }))} />
@@ -6878,7 +7099,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
           <tbody>{rows.map((r) => (
             <tr key={r.id} className="click" onClick={() => setOpen(r.id)}>
               <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} /></td>
-              <td className="num" title={r.priority_reason + "\nClick to change the priority"} onClick={(e) => { e.stopPropagation(); setPrio({ ids: [r.id], rows: [r] }); }} style={{ cursor: "pointer", whiteSpace: "nowrap" }}>{r.priority}{PRIORITY_LEVELS_UI[r.priority_set] ? <div><span className={"badge " + (r.priority_set === "low" ? "gray" : "purple")} title={r.priority_set_label}>{PRIORITY_LEVELS_UI[r.priority_set].short}</span></div> : <div className="tiny muted">✎ change</div>}</td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td>{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
+              <td className="num" title={r.priority_reason + "\nClick to change the priority"} onClick={(e) => { if (lk !== "ar") return; e.stopPropagation(); setPrio({ ids: [r.id], rows: [r] }); }} style={{ cursor: "pointer", whiteSpace: "nowrap" }}>{r.priority}{PRIORITY_LEVELS_UI[r.priority_set] ? <div><span className={"badge " + (r.priority_set === "low" ? "gray" : "purple")} title={r.priority_set_label}>{PRIORITY_LEVELS_UI[r.priority_set].short}</span></div> : <div className="tiny muted">✎ change</div>}</td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td>{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td className="num">{ageNow(r) ?? "–"}</td><td className="num">{fmtMoney(r.balance)}</td>
               <td><TierBadge tier={r.tier} /></td><td><ClassBadge cls={r.status_class} /></td><td><KindBadge claim={r} /></td><td><StateBadge state={r.state} />{r.ledger_review && <LedgerReviewTag rv={r.ledger_review} compact />}{["open", "assigned", "in_progress", "completed"].includes(r.state) && <Turn90Badge c={r} />}{r.follow_ups != null ? <span className={"badge " + (r.follow_ups >= 5 ? "red" : "amber")} style={{ marginLeft: 4 }} title="Follow-ups by billers">{plural(r.follow_ups, "follow-up")}</span> : null}{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>esc</span> : null}{r.skips ? <span className="badge amber" style={{ marginLeft: 4 }}>skipped ×{r.skips}</span> : null}<HandoffBadge status={r.handoff_status} /></td><td className="small">{r.assigned_name || "–"}</td><td className="small"><SaagCell r={r} /></td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : "–"}</td>
             </tr>))}
             {q.data && !rows.length && <tr><td colSpan={15}><Empty>No claims match these filters.</Empty></td></tr>}</tbody></table></div>
@@ -7352,6 +7573,32 @@ const ATTN_SUB = { tfl: "Claims the inventory named for a biller (Assign To) who
   day: "Each client's day: Needs attention at the start of the day and now, each biller's production and QA against target, claims worked by status, hand-offs, and EV by verifier. Emailed by 11 PM US Eastern on working days.",
   denials: "Claims denied again for the same reason, and the payer and reason seen on 3 or more claims in 30 days, with what led to payment before. From the team's own SAAG entries." };
 function AttentionView(props) {
+  return leadKind(props.me) === "ar" ? <ArAttention {...props} /> : <DeskAttention {...props} />;
+}
+/* Needs attention for the desks' and EV's team leads (owner, 23 Dec 2026: the same page as AR's): their desk's claims that cannot
+   wait, the team tasks and the day summary. AR's lists (sent back to AR, repeat denials, TFL) are AR's work. */
+function DeskAttention(props) {
+  const { me, go, ctx } = props, p0 = props.params || {}, kind = leadKind(me), ev = kind === "ev", [tab, setTab] = useState(["tasks", "day"].includes(p0.tab) ? p0.tab : "claims"), [clientId, setClientId] = useState(p0.client_id || "");
+  const q = useRpc("handoffs.dashboard", { dept: kind, client_id: clientId || undefined, from_ms: dayBounds(addDaysISO(todayISO(), -29))[0], to_ms: dayBounds(todayISO())[1] }, [clientId], tab === "claims"), d = q.data, t = (d && d.totals) || {};
+  const why = (k) => ((d && d.attention) || []).filter((x) => x.why === k).length, open = () => go(ev ? "dentalev" : "handoffs");
+  return <div className="stack">
+    <div className="row between" style={{ alignItems: "flex-end" }}>
+      <div><h1>Needs attention</h1><div className="sub">{tab === "claims" ? "What cannot wait on your desk: past the TAT, almost due, the client to chase, returned again and again." : ATTN_SUB[tab]}</div></div>
+      <div className="seg2" style={{ flexWrap: "wrap" }}>{[["claims", "Claims"], ["tasks", "Team tasks"], ["day", "Day summary"]].map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+    </div>
+    <div style={{ minWidth: 240, maxWidth: 320 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
+    {tab === "tasks" ? <TeamTasksView {...props} clientId={clientId} params={props.params} /> : tab === "day" ? <DaySummaryView me={me} clientId={clientId} /> : <>
+      <ErrorBox error={q.error} />{!d ? (q.error ? null : <Spinner />) : <>
+        <div className="grid g4">
+          <Kpi label="Past TAT" value={fmtInt(t.overdue_now || 0)} tone={t.overdue_now ? "bad" : ""} sub={t.overdue_now ? "answer these first" : "none"} onClick={open} />
+          <Kpi label="Almost due" value={fmtInt(why("soon"))} tone={why("soon") ? "warn" : ""} sub={"under " + d.due_soon_hours + " hours left"} />
+          <Kpi label="Chase the client" value={fmtInt(why("chase"))} tone={why("chase") ? "warn" : ""} sub="no answer in 3 working days" />
+          <Kpi label="Open now" value={fmtInt(t.open_now || 0)} sub="on your desk, all of them" onClick={open} />
+        </div>
+        <DeskUrgent d={d} /></>}</>}
+  </div>;
+}
+function ArAttention(props) {
   const p0 = props.params || {};
   // the old tab names still open the right place: esc, desks (every desk), client, tasks, denials
   const [tab, setTab] = useState(() => (p0.tab === "tasks" || p0.tab === "denials" || p0.tab === "day" || p0.tab === "ledger" ? p0.tab : "claims"));
@@ -7876,16 +8123,6 @@ function TeamTasksView({ ctx, me, clientId, params, refreshAttention, refreshTas
   );
 }
 /* Team tasks for the Payment posting and Submission team leads: the same list as Needs attention › Team tasks, on a tab of its own. */
-function TeamTasksPage(props) {
-  const [clientId, setClientId] = useState((props.params && props.params.client_id) || "");
-  return (
-    <div className="stack">
-      <div><h1>Team tasks</h1><div className="sub">Tasks you give to people on your team: the client, the scope, the count, the TAT in working hours and files. Each person gets their share on My day and in My tasks with a notice, and you get a notice when they update it. Items done count on Team status.</div></div>
-      <div style={{ minWidth: 240, maxWidth: 320 }}><ClientPicker ctx={props.ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
-      <TeamTasksView {...props} clientId={clientId} params={props.params} />
-    </div>
-  );
-}
 /* The person given a task: how many are done, the status, a comment and files. */
 function TaskUpdateModal({ row, onClose, onDone }) {
   const q = useRpc("tasks.get", { id: row.task_id }, [row.task_id]);
@@ -10674,9 +10911,8 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [act, setAct] = useState(null);
   const [busy, setBusy] = useState(false);
   // the desk's two boards: the hand-offs (Desk list) and the month's ledger (Ledger)
-  // Team · compare is Submission's only: posting's is on Team status & Stack Rank, Compare with (owner, 23 Dec 2026)
-  const hasCompare = desk !== "posting";
-  const [board, setBoard] = useState(params && (params.board === "ledger" || (params.board === "compare" && hasCompare)) ? params.board : "desk");
+  // no Team · compare here (owner, 23 Dec 2026): posting's is on Team status & Stack Rank, Submission's waits for its stack report
+  const [board, setBoard] = useState(params && (params.board === "ledger" || (params.board === "dash" && desk && me.role === "supervisor")) ? params.board : "desk");
   const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
   const rows = (pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0).filter((h) => dowMatch(h.done_at, dow.k, dow.a, dow.b));
@@ -10735,10 +10971,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
         {subUp && <SubUploadBox ctx={ctx} onClose={() => setSubUp(false)} onDone={changed} />}
         {(!desk || desk === "submission" || desk === "both") && <button className="btn sm" onClick={() => setSubLed(true)} title="The client's raw submission inventory: Brahmastra splits it by Emp ID and adds the rows to this month's Submission ledger, where the team works them">⇪ Upload inventory to the ledger</button>}
         {subLed && <SubLedgerUploadBox ctx={ctx} onClose={() => setSubLed(false)} />}
-        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ...(hasCompare ? [["compare", "Team · compare"]] : [])].map(([k, l]) =>
-          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "compare" ? "Each person's done, within TAT, past TAT now and sent back to AR, this period against the one before" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
-      {board === "compare" ? <PeopleCompare me={me} own={me.role === "user"} scopeFixed="submission" startOn />
-        : board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : <>
+        <div className="seg2" role="radiogroup" aria-label="Desk board">{[["desk", "Desk list"], ["ledger", "📒 Ledger"], ...(desk && me.role === "supervisor" ? [["dash", "Dashboard"]] : [])].map(([k, l]) =>
+          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : k === "dash" ? "What came in, what was done and how much within the TAT" : "Claims sent to the desk by AR"}>{l}</button>)}</div></div>
+      {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} /> : board === "dash" ? <DeskDashboard ctx={ctx} desk={desk} onList={() => setBoard("desk")} /> : <>
       {desk && me.role !== "supervisor" && (["posting", "both"].includes(desk) ? <MyPostStackCard /> : <MyStackCard />)}
       {desk !== "posting" && <FaxLedgerStrip clientId={clientId} />}
       <div className="grid g6">
@@ -11982,7 +12217,7 @@ function DeskTeamModal({ row, desk, people, onClose, onSaved }) {
 }
 function RaciView({ me, go }) {
   // Payment posting and Submission people open the missed list of their own desk only (AR's are claims on billers' lists)
-  const missedOpen = (k) => { const d = deskOf(me, null); return !d || (d === "both" ? k !== "ar" : k === d); };
+  const missedOpen = (k) => { const d = deskOf(me, null); if (evOnlyUi(me)) return false; return !d || (d === "both" ? k !== "ar" : k === d); };
   const q = useRpc("raci.list", {}, []);
   const [edit, setEdit] = useState(null);
   const [missed, setMissed] = useState(null);
@@ -11992,14 +12227,14 @@ function RaciView({ me, go }) {
   const people = (q.data && q.data.people) || [];
   return (
     <div className="stack">
-      <div className="row between"><div><h1>RACI</h1><div className="sub">One line per desk of each client: <b>A</b> is the team lead who answers for it, <b>R</b> are the people who work it (no limit). Responsible is <b>filled from Purview Shastra</b> (the people who report to the team lead) until someone edits it. Everyone from SME up reads it; team leads and managers edit their own clients.{vp ? " " + vp.name + " (VP) is always informed." : ""}</div></div></div>
+      <div className="row between"><div><h2>RACI</h2><div className="sub">One line per desk of each client: <b>A</b> is the team lead who answers for it, <b>R</b> are the people who work it (no limit). Responsible is <b>filled from Purview Shastra</b> (the people who report to the team lead) until someone edits it. Everyone from SME up reads it; team leads and managers edit their own clients.{vp ? " " + vp.name + " (VP) is always informed." : ""}</div></div></div>
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{RACI_COLS.map(([k, l, h]) => <span key={k} className="badge gray" title={h}><b>{l[0]}</b> · {l}</span>)}</div>
       {!q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>No active clients in your span yet.</Empty></div> : (
         <div className="card tight"><div className="table-wrap"><table className="t">
           <thead><tr><th>Client</th><th>Desk</th><th>R · works it</th><th>A · accountable</th><th>C · consulted</th><th>I · informed</th><th title="AR: allocated before today, still not worked. Desks: past the TAT, open or finished late (30 days).">Missed</th><th /></tr></thead>
           <tbody>{rows.map((r) => { const ds = r.desks && r.desks.length ? r.desks : [{ key: "ar", label: "AR follow-up", a: r.a, backups: [], r: r.r, auto: false, ar: true, missed: (r.missed || {}).ar || 0 }]; return ds.map((d, di) => (
             <tr key={r.client_id + d.key} className={di ? "raci-sub" : undefined}>
-              {di === 0 && <td className="b" rowSpan={ds.length} style={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{go ? <button type="button" className="btn link" style={{ padding: 0, fontWeight: 700 }} title="Open Client 360" onClick={() => go("client", { client_id: r.client_id })}>{r.client}</button> : r.client}
+              {di === 0 && <td className="b" rowSpan={ds.length} style={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{go && !evOnlyUi(me) ? <button type="button" className="btn link" style={{ padding: 0, fontWeight: 700 }} title="Open Client 360" onClick={() => go("client", { client_id: r.client_id })}>{r.client}</button> : r.client}
                 {r.can_edit && <div><button className="btn link sm" style={{ padding: 0 }} onClick={() => setEdit(r)}>Edit C and I</button></div>}</td>}
               <td style={{ whiteSpace: "nowrap" }}>{d.label}</td>
               <td><RaciCell people={d.r} />{!d.ar && d.auto && d.r.length > 0 && <div className="tiny muted" title={SHASTRA_NOTE}>from Shastra</div>}{d.ar && <div className="tiny muted">the client's billers</div>}</td>
@@ -12367,7 +12602,11 @@ function CoachDrawer({ userId, onClose }) {
    template; each one shows who changed it last and opens its timeline, and a removed one stays under Removed, where it can be
    restored (the owner: anyone can edit, and the timeline shows who did). */
 const TPL_FOR = { ar: "AR billers", posting: "Posters", submission: "Submission" };
-function TemplatesView({ ctx, me }) {
+function TemplatesView(props) {
+  if (evOnlyUi(props.me)) return <div className="stack"><h1>Note templates</h1><InProcess what="Note templates for Eligibility Verification" now="AR, Payment posting and Submission have them today. EV notes are typed on the appointment sheets." /></div>;
+  return <TemplatesList {...props} />;
+}
+function TemplatesList({ ctx, me }) {
   const [tab, setTab] = useState("in_use");
   // a desk team lead (posting / submission) sees and writes their desk's templates; others pick who a template is for
   const dk = deskOf(me), fixDept = dk && dk !== "both" ? dk : "";
@@ -12497,10 +12736,10 @@ const cmpCell = (a, b, f, o = {}) => { const x = a && a[f], y = b && b[f];
   const show = (v) => (v == null ? "–" : o.fmt ? o.fmt(v) : fmtInt(v));
   return <span className="nw"><span className="muted">{show(y)} →</span> <b>{show(x)}</b> {x != null && y != null ? <CmpChange a={x} b={y} lowerBetter={o.lower} pts={o.pts} /> : null}</span>; };
 const mins = (v) => (v == null ? "–" : Math.floor(v / 60) + "h " + String(Math.round(v % 60)).padStart(2, "0"));
-/* scopeFixed: the Submission page's Team · compare (done, within TAT, past TAT now, sent back to AR; a desk person sees their own
-   row), a poster's own on My performance, a biller's own on My day. Posting's team compare is on the posting stack's Compare with. */
-function PeopleCompare({ me, own, scopeFixed, startOn }) {
-  const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own || startOn ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
+/* own + scopeFixed: a poster's own week on My performance, a biller's own on My day. Posting's team compare is on the posting
+   stack's Compare with; the Submission page's is gone (owner, 23 Dec 2026), its numbers go in the Submission stack report. */
+function PeopleCompare({ me, own, scopeFixed }) {
+  const [period, setPeriod] = useState("week"), [withK, setWithK] = useState(own ? "lastweek" : "off"), [scope, setScope] = useState(scopeFixed || "ar");
   const [cus, setCus] = useState({}), [open, setOpen] = useState(null);
   const sp = cmpSpans(period, withK, cus), on = withK !== "off";
   const q = useRpc("people.compare", { scope, a_from: sp.a[0], a_to: sp.a[1], b_from: sp.b[0], b_to: sp.b[1] }, [scope, sp.a[0], sp.a[1], sp.b[0], sp.b[1]], on);
@@ -12983,14 +13222,43 @@ function QaErrBadges({ errors }) {
   if (!errors || !errors.length) return <span className="badge green">No error</span>;
   return <>{errors.map((e) => <span key={e.key || e.name} className={"badge " + (QA_CRIT_UI[e.crit] || ["", "gray"])[1]} style={{ marginRight: 4, marginBottom: 2 }} title={e.note || ""}>{e.name} · {(QA_CRIT_UI[e.crit] || [e.crit])[0]} · −{Math.round(e.weight * 1000) / 10}%</span>)}</>;
 }
+/* ---------- Audit, every scope (owner, 23 Dec 2026: "the audit should be available for everyone in the same manner"): one tab with
+   the scope switch and the same sub tabs in the same order. AR: the billers' audit. Eligibility Verification: the dental QA. Payment
+   posting: the check-wise audit. Submission: its production; the audit itself is in process. Who audits what does not change. ---------- */
+function AuditPage(props) {
+  const { me, params, handoffs } = props, s = useScopePick(me, params, "audit", handoffs);
+  return <div className="stack">
+    <h1>Audit</h1>
+    {!s.ready ? <Spinner label="Loading…" /> : <><ScopeSwitch s={s} />
+      <React.Fragment key={s.cur}>{s.cur === "ev" ? <EvAudit me={me} go={props.go} /> : s.cur === "posting" ? <DeskQaView {...props} embedded /> : s.cur === "submission" ? <SubAudit {...props} /> : <QualityAuditView {...props} embedded />}</React.Fragment></>}
+  </div>;
+}
+const AUDIT_SUBS = [["dash", "Dashboard"], ["rebut", "Rebuttals"], ["rework", "Rework"], ["errors", "Error list"]];
+function EvAudit({ me, go }) {
+  const [tab, setTab] = useState("dash"), l = AUDIT_SUBS.find(([k]) => k === tab)[1];
+  return <div className="stack">
+    <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">EV quality: every verifier with their production and QA for the month. The audits are typed on the EV page, Quality. Pass 95%.</div>
+      <div className="seg2" style={{ flexWrap: "wrap" }}>{AUDIT_SUBS.map(([k, x]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{x}</button>)}</div></div>
+    {tab === "dash" ? <DentalEvBoard me={me} /> : <InProcess what={l + " for the EV audit"} now="The EV audit keeps the score and the errors today, not a rebuttal or a rework list." go={() => go("dentalev")} goLabel="Open Eligibility Verification" />}
+  </div>;
+}
+function SubAudit(props) {
+  const [tab, setTab] = useState("dash"), [n, setN] = useState(0), q = useRpc("pqa.me", {}, [n]), d = q.data;
+  return <div className="stack">
+    <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">Submission: production against the target. The Submission audit comes once its error list is set.</div>
+      <div className="seg2" style={{ flexWrap: "wrap" }}>{AUDIT_SUBS.map(([k, x]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{x}</button>)}</div></div>
+    <InProcess what="Submission audit" now="AR, Payment posting and EV have an audit today. Submission needs its own error list first." />
+    <ErrorBox error={q.error} />
+    {tab === "dash" && (d ? d.sub_lead && <PqaDeck meta={d} kind="submission" setTab={() => {}} go={props.go} onChanged={() => setN(n + 1)} /> : q.error ? null : <Spinner />)}
+  </div>;
+}
 function QualityAuditView(props) {
   const { me } = props;
   const q = useRpc("qaa.me", {}, []);
   const d = q.data;
   const subs = !d ? [] : [...(d.auditor ? [["todo", "Claims", d.counts.to_audit, "amber"], ["dash", "Dashboard"], ["rebut", "Rebuttals", d.counts.rebuttals, "red"], ["rework", "Rework", d.counts.rework, ""], ["errors", "Error list"]] : []),
     ...(!d.auditor && d.counts.rebuttals > 0 ? [["rebut", "Rebuttals", d.counts.rebuttals, "red"]] : []),   // a team lead who returned a claim as an error judges its rebuttal
-    ...(!d.auditor || d.counts.mine > 0 || me.role === "user" ? [["mine", "My quality", d.counts.mine_new, "amber"]] : []),
-    ...(me.is_admin || me.role === "supervisor" ? [["dental", "Dental EV"]] : [])];   // owner, 18 Dec 2026
+    ...(!d.auditor || d.counts.mine > 0 || me.role === "user" ? [["mine", "My quality", d.counts.mine_new, "amber"]] : [])];
   const [tab, setTab] = useState((props.params && props.params.tab) || "");
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
   const [open, setOpen] = useState(null);   // a work entry open in the audit form
@@ -12999,7 +13267,7 @@ function QualityAuditView(props) {
   return (
     <div className="stack">
       <div className="row between" style={{ alignItems: "flex-end" }}>
-        <div><h1>Audit</h1><div className="sub">AR quality: {d && d.auditor ? "audit your billers' work, see their sampling and QA score, live." : "your audited claims, errors, QA notes and your live QA score."} Score: 0% with any fatal error, else 100% minus the error weights. Pass 98%.</div></div>
+        <div>{props.embedded ? null : <h1>Audit</h1>}<div className="sub">AR quality: {d && d.auditor ? "audit your billers' work, see their sampling and QA score, live." : "your audited claims, errors, QA notes and your live QA score."} Score: 0% with any fatal error, else 100% minus the error weights. Pass 98%.</div></div>
         <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l, n, tone]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}{n ? <span className={"badge " + (tone || "gray")} style={{ marginLeft: 6 }}>{n}</span> : null}</button>)}</div>
       </div>
       <ErrorBox error={q.error} />
@@ -13008,13 +13276,12 @@ function QualityAuditView(props) {
         : cur === "rebut" ? <AuditRebuttals meta={d} me={me} onChanged={reload} onOpen={setOpen} />
         : cur === "rework" ? <AuditRework meta={d} onOpen={setOpen} />
         : cur === "errors" ? <AuditErrors meta={d} onSaved={reload} />
-        : cur === "dental" ? <DentalEvBoard me={me} />
         : <MyQuality me={me} onChanged={reload} onOpen={setOpen} />}
       {open && <AuditForm noteId={open} meta={d} me={me} ctx={props.ctx} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
     </div>
   );
 }
-/* Audit › Dental EV (owner, 18 Dec 2026): every dental verifier with their production and QA for the month, across the dental
+/* Audit › Eligibility Verification (owner, 18 Dec 2026): every dental verifier with their production and QA for the month, across the dental
    clients or one. Production but no audit = no quality score: the row is red and says so, never 0%. Leads and the admin. */
 const dqPct = (s) => (s == null ? "–" : Math.round(s * 10) / 10 + "%");
 const dqTone = (s) => (s == null ? "gray" : s >= 95 ? "green" : s >= 90 ? "amber" : "red");
@@ -13657,7 +13924,7 @@ const pqaErrText = (a) => (a.cats || []).filter((c) => c.mark === "Yes" || a.sta
 function DeskQaView(props) {
   const { me } = props;
   const q = useRpc("pqa.me", {}, []), d = q.data;
-  const subs = !d ? [] : [...(d.auditor ? [["deck", "Where it stands"], ["checks", "Check-wise"], ["rework", "Rework"], ["rebut", "Rebuttals"]] : []), ...(d.sub_lead ? [["subdeck", "Submission production"]] : []),
+  const subs = !d ? [] : [...(d.auditor ? [["checks", "Checks"], ["deck", "Dashboard"], ["rebut", "Rebuttals"], ["rework", "Rework"]] : []),
     ...(d.poster && !d.auditor ? [["mine", "My quality"], ["checks", "My checks"]] : d.submitter && !d.sub_lead ? [["mine", "My production"]] : []), ...(d.auditor && d.poster ? [["mine", "My quality"]] : []), ...(d.auditor || me.is_admin ? [["errors", "Error list"]] : [])];
   const [tab, setTab] = useState((props.params && props.params.tab) || "");
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
@@ -13666,13 +13933,12 @@ function DeskQaView(props) {
   return (
     <div className="stack">
       <div className="row between" style={{ alignItems: "flex-end" }}>
-        <div><h1>Posting audit</h1><div className="sub">Payment posting quality, check by check: the check amount against what was posted, each line on the tracker's 20 error categories. Like AR, each error takes its weight off the line's score (a fatal one makes it 0%); quality = the average line score. Pass {d ? Math.round(d.pass * 100) : 98}%. The deep reports are in Sasha's Third Eye.</div></div>
+        <div>{props.embedded ? null : <h1>Posting audit</h1>}<div className="sub">Payment posting quality, check by check: the check amount against what was posted, each line on the tracker's 20 error categories. Like AR, each error takes its weight off the line's score (a fatal one makes it 0%); quality = the average line score. Pass {d ? Math.round(d.pass * 100) : 98}%. The deep reports are in Sasha's Third Eye.</div></div>
         <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <ErrorBox error={q.error} />
       {!d ? <Spinner /> : !subs.length ? <div className="card"><Empty>Nothing here for you yet: it shows once your Emp ID is on a ledger row, or you are a desk supervisor of a client.</Empty></div>
         : cur === "deck" ? <PqaDeck key={"p" + n} meta={d} kind="posting" setTab={setTab} go={props.go} onChanged={again} />
-        : cur === "subdeck" ? <PqaDeck key={"s" + n} meta={d} kind="submission" setTab={setTab} go={props.go} onChanged={again} />
         : cur === "checks" ? <PqaChecks key={"c" + n} meta={d} onOpen={setOpen} />
         : cur === "rework" ? <PqaList key={"w" + n} what="rework" onChanged={again} onOpen={setOpen} />
         : cur === "rebut" ? <PqaList key={"r" + n} what="rebuttals" onChanged={again} onOpen={setOpen} />
@@ -15058,7 +15324,11 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
     </div>
   );
 }
-function FilesView({ ctx, me, handoffs }) {
+function FilesView(props) {
+  if (evOnlyUi(props.me)) return <div className="stack"><h1>Files</h1><InProcess what="Files for Eligibility Verification" now="The AR, Payment posting and Submission month files are here for their teams. The EV sheets are on the EV page, Files." go={() => props.go("dentalev")} goLabel="Open Eligibility Verification" /></div>;
+  return <FilesList {...props} />;
+}
+function FilesList({ ctx, me, handoffs }) {
   const [tree, setTree] = useState(null);
   const [err, setErr] = useState(null);
   const [open, setOpen] = useState({});
@@ -15094,7 +15364,7 @@ function FilesView({ ctx, me, handoffs }) {
   return (
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div><h1>Files</h1><div className="sub">Every client, every month: the inventory uploaded and the production of {me.is_admin || !deskOf(me, handoffs) ? "AR, Posting and Submission" : "your team"}. Made by Brahmastra by itself. Source says Brahmastra (work done here) or Manual (typed by hand).</div></div>
+        <div><h1>Files</h1><div className="sub">Every client, every month: the inventory uploaded and the production of {me.is_admin || leadKind(me) === "ar" ? "AR, Posting and Submission" : "your team"}. Made by Brahmastra by itself. Source says Brahmastra (work done here) or Manual (typed by hand).</div></div>
         {month && sel && sel.folder === "production" && <button className="btn" disabled={!!busy} onClick={downloadMonth}>{busy === "all" ? "Preparing…" : "⬇ Download the whole month"}</button>}
       </div>
       {!tree.clients.length ? <div className="card muted">No clients yet. Files show for the clients you work on.</div> :
@@ -16975,9 +17245,10 @@ const onlyClient = (ctx) => { const a = (ctx.clients || []).filter((c) => c.acti
 /* Sasha's Third Eye has its own tab beside SLA: the internal reports (QA, production, insights). The client report lives
    in Client 360 now, next to everything else about that client. Posting and Submission leads get their own scope only. */
 const DESK_TE_SCOPE = { posting: ["pp"], submission: ["sub"], both: ["pp", "sub"] };
-function ThirdEyeView({ ctx, me }) {
+function ThirdEyeView({ ctx, me, go }) {
   const desk = deskOf(me, null);
   const [how, setHow] = useState(false);
+  if (evOnlyUi(me)) return <InProcess what="Sasha's Third Eye for Eligibility Verification" now="Third Eye reads AR, Payment posting and Submission today. The EV audit scores are on Audit." go={() => go("qaaudit")} goLabel="Open Audit" />;
   return (
     <div>
       <QualityPage key="q" ctx={ctx} me={me} onHow={() => setHow(true)} lockScope={desk ? DESK_TE_SCOPE[desk] : null} />
@@ -17588,7 +17859,7 @@ function App() {
     if (!me || me.must_change) return;
     try {
       const sup = me.role === "supervisor";
-      // someone only on EV may not call clients.list, nor users.list as a team lead (AR's work): their screens start with no client list instead of loading forever
+      // someone only on EV who is not a team lead may not call clients.list: their screens start with no client list instead of loading forever
       const [cl, us, st] = await Promise.all([evOnlyUi(me) ? rpc("clients.list").catch(() => ({ clients: [] })) : rpc("clients.list"), sup ? (evOnlyUi(me) ? rpc("users.list").catch(() => ({ users: [] })) : rpc("users.list")) : Promise.resolve({ users: [] }), sup ? rpc("settings.get").catch(() => ({ settings: {} })) : Promise.resolve({ settings: {} })]);
       setCtx({ clients: cl.clients, codes: [], users: us.users, settings: st.settings || {}, loaded: true });
     } catch (e) { toast(e.message, "err"); }
@@ -17647,27 +17918,27 @@ function App() {
   const allowed = openableViews(me, navFor(me, handoffs, fb, attention, tasks), handoffs);
   // an old Past TAT link (#/tat) opens Posting & submission, where the reminders are now (Needs attention when that tab is not there)
   const asked = nav.view === "tat" ? (allowed.includes("handoffs") ? "handoffs" : "attention") : nav.view;
-  // the start page; someone only on Eligibility Verification starts on it (the AR and desk pages refuse them)
-  const home = evOnlyUi(me) ? "dentalev" : me.role === "supervisor" ? "dashboard" : deskOf(me, handoffs) ? "handoffs" : "queue";
+  // the start page: Reports for every team lead and up; someone only on Eligibility Verification starts on it (the AR and desk pages refuse them)
+  const home = me.role === "supervisor" ? "dashboard" : evOnlyUi(me) ? "dentalev" : deskOf(me, handoffs) ? "handoffs" : "queue";
   const view = allowed.includes(asked) ? asked : home;
   shownRef.current = view; startRef.current = home;
   // A page this person cannot open (or a name that is not a page) shows their start page, and the address says so too.
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
   const body = !ctx.loaded ? <Spinner label="Loading…" />
-    : view === "dashboard" && deskOf(me, handoffs) ? (me.role === "supervisor" && !isSmeUI(me) && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostingLeadDashboard {...props} desk={deskOf(me, handoffs)} />
-      : me.role === "user" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PosterDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
+    : view === "dashboard" && me.role !== "supervisor" && deskOf(me, handoffs) ? (["posting", "both"].includes(deskOf(me, handoffs)) ? <PosterDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
     : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
-    // the Reports pages (AR team leads and up); an old Dashboard link to a tab opens the page that holds it now
+    // an old link to the desk's dashboard: it is the Dashboard board of the desk's page now
+    : view === "dashboard" && nav.params && nav.params.tab === "desk" && deskOf(me, null) ? <HandoffsView {...props} params={{ board: "dash" }} />
+    // the Reports pages (every team lead and up); an old Dashboard link to a tab opens the page that holds it now
     : view === "dashboard" && dashTab(nav.params) === "inventory" ? <LivePage {...props} page="portfolio" />
     : view === "dashboard" ? <ReportsPage {...props} page={dashTab(nav.params) === "report" ? "c360report" : "dashboard"} />
     : view === "portfolio" && me.role === "supervisor" ? <LivePage {...props} page="portfolio" />
     : (view === "compare" || view === "insights") && me.role === "supervisor" ? <ReportsPage {...props} page="dashboard" params={{ ...(props.params || {}), cmp: "last" }} />
-    : view === "live" && me.role === "supervisor" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostLivePage {...props} />
     : (view === "live" || view === "teamtoday") && me.role === "supervisor" ? <LivePage {...props} page="live" />
     : view === "attention" ? <AttentionView {...props} />
     : view === "mytasks" ? <MyTasksView {...props} />
-    : view === "teamtasks" && me.role === "supervisor" ? <TeamTasksPage {...props} />
+    : view === "teamtasks" && me.role === "supervisor" ? <AttentionView {...props} params={{ ...(nav.params || {}), tab: "tasks" }} />
     : view === "files" ? <FilesView {...props} />
     : view === "dentalev" ? <div className="stack"><EvClaimChecks {...props} /><EvView {...props} /></div>
     : view === "digest" ? <DigestDashboard {...props} />
@@ -17678,6 +17949,7 @@ function App() {
     : (view === "clients" || view === "locations") && me.role !== "supervisor" ? <ClientsView {...props} />
     : view === "clients" || view === "locations" ? <ClientsHub {...props} initialTab={view === "locations" ? "billers" : undefined} />
     : view === "saag" ? <SaagView {...props} />
+    : (view === "qaaudit" || view === "deskqa") && me.role === "supervisor" ? <AuditPage {...props} params={view === "deskqa" ? { ...(nav.params || {}), scope: "posting" } : nav.params} />
     : view === "qaaudit" ? <QualityAuditView {...props} />
     : view === "deskqa" ? <DeskQaView {...props} />
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
@@ -17685,14 +17957,14 @@ function App() {
     : view === "history" ? <HistoryView {...props} />
     : view === "roster" ? <RosterView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
-    : view === "raci" ? <RaciView {...props} />
+    : view === "raci" ? <ReportsPage {...props} page="raci" />
     : view === "client" && me.role === "supervisor" ? <ClientView {...props} />
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />
     : view === "templates" && me.role === "supervisor" ? <TemplatesView {...props} />
-    : view === "sla" && me.role === "supervisor" ? (deskOf(me, handoffs) ? <SlaView {...props} /> : <ReportsPage {...props} page={props.params && props.params.sub === "c360" ? "c360report" : "sla"} />)
-    : view === "c360report" && me.role === "supervisor" && !deskOf(me, handoffs) ? <ReportsPage {...props} page="c360report" />
-    : view === "thirdeye" && me.role === "supervisor" ? (deskOf(me, handoffs) ? <ThirdEyeView {...props} /> : <ReportsPage {...props} page="thirdeye" />)
+    : view === "sla" && me.role === "supervisor" ? (nav.params && nav.params.sub === "c360" ? <ReportsPage {...props} page="c360report" /> : <SlaView {...props} />)
+    : view === "c360report" && me.role === "supervisor" ? <ReportsPage {...props} page="c360report" />
+    : view === "thirdeye" && me.role === "supervisor" ? <ReportsPage {...props} page="thirdeye" />
     : view === "limits" ? <LimitsView {...props} />
     : view === "settings" ? <SettingsView {...props} setMe={setMe} />
     : <QueueView {...props} />;
@@ -17704,7 +17976,7 @@ function App() {
       {mapAsk && <ProjectMapModal names={mapAsk.names} clients={mapAsk.clients} canCreate={!isSmeUI(me)} onCreate={(name) => { setMapAsk(null); setNewFor(name); }} onClose={() => { setMapAsk(null); }} onDone={async () => { setMapAsk(null); await reload(); checkPending(); }} />}
       {newFor && <ClientProfileForm ctx={ctx} me={me} client={null} initialName={newFor} onClose={() => setNewFor(null)}
         onSaved={async (cl) => { const name = newFor; setNewFor(null); if (cl) await rpc("projects.map", { name, client_id: cl.id }).catch(() => {}); await reload(); checkPending(); }} />}
-      {pal && <CommandPalette ctx={ctx} me={me} pages={cmdkPages(me, navFor(me, handoffs, fb, attention, tasks), handoffs)} go={go} onClose={() => setPal(false)} openClaim={setPalClaim} openCoach={setPalCoach} />}
+      {pal && <CommandPalette ctx={ctx} me={me} pages={cmdkPages(me, navFor(me, handoffs, fb, attention, tasks))} go={go} onClose={() => setPal(false)} openClaim={setPalClaim} openCoach={setPalCoach} />}
       {palClaim && <ClaimDrawer id={palClaim} ctx={ctx} me={me} onClose={() => setPalClaim(null)} onChanged={() => {}} />}
       {palCoach && <CoachDrawer userId={palCoach} onClose={() => setPalCoach(null)} />}
       {idleLeft != null && <div className="idle-warn" role="alert"><b>Still there?</b> You will be signed out in {Math.floor(idleLeft / 60)}:{String(idleLeft % 60).padStart(2, "0")} to keep patient data safe. Move the mouse or press any key to stay signed in.</div>}
