@@ -222,7 +222,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Reports › People - Stack Rank opens on the Stack report (Compare with off)", (await p.locator(".stk-card").count()) === 1 && !(await p.locator(".stk-compare").count()) && /Compare with/i.test(await p.innerText(".main")) && /Breaks \+ idle/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
     ok("Reports: four sub tabs (People - Stack Rank, SLA, Sasha's Third Eye, Client 360 report)", (await p.locator(".rep-nav button").allInnerTexts()).map((x) => x.trim()).join("|") === "People - Stack Rank|SLA|Sasha's Third Eye|Client 360 report", await p.locator(".rep-nav button").allInnerTexts());
     ok("People - Stack Rank has no inner tabs (no second Sasha's Third Eye)", !(await p.locator(".dash-subtabs").count()));
-    ok("the bar: Work, Claims, Audit, Live, Reports, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
+    ok("the bar: Work, Claims, Audit, Live, Reports, Workflow, Manage", /^Work ▾\s*Claims\s*Audit\s*Live\s*Reports\s*Workflow\s*Manage ▾/.test((await p.locator(".nav").first().innerText()).trim()), await p.locator(".nav").first().innerText());
     await p.locator('.stk-cmp-seg button:has-text("Last month")').click(); await t(4000);
     { const tx = await p.innerText(".main");
       ok("People - Stack Rank › Compare with Last month: before → now, stack moved, the Reports tab lit", (await p.locator(".stk-compare").count()) === 1 && /Stack moved/i.test(tx) && /Excel of the compare/i.test(tx) && /against/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Reports")').getAttribute("class")), tx.slice(0, 400)); }
@@ -500,7 +500,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await p.click('button:has-text("Add client")'); await t(600);
     const m = p.locator(".overlay .modal").first();
     ok("Create client is off until everything is filled", await m.locator('button:has-text("Create client")').isDisabled());
-    // 2.237.0 (owner, 22 Dec 2026): everything needed is in one box on top; the bar at the bottom names what is left
+    // 2.239.0 (owner, 22 Dec 2026): everything needed is in one box on top; the bar at the bottom names what is left
     const left = async () => (await m.locator(".need-left").innerText()).replace(/\s+/g, " ");
     ok("the needed box is on top and the bar names what is left", (await m.locator(".need-box").count()) === 1 && /^2 still needed: Client name Scope of work$/.test(await left()), await left());
     ok("the bar is in view without scrolling", await m.locator(".stick-foot").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }));

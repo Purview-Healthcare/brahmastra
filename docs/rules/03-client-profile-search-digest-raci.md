@@ -65,14 +65,14 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   default; the quality target, 98% by default, 50% to 100%; each biller's audit stage; the QA tracker), 8 Who works each
   desk & RACI (Responsible team, Consulted and Informed), 9 AR billers & sharing, 10 Emails, 11 EV folders, 12 Ledgers & QA
   tracker.
-- **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.237.0; replaces the numbered step list of 2.174.0 on Add
+- **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.239.0; replaces the numbered step list of 2.174.0 on Add
   client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
   target or TAT and its team lead (backups optional); Submission also asks who does the recheck. An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
   left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
   Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
-- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.237.0).
+- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.239.0).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
   later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
@@ -255,3 +255,16 @@ Payment posting (the Paid on the Posting ledger), **claims a day, each person** 
 client. While one is not set, the client card and the desk's *Where it stands* page highlight it with **Set target**. The
 desk's supervisor on the client, a team lead of the client, or the admin types it. Every poster and submitter sees their
 production against it on *My quality*.
+
+#### Workflow tab: how the work runs, client by client (2.214.0 / page 2.238.0, owner, 22 Dec 2026)
+
+- **Workflow** is its own tab in the top bar for every supervisor (team lead, SME and up), and for anyone else set on a client card.
+- It has a button for each client the person is set on, and nobody else's. The chart shows only their part of the work: AR,
+  Payment posting, Submission & Rejections, Eligibility Verification. The person who rechecks submitted claims sees Submission.
+- It follows the client card. Change the person, a backup or the scope of work there and the tab changes. Backup 1 and backup 2 see
+  what the lead sees.
+- A manager also sees the clients of their own projects. The admin and the VP see every client and every part of the work.
+- Green box = the viewer's own step (for the admin and managers: the supervisor's step). White = someone else's. Grey = the end.
+  A click on a box opens that page, when the person may open it.
+- The chart uses the client's own settings: names, TAT hours, monthly ledgers, the fax ledger, the PMS report upload.
+- Names of the team only. No claims and no patients.
