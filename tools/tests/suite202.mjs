@@ -182,7 +182,7 @@ for (const c of [sun, c2]) { const j = (await rows("SELECT scope_json, targets_j
 let en = 0; const evr = async (c, d, n) => { for (let i = 0; i < n; i++) await sql("INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, form_type, status, at) VALUES (?,?,?,?,'EV-1','Eva Testperson',?,?,'Full Form','Eligible',1)", "ev" + (++en), c.id, NOV, d, eva, "Test Patient " + en); };
 await evr(sun, D(11, 9), 20); await evr(sun, D(11, 10), 10); await evr(sun, TOD, 6); await evr(c2, TOD, 6);
 const evs = async (c) => (await AD("dentalev.summary", { client_id: c.id, month: NOV })).verifiers.find((x) => x.emp_id === "EV-1");
-let e0 = await evs(sun); ok("before: the client's 20 a day", e0.target === 20 && !e0.target_by_day && e0.achieved === 0.6, e0);
+let e0 = await evs(sun); ok("before: the client's 20 a day", e0.target === 20 && !e0.target_by_day && e0.achieved === 0.6 && e0.on_team === true, e0);
 v = await EVL("team.targets", {}); ok("an EV team lead opens the Team page, their own verifiers only", v.rows.length === 1 && v.rows[0].id === eva && v.rows[0].desk === "ev" && v.rows[0].usual === 20 && v.rows[0].done === 12, v.rows);
 r = await T(() => EVL("users.list")); ok("but not the accounts", !r.ok && r.status === 403, r);
 r = await T(() => EVL("team.setTargets", day(TOD, asha, 5))); ok("nor another desk's people", !r.ok && r.status === 403, r);

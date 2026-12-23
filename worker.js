@@ -6434,7 +6434,7 @@ function evSpanMatch(span, typed) {
   return hits.length === 1 ? hits[0] : null;
 }
 async function evPeople(env) {
-  const us = await all(env, "SELECT id, emp_id, name, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
+  const us = await all(env, "SELECT id, emp_id, name, role, active, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
   const byEmp = new Map(), byName = new Map();
   for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
   for (const u of us) { const k = evEmpKey(u.emp_id); if (k && !byEmp.has(k)) byEmp.set(k, u); }
@@ -19793,7 +19793,7 @@ const OPS = {
       if (!k) return null;
       if (!people.has(k)) { const tgt = tmap.get(evKey(r.verifier));
         people.set(k, { key: k, emp_id: r.emp_id || (u && u.emp_id) || "", verifier: (u && u.name) || r.verifier, in_shastra: !!u,
-          status: (u && u.roster_status) || "", team: teamOf(u), user_id: u ? u.id : null, days: new Set(), prod: 0, mins: 0,
+          status: (u && u.roster_status) || "", team: teamOf(u), user_id: u ? u.id : null, on_team: !!u && tgDeskOf(u) === "ev", days: new Set(), prod: 0, mins: 0,
           forms: {}, sts: {}, locs: {}, rv: 0, urgent: 0, present: null, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
       return people.get(k);
     };
@@ -19855,7 +19855,7 @@ const OPS = {
       if (p.by_day) p.why = tr ? tr.reason : p.why;
       return { key: p.key, emp_id: p.emp_id, verifier: p.verifier, in_shastra: p.in_shastra, status: p.status, team: p.team,
         prod: p.prod, days, avg: round2(avgDay), mins: Math.round(p.mins), tof: p.tof == null ? null : p.tof, brk: p.brk == null ? null : p.brk, idle: p.idle == null ? null : p.idle,
-        target: p.target, target_by_day: !!p.by_day, target_today: tr ? tr.prod : null, qa_target: p.user_id ? tplan.qa(p.user_id, at) : null, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
+        target: p.target, on_team: p.on_team, target_by_day: !!p.by_day, target_today: tr ? tr.prod : null, qa_target: p.user_id ? tplan.qa(p.user_id, at) : null, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
         qa: p.scored ? round2(p.score_sum / p.scored) : null, sample: p.prod ? round2((p.matched || p.audits) / p.prod) : null,
         need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms, sts: p.sts,
         /* The month the way the team reads it: the days they were present (Shastra, half days as 0.5; the days on the sheet

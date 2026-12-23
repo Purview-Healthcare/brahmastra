@@ -14775,7 +14775,7 @@ function EvRows({ s, clientId, month, f, only }) {
 }
 /* The month's files and the targets: one default a client, a verifier's own target on top of it, and every change kept. */
 function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
-  const onTeam = !!go && me.role === "supervisor";   // team leads set targets in one place: Manage › Team
+  const onTeam = !!go && me.role === "supervisor";   // team leads set targets in one place: Manage › Team (someone of another desk who helps on EV keeps the box here)
   const [kind, setKind] = useState("prod");
   const [od, setOd] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -14848,7 +14848,7 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
       </div>
       <div className="card">
         <h3 style={{ margin: 0 }}>Targets · {monthLabel(month)}</h3>
-        <div className="sub">The client's default is {fmtInt(s.default_target)} a day. A verifier on OJT, or back from leave, can be given their own target, for a day or from a day on, on Manage › Team with a comment. Nobody changes their own target.</div>
+        <div className="sub">The client's default is {fmtInt(s.default_target)} a day. A verifier on OJT, or back from leave, can be given their own target, with a comment: Change opens Manage › Team, for a day or from a day on. Someone of another desk who helps on EV is changed here. Nobody changes their own target.</div>
         {!s.verifiers.length ? <Empty>Nothing uploaded for this month yet.</Empty> :
         <div className="table-wrap mt"><table className="t"><thead><tr><th>Verifier</th><th>Status</th><th>Target</th><th>Why</th><th>A day</th><th>Achieved</th>{canEdit ? <th /> : null}</tr></thead>
           <tbody>{s.verifiers.map((x) => <tr key={x.key}><td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td><td>{x.status || "–"}</td>
@@ -14856,7 +14856,7 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
             <td className="tiny">{x.why || <span className="muted">the client's default</span>}</td><td>{devNum(x.avg)}</td>
             <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
             {canEdit ? <td>{mine(x.verifier) ? <span className="tiny muted">your own</span> :
-              onTeam ? <button className="btn sm" title="Targets are set on Manage › Team" onClick={() => go("team")}>Change on Team</button> : <button className="btn sm" onClick={() => setEdit({ verifier: x.verifier, target: String(x.target), why: "", back: false })}>Change</button>}</td> : null}</tr>)}</tbody></table></div>}
+              onTeam && x.on_team ? <button className="btn sm" title="Targets are set on Manage › Team" onClick={() => go("team")}>Change on Team</button> : <button className="btn sm" onClick={() => setEdit({ verifier: x.verifier, target: String(x.target), why: "", back: false })}>Change</button>}</td> : null}</tr>)}</tbody></table></div>}
       </div>
       {edit && <div className="card">
         <h3 style={{ margin: 0 }}>{edit.verifier}'s target</h3>

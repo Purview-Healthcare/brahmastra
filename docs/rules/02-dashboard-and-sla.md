@@ -593,7 +593,8 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   sheets by the DOW; their month counts the days worked. A day worked on two clients shares its target by the work on each. Before a
   target is set, the client's counts. They feed the desk production page, My quality, the EV page, the day summary and, once a target
   is set, the Stack report (days present x the days' targets; a typed number wins). Submission has no QA target: it has no audit.
-- Who sets it: the person's team lead or a manager above them, and the client's EV or Submission supervisor and backups.
+- Who sets it: the person's team lead or a manager above them, and the client's EV or Submission supervisor and backups. Someone of
+  another desk who helps on EV has their EV target on the EV page (Files & targets), as before.
 - **A comment is a must** (owner, 23 Dec 2026) on every change: a person's target, a client's Payment posting or Submission target,
   and the AR or EV target on the client card. A few words at least; it shows under the target, in History and to the person.
 - Nobody sets their own, every change is kept (History, Audit trail). From last month to two months ahead; never
