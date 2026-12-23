@@ -1,4 +1,4 @@
-/* Suite 200 (owner, 22 Dec 2026; 2.215.0 / page 2.239.0): dental EV production counts on the DOW, and next month's sheets are read
+/* Suite 200 (owner, 22 Dec 2026; 2.215.0 / page 2.241.0): dental EV production counts on the DOW, and next month's sheets are read
    ahead: the team works January's appointments in December. Made-up people only (a fake Microsoft Graph). */
 import { makeRig } from "./rig.mjs";
 import { fakeOneDrive } from "./evmonth-kit.mjs";
