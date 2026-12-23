@@ -51,7 +51,7 @@ let bad = 0; const ok = (n, c, x) => { console.log((c ? "  PASS " : "  FAIL ") +
   // the posting team lead
   await as("T2"); let tx = await main();
   const tabs = (await p.locator('[aria-label="Dashboard"] button').allInnerTexts()).join("|");
-  ok("the tabs: one dashboard, Floor now, Desk dashboard", tabs === "Team status & Stack Rank|Floor now|Desk dashboard", tabs);
+  ok("the tabs: one dashboard, Desk dashboard", tabs === "Team status & Stack Rank|Desk dashboard", tabs);
   ok("one table, one row a poster: the work and the stack side by side", (await p.locator(".pboard").count()) === 1 && (await p.locator(".pboard tbody tr").count()) === 7 && /Attainment/i.test(tx) && /PKT %/i.test(tx) && /Stack average/i.test(tx), tx);
   ok("suggestions and Posted by day are still there", /Do today/i.test(tx) && /Posted by day/i.test(tx));
   await p.setViewportSize({ width: 1440, height: 900 }); await t(400); const over = await p.evaluate(() => { const w = document.querySelector(".pboard").parentElement; return w.scrollWidth - w.clientWidth; }); ok("the whole table fits at 1440 wide, no sideways scroll", over <= 1, over); await p.setViewportSize({ width: 1600, height: 900 });
@@ -60,6 +60,8 @@ let bad = 0; const ok = (n, c, x) => { console.log((c ? "  PASS " : "  FAIL ") +
   await p.locator('.pboard button.typed.need').first().click(); await t(700); ok("a yellow cell opens its box", (await p.locator('[role="dialog"]').count()) > 0); await p.keyboard.press("Escape"); await t(400);
   await p.click('.dash-filters button:has-text("Today")'); await t(2500); tx = await main(); ok("Today: the work is today's, the stack stays the month's", /Work · today/i.test(tx) && /still under way/i.test(tx), tx.slice(0, 600));
   await p.evaluate(() => { location.hash = "#/handoffs"; }); await t(3000); const bd = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok("the Payment posting tab has no Team · compare", /Desk list\|.*Ledger$/.test(bd), bd); await shot("7-posting-tab-no-compare.png");
+  await p.click('.nav > button:has-text("Live")'); await t(3000); tx = await main(); ok("Live is a tab on the bar: the posters right now", /^Live/.test(tx.trim()) && /Asha Testperson/.test(tx) && /Last work seen/i.test(tx) && /active/.test(await p.locator('.nav > button:has-text("Live")').getAttribute("class")), tx.slice(0, 500)); await shot("8-live-tab.png");
+  ok("the bar stays one row at 1440", await p.evaluate(async () => { const b = [...document.querySelectorAll(".nav > *")].filter((x) => x.offsetHeight); return Math.max(...b.map((x) => x.offsetTop)) - Math.min(...b.map((x) => x.offsetTop)) < 12; }));
   // the manager, then the admin
   await as("M2"); ok("the manager: both teams in the one table", (await p.locator(".pboard tbody tr").count()) === 7, await main()); await shot("3-manager-both-teams.png");
   await p.click('button:has-text("Team lead stack")'); await t(1000); ok("Team lead stack is still there", /Team handling/i.test(await main())); await p.click('button:has-text("Poster stack")');

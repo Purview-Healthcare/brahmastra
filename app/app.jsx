@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFEAAABcCAYAAAAWEVnoAAAlfElEQVR42q19d3wUVff+c2ZrqoBIT0ISSGgJRZqAgBQBRUXFFwUsiDRRQlFAeq+KKCgIgqjgiwURRUEQBBGwUEVRQNLAAirS0rN7vn/slHvvzCbw/n7LZ9nN7szs3DvnPuc5zzn3DgEAwKGXeALSAKTrzzQADeH8IOE9O3wmPpL8QFoMkB4LpMcAabFAagyAWAAxIMTCjxj4KRY+xMDPseDxBzjy9po43mkEdaAc+PVtfHDDD8APwJcC+NMBX1ro1Z8G+JJhfQ/AT4Cf9fcAWhPhZ7D5fQ0Q8vX3mt4EbmC1n9IBTgcQLzRSaafm2DlURqeQw+dURgeWd1xaAdDzAE0FA/CPP8VR3/zFNzxZH546N6AVHQMAnBg1j4+Omrj9ffG6EfD8B9axmYARBAwm67qCrfdMwGHlul8Q3ovHNc6TSW4Akb6R/iQAboDB+lGoNssNJQfTY6ceYmETKr8DJSseDCAWjBhUWVfI/nap+tnLh/e8dgMiusV1qdt4Ie9ld2KnAaOyAWDMA8LmBLysW506SNj4j1g5NDs3i4BQj4X2MbdnuX3MqiVSWZalXi8O25f2TuQyLdbYzR0fHTpxImHjNDASgCCDoMHfoQYiW1TK2jl/Rqg9Qgc69L3jmZf1vXyefE2jTLPMVN9abITUGCp//BKVPZTNzmTHZnBp0Lw+bDxxDEA2QGRaE0V6EPlAHexc9Tp/UH0cl92BpHwW2pihtk14Sn2BcnvRLbVdHXb1HS4TledlysHE+4+EfM38iRz8q/C/2c+/0Nds4Bcvy9gDwvcAbiUAy0gAdQIx4K4ejdiMZvjgyFIuOPDvHWfunrwF/z8ex/RnYwtLjTYafWVCIOmdKGOa0OBfysFEukbvLFycpFkTOLJnLWgVvbj82qmHwIP7Jq5LqJ3Zb0J2gx1LQrAlYE8L/fCBvwql32bWLYUBb+Mq8Dau8pm38nw8/fQ4kr0zw8eCxyaWvbfw6tYvHqcBSGfLEsvHRHYYdk6dwuVfQQ7fifEpj41K6/UMxzySBFclnVAE9d2OXspKP7ma3fHRIMMSQSBo5iGTp0ynq68fR+CfYhN+xH8AIeLOZKw4sJbnTZrC/xsesjMm4powUcE1IgeAv8YhGw43KvgWUQWviXUSBwEArwvwuMBMOhZC8puMf9BgzlSq1+Ixyv84E8GigLydQTkqRiB6QBPM276ax2dM+NbegaR0oIKRJLAM0xKpvE5UO/AaOOI1+hnp+xLWLUYLvZIM3ESidWnmQQ8o1vIhgFYjJ1DRx1nNi/b/YTspwyrdSRURM6Jly3HvvMpPTJ3dtTMBbQm4GUAjEOoAiANwE4AYAF6x7wRbkqkbyZ/r22nGuGY2xj6DKfQ0/zbYFId7soW0ABInjeWE0WNY6kS2LIaZpP2ZYLdA/c3Nwntm4D79z1vHTTzYZX4GXV5y6POS0/+alsTS7wDeFjVR8eG0bcmvLGJm4AAYx8A4BeAMgPNgXAaj2Gyn1X6G3gdknWyoqfLfmg3IrgkTnXliwqgxvzfcvYhjB9eFu0aU+XntPqN6kUu3MAkmjKtJE0ULlCwV6QBqI2fTxmq2syDgvr/mdr/38CDKW/0DghcKTWsWrRIg+LvWRYPDG/iBmXO4LIwsMzAojyfacJCujyembpzHFUalVHclRttYfkSLmzZG3h0XuoKCVRmP7HnFcy6v+AnBglKJI4Za9gMYWcD5C3+c/ngFHxz93DqLdlih2aO3Tqf+NftRweaTCBYFbMdhABTtQ8R/0tH7q/XcZdQkduSMZpRSVvhLZfDEk6ELb/ZdsuKgwlyV2mOe2ePPSNWvPhw7naK9UngRikEZoJUAgLMAJTVZxL6WVU0eCBAOAmhDAJYxPI2qwNOoSt+DtyztW3jw3LDcLTOXY616NuMpYd7MFt5aFb/ztooDMUnnxQS4q8UiamhbdOm4hgt2nVp85sXZo6RDHCKTI4pEXsRCNo9p8kTdoFMhe6fMciiMQR2DSBZ5k2PEyNZbiwcSwIN0aI8F3hW203lgMxN2yRzD3qbV4GlafVmdlMXLEOWveX/u0N99hopTHfBj0vd+gKaPfG6nv0e92zxJNwqWT2YU465XFdGpVUcmpy4ZuWjIU667iYJEADcXQz6yGALLKg5bw5kd+JE+HMneC4lTx3Lt0WOCkLGpQAofyYE2KThl4p6NsWkSDzQEAnJpAsyEPLy/fQJ8DSv/9r53AU+/HSFnKBCjOYvndprT/VG6+uYh8MUiK7RVvLmvYwrGff9xIHHiLDbJdXlqVlieKPEjeTgmL53YuMEXCzj2iURo1XzmlwnTxvUmRgSL8a5iscHioPCd6EGtDeNmBbrA+M7hOMFCCy8lvPO5EHFHChoceo9XrprNTg5j6awp9FLL+yn/05/BJQElNtdHR0wEIvq3Qsqn73NC2ymM66DIbkeeaOyUGHqps2QSR/aoDs3n0htvmXRMr/j3Q57XAmlSLl/Bd+ef0SI9z3tSK+gegSyiS68DzIju99/t4lmHYIFwGEBrALePGO/ese7lUl/rWuaQIn07gKDF+hHVJw0rv36H89778eKZJXMq2v3AGIqfOaetN7Hy197mCVIPGb3mqlkRUUM6IuX0u1y45dipM+lIQeVrINvWVRd4ETGQE/oiqldNkFfTrUBnlwJH1GK9YJCdB+oNyP100Qt5X/4xzsYDAYCfMDGQQZIFMoAm+ma/0N+BpP5D6fLSA5tLTl0QPLyA/EzQqsYg9uk2FeqsXcbJby+Ne5+BjxnYxsBuBt6fPGHvhv6D6crSr/eVZl0wR4f6cCVVQdTwznWTz67mhOnPt2JmhJ6wPZ1jZxUHSjiEQ2TgiCarDmKkIUUi1iYuV/AfGw+UBoE9Fg49GwNIBKMyAEbTxXPuatxjIOWtOoLghUKbhGXs62uZAF96XO7YBQsdh/j2pTPbbuvxIOW//R34sngcTYrdvTcnwX9Xk2+S5r3I5fNEAAl3j5tQv/88VrGAgwIOmWowQbRiiduxouyQrC6LeCR6daeIBTgKRiaAvyX3c+ui6dRu+IOU/9FxcH6JFDiZ5+L3IOKeRhi7bwMPHjeNneLlb+ZMon0te1LhlmPgkoBsbQbb8Hngu/tmpHy5meOfnsyOwznp82nVU9dM44rDE2Z760Vb3jReJdx63BsUPipkJcJQroApl2ku0WmRSb5ed9jPeh7Rd88a9cJnDOBjAO8BeJuAlQRkPTueLp44X7NoT455HpYXDo0MrXI0oh6/BU98uo4fyJj8dhMA9XTIrw6gEhGyRo+i/A8OdC45kG2NKOVcXFUrIGpYN9RZt5ZrTpxzh9Fkd+3nxnBsUiWgoQsh72g1PuXtmUweDeR1SRZjxMIgIG9jLmKeSAH5XBIPFIdy6nPzGD53GD1wIIBY5M39BVF96puhCOsDyuC8ntSbepz59kNO2PQLWs6ZTn7SdcCBgP+Pob/70kBvLZ+8wN8u8VlPw+pQeSsDcNe5CdHJVfonN1vRX/v9SpPPnxtzVNIWZ0zY6YoGxT028Rt/j6atXLVvks6XdNx3N0lETMP4TxMwD9lzxpMW+2g8KNJt8rvQa8ixEGnwt7lJ5lUK/cleuICurDpl44HSw++Bt3FlfT+RBwqh33MBKj54TuKBRvONIahVikT0gJvxw5Y1vHvoxA1QciyDJ84cO+jexynvtf0I/pWn8FJLPfK1SoKrR8MjnRcuYpjyioVBuYdmtT75yf1U8O434PwSqd0mZnvciOjbIeRYKcot4xQ7i9jhOCAAcHHgqsoDbQqOxO/IhokAdEwKg5tsRQ3u5BsR/WTr+3Y99SpvrTuruZpjGf3CDBrVtjcVbPoBXBwQ8JKsc/G64b+zMTru+YSbjZvJJs0R9MPsamOpeO+xesXf/SrjrYDt8RnTFmskYBmpgXgQkoUZeqCJidbD56wHWqlHEixZihxolZXfZeEc9O1+UKIeMeLxtU6A98707zeWPG+ynbEEZBAwhICssc9S/senmhV/l2OPVPR2u26MQeSj7dH4o/WcmDF5uQXboW2ymo86kTlgAOWv/AK4XCBgZaiNQSa3W9TRWQQ1XR63MIWU4FcwtgkejxPXMo0oEJRyIvKXA62DvcUS5rIuhDEzeGkghNlm7G2ApRv+ng2x4Z8NXLjwJ8znKSTmTfzIOOwDaMTTk45H3NO4vqtWJcdcibtudbjr1hiS1ChuCOfnp2aeyDhp9sMVANGg5PXr2dOotjTMNLBPMy3M4IEGJoJRdPTyjsCfhXYeKPRig69f5YjbasCmBwqWWLT7tzwuCjrwQOtR953K7E6uZNMDGU0AJKM059Lk0pyLgkVrkkW7boxC1GOtsGrrOn4+Y+JeVTNZsWRWg+VdHqCC9d8jeKXIPF/pfIjgbVMfvnbpJxLjX2KVL5uRGGkSA9FYwSsxz5Dz7PwuV97NOWbjgeIhozxw171B4nes8MScfYui8zf9GoYH6imWljWhVY2G/XyOADiN+IUjZsV1fYDy1h5G4J8CGy81/nYlVkb0kx3aLHxzBc+YNq+92pnrpo+nxi16eIp2/yJzS5HD+jzw9WyOlIbbOGHTXGsQsp3rhniixO80GROrETSf620bD2RZMiN1P4eIBUUBhyQ5dExcrPA7/WoT4RjMcBsMIHvGZPrllt5U8PFP4KKAxDtF6/K2SoLv/qa7J7y4mO8l4A4COhHQFoT3iEozhw2jq6/vfqbkSK6MtRSycoDgqhiDiIc7ou6uTRw/fMoxFZOJCAztshZKcJAcExltOQcw2CfmRBh2THTKvzCHq73RPaQZ7z4O8MiwsXAjU9oKvd6JUJ7llhnPUtGBPxKK9mSa5yV5YQMvu6chde8nnDBhNu/Qz+kAgB8B7Fo09YXT/R6hvFe2XQ2cvQBRRbLaRXAlVEXksDsbuevWskUzGiFfcyyhIJYlbQc90HIaUCIWERcdmLfEA4VHKYeJWkInXJOruNVcSIfVg3NvP/gkXX1973OlP50zMVu1aK1SNCL7t8XQz97nWk9P2mEFr6HXQ6/OjDnY7R4qXL8X/G+eErtbGEh+r8QujDZoNh4YVGSxICJlHkl6tiv0yP8oE4FLRXYeKDS2/vzX2Nuiho0vij2c99YRcFFAyomIsHlw+cslOeve5B+nze0o5liYgPvqzJh3f7VH6OrKPQj8nWfDVQsvqyB6aJdOfdas4XumLWyj4uWJWePoZK9uVLj5e3BBiZKhtGsEzEAQYM3OAwVMu0nIkYg8UNATs2fPofyPshx4oBCgV4qAJ7WybMlmQmg1QIuRPXcmlRw7p1RAEH4SGuptnoDo3o2/PPzii6bnXP6q1ZkDpk+nk+3uocItPyoRhiZxVU+LZLh7tdjb9fklDBCqgBALMkvysj/PoJJ9h1NL9v9sw0AIbAakIWh4ZwOjWE3g/y3HuqZ30mT8C1wqPOukB4pqudFq0cOFDvw4wBkATwYXBqyP9eM0NPDQwCm3hogeDXBoy0be2X4mDx1uOR4AmMPA06MyKH/N3n7FR8/YWYNJDN3wd2+GlD1bOX78HL4EoMiAbGJkZmacPO0aQAUrt8wt+THHxEAzR6MfWAOgqVeMDK9hCLO6+iJHIpriWbRSZz1Q9OAk5U6cCxXZxgMZTQHUUXCI4KoUjaiHb8HO7u/wR79MWSSlUQGMnTf5nQl9HqH813YieP6KYP2aTkpCf2sVYxDZvyNu/ngjJw+fslPKrxCQ8/C0Cafv600Fyz91Zhhgn+ak1MptZL/K79iu1dj1QPG7YNBZd7TJyZpDjuUwgF9DMTDbiy5cdaogcnCHUR8cX8HrNr1aU621mbN4Bs3p0JMKNn4PvlpkVjCosbArsSqihva4LXn+Wk5uvfA2ta9yX5lGgdxzEkvRDTNPs9XGsOCNbyQAVCjxQFVPpHIKdQgo+PgUUBiw80AOYWL8yIiTqdvrsjvpRrseqF+yQNaF5Xy1WBgt8tPbpg48KclnV8xewGOIbAVMSyeOoTyttGLJnuMmDySHQlZPixS472+3M7HGMhbrIUPtZruWoLn/1Gy1MWKy6l/dEuGgVocNlMlWw5i1bQYV7Myy80AigAcAjChXQkVoVWIsTZNlz1lj8fBhhXty6hXtzZTjXjFPHemF/74WqLtzE88fMZnVIb765u4X1wwbQldXfTGm9KczVtJNOC/mEF56uzVHStKXHP+uEbGw1AVmfiXI0ZqzIs1SGYjKA8lJSJA8u2azxuA/BWWUlUHK4cilzlZf1R418ESdgUMo77Xda0pPnpc5nIDp7moVEDW0K+a+9w5PGjPrCVnWY2xYNGXRh336UP7yrQievyTFwiIP1CrGIKL/7ajz2WaOGz51L0nYrpksRIMDn7Jqy+ReRxmaohSp2HIsFviIPFCaJREmFnYqyGy6eOaApgP7Ut6qPQj+dcUWRRj7eRrFwT+gw8qxS5bzXQ7FnduXTqftnbtR4Xt7ELxa4MgDwYCrdg1EDOnVRkuoZsNs0uiqxkH5ChBpUlEPBRFl0wPtE2IioSg4TErEoijWITwhgN4AgYrFnIgYCzM3sxfI68fteHgqtb/1bir86BC4oMQRK4kIvs7pSN3/BQ+atIBFx2MIsd/MeIZOtu5AxV8eBUpZ4oESBvp8El8ENASCiNJIE3kggYMOJSWs5oVZjZWjVB5IauwcVCbmsPHZAKBWhfsDf162Ppd46yGAgd/HvMpnXnuTTyxaWs+sBgOA0cBd1cdQ8NRf1Qv3/CLncIRYmGIj4X/oVgzc/BE/MHzqflW5/5cIxzMGUdHaLwaWHs+10QzL2knyIRqYNDnPauCRWNhILgMHzX+k8sRQDYTMAxW41BRlWrD43Gd/O3yi/Y8UyL1oq9kGmoFRF+Rywdc+Ff5OqT8fe/Flfvec7KPuSen7Z9/HB1P+6ztnlB7/zZ4T0V9dCdUQOezO1vetXsvdZy6+Wc2xZK6fsPrXNfdSwZqt4Et5gkVrSsRiRV2aI79TEvhsq10pgyc6RSyiMCNuE5T8HUqy/7HxQMYhAKeE2M8NX7c0pH63lb9qNcd0+IYXHrRo+tTBvR+kvOXbUPrHRbsGqL93N0+Bt3vLAx3nLGHblDQCcj0T6GRuOyra9LWEl7a6R811QVNrpB10wXxbNZVdcMm3qSc2FYfseWECQGsAejn0ZwAOPJCFgk7LQrWYCET0a4ddHT/gjUdmzHqhGawJQwCefXk6Pdv5Dir6cD/4SqFjVZrm88LX8xZ02LWLm4yewyaWC8/sXk/TqTatqXjbNzbMBggBEGvspAcKfRBkVGC1xlctnWNL6XGmL6K3I6Vm+zGARyhemZyLnB2UcXdyFcQMum1i4uJXmV1s22/61Geoa+vb3MVfHLUwWxp5BKoUC/+j3ZG+YRPXvnfGfKu0kE2ynf3sYAqcOiNELKEL5oJWrCGo8EBVT2Ryk9OULZaKyfyqaUremdhB59O9syT3kH07vtks1nDKiRiY7uvaGBv2bedVU+azOgHyViCwaOQQyn/ry94lh06buRLVm7vqxCNiwJ1jk+54k5v1yY2xRpJ+xNKAErFoAAI+jUU117AClSc68cDr4YmiR3ao2VZlcjW+FmeCSpgrWTeAG6Lg/087rNyxhZ8fPrlY5ZcrFozbkPXYQ1Sw4rN3Atnn5PMxttM0uNs1xpX83y/X/uVlRkPZWpwmTGhqNRWJ+Q/ZvYZXrJkCBq9y3J/E+im1FkcpcVbywlzmRBqxIsPCXFe1iogc1tOz8J31PGPyC7cav99D/43cpdP6vXd3Typ4axuCf1+S2AkZTCQqCt77OqHOll0cN2zqXwCBPB4Js8nARNJI5oGquEBcavE7kqzAuopcAjUSCTrnWCQe6DQnBjJvBR1UEuPW9yVHcxC8lG/LiRjbudOT4L6n9VfjZ77EDOAzBnYCMPKpW1+YQFs7d6KizfvA+UVC1CPwwOqVETHkP5UT3/yQER0lYTYDcAXh1cxqLxL5D1vxM5NbijSUvLOOZX6b91NpkoN3JLVmmwA7b4UgFst6YMmhLJy4pSsV7zimjCIh0vB54e/VFs9+toUHPzVtl8gJjfdfT3ySklq38pV8dcSBB+rqTuN60KrcaK/gkHiiLcdiDrGisuqx1dJ423bC6Lbrger0RArDSe0xtVHZ+/hzQPebhlDeWzsfKT6cGTYn4qp1EyIH39XhiWVv8WKGR8XLtYTiH0Y8SkWrP36u9Odse64nXB2mIUCIPUsa2WY92ev+FMmMLduxKss0BcpU9dzYTs1hK5UWofkQjiqLWLff+5GJb/+nfz8qWLa5OPjHv7ZIxchje9qk4cjefcX3jVvIYjWr8f7XTybNO73+Lip6+1MEL14Jq18aviQQSlTJ1sVB54jFKUPnFLEYPFCe5qV6V5L4ozrPhR3mvuh0y3E0iDmWx1+Z5Xu8azcq3LAHwauFSk5Er+WJiYTvoa7o9cnn3CljpnQ4rxGxRI2jXzu2puJd34VWBFBZiH5MDSCNSO5pOccCaBQMOEYittBO1gOJ2SFikfPCJnQI82hUHsh0QCgqUHM4LHUgCwCQMW00+aIKK5TsOeY4C5VIgyu+GvwD7sFtn+3gm0fPlWMFArAByL7jMSpYs/HV4OkzUmWGNWNWKy4/YgGxnd85r4bBHGbupBA3SzzQYR6xygMlCUyJf6XZTQ7Xdlh6l0uThj9GhW9sHlfyY1ZYbNOqV4Hv4Z5oumk717x92gGVTZ1dOmn46d5dKfj7efvsAQS9mnUpNXtUIuZPJB6oCNdBuUY6ZEGazbGo/M5u4A4xPDcPNV5TcyKabTiHm2U/Z9HkBQv73keFqz4B/3XJVtNtWJYrvgYiBj1wc9JdGzju0vwB4loUAMB5BXIe21S2dQlEqiNzSkKxUsMoh1alKg9UhzM75ESMWQnmMyjOStDPyxjODjxQxcNw8bbxePWlybSsa0cq/Gg3uKBI4bpWH7iaNID/kXtW1856g8WpbggEHfPYmqiOSCqssXNQ89kwhUiZ00VuFXOY5ByLyuHIvMrC2NWsvLYZieiWaLIEtT6wjOHsvOYDY+3Upymw+2hq6bfHrFmvYrSiW6qnUxskZx/g+FELQrtrmt3rA9Bs3CzgYIkcdpK9Ld41+zVon+qKcJxUMBt7Dvx7+Tck/GVLS6TrWzRj/fiBJz8a+hAVrtq4LpB5NiwPpIo3wPvwvUj67zam6GjH3I9GLPNAkydaNTn5UgRhVP0r8wDV+kA1x0KKHgjjtxwyfqKCzNxCnn2qWrwkyorzBsVISV1Iw7KS7a9M6b/z/m5UtPYT8IVLjjO0CBq01GRo1as6Ziw1u9e0ialFNh7o4J0NTLHNlVNVbamSQgXKsrN8qh4IRdV2tEDlVG9Xvq+nv/9u0Tg60LkVFX++B1xUbPLAsLU8Ql2n28AfiSQJYiTAPggWGJoUo8z6ETCPCc45FlN/s6oS7KsCKBZmvgqoSKIQQvIyBvbLIgaOyhIxDsOdCLn1QAn5i9pQfOJed9NGFqdV1RQherMiFmVmqNCyIjUPy3b3bMtB2LJ9DnlhGyYaq32IvNXARDUuZ2tCebnWWIbDsX1GQObJ0fuyzvWiwpXvnAjk/i5HdCxHThR0saZWLlCEV64fBGy8yiHvXGYtTthtbGkGp/pxS8VRs23GeZTdgeE1SbYtpCGf3pmeU+plNW1PJR98Ar6cZ/vt0OyGoFeTQSv0kpz3EssaIDlHFKIoW9ZlJjtIhXggSyvY2UaEsHyB4bnFWJilJNa1WeBW5fPjyvd5JIsmTEDO3JFUvH5jtsmnBVwOQit2q5OcCYC/QzJSs97m/JW/7IdGP6jfh86YBUvi0lB+2raskQSzId4nr0oHh4JQa9IQKW5FsRrBCTpZozMGctnDWSLwjLnx0F578Z2Ab3BbiKukGH7A7fNluQN/XoWraowtonDVroSYYW1uKc28cItaOxOmPlOVapWIhcvOrQgem5TtbKq6adRcTgdeKwF3joDi97/CnuiOcN/aFk4ruAXz8pCzMGOHlrf550mB3y7b9UAdl9xJlW3zRGyLxICKbDXS6qSBcHP7lE5Ua7ZZ8d72yEgczuF5otOEcZUzst7+2rEzODntW/beeycoKlpWj/TzD2bnouTDj4YDgPvM/FmzMR+za8+YxRF3NQRFei39jRBmbp9tZd5g2Ll9ZB0H7ADyJAe4HG7NWiKHuX0kLcrrVCopog8A9NA/2udglU1GzB3uapa+1NeovskDbdrmlaso2bIduc9nhMBnibAuTvaaiVR8vuSmoq8yJSXHVhtDBG96TdR+Y2mCcAoxjnPloNIqux4oYyI5zhMRLUiq5THwTpzQKWIgCw5L6K6dSv0NM6PtonXse6TPUnejBo7VaSBC6Ze7kdmpPhkdaPyENO5OL3vg79NnnqK81/a/VHLivFUFpdQoupKrwpeWmJ0w2VyHJk+tD1RzLE7zhctXyB2WeVOjGged+HowsPtzL/Ptu4+xu31rm4pvPEuP/YTit9YPzBnb34nbwW3jRwBy2mAk6mFkwqqp7O/VBK6K0bJUBoIW5Udk31uQ0nEjl574Q6lsJXVtIisWJtirck2vIsTM5vECci2PwQ35f1NxjB36DJl22dOza4y3ek+FnegWyEDwz3Mo3rwVZ5dPIQwIv5KpG06VYEZnzptOACPxpcXsu60+yOsWsFIvya1eAd7qFW0lZUHl4rCoB4bx9LxMmScCANwSTD+H1sdmpS7cyP+WpeIoi5XHjVl4/8CGqR/40hso6Q7BKV3NQ+mO3ciZMZTQvKV0okQybuuLUFqLL0p1iYIYmZUxkgre/e6hkqNnlRpph5lYhh7ITnRR1QNlUZbYHtUwfWs20l4fyNcsgwHA6OffYl/fez9wN26o1OJYGFi6/3vElsTF5twwlLDdlhC2J8mkxcrLWXwxZ/bk9b/2eYyuLttxMZB7wVYjreqF7gZxiHt68kE1xyIrIuKPzJMjJ9OCWoFR3xGvjOW2GM75M+P9tAkv8aTdR9ndsa1NJTKOGTiZicJV6xYdW9Obvl0bfeV6ltJ1m1HINS4wdual2RUBIGHSbPbf2Qx0Q6QUyRjW4kqujqjkGs3qtE/jq8m1KtCGrxRvr0L9eIDrQ11nm/EtgBgrByOss62uJM9CHpYBLBo2/ay3R6ea3t49dRQi5eIRcOFfFG3Zjn2Lx5HPAyBtgrKwuj1yunZMLGfZuxxMJMxiJL6whL1d0gC320aOGYCrXhxiLuZdDDatY4s6bHrYK7Ct8fCb/lWcMmaN2un/jrM+y9APtnrs4q6ulNrb/IP6hdEvAS4uRemXXyN34uOmsldVuiAkR6AiJiqQ7pbX/BLq8ehaFicnZAEUP//FJu7KNxz2tKxrzlYSuZ1WMQZahRi7HqgpZ7QMSs0PUJNbwUfHUarE1Ma/BxdatxJBdcb6BW+wr0MrwOOVRggLuBI4+hOCp0+3/2Buxp6WGIAT+s+fI0JVAgrFkFKxQmaZ5bBsiaysp8q41iXdc8eNOgKA4kdOWetpn97PnVJDXrnTWfkJW5soXrWQY4mx5sHIqT/TsWxZspg9XW+Fu0u7sDw0eP4fFH/0WemaFVM8PieOarT5OhagFEBGXZC2nIV4w+Bm7uIZ/U/f15sK3tiB4LnLYarABC5WIcamPjjVbANyFYW47s7e09OP7snfxd7ed4AqxDrkhQkoKETJps+x4I7m9NuKqR6nmzeIi5WzzcFez2Ll75VzBa5h5XwAyH1hMp3q0p0KN+0H5xdJqrbIA3092yHpvd5ca3iVXyBlYclei+OgjLs7tob/iQfTtfga+j5ky4mUfncEBbuP1p09YxgBoQXbxOYcVVTtf6XJS3ZDCn9TGwMSHyzL0q7/Bg45k0dR7RtXJmqaN9N9S0NByLCulLtebbjrJaYmNjvO2o0VbZENQ63lsTDVVau6BfjKKsbBs7+jeOvOH8ctn5LmZ0HcIC5bBhP0STOribJv4FBmxGI3w3IAwmGT7OWDspAOijs+fYm3Q9OnXMk1hQZZ5+du3tCW45YOpc+FDqtfGh11NR+lX3yFwTOHk++edsDy68i7qIrQ9S5WTuXe0OZ/uIGDsNuZWvOfPh01iArXbUPw3yvSumJOkYOoBGVyA7ia1IdTJYaIgaX7D2JuhzTtkZnDyemGDWLFrlNtojWPxaGM5pqa3QihxWLmwrpbWhz+3x4uCHdfiwzdMa3bOQBAwrxl7O3cAvB4YAs7hLWwS745Bk+DZCAmWtqOBdE2mHkWxV9+ve63Vyf3d8YcLluWNx5RMO+SFkgHtHSA0gCuoOjCCoJZPJEI6GcvHwmfcLo247Td2+TPukDVGOTgXUqcdKUrUpK2eRqnWuoOy4qNt1XjUMKIIbEIYgJfvorirV+iY7dR5JvREf5XJsGn32JOvKmNeMu5PsTYCvlmNta2hBpGssrATrpengjhTjj0v/ZaGGYkdqZ+zKxZe7YDRyjuqRT23H0bXFVulBV0Nf43sDIQQMneg0gf2Y/8PzS5DhmsvO/ZEjauGxMpzA1dyiOG14qR5ZDXM0v/pMzbN1Pxp3uAohLnuYb6OQVP56J47cZxKev7EQbJiww5dxA55KHLxkNWCfe13OjL3G4tgAVhNFNcG6yUa41V1Q3eATBUj8f/pupFX7XxJdXa625cX/a6V/JQvHUXzswbQbdGdgbSQh33wQig/y7rN14I5+CER49yLnr0cqB0mX2Cp4SJ8o2+rNCJHi4LE9V1H9gZZcsczgycB3CTSDL6Sj/0BwX3gS9SrSfX53nv6RapRUeheNe38E/qRhUwANWU1GbvJbIoO5oVvBNu9GVipBMeQrht55Mi5SmfJ/4fzE2OofoE4vQAAAAASUVORK5CYII=";
-const APP_VERSION = "2.240.0";
+const APP_VERSION = "2.242.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1347,7 +1347,7 @@ function SidePanel({ className, label, onClose, children }) {
     </>
   );
 }
-function Modal({ title, sub, onClose, children, wide, narrow, footer, unsaved }) {
+function Modal({ title, sub, onClose, children, wide, narrow, footer, unsaved, stickFoot }) {
   const L = useLayer(onClose, true, unsaved);
   return (
     <div className="overlay" data-layer="" ref={L.ref} onMouseDown={L.shade}>
@@ -1357,7 +1357,7 @@ function Modal({ title, sub, onClose, children, wide, narrow, footer, unsaved })
           {onClose && <button className="btn sm" onClick={L.close}>Close</button>}
         </div>
         {children}
-        {footer && <div className="row mt" style={{ justifyContent: "flex-end" }}>{footer}</div>}
+        {footer && <div className={"row mt" + (stickFoot ? " stick-foot" : "")} style={{ justifyContent: "flex-end" }}>{footer}</div>}
       </div>
       {L.ask}
     </div>
@@ -2063,8 +2063,8 @@ const HELP_TOPICS = [
     s: ["Open Manage, then Clients & locations, then the Billers & today's team tab.", "Each client and location lists the billers mapped to it.", "A location with no billers of its own uses the client's billers.",
       "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
   { id: "addclient", t: "Add a new client", k: "add new client create client setup onboard customer practice", who: "Team leads and up", f: "l",
-    s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill every part: scope of work, locations, a daily target for each part, the production file and the responsible person for each part.",
-      "The client is saved only when every part is filled in."], to: [["clients"]], p: ["Add client"] },
+    s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill the box on top: client name, the work we do, and for each desk a target or time and a team lead. Red boxes are still needed.",
+      "The bar at the bottom names what is left. When it is all filled, press Create client. The lines below the box are optional."], to: [["clients"]], p: ["Add client"] },
   { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In the Locations part, type the name and press Add location.",
       "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]], p: ["Edit profile"] },
@@ -2214,6 +2214,8 @@ const HELP_TOPICS = [
   { id: "live", t: "Live status (who is working now)", k: "live status floor now working idle who online today realtime", who: "Team leads and up", f: "l",
     s: ["Open Live status.", "Needs you lists escalations, client requests to send and missed tasks.", "Working now shows each biller, their claim and their pace against the target.",
       "Click a biller's name to open their claims."], to: [["live"]] },
+  { id: "postlive", t: "Live (which posters are working now)", k: "live floor now posters working idle out today share out posting", who: "Payment posting team leads", f: "dl",
+    s: ["Open Live.", "It shows each poster: working, idle, out or not started, what they posted today and their desk.", "Press Out today if someone is absent, then Share out to give their open claims to the others."], to: [["live"]] },
   { id: "outtoday", t: "Mark someone out today and share their claims", k: "out today leave absent half day rebalance reallocate not logged in sick", who: "Team leads and up", f: "l",
     s: ["Open Live status and find the person.", "Press Out today and give a reason.", "Press Rebalance to share their untouched claims equally between the people who are in.",
       "In after all gives the day back."], to: [["live"]] },
@@ -2286,7 +2288,7 @@ const HELP_TOPICS = [
   { id: "evfolders", t: "EV client folders (appointment sheets and QA)", k: "eligibility verification ev dental appointment sheets folder qa folder month link onedrive new month reminder", who: "Team leads and up", f: "l",
     s: ["Adding a client with only Eligibility Verification: no follow-up, no AR target, no location needed. Set the daily EV target and Supervisor 2.",
       "Paste this month's appointment sheets folder link and QA folder link (whole client). A location with its own sheets can get its own folders.",
-      "Brahmastra reads the sheets every hour; each row needs the employee ID. Press Read now on the client card to read at once.",
+      "Brahmastra reads the sheets every 3 minutes; each row needs the employee ID. Press Sync now on the Eligibility Verification page to read them at once.",
       "On a new month, add the new folder links on the client card (Add or change a folder link). Last month's are kept as history and read until the 5th.",
       "Until the new month's link is added, the card is red and the EV supervisors get a reminder every morning at 9 AM."], to: [["clients"]] },
 ];
@@ -2453,6 +2455,8 @@ function helpNavSteps(v, nav, me) {
   if (v === "settings") return [{ l: me.name || me.email || "your name", k: "me" }, { l: "Settings", k: "item" }];
   const sub = REPORT_PAGES.find(([x]) => x === v) || LIVE_PAGES.find(([x]) => x === v);
   const topV = sub && (LIVE_PAGES.includes(sub) ? "live" : "dashboard");
+  // Inventory (under Live) is AR's only: a posting lead's Live is their floor
+  if (v === "portfolio" && !nav.some((e) => !Array.isArray(e) && e.items.some(([x]) => x === "inventory"))) return null;
   if (sub && topV !== v) { const top = helpNavSteps(topV, nav, me); return top ? [...top, { l: sub[1], k: "page" }] : null; }
   return NAV_ALIAS[v] && NAV_ALIAS[v] !== v ? helpNavSteps(NAV_ALIAS[v], nav, me) : null;
 }
@@ -2689,9 +2693,10 @@ const navFor = (me, ho, fb, at, tk) => {
   // RACI first, in front of SLA
   // their Team tasks are under Work (Needs attention, where AR team leads find them, is not theirs), so the bar stays one row
   // owner, 18 Dec 2026: a Payment posting team lead audits their posting team (the Posting audit: checks, ledger lines, the posting
+  // owner, 23 Dec 2026: a posting lead has Live too, as AR has: the posters right now (PostLivePage; it was Dashboard > Floor now)
   // QA sheet), so Audit on their bar is the Posting audit; AR's audit only shows (under Work) for one picked as an AR QA person
   if (desk && me.role === "supervisor") { const post = ["posting", "both"].includes(desk);
-    return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
+    return [["raci", "RACI"], ["sla", "SLA"], ["thirdeye", "Sasha's Third Eye"], ...(post && !isSmeUI(me) ? [["live", "Live"]] : []), ["dashboard", "Dashboard"], ["handoffs", DESK[desk].tab], ...mt, ["claims", "Claims"], ...(post ? [["deskqa", "Audit"]] : []),
     { g: "Work", items: [...(post ? [] : [["deskqa", "Posting audit"]]), ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ["teamtasks", "Team tasks"], ["escalations", "Escalation tracker"], ["files", "Files"], ...evTab(me, ho)] }, ...wf, { g: "Manage", items: [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ...inbox] }]; }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
@@ -2766,7 +2771,7 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const results = [];
   pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
-  if (needle && me.role === "supervisor" && can("live")) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
+  if (needle && me.role === "supervisor" && can("live") && !deptDesk(me).desk) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
   results.sort((a, b) => CMDK_ORDER.indexOf(a.kind) - CMDK_ORDER.indexOf(b.kind));
   const pick = (r) => { if (!r) return; onClose(); r.run(); };
@@ -4436,7 +4441,7 @@ function StackDeskSwitch(props) {
 }
 /* The Payment posting team lead's Dashboard. Owner, 23 Dec 2026: Team status and People - Stack Rank are one dashboard, one row a
    poster (PostTeamStatus with board). The old ?tab=stack links open it. */
-const PLEAD_TABS = [["team", "Team status & Stack Rank"], ["floor", "Floor now"], ["desk", "Desk dashboard"]];
+const PLEAD_TABS = [["team", "Team status & Stack Rank"], ["desk", "Desk dashboard"]];
 function PostingLeadDashboard(props) {
   const [tab, setTab] = useState(() => (props.params && PLEAD_TABS.some(([k]) => k === props.params.tab) ? props.params.tab : "team"));
   useEffect(() => { navKeep({ tab }); }, [tab]);
@@ -4444,9 +4449,18 @@ function PostingLeadDashboard(props) {
     <div className="stack">
       <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{PLEAD_TABS.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "floor" ? <><div><h1>Floor now</h1><div className="sub">Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><PostFloorNow {...props} /></>
-        : tab === "team" ? <><div><h1>Team status & Stack Rank</h1><div className="sub">One row a poster: their work for the dates picked, then their month in points and their Stack from 5 to 0.</div></div><PostTeamStatus {...props} board /></>
+      {tab === "team" ? <><div><h1>Team status & Stack Rank</h1><div className="sub">One row a poster: their work for the dates picked, then their month in points and their Stack from 5 to 0.</div></div><PostTeamStatus {...props} board /></>
         : <DeskDashboard {...props} />}
+    </div>
+  );
+}
+/* The Live tab of a Payment posting team lead (owner, 23 Dec 2026: "Floor now should be a new tab, Live, like AR"). */
+function PostLivePage(props) {
+  const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  return (
+    <div className="stack rep-page live-page">
+      <div className="row between top"><div><h1>Live</h1><div className="sub"><b>Who is in, what moves now?</b> Each poster right now: Purview Shastra, what they posted today, their desk. Refreshes every 30 seconds.</div></div><span className="small muted">{stamp}</span></div>
+      <PostFloorNow {...props} />
     </div>
   );
 }
@@ -5094,7 +5108,45 @@ function profileMissing(f, locCount) {
 const evOnlyScope = (scope) => !!scope && scope.length > 0 && scope.every((k) => k === "ev");
 // Payment posting and Submission have a TAT (Rejections resubmit to the Submission TAT); only AR has a daily target.
 const tatScopes = (scope) => ["posting", "submission"].filter((k) => scope.includes(k) || (k === "submission" && scope.includes("rejection")));
-const Step = ({ n, title, sub, children }) => <div className="group" id={"pstep-" + n}><div className="gt row" style={{ gap: 8 }}><span className="stepn">{n}</span>{title}</div>{sub && <div className="tiny muted" style={{ margin: "-4px 0 8px" }}>{sub}</div>}{children}</div>;
+const Step = ({ n, title, sub, note, fold, children }) => fold
+  ? <details className="fold opt-fold" id={"pstep-" + n}><summary><b>{title}</b><span className="tiny muted">{note}</span></summary>{sub && <div className="tiny muted mb">{sub}</div>}{children}</details>
+  : <div className="group" id={"pstep-" + n}><div className="gt row" style={{ gap: 8 }}><span className="stepn">{n}</span>{title}</div>{sub && <div className="tiny muted" style={{ margin: "-4px 0 8px" }}>{sub}</div>}{children}</div>;
+const Star = () => <span className="need-star" title="Needed" aria-hidden="true">*</span>;
+/* Add client (2.240.0, owner 22 Dec 2026): everything a new client cannot be saved without, in one box on top. An empty needed box is
+   red; each ticked desk opens its row (target or TAT, team lead, backups). The optional steps are closed lines below it. */
+const needBox = (m) => (/client name/.test(m) ? "need-name" : /scope of work/.test(m) ? "need-scope" : /recheck/.test(m) ? "need-lead-subcheck"
+  : (/target|TAT/.test(m) ? "need-num-" : "need-lead-") + ((SERVICES_UI.find(([, l]) => m.startsWith(l)) || [""])[0]));
+const needWord = (m) => m.charAt(0).toUpperCase() + m.slice(1).replace("responsible person", "team lead");
+function NeedLeft({ missing }) {
+  const go = (m) => { const el = document.getElementById(needBox(m)) || document.getElementById("need-num-rejection"); if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const x = el.querySelector("input,button"); if (x) x.focus({ preventScroll: true }); };
+  return <div className="need-left" aria-live="polite">{missing.length ? <><b>{missing.length} still needed:</b>{missing.map((m) => <button type="button" key={m} className="need-chip" onClick={() => go(m)}>{needWord(m)}</button>)}</> : <b className="green-ink">✓ Everything needed is filled.</b>}</div>;
+}
+function NewClientNeeded({ f, set, setResp, toggle, opts, missing }) {
+  const sub = f.resp.subcheck, bad = (k) => missing.some((m) => needBox(m) === k);
+  const numRow = (k) => { const day = k === "ar" || k === "ev", tk = k === "rejection" ? "submission" : k, v = day ? f.targets[k] : f.tat[tk];
+    if (k === "rejection" && f.scope.includes("submission")) return <span className="small muted">Same as Submission</span>;
+    return <span className="need-num" id={"need-num-" + k}><input className={"input" + (bad("need-num-" + tk) ? " need-in" : "")} type="number" min={1} max={day ? 5000 : 240} value={v || ""} aria-label={SERVICE_UI_NAME[k] + (day ? " target" : " TAT")} aria-required="true"
+      onChange={(e) => (day ? set({ targets: { ...f.targets, [k]: e.target.value } }) : set({ tat: { ...f.tat, [tk]: e.target.value } }))} /><span className="small muted">{k === "ar" ? "claims a day per biller" : k === "ev" ? "checks a day per verifier" : "working hours"}</span></span>; };
+  return <div className={"need-box" + (missing.length ? "" : " ok")}>
+    <div className="need-h"><b>Needed to create the client</b><span className={"badge " + (missing.length ? "red" : "green")}>{missing.length ? missing.length + " left" : "✓ All filled"}</span></div>
+    <div className="need-name"><div id="need-name"><Field label={<>Client name <Star /></>}><input className={"input" + (f.name.trim() ? "" : " need-in")} value={f.name} aria-required="true" onChange={(e) => set({ name: e.target.value })} autoFocus placeholder="e.g. Dr. Montella Eye Care" /></Field></div>
+      <Field label={<>Short code <i className="need-opt">optional, shown on badges</i> <TextLimit v={f.code} max={12} /></>}><input className="input" value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></Field></div>
+    <div className="field" id="need-scope"><span>What do we do for this client? <Star /> <i className="need-opt">tick one or more</i></span>
+      <div className={"need-scope" + (f.scope.length ? "" : " unticked")}>{SERVICES_UI.map(([k, l, d]) => <label key={k} title={d} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><b>{l}</b></label>)}</div></div>
+    {!f.scope.length ? <div className="need-wait">Tick the work above. The target and team lead boxes for each one open here.</div>
+      : <table className="need-desks"><thead><tr><th>Desk</th><th>Target or time <Star /></th><th>Team lead <Star /></th><th>Backup <i className="need-opt">optional</i></th></tr></thead><tbody>
+        {f.scope.map((k) => { const r = f.resp[k], ev = k === "ev"; return <tr key={k} data-desk={k}><td><b>{SERVICE_UI_NAME[k]}</b></td><td>{numRow(k)}</td>
+          <td><div id={"need-lead-" + k} className={r.lead ? "" : "need-cb"}><Combo width={230} value={r.lead} onChange={(v) => setResp(k, { lead: v })} placeholder={ev ? "Pick a supervisor…" : "Pick a team lead…"} options={opts(k)} /></div></td>
+          <td><div className="need-backs"><Combo width={210} value={r.backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder={ev ? "Supervisor 2…" : "Backup 1…"} options={opts(k).filter((o) => o.id !== r.lead)} />
+            {r.backup && <Combo width={210} value={r.backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder={ev ? "Supervisor 3…" : "Backup 2…"} options={opts(k).filter((o) => o.id !== r.lead && o.id !== r.backup)} />}</div></td></tr>; })}
+        {f.scope.includes("submission") && <tr data-desk="subcheck"><td><b>Submission recheck</b><div className="tiny muted">after submitting</div></td>
+          <td><span className="need-num"><input className="input" type="number" min={1} max={48} value={f.tat.subcheck || ""} placeholder="48" aria-label="Recheck after submitting" onChange={(e) => set({ tat: { ...f.tat, subcheck: e.target.value } })} /><span className="small muted">working hours{Number(f.tat.subcheck) > 48 ? ", saved as 48" : ", 48 at most"}</span></span></td>
+          <td><div id="need-lead-subcheck" className={bad("need-lead-subcheck") ? "need-cb need-backs" : "need-backs"}><Combo width={230} clearable={false} value={sub.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
+            {sub.mode === "person" && <Combo width={230} value={sub.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}</div></td><td></td></tr>}
+      </tbody></table>}
+  </div>;
+}
 /* The new client setup sheet (2.156.0): Add client › Download setup sheet; the client or team lead fills the Answer column; Fill from
    setup sheet puts the answers in the form (people by EMP ID only) and says what it filled, what it could not read, and what is
    still needed before Create client. Rows: [key, step, field, choices / example]. The Key column (E) is how it is read back. */
@@ -5244,40 +5296,41 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       if (isNew && r && r.client && (f.billers || []).length) { try { await rpc("clients.saveTeam", { client_id: r.client.id, team: f.billers }); } catch (e) { toast("AR billers not set: " + e.message + ". Add them on the client card.", "err"); } }
       // Quality & Audit typed before Create client (2.174.0): saved on the new client
       const qaSet = f.qa.people.length || !f.qa.leads || !f.qa.smes || Number(f.qa.target) !== 98;
-      if (isNew && r && r.client && qaSet && !evOnlyScope(f.scope)) { try { await rpc("clients.saveQa", { client_id: r.client.id, people: f.qa.people.map((x) => x.id), leads: f.qa.leads, smes: f.qa.smes, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + ". Set it in step 7.", "err"); } }
+      if (isNew && r && r.client && qaSet && !evOnlyScope(f.scope)) { try { await rpc("clients.saveQa", { client_id: r.client.id, people: f.qa.people.map((x) => x.id), leads: f.qa.leads, smes: f.qa.smes, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + ". Set it in Quality & Audit.", "err"); } }
       onSaved(r && r.client, isNew ? { made: true } : undefined);
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   return (
-    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "The same card as Edit profile. Steps 1, 2, 4 and 6 are needed: without a scope, a target and the people responsible, nothing reaches anyone." : "Every setting of the client. Steps 1 to 6: Save profile below. The other steps save on their own."} wide onClose={onClose}
-      footer={<>{missing.length > 0 && <span className="tiny amber-ink" style={{ marginRight: "auto", maxWidth: 520 }}>Still needed: {missing.join(", ")}.</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || missing.length > 0} onClick={save}>{busy ? "Saving…" : isNew ? "Create client" : "Save profile"}</button></>}>
-      <div className="profile-lay">
-      <ProfileNav f={f} missing={missing} c={isNew ? draftC : client} me={me} />
+    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "Fill the top box and press Create client. Everything below it is optional." : "Every setting of the client. Steps 1 to 6: Save profile below. The other steps save on their own."} wide stickFoot={isNew} onClose={onClose}
+      footer={<>{isNew ? <NeedLeft missing={missing} /> : missing.length > 0 && <span className="tiny amber-ink" style={{ marginRight: "auto", maxWidth: 520 }}>Still needed: {missing.join(", ")}.</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || missing.length > 0} onClick={save}>{busy ? "Saving…" : isNew ? "Create client" : "Save profile"}</button></>}>
+      <div className={isNew ? "" : "profile-lay"}>
+      {!isNew && <ProfileNav f={f} missing={missing} c={client} me={me} />}
       <div className="stack" style={{ minWidth: 0, flex: 1 }}>
         {err && <div className="alert err">{err}</div>}
         {made && <div className="alert info made-note"><b>{client.name} is created.</b> This is its card: finish any step left here now, or close and come back with Edit profile.</div>}
-        {isNew && <div className="setup-res setup-box">
-          <div className="row wrap-any" style={{ gap: 6, alignItems: "center" }}><b className="small">New client setup sheet</b><span className="tiny muted">send it to the client or team lead; when it comes back, fill the form from it (people by EMP ID)</span></div>
-          <div className="row mt8" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={downloadSetup}>Download setup sheet</button>
-            <label className="btn sm">Fill from setup sheet<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { fillSetup(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label></div>
-          {setup && <div className="tiny mt8">{setup.filled ? <span className="green-ink">Filled {plural(setup.filled, "answer")}{setup.file ? " from " + setup.file : ""}. Check each step, then Create client.</span> : null}
-            {setup.issues.map((x, i) => <div key={i} className="amber-ink">{x}</div>)}
-            {setup.filled > 0 && missing.length > 0 && <div className="amber-ink">Still needed: {missing.join(", ")}.</div>}</div>}
+        {isNew && <NewClientNeeded f={f} set={set} setResp={setResp} toggle={toggle} opts={opts} missing={missing} />}
+        {isNew && <div className="setup-res">
+          <div className="row wrap-any" style={{ gap: 8, alignItems: "center" }}><span className="small muted" title="People by EMP ID">Setup sheet sent back by the client or team lead?</span>
+            <label className="btn sm">Fill from setup sheet<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { fillSetup(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
+            <button type="button" className="btn link sm" onClick={downloadSetup}>Download setup sheet</button></div>
+          {setup && <div className="tiny mt8">{setup.filled ? <span className="green-ink">Filled {plural(setup.filled, "answer")}{setup.file ? " from " + setup.file : ""}. Check the box above, then Create client.</span> : null}
+            {setup.issues.map((x, i) => <div key={i} className="amber-ink">{x}</div>)}</div>}
         </div>}
-        <Step n="1" title="Client">
+        {isNew && <div className="opt-h"><b>Optional</b> <span className="small muted">Fill now, or later with Edit profile. Click a line to open it.</span></div>}
+        {!isNew && <Step n="1" title="Client">
           <div className="grid g3">
-            <Field label="Client name"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. Dr. Montella Eye Care" /></Field>
+            <Field label="Client name"><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Dr. Montella Eye Care" /></Field>
             <Field label={<>Short code <TextLimit v={f.code} max={12} /></>} hint="Shown on badges and reports"><input className="input" value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></Field>
             {evOnlyScope(f.scope) ? <Field label="Follow-up" hint="Eligibility Verification only"><div style={{ paddingTop: 7 }} className="muted">None: EV has no follow-up</div></Field>
               : <Field label="Follow-up" hint="The same for every client"><div style={{ paddingTop: 7 }}>Due 15 days after the date worked</div></Field>}
           </div>
-          {!isNew && <label className="check mt8"><input type="checkbox" checked={!!f.active} onChange={(e) => set({ active: e.target.checked })} /> Active (inactive clients are hidden from uploads and allocation)</label>}
-        </Step>
-        <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
+          <label className="check mt8"><input type="checkbox" checked={!!f.active} onChange={(e) => set({ active: e.target.checked })} /> Active (inactive clients are hidden from uploads and allocation)</label>
+        </Step>}
+        {!isNew && <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
           <div className="scope-grid">{SERVICES_UI.map(([k, l, d]) => <label key={k} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><span><b>{l}</b><span className="tiny muted">{d}</span></span></label>)}</div>
-        </Step>
-        <Step n="3" title="Locations" sub={isNew ? "Optional. Only one place? Leave it empty: the client itself is the one place. Add locations when inventory is uploaded and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
+        </Step>}
+        <Step n="3" title="Locations" fold={isNew} note={f.locations.length ? plural(f.locations.length, "location") : "Only one place? Leave it empty"} sub={isNew ? "Optional. Only one place? Leave it empty: the client itself is the one place. Add locations when inventory is uploaded and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
           {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
             {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}
             <div className="pill-list mt8">{f.locations.map((l) => <span key={l} className="chip on">{l} <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => set({ locations: f.locations.filter((x) => x !== l) })}>×</button></span>)}{!f.locations.length && <span className="tiny muted">None yet.</span>}</div></>
@@ -5286,7 +5339,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
                 <button type="button" className="btn sm" onClick={addLoc}>Add location</button></div>}
               {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}</>}
         </Step>
-        <Step n="4" title="Target and TAT" sub="AR has a daily target. Payment posting and Submission work to a TAT instead: the working hours they have to finish each claim sent to them (Saturday and Sunday not counted).">
+        {!isNew && <Step n="4" title="Target and TAT" sub="AR has a daily target. Payment posting and Submission work to a TAT instead: the working hours they have to finish each claim sent to them (Saturday and Sunday not counted).">
           {f.scope.length ? <div className="grid g4">
             {f.scope.includes("ar") && <Field label="AR follow-up target" hint="Claims a day for each biller (allocation gives 10 more)"><input className="input" type="number" min={1} max={5000} value={f.targets.ar || ""} onChange={(e) => set({ targets: { ...f.targets, ar: e.target.value } })} placeholder="claims a day" /></Field>}
             {f.scope.includes("ev") && <Field label="Daily EV target" hint="Verifications a day for each verifier (a verifier's own target can be set later, with a reason)"><input className="input" type="number" min={1} max={5000} value={f.targets.ev || ""} onChange={(e) => set({ targets: { ...f.targets, ev: e.target.value } })} placeholder="25" /></Field>}
@@ -5294,8 +5347,8 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
             {f.scope.includes("submission") && <Field label="Recheck after submitting" hint={Number(f.tat.subcheck) > 48 ? "Saved as 48: the recheck is never later than 48 working hours" : "Working hours · 48 unless the client needs it sooner (never more than 48)"}>
               <input className="input" type="number" min={1} max={48} value={f.tat.subcheck || ""} onChange={(e) => set({ tat: { ...f.tat, subcheck: e.target.value } })} placeholder="48" /></Field>}
           </div> : <div className="tiny muted">Pick the scope of work first.</div>}
-        </Step>
-        <Step n="5" title="OneDrive folders" sub="Made by Brahmastra, nothing to link.">
+        </Step>}
+        <Step n="5" title={isNew && f.scope.includes("ev") ? "OneDrive folders and appointment sheets" : "OneDrive folders"} fold={isNew} note={isNew && f.scope.includes("ev") && f.evMode === "link" ? "Paste your EV folder links" : "Made by itself"} sub="Made by Brahmastra, nothing to link.">
           <div className="small">In the Purviewautomate OneDrive, <b>Brahmastra Clients › {f.name.trim() || "client"}</b> with <b>Inventory</b> (drop the client's inventory files here; Upload inventory opens it) and <b>Production</b> with a folder per scope (AR, Payment posting, Submission, Rejections), each with a new file every month (e.g. <span className="mono">AR Production - {f.name.trim() || "client"} - Nov 2026.xlsx</span>), one row per entry or desk action. And <b>QA</b> with <b>QA AR</b> and <b>QA EV</b> (Payment posting and Submission QA come later). Everyone at Purview can open them with the link on the client card.</div>
           {client && client.od && client.od.link ? <a className="btn sm mt8" href={client.od.link} target="_blank" rel="noopener">Open the folder</a> : null}
           {client && <OdFolderLinks c={client} />}
@@ -5327,7 +5380,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
                 <Field label="QA folder"><input className="input sm" value={evfOf(l, "qa") || ""} onChange={(e) => setEvf(l, "qa", e.target.value)} placeholder="uses the whole-client folder" /></Field></div>)}</div>}
           </div> : <div className="tiny muted mt8">Eligibility Verification folders (appointment sheets and QA, month by month, for the whole client or a location): on the client card.</div>)}
         </Step>
-        <Step n="6" title="Accountable team lead for each desk" sub="For each part of the scope: the team lead who answers for it (for AR, you, as the person making the client). They get this client's claims and give them out. Up to two backups cover when they are out. Who works each desk (Responsible, no limit) is filled from Purview Shastra: the people who report to that team lead. See or edit it on the RACI tab.">
+        {!isNew && <Step n="6" title="Accountable team lead for each desk" sub="For each part of the scope: the team lead who answers for it (for AR, you, as the person making the client). They get this client's claims and give them out. Up to two backups cover when they are out. Who works each desk (Responsible, no limit) is filled from Purview Shastra: the people who report to that team lead. See or edit it on the RACI tab.">
           {f.scope.length ? f.scope.map((k) => (
             <div key={k} className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <b style={{ width: 150 }}>{SERVICE_UI_NAME[k]}{k === "ar" && <span className="tiny muted" style={{ display: "block", fontWeight: 400 }}>Accountable on the RACI</span>}{k === "ev" && <span className="tiny muted" style={{ display: "block", fontWeight: 400 }}>Supervisors: all get the month-end reminder</span>}</b>
@@ -5340,7 +5393,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
             <Combo width={260} clearable={false} value={f.resp.subcheck.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
             {f.resp.subcheck.mode === "person" && <Combo width={240} value={f.resp.subcheck.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}
           </div>}
-        </Step>
+        </Step>}
         {isNew ? <NewProfileMore c={draftC} f={f} set={set} ctx={ctx} me={me} /> : extra && <ProfileMore c={client} ctx={ctx} me={me} extra={extra} />}
       </div>
       </div>
@@ -5372,7 +5425,7 @@ function ProfileNav({ f, missing, c, me }) {
   return <nav className="profile-nav" aria-label="Profile steps">{[...core, ...PROFILE_MORE(c, me).map(([n, l]) => [n, l, n === "7" ? !(c.qa_people || []).length && c.qa_leads === false && c.qa_smes === false : false])].map(([n, l, bad]) =>
     <button key={n} type="button" onClick={() => go(n)} title={bad ? "Still needed" : "Done"}><span>{n}. {l}{PROFILE_MUST.includes(n) && <span className="badge red must-tag" style={{ marginLeft: 6, fontSize: 10 }}>Must</span>}</span><span className={bad ? "amber-ink" : "green-ink"}>{bad ? "!" : "✓"}</span></button>)}</nav>;
 }
-/* Add client (2.174.0, owner): the same card as Edit profile from the start. Quality & Audit and the AR billers are filled here and
+/* Add client (2.174.0, owner; 2.240.0: closed lines under the needed box). Quality & Audit and the AR billers are filled here and
    saved with Create client; the steps that need the client to exist say so, and the card stays open on the new client to finish them. */
 function NewProfileMore({ c, f, set, ctx, me }) {
   const more = PROFILE_MORE(c, me), on = (n) => more.some(([k]) => k === n);
@@ -5381,22 +5434,22 @@ function NewProfileMore({ c, f, set, ctx, me }) {
   const setQa = (patch) => set({ qa: { ...f.qa, ...patch } });
   const billers = (f.billers || []).map((id) => ({ id, name: (people.find((u) => u.id === id) || {}).name || "someone" }));
   return <>
-    {on("7") && <Step n="7" title="Quality & Audit" sub="Who audits this client's billers in the Audit tab, its quality target, each biller's audit stage, and the QA tracker for Sasha's Third Eye.">
+    {on("7") && <Step fold note={"Team leads and SMEs audit, target " + (f.qa.target || 98) + "%"} n="7" title="Quality & Audit" sub="Who audits this client's billers in the Audit tab, its quality target, each biller's audit stage, and the QA tracker for Sasha's Third Eye.">
       <PeoplePicker label="QA people (they audit this client's billers; from Purview Shastra)" value={f.qa.people} onChange={(v) => setQa({ people: v })} people={people} cap={100} />
       <div className="small"><b>Also audit:</b> <label className="check"><input type="checkbox" checked={f.qa.leads} onChange={(e) => setQa({ leads: e.target.checked })} /> the client's team leads</label> <label className="check"><input type="checkbox" checked={f.qa.smes} onChange={(e) => setQa({ smes: e.target.checked })} /> SMEs</label></div>
       <div className="row mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={f.qa.target} onChange={(e) => setQa({ target: e.target.value })} /></Field></div>
       {after("Saved with Create client. Each biller's audit stage and the QA tracker: on this card right after.")}</Step>}
-    {on("8") && <Step n="8" title="Who works each desk & RACI" sub="The Responsible team of each desk (from Purview Shastra unless you set it) and the client's Consulted and Informed.">
+    {on("8") && <Step fold note="Filled from Purview Shastra" n="8" title="Who works each desk & RACI" sub="The Responsible team of each desk (from Purview Shastra unless you set it) and the client's Consulted and Informed.">
       {after("Filled from Purview Shastra by itself once the client is made. Change it, and the Consulted and Informed, on this card right after Create client.")}</Step>}
-    {on("9") && <Step n="9" title="AR billers & sharing" sub="The billers claims go to when they load and in Allocate, and the people this client is shared with.">
+    {on("9") && <Step fold note={billers.length ? plural(billers.length, "biller") : "Can be added later"} n="9" title="AR billers & sharing" sub="The billers claims go to when they load and in Allocate, and the people this client is shared with.">
       {f.scope.includes("ar") ? <PeoplePicker label="AR billers on this client" value={billers} onChange={(v) => set({ billers: v.map((x) => x.id) })} people={people} cap={200} />
-        : <div className="tiny muted">AR billers are for AR follow-up: tick it in step 2 to add them.</div>}
+        : <div className="tiny muted">AR billers are for AR follow-up: tick it in the top box to add them.</div>}
       {after("Billers are saved with Create client. Sharing with other people: on this card right after.")}</Step>}
-    {on("10") && <Step n="10" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
-      {after("Starts by itself for the team leads in step 6. Preview and send me a test on this card right after Create client.")}</Step>}
-    {on("11") && <Step n="11" title="EV folders" sub="Appointment sheets and QA folders, month by month.">
-      {after("Set in step 5 (appointment sheets). The folders month by month show here once the client is made.")}</Step>}
-    {on("12") && <Step n="12" title="Ledgers & QA tracker" sub="This month's Posting and Submission ledgers and the QA tracker, in OneDrive.">
+    {on("10") && <Step fold note="Starts by itself for the team leads" n="10" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
+      {after("Starts by itself for the team leads in the top box. Preview and send me a test on this card right after Create client.")}</Step>}
+    {on("11") && <Step fold note="Made by itself" n="11" title="EV folders" sub="Appointment sheets and QA folders, month by month.">
+      {after("Set in OneDrive folders above (appointment sheets). The folders month by month show here once the client is made.")}</Step>}
+    {on("12") && <Step fold note="Made by itself" n="12" title="Ledgers & QA tracker" sub="This month's Posting and Submission ledgers and the QA tracker, in OneDrive.">
       {after("Made by Brahmastra once the client is made. Open them on this card right after Create client.")}</Step>}
   </>;
 }
@@ -7431,7 +7484,7 @@ function DaySummaryView({ me, clientId }) {
               <td className="r">{v.total_incl}</td><td className="r">{v.avg_incl}</td><td className="r">{v.total_excl}</td><td className="r">{v.avg_excl}</td><td className="r">{v.target}</td>
               <td><span className={"badge " + (v.achieved_incl >= 100 ? "green" : "amber")}>{dayPct(v.achieved_incl)}</span></td><td><span className={"badge " + (v.achieved_excl == null ? "gray" : v.achieved_excl >= 100 ? "green" : v.achieved_excl >= 80 ? "amber" : "red")}>{dayPct(v.achieved_excl)}</span></td>
               <td className="r">{v.qa_score == null ? "–" : <span className={"badge " + dayTone(v.qa_met)}>{v.qa_score}%</span>}</td></tr>)}
-              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every hour.</Empty></td></tr>}
+              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every 3 minutes.</Empty></td></tr>}
               {s.ev.verifiers.length > 0 && <tr className="tot"><td><b>Team</b></td>{s.ev.forms.map((f) => <td key={f} className="r"><b>{fmtInt(s.ev.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0))}</b></td>)}
                 <td className="r"><b>{s.ev.team.total_incl}</b></td><td></td><td className="r"><b>{s.ev.team.total_excl}</b></td><td></td><td className="r"><b>{s.ev.team.target}</b></td><td><b>{dayPct(s.ev.team.achieved_incl)}</b></td><td><b>{dayPct(s.ev.team.achieved_excl)}</b></td><td className="r"><b>{s.ev.team.qa_score == null ? "–" : s.ev.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
           <div className="tiny muted mt8">"Avg / day" is for the month so far.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div></div>
@@ -9581,7 +9634,7 @@ function ClientEvFolders({ c, me }) {
       const r = await rpc("evfolders.save", { client_id: c.id, location_id: edit.location_id || "", kind: edit.kind, month: edit.month || d.month, link: edit.link.trim(), drive_id, item_id });
       // Change moved it to another location (or sheet type): the old place lets go of it, so its sheets are not counted twice
       if (edit.from && ((edit.from.location_id || "") !== (edit.location_id || "") || edit.from.kind !== edit.kind)) await rpc("evfolders.remove", { id: edit.from.id });
-      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · read from the 1st of " + monthLabel(edit.month) : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
+      toast(r.read && r.read.error ? "Saved. Reading it did not work yet: " + r.read.error : "Saved: " + r.folder.name + (r.read ? " · " + plural(r.read.files, "sheet") + ", " + fmtInt(r.read.rows) + " rows" : r.ahead ? " · reading " + monthLabel(edit.month) + "'s sheets now (work counts on its DOW)" : " · reading the sheets now (a few minutes)") + ".", r.read && r.read.error ? "err" : undefined);
       setEdit(null); q.reload();
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
@@ -9596,7 +9649,7 @@ function ClientEvFolders({ c, me }) {
   const folderTable = (rs) => <div className="table-wrap mt8"><table className="t"><thead><tr><th>Where</th><th>Appointment sheets (production)</th><th>QA sheets</th></tr></thead>
         <tbody>{rs.map(({ pl, prod, qa }) => <tr key={pl.id || "all"}><td><b>{pl.name}</b>{pl.id ? <div className="tiny muted">own folder</div> : null}</td><td>{cell(prod)}</td><td>{cell(qa)}</td></tr>)}</tbody></table></div>;
   const cell = (f) => !f ? <span className="tiny muted">–</span> : <span><span className="mono small">{f.name}</span>{f.found_by === "auto" && <span className="badge gray" title="Found by its name, like last month's">found</span>}{f.found_by === "plan" && <span className="badge gray" title="Made by Brahmastra from the sheet plan">made</span>}
-    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : f.month > d.month ? "read from the 1st of " + monthLabel(f.month) : "not read yet"}</div>
+    <div className="tiny muted">{f.read_error ? <span className="red-ink">{f.read_error}</span> : f.read_at ? plural(f.files_n, "sheet") + " · " + fmtInt(f.rows_n) + " rows" + (f.issues_n ? " · " + fmtInt(f.issues_n) + " under Data issues" : "") + " · read " + fmtWhen(f.read_at) : "not read yet"}</div>
     <div className="row" style={{ gap: 4, marginTop: 2 }}>{safeHref(f.web_url) && <a className="btn sm" href={safeHref(f.web_url)} target="_blank" rel="noopener">Open ↗</a>}<button className="btn sm" onClick={() => copyPath(f.web_url || f.link)}>Copy link</button>
       {d.can_edit && <button className="btn sm" disabled={!!busy} title="Paste another folder link, or move it to another location" onClick={() => setEdit({ location_id: f.location_id || "", kind: f.kind, link: f.link || "", month: f.month, from: f })}>Change</button>}
       {d.can_edit && <button className="btn sm link" disabled={!!busy} onClick={() => remove(f)}>Remove</button>}</div></span>;
@@ -9618,7 +9671,7 @@ function ClientEvFolders({ c, me }) {
           <input className="input sm" style={{ flex: 1, minWidth: 260 }} value={edit.link} onChange={(e) => setEdit({ ...edit, link: e.target.value })} placeholder={"Paste the " + monthLabel(editMonth) + " OneDrive folder link (https://…)"} />
           <button className="btn sm primary" disabled={!!busy || !/^https:\/\//i.test(edit.link.trim())} onClick={save}>{busy === "save" ? "Saving…" : "Save " + monthLabel(editMonth) + " link"}</button><button className="btn sm" onClick={() => setEdit(null)}>Cancel</button></div>
         : <div className="row mt8" style={{ gap: 6 }}><button className={"btn sm" + (d.needs_prod ? " primary" : "")} onClick={() => setEdit({ location_id: "", kind: d.folders.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.month })}>{d.folders.length ? "Add or change a folder link" : "Add " + ml + " folder links"}</button>
-          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read from the 1st"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
+          {d.next && <button className="btn sm" title={"This month's links and rows stay. " + nl + "'s sheets are read every 3 minutes from now on; work counts on its DOW"} onClick={() => setEdit({ location_id: "", kind: nextF.some((f) => f.kind === "prod" && !f.location_id) ? "qa" : "prod", link: "", month: d.next })}>Add {nl} folder links</button>}
           {d.history.length > 0 && <button className="btn sm link" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}</div>)}
       {!d.can_edit && d.history.length > 0 && <button className="btn sm link mt8" onClick={() => setHist(!hist)}>{hist ? "Hide past months" : "Past months"}</button>}
       {hist && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Month</th><th>Where</th><th>Folder</th><th>Rows</th></tr></thead>
@@ -13890,6 +13943,7 @@ function prodSheet(r) {
    Worker, which keeps one row per verification done. Nothing is read from a patient's name but the name itself,
    which is only used to match a QA line to the verification it audited. */
 const DEV_PROD_COLS = [
+  ["dow", "DOW", ["dow", "date of work", "day of work"]],
   ["emp_id", "Employee ID", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
   ["day", "Date", ["appointment date", "appt date", "app date", "date of appointment", "work date", "worked date", "date worked", "verification date", "verified date", "date verified", "verified on", "ev date", "date"]],
   ["verifier", "Verifier", ["verifier s name", "verifier name", "verifier", "verified by", "done by", "worked by", "checked by", "agent", "agent name", "associate", "user", "employee", "resource"]],
@@ -13955,22 +14009,25 @@ function devRead(bytes, name, kind) {
   if (!best || !best.t.rows.length) throw new Error("That file has no rows to read.");
   const { t, map, sheet } = best, txt = (r, k, n) => (map[k] ? crClean(r[map[k]]) : "").slice(0, n);
   const found = cols.filter(([k]) => map[k]).map(([k, l]) => [l, String(map[k])]);
-  if (!map.day || (!map.emp_id && !map.verifier)) {
+  if ((!map.day && !map.dow) || (!map.emp_id && !map.verifier)) {
     return { file: name, sheet, found, n: t.rows.length,
-      missing: [...(map.day ? [] : ["the date"]), ...(map.emp_id || map.verifier ? [] : ["the employee ID (or the verifier's name)"])] };
+      missing: [...(map.day || map.dow ? [] : ["the date"]), ...(map.emp_id || map.verifier ? [] : ["the employee ID (or the verifier's name)"])] };
   }
-  const dayOf = dateReader(t.rows.map((x) => x[map.day]));
+  const dayOf = dateReader(t.rows.map((x) => (map.day ? x[map.day] : "")));
+  // a sheet with a DOW column counts on its DOW (owner, 22 Dec 2026); the server decides, as for a sheet read from OneDrive
+  const dowOf = map.dow ? dateReader(t.rows.map((x) => x[map.dow])) : null;
   const rows = []; let flagged = 0;
   for (const x of t.rows) {
-    const day = dayOf(x[map.day]) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
-    if (!day || (!emp_id && !verifier)) flagged++;
+    const day = (map.day && dayOf(x[map.day])) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
+    const dow = dowOf ? { has_dow: true, dow: dowOf(x[map.dow]) || txt(x, "dow", 40) } : {};
+    if (!(dowOf ? dowOf(x[map.dow]) : day) || (!emp_id && !verifier)) flagged++;
     rows.push(kind === "qa"
       ? { day, emp_id, verifier, auditor: txt(x, "auditor", 120), patient: txt(x, "patient", 200), score: devScore(map.score ? x[map.score] : ""), result: txt(x, "result", 60), error: txt(x, "error", 300), comments: txt(x, "comments", 1000) }
-      : { day, emp_id, verifier, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
+      : { day, emp_id, verifier, ...dow, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
           pat_type: txt(x, "pat_type", 60), location: txt(x, "location", 120), mins: devMins(map.mins ? x[map.mins] : ""),
           urgent: devUrgent(map.urgent ? x[map.urgent] : "", txt(x, "form_type", 60) + " " + txt(x, "status", 60)) });
   }
-  const dated = rows.map((r) => r.day).filter(Boolean).sort();
+  const dated = rows.map((r) => (r.has_dow ? (/^\d{4}-\d{2}-\d{2}$/.test(r.dow) ? r.dow : "") : r.day)).filter(Boolean).sort();
   return { file: name, sheet, rows, n: rows.length, flagged, from: dated[0] || "", to: dated[dated.length - 1] || "", found };
 }
 const devPct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
@@ -14349,6 +14406,8 @@ function EvView({ me, params }) {
   useEffect(() => { if (tab === "upload" && upl.data && !upl.data.can) setTab("prod"); }, [tab, upl.data]);
   const M = meta.data;
   const reload = () => { meta.reload(); sum.reload(); };
+  // the numbers come again by themselves every 3 minutes (owner, 23 Dec 2026), as the sheets are read
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") sum.reload(); }, 180000); return () => clearInterval(t); }, [clientId, month]);
   if (meta.error) return <ErrorBox error={meta.error} />;
   if (!M) return <Spinner label="Loading Eligibility Verification…" />;
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
@@ -14373,6 +14432,7 @@ function EvView({ me, params }) {
           return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
         {(f.form || f.verifier || f.team || f.location) && <button type="button" className="btn sm link" onClick={() => setF({ form: "", verifier: "", team: "", location: "" })}>Clear the filters</button>}
       </div></div>
+      {tab !== "upload" && s && <EvSyncLine s={s} clientId={clientId} reload={reload} />}
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
@@ -14385,6 +14445,33 @@ function EvView({ me, params }) {
         : <EvFiles M={M} s={s} clientId={clientId} month={month} canEdit={M.can_edit} me={me} reload={reload} />}
     </div>
   );
+}
+/* When the sheets were last read, that it happens every 3 minutes, and Sync now to read them at once (owner, 23 Dec 2026). */
+function EvSyncLine({ s, clientId, reload }) {
+  const [busy, setBusy] = useState(false), y = s.sync || { folders: 0 };
+  const go = async () => { setBusy(true);
+    try { const r = await rpc("dentalev.sync", { client_id: clientId });
+      toast(r.errors.length ? "Some folders did not open: " + r.errors[0] : r.busy ? "The sheets are being read right now. The numbers follow in a minute." : (r.read ? "Synced: " + plural(r.read, "changed sheet") + " read." : "Synced: no sheet has changed.") + (r.left ? " The rest is read in the next minutes." : ""), r.errors.length ? "err" : undefined); reload(); }
+    catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return (
+    <div className="row between ev-sync" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="small muted">{y.folders ? <><b>Note:</b> Brahmastra reads the sheets every 3 minutes and this page refreshes by itself. {y.read_at ? "Last read " + fmtWhen(y.read_at) + "." : "Not read yet."} Need it now? Press Sync now.</>
+        : <span className="red-ink">No appointment sheets folder link is saved for this month or next month. Add it on the client card, EV folders.</span>}
+        {y.error ? <span className="red-ink"> {y.error}</span> : null}</div>
+      {y.folders > 0 && <button type="button" className="btn sm" disabled={busy} onClick={go}>{busy ? "Syncing…" : "Sync now"}</button>}</div>);
+}
+/* Appointments with no Status and no DOW, one line a sheet and appointment date, the nearest first (owner, 22 Dec 2026). */
+function EvPending({ p }) {
+  const [more, setMore] = useState(false);
+  const today = todayISO(), list = more ? p.rows : p.rows.slice(0, 8), name = (f) => String(f || "").replace(/^EV folder: /, "");
+  return (
+    <div className="card ev-pending"><h3 style={{ margin: 0 }}>Pending appointments by date</h3>
+      <div className="sub">No Status and no DOW in the sheet yet. Red: the appointment date has passed. Read from the sheets every 3 minutes.</div>
+      <div className="table-wrap mt"><table className="t"><thead><tr><th>Appointment date</th><th>Sheet</th><th className="r">Counted</th><th className="r">Pending</th><th className="r">Emp ID on it</th><th className="r">No Emp ID</th><th /></tr></thead>
+        <tbody>{list.map((x) => { const late = x.day && x.day < today; return <tr key={x.file + x.day}><td style={late ? { color: "var(--red-ink)", fontWeight: 700 } : undefined}>{x.day ? fmtDate(x.day) : "No date"}</td><td>{name(x.file)}</td>
+          <td className="r">{fmtInt(x.done)}</td><td className="r"><b>{fmtInt(x.pending)}</b></td><td className="r">{fmtInt(x.assigned)}</td><td className="r">{fmtInt(x.pending - x.assigned)}</td>
+          <td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : null}</td></tr>; })}</tbody></table></div>
+      {p.rows.length > 8 && <button type="button" className="btn sm mt" onClick={() => setMore(!more)}>{more ? "Show less" : "Show all " + p.rows.length + " dates"}</button>}</div>);
 }
 function EvProd({ s, month, onForm }) {
   const { Th, sortRows } = useTableSort("prod", "desc");
@@ -14409,23 +14496,27 @@ function EvProd({ s, month, onForm }) {
   const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
     XLSX.writeFile(wb, safeName((s.by_status ? "EV status by verifier - " : "EV form types - ") + monthLabel(month) + ".xlsx")); };
   // rows not counted because of a data issue, by person and reason, in red at the top (owner, 12 Dec 2026, 2.135.4)
-  const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
+  const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "no DOW": "no DOW (date of work) in the sheet", "DOW after today": "a DOW after today", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
   const miss = (s.issues.by_name || []).filter((x) => x.rows > 0), missN = miss.reduce((t, x) => t + x.rows, 0);
+  const pd = s.pending || { total: 0, rows: [] };
   return (
     <div className="stack">
       {missN > 0 && <div className="alert ev-miss" style={{ background: "var(--red-soft)", borderColor: "var(--red-line)", color: "var(--red-ink)" }}>
         <b>{plural(missN, "row")} not counted because of data issues.</b> Fix them in the sheet or in Shastra and they are counted at the next read.
         <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{miss.map((x) => <li key={x.issue + x.verifier}><b>{x.verifier || "No name"}</b>: {plural(x.rows, "row")} not counted, {missWhy[x.issue] || x.issue}</li>)}</ul>
         {(s.issues.files || []).length > 0 && <div style={{ marginTop: 6 }}><b>Sheets to fix:</b> {s.issues.files.slice(0, 6).map((x, i) => <span key={x.file}>{i ? " · " : ""}{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{x.file}</a> : x.file} ({x.rows})</span>)}{s.issues.files.length > 6 ? ` and ${s.issues.files.length - 6} more on the Data issues tab` : ""}</div>}</div>}
-      <div className="grid g5" style={{ gap: 12 }}>
+      <div className="grid" style={{ gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
         <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
+        <Kpi tone={pd.overdue ? "bad" : pd.total ? "warn" : "good"} label="Pending appointments" value={fmtInt(pd.total)}
+          sub={"no Status and no DOW" + (pd.total ? " · " + fmtInt(pd.total - pd.assigned) + " with no Emp ID" : "") + (pd.overdue ? " · " + fmtInt(pd.overdue) + " past their date" : "")} />
         <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
           sub={"target " + fmtInt(s.default_target) + " · " + devPct(monthTarget ? s.total / monthTarget : null) + " of the month's target"} />
         <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub={plural(audits, "audit") + " this month"} />
         <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
         <Kpi tone={s.issues.total ? "bad" : "good"} label="Rows with data issues" value={fmtInt(s.issues.total)}
-          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
+          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.no_dow ? " · " + fmtInt(s.issues.no_dow) + " no DOW" : "") + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
       </div>
+      {pd.total > 0 && <EvPending p={pd} />}
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance</h3>
           <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
@@ -14553,7 +14644,7 @@ function EvQa({ s }) {
 }
 /* Errors by sheet: each sheet with a data issue, how many of each kind, and a link to open it, so the team can sort them
    out sheet by sheet (owner, 12 Dec 2026, 2.135.6). */
-const EV_KINDS = [["not in Shastra", "Not on the team in Shastra"], ["not worked (no name, no status)", "Not worked"], ["no date", "No date"], ["no employee ID", "No name or ID"], ["the same work twice", "Twice"]];
+const EV_KINDS = [["not in Shastra", "Not on the team in Shastra"], ["not worked (no name, no status)", "Not worked"], ["no date", "No date"], ["no DOW", "No DOW"], ["DOW after today", "DOW after today"], ["no employee ID", "No name or ID"], ["the same work twice", "Twice"]];
 function EvSheetErrors({ files }) {
   const other = (k) => Object.entries(k || {}).filter(([n]) => !EV_KINDS.some(([x]) => x === n)).reduce((t, [, v]) => t + v, 0);
   return (
@@ -14587,7 +14678,7 @@ function EvRows({ s, clientId, month, f, only }) {
       {only === "issues" && <div className="card"><h3 style={{ margin: 0 }}>What could not be read</h3>
         <div className="sub">Nothing is ever thrown away. These rows are kept exactly as they came, left out of the counts, and listed here so they can be put right at source and the file uploaded again.</div>
         <div className="row mt" style={{ gap: 14, flexWrap: "wrap" }}>
-          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
+          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_dow || 0)}</b> no DOW</span><span className="small"><b>{fmtInt(s.issues.dow_ahead || 0)}</b> a DOW after today</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
           <span className="small"><b>{fmtInt(s.issues.not_in_shastra)}</b> an employee ID Shastra does not know</span><span className="small"><b>{fmtInt(s.issues.dup)}</b> the same work twice</span><span className="small"><b>{fmtInt(s.issues.not_worked || 0)}</b> a patient not worked (no name, no status)</span></div></div>}
       {only === "issues" && (s.issues.files || []).length > 0 && <EvSheetErrors files={s.issues.files} />}
       <div className="card">
@@ -17320,6 +17411,7 @@ function App() {
     : view === "dashboard" ? <ReportsPage {...props} page={dashTab(nav.params) === "report" ? "c360report" : "dashboard"} />
     : view === "portfolio" && me.role === "supervisor" ? <LivePage {...props} page="portfolio" />
     : (view === "compare" || view === "insights") && me.role === "supervisor" ? <ReportsPage {...props} page="dashboard" params={{ ...(props.params || {}), cmp: "last" }} />
+    : view === "live" && me.role === "supervisor" && ["posting", "both"].includes(deskOf(me, handoffs)) ? <PostLivePage {...props} />
     : (view === "live" || view === "teamtoday") && me.role === "supervisor" ? <LivePage {...props} page="live" />
     : view === "attention" ? <AttentionView {...props} />
     : view === "mytasks" ? <MyTasksView {...props} />

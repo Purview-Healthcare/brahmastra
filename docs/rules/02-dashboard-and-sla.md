@@ -416,7 +416,7 @@ follows the picked client too. A team lead can pick only their own clients.
 
 **Who sees and types what.** The admin sees every poster (Reports › People - Stack Rank, the **AR / Payment posting**
 switch). A Payment posting team lead sees their own desk's people on their **Dashboard › Team status & Stack Rank** (one dashboard
-since 23 Dec 2026, page 2.240.0, see rules 04), and
+since 23 Dec 2026, page 2.242.0, see rules 04), and
 types PKT, Team player and the quality fallback for the people who report to them. A posting manager (or the admin)
 **locks** the month once it is over, one snapshot a person; the admin alone unlocks; both are in the audit trail. A
 poster sees only their own row of a locked month (**My posting stack**, on My quality and the desk page). AR people
@@ -566,7 +566,7 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   - **People - Stack Rank › Compare with**: Off, Last month, Pick month or Custom dates. A month is the report as it stands (locked teams from their snapshot); a month still under way is compared with the same days of the other month; Custom dates are two date ranges (at most 92 days each, the last 12 months, up to today), worked out for those days only with the month's typed PKT, Quality and Team player (a locked month never changes). Each cell before → now and the change (green the better direction); rank and stack moves; tiles: stack moved, floor average, each stack's count, days over 60 min. **What changed** (was Insights): Do today (stack down), This week (same stack, total down), Keep going (up), with the biggest moves; Copy for 1:1s; an Excel of the compare. Works on the Team lead stack too (managers and up). Server: stack.compare (team leads and up, their span). (Check: suite114, suite118.)
   - **Live › Inventory**: the inventory compare (Inventory status › Compare, above).
   - **Sasha's Third Eye › Comparison**: the quality compare (error types, rework, repeats, auditors).
-  - **Submission**: Team · compare on its desk page. **Payment posting** (owner, 23 Dec 2026, page 2.240.0): on Team status & Stack Rank › Compare with, not on the Payment posting tab.
+  - **Submission**: Team · compare on its desk page. **Payment posting** (owner, 23 Dec 2026, page 2.242.0): on Team status & Stack Rank › Compare with, not on the Payment posting tab.
 - Ctrl+K finds each sub tab by its name ("Reports › SLA", "Live › Inventory") and by old names: "dash" or "people" People - Stack Rank, "portfolio" Live › Inventory, "quality" Sasha's Third Eye, "Client 360" SLA, "today" or "team today" Live, "compare" or "insights" People - Stack Rank.
 - Old links still work: #/dashboard opens Reports › People - Stack Rank, #/live and #/teamtoday Live, #/portfolio Live › Inventory, #/thirdeye Sasha's Third Eye, #/sla SLA, #/compare and #/insights People - Stack Rank with Compare with on Last month.
 - The desk team leads (Payment posting, Submission) keep their own bar.

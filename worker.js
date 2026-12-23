@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.214.0";
+const VERSION = "2.215.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -305,7 +305,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS shastra_alerts (user_id TEXT NOT NULL, day TEXT NOT NULL, by_id TEXT NOT NULL, state TEXT NOT NULL, until_at INTEGER, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
      PRIMARY KEY (user_id, day, by_id))`,
   // EV folders (2.131.0): each month's OneDrive folder of appointment sheets (prod) or QA sheets, for the whole client
-  // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every hour
+  // (location_id '') or one location that keeps its own sheets; Brahmastra reads every sheet in it every 3 minutes
   // the day summary (2.132.0): a biller's own targets on a client and their change log, Needs attention counts at each summary, the summaries sent
   `CREATE TABLE IF NOT EXISTS biller_targets (client_id TEXT NOT NULL, user_id TEXT NOT NULL, prod INTEGER, qa REAL, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS biller_target_log (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, from_v TEXT NOT NULL DEFAULT '', to_v TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
@@ -465,6 +465,7 @@ const SCHEMA = [
 /* Columns added after the first release. ensureReady() adds any that an
    existing database is missing, so upgrades need no manual migration. */
 const EXTRA_COLUMNS = {
+  ev_folders: [["reading_at", "INTEGER"]],   // a read is running (one at a time a folder), 2.215.0
   // one sync of a ledger at a time (2.125.1): the time the running sync took the ledger
   ledgers: [["sync_lock", "INTEGER"], ["locked_v", "INTEGER NOT NULL DEFAULT 0"]],
   // a Without EOB row for the Posting ledger: the typed line's amounts, check / EFT and the biller (owner, 16 Dec 2026)
@@ -6358,7 +6359,9 @@ const evScoped = (user, client_id, cls) => {
 const EV_RV = /recently\s*verified|^rv$/i;
 const evWeekStart = (iso) => { const d = new Date(iso + "T00:00:00Z"), dow = d.getUTCDay();
   return new Date(d.getTime() - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10); };
-const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier", notWorked: "not worked (no name, no status)" };
+const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier", notWorked: "not worked (no name, no status)", dow: "no DOW", dowAhead: "DOW after today", pending: "pending (no status, no DOW)" };
+// an employee ID as typed in a sheet: "PHC 100" and "phc-100" are PHC100 (2.214.0)
+const evEmpKey = (v) => String(v == null ? "" : v).toUpperCase().replace(/[\s\-_.]+/g, "");
 /* 2.133.2: a sheet that names the verifier by first name only ("chaitanya", "V Yugandhar") is matched to an Emp ID from
    Shastra among the people under the client's EV supervisor (the EV lead's span, by Reports to, any depth). Only a single
    match counts; two people with the name, or none, stay a data issue. An Emp ID in the sheet always wins. */
@@ -6387,14 +6390,16 @@ async function evPeople(env) {
   const us = await all(env, "SELECT id, emp_id, name, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
   const byEmp = new Map(), byName = new Map();
   for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
+  for (const u of us) { const k = evEmpKey(u.emp_id); if (k && !byEmp.has(k)) byEmp.set(k, u); }
   return { byEmp, byName };
 }
 /* Each sheet Brahmastra read from the client's EV folders, with its OneDrive address, by file name, so a row with a data issue
    can open the exact sheet to fix it (owner, 12 Dec 2026, 2.135.6). */
 async function evFileLinks(env, client_id) {
   const out = {};
-  for (const r of await all(env, "SELECT f.web_url, ff.name FROM ev_folder_files ff JOIN ev_folders f ON f.id = ff.folder_id WHERE f.client_id = ? AND f.web_url <> '' ORDER BY f.month DESC LIMIT 2000", client_id)) {
+  for (const r of await all(env, "SELECT f.web_url, ff.name, COALESCE(l.name, '') AS location_name FROM ev_folder_files ff JOIN ev_folders f ON f.id = ff.folder_id LEFT JOIN locations l ON l.id = f.location_id WHERE f.client_id = ? AND f.web_url <> '' ORDER BY f.month DESC LIMIT 2000", client_id)) {
     if (r.name && !out[r.name] && /^https:\/\//.test(r.web_url)) out[r.name] = String(r.web_url).replace(/\/+$/, "") + "/" + encodeURIComponent(r.name);
+    if (out[r.name]) { const k = evFolderFile(r, r.name); if (!out[k]) out[k] = String(r.web_url).replace(/\/+$/, "") + "/" + encodeURIComponent(r.name); }   // the name its rows carry
   }
   return out;
 }
@@ -6427,23 +6432,29 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
   const fallbackMonth = evMonth(payload.month);
   // a QA row for another dental client (the one QA sheet for every dental client) is not this client's: left out
   const cname = kind === "qa" && list.some((r) => r && r.client) ? ((await one(env, "SELECT name FROM clients WHERE id = ?", client_id)) || {}).name || "" : "";
-  const seen = new Set((await all(env, `SELECT day, emp_id, verifier, patient, form_type, CASE WHEN row_json LIKE '%"appt"%' THEN json_extract(row_json, '$.appt') END AS appt FROM dentalev_rows WHERE client_id = ? AND month = ? AND issue = ''`, client_id, fallbackMonth))
+  // every month this sheet's work falls in: by its DOW, January's sheet holds December's work too (2.214.0)
+  const inMonths = [...new Set([fallbackMonth, ...list.map((r) => (isoDate((r && (r.has_dow ? r.dow : r.day || r.date)) || "") || "").slice(0, 7)).filter(Boolean)])];
+  const seen = new Set((kind === "qa" ? [] : await all(env, `SELECT day, emp_id, verifier, patient, form_type, CASE WHEN row_json LIKE '%"appt"%' THEN json_extract(row_json, '$.appt') END AS appt FROM dentalev_rows WHERE client_id = ? AND month IN ${IN_LIST} AND issue = ''`, client_id, listArg(inMonths)))
     .map((r) => (r.emp_id || evKey(r.verifier)) + "|" + r.day + "|" + evKey(r.patient) + "|" + evKey(r.form_type) + "|" + (r.appt || "")));
-  const now = Date.now(), by = savedBy || "";
+  const now = Date.now(), by = savedBy || "", today = istISO(now);
   const stmts = []; const counts = { kept: 0, flagged: 0, no_date: 0, no_emp: 0, not_in_shastra: 0, dup: 0 };
   let span = null;
   for (const r of list) {
     if (cname && r.client && !evSameClient(r.client, cname)) { counts.other_client = (counts.other_client || 0) + 1; continue; }
-    const day = isoDate(r.day || r.date || "");
-    const emp = str(r.emp_id, 40).trim().toUpperCase();
+    let emp = str(r.emp_id, 40).trim().toUpperCase();
     const typed = str(r.verifier, 120).trim();
+    /* The day the work counts on (owner, 22 Dec 2026, 2.214.0): a production sheet with a DOW column counts each row on its DOW, never
+       on the appointment date. A Status with no DOW is a data issue, shown in the month it was found in. No Status and no DOW: the
+       appointment is pending (with or without an Emp ID on it), kept on its appointment date and never a data issue. */
+    const appt = isoDate(r.day || r.date || ""), byDow = kind !== "qa" && !!r.has_dow, dow = byDow ? isoDate(r.dow || "") : "";
+    const done = !!(str(r.status, 60).trim() || str(r.dow, 40).trim()), day = byDow && done ? dow : appt;
     // a blank row (no patient, no name, no Emp ID, no status, no payer: nothing in it, like the empty formatted rows at the end
     // of a sheet) is skipped. A row with a patient but no name and no status, or with no date, is kept as a data issue: not
     // counted, and highlighted in red on the dashboard with the reason (owner, 12 Dec 2026, 2.135.5).
-    const hasPatient = !!(str(r.patient, 200).trim() || str(r.payer, 200).trim());
+    const some = (v) => /[^\s,]/.test(str(v, 200)), hasPatient = some(r.patient) || some(r.payer);   // "," is the sheet's Full Name formula on an empty row
     if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim() && !hasPatient) { counts.skipped = (counts.skipped || 0) + 1; continue; }
     if (kind !== "qa" && !day && !emp && !typed && !hasPatient) { counts.skipped = (counts.skipped || 0) + 1; continue; }
-    let hit = (emp && byEmp.get(emp)) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
+    let hit = (emp && (byEmp.get(emp) || byEmp.get(evEmpKey(emp)))) || (!emp && typed ? byName.get(evKey(typed)) : null) || null;
     if (!hit && !emp && typed) { if (!span) span = await evSpanPeople(env, client_id); hit = evSpanMatch(span, typed); }
     // two names in the verifier cell ("Darshan/Chaitanya"): the last one that is a person on the team gets the row (owner,
     // 12 Dec 2026, 2.135.3: keep Chaitanya's name)
@@ -6452,12 +6463,18 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
       for (const part of typed.split("/").map((x) => x.trim()).filter(Boolean).reverse()) { hit = byName.get(evKey(part)) || evSpanMatch(span, part); if (hit) break; }
     }
     const verifier = (hit && hit.name) || typed;
+    if (emp && hit && hit.emp_id) emp = String(hit.emp_id).trim().toUpperCase();
     let issue = "";
-    if (!day) { issue = EV_ISSUE.date; counts.no_date++; }
-    else if (kind !== "qa" && !emp && !typed && !str(r.status, 60).trim()) { issue = EV_ISSUE.notWorked; counts.not_worked = (counts.not_worked || 0) + 1; }
+    if (byDow && done && !dow) { issue = EV_ISSUE.dow; counts.no_dow = (counts.no_dow || 0) + 1; }
+    else if (byDow && dow && dow > today) { issue = EV_ISSUE.dowAhead; counts.dow_ahead = (counts.dow_ahead || 0) + 1; }
+    else if (byDow && !done) { issue = EV_ISSUE.pending; counts.pending = (counts.pending || 0) + 1; }
+    else if (!day) { issue = EV_ISSUE.date; counts.no_date++; }
+    else if (kind !== "qa" && !byDow && !emp && !typed && !str(r.status, 60).trim()) { issue = EV_ISSUE.notWorked; counts.not_worked = (counts.not_worked || 0) + 1; }
     else if (!emp && !typed) { issue = EV_ISSUE.emp; counts.no_emp++; }
     else if (!hit) { issue = EV_ISSUE.shastra; counts.not_in_shastra++; }
-    const month = day ? day.slice(0, 7) : fallbackMonth;
+    const nowMonth = today.slice(0, 7), sheetMonth = (appt || fallbackMonth).slice(0, 7);
+    const month = issue === EV_ISSUE.dow || issue === EV_ISSUE.dowAhead ? (sheetMonth < nowMonth ? sheetMonth : nowMonth)
+      : issue === EV_ISSUE.pending ? (sheetMonth > fallbackMonth ? sheetMonth : fallbackMonth) : day ? day.slice(0, 7) : fallbackMonth;
     if (kind === "qa") {
       if (issue) counts.flagged++; else counts.kept++;
       stmts.push(env.DB.prepare(`INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, verifier, auditor, patient, issue, score, result, error, comments, file, sheet, at, by_user, row_json)
@@ -6465,10 +6482,12 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
         r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, JSON.stringify(r.extra || {})));
       continue;
     }
+    // two appointments of one patient worked on the same DOW are two pieces of work: the row keeps its appointment date
+    if (byDow && !(r.extra && r.extra.appt)) r.extra = { ...(r.extra || {}), appt };
     const key = (emp || evKey(verifier)) + "|" + day + "|" + evKey(str(r.patient, 200)) + "|" + evKey(str(r.form_type, 60)) + "|" + str((r.extra && r.extra.appt) || "", 40);
     if (!issue && day && seen.has(key)) { issue = EV_ISSUE.dup; counts.dup++; }
     else if (!issue && day) seen.add(key);
-    if (issue) counts.flagged++; else counts.kept++;
+    if (issue === EV_ISSUE.pending) { /* waiting for a verifier: not counted, not an issue */ } else if (issue) counts.flagged++; else counts.kept++;
     stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
       str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
@@ -6478,13 +6497,14 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
 }
 /* ---- EV folders (2.131.0) ----
    An EV client keeps one OneDrive folder of appointment sheets (production) and one of QA sheets each month, for the whole
-   client or, when a location keeps its own sheets, for that location. Brahmastra reads every sheet in them every hour (only
+   client or, when a location keeps its own sheets, for that location. Brahmastra reads every sheet in them every 3 minutes (only
    the files that changed), matches the columns by their names as the page does (DEV_PROD_COLS / DEV_QA_COLS in app.jsx: keep
    the two in step) and keeps the rows as an upload would. A row from a location's own folder counts for that location. Last
    month's folders are still read until the 5th (late entries). On the 1st the new month needs its links: Brahmastra looks for
    a folder named like last month's with the new month in its name, and otherwise reminds the client's EV supervisors every
    morning (the bell and an email) until a link is added. */
 const EV_PROD_COLS = [
+  ["dow", ["dow", "date of work", "day of work"]],
   ["emp_id", ["employee id", "emp id", "empid", "employee code", "emp code", "employee no", "associate id", "user id", "agent id", "staff id"]],
   ["day", ["appointment date", "appt date", "app date", "date of appointment", "work date", "worked date", "date worked", "verification date", "verified date", "date verified", "verified on", "ev date", "date"]],
   ["verifier", ["verifier s name", "verifier name", "verifier", "verified by", "done by", "worked by", "checked by", "agent", "agent name", "associate", "user", "employee", "resource"]],
@@ -6542,7 +6562,7 @@ function evRowsFromValues(values, kind) {
   let hi = -1, map = null;
   for (let i = 0; i < Math.min(10, values.length); i++) {
     const m = evMatchCols(values[i] || [], cols);
-    if (m.day != null && (m.emp_id != null || m.verifier != null) && (!map || Object.keys(m).length > Object.keys(map).length)) { hi = i; map = m; }
+    if ((m.day != null || m.dow != null) && (m.emp_id != null || m.verifier != null) && (!map || Object.keys(m).length > Object.keys(map).length)) { hi = i; map = m; }
   }
   if (!map) return null;
   const t = (r, k, n) => (map[k] != null ? evCell(r[map[k]]) : "").slice(0, n);
@@ -6576,13 +6596,15 @@ function evRowsFromValues(values, kind) {
       ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60),
           error: checks.length ? failed.join("; ").slice(0, 300) : t(r, "error", 300), comments: t(r, "comments", 1000), client: t(r, "client", 120),
           extra: checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : undefined }
-      : { day, emp_id, verifier, patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
+      : { day, emp_id, verifier, ...(map.dow != null ? { has_dow: true, dow: xlIso(r[map.dow]) || t(r, "dow", 40) } : {}), patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
           location: t(r, "location", 120), mins: evMinsOf(map.mins != null ? r[map.mins] : ""), urgent: evUrgentOf(map.urgent != null ? r[map.urgent] : "", t(r, "form_type", 60) + " " + t(r, "status", 60)),
           extra: filled ? { appt: apptOf(r) } : undefined });
   }
   return { rows, cols: Object.keys(map).length, waiting };
 }
-const EV_FOLDER_READ_MS = 50 * 60000, EV_FILES_MAX = 40, EV_REMIND_HOUR = 9;
+// every 3 minutes (owner, 23 Dec 2026): the every-minute run reads a folder whose last read is older than this. At most
+// EV_FILES_RUN changed files are read in one run (D1 allows 1,000 calls a run); the rest are read a minute later.
+const EV_FOLDER_READ_MS = 170000, EV_FILES_RUN = 25, EV_LOCK_MS = 5 * 60000, EV_FILES_MAX = 40, EV_REMIND_HOUR = 9;
 const EV_KIND_NAME = { prod: "Appointment sheets", qa: "QA sheets" };
 const evFolderFile = (f, name) => "EV folder: " + (f.location_name ? f.location_name + " / " : "") + name;
 const evShareId = (link) => "u!" + btoa(unescape(encodeURIComponent(String(link).trim()))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
@@ -6622,10 +6644,22 @@ const evFolderSay = (e) => { const m = String((e && e.message) || e);
 const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SET stamp = '' WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ? AND kind = ?)", clientId, kind);
 /* Reads one folder: every Excel or CSV file in it that changed since the last read, each sheet that looks like an EV sheet of
    the folder's kind. A file taken out of the folder takes its rows out too. */
-/* a client on the PMS upload works next month's sheet ahead of time, so its folder is read before the 1st too (one ? : next month) */
-const EVM_AHEAD = "(month = ? AND kind = 'prod' AND client_id IN (SELECT client_id FROM ev_appt_uploads))";
-async function evFolderRead(env, f, tok, { force = false } = {}) {
+/* The team works next month's sheets ahead of time (January's appointments in December), so next month's folders are read every 3 minutes
+   from the day their link is saved, for every client (owner, 22 Dec 2026, 2.214.0; before: only the PMS upload's). One ? : next month */
+const EV_AHEAD = "month = ?";
+// in each file's stamp: a new number reads every sheet once more after the way of reading changed (2: the DOW, 2.214.0)
+const EV_READER = "2:";
+async function evFolderRead(env, f, tok, { force = false, budget = null } = {}) {
   f = await evFolderLabel(env, f);
+  // one read of a folder at a time: two at once (the timer and Sync now) would write its rows twice
+  // Read now, and the read after a link is saved (force), wait up to 20 seconds for the one that is running
+  let mine = false;
+  for (let i = 0; !mine && i < (force ? 40 : 1); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 500));
+    const lock = await run(env, "UPDATE ev_folders SET reading_at = ? WHERE id = ? AND (reading_at IS NULL OR reading_at < ?)", Date.now(), f.id, Date.now() - EV_LOCK_MS);
+    mine = ((lock && lock.meta && lock.meta.changes) || 0) > 0;
+  }
+  if (!mine) return { files: f.files_n || 0, rows: f.rows_n || 0, issues: f.issues_n || 0, read: 0, busy: true };
   try {
     tok = tok || await graphAppToken(env);
     const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(f.drive_id)}/items/${encodeURIComponent(f.item_id)}/children?$top=200&$select=id,name,file,folder,eTag,lastModifiedDateTime`)) || {}).value || [];
@@ -6636,10 +6670,11 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
       await run(env, `DELETE FROM ${table} WHERE client_id = ? AND file = ?`, f.client_id, evFolderFile(f, old.name));
       await run(env, "DELETE FROM ev_folder_files WHERE folder_id = ? AND item_id = ?", f.id, id);
     }
-    let readN = 0;
+    let readN = 0, left = false;
     for (const k of files) {
-      const stamp = String(k.eTag || k.lastModifiedDateTime || ""), old = before.get(k.id);
+      const stamp = EV_READER + String(k.eTag || k.lastModifiedDateTime || ""), old = before.get(k.id);
       if (!force && old && old.stamp === stamp && !old.error) continue;
+      if (budget) { if (budget.n <= 0) { left = true; break; } budget.n--; }
       const fileName = evFolderFile(f, k.name);
       let rowsN = 0, issuesN = 0, waitingN = 0, error = "";
       try {
@@ -6663,7 +6698,7 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
           if (f.location_name && f.kind !== "qa") got.rows.forEach((r) => { r.location = f.location_name; });
           for (let i = 0; i < got.rows.length; i += 2000) {
             const r = await evSaveRowsFor(env, f.client_id, { file: fileName, sheet: sh.name, rows: got.rows.slice(i, i + 2000), replace: i === 0, month: f.month }, f.kind, "Brahmastra (EV folder)");
-            rowsN += r.kept; issuesN += r.flagged;
+            rowsN += r.kept; issuesN += r.flagged; waitingN += r.pending || 0;
           }
         }
         if (!rowsN && !issuesN && !waitingN) error = "No sheet with a date and an employee ID column";
@@ -6674,12 +6709,12 @@ async function evFolderRead(env, f, tok, { force = false } = {}) {
       readN++;
     }
     const t = (await one(env, "SELECT COUNT(*) AS n, COALESCE(SUM(rows_n),0) AS r, COALESCE(SUM(issues_n),0) AS i FROM ev_folder_files WHERE folder_id = ?", f.id)) || {};
-    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now(), t.n || 0, t.r || 0, t.i || 0, f.id);
-    return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN };
+    await run(env, "UPDATE ev_folders SET read_at = ?, read_error = '', files_n = ?, rows_n = ?, issues_n = ? WHERE id = ?", Date.now() - (left ? EV_FOLDER_READ_MS + 1000 : 0), t.n || 0, t.r || 0, t.i || 0, f.id);
+    return { files: t.n || 0, rows: t.r || 0, issues: t.i || 0, read: readN, left };
   } catch (e) {
     await run(env, "UPDATE ev_folders SET read_at = ?, read_error = ? WHERE id = ?", Date.now(), evFolderSay(e), f.id);
     throw e;
-  }
+  } finally { await run(env, "UPDATE ev_folders SET reading_at = NULL WHERE id = ?", f.id); }
 }
 /* A simple CSV reader (quotes, commas, new lines inside quotes). */
 function csvRows(text) {
@@ -6728,6 +6763,17 @@ async function evMine(env, user) {
   return cls.filter((c) => (c.ev_mode === "person" && [c.ev_lead, c.ev_backup, c.ev_backup2].includes(user.id)) || consulted(c)).map((c) => c.id);
 }
 const evMay = async (env, user, clientId) => !!user.is_admin || (await evMine(env, user)).includes(clientId);
+/* The folders due a read: this month's, next month's, and last month's until the 5th. From the every-minute run, each folder every
+   3 minutes (only the files that changed are opened); the hourly job calls it too. */
+async function evFoldersDue(env, { now = Date.now(), readMax = 6 } = {}) {
+  const month = istISO(now).slice(0, 7), dom = Number(istISO(now).slice(8, 10)), months = [month, ...(dom <= 5 ? [prevMonthISO(month)] : [])];
+  const due = await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EV_AHEAD}) AND client_id IN (SELECT id FROM clients WHERE active = 1) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, nextMonthISO(month), now - EV_FOLDER_READ_MS, readMax);
+  if (!due.length) return 0;
+  const tok = await graphAppToken(env), budget = { n: EV_FILES_RUN }; let read = 0;
+  for (const f of due) { if (budget.n <= 0) break;
+    try { await evFolderRead(env, f, tok, { budget }); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); } }
+  return read;
+}
 /* Every hour: the month's folders that are due (and last month's until the 5th), the new month's folders looked for by
    name, and the morning reminder for a client still missing this month's appointment sheets folder. */
 async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
@@ -6771,11 +6817,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
       } catch (e) { console.log("EV folder look-up: " + (e && e.message)); }
     }
   }
-  // read what is due
-  const months = [month, ...(dom <= 5 ? [prev] : [])];
-  for (const f of await all(env, `SELECT * FROM ev_folders WHERE item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EVM_AHEAD}) AND client_id IN (SELECT id FROM clients) AND (read_at IS NULL OR read_at < ?) ORDER BY COALESCE(read_at, 0) LIMIT ?`, ...months, nextMonthISO(month), now - EV_FOLDER_READ_MS, readMax)) {
-    try { await evFolderRead(env, f, await token()); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); }
-  }
+  read = await evFoldersDue(env, { now, readMax });
   // the morning reminder: a client with no appointment sheets folder for this month (whole client or any location)
   const hour = Number(new Date(now + IST_MIN * 60000).getUTCHours());
   if (hour >= EV_REMIND_HOUR) {
@@ -6802,7 +6844,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
   return { found, read, reminded };
 }
 /* Who may set a client's EV folders: admins, and the supervisors on the client (not view-only shares). */
-/* read EV folders after the answer is sent (ctx.waitUntil); without ctx (or if cut short) read_at stays empty and the hourly job reads them */
+/* read EV folders after the answer is sent (ctx.waitUntil); without ctx (or if cut short) read_at stays empty and the every-minute run reads them */
 function evReadLater(env, ctx, ids, tok) {
   if (!ids.length || !ctx || typeof ctx.waitUntil !== "function") return;
   ctx.waitUntil((async () => {
@@ -6994,7 +7036,7 @@ async function evmSheet(env, tok, c, month, make) {
     if (r.ok) { file = await r.json(); made = true; } else if (r.status === 409) file = await look(drive, folder.id, name);
     if (!file) throw new ApiError(502, "OneDrive did not save the month's sheet (" + r.status + ").");
   }
-  // the EV board reads the month's folder from the 1st with no link to paste
+  // the EV board reads the month's folder with no link to paste
   if (make && !set) await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,'',?,'prod',?,?,?,?,?,'pms','Brahmastra',?)`,
     uuid(), c.id, month, folder.webUrl || "", drive, folder.id, folder.name || "", folder.webUrl || "", Date.now());
   return { drive, id: file.id, name: file.name || name, url: file.webUrl || "", made };
@@ -17039,12 +17081,12 @@ const OPS = {
   "evfolders.save": async ({ env, user, payload, ctx }) => {
     const c = await evFolderClient(env, user, payload.client_id);
     const month = /^\d{4}-\d{2}$/.test(payload.month || "") ? payload.month : istISO(Date.now()).slice(0, 7);
-    // next month's links can be saved ahead (owner, 22 Dec 2026); they are read from the 1st
+    // next month's links can be saved ahead (owner, 22 Dec 2026); they are read at once (2.214.0)
     const nowM = istISO(Date.now()).slice(0, 7);
     if (month > nextMonthISO(nowM)) throw bad("Only this month's and next month's folder links can be added.");
     const r = await evFolderSave(env, user, c, { location_id: str(payload.location_id, 60), kind: payload.kind, month, link: payload.link, drive_id: payload.drive_id, item_id: payload.item_id });
     // the sheets are read after the answer (2.133.1); the hourly job reads any it did not finish
-    if (month <= nowM) evReadLater(env, ctx, [r.id], null);
+    evReadLater(env, ctx, [r.id], null);
     const read = null;
     return { ok: true, folder: r, read, ahead: month > nowM };
   },
@@ -17065,7 +17107,7 @@ const OPS = {
     const month = istISO(Date.now()).slice(0, 7), dom = Number(istISO(Date.now()).slice(8, 10));
     const months = [month, ...(dom <= 5 ? [prevMonthISO(month)] : [])];
     const tok = await graphAppToken(env), out = [];
-    for (const f of await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EVM_AHEAD})`, c.id, ...months, nextMonthISO(month))) {
+    for (const f of await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND (month IN (${months.map(() => "?").join(",")}) OR ${EV_AHEAD})`, c.id, ...months, nextMonthISO(month))) {
       try { out.push({ id: f.id, ...(await evFolderRead(env, f, tok, { force: !!payload.force })) }); } catch (e) { out.push({ id: f.id, error: str((e && e.message) || e, 300) }); }
     }
     return { ok: true, folders: out };
@@ -19441,7 +19483,7 @@ const OPS = {
     if (!client_id) return out;
     out.months = (await all(env, "SELECT DISTINCT month FROM dentalev_rows WHERE client_id = ? UNION SELECT DISTINCT month FROM dentalev_qa WHERE client_id = ? ORDER BY month", client_id, client_id)).map((r) => r.month);
     out.files = await all(env, `SELECT file, sheet, kind, COUNT(*) AS rows, SUM(bad) AS flagged, MAX(at) AS at FROM
-      (SELECT file, sheet, 'Production' AS kind, at, (issue <> '') AS bad FROM dentalev_rows WHERE client_id = ? AND month = ?
+      (SELECT file, sheet, 'Production' AS kind, at, (issue <> '' AND issue <> '${EV_ISSUE.pending}') AS bad FROM dentalev_rows WHERE client_id = ? AND month = ?
        UNION ALL SELECT file, sheet, 'QA' AS kind, at, (issue <> '') AS bad FROM dentalev_qa WHERE client_id = ? AND month = ?)
       GROUP BY file, sheet, kind ORDER BY at DESC`, client_id, month, client_id, month);
     out.targets = await all(env, "SELECT verifier, target, why, by_user, at FROM dentalev_targets WHERE client_id = ? AND month = ? ORDER BY verifier", client_id, month);
@@ -19475,7 +19517,8 @@ const OPS = {
     const month = evMonth(payload.month);
     const def = await evDefaultTarget(env, client_id);
     const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
-    const all_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue, file FROM dentalev_rows WHERE client_id = ? AND month = ?", client_id, month);
+    const month_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue, file FROM dentalev_rows WHERE client_id = ? AND month = ?", client_id, month);
+    const all_rows = month_rows.filter((r) => r.issue !== EV_ISSUE.pending);
     const qa_all = await all(env, "SELECT day, emp_id, verifier, auditor, patient, score, result, error, issue FROM dentalev_qa WHERE client_id = ? AND month = ?", client_id, month);
     const tg = await all(env, "SELECT verifier_key, verifier, target, why FROM dentalev_targets WHERE client_id = ? AND month = ?", client_id, month);
     const tmap = new Map(tg.map((x) => [x.verifier_key, x]));
@@ -19563,7 +19606,21 @@ const OPS = {
         avg_rv: round2(p.prod / ((p.present != null ? p.present : days) || 1)), avg_no_rv: round2((p.prod - p.rv) / ((p.present != null ? p.present : days) || 1)) };
     }).sort((a, b) => b.prod - a.prod || a.verifier.localeCompare(b.verifier));
     const issueCount = (c) => all_rows.filter((r) => r.issue === c).length + qa_all.filter((r) => r.issue === c).length;
-    return { client_id, month, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
+    /* Pending appointments (owner, 22 Dec 2026): no Status and no DOW in the sheet. This month's page shows everything still pending,
+       next month's sheets too (they are worked ahead); another month shows its own. One line a sheet and appointment date. */
+    const nowM = isoToday().slice(0, 7);
+    const pend = (month === nowM ? await all(env, "SELECT day, emp_id, verifier, form_type, location, issue, file FROM dentalev_rows WHERE client_id = ? AND month >= ? AND issue = ?", client_id, month, EV_ISSUE.pending)
+      : month_rows.filter((r) => r.issue === EV_ISSUE.pending)).filter(keep);
+    const plines = new Map(), plinks = pend.length ? await evFileLinks(env, client_id) : {};
+    for (const r of pend) { const k = r.file + "|" + r.day; const g = plines.get(k) || { day: r.day, file: r.file, location: r.location || "", link: plinks[r.file] || "", pending: 0, assigned: 0, done: 0 };
+      g.pending++; if (r.emp_id || r.verifier) g.assigned++; plines.set(k, g); }
+    if (plines.size) for (const d of await all(env, `SELECT file, location, form_type, emp_id, verifier, COALESCE(json_extract(row_json, '$.appt'), '') AS appt FROM dentalev_rows WHERE client_id = ? AND issue = '' AND file IN ${IN_LIST}`, client_id, listArg([...new Set(pend.map((r) => r.file))]))) {
+      const g = plines.get(d.file + "|" + d.appt); if (g && keep(d)) g.done++; }
+    const pending = { total: pend.length, assigned: pend.filter((r) => r.emp_id || r.verifier).length, overdue: pend.filter((r) => r.day && r.day < isoToday()).length,
+      rows: [...plines.values()].sort((a, b) => (a.day || "9").localeCompare(b.day || "9") || a.file.localeCompare(b.file)) };
+    const near = await all(env, `SELECT read_at, read_error FROM ev_folders WHERE client_id = ? AND item_id <> '' AND kind = 'prod' AND month IN ${IN_LIST}`, client_id, listArg([nowM, nextMonthISO(nowM)]));
+    const sync = { folders: near.length, read_at: near.reduce((m, f) => (f.read_at && (!m || f.read_at < m) ? f.read_at : m), 0), error: (near.find((f) => f.read_error) || {}).read_error || "" };
+    return { client_id, month, sync, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
       by_status: await evmNoNames(env, client_id),   // the second table counts the appointment status, not the form type (owner, 22 Dec 2026, NAEC)
       verifiers, form_names, locations, teams,
       days: [...byDay.entries()].map(([day, count]) => ({ day, count })).sort((a, b) => a.day.localeCompare(b.day)),
@@ -19574,11 +19631,11 @@ const OPS = {
       auditors: [...auditors.values()].map((a) => ({ auditor: a.auditor, audits: a.audits, verifiers: a.verifiers.size, errors: a.errors,
         qa: a.scored ? round2(a.score_sum / a.scored) : null })).sort((a, b) => b.audits - a.audits),
       weeks: [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)), buckets,
-      issues: { no_date: issueCount(EV_ISSUE.date), no_emp: issueCount(EV_ISSUE.emp), not_in_shastra: issueCount(EV_ISSUE.shastra), dup: issueCount(EV_ISSUE.dup), not_worked: issueCount(EV_ISSUE.notWorked),
+      issues: { no_date: issueCount(EV_ISSUE.date), no_emp: issueCount(EV_ISSUE.emp), not_in_shastra: issueCount(EV_ISSUE.shastra), dup: issueCount(EV_ISSUE.dup), not_worked: issueCount(EV_ISSUE.notWorked), no_dow: issueCount(EV_ISSUE.dow), dow_ahead: issueCount(EV_ISSUE.dowAhead),
         total: all_rows.filter((r) => r.issue).length + qa_all.filter((r) => r.issue).length,
         // the production rows not counted, by reason and by the name typed in the sheet, for the red note on the dashboard
         // (owner, 12 Dec 2026, 2.135.4): "Manasvi: 13 rows not counted, not in Shastra"
-        by_name: [...all_rows.filter((r) => r.issue).reduce((m, r) => { const k = r.issue + "|" + (r.verifier || ""); const x = m.get(k) || { issue: r.issue, verifier: r.verifier || "", rows: 0 }; x.rows++; m.set(k, x); return m; }, new Map()).values()]
+        by_name: [...all_rows.filter((r) => r.issue).reduce((m, r) => { const w = r.verifier || r.emp_id || "", k = r.issue + "|" + w; const x = m.get(k) || { issue: r.issue, verifier: w, rows: 0 }; x.rows++; m.set(k, x); return m; }, new Map()).values()]
           .sort((a, b) => b.rows - a.rows),
         // the sheets to open and fix, with how many rows each (2.135.6)
         files: await (async () => { const links = await evFileLinks(env, client_id); return [...all_rows.filter((r) => r.issue && r.file).reduce((m, r) => m.set(r.file, (m.get(r.file) || 0) + 1), new Map()).entries()]
@@ -19588,13 +19645,27 @@ const OPS = {
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
   },
 
+  /* Sync now on the EV page (owner, 23 Dec 2026): anyone who sees the client's EV page reads its sheets at once (the changed files). */
+  "dentalev.sync": async ({ env, user, payload }) => {
+    const client_id = evScoped(user, payload.client_id, await evClients(env, user));
+    const month = isoToday().slice(0, 7), months = [month, nextMonthISO(month), ...(Number(isoToday().slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
+    const list = await all(env, `SELECT * FROM ev_folders WHERE client_id = ? AND item_id <> '' AND month IN ${IN_LIST} ORDER BY kind, month`, client_id, listArg(months));
+    if (!list.length) throw bad("No EV folder link is saved for this client. A supervisor adds it on the client card, EV folders.");
+    const tok = await graphAppToken(env), budget = { n: EV_FILES_RUN }, out = { ok: true, folders: list.length, read: 0, busy: false, left: false, errors: [] };
+    for (const f of list) {
+      try { const r = await evFolderRead(env, f, tok, { budget }); out.read += r.read; out.busy = out.busy || !!r.busy; out.left = out.left || !!r.left; }
+      catch (e) { out.errors.push(evFolderSay(e)); }
+    }
+    return out;
+  },
+
   /* The rows behind the month. `only` is "issues" for the Data issues screen (every row that could not be read), "ok" for
      the conso (the counted rows), and anything else for both. */
   "dentalev.rows": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const month = evMonth(payload.month), who = str(payload.verifier, 120), form = str(payload.form, 60), loc = str(payload.location, 120);
     const args = [client_id, month]; let q = "SELECT day, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND month = ?";
-    if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
+    if (payload.only === "issues") q += " AND issue <> '' AND issue <> '" + EV_ISSUE.pending + "'"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     if (form) { q += " AND form_type = ?"; args.push(form); }
     if (loc) { q += " AND location = ?"; args.push(loc); }
@@ -19784,6 +19855,8 @@ const WORKER = {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); }
+      // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
+      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute
       if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + (e && e.message)); } }
       if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + (e && e.message)); } }

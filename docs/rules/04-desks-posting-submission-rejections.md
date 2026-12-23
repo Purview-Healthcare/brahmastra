@@ -238,7 +238,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
-- **Payment posting (owner, 23 Dec 2026, page 2.240.0):** no Team · compare on its tab. It is in the posting stack's Compare with: Last week, Last month, Pick month or Custom dates, each poster's stack and desk work (done, within TAT, past TAT now, back to AR) on one row. A poster's own week is on My performance. The desk columns count every client, also with a client picked.
+- **Payment posting (owner, 23 Dec 2026, page 2.242.0):** no Team · compare on its tab. It is in the posting stack's Compare with: Last week, Last month, Pick month or Custom dates, each poster's stack and desk work (done, within TAT, past TAT now, back to AR) on one row. A poster's own week is on My performance. The desk columns count every client, also with a client picked.
 - The Submission page has a third board beside Desk list and Ledger: **Team · compare**. Each person this week against last week (or a month, or dates): done, within TAT, **past TAT now** (open with them, past the TAT, on hold left out), sent back to AR, a read and the next step. A desk person sees their own row; team leads the desk.
 
 ## Bulk choices and filters on the desk list (owner, 16 Dec 2026, 2.171.0 / page 2.184.0)
@@ -259,7 +259,7 @@ claim number saying why (one Submission completes stays Worked with its follow-u
 
 Owner: "Fix all, in posting want a performance report exactly like AR users and TLs dashboard for poster TL and users".
 
-- **One dashboard: Team status & Stack Rank (owner, 23 Dec 2026, page 2.240.0).** Team status and People - Stack Rank of posting are one page
+- **One dashboard: Team status & Stack Rank (owner, 23 Dec 2026, page 2.242.0).** Team status and People - Stack Rank of posting are one page
   with one filter bar and one row a poster: rank, Stack and total, then the work for the dates picked, then the month's points and the typed cells
   (Team player, PKT, quality fallback). The stack is always the whole month the dates end in; picking a Month sets the dates. Team lead
   stack, Compare with, Lock, Download Excel, CSV, Posted by day and Suggestions stay on it. Check by hand: tools/browser/shot-postboard.cjs.
@@ -270,7 +270,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 - **My performance**: a poster's own row and their $ posted by day (a tab of their own).
 - **A poster's own target**: the team lead (or a manager above) sets $ a day for one poster, with a reason; 0 goes back to the
   client's target. Every change is kept. Team status and the posting stack use it.
-- **Floor now** (posting team leads): each poster working / idle / out / not started, their open desk claims and past due,
+- **Live** (posting team leads; its own tab on the bar since 23 Dec 2026, page 2.242.0, as AR has; it was Dashboard > Floor now): each poster working / idle / out / not started, their open desk claims and past due,
   claims nobody has been given yet. **Out today** with a reason. **Share out**: an absent poster's open desk claims go to the
   client's posters who are in today, the same number each, the oldest due first; each claim's history and each receiver
   gets a line.
@@ -280,7 +280,7 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
   rebuttal). **No error**: a new update came; no score change. Both need a why and a to do, have a fix-by time, put the
   line on the poster's Assigned to me, send a bell, and add a line to the claim's timeline when the claim is in AR. The
   board shows every earlier return of the line.
-- **Coaching card** (name on Floor now, or "Coaching card" on Team status): last 30 days, $ posted a day against the target,
+- **Coaching card** (name on Live, or "Coaching card" on Team status): last 30 days, $ posted a day against the target,
   quality, returns, desk work, attendance, and 1:1 notes (1:1, praise, concern, goal). Never shown to the poster.
 - **Note templates for posters**: Manage > Note templates has "For: AR billers / Posters / Submission". A posting or
   submission team lead writes and changes only their own desk's. Posters pick one with "Insert a template" under the
