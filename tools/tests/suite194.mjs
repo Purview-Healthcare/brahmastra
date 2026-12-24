@@ -187,6 +187,7 @@ ok("the claim stays", !!(await claim(k3.id)));
 
 S("Page: the strip and the button");
 const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
+ok("the client box is on top of the desk and moves the ledger too; on All clients the fax ledger is only a button (owner, 24 Dec 2026)", APP.indexOf("row desk-client") < APP.indexOf('{desk !== "posting" && <FaxLedgerStrip') && /client=\{clientId\} onClient=\{setClientId\}/.test(APP) && /if \(!clientId && !only\) return <div className="row fax-pick"/.test(APP));
 ok("FaxLedgerStrip on the desk page (not for posting)", /function FaxLedgerStrip/.test(APP) && /desk !== "posting" && <FaxLedgerStrip/.test(APP));
 ok("Make Fax entry ledger on the client card", /Make Fax entry ledger/.test(APP) && /kind: "fax"/.test(APP));
 ok("the Fax entry ledger label", /fax: "Fax entry ledger"/.test(APP));

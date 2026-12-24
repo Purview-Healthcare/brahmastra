@@ -309,7 +309,9 @@ Owner: "Fix all, in posting want a performance report exactly like AR users and 
 
 Owner: "I don't want it in workflow, delete this from our logic of Brahmastra." The Vision / Medical / Meridian routing of 17 Dec is gone, for every client. Every Submission claim goes to the client's Submission person (and backups), who may give it to someone on the team. Do not build it again unless the owner asks.
 
-- **Upload new submission claims** stays (desk page button; the client's Submission person, backups, team lead, admin; `desk.subUpload`): the page reads the file (claim #, patient, DOS, carrier / insurance, plan, Type, balance, location), shows a preview (new, skipped), then sends. Claims not in Brahmastra are added (Source "Submission file", Type kept) and go to the Submission person. No AR biller on them: when Submission completes, the claim waits for its follow-up date and then goes to the pool. A claim already in Brahmastra, twice in the file, or with no claim # (nor patient and DOS) is skipped.
+- **The client box is on top of the desk page (owner, 24 Dec 2026, page 2.257.0: "there are two clients for submission ... I can see only REC, it's confusing").** It moves the cards, Team numbers, the list and the Ledger board together (Posting and Submission). A client's Fax entry ledger box opens only when that client is picked, or is their only client; on All clients there is a small button per client that has one.
+- **No Upload new submission claims button (owner, 24 Dec 2026, page 2.256.0: "for REC, Demo & VEC we did not set up any workflow to upload submission allocation ... it's going to be confusing").** Off for every client: a client gets an upload only when its own process is set up, as NAEC's *Upload inventory to the ledger*. The server's `desk.subUpload` stays, unused.
+- How that upload worked (was a desk page button; the client's Submission person, backups, team lead, admin; `desk.subUpload`): the page reads the file (claim #, patient, DOS, carrier / insurance, plan, Type, balance, location), shows a preview (new, skipped), then sends. Claims not in Brahmastra are added (Source "Submission file", Type kept) and go to the Submission person. No AR biller on them: when Submission completes, the claim waits for its follow-up date and then goes to the pool. A claim already in Brahmastra, twice in the file, or with no claim # (nor patient and DOS) is skipped.
 (Check: suite180.)
 
 ## Apply a review file (owner, 18 Dec 2026, server 2.190.0 / page 2.205.0)
@@ -337,7 +339,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - The rows go into this month's Submission ledger in OneDrive (made on the first upload). Filled: Claim #, Account # (Order No), Patient name, DOS, Location, Payer (Carrier), Billed, Submission type Fresh claim, Submitted by (Emp ID), Comment "Inventory MM/DD/YYYY · Type · Plan: X: to work". The team fills the rest as for any ledger row.
 - Until the team sets the Next step, the row shows "New inventory: to work" (not Needs fixing).
 - No patient names on the page: only claim #, payer, who it goes to, then "Claims added to this sheet. Please start working." with the ledger's link and place.
-- The old "Upload new submission claims" (claims on the desk) is unchanged.
+- The old "Upload new submission claims" button (claims on the desk) is gone since 24 Dec 2026 (above).
 
 ## Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker; server 2.220.0 / page 2.251.0)
 - Audit › Submission: Claims, Dashboard, Rebuttals, Rework, Error list. Who audits: the Submission team lead of the client, its Submission supervisor on the client card, the admin. Nobody audits their own work.
