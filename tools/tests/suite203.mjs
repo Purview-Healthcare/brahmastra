@@ -169,11 +169,13 @@ r = await T(() => AD("clients.setDeskTarget", { client_id: sun.id, kind: "submis
 const deck = async () => (await AD("pqa.deck", { kind: "submission", period: "month" })).posters.find((x) => x.id === sam);
 const stkS = async () => (await AD("stack.month", { month: NOV })).rows.find((x) => x.id === sam);
 let dk = await deck(), sk = await stkS(); ok("before: the client's 40 a day, 75 of 120", dk.target === 40 && dk.pct === 62.5, dk); ok("no target of their own: the stack counts against the client's target (2.220.0)", sk && sk.auto === true && sk.expected > 0, sk && [sk.auto, sk.expected]);
-v = rowOf(await MO("team.targets", {}), sam); ok("the Team page shows the client's target and the finished days", v.usual === 40 && v.done === 15 && v.month_done === 60 && v.month_expected === 80, v);
+// Expected counts the days present from Shastra (owner, 23 Dec 2026), the same as the stack: 8 working days before the 12th x 40
+v = rowOf(await MO("team.targets", {}), sam); ok("the Team page shows the client's target and the days present", v.usual === 40 && v.done === 15 && v.month_done === 60 && v.month_expected === 320 && v.month_present === 8, v);
 await MO("team.setTargets", day(D(11, 10), sam, 20)); await MO("team.setTargets", { ...day(TOD, sam, 30), reason: "big batch arrived today" });
 dk = await deck(); ok("a 20 day and a 30 day: 75 of 90", dk.expected === 90 && dk.pct === 83.3 && dk.target === 30 && dk.today_pct === 50 && dk.why === "big batch arrived today", dk);
-v = rowOf(await MO("team.targets", {}), sam); ok("the Team page: 60 of 60 up to yesterday", v.month_pct === 100 && v.day_target === 30, v);
+v = rowOf(await MO("team.targets", {}), sam); ok("the Team page: 60 of 300 up to yesterday (7 days x 40 + the 20 day)", v.month_expected === 300 && v.month_pct === 20 && v.day_target === 30, v);
 sk = await stkS(); ok("the stack fills by itself: the days present x their targets", sk.auto === true && sk.achieved === 60 && sk.expected > 0 && (sk.expected - 20) % 40 === 0, [sk.achieved, sk.expected, sk.present]);
+ok("the Team page and the stack have the same Expected up to yesterday", sk.expected === v.month_expected || sk.expected === v.month_expected + 30, [sk.expected, v.month_expected]);
 { const m = await SAM("pqa.mine").catch((e) => ({ e: e.message })); ok("the submitter sees the target and the comment", m.production && m.production.submission.target === 30 && m.production.submission.why === "big batch arrived today", m.e || m.production); }
 
 S("Eligibility Verification: the EV sheets against the day's target");
@@ -190,7 +192,7 @@ r = await T(() => EVL("team.setTargets", day(TOD, asha, 5))); ok("nor another de
 await EVL("team.setTargets", day(D(11, 10), eva, 10)); await EVL("team.setTargets", day(TOD, eva, 12));
 e0 = await evs(sun); ok("20 + 10 + half of today's 12 (two clients) = 36 of 36", e0.achieved === 1 && e0.target === 12 && e0.target_by_day && e0.target_today === 12, e0);
 ok("the other client has its half", (await evs(c2)).achieved === 1);
-v = rowOf(await EVL("team.targets", {}), eva); ok("the Team page: 30 of 30 up to yesterday, 12 of 12 today", v.month_done === 30 && v.month_expected === 30 && v.done === 12 && v.target === 12, v);
+v = rowOf(await EVL("team.targets", {}), eva); ok("the Team page: 30 of 150 up to yesterday (7 days x 20 + the 10 day), 12 of 12 today", v.month_done === 30 && v.month_expected === 150 && v.month_present === 8 && v.done === 12 && v.target === 12, v);
 await EVL("team.setTargets", { kind: "usual", day: TOD, reason: "trained on two forms", rows: [{ user_id: eva, prod: 25, qa: 97 }] });
 await AD("dentalev.setTarget", { client_id: sun.id, month: NOV, verifier: "Eva Testperson", target: 28, why: "changed on the EV page" });
 v = rowOf(await EVL("team.targets", {}), eva); ok("a target set on the EV page is the usual one here too", v.usual === 28 && v.qa === 97 && v.usual_reason === "changed on the EV page", v);

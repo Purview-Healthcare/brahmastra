@@ -95,7 +95,7 @@ ok("the dashboard: 7 audited, 5 clean, 2 failed, 1 critical, 71.42% clean", fs1.
 ok("what was wrong most, the rebuttal waiting, no rework left", dk.wrong.find((w) => w.key === "insurance").n === 1 && dk.rebuttals.length === 1 && dk.rework.filter((a) => !a.fixed_at).length === 0 && dk.audits.length === 7, [dk.rebuttals.length, dk.rework.length]);
 await SU("sqa.verdict", { id: crit.id, verdict: "agree", note: "Right, the card changed that day" }); dk = await SU("sqa.deck", { month: M });
 ok("agreed: the error is off, 100% again, the old error is kept to read", dk.people.find((p) => p.emp === "S1").clean === 6 && dk.rebuttals[0].score === 1 && dk.rebuttals[0].before.length === 1, dk.people);
-/* PIP Required (2.221.0; owner, 24 Dec 2026: "Yes only after the steps") */
+/* PIP Required (2.222.0; owner, 24 Dec 2026: "Yes only after the steps") */
 { const pip = async (e = "S2") => (await SU("sqa.deck", { month: M })).people.find((p) => p.emp === e).pip, s2 = U("Sam Submitter").id, set = (X, stage, o = {}) => T(() => X("qaa.setStage", { user_id: s2, stage, reason: "Short on quality again", desk: "submission", ...o }));
   const aud = (id, day, score) => sql("INSERT INTO sqa_audits (id, ledger_id, rid, client_id, claim_no, row_json, submitter_id, submitter_emp, submitter_name, work_day, wrong_json, score, critical, error_type, sop_ref, remarks, rca, auditor_id, auditor_name, at) VALUES (?, 'zz', ?, ?, '', '{}', ?, 'S2', 'Sam Submitter', ?, '[]', ?, 0, 'NA', '', '', '', '', '', ?)", id, id, sun, s2, day, score, at);
   const doj = (d) => sql("UPDATE users SET doj = ? WHERE id = ?", d, s2); await doj("2024-01-10");
