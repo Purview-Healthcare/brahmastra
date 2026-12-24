@@ -31,7 +31,7 @@ Shastra's floor feed, the same one Team status reads.
   - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest
     form type, repeat errors, how many audits are still needed), then average a day against target, the insurance
     mix, weekly production and the appointment statuses.
-- **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.265.0): Production, Quality, Data issues and, for a client on the PMS
+- **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
 - **Today, on top of Production** (team leads and up, this month only): appointments on today's sheets, verified, left, each
   verifier's form types today with and without RV. Folded: Needs attention at the start of the day and now, and the day summary
@@ -40,7 +40,7 @@ Shastra's floor feed, the same one Team status reads.
 - **Quality.** One table a verifier: production, audited and sample %, needed at 5%, still to audit, QA score, audits at 100%, under
   95%, with an error, fatal / non fatal, top error; "QA not done" in red. Then QA insights, the error-by-verifier grid (a row with
   two errors counts in both) and QA by auditor with the score spread. Team leads and the admin switch between the client and **All EV
-  clients** (op dentalev.board, which takes the page's filters). Everyone else sees the client's from dentalev.summary. Test: suite216.
+  clients** (op dentalev.board, which takes the page's filters). Everyone else sees the client's from dentalev.summary. Test: suite217.
 - **Data issues.** Three parts: Rows to fix, **Counted rows** (every counted row, production and QA, downloadable) and Files. Nothing is ever thrown away. A row with no date, no employee ID, an employee ID Shastra does not
   know, or the same work twice is kept exactly as it came, left out of the counts and listed here with what is
   wrong, so it can be put right at source and the file uploaded again.

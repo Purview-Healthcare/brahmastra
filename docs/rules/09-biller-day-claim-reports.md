@@ -172,3 +172,6 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
 - **For someone only on Eligibility Verification (2.221.0, owner, 23 Dec 2026: "Verifiers")** the six cards are in a verifier's
   words and count the EV hand-offs: Sent to EV (waiting, answered), Sent today, Answered today, No verifier yet, With verifiers,
   Late (open past its TAT). The AR-only filters (fresh / worked, posting and submission desks, follow-up due, overdue) are hidden.
+- **Only clients with AR are in the client box (page 2.265.0, owner, 24 Dec 2026: "Costa & Alpha don't have AR, still coming in claim
+  tab").** Claims and Entries list a client only when AR is in its scope of work (no scope saved = AR). On a desk or EV lead's Claims
+  page only the EV-only clients are left out. A client opened from a link stays listed. Check: suite216.

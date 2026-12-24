@@ -1,4 +1,4 @@
-/* Pictures of the EV page's four tabs (page 2.265.0) (not a check; run by hand). Made-up people only. */
+/* Pictures of the EV page's four tabs (page 2.266.0) (not a check; run by hand). Made-up people only. */
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots";
