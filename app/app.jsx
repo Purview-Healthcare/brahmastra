@@ -7072,7 +7072,7 @@ function ClaimCards({ d, card, onPick }) {
       <div className="claim-cards">{(d.ev ? EV_CLAIM_CARDS : CLAIM_CARDS).map((x) => { const v = d[x.d] || { n: 0, amt: 0 }, on = (card || "") === x.k;
         return <button type="button" key={x.d} className={"claim-card" + (on ? " on" : "")} style={{ "--cc": x.c }} title={x.t} aria-pressed={on} onClick={() => onPick(on || !x.k ? "" : x.k)}>
           <span className="cc-l">{x.l}</span><span className="cc-n">{fmtInt(v.n)}</span><span className="cc-a">{fmtMoney(v.amt)}</span><span className="cc-s">{x.sub(d)}</span></button>; })}</div>
-      <div className="tiny muted mt8">Cards follow the filters below. Click a card to show only those claims{card ? <>. <button type="button" className="btn link sm" onClick={() => onPick("")}>Show all</button></> : "."}</div>
+      <div className="tiny muted mt8">Cards follow the client and the filters. Click a card to show only those claims{card ? <>. <button type="button" className="btn link sm" onClick={() => onPick("")}>Show all</button></> : "."}</div>
     </div>
   );
 }
