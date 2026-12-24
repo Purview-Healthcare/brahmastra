@@ -89,12 +89,13 @@ ok("they are left out of the counts", sumIssues.total === 9 && sumIssues.issues.
 const bn = sumIssues.issues.by_name || [];
 ok("the red note's list (owner, 2.135.4): rows not counted, by name and reason", bn.some((x) => x.verifier === "Ghost Verifier" && x.issue === "not in Shastra" && x.rows === 1) && bn.some((x) => x.verifier === "" && x.issue === "no employee ID" && x.rows === 1) && bn.some((x) => x.verifier === "Nobody" && x.issue === "no date") && bn.reduce((t, x) => t + x.rows, 0) === 3, bn);
 ok("the sheets to fix, with rows each (2.135.6)", Array.isArray(sumIssues.issues.files) && sumIssues.issues.files.some((x) => x.file === "Nov production.xlsx" && x.rows === 3), sumIssues.issues.files);
+ok("each line has its own sheets, with the rows in each (2.231.0)", bn.every((x) => x.files.length === 1 && x.files[0].file === "Nov production.xlsx" && x.files[0].rows === x.rows && x.files[0].link === ""), bn);
 { const f0 = sumIssues.issues.files.find((x) => x.file === "Nov production.xlsx");
   ok("each sheet's errors by kind (owner): 1 no date, 1 no ID, 1 not in Shastra", f0 && f0.kinds["no date"] === 1 && f0.kinds["no employee ID"] === 1 && f0.kinds["not in Shastra"] === 1, f0 && f0.kinds); }
 ok("the rows answer carries the sheet links (empty here: no EV folder in this test)", typeof (await EVA("dentalev.rows", { client_id: alphaId, month, only: "issues" })).links === "object");
 { const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
-  ok("the dashboard shows them in red at the top", /not counted because of data issues/.test(src) && /className="alert ev-miss"/.test(src) && /var\(--red-soft\)/.test(src));
-  ok("each red row opens its sheet, and the red note lists the sheets to fix", /Open sheet ↗/.test(src) && /Sheets to fix:/.test(src) && /rel="noopener noreferrer"/.test(src));
+  ok("the Data issues tab shows them in red at the top, not Production (owner, 24 Dec 2026)", /: <div className="stack">\s*<EvMiss list=\{s\.issues\.by_name \|\| \[\]\} qa=[^\n]*\n\s*\{s\.pending && s\.pending\.total > 0 && <EvPending/.test(src) && !/<EvMiss|<EvPending/.test(src.slice(src.indexOf("function EvProd("), src.indexOf("function EvQa("))) && /className="alert ev-miss"/.test(src) && /var\(--red-soft\)/.test(src));
+  ok("each red row opens its sheet, and each line of the red note its own sheets", /Open sheet ↗/.test(src) && /EV_MISS_WHY\[x\.issue\]/.test(src) && /rel="noopener noreferrer"/.test(src));
   ok("the Data issues tab has an Errors by sheet table, a column per kind", /function EvSheetErrors/.test(src) && /Errors by sheet/.test(src) && /<EvSheetErrors files=\{s\.issues\.files\} \/>/.test(src)); }
 const two = await EVA("dentalev.upload", { client_id: alphaId, month, file: "Two names.xlsx", sheet: "Alpha", rows: [{ day: "2026-11-05", verifier: "Nobody Here/Ravi Verifier", patient: "Two-name patient", form_type: "Full Form", status: "Eligible" }] });
 const twoRow = (await EVA("dentalev.rows", { client_id: alphaId, month })).rows.find((r) => r.patient === "Two-name patient");

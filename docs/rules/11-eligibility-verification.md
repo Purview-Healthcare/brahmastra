@@ -31,15 +31,22 @@ Shastra's floor feed, the same one Team status reads.
   - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest
     form type, repeat errors, how many audits are still needed), then average a day against target, the insurance
     mix, weekly production and the appointment statuses.
-- **Quality.** Team QA score, audits, sample, audits with an error, audits under 95%, QA insights, QA by verifier,
-  QA by auditor with the score spread, the error-by-verifier grid, and the sampling plan (5% of each person's work,
-  and how many audits are still to do).
-- **Daily & conso.** Every counted row, production and QA, downloadable.
-- **Data issues.** Nothing is ever thrown away. A row with no date, no employee ID, an employee ID Shastra does not
+- **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
+  report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
+- **Today, on top of Production** (team leads and up, this month only): appointments on today's sheets, verified, left, each
+  verifier's form types today with and without RV. Folded: Needs attention at the start of the day and now, and the day summary
+  email (who gets it, preview, send me a test). It is the whole client; the page's filters are the month's. Live is another thing:
+  who is working right now.
+- **Quality.** One table a verifier: production, audited and sample %, needed at 5%, still to audit, QA score, audits at 100%, under
+  95%, with an error, fatal / non fatal, top error; "QA not done" in red. Then QA insights, the error-by-verifier grid (a row with
+  two errors counts in both) and QA by auditor with the score spread. Team leads and the admin switch between the client and **All EV
+  clients** (op dentalev.board, which takes the page's filters). Everyone else sees the client's from dentalev.summary. Test: suite217.
+- **Data issues.** On top, always: the red box (rows not counted, 6 lines then Show all, bad QA rows on their own line) and Pending appointments by date. Then three parts: Rows to fix (Errors by sheet and the rows), **Counted rows** (every counted row, production and QA, downloadable) and Files. Nothing is ever thrown away. A row with no date, no employee ID, an employee ID Shastra does not
   know, or the same work twice is kept exactly as it came, left out of the counts and listed here with what is
   wrong, so it can be put right at source and the file uploaded again.
-- **Files & targets.** The month's production and QA files, from OneDrive or the computer, with how many rows each
-  carries and how many of them wait under Data issues; and the targets: one default a client
+- **Data issues › Files.** The month's production and QA files, with how many rows each carries and how many wait to be fixed;
+  upload by hand for a client with no folder. A team lead changes targets on Manage › Team; only people of another desk who help
+  on EV are changed here. Targets: one default a client
   (`clients.targets_json.ev`, 25 a day when it is not set) and a verifier's own target on top of it. A target is
   only ever changed **with the reason for it**, nobody changes their own, and every change is kept: when, the
   month, the verifier, from, to, why and who did it.
@@ -78,6 +85,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   payer) is skipped. A row with a patient but no name and no status ("not worked"), or with no date, is kept as a data issue:
   not counted, and highlighted in red on the dashboard with the reason. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
   (Chaitanya); a name that matches two people is still not guessed.
+  **Short, on the Data issues tab (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0: "just with necessary info & send them to data
+  issue tab & from there to each apt tab").** The red box is no longer on Production: it is on top of Data issues, one line a person
+  and reason, each with links to its own appointment sheets. On Production the two count cards open the tab.
   **Rows not counted, in red (2.135.4, owner).** The EV dashboard shows a red note at the top when rows are not counted
   because of a data issue: each name and how many rows, with the reason (for example "Manasvi: 13 rows not counted, not on
   the EV team in Shastra"). The rows stay loaded and are counted once the sheet or Shastra is fixed. The note lists the **sheets to fix** with a link to each,
@@ -169,7 +179,7 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   the checks marked 1; Fatal / Non Fatal counts go in row_json. Final Score % is the score.
 - **Urgent requests**: "(Location) Urgent Request - (Month YYYY).xlsx" in the location's month folder, same columns as its
   appointment sheet, so its rows count as production.
-- **The board** (op dentalev.board; Audit › Dental EV, and EV › Dental QA board; team leads and the admin only): every
+- **The board** (op dentalev.board; Audit › Eligibility Verification, and part of EV › Quality; team leads and the admin only): every
   EV verifier (not supervisors), even with no rows, with clients, production, urgent, audited, sample %, QA score (average
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
@@ -181,7 +191,7 @@ Owner, 22 Dec 2026 (NAEC): nobody formats the PMS report by hand any more. The E
 
 - **Where**: Work > Eligibility Verification > the client > **Upload appointments**. Pick the file, press
   **Upload to the sheet**, and the page says "Data uploaded to this sheet. Please start working." with the sheet's link.
-- **No patient names in Brahmastra** (owner, 22 Dec 2026): the page shows counts and the link only, and Daily & conso and Data issues have
+- **No patient names in Brahmastra** (owner, 22 Dec 2026): the page shows counts and the link only, and Data issues (Counted rows too) has
   no Patient column for such a client. The names are in the OneDrive sheet. Brahmastra shows the EV dashboard, like Costa's.
 - **Where the sheet is** (owner, 22 Dec 2026): after an upload the message says the sheet's location. Every other EV tab of such a client
   shows the picked month's sheet on top: its name, its place
@@ -222,8 +232,8 @@ Owner, 22 Dec 2026: "Dental users are working but dashboard not showing with liv
 - **Data issues.** A Status with an empty DOW, or a DOW that cannot be read, is **No DOW**; a DOW later than today is **DOW after today**. Both
   are red in the month they are found, not counted, until the sheet is fixed.
 - **Pending appointments** (owner, same day: "add apt count without status & dow to see how many are still pending"). A row with no Status and
-  no DOW is pending, with or without an Emp ID. It is not a data issue. The Production tab has the count and a table by appointment
-  date and sheet (counted, pending, with and without an Emp ID; red when the date has passed; link to the sheet). This month's page shows
+  no DOW is pending, with or without an Emp ID. It is not a data issue and is not in that count. The Production tab has only the count; the table is on
+  the **Data issues** tab (owner, 24 Dec 2026, page 2.266.0: "add this to data issue tab no needed in productivity"), by appointment date and sheet (counted, pending, with and without an Emp ID; red when the date has passed; link to the sheet). This month's page shows
   everything still pending, next month's sheets too; another month shows its own.
 - **Emp ID** typed with a space or dash ("PHC 100") is PHC100.
 - One patient with two appointments worked on the same DOW is two pieces of work.

@@ -1109,7 +1109,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
       && (await p.locator('.main button.chip:has-text("Quality")').count()) === 1 && (await p.locator('.main button.chip:has-text("Data issues")').count()) === 1);
     const mon = await p.locator('.main input[type="month"]').first().inputValue();
     const tab = (name) => p.locator('.main .row').first().locator(`button.chip:has-text("${name}")`).first();
-    await tab("Files & targets").click(); await t(800);
+    await tab("Data issues").click(); await t(600); await p.locator('.main .seg2 button:has-text("Files (")').first().click(); await t(800);
     const head = ["Employee ID", "Appointment Date", "Verifier's Name", "Full Name", "PINS_NAME", "Form Type", "Status", "Location", "Urgent", "Est. Plan Entry Time (h:mm)"].join(",");
     const csv = [head];
     const WHO = [["T1", "Tina Lead"], ["A1", "Arun Agent"]];
@@ -1139,9 +1139,11 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const after = await p.innerText(".main");
     ok("clicking a form type filters the whole page", /short form ✓/i.test(after) && /· short form/i.test(after), after.slice(0, 500));
     await p.locator('.main button:has-text("Clear the filters")').first().click(); await t(2000);
-    await tab("Data issues").click(); await t(2000);
+    await tab("Data issues").click(); await t(600); await p.locator('.main .seg2 button:has-text("Counted rows")').first().click(); await t(2000);
+    ok("the counted rows are there too, with their download", /Madeup Patient 1\b/.test(await p.innerText(".main")) && !/Daily & conso|Files & targets|Dental QA board/.test(await p.innerText(".main")));
+    await p.locator('.main .seg2 button:has-text("Rows to fix")').first().click(); await t(2000);
     ok("the row that could not be read is kept and shown", /no employee ID/.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
-    await tab("Files & targets").click(); await t(2000);
+    await tab("Data issues").click(); await t(600); await p.locator('.main .seg2 button:has-text("Files (")').first().click(); await t(2000);
     await p.locator('.main tr:has-text("Arun Agent") button:has-text("Change")').first().click(); await t(600);
     const save = p.locator('.main button:has-text("Save")').first();
     ok("the target cannot be saved before the reason is typed", await save.isDisabled() && /Say why first/.test(await p.innerText(".main")));
