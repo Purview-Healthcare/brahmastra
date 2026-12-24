@@ -32,7 +32,7 @@ ok("a month under way against the same days of the other month", /if \(!d\.curre
 ok("an old Compare or Insights link opens People - Stack Rank on Last month", /\(view === "compare" \|\| view === "insights"\) && me\.role === "supervisor" \? <ReportsPage \{\.\.\.props\} page="dashboard" params=\{\{ \.\.\.\(props\.params \|\| \{\}\), cmp: "last" \}\} \/>/.test(src));
 
 S("Live: its own tab");
-ok("every team lead has Live; Payment posting's is the posters right now, no longer a Dashboard tab (owner, 23 Dec 2026)", /s\.cur === "posting" \? <PostFloorNow \{\.\.\.props\} \/> : <LivePeople scope=\{s\.cur\} \/>/.test(src) && !/\["floor", "Floor now"\]/.test(src));
+ok("every team lead has Live; Payment posting's is the posters right now, no longer a Dashboard tab (owner, 23 Dec 2026)", /s\.cur === "posting" \? <PostFloorNow \{\.\.\.props\} clientId=\{liveClient\} setClientId=\{setLiveClient\} \/> : <LivePeople ctx=\{props\.ctx\} scope=\{s\.cur\} clientId=\{liveClient\}/.test(src) && !/\["floor", "Floor now"\]/.test(src));
 ok("Floor now and Inventory", /const LIVE_PAGES = \[\["live", "Floor now"[^\]]*\], \["portfolio", "Inventory"/.test(src));
 ok("Live › Inventory has the inventory compare", /\{page === "portfolio" \? <InventoryStatusTab \{\.\.\.props\} \/> :/.test(src) && /\{!props\.noCompare && <InventoryCompare clientId=\{clientId\} \/>\}/.test(src));
 ok("an old Portfolio link lights Live", /portfolio: "live"/.test(src) && /view === "portfolio" && me\.role === "supervisor" \? <LivePage \{\.\.\.props\} page="portfolio" \/>/.test(src));
