@@ -57,11 +57,12 @@ const OUT = process.env.OUT || "/tmp/shots";
   await shot("4-breakdown-popup");
   await p.locator('.modal .lc-list button:has-text("MetLife")').click(); await t(500);
   ok("a pick in Breakdown filters the ledger and closes", await p.locator(".modal").count() === 0 && await bodyRows() === 6, await bodyRows());
-  await p.selectOption('select[aria-label="Client"]', { label: names[1] }); await t(1500);
+  const pickC = async (n) => { await p.locator(".desk-client .combo-ctl").click(); await t(300); await p.locator('.combo-item:has-text("' + n + '")').first().click(); await t(1500); };   // the client box on top of the desk page
+  await pickC(names[1]);
   const c1 = (await cards()).map((x) => x.toLowerCase());
   ok("client 2 (another process): no MBC / Office cards, filters clean", !c1.some((x) => /responsibility/.test(x)) && await bodyRows() === 22, [c1, await bodyRows()]);
-  await p.selectOption('select[aria-label="Client"]', { label: names[0] }); await p.selectOption('select[aria-label="Ledger type"]', "posting"); await t(1800);
-  ok("the type changes, the client stays", (await p.locator('select[aria-label="Client"] option:checked').innerText()) === names[0]);
+  await pickC(names[0]); await p.selectOption('select[aria-label="Ledger type"]', "posting"); await t(1800);
+  ok("the type changes, the client stays", (await p.locator(".desk-client .combo-ctl").innerText()).startsWith(names[0]));
   await shot("5-posting-ledger");
   await p.click('.ledger-cards .claim-card:has-text("Supervisor review")'); await t(500);
   ok("Supervisor review: each row has its Action box", await p.locator(".ledger-act").count() === await bodyRows() && await bodyRows() > 0);
