@@ -1,114 +1,179 @@
-/* Suite 212 (2.229.0 / page 2.262.0; owner, 24 Dec 2026: "for PIP, OJT & training daily email is required", "for everyone weekly performance
-   review is must", "if any one of the day misses sent out emails to supervisors keeping consult & informed in cc", "extended explanation
-   is required", "what needs you ... supervisors to do list"): the rules, who sees whom, sending, comments, reading, missed, the
-   one-on-one, the extension, and the bell's To do and Reminders. Made-up people only. */
-import vm from "vm"; import fs from "fs"; import path from "path";
+/* Suite 212 (owner, 24 Dec 2026; server 2.229.0 / page 2.262.0): the Submission team lead assigns Submission ledger claims and the
+   person's Emp ID goes into the sheet; claims AR sent to Submission are in the ledger; Category says AR submission or Regular
+   submission. Made-up people and patients only (Testpatient; the fake Microsoft Graph of suite201). */
+import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
-let n = 0, bad = 0; const ok = (name, c, x) => { n++; if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + name + (c || x === undefined ? "" : "  -> " + (typeof x === "string" ? x : JSON.stringify(x)).slice(0, 700))); };
-const src = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-
-console.log("\n## 1. The rules");
-{ const box = {}; vm.createContext(box); vm.runInContext(src.slice(src.indexOf("/* ---- feedback rules: begin"), src.indexOf("/* ---- feedback rules: end")) + "\nthis.R = { fbStageOf, fbStageEnd, fbState, fbMarks, fbUnder };", box); const R = box.R;
-  const plus = (d, k) => new Date(Date.parse(d) + k * 86400000).toISOString().slice(0, 10), add = (d, k) => { let i = 0; while (i < k) { d = plus(d, 1); if (![0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay())) i++; } return d; }, end = (s, x) => R.fbStageEnd(s, "2026-11-02", x, add, plus);
-  ok("Store Room times: Training 5 weeks or 1, OJT 2 or 1, Observation 5 working days, PIP 2 weeks", end("training") === "2026-12-06" && end("training", true) === "2026-11-08" && end("ojt") === "2026-11-15" && end("ojt", true) === "2026-11-08" && end("observation") === "2026-11-06" && end("pip") === "2026-11-15", [end("training"), end("ojt"), end("observation"), end("pip")]);
-  ok("sent, late, on leave, missed, to send", R.fbState({ sent_at: 5, due_at: 9 }, 20) === "sent" && R.fbState({ sent_at: 12, due_at: 9 }, 20) === "late" && R.fbState({ due_at: 9, away: 1 }, 20) === "leave" && R.fbState({ due_at: 9 }, 20) === "missed" && R.fbState({ due_at: 9 }, 3) === "due");
-  ok("the marks", R.fbUnder({ prod: 94 }, [95, 95]) && !R.fbUnder({ prod: 95, qa: 95, tof: 480, brk: 60 }, [95, 95]) && !R.fbUnder({ prod: 85, qa: 91 }, R.fbMarks("ojt")) && R.fbUnder({ over: 1 }, [95, 95]) && !R.fbUnder({ prod: 10 }, R.fbMarks("training"))); }
-
-const F = (emp_id, name, department, reports_to, position = "Agent", status = "Working", doj = "2024-01-05") => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status, project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj, email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
-const FEED = [F("M1", "Mona Manager", "AR", "", "Manager"), F("M2", "Carl Consult", "AR", "", "Manager"), F("M3", "Ivy Informed", "AR", "", "Manager"), F("S0", "Suman Sublead", "Submission", "Mona Manager", "Team Lead"), F("P0", "Paula Postlead", "Posting", "Mona Manager", "Team Lead"), F("P1", "Percy Poster", "Posting", "Paula Postlead"),
-  F("S1", "Sue Submitter", "Submission", "Suman Sublead"), F("S2", "Sam Submitter", "Submission", "Suman Sublead"), F("S3", "Newt Submitter", "Submission", "Suman Sublead", "Agent", "Training", "2026-10-01"), F("S4", "Olga Submitter", "Submission", "Suman Sublead", "Agent", "OJT", "2026-09-01"), F("S5", "Wes Submitter", "Submission", "Suman Sublead")];
-const FL = (emp_id, date, status, tof_min, break_min) => ({ emp_id, email: "", date, status, open: false, tof_min, logged_min: tof_min + break_min, break_min, guard: true, idle_min: 7, locked_min: 0 });
-const FLOOR = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"].flatMap((d) => [FL("S1", d, "present", 485, 40), FL("S2", d, "present", 430, 85), FL("S5", d, "present", 490, 30), FL("S4", d, d === "2026-11-12" ? "approved_leave" : "present", d === "2026-11-12" ? 0 : 480, 20)]);
-const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } }), mails = []; let refuse = "";
-const fetchMock = async (url, init) => { const b = init && init.body ? (() => { try { return JSON.parse(init.body); } catch (e) { return {}; } })() : {};
-  if (url.includes("mail-hook.test")) { if (refuse && String(b.to).includes(refuse)) return J({ error: "mailbox full" }, 500); mails.push(b); return J({ ok: true }); }
-  return url.includes("brahmastra_roster") ? J({ ok: true, rows: FEED }) : url.includes("brahmastra_floor") ? J({ ok: true, rows: FLOOR.filter((x) => (!b.p_from || x.date >= b.p_from) && (!b.p_to || x.date <= b.p_to)) }) : url.includes("brahmastra_holidays") ? J({ ok: true, holidays: [] }) : J({}, 404); };
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|Feedback|Heads up|Day summary|5 PM)/.test(String(a[0]))) return; _log(...a); };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48), EMAIL_PROVIDER: "webhook", EMAIL_WEBHOOK_URL: "https://mail-hook.test/send", EMAIL_API_KEY: "x".repeat(40), APP_URL: "https://b.test" }, fetchMock }), { as, tryOp, sha, app } = rig, T = (fn) => tryOp(fn), no = async (fn) => !(await T(fn)).ok;
-let at = Date.UTC(2026, 10, 12, 9); const VDate = vm.runInContext("Date", app); Date.now = () => at; VDate.now = () => at;   // Thursday 12 November 2026, 14:30 IST
-const DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run(), rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
+const IST = 330 * 60000, atIST = (iso, hm) => Date.parse(iso + "T" + hm + ":00Z") - IST;
+let NOW = atIST("2026-12-22", "10:00");
+const realNow = Date.now; Date.now = () => ++NOW;
+const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
+// ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
+const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
+const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
+  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : /^Fax Entry Ledger/.test(name) ? "fax" : "";
+    OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
+  return it; };
+const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
+const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
+const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
+const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const graph = async (url, init) => {
+  const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
+  OD.calls.push(m + " " + pth);
+  if (OD.busy && m === "PATCH") return J({ error: { message: "The file is locked" } }, 423);
+  let r;
+  if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
+  if (m === "GET" && (r = pth.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child("root", r[1]); return it ? J(out(it)) : J({}, 404); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
+  if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); OD.books.get(it.id).bytes = init.body; return J(out(it), 201); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
+  const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
+    const rows = sheetOf(r[1], r[2]); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
+    const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
+    return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
+    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
+    const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
+    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+  return J({ error: "fake graph: no route " + m + " " + pth }, 404);
+};
+const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
+const feed = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: "Sunrise Eye Care", email: "tina@purview-healthcare.com" }),
+  P({ emp_id: "B1", name: "Bea Biller", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "bea@purview-healthcare.com" }),
+  P({ emp_id: "U1", name: "Uma Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "uma@purview-healthcare.com" }),
+  P({ emp_id: "U2", name: "Udit Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "udit@purview-healthcare.com" }),
+  P({ emp_id: "Q1", name: "Quin Submitlead", position: "Team Lead", department: "Submission", project: "Sunrise Eye Care", email: "quin@purview-healthcare.com" }),
+  P({ emp_id: "U3", name: "Usha Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "usha@purview-healthcare.com" })];
+const fetchMock = async (url, init) => {
+  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
+  if (url.includes("graph.microsoft.com")) return graph(url, init);
+  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
+  return J({ ok: false }, 404);
+};
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger)/.test(String(a[0]))) return; _log(...a); };
+const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
+const DB = rig.backend.env.DB;
+const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
 await app.seedDemo(() => {});
 const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
-const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token); await A("roster.syncShastra");
-const users = (await A("users.list")).users, U = (x) => users.find((u) => u.name === x), id = (x) => U(x).id;
-for (const x of ["Suman Sublead", "Sue Submitter", "Mona Manager", "Paula Postlead", "Carl Consult", "Ivy Informed"]) await as(null)("auth.firstPassword", { user_id: id(x), passHash: await sha("pw") });
-rig.liveEnv.DEMO = false;   // emails go out from here on
-const inAs = async (x) => as((await login(U(x).email, "pw")).token); let SU, S1, MO, PO, CO, IV; const all6 = async () => { [SU, S1, MO, PO, CO, IV] = await Promise.all(["Suman Sublead", "Sue Submitter", "Mona Manager", "Paula Postlead", "Carl Consult", "Ivy Informed"].map(inAs)); }; await all6();
-const sun = (await rows("SELECT id FROM clients WHERE name = 'Sunrise Eye Care'"))[0].id, team = JSON.stringify(["S1", "S2", "S4", "S5"].map((e) => users.find((u) => u.emp_id === e).id));
-await sql("UPDATE clients SET targets_json = ?, submission_lead = ?, submission_mode = 'person' WHERE id = ?", JSON.stringify({ submission: 10, posting: 1000 }), id("Suman Sublead"), sun);
-await sql("INSERT INTO raci (client_id, r_json, a_json, c_json, i_json, updated_at, updated_by, updated_by_name) VALUES (?, '[]', '[]', ?, ?, ?, '', '') ON CONFLICT(client_id) DO UPDATE SET c_json = excluded.c_json, i_json = excluded.i_json", sun, JSON.stringify([{ id: id("Carl Consult") }]), JSON.stringify([{ id: id("Ivy Informed") }]), at);
-await sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, created_at) VALUES ('lg', ?, 'submission', '2026-11', 'November', 'live', ?)", sun, at);
-let k = 0; const put = async (emp, day, m) => { for (let i = 0; i < m; i++) { k++; await sql("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_no, emp_id, next_step, status, first_at, updated_at, work_day) VALUES ('lg',?,?,'{}',?,?,'Submitted - AR follow up','closed',?,?,?)", "r" + k, k, "T" + k, emp, at, at, day); } };
-for (const d of ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"]) { await put("S1", d, 8); await put("S2", d, 7); await put("S4", d, 8); await put("S5", d, 10); }
-const step = (who, kind, day) => sql("INSERT INTO people_steps (id, user_id, kind, day, note, by_id, by_name, at) VALUES (?,?,?,?,'','','',?)", "st" + (++k), id(who), kind, day, Date.parse(day)); await step("Sue Submitter", "pip", "2026-11-09"); await step("Sam Submitter", "observation", "2026-11-03"); await step("Olga Submitter", "ojt", "2026-10-26");
-await sql("UPDATE users SET qa_stage = 'pip' WHERE id = ?", id("Sue Submitter")); await sql("UPDATE users SET qa_stage = 'observation' WHERE id = ?", id("Sam Submitter"));
-const cron = async () => { const ps = []; await rig.worker.default.scheduled({ cron: "17 * * * *" }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
-const R = (d, x) => d.rows.find((r) => r.name === x), bell = async (X, cat) => (await X("notify.list")).items.filter((x) => !cat || x.cat === cat), ist = (d, h) => Date.UTC(2026, 10, d, h, 0) - 5.5 * 3600000;
+const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users, U = {};
+for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
+const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
+await DB.prepare("UPDATE clients SET submission_mode = 'person', submission_lead = ?, submission_backup = ? WHERE id = ?").bind(U.Q1.id, U.U2.id, cl.id).run();
+const setTeam = (ids) => A("clients.saveDeskTeam", { client_id: cl.id, dept: "submission", team: ids });
+await setTeam([U.U1.id, U.U2.id, U.U3.id]);
+const loc = (await rows("SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name LIMIT 1", cl.id))[0].name;
+const bookOf = () => [...OD.books.values()].find((b) => b.kind === "submission" && b.sheets);
+const col = (h) => LAYOUT.submission.find((x) => x.h === h).col - 1;
+const ledgerRows = () => bookOf().sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null));
+const inv = (n, payer) => ({ row: n + 1, claim_no: String(46600000 + n), account_no: String(65600000 + n), patient: "Testpatient Inv" + n, dos: "2026-12-1" + (n % 10), payer, plan: payer, type: "Vision", balance: String(100 + n), location: loc, office: "", assign: "" });
+const at = (cn) => ledgerRows().find((x) => String(x[col("Claim # / Invoice")]) === String(cn)), cell = (cn, h) => (at(cn) || [])[col(h)];
+const Q = U.Q1.as, sync = async (id) => { NOW += 130000; return (await A("ledger.sync", { id })).results[0]; };
+const board = async (who = Q) => who("ledger.rows", { id: LG.id });
+const lrow = async (cn) => (await board()).rows.find((r) => r.claim_no === String(cn));
+const RESUB = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" };
+let LG;
 
-console.log("\n## 2. Daily: who is due, and who sees it");
-let d = await SU("people.fbList", { kind: "day" });
-ok("PIP, Observation, OJT and Training only, for the last working day, due 6 PM today", d.key === "2026-11-11" && d.due_at === ist(12, 18) && d.rows.map((r) => r.name).sort().join() === "Newt Submitter,Olga Submitter,Sam Submitter,Sue Submitter", [d.key, d.due_at, d.rows.map((r) => r.name)]);
-ok("the numbers fill in by themselves", R(d, "Sue Submitter").fig.prod === 80 && R(d, "Sue Submitter").fig.done === 8 && R(d, "Sue Submitter").fig.exp === 10 && R(d, "Sue Submitter").fig.tof === 485 && R(d, "Sam Submitter").fig.brk === 85 && R(d, "Sue Submitter").fig.idle === 7, [R(d, "Sue Submitter").fig, R(d, "Sam Submitter").fig]);
-ok("Training shows no production and no quality", R(d, "Newt Submitter").marks.join() === "," && R(d, "Newt Submitter").fig.prod === null);
-ok("Observation is over after 5 working days, OJT after 2 weeks, PIP is on day 4 of 14", R(d, "Sam Submitter").time.over && R(d, "Sam Submitter").time.end === "2026-11-09" && R(d, "Olga Submitter").time.over && R(d, "Sue Submitter").time.day === 4 && R(d, "Sue Submitter").time.of === 14, d.rows.map((r) => r.time));
-const c1 = await CO("people.fbList", { kind: "day" }), i1 = await IV("people.fbList", { kind: "day" }), m1 = await MO("people.fbList", { kind: "day" }), p1 = await PO("people.fbList", { kind: "day" });
-ok("Consulted sees the people, read and comment", R(c1, "Sue Submitter") && R(c1, "Sue Submitter").may === "c", c1.rows.map((r) => [r.name, r.may])); ok("Informed sees no stage and no times", R(i1, "Sue Submitter") && R(i1, "Sue Submitter").may === "i" && !i1.rows.some((r) => r.stage || r.time), i1.rows); ok("the manager writes too; another team lead sees nobody", R(m1, "Sue Submitter").may === "write" && !p1.rows.length, [m1.rows.length, p1.rows.length]); ok("a biller can't open it", await no(() => S1("people.fbList", { kind: "day" })));
+S("1. A claim AR sent before the ledger was made is added to it");
+const pool = (await A("claims.list", { client_id: cl.id, state: "open", page_size: 300 })).rows.filter((c) => !c.assigned_to && c.claim_no).slice(0, 5);
+await A("alloc.apply", { client_id: cl.id, assignments: pool.map((c) => ({ id: c.id, user_id: U.B1.id })) });
+const send = async (c) => { await U.B1.as("queue.open", { id: c.id }); return U.B1.as("queue.complete", { id: c.id, saag: RESUB, note: { source: "Portal", findings: "Checked the payer portal, claim on file" }, desk: true }); };
+{
+  await send(pool[0]); NOW += 200000;
+  ok("it is on the Submission desk", (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission' AND status = 'pending'", pool[0].id)).length === 1);
+  await A("subledger.add", { client_id: cl.id, file: "inv.xlsx", rows: [inv(1, "EYEMED"), inv(2, "EYEMED"), inv(3, "AETNA")] });
+  LG = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2026-12'", cl.id))[0];
+  const s = await sync(LG.id);
+  ok("one sync adds its row", s.ok && s.from_ar === 1 && s.rows === 4 && /^From AR \(Need to Resubmit\): Bea Biller/.test(cell(pool[0].claim_no, "Comment")), s);
+  const s2 = await sync(LG.id); ok("not twice", s2.from_ar === 0 && s2.rows === 4, s2);
+  await send(pool[1]); const s3 = await sync(LG.id), s4 = await sync(LG.id);
+  ok("a claim AR sends now: one row", s3.from_ar === 1 && s4.from_ar === 0 && s4.rows === 5, [s3, s4]);
+}
 
-console.log("\n## 3. Send, read, comment");
-const sue = R(d, "Sue Submitter").fb.id, sam = R(d, "Sam Submitter").fb.id;
-ok("the words are must", await no(() => SU("people.fbSend", { id: sue, note: " " }))); ok("Consulted and Informed can't write it, another lead can't open it", (await no(() => CO("people.fbSend", { id: sue, note: "Work on the target please" }))) && (await no(() => IV("people.fbSend", { id: sue, note: "Work on the target please" }))) && (await no(() => PO("people.fbGet", { id: sue }))));
-mails.length = 0; let r = await SU("people.fbSend", { id: sue, note: "Short by 2 claims. Start with the oldest batch." });
-ok("sent by email to the person, team lead and manager in CC", r.mail === "sent" && mails.length === 1 && mails[0].to === "sue.submitter@purview-healthcare.com" && /suman\.sublead/.test(mails[0].cc) && /mona\.manager/.test(mails[0].cc) && /oldest batch/.test(mails[0].html), mails[0]);
-ok("only once", await no(() => SU("people.fbSend", { id: sue, note: "Short by 2 claims again" }))); ok("the person's bell and page", (await bell(S1)).some((x) => x.view === "myfeedback") && (await S1("people.fbMine")).unread === 1); ok("Consulted hears it on the bell", (await bell(CO)).some((x) => /Suman Sublead sent daily feedback.*Sue Submitter/.test(x.text)), await bell(CO));
-r = await S1("people.fbMine"); ok("the numbers of that day are kept with it", r.rows[0].fig.prod === 80 && r.rows[0].note.includes("oldest batch") && !("mail" in r.rows[0]), r.rows[0]); await S1("people.fbRead", { id: sue }); ok("read", R(await SU("people.fbList", { kind: "day" }), "Sue Submitter").fb.read_at > 0); ok("someone else can't mark it read", await no(() => SU("people.fbRead", { id: sue })));
-mails.length = 0; await CO("people.fbComment", { id: sue, text: "Please also check the payer list." }); ok("a comment goes to the person by email, team lead and manager in CC", mails.length === 1 && /^sue/.test(mails[0].to) && /suman/.test(mails[0].cc) && /mona/.test(mails[0].cc) && /payer list/.test(mails[0].html), mails);
-ok("the team lead hears about the comment", (await bell(SU)).some((x) => /Carl Consult commented on Sue Submitter/.test(x.text))); ok("and it is to read again", (await S1("people.fbMine")).unread === 1); ok("Informed can't comment, and reads no words", (await no(() => IV("people.fbComment", { id: sue, text: "Good work on this one" }))) && !/oldest batch/.test(JSON.stringify(await T(() => IV("people.fbGet", { id: sue })))));
-refuse = "sam.submitter"; r = await SU("people.fbSend", { id: sam, note: "Breaks are over 60 minutes. Please keep to it." }); ok("a refused email is told", r.mail === "failed" && !!r.mail_err, r); refuse = ""; ok("and sent again", (await SU("people.fbResend", { id: sam })).mail === "sent" && (await no(() => SU("people.fbResend", { id: sam }))));
+S("2. Category");
+{
+  ok("in the sheet: AR submission / Regular submission", cell(pool[0].claim_no, "Category") === "AR submission" && cell(46600001, "Category") === "Regular submission", [cell(pool[0].claim_no, "Category"), cell(46600001, "Category")]);
+  ok("on the board", (await lrow(pool[1].claim_no)).category === "AR submission" && (await lrow(46600002)).category === "Regular submission");
+  at(pool[0].claim_no)[col("Comment")] = "working on it"; await sync(LG.id);
+  ok("AR stays AR when the team changes the Comment", (await lrow(pool[0].claim_no)).category === "AR submission");
+  at(pool[0].claim_no)[col("Comment")] = "From AR (Need to Resubmit): Bea Biller"; await sync(LG.id);
+  // a file made before 2.229.0 has no Category column
+  const b = bookOf(), ci = col("Category"), cut = b.sheets.Ledger.map((r) => (r ? [...r.slice(0, ci), ...r.slice(ci + 1)] : r)), was = b.sheets.Ledger, wasL = LAYOUT.submission;
+  b.sheets.Ledger = cut; LAYOUT.submission = wasL.filter((c) => c.h !== "Category");
+  const s = await sync(LG.id), h = b.sheets.Ledger[1], cc = h.indexOf("Category");
+  ok("an older file: Category is added after its last column, nothing else moves", s.ok && cc === wasL.length - 1 && h[cc - 1] === "Row ID" && b.sheets.Ledger.slice(2).every((r) => /^(AR|Regular) submission$/.test(r[cc])), [s, cc]);
+  const n0 = OD.calls.filter((c) => /^PATCH/.test(c)).length; await sync(LG.id);
+  ok("the next sync writes nothing", OD.calls.filter((c) => /^PATCH/.test(c)).length === n0);
+  b.sheets.Ledger = was; LAYOUT.submission = wasL; await sync(LG.id);
+}
 
-console.log("\n## 4. The bell: To do, Reminders, Notifications");
-let td = await bell(SU, "todo"); ok("still to send, and the stages whose time is over", td.some((x) => x.key.startsWith("fb:day:") && x.n === 2 && x.view === "peoplefb") && td.filter((x) => x.key.startsWith("fb:over:")).length === 3, td); ok("a biller has a list too, only their own", (await S1("bell.add", { text: "Call the payer" })).ok && (await bell(S1, "todo")).length === 1 && !(await bell(SU, "todo")).some((x) => /payer/.test(x.text)));
-const note = (await bell(SU)).find((x) => /Carl Consult commented/.test(x.text)); await SU("bell.add", { key: note.key, text: note.text, view: note.view, params: note.params }); await SU("bell.add", { key: note.key, text: note.text, view: note.view }); let b = await bell(SU); const mine = b.filter((x) => x.cat === "todo" && x.text === note.text);
-ok("a notification added to To do, once, and it says so", mine.length === 1 && b.find((x) => x.key === note.key).listed === true, b); await SU("bell.add", { text: "Plan the January leave" }); ok("the person's own line", (await bell(SU, "todo")).some((x) => x.text === "Plan the January leave" && x.id && !x.view));
-await SU("bell.set", { id: mine[0].id, remind: "hour" }); b = await bell(SU, "remind"); ok("remind me: under Reminders with its time", b.length === 1 && b[0].id === mine[0].id && b[0].remind_at === at + 3600000 && !(await bell(SU, "todo")).some((x) => x.id === mine[0].id), b); at += 3700000; b = await bell(SU, "remind"); ok("red once the time has passed, until done or moved", b[0].tone === "red", b);
-await SU("bell.set", { id: mine[0].id, remind: "2026-11-13T16:30" }); ok("moved to a day and a time (IST)", (await bell(SU, "remind"))[0].remind_at === Date.UTC(2026, 10, 13, 11, 0)); ok("a wrong time is refused", await no(() => SU("bell.set", { id: mine[0].id, remind: "2026-11-13T27:30" })));
-await SU("bell.set", { id: mine[0].id }); ok("back to To do", !(await bell(SU, "remind")).length && (await bell(SU, "todo")).some((x) => x.id === mine[0].id)); await SU("bell.set", { id: mine[0].id, done: true }); ok("done", !(await bell(SU, "todo")).some((x) => x.id === mine[0].id)); ok("nobody else's line", await no(() => MO("bell.set", { id: mine[0].id, done: true }))); ok("no reminder in the past", await no(() => SU("bell.add", { text: "Late one", remind: "2026-11-01" })));
-const auto = (await bell(SU, "todo")).find((x) => x.key.startsWith("fb:day:")); await SU("bell.add", { key: auto.key, text: auto.text, view: auto.view, params: auto.params, remind: "hour" }); ok("a reminder on a feedback line does not double it", (await bell(SU, "todo")).filter((x) => x.text === auto.text).length === 1);
+S("3. The Submission team lead assigns");
+{
+  const d = await board();
+  ok("the lead can assign; the people of the client's Submission with their Emp ID", d.can_assign && ["U1", "U2", "U3"].every((e) => d.work_team.some((u) => u.emp_id === e)) && !d.work_team.some((u) => u.emp_id === "B1"), d.work_team);
+  const a = await lrow(pool[0].claim_no), g = await lrow(46600001);
+  ok("rows still to work can be picked", a.can_work && g.can_work && a.emp_id === "");
+  const r = await Q("ledger.assign", { id: LG.id, rids: [a.rid, g.rid], user_id: U.U3.id });
+  ok("both given, no note needed", r.done === 2 && r.waiting === 0 && r.emp_id === "U3", r);
+  ok("the Emp ID is in the sheet at once", cell(pool[0].claim_no, "Submitted by (Emp ID)") === "U3" && cell(46600001, "Submitted by (Emp ID)") === "U3");
+  ok("still to work, no Needs fixing", (await lrow(46600001)).status === "todo" && (await lrow(pool[0].claim_no)).status === "todo" && bookOf().protected === true);
+  const h = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission'", pool[0].id))[0];
+  ok("the AR claim is theirs on the desk too", h.status === "assigned" && h.assigned_to === U.U3.id, h);
+  ok("a bell line, no patient name", (await rows("SELECT text FROM user_notices WHERE user_id = ?", U.U3.id)).some((n) => /2 claims to submit/.test(n.text) && !/Testpatient/.test(n.text)));
+  ok("the line's history says it", (await Q("ledger.lineHistory", { id: LG.id, rid: g.rid })).ops.some((o) => o.title === "Assigned" && /Usha Submitter \(U3\)/.test(o.text)));
+  const no = await T(() => Q("ledger.assign", { id: LG.id, rids: [g.rid], user_id: U.B1.id })); ok("not to an AR biller", !no.ok && /pick someone on Submission/.test(no.e), no);
+  const nb = await T(() => U.U3.as("ledger.assign", { id: LG.id, rids: [g.rid], user_id: U.U1.id })); ok("a submitter cannot assign", !nb.ok, nb);
+  const g2 = await lrow(46600002), bk = await T(() => U.U2.as("ledger.assign", { id: LG.id, rids: [g2.rid], user_id: U.U2.id })); ok("the card's backup can", bk.ok, bk);
+}
 
-console.log("\n## 5. A stage's time");
-ok("Observation: why, the goal and who approved are must", (await no(() => SU("people.fbTime", { user_id: id("Sam Submitter"), extend: true, goal: "Reach 95% for 5 days", approved: "Mona Manager" }))) && (await no(() => SU("people.fbTime", { user_id: id("Sam Submitter"), extend: true, why: "New client since Monday", approved: "Mona Manager" }))) && (await no(() => SU("people.fbTime", { user_id: id("Sam Submitter"), extend: true, why: "New client since Monday", goal: "Reach 95% for 5 days" }))));
-mails.length = 0; r = await SU("people.fbTime", { user_id: id("Sam Submitter"), extend: true, why: "New client since Monday", goal: "Reach 95% for 5 days", approved: "Mona Manager" }); ok("extended by 1 week, email with Consulted in CC", r.ends === "2026-11-16" && /^sam/.test(mails[0].to) && /carl\.consult/.test(mails[0].cc) && /New client/.test(mails[0].html), [r, mails]); ok("only once", await no(() => SU("people.fbTime", { user_id: id("Sam Submitter"), extend: true, why: "New client since Monday", goal: "Reach 95% for 5 days", approved: "Mona Manager" })));
-ok("OJT: the one-on-one first", await no(() => SU("people.fbTime", { user_id: id("Olga Submitter"), extend: true, why: "Still learning the payer", goal: "Reach 80% for a week" }))); ok("Training has no extra week, but dates can be put right", (await no(() => SU("people.fbTime", { user_id: id("Newt Submitter"), extend: true, why: "Still learning it", goal: "Pass the assessment", approved: "Mona Manager" }))) && (await SU("people.fbTime", { user_id: id("Newt Submitter"), start: "2026-11-09", experienced: true, why: "Joined the batch on the 9th" })).time.end === "2026-11-15"); ok("it is in the audit trail", (await rows("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'people.fbTime'"))[0].n === 2);
+S("4. The ledger is open in the Excel app: waits, then goes in");
+{
+  const g = await lrow(46600003), to = g.emp_id === "U2" ? "U1" : "U2"; OD.busy = true; NOW += 5000;
+  const r = await T(() => Q("ledger.assign", { id: LG.id, rids: [g.rid], user_id: U[to].id })); const x = await lrow(46600003);
+  ok("kept and shown, waiting for the sheet", r.ok && x.emp_id === to && x.emp_wait === true, [r, x]);
+  OD.busy = false; await sync(LG.id); const y = await lrow(46600003);
+  ok("in the sheet at the next sync", cell(46600003, "Submitted by (Emp ID)") === to && !y.emp_wait && y.emp_id === to, y);
+}
 
-console.log("\n## 6. Missed, one-on-one, leave");
-mails.length = 0; await cron(); ok("nothing is missed before 6 PM", !mails.some((m) => /missed/.test(m.subject)), mails.map((m) => m.subject)); let ones = await SU("people.fbList", { kind: "one" }); ok("OJT not cleared: a one-on-one is due", ones.rows.length === 1 && ones.rows[0].name === "Olga Submitter", ones.rows); ok("it is on To do", (await bell(SU, "todo")).some((x) => x.key === "fb:one"));
-at = ist(12, 18) + 40 * 60000; mails.length = 0; await cron(); let ms = mails.filter((m) => /Daily feedback missed/.test(m.subject)); ok("missed: email to the supervisor, Consulted and Informed in CC", ms.length >= 1 && ms.every((m) => /^suman/.test(m.to)) && ms.some((m) => /carl\.consult/.test(m.cc) && /ivy\.informed/.test(m.cc)), ms); ok("only the two not sent", /Olga Submitter/.test(JSON.stringify(ms)) && /Newt Submitter/.test(JSON.stringify(ms)) && !/Sue Submitter/.test(JSON.stringify(ms)));
-mails.length = 0; await cron(); ok("told once", !mails.length, mails.map((m) => m.subject)); td = await bell(SU, "todo"); ok("missed is red and on top", td[0].tone === "red" && /missed: 2/.test(td[0].text), td);
-await all6(); d = await SU("people.fbList", { kind: "day" }); if (d.key === "2026-11-11") await SU("people.fbSend", { id: R(d, "Olga Submitter").fb.id, note: "Good start. Ask when a payer is new." }); ok("sent late, and gone from To do", (await rows("SELECT * FROM people_fb WHERE user_id = ? AND kind = 'day'", id("Olga Submitter"))).some((x) => x.sent_at > x.due_at) && /missed: 1/.test((await bell(SU, "todo"))[0].text), await bell(SU, "todo"));
-ok("the manager sees what the team lead missed", (await bell(MO, "todo")).some((x) => x.key.startsWith("fb:lead:") && x.text === "Suman Sublead: 1 missed" && x.tone === "red"), await bell(MO, "todo"));
-at = ist(13, 11); await cron(); await all6(); d = await SU("people.fbList", { kind: "day" }); ok("the next working day; a day on leave needs none", d.key === "2026-11-12" && R(d, "Olga Submitter").fb.state === "leave" && R(d, "Sue Submitter").fb.state === "due", d.rows.map((x) => [x.name, x.fb && x.fb.state]));
-at = ist(13, 19); mails.length = 0; await cron(); ok("the missed one-on-one: the supervisor, the manager in CC", mails.some((m) => /One-on-one missed/.test(m.subject) && /^suman/.test(m.to) && /mona/.test(m.cc)), mails.map((m) => [m.subject, m.to, m.cc])); await all6();
-ones = await SU("people.fbList", { kind: "one" }); await SU("people.fbOne", { id: ones.rows[0].fb.id, note: "Agreed: 80% by next Friday." }); ok("held: kept on the coaching card, off To do", (await rows("SELECT COUNT(*) AS n FROM coach_notes WHERE user_id = ?", id("Olga Submitter")))[0].n === 1 && !(await bell(SU, "todo")).some((x) => x.key.startsWith("fb:one")));
+S("5. Assigned on the desk list: the ledger shows it");
+{
+  const h = (await rows("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission'", pool[1].id))[0];
+  await Q("handoffs.assign", { id: h.id, user_id: U.U2.id }); await sync(LG.id);
+  ok("the Emp ID comes into the ledger", cell(pool[1].claim_no, "Submitted by (Emp ID)") === "U2", cell(pool[1].claim_no, "Submitted by (Emp ID)"));
+}
 
-console.log("\n## 7. Weekly");
-at = ist(16, 11); await cron(); await all6(); d = await SU("people.fbList", { kind: "week" }); ok("everyone, Monday to Sunday, due Tuesday 6 PM", d.key === "2026-11-09" && d.to === "2026-11-15" && d.due_at === ist(17, 18) && d.rows.length === 5, [d.key, d.to, d.due_at, d.rows.map((x) => x.name)]); const w = (x) => R(d, x);
-const sun3 = { good: "On target every day", note: "Write clearer notes", goal: "Keep 100% next week" }; ok("three musts", await no(() => SU("people.fbSend", { id: w("Wes Submitter").fb.id, note: sun3.note })));
-ok("one for many: refused for anyone under a mark", (await no(() => SU("people.fbMany", { ids: [w("Wes Submitter").fb.id, w("Sue Submitter").fb.id], ...sun3 }))) && w("Sue Submitter").under && !w("Wes Submitter").under, [w("Wes Submitter").fig, w("Sue Submitter").fig]); mails.length = 0; r = await SU("people.fbMany", { ids: [w("Wes Submitter").fb.id], ...sun3 }); ok("sent to the one on target", r.sent === 1 && /^wes/.test(mails[0].to));
-await SU("people.fbSend", { id: w("Sue Submitter").fb.id, ...sun3 }); d = await MO("people.fbList", { kind: "week" }); ok("the manager reviews the team lead", R(d, "Suman Sublead") && R(d, "Suman Sublead").lead && R(d, "Suman Sublead").may === "write" && R(d, "Suman Sublead").team === 5, d.rows.filter((x) => x.lead)); ok("nobody writes their own", !R(await SU("people.fbList", { kind: "week" }), "Suman Sublead"));
-at = ist(17, 19); mails.length = 0; await cron(); const inf = mails.find((m) => /^Weekly reviews/.test(m.subject) && /^ivy/.test(m.to)); ok("missed weekly reviews are emailed too", mails.some((m) => /Weekly review missed/.test(m.subject) && /^suman/.test(m.to)), mails.map((m) => m.subject)); ok("Informed: one summary, no stage and no words", inf && !/PIP|Observation|clearer notes/.test(inf.html), inf); mails.length = 0; await cron(); ok("and only once", !mails.length, mails.map((m) => m.subject));
-at = ist(23, 11); await cron(); await all6(); d = await SU("people.fbList", { kind: "week" }); r = await SU("people.fbGet", { id: R(d, "Sue Submitter").fb.id }); ok("next week shows last week's goal", r.last_goal === sun3.goal, r.last_goal);
+S("6. Worked rows keep their person; finished on the desk is not to work");
+{
+  const g = await lrow(46600001); await DB.prepare("UPDATE ledger_rows SET emp_set = 'U1' WHERE ledger_id = ? AND rid = ?").bind(LG.id, g.rid).run();
+  Object.assign(at(46600001), { [col("Next step")]: "On hold", [col("Reason")]: "Other", [col("Date worked")]: 46377 }); await sync(LG.id);
+  const x = await lrow(46600001);
+  ok("someone worked it meanwhile: their Emp ID stays", x.emp_id === "U3" && cell(46600001, "Submitted by (Emp ID)") === "U3" && !x.can_work, x);
+  const n = await T(() => Q("ledger.assign", { id: LG.id, rids: [g.rid], user_id: U.U1.id })); ok("a worked row given back to fix still needs a note", !n.ok && /note/.test(n.e), n);
+  await DB.prepare("UPDATE handoffs SET status = 'complete', done_at = ? WHERE claim_id = ?").bind(NOW, pool[1].id).run(); await sync(LG.id);
+  const d = await lrow(pool[1].claim_no); ok("done on the Submission desk: said so, not to work", d.result === "Done on the Submission desk" && !d.can_work, d);
+}
 
-console.log("\n## 8. Repeat, claims, Done, the manager's view, cover on leave (2.230.0)");
-at = ist(24, 9); await all6(); const add = async (X, p) => (await X("bell.add", p)).id, mineAll = async (X) => (await bell(X)).filter((x) => x.id), find = async (X, t) => (await mineAll(X)).find((x) => x.text === t);   // Tuesday 24 November
-ok("a repeating task needs a first time", await no(() => SU("bell.add", { text: "Weekly count", repeat: "week" }))); await add(SU, { text: "Weekly count", repeat: "week", remind: "2026-11-24T10:00" }); await add(SU, { text: "Close the month", repeat: "month", remind: "2026-11-24T16:00" }); await add(SU, { text: "Daily count", repeat: "day", remind: "2026-11-27T10:00" });
-ok("month end is the last working day", (await find(SU, "Close the month")).remind_at === ist(30, 16), await find(SU, "Close the month")); r = await SU("bell.set", { id: (await find(SU, "Weekly count")).id, done: true }); ok("done: the next one is there, a week on", (await find(SU, "Weekly count")).remind_at === ist(24, 10) + 7 * 86400000 && r.next === ist(24, 10) + 7 * 86400000);
-await SU("bell.set", { id: (await find(SU, "Daily count")).id, done: true }); ok("daily skips the weekend", (await find(SU, "Daily count")).remind_at === ist(30, 10), await find(SU, "Daily count")); await SU("bell.set", { id: (await find(SU, "Close the month")).id, done: true }); ok("the next month end", new Date((await find(SU, "Close the month")).remind_at).toISOString().slice(0, 10) === "2026-12-31");
-await SU("bell.set", { id: (await find(SU, "Daily count")).id, stop: true }); await SU("bell.set", { id: (await find(SU, "Daily count")).id, done: true }); ok("stopped: it does not come again", !(await find(SU, "Daily count")));
-await add(S1, { text: "Claim T1: call the payer again", view: "claim", params: { claim_id: "c1" }, remind: "tomorrow" }); const cr = (await mineAll(S1)).find((x) => x.view === "claim"); ok("a reminder on a claim opens that claim", cr && cr.params.claim_id === "c1" && cr.remind_at === ist(25, 10), cr);
-let dn = await SU("bell.done"); ok("done this week, own only", dn.rows.filter((x) => x.text === "Daily count").length === 2 && dn.on_time === dn.rows.length && !(await S1("bell.done")).rows.length, dn); await SU("bell.set", { id: dn.rows.find((x) => x.text === "Weekly count").id, back: true }); ok("put back", (await mineAll(SU)).filter((x) => x.text === "Weekly count").length === 2);
-let ld = (await MO("people.fbLeads")).rows; ok("the manager's view: a line a team lead, their typed tasks not in it", ld.some((x) => x.name === "Suman Sublead" && x.people === 5 && x.day_missed + x.week_missed > 0) && !/Weekly count/.test(JSON.stringify(ld)), ld); ok("a team lead has nobody there, a biller is refused", !(await SU("people.fbLeads")).rows.length && (await no(() => S1("people.fbLeads"))));
-mails.length = 0; await MO("people.fbNudge", { lead_id: id("Suman Sublead") }); ok("Remind: bell and email, once a day", mails.length === 1 && /^suman/.test(mails[0].to) && (await bell(SU)).some((x) => /Mona Manager reminds you/.test(x.text)) && (await no(() => MO("people.fbNudge", { lead_id: id("Suman Sublead") }))) && (await no(() => PO("people.fbNudge", { lead_id: id("Suman Sublead") }))));
-await SU("people.fbList", { kind: "day" }); await sql("UPDATE clients SET submission_backup = ? WHERE id = ?", id("Paula Postlead"), sun); ok("before: nothing daily on the backup's To do", !(await bell(PO, "todo")).some((x) => x.key.startsWith("fb:day"))); await sql("INSERT INTO attendance (user_id, day, status, reason, by_name, at) VALUES (?, '2026-11-24', 'out', 'leave', '', ?)", id("Suman Sublead"), at);
-await cron(); d = await PO("people.fbList", { kind: "day" }); ok("the team lead on leave: the backup on the client card has the feedback", R(d, "Sue Submitter") && R(d, "Sue Submitter").may === "write" && R(d, "Sue Submitter").cover.mine && R(d, "Sue Submitter").cover.lead === "Suman Sublead", d.rows.map((x) => [x.name, x.cover])); ok("on the backup's To do, not the team lead's", (await bell(PO, "todo")).some((x) => x.key.startsWith("fb:day:")) && !(await bell(SU, "todo")).some((x) => x.key.startsWith("fb:day:")), [await bell(PO, "todo"), await bell(SU, "todo")]);
-await PO("people.fbSend", { id: R(d, "Sue Submitter").fb.id, note: "Covering today. Keep the same pace." }); await sql("DELETE FROM attendance WHERE user_id = ?", id("Suman Sublead")); await cron(); ok("back in: it goes back by itself", !(await bell(PO, "todo")).some((x) => x.key.startsWith("fb:day")) && (await bell(SU, "todo")).some((x) => x.key.startsWith("fb:day:")));
+S("7. Page and rules");
+{
+  const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8"), R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
+  ok("the assign box, the Category column, filter and cards", /function LedgerWorkModal/.test(APP) && /sel1\("cat", "Category"/.test(APP) && /\["arsub", "AR submission"/.test(APP));
+  ok("the rule is written down", /Assigning Submission ledger claims, and Category/.test(R));
+}
 
-console.log(`\n==== suite212: ${n - bad} passed, ${bad} failed ====`); process.exit(bad ? 1 : 0);
+Date.now = realNow;
+const failed = results.filter((r) => !r.pass);
+console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
+process.exit(failed.length ? 1 : 0);

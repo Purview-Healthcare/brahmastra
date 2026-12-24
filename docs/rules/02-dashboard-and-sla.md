@@ -680,7 +680,7 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   in a month whose stack is locked for the person. No target on a weekend or a holiday (AR's Overtime day takes the usual one).
 - The QA target is shown and judged on posting Team status and the day summary. The stack's quality points keep the sheet's bands.
 
-## Feedback (owner, 24 Dec 2026, server 2.229.0 / page 2.262.0)
+## Feedback (owner, 24 Dec 2026, server 2.230.0 / page 2.263.0)
 Reports > Feedback, right after People - Stack Rank. People sit under their team lead, closed at first; Expand all / Collapse all, a
 search, filters and Download Excel. The numbers (production, quality, TOF, breaks, idle) fill in by themselves; the supervisor writes the words.
 - **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
@@ -704,9 +704,9 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
 - **On leave** (2.230.0): when Shastra (or Mark out) says the team lead is on leave today, what is still to send goes to the backup on the
   person's client card, else to the team lead's manager: on their To do, in their Feedback ("For ..."), and the missed email. It goes back
   by itself when the team lead is in again.
-(Check: suite212.)
+(Check: suite214.)
 
-## To do (owner, 24 Dec 2026, server 2.229.0 / page 2.262.0)
+## To do (owner, 24 Dec 2026, server 2.230.0 / page 2.263.0)
 The bell is a tab between Reports and Manage (the last tab for people without Manage), for everyone, with a number: open to dos and
 reminders, and what is new.
 - **To do**: a person's own tasks; for supervisors also the feedback, reviews and one-on-ones still to do and the stages whose time is
@@ -722,4 +722,4 @@ reminders, and what is new.
 - **Morning box** (2.230.0): once a day, at the first sign-in in a browser: late, with a time today, feedback and one-on-ones to do. Not
   shown when there is nothing.
 - **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
-(Check: suite212, shot-feedback.cjs.)
+(Check: suite214, shot-feedback.cjs.)
