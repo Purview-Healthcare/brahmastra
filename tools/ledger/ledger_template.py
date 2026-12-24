@@ -25,7 +25,7 @@ PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APE
 PAY_STATUS = ["Posted", "Resolved"]
 RESPONSIBILITY = ["MBC responsibility", "Office responsibility", "Medicare crossover", "Voucher claim"]
 CLAIM_KINDS = ["Exam", "Glasses", "Contact lens", "Voucher"]
-# 2.228.0 (owner, 24 Dec 2026): Category (submission), AR submission or Regular submission: locked, Brahmastra fills it. A file made
+# 2.228.0 (owner, 24 Dec 2026): Category: AR submission or Regular submission, AR posting or Regular posting: locked, Brahmastra fills it. A file made
 # before has it added after its last column at the next sync
 NEW_COLS = {"Payment status", "Responsibility", "Claim kind", "Category"}
 SUB_MODES = ["Electronic", "Paper", "Portal", "Fax"]
@@ -39,6 +39,7 @@ LISTS = ["Next step", "Reason", "Payment type / Mode", "Location", "Payer", "Emp
 # (header, width, needed, kind, list) kind: text|date|money|num|days|formula; list: Lists column letter, ! = strict, ~ = warning only
 POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
           ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
+        ("cat", [("Category", 18, 0, "text", "")]),
         ("work", [("Check / EFT #", 14, 1, "text", ""), ("Check / EFT date", 11, 1, "date", ""), ("Payment type", 12, 1, "text", "!C"), ("Posted date", 11, 1, "date", ""),
           ("Allowed", 10, 0, "money", ""), ("Paid", 10, 1, "money", ""), ("Adjustment", 10, 0, "money", ""), ("Adjustment code (CARC)", 11, 0, "text", "~K"),
           ("Deductible", 10, 0, "money", ""), ("Co-insurance", 10, 0, "money", ""), ("Co-pay", 9, 0, "money", ""), ("Patient resp", 10, 0, "money", ""), ("Write-off", 9, 0, "money", ""),
@@ -151,7 +152,9 @@ pb, pl = build("posting", POST, POST_NEXT, POST_REASONS, PAY_TYPES, ["Payment po
   "Patient resp = Deductible + Co-insurance + Co-pay (when given), no repeated Check / EFT # on the claim, Billed the same as in Brahmastra.",
   "Posted - balance left: Reason needed. The claim goes to the AR team lead with the balance left.",
   "Need AR assistance / Need client assistance / Credit / overpayment: Reason needed. The claim goes to the AR team lead.",
-  "Denial: Reason and Denial code needed. The claim goes to the AR team lead.", "Poster to check: stays on the Posting desk's To check list. Nothing changes in AR."])
+  "Denial: Reason and Denial code needed. The claim goes to the AR team lead.", "Poster to check: stays on the Posting desk's To check list. Nothing changes in AR.", "",
+  "CATEGORY", "AR posting: AR sent this claim to Payment posting (Brahmastra adds the row). Regular posting: every other row. Brahmastra fills it.",
+  "ASSIGNED", "The Payment posting team lead assigns rows in Brahmastra (Ledger board, Assign to). The person's Emp ID is then in Posted by (Emp ID)."])
 sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission ledger", ""] + COMMON + ["NEXT STEP",
   "Submitted - AR follow up: Brahmastra checks the row. If every check passes, the claim is marked submitted and comes back to AR for follow up after the days given (15 if empty).",
   "Checks: claim found, Submission date filled (not in the future, not before the DOS), Submission type and Mode picked, Status Submitted or Accepted, Billed the same as in Brahmastra, not twice on one day.",

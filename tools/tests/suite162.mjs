@@ -115,7 +115,7 @@ const toNew = (kind) => { const b = bookOf(kind); const old = b.sheets.Ledger.ma
 S("The templates and the lists");
 {
   for (const [k, hs] of Object.entries(OPT)) ok(k + ": the new columns are in the layout and marked optional", hs.every((h) => { const c = LAYOUT[k].find((x) => x.h === h); return c && c.opt === true && c.g === "work"; }), LAYOUT[k].filter((c) => c.opt));
-  ok("only the new columns are optional", LAYOUT.posting.filter((c) => c.opt).length === 1 && LAYOUT.submission.filter((c) => c.opt).map((c) => c.h).join() === "Category,Responsibility,Claim kind");
+  ok("only the new columns are optional", LAYOUT.posting.filter((c) => c.opt).map((c) => c.h).join() === "Category,Payment status" && LAYOUT.submission.filter((c) => c.opt).map((c) => c.h).join() === "Category,Responsibility,Claim kind");
   const LL = JSON.parse(W.match(/const LEDGER_LISTS = (\{.*?\});\n/)[1]);
   ok("Payment type has Charge back; Payment status is Posted / Resolved", LL.posting.modes.includes("Charge back") && JSON.stringify(LL.posting.pstatus) === '["Posted","Resolved"]');
   ok("Responsibility and Claim kind lists (NAEC)", JSON.stringify(LL.submission.resp) === '["MBC responsibility","Office responsibility","Medicare crossover","Voucher claim"]' && JSON.stringify(LL.submission.kinds) === '["Exam","Glasses","Contact lens","Voucher"]');
