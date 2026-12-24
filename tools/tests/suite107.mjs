@@ -51,8 +51,8 @@ ok("status tiles: Profile, Quality, Ledgers, Day summary email, OneDrive", /func
 ok("Who works it: one line a desk, Accountable, backups, Responsible, and Quality (Audit)", /function ClientWhoWorks\(/.test(src) && /<b>Quality \(Audit\)<\/b>/.test(src));
 ok("the rest folded: People and desks, Files, Day summary email, EV folders, Locations", ["People and desks", "Files: OneDrive, ledgers, QA</b>", "Day summary email</b>", "EV folders</b>", "Locations</b>"].every((x) => src.includes(x)) && /details\.fold/.test(css));
 ok("one Edit profile button first; history, start fresh and delete under ⋯", /className="btn sm primary" onClick=\{\(\) => setProf\(\{ client: c \}\)\}>Edit profile<\/button>/.test(src) && /details className="more-menu"/.test(src));
-ok("Edit profile: steps on the left with ✓ / !, every setting (Quality & Audit, desks & RACI, billers & sharing, emails, EV, ledgers & QA tracker)", /function ProfileNav\(/.test(src) && ["\"Quality & Audit\"", "\"Who works each desk & RACI\"", "\"AR billers & sharing\"", "\"Emails\"", "\"EV folders\"", "\"Ledgers & QA tracker\""].every((x) => src.includes(x)));
-ok("Quality & Audit step: QA people, also audit team leads / SMEs, target, billers' stage, QA tracker", /function ProfileQaStep\(/.test(src) && /the client's team leads<\/label>/.test(src) && /Quality target \(%\)/.test(src) && /set stage/.test(src));
+ok("Edit profile: steps on the left with ✓ / !, every setting (RACI, Quality & Audit, Files, Sharing, Emails; 2.259.0)", /function ProfileNav\(/.test(src) && ["\"RACI\"", "\"Quality & Audit\"", "\"Files\"", "\"Sharing\"", "\"Emails\""].every((x) => src.includes(x)));
+ok("Quality & Audit step: an auditor for each scope, target, billers' stage, QA tracker", /function ProfileQaStep\(/.test(src) && /function AuditorTable\(/.test(src) && /Quality target \(%\)/.test(src) && /set stage/.test(src));
 ok("version 2.140.0 or later", /const VERSION = "2\.(14\d|1[5-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /## The client card and Edit profile/.test(rules));
 
