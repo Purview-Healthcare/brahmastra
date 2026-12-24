@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.220.0";
+const VERSION = "2.221.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -11104,6 +11104,18 @@ const sqaRow = (r) => { const d = jsonObj(r.data_json), v = (k) => str(d[k], 300
   mode: v("Mode"), status: v("Status"), next: r.next_step || "", comment: v("Comment"), account: v("Account # / MRN") }; };
 const sqaShow = (a) => { const { row_json, wrong_json, orig_json, ...x } = a; return { ...x, row: jsonObj(row_json), wrong: jsonListAny(wrong_json).map((w) => ({ ...w, name: (SQA_BY.get(w.key) || { name: w.key }).name })), before: orig_json ? jsonListAny(orig_json).map((w) => ({ ...w, name: (SQA_BY.get(w.key) || { name: w.key }).name })) : null }; };
 const sqaNotice = (env, userId, text, clientId, lead) => (userId ? run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), userId, Date.now(), String(text).slice(0, 300), lead ? "qaaudit" : "deskqa", clientId || null, "sqa") : null);
+/* PIP Required (owner, 24 Dec 2026: "Yes only after the steps"; Store Room PL-08 and WF-09): Yes = the team lead put them on PIP; on
+   Observation = No (Observation); under 95% in each of the 2 full weeks before the day = Review; else No. asOf: today, or the day after
+   a past month */
+async function sqaPip(env, us, asOf) {
+  const out = new Map(), t = Date.parse(asOf + "T00:00:00Z"), back = (n) => new Date(t - n * 86400000).toISOString().slice(0, 10), w1 = back(14), w2 = back(7), emps = [...us.keys()];
+  const rows = emps.length ? await all(env, `SELECT submitter_emp AS emp, CASE WHEN work_day < ? THEN 0 ELSE 1 END AS wk, AVG(score) AS score FROM sqa_audits WHERE work_day >= ? AND work_day < ? AND submitter_emp IN ${IN_LIST} GROUP BY 1, 2`, w2, w1, asOf, listArg(emps)) : [];
+  for (const [e, u] of us) {
+    const weeks = [0, 1].map((k) => { const r = rows.find((x) => x.emp === e && x.wk === k); return r ? r.score : null; }), key = qaStageKey(u, isoToday(), weeks);
+    out.set(e, { user_id: u.id, stage: key, label: QA_STAGES[key][0], fresher: qaFresher(u.doj, isoToday()), weeks, pip: key === "pip" ? "Yes" : key === "observation" ? "No (Observation)" : weeks.every((w) => w != null && w < QA_OUTLIER) ? "Review" : "No" });
+  }
+  return out;
+}
 async function sqaMineRow(env, user, id) {
   const emp = String(user.emp_id || "").toUpperCase(), a = await one(env, "SELECT * FROM sqa_audits WHERE id = ?", str(id, 60));
   if (!a || !(a.submitter_id === user.id || (emp && a.submitter_emp === emp))) throw bad("Audit not found.");
@@ -12174,9 +12186,15 @@ const OPS = {
   /* the team lead sets a biller's stage: PIP, OJT or Observation (or back to Production); Outlier and fresher are worked out */
   "qaa.setStage": async ({ env, user, payload }) => {
     if (user.role !== "supervisor") throw denied("The team lead sets a biller's stage.");
-    const u = await one(env, "SELECT id, name, qa_stage FROM users WHERE id = ?", str(payload.user_id, 60)); if (!u) throw bad("Person not found.");
+    const u = await one(env, "SELECT id, name, doj, qa_stage FROM users WHERE id = ?", str(payload.user_id, 60)); if (!u) throw bad("Person not found.");
     const stage = QA_STAGE_SET.includes(payload.stage) ? payload.stage : null; if (stage == null) throw bad("Pick PIP, OJT, Observation or Production.");
     const reason = str(payload.reason, 600).trim(); if (!commentOk(reason)) throw bad("Write why, a few words at least.");
+    if (payload.desk === "submission") {   // from the Submission audit: the company policy's steps (Store Room PL-08)
+      if (!(await sqaClients(env, user)).length) throw denied("The Submission audit is for the Submission team lead of a client.");
+      if (u.id === user.id) throw denied("Nobody sets their own stage.");
+      if (stage === "pip" && qaFresher(u.doj, isoToday())) throw bad(`${u.name} joined under ${QA_FRESHER_MONTHS} months ago: people on probation go to Observation, not PIP.`);
+      if (stage === "pip" && payload.steps !== true) throw bad("PIP comes after feedback, 3 days of monitoring, a one-on-one and 5 days of Observation. Tick that they are done.");
+    }
     await run(env, "UPDATE users SET qa_stage = ? WHERE id = ?", stage, u.id);
     await audit(env, user, "qa.stage", null, `${u.name}: ${({ "": "Production", pip: "PIP / QIP", ojt: "OJT", observation: "Observation" })[stage]} (${reason})`);
     return { ok: true };
@@ -18102,10 +18120,10 @@ const OPS = {
     const list = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND work_day >= ? AND work_day <= ? ORDER BY work_day, submitter_name, at`, ids, from, to);
     const open = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND (score < 1 OR rb_state <> '') ORDER BY at DESC LIMIT 500`, ids);
     const worked = await all(env, `SELECT upper(r.emp_id) AS emp, MAX(r.emp_name) AS name, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.emp_id <> '' AND r.work_day >= ? AND r.work_day <= ? AND l.client_id IN ${IN_LIST} GROUP BY upper(r.emp_id)`, from, to, ids);
-    const us = await pqaPeople(env, worked.map((w) => w.emp)), wk = new Map(worked.map((w) => [w.emp, w])), g = (k) => { const m = new Map(); for (const a of list) { const x = k(a); if (!m.has(x)) m.set(x, []); m.get(x).push(a); } return m; };
+    const us = await pqaPeople(env, [...worked.map((w) => w.emp), ...list.map((a) => a.submitter_emp)]), today = isoToday(), pip = await sqaPip(env, us, to < today ? new Date(Date.parse(to + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : today), wk = new Map(worked.map((w) => [w.emp, w])), g = (k) => { const m = new Map(); for (const a of list) { const x = k(a); if (!m.has(x)) m.set(x, []); m.get(x).push(a); } return m; };
     const byEmp = g((a) => a.submitter_emp), emps = [...new Set([...wk.keys(), ...byEmp.keys()])], tally = new Map(); for (const a of list) for (const w of jsonListAny(a.wrong_json)) tally.set(w.key, (tally.get(w.key) || 0) + 1);
     return { from, to, pass: QA_PASS, total: { ...sqaFig(list), worked: worked.reduce((t, w) => t + w.n, 0) }, wrong: SQA_PARAMS.map((p) => ({ ...p, n: tally.get(p.key) || 0 })),
-      people: emps.map((e) => { const l = byEmp.get(e) || [], u = us.get(e); return { emp: e, name: u ? u.name : (l[0] && l[0].submitter_name) || (wk.get(e) || {}).name || e, worked: wk.has(e) ? wk.get(e).n : 0, ...sqaFig(l), rework: l.filter((a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised").length }; }).sort((a, b) => a.name.localeCompare(b.name)),
+      people: emps.map((e) => { const l = byEmp.get(e) || [], u = us.get(e); return { emp: e, name: u ? u.name : (l[0] && l[0].submitter_name) || (wk.get(e) || {}).name || e, worked: wk.has(e) ? wk.get(e).n : 0, ...sqaFig(l), rework: l.filter((a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised").length, pip: pip.get(e) || null, own: !!u && u.id === user.id }; }).sort((a, b) => a.name.localeCompare(b.name)),
       days: [...g((a) => a.work_day + "|" + a.submitter_emp)].map(([, l]) => ({ day: l[0].work_day, emp: l[0].submitter_emp, name: l[0].submitter_name, ...sqaFig(l) })),
       audits: list.map(show), rework: open.filter((a) => a.score < 1 && a.rb_state !== "raised").map(show), rebuttals: open.filter((a) => a.rb_state).map(show) };
   },
