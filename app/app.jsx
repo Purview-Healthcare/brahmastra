@@ -2642,6 +2642,167 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
     </>
   );
 }
+/* ---------- Guide (owner, 24 Dec 2026: "a guide in side ... users will not always know what questions to ask") ----------
+   A tab on the right edge, above Workflow. It lists every feature this person can open, by what they want to do, in plain words;
+   a click shows the steps, with Sarthi's own Show me the way and Take me there. The steps come from HELP_TOPICS (one text, two
+   places); only the features Sarthi has no topic for carry their own steps here (s, to, p, f). Line: [topic id, name, what it does, extra]. */
+const GUIDE = [
+  ["Start here", [
+    ["newbiller", "Your first day as a biller", "Where your claims are and how to work one"],
+    ["newlead", "Your first day as a team lead", "What to open each morning, in order"],
+    ["newdesk", "Your first day on Posting or Submission", "Where your list is and how to finish a claim"],
+    ["workflow", "See how a client's work runs", "A flow chart for each client, with your steps in green"],
+    ["roles", "See why you see what you see", "Which pages and clients your login opens", { f: "b l d dl" }],
+  ]],
+  ["Work claims", [
+    ["nextclaim", "Work your next claim", "Opens the most important claim on your list"],
+    ["saag", "Fill the SAAG entry and the note", "Status, sub-status, action, note and follow-up"],
+    ["followup", "Follow-up dates", "How the next date is set, and when to change it", { f: "b" }],
+    ["senddesk", "Send a claim to Posting or Submission", "The action you pick sends it to the right desk"],
+    ["escalate", "Ask your team lead about a claim", "Flag it, and the answer comes to your bell"],
+    ["skip", "Skip a claim for now", "It goes to the back of your list"],
+    ["recheck", "Recheck a resubmitted claim", "Mark it accepted or rejected again"],
+    ["ledgerar", "Close a claim that Posting posted", "Check every CPT is paid, then close it", { to: [["queue"]] }],
+    ["mistake", "Fix a mistake in your entry", "Change what you saved on a claim"],
+    ["mytasks", "Update a task from your team lead", "Say how many are done, with a comment"],
+    ["mywork", "See what you worked", "Your claims and your entries"],
+  ]],
+  ["Posting and Submission desks", [
+    ["postingdesk", "Post a payment", "Open the claim, enter the amounts, complete it"],
+    ["balanceleft", "Money left after posting", "Pick the reason and who does the next step"],
+    ["submissiondesk", "Submit or resubmit a claim", "Complete it, then the recheck opens after 48 hours"],
+    ["rejections", "Work rejected claims", "They sit on top of the list, fix and resubmit"],
+    ["deskchoices", "Ask AR or the client for help", "Send the claim back with your reason"],
+    ["deskbulk", "Finish many claims at once", "Tick claims and give all of them one choice", { f: "d dl", who: "Payment posting and Submission people", to: [["handoffs"]],
+      s: ["Open your desk tab. Filter by payer, provider or patient if you want.", "Tick the claims, or the box on top for every claim shown.", "Press the choice for all of them, for example Completed or Pending, and write the comment.", "Payment posting Completed stays one claim at a time, because each claim has its own amounts."] }],
+    ["deskassign", "Give a claim to someone on the desk", "Only people who work that client are offered", { f: "dl" }],
+    ["pasttat", "Claims past their time (TAT)", "Say why it can't close yet and when it will", { f: "dl" }],
+    ["ledger", "The monthly ledger", "Type in Excel, Brahmastra reads it every 2 minutes"],
+    ["ledgerwork", "Give ledger claims to your team", "One person, or share them evenly", { f: "dl" }],
+    ["ledgersend", "Send ledger claims to AR or the client", "The supervisor decides row by row", { f: "dl" }],
+    ["ledgereob", "Save the EOB of a denial", "Put it in the client's EOB folder", { f: "d dl" }],
+    ["deskcsv", "Download the desk list", "The claims shown, in the production columns"],
+  ]],
+  ["Load and give out claims", [
+    ["upload", "Upload an inventory file", "Fresh, worked, or both together"],
+    ["undo", "Undo an upload", "Takes out claims nobody opened yet"],
+    ["patientdetails", "Fill missing patient details", "Add a second report, matched by claim #"],
+    ["allocate", "Give claims to billers", "Pick the client, see who gets how many, assign"],
+    ["urgent", "Give urgent claims", "They go on top of the biller's list in red"],
+    ["auto5pm", "The 5 PM automatic allocation", "Tops up each biller's day by itself", { f: "l", ar: 1 }],
+  ]],
+  ["Find and fix claims", [
+    ["claimsfilters", "Find any claim", "Filter by client, payer, status, age and more"],
+    ["search", "Search from anywhere (Ctrl+K)", "A page, a client, a person or a claim #"],
+    ["history", "See a claim's full history", "Every entry, note, file and move"],
+    ["returnbiller", "Return a claim to a biller or a desk", "Say why, and what to do now", { f: "l", ar: 1, who: "AR team leads and managers", to: [["claims"]],
+      s: ["Open Claims and open the claim. Under Team lead actions press Return to biller.", "Say where the error is: AR, Payment posting or Submission.", "Pick Error (it counts in the quality score) or No error (a new update came).", "Write why, and what they must do now. It goes first on their list.", "For many claims at once, tick them on Claims and press Return to biller."] }],
+    ["attention", "Claims that need you", "Flagged by billers, sent back by desks, late", { f: "l dl" }],
+    ["clientrequests", "Requests to the client", "Send, mark sent, chase after 3 working days"],
+    ["escalations", "Log a client escalation", "Reason, root cause and close date in one place"],
+    ["saagref", "SAAG reference", "Every status with its actions and bucket"],
+    ["limits", "TFL / AFL of each payer", "The last day to file or appeal", { f: "l", who: "AR team leads and up", to: [["limits"]], s: ["Open Manage, then TFL / AFL.", "It lists each payer's time to file a claim (TFL) and to appeal (AFL).", "Claims close to their last day move up the billers' lists."] }],
+  ]],
+  ["Check quality", [
+    ["auditclaims", "Audit a claim", "Mark each error, the score works itself out", { f: "l", ar: 1, who: "Auditors, AR team leads and up", to: [["qaaudit"]], s: ["Open Audit, then Claims. Every claim your billers worked is there.", "Pick Suggested sample to see what to audit first, and why.", "Open a claim, mark each error Yes or No, and write a note on every Yes.", "Submit. The biller sees the score at once, and an error goes back for rework."] }],
+    ["auditset", "Build your audit set", "Tick claims and follow them to the end", { f: "l", ar: 1, who: "Auditors, AR team leads and up", to: [["qaaudit"]], s: ["Open Audit, then Claims.", "Tick claims, or press Add N per biller. They go to My audit set.", "The set shows each one: not audited, no error, rework to do, rework done, rebuttal waiting.", "Press Download for the Excel."] }],
+    ["deskaudit", "Audit Posting or Submission", "Check by check for Posting, claim by claim for Submission", { f: "dl", who: "Payment posting and Submission team leads", to: [["qaaudit"]], s: ["Open Audit.", "Posting: pick a check. Type its amount from the EOB or the bank, then mark each line.", "Submission: pick a claim and mark the errors.", "Write what is wrong on every Yes, then submit. The score shows while you mark."] }],
+    ["rebuttals", "Rebuttals and rework", "Answer a rebuttal, see what is still to fix", { f: "l dl", who: "Auditors and team leads", to: [["qaaudit"]], s: ["Open Audit, then Rebuttals.", "Agree takes the error off and the score changes at once. Disagree keeps it, and the rework stays.", "Rework lists the claims still to be fixed."] }],
+    ["myscore", "See your quality score", "Accept an error, or rebut it within 48 hours", { f: "b d", to: [["deskqa"], ["qaaudit"]] }],
+    ["scopeauditor", "Pick who audits each desk", "One auditor for each part of the client's work"],
+    ["thirdeye", "Sasha's Third Eye", "Quality reports: which errors, which auditors", { f: "l dl", who: "Team leads and up", to: [["thirdeye"]], s: ["Open Reports, then Sasha's Third Eye.", "It fills by itself from the audits.", "Use it for trends, repeat errors and comparing auditors."] }],
+  ]],
+  ["Run your team", [
+    ["live", "See who is working now", "Each person, their claim and their pace", { f: "l dl" }],
+    ["outtoday", "Mark someone out today", "Then share their claims with the others", { f: "l dl" }],
+    ["daytarget", "Set daily targets", "For a person and a day, with the reason", { f: "l dl" }],
+    ["teamtasks", "Give your team a task", "Split the count, each person gets a share"],
+    ["peoplefb", "Send daily and weekly feedback", "The numbers fill in, you write the words"],
+    ["headsup", "Heads up: who is slipping", "Before Observation or PIP, with the next step", { f: "l dl", who: "Team leads and up", to: [["dashboard"]], s: ["Open Reports, then People - Stack Rank. The Heads up box is on top.", "It names who had low weeks: under 95% of the target or under 95% quality.", "Press Give heads up to send the person a message.", "Every step is kept with its date."] }],
+    ["coach", "One person's 30 days", "Entries, skips and your one-on-one notes"],
+    ["templates", "Note templates for billers", "Ready text they can add to a note", { ar: 1 }],
+    ["signincode", "Give someone a sign-in code", "When their email has not come"],
+  ]],
+  ["Reports", [
+    ["stack", "People - Stack Rank", "Each person's month in points, 5 to 0"],
+    ["teamstatus", "Work against the target", "By month, client, person"],
+    ["deskdash", "Your desk's numbers", "What came in and went out, by day and person"],
+    ["invstatus", "Where the inventory stands", "Client by client, and what to work first"],
+    ["sla", "SLA scorecard", "One client's score and what pulls it down"],
+    ["client360", "Client 360 report", "One page for a client call, with a PDF"],
+    ["raci", "RACI: who does what", "For each client, with the missed tasks"],
+    ["reports", "Download the entries", "Any dates, in the Production Conso layout"],
+    ["daysummary", "Day summary email", "Today for one client, sent every evening", { to: [["attention"]] }],
+    ["digest", "Monday digest email", "Preview it, or send yourself a copy"],
+    ["files", "Monthly files", "Each month's inventory and production"],
+  ]],
+  ["Eligibility Verification", [
+    ["evprod", "EV production and stack rank", "Each verifier by form type, against the target", { f: "l b dl d", who: "The Eligibility Verification team", tag: "EV", to: [["dentalev"]], s: ["Open Eligibility Verification and pick the client and the month.", "Production shows each verifier: work done, days present, average a day, achieved.", "Press a form type to see the whole page for that form only."] }],
+    ["evquality", "EV quality", "QA score by verifier and what to audit next", { f: "l b dl d", who: "The Eligibility Verification team", tag: "EV", to: [["dentalev"]], s: ["Open Eligibility Verification, then Quality.", "See the score, the errors by verifier and how many audits are still to do."] }],
+    ["evissues", "Fix EV rows with a problem", "No date, no Emp ID, or the same work twice", { f: "l b dl d", who: "The Eligibility Verification team", tag: "EV", to: [["dentalev"]], s: ["Open Eligibility Verification, then Data issues.", "Each row says what is wrong. It is not counted until it is put right.", "Fix it in the sheet. Brahmastra reads the sheet again by itself."] }],
+    ["evappt", "Upload the PMS appointments", "The raw report fills the month's sheet", { tag: "EV", to: [["dentalev"]] }],
+  ]],
+  ["Clients and setup", [
+    ["addclient", "Add a client", "Name, work, targets and team leads in one box"],
+    ["profile", "Edit a client's card", "Locations, targets, people, files, emails"],
+    ["responsible", "Set who does each desk", "The team lead and up to two backups"],
+    ["locations", "Which billers work a client", "By location, with automatic allocation", { ar: 1 }],
+    ["share", "Share a client with someone", "To look only, or to work on it"],
+    ["evfolders", "EV folders of a client", "Appointment sheets and QA, month by month"],
+    ["clientmails", "Turn a client's emails on or off", "Each email has its own switch", { f: "l dl" }],
+    ["changehistory", "See what changed on a client", "Who, what and when"],
+  ]],
+  ["Your own things", [
+    ["bell", "To do and reminders", "Your tasks, with a pop-up 10 minutes before"],
+    ["myfeedback", "Feedback you received", "Read it and press I have read this"],
+    ["theme", "Theme, text size and Sarthi", "Light, Navy or Gold"],
+    ["password", "Change your password", "In Settings, under your name"],
+    ["feedback", "Report a problem or an idea", "The Feedback tab, with a screenshot"],
+  ]],
+  ["Admin", [
+    ["roster", "Roster from Shastra", "Who joined, changed or left", { f: "l dl", tag: "Admin", who: "Admin", to: [["roster"]], s: ["Open Manage, then Roster.", "It is read from Purview Shastra every hour. Press Sync now to read it at once."] }],
+    ["health", "Data health", "Which sheets were not read, or have errors", { f: "l dl", tag: "Admin", who: "Admin", to: [["health"]], s: ["Open Manage, then Data health.", "One card for each client: the last read, errors, and rows with a problem.", "Tick Only with a problem to see what to fix."] }],
+    ["trail", "Audit trail", "Who changed what, and when", { f: "l dl", tag: "Admin", who: "Admin and the Vice President", to: [["audit"]], s: ["Open Manage, then Audit trail.", "Filter it, then Download CSV if you need the list."] }],
+  ]],
+];
+/* For the admin, who sees every feature: a short word for who each one is for. */
+const guideTag = (x) => { const f = (x.f || "").split(" "), h = (k) => f.includes(k); return x.tag || (f.length === 4 ? "Everyone" : [h("b") && "Billers", h("l") && (h("dl") ? "All team leads" : "AR team leads"), h("d") && (h("dl") ? "Desk people and leads" : "Desk people"), h("dl") && !h("l") && !h("d") && "Desk team leads"].filter(Boolean).join(", ")); };
+/* The features of this person: for their kind of user, on a page they can open. The admin sees every one, with who it is for. */
+function guideFor(me, nav, allowed, grp) {
+  return GUIDE.map(([name, rows]) => [name, rows.map(([id, t, d, x]) => { const b = HELP_TOPICS.find((h) => h.id === id) || {}; return { ...b, ...(x || {}), id, name: t, d, t: b.t || t }; })
+    .filter((x) => me.is_admin || (!(x.ar && leadKind(me) !== "ar") && !(x.id === "mytasks" && !navItems(nav).some(([v]) => v === "mytasks")) && (x.f || "").split(" ").includes(grp) && (!(x.to || []).length || x.to.some(([v]) => allowed.includes(v)))))]).filter(([, r]) => r.length);
+}
+let GD_PICK = "";   // the feature opened last, so opening the Guide again shows it
+function GuidePanel({ me, nav, allowed, desk, onGo, onGuide, onClose }) {
+  const grp = me.role === "supervisor" ? (desk ? "dl" : "l") : desk ? "d" : "b";
+  const groups = useMemo(() => guideFor(me, nav, allowed, grp), []);
+  const [g, setG] = useState(""), [q, setQ] = useState(""), [pick, setPick] = useState(GD_PICK);
+  const all = groups.flatMap(([, r]) => r), words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (x) => { const s = (x.name + " " + x.d + " " + (x.k || "") + " " + x.t).toLowerCase(); return words.every((w) => s.includes(w)); };
+  const list = groups.filter(([n]) => words.length || !g || n === g).map(([n, r]) => [n, words.length ? r.filter(hit) : r]).filter(([, r]) => r.length);
+  const shown = list.flatMap(([, r]) => r), cur = shown.find((x) => x.id === pick) || shown[0];
+  const to = cur && (cur.to || []).find(([v]) => allowed.includes(v)), way = cur ? helpSteps(cur, to, nav, me) : null;
+  const nTop = way ? way.filter((x) => x.k !== "page").length + (way.some((x) => x.k === "page" && !(cur.p || []).includes(x.l)) ? 1 : 0) : 0;
+  // two columns of about the same height, a group is never cut
+  const cols = [[], []], h = [0, 0]; for (const s of list) { const i = h[0] <= h[1] ? 0 : 1; cols[i].push(s); h[i] += s[1].length + 1; }
+  const choose = (id) => { GD_PICK = id; setPick(id); };
+  return <SidePanel className="wf-panel gd-panel" label="Guide" onClose={onClose}>
+    <div className="wf-head"><h1>Guide</h1><span className="sub">{all.length} things you can do here. Pick one to see how.</span><button type="button" className="btn sm" onClick={onClose}>Close</button></div>
+    <input className="input gd-q" type="search" value={q} aria-label="Find a feature" placeholder="Find a feature, for example: target, upload, rebuttal" onChange={(e) => setQ(e.target.value)} />
+    <div className="wf-pick" role="group" aria-label="Kind of work"><button type="button" className={!g && !words.length ? "on" : ""} onClick={() => { setG(""); setQ(""); }}>Everything</button>{groups.map(([n, r]) => <button type="button" key={n} className={g === n && !words.length ? "on" : ""} onClick={() => { setG(n); setQ(""); }}>{n} <span className="gd-n">{r.length}</span></button>)}</div>
+    {!shown.length ? <div className="card"><Empty>Nothing matches. Try another word, or ask Sarthi.</Empty></div> :
+    <div className="gd-body"><div className={"gd-cols" + (list.length < 2 ? " one" : "")}>{cols.map((c, i) => c.length > 0 && <div key={i}>{c.map(([n, r]) => <section key={n} className="gd-g"><h2>{n}</h2>
+      {r.map((x) => <button type="button" key={x.id} className={"gd-f" + (x === cur ? " on" : "")} aria-pressed={x === cur} onClick={() => choose(x.id)}><b>{x.name}{me.is_admin && <i>{guideTag(x)}</i>}</b><span>{x.d}</span></button>)}</section>)}</div>)}</div>
+      <aside className="card gd-d" aria-live="polite"><h2>{cur.name}</h2><p>{cur.d}.</p>
+        {me.is_admin && <div className="gd-who">For: {cur.who}</div>}
+        {way && <div className="help-way"><span className="help-way-h">Where to click</span>{way.map((x, n) => <span key={n} className="help-crumb">{n ? <i aria-hidden="true">›</i> : null}<b>{x.k === "me" ? "Your name (top right)" : x.l}</b></span>)}</div>}
+        <ol>{(cur.s || []).map((x, i) => <li key={i}>{x}</li>)}</ol>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {to && <button type="button" className="btn primary" onClick={() => { onGo(to[0], to[1]); if (way && way.length > nTop) onGuide({ t: cur, steps: way, from: nTop }); }}>Take me there</button>}
+          {way && <button type="button" className="btn" onClick={() => onGuide({ t: cur, steps: way, from: 0 })}>Show me the way</button>}
+        </div></aside></div>}
+  </SidePanel>;
+}
 /* ---------- end of Help bot (Ask Brahmastra) ---------- */
 
 /* ---------- shell ---------- */
@@ -3082,6 +3243,7 @@ function NavMenu({ children, cls }) {
   return <div ref={ref} className={"menu" + (cls ? " " + cls : "") + (flip ? " flip" : "")}>{children}</div>;
 }
 function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount, attention, handoffs, fb, notify, tasks, onGo, onSearch, onRefreshNotify, wfOpen, setWfOpen, children }) {
+  const [gdOpen, setGdOpen] = useState(false);   // the Guide side tab
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (!notify) return;
@@ -3171,6 +3333,8 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
+      <button type="button" className={"fb-tab gd-tab" + (wfHas(me) ? "" : " low")} onClick={() => setGdOpen(true)} title="Everything you can do in Brahmastra, and how">Guide</button>
+      {gdOpen && <GuidePanel me={me} nav={nav} allowed={wfHas(me) ? [...allowedViews, "workflow"] : allowedViews} desk={!!deskOf(me, handoffs)} onGo={(v, p) => { setGdOpen(false); onGo(v, p); }} onGuide={(g) => { setGdOpen(false); setGuide({ ...g, key: Date.now() }); }} onClose={() => setGdOpen(false)} />}
       {wfHas(me) && <button type="button" className="fb-tab wf-tab" onClick={() => setWfOpen(true)} title="How the work runs for each of your clients">Workflow</button>}
       {wfOpen && <WorkflowPanel me={me} allowed={allowedViews} go={(v, p) => { setWfOpen(false); onGo(v, p); }} onClose={() => setWfOpen(false)} />}
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
