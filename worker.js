@@ -344,6 +344,9 @@ const SCHEMA = [
      logged_min INTEGER, break_min INTEGER, open INTEGER NOT NULL DEFAULT 0, guard INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))`,
   `CREATE TABLE IF NOT EXISTS coach_notes (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'one_to_one', text TEXT NOT NULL DEFAULT '', by_id TEXT, by_name TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_coach_user ON coach_notes (user_id, at)`,
+  // Heads up (2.221.0): the policy's steps for a person who is short: feedback, one_to_one, observation, pip, ojt, production (back to normal)
+  `CREATE TABLE IF NOT EXISTS people_steps (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_people_steps ON people_steps (user_id, at)`,
   `CREATE TABLE IF NOT EXISTS note_templates (id TEXT PRIMARY KEY, client_id TEXT, title TEXT NOT NULL, text TEXT NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
   // each change to a note template, with who and when (created, edited with the old and the new title and text, removed, restored)
   `CREATE TABLE IF NOT EXISTS note_template_log (id TEXT PRIMARY KEY, template_id TEXT NOT NULL, at INTEGER NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '',
@@ -3994,7 +3997,7 @@ const TYPED_MAX = {
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
-  "people.coachNote": { text: [2000, "The note"] },
+  "people.coachNote": { text: [2000, "The note"] }, "people.step": { note: [280, "The note"] },
   "live.setOut": { reason: [120, "The reason"] },
   "live.share": { reason: [200, "The reason"] },
   "inventory.enrich": { note: [500, "The note"] },
@@ -9171,6 +9174,121 @@ async function tgPeople(env, user) {
   const people = mates.filter((u) => tgDeskOf(u));
   return { people, others: mates.length - people.length, mayAll: !!user.is_admin };
 }
+/* ---- Heads up (owner, 24 Dec 2026: "give the team lead heads up ... user may lead to observation, or his performance is dipping, move
+   to PIP"; server 2.221.0): who is short, and the next step. The rules are Store Room's PL-08, WF-08 and WF-09 and Sasha's Third Eye's:
+   work under 95% of the target or quality under 95% in a full week (Monday to Sunday) is a low week. One low week: dipping. Two in a
+   row: may go to Observation. Then feedback, 3 working days of monitoring, a one-on-one, 5 working days of Observation, and a 2-week
+   PIP (1 more if extended); joined under 6 months: Observation and Senior Management, never PIP. Training and OJT: due in production
+   6 weeks from the start (or the date the lead agreed); OJT is cleared on 80% work and 90% quality (experienced 90% and 95%). ---- */
+/* ---- heads up rules: begin ---- */
+const HU = { prod: 95, qa: 95, feedback: 2, monitor: 3, observe: 5, pip: 14, pipMax: 21, ojt: [80, 90], keep: 28 };
+const huLow = (w, m = [HU.prod, HU.qa]) => !!w && ((w.prod != null && w.prod < m[0]) || (w.qa != null && w.qa < m[1]));
+const huHas = (w) => !!w && (w.prod != null || w.qa != null);
+const huSay = (w) => [w.prod != null ? "work " + w.prod + "%" : "", w.qa != null ? "quality " + w.qa + "%" : ""].filter(Boolean).join(", ");
+/* p: { weeks: [{ prod, qa }] oldest first, since: { prod, qa } from the last step's day, stage, roster, fresher, steps: { kind: day }, ramp: due day }.
+   add(day, n): n working days later; gap(a, b): calendar days. null: nothing to say. */
+function headsUpOf(p, today, add, gap, d) {
+  const s = p.steps || {}, data = p.weeks.filter(huHas), last = data[data.length - 1], ready = p.stage === "ojt" || /^(training|ojt)$/i.test(p.roster || "");
+  let run = 0; for (const w of [...data].reverse()) { if (!huLow(w)) break; run++; }
+  const cur = huHas(p.since) ? p.since : last, low = huLow(cur), out = (to, lvl, next, act, by) => ({ to, lvl, next, act: act || "", by: by || "", run });
+  if (p.stage === "pip") {
+    if (!s.pip) return out("On PIP", 2, "The start date is not known here. Review it every week; it runs 2 weeks, 1 more if extended.", "");
+    const n = gap(s.pip, today) + 1, w1 = d(s.pip, 7), end = d(s.pip, HU.pip);
+    if (n > HU.pipMax) return out("On PIP", 3, "Day " + n + ". Even the extra week is over. Met: close it. Still short: refer to Senior Management.", low ? "" : "production", d(s.pip, HU.pipMax));
+    if (n > HU.pip) return out("On PIP", 3, "The 2 weeks are over. Met: close it. Better but short: 1 more week. No better: Senior Management.", low ? "" : "production", end);
+    if (n > 7) return out("On PIP", low ? 3 : 2, "Day " + n + " of 14. No better after week 1: Higher Management. Better: go on to week 2.", low ? "" : "production", end);
+    return out("On PIP", 2, "Day " + n + " of 14. Feedback every 3rd day, week 1 review next.", "", w1);
+  }
+  if (p.stage === "observation") {
+    if (!s.observation) return out("On Observation", 2, "The start date is not known here. It runs 5 working days.", low ? (p.fresher ? "" : "pip") : "production");
+    const end = add(s.observation, HU.observe - 1), over = today > end;
+    if (!over) return out(low ? "May go to PIP" : "On Observation", low && !p.fresher ? 3 : 2, "On Observation, 5 working days." + (low ? (p.fresher ? " Still short: on probation, so the next step is 1 more week or Senior Management." : " Still short: tell them it may lead to a PIP.") : " Meeting the mark so far."), "", end);
+    if (!low) return out("On Observation", 1, "The 5 days are over and they meet the mark: back to production.", "production", end);
+    return p.fresher ? out("On Observation", 3, "The 5 days are over, still short. On probation: 1 more week if improving, else Senior Management. Tell them first.", "", end)
+      : out("May go to PIP", 3, "The 5 days are over, still short: put them on a 2-week PIP.", "pip", end);
+  }
+  if (ready) {
+    const what = /^training$/i.test(p.roster || "") && p.stage !== "ojt" ? "Training" : "OJT", x = what === "OJT" ? cur : null, short = huLow(x, HU.ojt);
+    const mark = what === "OJT" ? " OJT needs 80% work and 90% quality (experienced: 90% and 95%)." : " Each step needs its assessment passed.";
+    if (!p.ramp) return out(what, 2, "No start date: add the date of joining in Shastra.", "");
+    const left = gap(today, p.ramp);
+    if (left < 0) return out(what, 3, "Past the day they were due in production. Not cleared: 1 more week. Still not cleared: tell them, then HR.", "", p.ramp);
+    if (short) return out(what, 2, "Short of the mark." + mark, "feedback", p.ramp);
+    return left <= 7 ? out(what, 2, "Due in production within a week." + mark, "", p.ramp) : null;
+  }
+  const at = Object.entries(s).filter(([k, v]) => (k === "feedback" || k === "one_to_one") && gap(v, today) <= HU.keep).map(([k]) => k), fb = at.includes("feedback"), o = at.includes("one_to_one");
+  if (!fb && !o) {
+    if (!run) return null;
+    if (run === 1) return out("Dipping", 1, "One low week. Give feedback within 2 working days and pair them with a strong teammate.", "feedback", add(today, HU.feedback));
+    return out("May go to Observation", 2, run + " low weeks in a row. Give feedback within 2 working days, then watch for 3 days.", "feedback", add(today, HU.feedback));
+  }
+  if (o) return low ? out("May go to Observation", 3, "The one-on-one is done, still short: start 5 working days of Observation.", "observation", add(s.one_to_one, 1))
+    : run ? out("Dipping", 1, "Better since the one-on-one. Keep watching.", "production") : null;
+  const end = add(s.feedback, HU.monitor);
+  if (today <= end) return out(run > 1 ? "May go to Observation" : "Dipping", run > 1 ? 2 : 1, "Feedback given. Watch for 3 working days.", "", end);
+  return low ? out("May go to Observation", 3, "Watched for 3 days, still short: hold the one-on-one within 2 working days.", "one_to_one", add(end, 2))
+    : run ? out("Dipping", 1, "Better since the feedback. Keep watching.", "production") : null;
+}
+/* ---- heads up rules: end ---- */
+const huAdd = (day, n) => { let d = day, i = 0; while (i < n) { d = addDays(d, 1); if (isWorkDay(d)) i++; } return d; };
+const huGap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+/* Each desk's work % (of the target of the days) and quality % for some date spans: span key -> user id -> { prod, qa }. The work is the
+   figure of Team status (AR, Posting) and of Manage > Team (Submission, EV); the quality is each scope's own audit. */
+async function huFigures(env, people, spans, today) {
+  const out = new Map(spans.map((s) => [s.key, new Map()])), put = (k, id, f, v) => { const m = out.get(k), x = m.get(id) || { prod: null, qa: null }; x[f] = v; m.set(id, x); }, of = (k) => people.filter((u) => tgDeskOf(u) === k);
+  const mean = (l) => (l.length ? pct1(l.reduce((a, b) => a + b, 0) / l.length) : null), lo = spans.reduce((a, s) => (s.from < a ? s.from : a), today), hi = spans.reduce((a, s) => (s.to > a ? s.to : a), lo);
+  const ar = of("ar"), po = of("posting");
+  if (ar.length) {
+    const ids = new Set(ar.map((u) => u.id)), au = await all(env, `SELECT biller_id AS id, worked_at, score FROM qa_audits WHERE state = 'submitted' AND score IS NOT NULL AND worked_at >= ? AND worked_at < ? AND biller_id IN ${IN_LIST}`, qaDayStart(lo), qaDayStart(addDays(hi, 1)), listArg([...ids]));
+    await Promise.all(spans.map(async (s) => { for (const r of (await OPS["team.status"]({ env, user: stackSys(), payload: { from: s.from, to: s.to, today, tz_offset_min: IST_MIN } })).rows) if (ids.has(r.id)) put(s.key, r.id, "prod", r.target_done > 0 ? r.attain : null);
+      const a = qaDayStart(s.from), b = qaDayStart(addDays(s.to, 1)); for (const id of ids) put(s.key, id, "qa", mean(au.filter((x) => x.id === id && x.worked_at >= a && x.worked_at < b).map((x) => x.score * 100))); }));
+  }
+  if (po.length) { const ids = new Set(po.map((u) => u.id));
+    await Promise.all(spans.map(async (s) => { for (const r of (await pteamStatus(env, stackSys(), { from: s.from, to: s.to })).rows) if (ids.has(r.id)) { put(s.key, r.id, "prod", r.expected_done > 0 ? r.attain : null); put(s.key, r.id, "qa", r.quality == null ? null : pct1(r.quality * 100)); } })); }
+  for (const desk of ["submission", "ev"]) { const mine = of(desk); if (!mine.length) continue;
+    const plan = await targetPlan(env, desk, lo, hi), work = await tgWork(env, desk, lo, hi), base = await tgDeskMonth(env, desk, mine, today, today.slice(0, 7), today);
+    const qa = desk === "ev" ? await all(env, "SELECT emp_id AS emp, verifier AS name, day, score FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND day >= ? AND day <= ?", lo, hi) : await all(env, "SELECT submitter_emp AS emp, submitter_name AS name, work_day AS day, score * 100 AS score FROM sqa_audits WHERE work_day >= ? AND work_day <= ?", lo, hi);
+    for (const u of mine) { const emp = String(u.emp_id || "").toUpperCase(), days = work.get(u.id) || new Map(), b = (base.get(u.id) || {}).base;
+      for (const s of spans) { const ds = [...days.keys()].filter((x) => x >= s.from && x <= s.to), pe = tgOnDays(plan, work, u.id, ds, () => true, b), exp = pe ? pe.total : b != null ? b * ds.length : null;
+        put(s.key, u.id, "prod", ds.length && exp > 0 ? pct1(ds.reduce((a, x) => a + days.get(x).n, 0) / exp * 100) : null);
+        put(s.key, u.id, "qa", mean(qa.filter((x) => x.day >= s.from && x.day <= s.to && (emp && x.emp ? String(x.emp).toUpperCase() === emp : x.name === u.name)).map((x) => x.score))); } } }
+  return out;
+}
+async function headsUp(env, people, today) {
+  const mon = addDays(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7)), weeks = [3, 2, 1].map((n) => ({ key: "w" + n, from: addDays(mon, -7 * n), to: addDays(mon, -7 * n + 6) }));
+  if (!people.length) return { weeks, rows: [], watched: 0 };
+  const ida = listArg(people.map((u) => u.id)), steps = new Map(), notes = new Map((await all(env, `SELECT user_id, start_date, end_date FROM team_notes WHERE user_id IN ${IN_LIST}`, ida)).map((x) => [x.user_id, x]));
+  // a step counts from the last time they went back to production
+  for (const x of await all(env, `SELECT user_id, kind, day, note, by_name, at FROM people_steps WHERE user_id IN ${IN_LIST} ORDER BY at, rowid`, ida)) { if (!steps.has(x.user_id)) steps.set(x.user_id, { by: {}, last: null }); const s = steps.get(x.user_id); if (x.kind === "production") s.by = {}; else s.by[x.kind] = x.day; s.last = x; }
+  const startOf = (u) => { const s = steps.get(u.id), v = s ? Object.values(s.by).sort().pop() : ""; return v && v < today && huGap(v, today) <= 45 ? v : ""; };
+  const starts = [...new Set(people.map(startOf).filter(Boolean))].sort().reverse().slice(0, 6), yday = addDays(today, -1);
+  const fig = await huFigures(env, people, [...weeks, ...starts.map((d) => ({ key: "s" + d, from: d, to: yday }))], today), names = new Map((await all(env, "SELECT id, name FROM users")).map((u) => [u.id, u.name]));
+  const rows = people.map((u) => {
+    const s = steps.get(u.id) || { by: {}, last: null }, st = startOf(u), n = notes.get(u.id) || {}, from = n.start_date || isoDate(u.doj) || "", ramp = n.end_date || (from ? addDays(from, RAMP_WEEKS * 7) : "");
+    const w = weeks.map((k) => fig.get(k.key).get(u.id) || { prod: null, qa: null }), since = st && fig.has("s" + st) ? fig.get("s" + st).get(u.id) || null : null, fresher = qaFresher(u.doj, today);
+    const h = headsUpOf({ weeks: w, since, stage: u.qa_stage || "", roster: String(u.roster_status || "").trim(), fresher, steps: s.by, ramp }, today, huAdd, huGap, addDays); if (!h) return null;
+    return { id: u.id, name: u.name, emp_id: u.emp_id || "", desk: tgDeskOf(u), lead_name: names.get(u.reports_to) || "", lead_id: u.reports_to || "", fresher, stage: { key: qaStageKey(u, today) }, weeks: w, since: huHas(since) ? { ...since, from: st } : null, last_step: s.last ? { kind: s.last.kind, day: s.last.day, note: s.last.note, by: s.last.by_name } : null, ...h };
+  }).filter(Boolean).sort((a, b) => b.lvl - a.lvl || b.run - a.run || a.name.localeCompare(b.name));
+  return { weeks, rows, watched: people.length };
+}
+/* PIP comes after the policy's steps, and never on probation (Store Room PL-08) */
+function pipOk(u, steps) {
+  if (qaFresher(u.doj, isoToday())) throw bad(`${u.name} joined under ${QA_FRESHER_MONTHS} months ago: people on probation go to Observation, not PIP.`);
+  if (steps !== true) throw bad("PIP comes after feedback, 3 days of monitoring, a one-on-one and 5 days of Observation. Tick that they are done.");
+}
+const addStep = (env, user, id, kind, note) => run(env, "INSERT INTO people_steps (id, user_id, kind, day, note, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?)", uuid(), id, kind || "production", istISO(Date.now()), note, user.id, user.name || "", Date.now());
+/* Once a week, on its first working day from 10:00 IST: each team lead's bell says who needs a heads up */
+async function headsUpWeekly(env) {
+  const now = Date.now(), today = istISO(now), mon = addDays(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7));
+  if (istDate(now).getUTCHours() < 10 || !isWorkDay(today) || (await getSetting(env, "headsup_week", "")) === mon) return { sent: 0 };
+  await setSetting(env, "headsup_week", mon);
+  const r = await headsUp(env, (await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1")).filter((u) => tgDeskOf(u)), today), by = new Map();
+  for (const x of r.rows) if (x.lead_id) { if (!by.has(x.lead_id)) by.set(x.lead_id, []); by.get(x.lead_id).push(x); }
+  const put = [...by].map(([id, l]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)").bind(uuid(), id, now,
+    `Heads up: ${l.length} of your people need${l.length === 1 ? "s" : ""} a look. ${l.slice(0, 4).map((x) => x.name + ": " + x.to).join("; ")}${l.length > 4 ? "; and " + (l.length - 4) + " more" : ""}. See your Dashboard.`.slice(0, 300), "dashboard", null, "headsup"));
+  if (put.length) await batchAll(env, put, 40);
+  return { sent: put.length };
+}
 /* (person, month): is the month's stack locked for them, on AR's or posting's report */
 async function tgLocks(env, months) {
   const by = new Map(); for (const m of months) by.set(m, new Set([...stackLockedIds(await stackLocks(env, m)), ...stackLockedIds(await pstackLocks(env, m))]));
@@ -12192,10 +12310,9 @@ const OPS = {
     if (payload.desk === "submission") {   // from the Submission audit: the company policy's steps (Store Room PL-08)
       if (!(await sqaClients(env, user)).length) throw denied("The Submission audit is for the Submission team lead of a client.");
       if (u.id === user.id) throw denied("Nobody sets their own stage.");
-      if (stage === "pip" && qaFresher(u.doj, isoToday())) throw bad(`${u.name} joined under ${QA_FRESHER_MONTHS} months ago: people on probation go to Observation, not PIP.`);
-      if (stage === "pip" && payload.steps !== true) throw bad("PIP comes after feedback, 3 days of monitoring, a one-on-one and 5 days of Observation. Tick that they are done.");
+      if (stage === "pip") pipOk(u, payload.steps);
     }
-    await run(env, "UPDATE users SET qa_stage = ? WHERE id = ?", stage, u.id);
+    await run(env, "UPDATE users SET qa_stage = ? WHERE id = ?", stage, u.id); if (stage !== u.qa_stage) await addStep(env, user, u.id, stage, reason);
     await audit(env, user, "qa.stage", null, `${u.name}: ${({ "": "Production", pip: "PIP / QIP", ojt: "OJT", observation: "Observation" })[stage]} (${reason})`);
     return { ok: true };
   },
@@ -13112,6 +13229,21 @@ const OPS = {
     const who = await deskWho(env, user, payload.user_id), kind = ["one_to_one", "praise", "concern", "goal"].includes(payload.kind) ? payload.kind : "one_to_one", text = str(payload.text, 2000).trim();
     if (!commentOk(text)) throw bad("Write what was discussed or agreed, a few words at least.");
     await run(env, "INSERT INTO coach_notes (id, user_id, at, kind, text, by_id, by_name) VALUES (?,?,?,?,?,?,?)", uuid(), who.id, Date.now(), kind, text, user.id, user.name || "");
+    return { ok: true };
+  },
+  /* Heads up on the team lead's Dashboard: their own people (as on Manage > Team) */
+  "people.headsUp": async ({ env, user }) => { const { people } = await tgPeople(env, user); return headsUp(env, people, istISO(Date.now())); },
+  /* The next step for one person: feedback goes to their bell; a one-on-one is noted; Observation, PIP, OJT or back to production sets the stage */
+  "people.step": async ({ env, user, payload }) => {
+    const id = str(payload.user_id, 60), u = (await tgPeople(env, user)).people.find((x) => x.id === id); if (id === user.id) throw denied("Nobody sets their own stage."); if (!u) throw denied("That person is not in your team.");
+    const kind = str(payload.kind, 20), note = str(payload.note, 280).trim(), desk = tgDeskOf(u); if (!["feedback", "one_to_one", "observation", "pip", "ojt", "production"].includes(kind)) throw bad("Pick the step.");
+    if (!commentOk(note)) throw bad(kind === "feedback" ? "Write the message, a few words at least." : "Write a few words on it."); if (kind === "pip") pipOk(u, payload.steps);
+    const stage = { observation: "observation", pip: "pip", ojt: "ojt", production: "" }[kind];
+    if (stage !== undefined) await run(env, "UPDATE users SET qa_stage = ? WHERE id = ?", stage, id);
+    else await run(env, "INSERT INTO coach_notes (id, user_id, at, kind, text, by_id, by_name) VALUES (?,?,?,?,?,?,?)", uuid(), id, Date.now(), kind === "feedback" ? "concern" : "one_to_one", note, user.id, user.name || "");
+    await addStep(env, user, id, kind, note);
+    if (kind === "feedback") await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)", uuid(), id, Date.now(), (user.name + ": " + note).slice(0, 340), { submission: "deskqa", ev: "dentalev" }[desk] || "dashboard", null, "headsup");
+    await audit(env, user, "people.step", null, `${u.name}: ${{ feedback: "heads up given", one_to_one: "one-on-one held", observation: "Observation", pip: "PIP", ojt: "OJT", production: "back to production" }[kind]} (${note})`);
     return { ok: true };
   },
   "pteam.share": async ({ env, user, payload }) => pteamShare(env, user, payload),
@@ -20747,6 +20879,7 @@ const WORKER = {
       }
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
+      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await headsUpWeekly(env); if (r.sent) console.log(`Heads up: ${r.sent} team leads told`); } catch (e) { console.log("Heads up: " + (e && e.message)); } }
       try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
       // claims near TFL whose named biller cannot work them in time: the evening bell to the team lead (2.147.0)
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }

@@ -600,6 +600,17 @@ rules 01, 03 and 04 that say where a page sits.
 - The **Client 360 report** opens for the Payment posting, Submission and EV team leads too, for their own clients.
 - Test: suite204.
 
+## Heads up on the team lead's Dashboard (owner, 24 Dec 2026, server 2.221.0 / page 2.252.0)
+Owner: "give the team lead heads up that this is happening, and user may lead to observation, or his performance is dipping, move to PIP."
+- On top of People - Stack Rank, every scope, own people only (as on Manage › Team). Billers do not see it.
+- **Low week** (Sasha's Third Eye): a full week, Monday to Sunday, with work under 95% of the target or quality under 95%. A week with no figure (leave) is skipped. Work is Team status's figure (AR, Posting) or Manage › Team's (Submission, EV); quality is each scope's own audit.
+- **Dipping**: 1 low week. **May go to Observation**: 2 or more in a row. **May go to PIP**: short while on Observation, or after it. **On Observation**, **On PIP**: with the day and what to decide. **Training**, **OJT**: due in production within a week, past it, or (OJT) under 80% work or 90% quality.
+- The steps are Store Room PL-08's: feedback within 2 working days, 3 working days of watching, one-on-one, 5 working days of Observation, 2-week PIP (1 more week if extended). A step counts for 28 days. Back to production starts them again.
+- Joined under 6 months: Observation, then Senior Management; never PIP. PIP needs a tick that the steps are done.
+- **Give heads up** sends the message to the person's bell and keeps it on their coaching card. The stage is the same one the audits sample by. All steps are dated (people_steps) and in the Audit trail.
+- Training and OJT are due 6 weeks from the start (or the date the lead agreed on Team status): Brahmastra does not know who joined experienced (3 weeks in Third Eye).
+- On the week's first working day from 10:00 IST each team lead's bell names who needs a look.
+
 ## The Live tab and the Reports tab (owner, 15 Dec 2026, page 2.166.0)
 
 Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye showed twice: under People and under Quality).

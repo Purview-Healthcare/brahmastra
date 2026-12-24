@@ -4635,8 +4635,44 @@ function StackPage(props) {
   if (!s.ready) return <Spinner label="Loading…" />;
   return <div className="stack">
     <ScopeSwitch s={s} />
+    <HeadsUp scope={s.cur} />
     <React.Fragment key={s.cur}>{s.cur === "all" ? <StackAll {...props} openScope={s.set} /> : s.cur === "posting" ? <PostTeamStatus {...props} board /> : s.cur === "submission" ? <StackReportTab {...props} scope="submission" /> : <StackReportTab {...props} />}</React.Fragment>
   </div>;
+}
+/* Heads up (owner, 24 Dec 2026): on top of the team lead's Dashboard in every scope, who is dipping, may go to Observation or PIP, or is
+   due out of Training / OJT, with the next step of the company policy. Server: people.headsUp, people.step. */
+const HU_TONE = { 3: "red", 2: "amber", 1: "gray" }, HU_BTN = { feedback: "Give heads up", one_to_one: "One-on-one done", observation: "Start Observation", pip: "Start PIP", production: "Back to production" };
+const HU_STEP = { feedback: "Heads up given", one_to_one: "One-on-one held", observation: "Observation started", pip: "PIP started", ojt: "OJT set", production: "Back to production" };
+const huPct = (v, m) => (v == null ? <span className="muted">–</span> : <span className={v < m ? "red-ink b" : ""}>{Math.floor(v)}%</span>);
+// what is red: Training is not judged on work, OJT on 80% and 90%, everyone else on 95%
+const huMark = (r) => (r.to === "Training" ? [0, 0] : r.to === "OJT" ? [80, 90] : [95, 95]);
+function HeadsUp({ scope }) {
+  const q = useRpc("people.headsUp", {}, []), d = q.data, [all, setAll] = useState(false), [pick, setPick] = useState(""), [say, setSay] = useState(null), [stage, setStage] = useState(null);
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!d) return <div className="card tight small muted">Checking who needs a heads up…</div>;
+  const mine = d.rows.filter((r) => scope === "all" || r.desk === scope || (scope === "arev" && (r.desk === "ar" || r.desk === "ev"))), kinds = [...new Set(mine.map((r) => r.to))], cur = kinds.includes(pick) ? pick : "", rows = mine.filter((r) => !cur || r.to === cur), shown = all ? rows : rows.slice(0, 5);
+  const wk = (w) => fmtDate(w.from).replace(/,? \d{4}$/, "").replace(/\/\d{4}$/, ""), done = () => { setSay(null); setStage(null); q.reload(); };
+  const act = (r) => (r.act === "feedback" || r.act === "one_to_one" ? setSay({ r, kind: r.act }) : setStage({ r, step: r.act }));
+  return <div className="card tight heads-up">
+    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><h3>Heads up</h3>{mine.length ? <div className="seg2"><button className={cur ? "" : "on"} onClick={() => setPick("")}>All {mine.length}</button>{kinds.map((k) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setPick(k)}>{k} {mine.filter((r) => r.to === k).length}</button>)}</div>
+      : <span className="small muted">Nobody is dipping, on Observation, on PIP or late out of training.</span>}
+      {mine.length > 0 && <CsvBtn rows={rows} name="Heads up" style={{ marginLeft: "auto" }} make={(r) => ({ Name: r.name, "Emp ID": r.emp_id, Scope: (DESK_TAG[r.desk] || [r.desk])[0], "Team lead": r.lead_name, Where: r.to, ...Object.fromEntries(d.weeks.flatMap((w, i) => [["Work % week of " + w.from, r.weeks[i].prod == null ? "" : r.weeks[i].prod], ["Quality % week of " + w.from, r.weeks[i].qa == null ? "" : r.weeks[i].qa]])), "Next step": r.next, By: r.by, "Last step": r.last_step ? HU_STEP[r.last_step.kind] + " " + r.last_step.day : "" })} />}</div>
+    {mine.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Person</th><th>Where they are</th>{d.weeks.map((w) => <th key={w.key} className="r nw" title={"Work / quality, " + fmtDate(w.from) + " to " + fmtDate(w.to) + ". Red: under 95%"}>{wk(w)}</th>)}<th className="r nw" title="Work / quality since the last step">Since step</th><th>Next step</th><th></th></tr></thead>
+      <tbody>{shown.map((r) => <tr key={r.id}><td><b>{r.name}</b><div className="tiny muted">{[scope === "all" && (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name, r.fresher && "joined under 6 months"].filter(Boolean).join(" · ")}</div></td>
+        <td><span className={"badge " + HU_TONE[r.lvl]}>{r.to}</span></td>{r.weeks.map((w, i) => <td key={i} className="num nw">{huPct(w.prod, huMark(r)[0])} / {huPct(w.qa, huMark(r)[1])}</td>)}<td className="num nw">{r.since ? <>{huPct(r.since.prod, huMark(r)[0])} / {huPct(r.since.qa, huMark(r)[1])}</> : <span className="muted">–</span>}</td>
+        <td className="small" style={{ minWidth: 220 }}>{r.next}<div className="tiny muted">{[r.by && "by " + fmtDate(r.by), r.last_step && HU_STEP[r.last_step.kind] + " " + fmtDate(r.last_step.day)].filter(Boolean).join(" · ")}</div></td>
+        <td><div className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>{r.act && <button className="btn sm nw" onClick={() => act(r)}>{HU_BTN[r.act]}</button>}<button className="btn sm link" aria-label={"Change the stage of " + r.name} onClick={() => setStage({ r })}>Stage</button></div></td></tr>)}</tbody></table></div>}
+    {mine.length > 0 && <div className="row between mt8"><span className="tiny muted">Work / quality for the last 3 full weeks. A low week is under 95% of the target or under 95% quality; OJT needs 80% and 90%.</span>{rows.length > 5 && <button className="btn sm link" onClick={() => setAll(!all)}>{all ? "Show 5" : "Show all " + rows.length}</button>}</div>}
+    {say && <HeadsUpSay {...say} onClose={() => setSay(null)} onSaved={done} />}
+    {stage && <StageModal b={stage.r} desk="headsup" step={stage.step} onClose={() => setStage(null)} onSaved={done} />}
+  </div>;
+}
+function HeadsUpSay({ r, kind, onClose, onSaved }) {
+  const fb = kind === "feedback", w = [...r.weeks].reverse().find((x) => x.prod != null || x.qa != null) || {}, bits = [w.prod != null && "work " + Math.floor(w.prod) + "%", w.qa != null && "quality " + Math.floor(w.qa) + "%"].filter(Boolean).join(", ");
+  const [note, setNote] = useState(fb ? "Heads up: last week you had " + (bits || "a low week") + ". The mark is " + (/OJT|Training/.test(r.to) ? "80% work and 90% quality in OJT" : "95% on both") + ". We watch the next 3 working days. If it stays low, the next step is a one-on-one, then Observation. Tell me what is slowing you down." : ""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const save = async () => { setBusy(true); setErr(null); try { await rpc("people.step", { user_id: r.id, kind, note }); toast(fb ? r.name + " is told." : "One-on-one noted."); onSaved(); } catch (e) { setErr(e); setBusy(false); } };
+  return <Modal narrow title={(fb ? "Heads up to " : "One-on-one with ") + r.name} sub={fb ? "Goes to their bell. Kept on their coaching card." : "What you agreed: the target, the quality and by when. Kept on their coaching card."} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !commentOkUI(note)} onClick={save}>{fb ? "Send" : "Save"}</button></>}>
+    <ErrorBox error={err} /><Field label={fb ? "Message" : "What was agreed"}><textarea className="input" rows={5} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} /></Field></Modal>;
 }
 /* Everyone who reports to the viewer on one list: AR and EV from stack.month, posters from pstack.month, ranked by their percentage
    (each scope has its own total, so points are not compared). */
@@ -13039,7 +13075,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
     </div>
   );
 }
-const AUDIT_LABEL = { "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+const AUDIT_LABEL = { "people.step": "Heads up: step for a person", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
@@ -13648,14 +13684,14 @@ function AuditDash({ meta, me, onAudit }) {
   );
 }
 // desk "submission": the company policy's steps come before PIP (Store Room PL-08); under 6 months = Observation, never PIP
-function StageModal({ b, desk, onClose, onSaved }) {
-  const [stage, setStage] = useState(b.stage.key === "pip" ? "pip" : b.stage.key === "observation" ? "observation" : /^ojt/.test(b.stage.key) ? "ojt" : ""), [reason, setReason] = useState(""), [steps, setSteps] = useState(false), [err, setErr] = useState(null), [busy, setBusy] = useState(false), sub = desk === "submission";
-  const save = async () => { setBusy(true); setErr(null); try { await rpc("qaa.setStage", { user_id: b.id, stage, reason, ...(sub ? { desk, steps } : {}) }); toast("Stage saved."); onSaved(); } catch (e) { setErr(e); } setBusy(false); };
-  return <Modal title={"Stage of " + b.name} sub={sub ? "PIP Required in the Excel follows this." : "Sets how much of their work is audited. Fresher comes from the date of joining; Outlier by itself."} onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || (sub && stage === "pip" && !steps)} onClick={save}>Save</button></>}>
+function StageModal({ b, desk, step, onClose, onSaved }) {
+  const [stage, setStage] = useState(step ? (step === "production" ? "" : step) : b.stage.key === "pip" ? "pip" : b.stage.key === "observation" ? "observation" : /^ojt/.test(b.stage.key) ? "ojt" : ""), [reason, setReason] = useState(""), [steps, setSteps] = useState(false), [err, setErr] = useState(null), [busy, setBusy] = useState(false), sub = desk === "submission" || desk === "headsup";
+  const save = async () => { setBusy(true); setErr(null); try { if (desk === "headsup") await rpc("people.step", { user_id: b.id, kind: stage || "production", note: reason, steps }); else await rpc("qaa.setStage", { user_id: b.id, stage, reason, ...(sub ? { desk, steps } : {}) }); toast("Stage saved."); onSaved(); } catch (e) { setErr(e); } setBusy(false); };
+  return <Modal title={"Stage of " + b.name} sub={sub ? "Kept with the date. Tell them in person and by email first." : "Sets how much of their work is audited. Fresher comes from the date of joining; Outlier by itself."} onClose={onClose} narrow footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || (sub && stage === "pip" && !steps)} onClick={save}>Save</button></>}>
     <ErrorBox error={err} />
     <Field label="Stage"><select className="input" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">Production</option><option value="ojt">OJT (on the job training)</option><option value="observation">Observation</option><option value="pip" disabled={sub && b.fresher}>PIP / QIP</option></select></Field>
     {sub && b.fresher && <div className="alert info small">Joined under 6 months ago: Observation, not PIP.</div>}
-    {sub && stage === "pip" && <label className="row small" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}><input type="checkbox" checked={steps} onChange={(e) => setSteps(e.target.checked)} /><span>Done: feedback, 3 days of monitoring, a one-on-one and 5 days of Observation. Still short.</span></label>}
+    {sub && stage === "pip" && <label className="row small" style={{ gap: 8, margin: "10px 0", alignItems: "flex-start", flexWrap: "nowrap" }}><input type="checkbox" checked={steps} onChange={(e) => setSteps(e.target.checked)} /><span>Done: feedback, 3 days of monitoring, a one-on-one and 5 days of Observation. Still short.</span></label>}
     <Field label="Why (needed)"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
   </Modal>;
 }
