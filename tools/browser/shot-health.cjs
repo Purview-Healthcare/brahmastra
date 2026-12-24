@@ -1,4 +1,4 @@
-/* Pictures of 2.220.0 / page 2.250.0 (not a check; run by hand): the Team page with days present, Live for Submission, an EV team
+/* Pictures of 2.221.0 / page 2.252.0 (not a check; run by hand): the Team page with days present, Live for Submission, an EV team
    lead's Claims cards, the Data health page, the DOW box. Made-up people and claims only. */
 const { chromium } = require("playwright");
 const path = require("path");

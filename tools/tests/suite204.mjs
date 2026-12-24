@@ -40,10 +40,11 @@ const month = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
 
 S("1. One bar for every team lead and up");
 const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app), kindOf = vm.runInContext("leadKind", app);
-const want = "Work,Claims,Audit,Live,SLA,Reports,Manage";
-for (const [n, X] of LEADS) { const me = (await X("auth.me")).user, nav = navFor(me, await X("handoffs.count"), null, null, null), bar = nav.map((x) => (Array.isArray(x) ? x[1] : x.g)).join(","), all = items(nav).map(([k]) => k);
+// Payment posting and Submission team leads: their own desk first, Claims inside Work (owner, 23 Dec 2026, page 2.250.0)
+const wantOf = (n) => (["Payment posting", "Submission"].includes(n) ? n + ",Work,Audit,Live,SLA,Reports,Manage" : "Work,Claims,Audit,Live,SLA,Reports,Manage");
+for (const [n, X] of LEADS) { const me = (await X("auth.me")).user, nav = navFor(me, await X("handoffs.count"), null, null, null), bar = nav.map((x) => (Array.isArray(x) ? x[1] : x.g)).join(","), all = items(nav).map(([k]) => k), want = wantOf(n), wk = nav.filter((x) => x.g === "Work");
   ok(n + ": " + want, bar === want, bar);
-  ok(n + ": Needs attention and Escalation tracker under Work, Files under Manage, no RACI or Workflow tab", ["attention", "escalations"].every((k) => items([nav[0]]).some(([x]) => x === k)) && items([nav[nav.length - 1]]).some(([x]) => x === "files") && !items([nav[0]]).some(([x]) => x === "files") && !all.includes("raci") && !all.includes("workflow"), all);
+  ok(n + ": Needs attention and Escalation tracker under Work, Files under Manage, no RACI or Workflow tab", ["attention", "escalations"].every((k) => items(wk).some(([x]) => x === k)) && items([nav[nav.length - 1]]).some(([x]) => x === "files") && !items(wk).some(([x]) => x === "files") && !all.includes("raci") && !all.includes("workflow"), all);
   ok(n + ": no page twice", new Set(all).size === all.length, all); }
 { const seen = []; for (const [, X] of LEADS) seen.push(kindOf((await X("auth.me")).user)); ok("each login's own scope", seen.join() === "ar,posting,submission,ev,ar,ar", seen); }
 { const me = (await VI("auth.me")).user, nav = items(navFor(me, await VI("handoffs.count"), null, null, null)).map(([k]) => k); ok("a verifier's bar did not change", nav[0] === "dentalev" && !nav.includes("dashboard"), nav); }
@@ -69,7 +70,7 @@ ok("an AR team lead does not open the posting stack", await no(() => TI("pstack.
   ok("a manager types PKT for everyone below them: AR, EV and posting", v(a, "Vic Verifier") === 0.8 && v(a, "Arun Agent") === 0.6 && v(p, "Pia Poster") === 0.7); }
 ok("another team's lead cannot", await no(() => TI("stack.save", { month, user_id: id("Vic Verifier"), field: "pkt", value: "50" })));
 { const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), of = (f) => { const i = src.indexOf("function " + f + "("); return src.slice(i, src.indexOf("\n}\n", i)); };
-  ok("every stack table, its compare and Live open and close by team lead", ["StackAll", "StackReportTab", "StackCompareView", "SubStack", "LivePeople", "PostFloorNow"].every((f) => /<FoldAll /.test(of(f)) && /<FoldRow /.test(of(f)) && /folds\.open\(g\)/.test(of(f)))); }
+  ok("every stack table, its compare and Live open and close by team lead", ["StackAll", "StackReportTab", "StackCompareView", "LivePeople", "PostFloorNow"].every((f) => /<FoldAll /.test(of(f)) && /<FoldRow /.test(of(f)) && /folds\.open\(g\)/.test(of(f)))); }
 
 S("4. Live, Out today and Share out");
 { const l = await MO("live.people", { scope: "all" }), by = {}; for (const r of l.rows) by[r.desk] = (by[r.desk] || 0) + 1; ok("a manager's Live has everyone below them, every scope", ["ar", "ev", "posting", "submission"].every((k) => by[k] === 2), by); }

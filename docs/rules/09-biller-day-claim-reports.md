@@ -169,6 +169,6 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
   "Overdue, no new entry" tick box (follow-up date passed) stays as it was.
 - The cards follow every filter below them (op claims.summary, same WHERE as claims.list: claimsWhere). Clicking a card filters
   the list to those claims (claims.list card); the cards themselves stay put. Total inventory shows all again. Check: suite191.
-- **For someone only on Eligibility Verification (2.220.0, owner, 23 Dec 2026: "Verifiers")** the six cards are in a verifier's
+- **For someone only on Eligibility Verification (2.221.0, owner, 23 Dec 2026: "Verifiers")** the six cards are in a verifier's
   words and count the EV hand-offs: Sent to EV (waiting, answered), Sent today, Answered today, No verifier yet, With verifiers,
   Late (open past its TAT). The AR-only filters (fresh / worked, posting and submission desks, follow-up due, overdue) are hidden.

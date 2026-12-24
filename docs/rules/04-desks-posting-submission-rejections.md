@@ -338,3 +338,11 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Until the team sets the Next step, the row shows "New inventory: to work" (not Needs fixing).
 - No patient names on the page: only claim #, payer, who it goes to, then "Claims added to this sheet. Please start working." with the ledger's link and place.
 - The old "Upload new submission claims" (claims on the desk) is unchanged.
+
+## Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker; server 2.220.0 / page 2.251.0)
+- Audit › Submission: Claims, Dashboard, Rebuttals, Rework, Error list. Who audits: the Submission team lead of the client, its Submission supervisor on the client card, the admin. Nobody audits their own work.
+- One audit is one row of a Submission ledger (Emp ID and Date worked filled), on 11 points: Facility / Location Details, Insurance, Correct patient / DOS (these three are **critical**), Provider, CPT / Procedure Codes, ICD / Diagnosis Codes, Modifier Validation, Charges & Unit Validation, Demographics, Notes, PDF in Teams.
+- Score: a critical one wrong = 0%; else the right ones out of 11. What is wrong is a must on each wrong point. Error type: Critical by itself, else the auditor picks Major or Minor. SOP reference, RCA and remarks are optional.
+- Many claims can be ticked and marked No error at once; an error is saved one claim at a time.
+- The person sees it on My quality: Fixed it (with a note), or Rebut within 48 working hours. Agree takes the error off (100%), Disagree keeps it. An answered audit is closed.
+- The Excel has her tracker's sheets: Master_Scorecard, Daily_Lean_Audit, Daily_Summary_Tracker, User_Monthly_Summary (Average Score % = clean / total, as on her sheet), Rebuttal_Tracker. PIP Required is left empty: her sheet has no rule for it.

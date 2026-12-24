@@ -1,4 +1,4 @@
-/* Suite 205 (2.220.0 / page 2.250.0; owner, 23 Dec 2026, after the full bug test: "present days only from Shastra", "Verifiers",
+/* Suite 207 (2.221.0 / page 2.252.0; owner, 23 Dec 2026, after the full bug test: "present days only from Shastra", "Verifiers",
    "add all"): Submission and EV count Expected on the days PRESENT from Shastra on the Team page and the coaching card, the same as
    the stack; Live and the targets count a submitter's desk claims with the ledger rows; an EV team lead's Claims cards in a
    verifier's words; the admin's Data health page. The clock: Thursday 12 November 2026. Made-up people only. */

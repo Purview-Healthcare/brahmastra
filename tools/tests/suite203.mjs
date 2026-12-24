@@ -72,8 +72,8 @@ const arBefore = JSON.stringify(await AD("stack.month", { month: OCT })), arTess
 // the posting ledgers of October, with made-up checks and patients
 const now = IST(2026, 10, 30, 12); let rn = 0;
 for (const [id, c] of [["lg-sun", sun], ["lg-c2", c2], ["lg-c3", c3]]) await sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, created_at) VALUES (?, ?, 'posting', ?, 'October', 'live', ?)", id, c.id, OCT, now);
-const post = (lg, emp, day, paid) => { rn++; return sql("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_id, claim_no, emp_id, emp_name, next_step, status, first_at, updated_at, work_day) VALUES (?,?,?,?,NULL,?,?,?,?,'closed',?,?,?)",
-  lg, "r" + rn, rn + 2, JSON.stringify({ "Check / EFT #": "CHK 9" + String(1000 + rn), Payer: "Test Payer", "Patient name": "Test Patient " + String(rn).padStart(2, "0"), Paid: paid, "Next step": "Posted - closed" }), "T-" + rn, emp, "", "Posted - closed", now, now, day); };
+const post = (lg, emp, day, paid) => { const next = lg === "lg-sub" ? "Submitted - AR follow up" : "Posted - closed"; rn++; return sql("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_id, claim_no, emp_id, emp_name, next_step, status, first_at, updated_at, work_day) VALUES (?,?,?,?,NULL,?,?,?,?,'closed',?,?,?)",
+  lg, "r" + rn, rn + 2, JSON.stringify({ "Check / EFT #": "CHK 9" + String(1000 + rn), Payer: "Test Payer", "Patient name": "Test Patient " + String(rn).padStart(2, "0"), Paid: paid, "Next step": next }), "T-" + rn, emp, "", next, now, now, day); };
 // Asha: 20 days present × $4,000 = $80,000 expected; she posted $88,408 = 110.51%
 await post("lg-sun", "PT-1", D(10, 5), 50000); await post("lg-sun", "pt-1", D(10, 6), 38408);
 // Bina: 3 days on Sunrise ($4,000) and 1 on the second client ($2,000): $3,500 a day × 20.5 days = $71,750; $68,521.25 = 95.5%
@@ -168,7 +168,7 @@ await AD("clients.setDeskTarget", { client_id: sun.id, kind: "submission", targe
 r = await T(() => AD("clients.setDeskTarget", { client_id: sun.id, kind: "submission", target: 45 })); ok("a client's target is not changed without a comment", !r.ok && /Write a comment/.test(r.e), r);
 const deck = async () => (await AD("pqa.deck", { kind: "submission", period: "month" })).posters.find((x) => x.id === sam);
 const stkS = async () => (await AD("stack.month", { month: NOV })).rows.find((x) => x.id === sam);
-let dk = await deck(), sk = await stkS(); ok("before: the client's 40 a day, 75 of 120", dk.target === 40 && dk.pct === 62.5, dk); ok("the stack is still typed by hand", sk && sk.auto === false && sk.expected == null, sk && [sk.auto, sk.expected]);
+let dk = await deck(), sk = await stkS(); ok("before: the client's 40 a day, 75 of 120", dk.target === 40 && dk.pct === 62.5, dk); ok("no target of their own: the stack counts against the client's target (2.220.0)", sk && sk.auto === true && sk.expected > 0, sk && [sk.auto, sk.expected]);
 // Expected counts the days present from Shastra (owner, 23 Dec 2026), the same as the stack: 8 working days before the 12th x 40
 v = rowOf(await MO("team.targets", {}), sam); ok("the Team page shows the client's target and the days present", v.usual === 40 && v.done === 15 && v.month_done === 60 && v.month_expected === 320 && v.month_present === 8, v);
 await MO("team.setTargets", day(D(11, 10), sam, 20)); await MO("team.setTargets", { ...day(TOD, sam, 30), reason: "big batch arrived today" });

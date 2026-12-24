@@ -75,7 +75,8 @@ const m1 = await P1("pqa.mine"), m2 = await P2("pqa.mine");
 ok("poster 1: posted today is their Paid, against the target", m1.production.posting.today_amount === 784 + 836 + 252 + 10 && m1.production.posting.target === 4000 && m1.production.posting.today_lines === 4, m1.production.posting);
 ok("poster 1: 2 lines audited, no error, quality 100% (FYI does not cut)", m1.month.audited === 2 && m1.month.errors === 0 && m1.month.score === 1 && m1.month.fyi === 1, m1.month);
 ok("poster 2: 1 line audited, 1 error, quality 0%", m2.month.audited === 1 && m2.month.errors === 1 && m2.month.score === 0 && m2.rows.length === 1 && m2.rows[0].can_rebut === true, m2.month);
-ok("poster 2 also sees the submission production against its target", m2.production.submission.today_lines === 2 && m2.production.submission.target === 40, m2.production.submission);
+// owner, 23 Dec 2026 (her Nov stack file): a row not filed yet counts half, so these two make 1
+ok("poster 2 also sees the submission production against its target", m2.production.submission.today_lines === 1 && m2.production.submission.target === 40, m2.production.submission);
 ok("the patient is read from the ledger row for the poster's list", m2.rows[0].patient === "Test Patient 44", m2.rows[0]);
 
 S("Rebuttal and rework");
@@ -106,7 +107,7 @@ ok("the deck counts checks audited and the team quality", dk.checks.total === 2 
 const dp1 = dk.posters.find((p) => p.emp === "PT901"), dp2 = dk.posters.find((p) => p.emp === "PT902");
 ok("each poster: posted, target, production, quality", dp1 && dp1.target === 4000 && dp1.today === 1882 && dp1.today_pct === 47.1 && dp1.score === 1 && dp2.score === 0 && dp2.rework_open === 0, [dp1, dp2]);
 const sd = await A("pqa.deck", { kind: "submission" });
-ok("the submission deck: claims a day against its target", sd.posters.length === 1 && sd.posters[0].today === 2 && sd.posters[0].target === 40 && sd.posters[0].today_pct === 5, sd.posters);
+ok("the submission deck: claims a day against its target", sd.posters.length === 1 && sd.posters[0].today === 1 && sd.posters[0].target === 40 && sd.posters[0].today_pct === 2.5, sd.posters);
 ok("a poster cannot open the deck", !(await tryOp(() => P1("pqa.deck", { kind: "posting" }))).ok);
 const me1 = await P1("pqa.me"), meA = await A("pqa.me");
 ok("pqa.me: a poster is a poster, the admin audits", me1.poster === true && me1.auditor === false && meA.auditor === true && meA.cats.length === 20, [me1.poster, meA.auditor]);
@@ -116,7 +117,7 @@ const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.read
 ok("one Posting audit page: on a poster's menu, and on every lead's Audit tab under Payment posting (owner, 23 Dec 2026)", /view === "deskqa" \? <DeskQaView/.test(src) && (src.match(/\["deskqa", /g) || []).length === 1 && /s\.cur === "posting" \? <DeskQaView \{\.\.\.props\} embedded \/>/.test(src));
 ok("the check-wise list downloads as Excel", /Download Excel \(check-wise\)/.test(src) && /book_append_sheet\(wb, XLSX\.utils\.aoa_to_sheet\(\[head, \.\.\.body\]\), "Check-wise"\)/.test(src));
 ok("the client card shows the two desk targets, highlighted when not set", /<ClientDeskTargets c=\{c\}/.test(src) && /Target not set/.test(src));
-ok("the timeline knows the posting audit lines", /case "pqa_audit": case "pqa_fixed"/.test(src) && /"pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict"\]\)/.test(src));
+ok("the timeline knows the posting audit lines", /case "pqa_audit": case "pqa_fixed"/.test(src) && /"pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict", "sqa_audit"/.test(src));
 ok("the ledger workbook gets the Check-wise and Posting audit sheets", /PQA_SHEETS = \{ checks: "Check-wise", audit: "Posting audit" \}/.test(W) && /await pqaWriteBook\(env, tok/.test(W));
 ok("the rules say it", /check-wise/i.test(fs.readFileSync(path.join(REPO, "docs/rules/07-settings-onedrive-qa-embeds.md"), "utf8")));
 
