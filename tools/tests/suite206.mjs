@@ -95,6 +95,21 @@ ok("the dashboard: 7 audited, 5 clean, 2 failed, 1 critical, 71.42% clean", fs1.
 ok("what was wrong most, the rebuttal waiting, no rework left", dk.wrong.find((w) => w.key === "insurance").n === 1 && dk.rebuttals.length === 1 && dk.rework.filter((a) => !a.fixed_at).length === 0 && dk.audits.length === 7, [dk.rebuttals.length, dk.rework.length]);
 await SU("sqa.verdict", { id: crit.id, verdict: "agree", note: "Right, the card changed that day" }); dk = await SU("sqa.deck", { month: M });
 ok("agreed: the error is off, 100% again, the old error is kept to read", dk.people.find((p) => p.emp === "S1").clean === 6 && dk.rebuttals[0].score === 1 && dk.rebuttals[0].before.length === 1, dk.people);
+/* PIP Required (2.222.0; owner, 24 Dec 2026: "Yes only after the steps") */
+{ const pip = async (e = "S2") => (await SU("sqa.deck", { month: M })).people.find((p) => p.emp === e).pip, s2 = U("Sam Submitter").id, set = (X, stage, o = {}) => T(() => X("qaa.setStage", { user_id: s2, stage, reason: "Short on quality again", desk: "submission", ...o }));
+  const aud = (id, day, score) => sql("INSERT INTO sqa_audits (id, ledger_id, rid, client_id, claim_no, row_json, submitter_id, submitter_emp, submitter_name, work_day, wrong_json, score, critical, error_type, sop_ref, remarks, rca, auditor_id, auditor_name, at) VALUES (?, 'zz', ?, ?, '', '{}', ?, 'S2', 'Sam Submitter', ?, '[]', ?, 0, 'NA', '', '', '', '', '', ?)", id, id, sun, s2, day, score, at);
+  const doj = (d) => sql("UPDATE users SET doj = ? WHERE id = ?", d, s2); await doj("2024-01-10");
+  ok("PIP Required is No for a person in production", (await pip()).pip === "No", await pip());
+  await aud("p1", D(20), 0.9); ok("one low week is not enough", (await pip()).pip === "No", await pip());
+  await aud("p2", D(27), 0.94); ok("under 95% two weeks in a row: Review, never Yes by itself", (await pip()).pip === "Review", await pip());
+  await sql("UPDATE sqa_audits SET score = 0.95 WHERE id = 'p2'"); ok("95% is not under 95%", (await pip()).pip === "No"); await sql("UPDATE sqa_audits SET score = 0.5 WHERE id = 'p2'");
+  r = await set(SU, "pip"); ok("PIP waits for the steps", !r.ok && /one-on-one/.test(JSON.stringify(r)), r);
+  r = await set(PO, "observation"); ok("a posting team lead cannot set it from here", !r.ok && r.status === 403, r); r = await set(S1, "observation"); ok("nor a submitter", !r.ok && r.status === 403, r);
+  r = await T(() => SU("qaa.setStage", { user_id: U("Suman Sublead").id, stage: "observation", reason: "Setting my own stage", desk: "submission" })); ok("nobody sets their own", !r.ok && r.status === 403, r);
+  await set(SU, "observation"); ok("on Observation: No (Observation), also with two low weeks", (await pip()).pip === "No (Observation)", await pip());
+  r = await set(SU, "pip", { steps: true }); ok("the steps done, PIP set: Yes", r.ok && (await pip()).pip === "Yes", [r, await pip()]);
+  await set(SU, ""); await doj("2026-09-01"); r = await set(SU, "pip", { steps: true }); ok("joined under 6 months: Observation, never PIP", !r.ok && /Observation/.test(JSON.stringify(r)) && (await pip()).fresher, r);
+  await doj(""); await sql("DELETE FROM sqa_audits WHERE ledger_id = 'zz'"); }
 r = await T(() => SU("sqa.save", { items: [{ ledger_id: "lg", rid: crit.rid }], wrong: [] })); ok("an answered audit is closed", !r.ok, r);
 const sv = R(await SU("stack.month", { month: M, scope: "submission" }), "Sue Submitter"); ok("the stack shows the audit score beside the escalations; it gives no points", sv.quality_audits === 7 && sv.quality === 0.974 && sv.s.qual === 8, [sv.quality_audits, sv.quality, sv.s.qual]);
 await SU("sqa.save", { items: [s4[7]], wrong: [{ key: "cpt", note: "The CPT is not the one billed" }], error_type: "Major" }); at += 9 * 86400000; const S1b = as((await login(U("Sue Submitter").email, "pw")).token); mine = await S1b("sqa.mine"); const old = mine.rows.find((a) => a.rid === s4[7].rid);
