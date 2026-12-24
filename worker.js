@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.230.0";
+const VERSION = "2.231.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -21550,10 +21550,12 @@ const OPS = {
     const pick = str(payload.client_id, 60);
     if (pick && !dental.some((c) => String(c.id) === pick)) throw outOfScope();
     const ids = pick ? [pick] : dental.map((c) => c.id), cname = new Map(dental.map((c) => [String(c.id), c.name]));
-    const out = { month, clients: dental, client_id: pick, people: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0 }, errors: [] };
+    // the EV page's filters (24 Dec 2026, the board is part of Quality): form type and location narrow the production, team and verifier the people
+    const fForm = str(payload.form, 60), fLoc = str(payload.location, 120), fTeam = str(payload.team, 120), fWho = evKey(str(payload.verifier, 120));
+    const out = { month, clients: dental, client_id: pick, people: [], teams: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0, errors: 0, low95: 0, full100: 0, need: 0 }, errors: [], auditors: [], buckets: { full: 0, ok: 0, mid: 0, low: 0 } };
     if (!ids.length) return out;
-    const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST} GROUP BY client_id, emp_id, verifier`, month, listArg(ids));
-    const qa = await all(env, `SELECT client_id, emp_id, verifier, score, error, row_json FROM dentalev_qa WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST}`, month, listArg(ids));
+    const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST}${fForm ? " AND form_type = ?" : ""}${fLoc ? " AND location = ?" : ""} GROUP BY client_id, emp_id, verifier`, month, listArg(ids), ...(fForm ? [fForm] : []), ...(fLoc ? [fLoc] : []));
+    const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, row_json FROM dentalev_qa WHERE month = ? AND issue = '' AND client_id IN ${IN_LIST}`, month, listArg(ids));
     const us = await all(env, "SELECT id, emp_id, name, role, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
     const byEmp = new Map(), byName = new Map();
     for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
@@ -21561,7 +21563,7 @@ const OPS = {
     const P = (u, emp, name) => {
       const k = u ? "u:" + u.id : "e:" + (String(emp || "").toUpperCase() || evKey(name));
       if (!people.has(k)) people.set(k, { key: k, user_id: u ? u.id : null, name: (u && u.name) || name || emp || "", emp_id: (u && u.emp_id) || emp || "", in_shastra: !!u,
-        status: (u && u.roster_status) || "", team: (u && u.reports_to_name) || "", clients: {}, prod: 0, urgent: 0, audits: 0, scored: 0, sum: 0, low95: 0, fatal: 0, nonfatal: 0, errs: {} });
+        status: (u && u.roster_status) || "", team: (u && u.reports_to_name) || "", clients: {}, prod: 0, urgent: 0, audits: 0, scored: 0, sum: 0, low95: 0, full100: 0, errors: 0, fatal: 0, nonfatal: 0, errs: {} });
       return people.get(k);
     };
     const who = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
@@ -21569,27 +21571,34 @@ const OPS = {
     for (const u of us) if (isEvUser(u) && u.role !== "supervisor") P(u);
     for (const r of prod) { const p = P(who(r), r.emp_id, r.verifier), n = num(r.n, 0), cn = cname.get(String(r.client_id)) || "";
       p.prod += n; p.urgent += num(r.urgent, 0); p.clients[cn] = (p.clients[cn] || 0) + n; }
-    const errs = new Map();
-    for (const q of qa) { const p = P(who(q), q.emp_id, q.verifier); p.audits++;
-      if (q.score != null) { p.scored++; p.sum += num(q.score, 0); if (num(q.score, 0) < 95) p.low95++; }
+    out.teams = [...new Set([...people.values()].map((p) => p.team).filter(Boolean))].sort();
+    const shown = (p) => (!fTeam || p.team === fTeam) && (!fWho || evKey(p.name) === fWho) && (!(fForm || fLoc) || p.prod > 0);
+    const errs = new Map(), auds = new Map(), bk = out.buckets;
+    for (const q of qa) { const p = P(who(q), q.emp_id, q.verifier); if (!shown(p)) continue; p.audits++;
+      const an = q.auditor || "(not given)", a = auds.get(an) || { auditor: an, audits: 0, sum: 0, scored: 0, errors: 0, who: new Set() };
+      a.audits++; a.who.add(p.key); auds.set(an, a); if (q.error) { p.errors++; a.errors++; }
+      if (q.score != null) { const sc = num(q.score, 0); p.scored++; p.sum += sc; a.scored++; a.sum += sc;
+        if (sc >= 100) { p.full100++; bk.full++; } else if (sc >= 95) bk.ok++; else { p.low95++; if (sc >= 90) bk.mid++; else bk.low++; } }
       let x = {}; try { x = JSON.parse(q.row_json || "{}") || {}; } catch (e) { x = {}; }
       p.fatal += num(x.fatal, 0); p.nonfatal += num(x.nonfatal, 0);
-      for (const e of String(q.error || "").split(";").map((v) => v.trim()).filter(Boolean)) { p.errs[e] = (p.errs[e] || 0) + 1; errs.set(e, (errs.get(e) || 0) + 1); }
+      for (const e of String(q.error || "").split(";").map((v) => v.trim()).filter(Boolean)) { p.errs[e] = (p.errs[e] || 0) + 1; const x2 = errs.get(e) || { name: e, count: 0, by: {} }; x2.count++; x2.by[p.key] = (x2.by[p.key] || 0) + 1; errs.set(e, x2); }
       const cn = cname.get(String(q.client_id)) || ""; if (cn && !(cn in p.clients)) p.clients[cn] = 0; }
     let scored = 0, sum = 0;
-    out.people = [...people.values()].map((p) => {
+    out.people = [...people.values()].filter(shown).map((p) => {
       scored += p.scored; sum += p.sum;
       const top = Object.entries(p.errs).sort((a, b) => b[1] - a[1])[0];
       const state = p.audits ? "ok" : p.prod ? "noqa" : "none";
       return { key: p.key, name: p.name, emp_id: p.emp_id, in_shastra: p.in_shastra, status: p.status, team: p.team,
         clients: Object.entries(p.clients).filter(([n]) => n).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
         prod: p.prod, urgent: p.urgent, audits: p.audits, sample: p.prod ? Math.round((p.audits / p.prod) * 1000) / 1000 : null,
-        qa: p.scored ? round2(p.sum / p.scored) : null, low95: p.low95, fatal: p.fatal, nonfatal: p.nonfatal,
+        qa: p.scored ? round2(p.sum / p.scored) : null, low95: p.low95, full100: p.full100, errors: p.errors, needed: Math.ceil(p.prod * 0.05), need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), fatal: p.fatal, nonfatal: p.nonfatal,
         top_error: top ? { name: top[0], count: top[1] } : null, state };
     }).sort((a, b) => ({ noqa: 0, ok: 1, none: 2 }[a.state] - { noqa: 0, ok: 1, none: 2 }[b.state]) || b.prod - a.prod || a.name.localeCompare(b.name));
-    out.kpis = { prod: out.people.reduce((a, p) => a + p.prod, 0), audits: out.people.reduce((a, p) => a + p.audits, 0),
+    const tot = (k) => out.people.reduce((a, p) => a + p[k], 0);
+    out.kpis = { prod: tot("prod"), audits: tot("audits"), errors: tot("errors"), low95: tot("low95"), full100: tot("full100"), need: tot("need"),
       qa: scored ? round2(sum / scored) : null, noqa: out.people.filter((p) => p.state === "noqa").length, people: out.people.length };
-    out.errors = [...errs.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 10);
+    out.errors = [...errs.values()].sort((a, b) => b.count - a.count);
+    out.auditors = [...auds.values()].map((a) => ({ auditor: a.auditor, audits: a.audits, verifiers: a.who.size, errors: a.errors, qa: a.scored ? round2(a.sum / a.scored) : null })).sort((a, b) => b.audits - a.audits);
     return out;
   },
 

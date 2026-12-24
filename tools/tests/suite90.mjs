@@ -160,7 +160,7 @@ let ev;
 S("6. The page and the rules");
 {
   ok("Needs attention has a Day summary tab", /\["day", "Day summary", 0\]/.test(src) && /tab === "day" && sup \? <DaySummaryView/.test(src));
-  ok("the EV screen has it too", /\["day", "Day summary"\]/.test(src) && /tab === "day" \? <DaySummaryView me=\{me\} clientId=\{clientId\} \/>/.test(src));
+  ok("the EV screen has it on Production, no tab of its own (owner, 24 Dec 2026)", !/"Quality"\][^\n]*"Day summary"/.test(src) && /<EvToday clientId=\{clientId\}/.test(src) && /<DayEv s=\{s\} \/>/.test(src));
   ok("the client card: who gets it, preview, a test, RACI; each biller's targets", /function ClientDaySummary\(/.test(src) && /<ClientDaySummary c=\{c\} me=\{me\} \/>/.test(src) && /Targets for each biller/.test(src) && /Reason \(needed\)/.test(src));
   ok("a plain change-history label", /"daysum\.target": "Changed a biller's targets"/.test(src));
   ok("the email can carry Cc", /ccRecipients/.test(W) && /cc: ccL/.test(W));
