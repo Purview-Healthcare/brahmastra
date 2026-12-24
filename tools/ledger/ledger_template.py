@@ -9,7 +9,7 @@ from openpyxl.utils import get_column_letter as L
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 ROWS = 1000  # formatted rows (a row after these still syncs; it only has no number format or formula)
 G = {"match": ("1F3A5F", "Claim (to match with Brahmastra)"), "work": ("0F766E", "The work done"), "next": ("B45309", "What next (Brahmastra acts on this)"),
-     "who": ("475569", "Who and when"), "fax": ("1F3A5F", "Fax entry (data entry types here)"), "sup": ("9F1239", "Supervisor (Brahmastra fills it from the app: locked)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
+     "who": ("475569", "Who and when"), "fax": ("1F3A5F", "Fax entry (data entry types here)"), "cat": ("6D28D9", "Filled by Brahmastra"), "sup": ("9F1239", "Supervisor (Brahmastra fills it from the app: locked)"), "back": ("6D28D9", "Filled by Brahmastra (do not type here)")}
 POST_NEXT = ["Posted - closed", "Posted - balance left", "Need AR assistance", "Need client assistance", "Denial", "Poster to check", "Credit / overpayment"]
 SUB_NEXT = ["Submitted - AR follow up", "Need AR assistance", "Need client assistance", "Rejected - fix and resubmit", "Submission to check", "On hold"]
 POST_REASONS = ["Claim already posted", "Claim denied", "Partial payment received", "Payment pending", "Claim not processed by insurance", "Authorization issue", "Eligibility issue",
@@ -25,7 +25,9 @@ PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APE
 PAY_STATUS = ["Posted", "Resolved"]
 RESPONSIBILITY = ["MBC responsibility", "Office responsibility", "Medicare crossover", "Voucher claim"]
 CLAIM_KINDS = ["Exam", "Glasses", "Contact lens", "Voucher"]
-NEW_COLS = {"Payment status", "Responsibility", "Claim kind"}
+# 2.229.0 (owner, 24 Dec 2026): Category: AR submission or Regular submission, AR posting or Regular posting: locked, Brahmastra fills it. A file made
+# before has it added after its last column at the next sync
+NEW_COLS = {"Payment status", "Responsibility", "Claim kind", "Category"}
 SUB_MODES = ["Electronic", "Paper", "Portal", "Fax"]
 SUB_TYPES = ["Fresh claim", "Corrected claim", "Resubmission", "Secondary claim", "Appeal"]
 SUB_STATUS = ["Submitted", "Accepted by clearinghouse", "Accepted by payer", "Rejected by clearinghouse", "Rejected by payer", "On hold", "Not submitted"]
@@ -37,6 +39,7 @@ LISTS = ["Next step", "Reason", "Payment type / Mode", "Location", "Payer", "Emp
 # (header, width, needed, kind, list) kind: text|date|money|num|days|formula; list: Lists column letter, ! = strict, ~ = warning only
 POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
           ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
+        ("cat", [("Category", 18, 0, "text", "")]),
         ("work", [("Check / EFT #", 14, 1, "text", ""), ("Check / EFT date", 11, 1, "date", ""), ("Payment type", 12, 1, "text", "!C"), ("Posted date", 11, 1, "date", ""),
           ("Allowed", 10, 0, "money", ""), ("Paid", 10, 1, "money", ""), ("Adjustment", 10, 0, "money", ""), ("Adjustment code (CARC)", 11, 0, "text", "~K"),
           ("Deductible", 10, 0, "money", ""), ("Co-insurance", 10, 0, "money", ""), ("Co-pay", 9, 0, "money", ""), ("Patient resp", 10, 0, "money", ""), ("Write-off", 9, 0, "money", ""),
@@ -48,6 +51,7 @@ POST = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN",
           ("AR / TL answer", 36, 0, "text", ""), ("Synced on", 15, 0, "text", ""), ("Row ID", 10, 0, "text", "")])]
 SUB = [("match", [("Claim # / Invoice", 16, 1, "text", ""), ("Account # / MRN", 13, 0, "text", ""), ("Patient name", 20, 1, "text", ""), ("DOS", 11, 1, "date", ""),
           ("Location", 13, 1, "text", "!D"), ("Payer", 15, 1, "text", "~E"), ("Payer ID", 9, 0, "text", ""), ("CPT", 9, 0, "text", ""), ("Billed", 10, 1, "money", "")]),
+       ("cat", [("Category", 18, 0, "text", "")]),
        ("work", [("Submission date", 11, 1, "date", ""), ("Submission type", 15, 1, "text", "!I"), ("Mode", 11, 1, "text", "!C"), ("Clearinghouse batch #", 13, 0, "text", ""),
           ("Payer claim # (ICN)", 14, 0, "text", ""), ("Status", 20, 1, "text", "!J"), ("Responsibility", 18, 0, "text", "!M"), ("Claim kind", 12, 0, "text", "!N")]),
        ("next", [("Next step", 23, 1, "text", "!A"), ("Reason", 28, 0, "text", "!B"), ("Rejection code", 12, 0, "text", "~K"), ("Follow up after (days)", 10, 0, "days", ""), ("Comment", 40, 0, "text", "")]),
@@ -83,8 +87,8 @@ def build(kind, cols, nexts, reasons, modes, readme):
     col = lambda h: L(idx[h])
     for i, (h, w, req, k, lst) in enumerate(flat, 1):
         cd = ws.column_dimensions[L(i)]
-        cd.protection = Protection(locked=(groups[h] in ("back", "sup") or k == "formula"))  # 2.171.0 (owner): only the team's own columns can be typed in
-        if groups[h] == "back": cd.fill = purple
+        cd.protection = Protection(locked=(groups[h] in ("back", "sup", "cat") or k == "formula"))  # 2.171.0 (owner): only the team's own columns can be typed in
+        if groups[h] in ("back", "cat"): cd.fill = purple
         if k in ("date", "dob"): cd.number_format = "mm/dd/yyyy"
         if k == "id": cd.number_format = "@"
         if k == "money" or k == "formula": cd.number_format = '"$"#,##0.00'
@@ -148,13 +152,17 @@ pb, pl = build("posting", POST, POST_NEXT, POST_REASONS, PAY_TYPES, ["Payment po
   "Patient resp = Deductible + Co-insurance + Co-pay (when given), no repeated Check / EFT # on the claim, Billed the same as in Brahmastra.",
   "Posted - balance left: Reason needed. The claim goes to the AR team lead with the balance left.",
   "Need AR assistance / Need client assistance / Credit / overpayment: Reason needed. The claim goes to the AR team lead.",
-  "Denial: Reason and Denial code needed. The claim goes to the AR team lead.", "Poster to check: stays on the Posting desk's To check list. Nothing changes in AR."])
+  "Denial: Reason and Denial code needed. The claim goes to the AR team lead.", "Poster to check: stays on the Posting desk's To check list. Nothing changes in AR.", "",
+  "CATEGORY", "AR posting: AR sent this claim to Payment posting (Brahmastra adds the row). Regular posting: every other row. Brahmastra fills it.",
+  "ASSIGNED", "The Payment posting team lead assigns rows in Brahmastra (Ledger board, Assign to). The person's Emp ID is then in Posted by (Emp ID)."])
 sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission ledger", ""] + COMMON + ["NEXT STEP",
   "Submitted - AR follow up: Brahmastra checks the row. If every check passes, the claim is marked submitted and comes back to AR for follow up after the days given (15 if empty).",
   "Checks: claim found, Submission date filled (not in the future, not before the DOS), Submission type and Mode picked, Status Submitted or Accepted, Billed the same as in Brahmastra, not twice on one day.",
   "Need AR assistance / Need client assistance: Reason needed. The claim goes to the AR team lead.",
   "Rejected - fix and resubmit: Reason and Rejection code needed. Stays on the Submission desk's To check list.",
-  "Submission to check / On hold: stays on the Submission desk's To check list. On hold needs a Reason."])
+  "Submission to check / On hold: stays on the Submission desk's To check list. On hold needs a Reason.", "",
+  "CATEGORY", "AR submission: AR sent this claim to Submission (Brahmastra adds the row). Regular submission: every other row. Brahmastra fills it.",
+  "ASSIGNED", "The Submission team lead assigns rows in Brahmastra (Ledger board, Assign to). The person's Emp ID is then in Submitted by (Emp ID)."])
 fb, fl = build("fax", FAX, FAX_TYPES, [], [], ["Fax entry ledger", "", "HOW IT WORKS (one row = one claim from a fax)",
   "Data entry: type each fax claim on the Ledger sheet (navy columns). Columns with * are a must. Entered By = your own Emp ID.",
   "Brahmastra reads the sheet every 2 minutes and puts each new row on the client's Submission desk (as for every client).",
