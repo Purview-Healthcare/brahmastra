@@ -2381,8 +2381,8 @@ const HELP_MORE = [
     s: ["Open Eligibility Verification and pick the client and the month.", "Production shows each verifier: work done, days present, average a day, achieved.", "Press a form type to see the whole page for that form only."], to: [["dentalev"]] },
   { id: "evquality", t: "EV quality", k: "ev eligibility verification quality qa score verifier sampling", who: "The Eligibility Verification team", f: "l b dl d",
     s: ["Open Eligibility Verification, then Quality.", "See each verifier's score, the errors and how many audits are still to do. Red means QA is not done.", "Team leads can switch to All EV clients."], to: [["dentalev"]] },
-  { id: "evissues", t: "Fix EV rows with a problem", k: "ev data issues row no date emp id twice duplicate problem", who: "The Eligibility Verification team", f: "l b dl d",
-    s: ["Open Eligibility Verification, then Data issues. Counted rows and Files are there too.", "Each row says what is wrong. It is not counted until it is put right.", "Fix it in the sheet. Brahmastra reads the sheet again by itself."], to: [["dentalev"]] },
+  { id: "evissues", t: "Fix EV rows with a problem", k: "ev data issues row no date emp id twice duplicate problem pending appointments", who: "The Eligibility Verification team", f: "l b dl d",
+    s: ["Open Eligibility Verification, then Data issues. Counted rows and Files are there too.", "Each row says what is wrong. It is not counted until it is put right.", "Fix it in the sheet. Brahmastra reads the sheet again by itself.", "Pending appointments by date are on this tab too: no Status and no DOW yet."], to: [["dentalev"]] },
   { id: "roster", t: "Roster from Shastra", k: "roster shastra sync now joined left people", who: "Admin", f: "l dl",
     s: ["Open Manage, then Roster.", "It is read from Purview Shastra every hour. Press Sync now to read it at once."], to: [["roster"]] },
   { id: "health", t: "Data health", k: "data health sheets not read ledger errors emp id", who: "Admin", f: "l dl",
@@ -8228,7 +8228,8 @@ function EvToday({ clientId, readAt }) {
   if (!s) return <Spinner label="Working the day out…" />;
   return <div className="stack ev-today">
     <div className="row between" style={{ gap: 10, flexWrap: "wrap", alignItems: "baseline" }}><h3 style={{ margin: 0 }}>Today · {s.day_label}</h3><span className="sub">The whole client. The filters above change the month below, not today.</span></div>
-    {s.ev ? <DayEv s={s} /> : <div className="card"><Empty>No Eligibility Verification on this client's card.</Empty></div>}
+    {!s.ev ? <div className="card tight small muted">No Eligibility Verification on this client's card.</div>
+      : !s.ev.appointments && !s.ev.verifiers.length ? <div className="card tight small muted">No EV rows for today yet. The month is below.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div> : <DayEv s={s} />}
     <details className="fold"><summary><b>Needs attention today and the day summary email</b><span className="muted small">start of day and now · who gets the email · preview, send me a test</span></summary>
       <div className="stack mt8"><DayAttention s={s} /><DayMail s={s} clientId={clientId} /></div></details>
   </div>;
@@ -15725,9 +15726,11 @@ function EvView({ me, params, go }) {
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
-        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <><EvToday clientId={clientId} readAt={(s.sync || {}).read_at} /><h3 style={{ margin: "6px 0 0" }}>The month · {monthLabel(month)}</h3></>}<EvProd s={s} month={month} onForm={(x) => set("form", x)} me={me} /></>
+        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <><EvToday clientId={clientId} readAt={(s.sync || {}).read_at} /><h3 style={{ margin: "6px 0 0" }}>The month · {monthLabel(month)}</h3></>}<EvProd s={s} month={month} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} me={me} /></>
         : tab === "qa" ? <EvQa s={s} board={canBoard ? board : null} all={everyClient} setAll={setEveryClient} />
         : <div className="stack">
+          <EvMiss list={s.issues.by_name || []} qa={s.issues.total - (s.issues.by_name || []).reduce((t, x) => t + x.rows, 0)} />
+          {s.pending && s.pending.total > 0 && <EvPending p={s.pending} />}
           <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}><div className="seg2" role="group" aria-label="What to show">
             {[["issues", "Rows to fix (" + fmtInt(s.issues.total) + ")"], ["ok", "Counted rows (" + fmtInt(s.month_total) + ")"], ["files", "Files (" + fmtInt(M.files.length) + ")"]].map(([k, l]) => <button key={k} type="button" className={rowsOf === k ? "on" : ""} aria-pressed={rowsOf === k} onClick={() => setRowsOf(k)}>{l}</button>)}</div>
             <span className="sub">{rowsOf === "issues" ? "Not counted until put right in the sheet." : rowsOf === "ok" ? "Every row behind the numbers, to check one or download them all." : "The sheets read this month. Upload one by hand only when a client has no folder."}</span></div>
@@ -15749,10 +15752,27 @@ function EvSyncLine({ s, clientId, reload }) {
         {y.error ? <span className="red-ink"> {y.error}</span> : null}</div>
       {y.folders > 0 && <button type="button" className="btn sm" disabled={busy} onClick={go}>{busy ? "Syncing…" : "Sync now"}</button>}</div>);
 }
-/* Appointments with no Status and no DOW, one line a sheet and appointment date, the nearest first (owner, 22 Dec 2026). */
+/* Rows not counted, one short line a person and reason, each with the appointment sheets to open (owner, 12 Dec 2026; on the Data
+   issues tab and short since 24 Dec 2026, 2.266.0: "just with necessary info ... from there to each apt tab"). */
+const EV_MISS_WHY = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "no DOW": "no DOW", "DOW after today": "DOW after today", "not worked (no name, no status)": "no name and no status" };
+const evSheetName = (f) => String(f || "").replace(/^EV folder: /, "");
+function EvMiss({ list, qa = 0 }) {
+  const [more, setMore] = useState(false);
+  const miss = list.filter((x) => x.rows > 0), n = miss.reduce((t, x) => t + x.rows, 0) + qa;
+  if (!n) return null;
+  return (
+    <div className="alert ev-miss" style={{ background: "var(--red-soft)", borderColor: "var(--red-line)", color: "var(--red-ink)" }}>
+      <b>{plural(n, "row")} not counted</b>
+      <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{(more ? miss : miss.slice(0, 6)).map((x) => <li key={x.issue + x.verifier}><b>{x.verifier || "No name"}</b>: {plural(x.rows, "row")}, {EV_MISS_WHY[x.issue] || x.issue}
+        {(x.files || []).map((f, i) => <span key={f.file}>{i ? ", " : " · "}{f.link ? <a href={f.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{evSheetName(f.file)} ↗</a> : evSheetName(f.file)}{x.files.length > 1 ? " (" + fmtInt(f.rows) + ")" : ""}</span>)}</li>)}
+        {qa > 0 && <li><b>QA sheet</b>: {plural(qa, "row")}, see QA rows under Rows to fix</li>}</ul>
+      {miss.length > 6 && <button type="button" className="btn sm mt" onClick={() => setMore(!more)}>{more ? "Show less" : "Show all " + miss.length + " lines"}</button>}</div>);
+}
+/* Appointments with no Status and no DOW, one line a sheet and appointment date, the nearest first (owner, 22 Dec 2026).
+   On the Data issues tab, not on Production (owner, 24 Dec 2026, 2.266.0); Production keeps only the count card. */
 function EvPending({ p }) {
   const [more, setMore] = useState(false);
-  const today = todayISO(), list = more ? p.rows : p.rows.slice(0, 8), name = (f) => String(f || "").replace(/^EV folder: /, "");
+  const today = todayISO(), list = more ? p.rows : p.rows.slice(0, 8), name = evSheetName;
   return (
     <div className="card ev-pending"><h3 style={{ margin: 0 }}>Pending appointments by date</h3>
       <div className="sub">No Status and no DOW in the sheet yet. Red: the appointment date has passed. Read from the sheets every 3 minutes.</div>
@@ -15833,7 +15853,7 @@ function EvStackCard({ s, me }) {
       {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={null} onClose={() => setCrit(false)} />}
     </div>);
 }
-function EvProd({ s, month, onForm, me }) {
+function EvProd({ s, month, onForm, onIssues, me }) {
   const { Th, sortRows } = useTableSort("prod", "desc");
   const v = s.verifiers, days = s.days.length;
   const audits = v.reduce((t, x) => t + x.audits, 0);
@@ -15855,28 +15875,20 @@ function EvProd({ s, month, onForm, me }) {
       x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent])]);
   const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
     XLSX.writeFile(wb, safeName((s.by_status ? "EV status by verifier - " : "EV form types - ") + monthLabel(month) + ".xlsx")); };
-  // rows not counted because of a data issue, by person and reason, in red at the top (owner, 12 Dec 2026, 2.135.4)
-  const missWhy = { "not in Shastra": "not on the EV team in Shastra", "no employee ID": "no name or employee ID", "the same work twice": "the same work twice", "no date": "no date", "no DOW": "no DOW (date of work) in the sheet", "DOW after today": "a DOW after today", "not worked (no name, no status)": "a patient with no name and no status (not worked)" };
-  const miss = (s.issues.by_name || []).filter((x) => x.rows > 0), missN = miss.reduce((t, x) => t + x.rows, 0);
   const pd = s.pending || { total: 0, rows: [] };
   return (
     <div className="stack">
-      {missN > 0 && <div className="alert ev-miss" style={{ background: "var(--red-soft)", borderColor: "var(--red-line)", color: "var(--red-ink)" }}>
-        <b>{plural(missN, "row")} not counted because of data issues.</b> Fix them in the sheet or in Shastra and they are counted at the next read.
-        <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>{miss.map((x) => <li key={x.issue + x.verifier}><b>{x.verifier || "No name"}</b>: {plural(x.rows, "row")} not counted, {missWhy[x.issue] || x.issue}</li>)}</ul>
-        {(s.issues.files || []).length > 0 && <div style={{ marginTop: 6 }}><b>Sheets to fix:</b> {s.issues.files.slice(0, 6).map((x, i) => <span key={x.file}>{i ? " · " : ""}{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>{x.file}</a> : x.file} ({x.rows})</span>)}{s.issues.files.length > 6 ? ` and ${s.issues.files.length - 6} more on the Data issues tab` : ""}</div>}</div>}
       <div className="grid" style={{ gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
         <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
-        <Kpi tone={pd.overdue ? "bad" : pd.total ? "warn" : "good"} label="Pending appointments" value={fmtInt(pd.total)}
-          sub={"no Status and no DOW" + (pd.total ? " · " + fmtInt(pd.total - pd.assigned) + " with no Emp ID" : "") + (pd.overdue ? " · " + fmtInt(pd.overdue) + " past their date" : "")} />
+        <Kpi tone={pd.overdue ? "bad" : pd.total ? "warn" : "good"} label="Pending appointments" value={fmtInt(pd.total)} onClick={pd.total ? onIssues : undefined} title={pd.total ? "Open Data issues: by appointment date and sheet" : undefined}
+          sub={"no Status and no DOW" + (pd.total ? " · " + fmtInt(pd.total - pd.assigned) + " with no Emp ID" : "") + (pd.overdue ? " · " + fmtInt(pd.overdue) + " past their date" : "") + (pd.total ? " · by date on Data issues" : "")} />
         <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
           sub={"target " + fmtInt(s.default_target) + " · " + devPct(monthTarget ? s.total / monthTarget : null) + " of the month's target"} />
         <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub={plural(audits, "audit") + " this month"} />
         <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
-        <Kpi tone={s.issues.total ? "bad" : "good"} label="Rows with data issues" value={fmtInt(s.issues.total)}
+        <Kpi tone={s.issues.total ? "bad" : "good"} label="Rows with data issues" value={fmtInt(s.issues.total)} onClick={s.issues.total ? onIssues : undefined} title={s.issues.total ? "Open Data issues" : undefined}
           sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.no_dow ? " · " + fmtInt(s.issues.no_dow) + " no DOW" : "") + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
       </div>
-      {pd.total > 0 && <EvPending p={pd} />}
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance</h3>
           <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
@@ -16025,7 +16037,7 @@ function EvSheetErrors({ files }) {
   const other = (k) => Object.entries(k || {}).filter(([n]) => !EV_KINDS.some(([x]) => x === n)).reduce((t, [, v]) => t + v, 0);
   return (
     <div className="card"><h3 style={{ margin: 0 }}>Errors by sheet</h3>
-      <div className="sub">Each appointment sheet with rows that are not counted, how many of each kind, and a link to open it. Fix them in the sheet, then press Read now.</div>
+      <div className="sub">Each appointment sheet with rows that are not counted, how many of each kind, and a link to open it. Nothing is thrown away: fix them in the sheet and they are counted at the next read, or press Sync now.</div>
       <div className="table-wrap mt"><table className="t"><thead><tr><th>Sheet</th>{EV_KINDS.map(([, l]) => <th key={l} className="r">{l}</th>)}<th className="r">Other</th><th className="r">Total</th><th /></tr></thead>
         <tbody>{files.map((x) => <tr key={x.file}><td><b>{x.file}</b></td>{EV_KINDS.map(([k]) => <td key={k} className="r" style={(x.kinds || {})[k] ? { color: "var(--red-ink)", fontWeight: 700 } : undefined}>{(x.kinds || {})[k] || "–"}</td>)}
           <td className="r">{other(x.kinds) || "–"}</td><td className="r"><b>{x.rows}</b></td><td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : <span className="tiny muted">no link</span>}</td></tr>)}</tbody></table></div></div>);
@@ -16051,11 +16063,6 @@ function EvRows({ s, clientId, month, f, only }) {
   };
   return (
     <div className="stack">
-      {only === "issues" && <div className="card"><h3 style={{ margin: 0 }}>What could not be read</h3>
-        <div className="sub">Nothing is ever thrown away. These rows are kept exactly as they came, left out of the counts, and listed here so they can be put right at source and the file uploaded again.</div>
-        <div className="row mt" style={{ gap: 14, flexWrap: "wrap" }}>
-          <span className="small"><b>{fmtInt(s.issues.no_date)}</b> no date</span><span className="small"><b>{fmtInt(s.issues.no_dow || 0)}</b> no DOW</span><span className="small"><b>{fmtInt(s.issues.dow_ahead || 0)}</b> a DOW after today</span><span className="small"><b>{fmtInt(s.issues.no_emp)}</b> no employee ID</span>
-          <span className="small"><b>{fmtInt(s.issues.not_in_shastra)}</b> an employee ID Shastra does not know</span><span className="small"><b>{fmtInt(s.issues.dup)}</b> the same work twice</span><span className="small"><b>{fmtInt(s.issues.not_worked || 0)}</b> a patient not worked (no name, no status)</span></div></div>}
       {only === "issues" && (s.issues.files || []).length > 0 && <EvSheetErrors files={s.issues.files} />}
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}>
