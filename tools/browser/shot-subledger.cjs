@@ -65,6 +65,8 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
   await btn.click(); await t(2500);
   const modal = p.locator(".modal").last();
   ok("the box is fixed to the client", (await modal.innerText()).includes(SUN) && await modal.locator(".combo-ctl").count() === 0);
+  ok("no biller picker: the client card's people are named", await modal.locator('input[type="checkbox"]').count() === 0 && /Goes to:/.test(await modal.innerText()));
+  await modal.screenshot({ path: path.join(OUT, "1b-box-open.png") });
   await modal.locator('input[type="file"]').setInputFiles(FILE); await t(4000);
   const txt = await modal.innerText();
   ok("24 new claims to add, 1 listed twice", /24 new claims to add/.test(txt) && /1 listed twice/.test(txt));
@@ -80,5 +82,13 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
   const rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
   ok("24 rows in the fake OneDrive ledger", rows.length === 24);
   fs.writeFileSync(path.join(OUT, "ledger-rows.json"), JSON.stringify({ head: book && book.sheets.Ledger[1], rows }, null, 1));
+  // the same file again after the ledger was read, one claim worked: its ledger status shows
+  if (book) { const H = book.sheets.Ledger[1].map((h) => String(h).replace(/ \*$/, "")), at = book.sheets.Ledger.findIndex((r) => r && String(r[0]) === "47100001");
+    for (const [h, v] of [["Submission date", 46377], ["Mode", "Electronic"], ["Status", "Submitted"], ["Next step", "Submitted - AR follow up"], ["Date worked", 46377]]) book.sheets.Ledger[at][H.indexOf(h)] = v; }
+  await p.evaluate(async ([tk, sun, back]) => { window.__setToken(tk); await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission"); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); window.__setToken(back); }, [tok.sia, tok.sun, tok.quin]).catch((e) => console.log("sync: " + e.message)); await t(3000);
+  await p.reload(); await t(3500); await btn.click(); await t(2500); await modal.locator('input[type="file"]').setInputFiles(FILE); await t(4000);
+  const txt3 = await modal.innerText();
+  ok("left out claims show their ledger status", /by ledger status/.test(txt3) && /Submitted - AR follow up/.test(txt3) && /New inventory: to work/.test(txt3) && !/Testpatient/.test(txt3));
+  await modal.screenshot({ path: path.join(OUT, "4-ledger-status.png") });
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);
 })();
