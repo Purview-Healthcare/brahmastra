@@ -18,12 +18,12 @@ ok("one bar for every team lead (owner, 23 Dec 2026): Work, Claims, Audit, Live,
 ok("no Reports drop-down menu any more", !/\{ g: "Reports"/.test(src));
 
 S("Reports: three sub tabs");
-ok("People - Stack Rank, Sasha's Third Eye, Client 360 report, RACI (no Compare tab, no SLA)", pages.map((x) => x[1]).join("|") === "People - Stack Rank|Sasha's Third Eye|Client 360 report|RACI");
+ok("People - Stack Rank, Feedback, Sasha's Third Eye, Client 360 report, RACI (no Compare tab, no SLA)", pages.map((x) => x[1]).join("|") === "People - Stack Rank|Feedback|Sasha's Third Eye|Client 360 report|RACI");
 ok("Sasha's Third Eye only once among the sub tabs and their inner tabs", [...pages.map((x) => x[1]), ...subs].filter((l) => l === "Sasha's Third Eye").length === 2 && !/dashboard: \[\["scorecard"/.test(src));
 ok("no label shows twice", (() => { const l = pages.map((x) => x[1]); return new Set(l).size === l.length; })());
 ok("Client 360 report is its own sub tab beside Sasha's Third Eye (owner 17 Dec 2026), not inside SLA", !/sla: \[\["sla", "SLA"\]/.test(src) && /page === "c360report" \? <DashClientReport/.test(src) && /dashTab\(nav\.params\) === "report" \? "c360report"/.test(src));
 ok("People - Stack Rank shows the Stack report with its Compare with", /<StackReportTab \{\.\.\.props\} \/>/.test(src) && /const STK_CMP = \[\["off", "Off"\], \["week", "Last week"\], \["last", "Last month"\], \["pick", "Pick month"\], \["dates", "Custom dates"\]\];/.test(src) && !/noCompare \/>/.test(src.replace(/<InventoryStatusTab \{\.\.\.props\} noCompare \/>/g, "")));
-ok("the pages inside Reports keep the Reports tab lit", /const REPORT_VIEWS = \["thirdeye", "c360report", "raci", "compare", "insights"\];/.test(src) && /REPORT_VIEWS\.includes\(view\) \? "dashboard"/.test(src));
+ok("the pages inside Reports keep the Reports tab lit", /const REPORT_VIEWS = \["peoplefb", "thirdeye", "c360report", "raci", "compare", "insights"\];/.test(src) && /REPORT_VIEWS\.includes\(view\) \? "dashboard"/.test(src));
 
 S("Compare: one place for each");
 ok("no Compare page, no Insights page any more", !/function CompareAllView/.test(src) && !/function InsightsView/.test(src));

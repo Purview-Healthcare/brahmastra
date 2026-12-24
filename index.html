@@ -470,6 +470,10 @@ kbd{font:600 11px/1 inherit;font-family:inherit;padding:3px 6px;border:1px solid
 .sg>div{min-width:0}.sg .biller-link{white-space:normal;text-align:left;overflow-wrap:anywhere}.badge.wrap{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .dash-strip .ink{color:var(--ink)}
 @media(min-width:1100px){.sqa-two{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}}.sqa-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 16px}.sqa-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:8px;align-items:start}.sqa-p{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.sqa-p.bad{border-color:var(--red)}.sqa-top{display:grid;gap:10px}.sqa-top .tatline{width:100%;max-width:none}.sqa-list+.grid{align-items:start}.sqa-list+.grid .seg2{justify-self:start;width:max-content}.sqa-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.fb-strip{display:inline-flex;gap:3px}.fb-strip i{width:20px;height:20px;border-radius:5px;font-style:normal;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;background:var(--card2);color:var(--slate)}
+.fb-strip .sent{background:var(--green-soft);color:var(--tealink)}.fb-strip .late,.fb-strip .due{background:var(--amber-soft);color:var(--amber-ink)}.fb-strip .missed{background:var(--red-soft);color:var(--red-ink)}.fb-strip .none{background:none;border:1px dashed var(--line2)}
+.fb-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0 0 14px}.fb-nums>div{border:1px solid var(--line);border-radius:10px;padding:9px 12px}.fb-nums b{display:block;font-size:18px;margin:2px 0}.fb-nums small{color:var(--slate)}
+.fb-said{border-left:3px solid var(--teal);padding:2px 0 2px 12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.fb-who{padding-left:22px!important}
 .fold-btn{border:0;background:none;padding:0 4px;font:inherit;color:var(--slate);cursor:pointer}.fold-all{justify-content:flex-end}.lead-grp td{background:var(--card2);font-size:12.5px;padding:6px 10px}
 /* Stack report: the Stack chips 5 to 0, score chips, typed cells (yellow, dashed), where a figure came from, the manager's ticks */
 .stk{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:8px;font-weight:800;font-size:15px;color:#fff;font-family:var(--mono);line-height:1}
@@ -842,6 +846,12 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .bell-sec{border-bottom:1px solid var(--line)}.bell-sec:last-child{border-bottom:0}
 .bell-sh{display:flex;justify-content:space-between;gap:8px;padding:8px 10px 4px;font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--slate)}
 .bell-sh span:last-child{letter-spacing:0;text-transform:none;font-weight:700}
+.bell-own{display:flex;flex-wrap:wrap;gap:6px;padding:9px 10px;border-bottom:1px solid var(--line)}.bell-own .input{flex:1;min-width:170px}.nav .menu .bell-own>.btn{display:inline-flex;width:auto;padding:6px 11px;font-size:12.5px;font-weight:600;border:1px solid var(--line2);border-radius:8px}
+.bell-act{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:0 10px 8px 28px;font-size:12px;color:var(--slate)}.menu .bell-act button,.nav .menu .bell-act button{display:inline;width:auto;padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}.menu .bell-act button:hover{text-decoration:underline}.bell-tab>button svg{vertical-align:-4px;width:17px;height:17px}.bell-tab .menu.bell-menu{padding-bottom:6px}.bell-time{display:inline-flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nav .menu .bell-act .bell-chips button,.claim-rem .bell-chips button{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--body)}.nav .menu .bell-act .bell-chips button.on{background:var(--ink);color:var(--card);border-color:var(--ink);text-decoration:none}
+.claim-rem{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:340px;max-width:calc(100vw - 40px);display:flex;flex-direction:column;gap:9px;text-align:left;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:13px 15px;box-shadow:0 14px 40px rgba(0,0,0,.3)}.claim-rem .bell-act button{padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}
+.due-pop{position:fixed;right:44px;bottom:90px;z-index:120;display:flex;flex-direction:column;gap:10px;width:340px;max-width:calc(100vw - 60px)}.due-card{display:flex;flex-direction:column;gap:7px;background:var(--card);border:1px solid var(--line2);border-top:4px solid var(--amber);border-radius:12px;padding:13px 15px;box-shadow:0 14px 40px rgba(0,0,0,.28);overflow-wrap:anywhere}.due-card.late{border-top-color:var(--red)}.due-card .bell-act button{padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}
+.bell-act input{font:inherit;padding:1px 4px;border:1px solid var(--line2);border-radius:6px;background:var(--card);color:var(--ink)}
 .bell-sec.tat .bell-sh{color:var(--red-ink)}.bell-t{display:block}
 .sc-bt{font-size:12px;color:var(--body)}
 /* tips on a claim */
@@ -961,4 +971,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=3f3c43de3e"></script></body></html>
+<script src="app/app.js?v=bdf71d1dde"></script></body></html>

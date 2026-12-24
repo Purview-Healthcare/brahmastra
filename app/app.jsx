@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.262.0";
+const APP_VERSION = "2.263.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2242,6 +2242,11 @@ const HELP_TOPICS = [
       "Client call pack (PDF) prints it for a meeting."], to: [["c360report"]] },
   { id: "stack", t: "Stack report", k: "stack report points month score ranking", who: "Team leads and up", f: "l dl",
     s: ["Open Reports, then People - Stack Rank.", "It shows each person's month in points and a Stack from 5 to 0.", "Submission: a claim filed counts 1, any other row 0.5, and the quality points come from escalations."], to: [["dashboard"]] },
+  { id: "peoplefb", t: "Feedback: daily, weekly and one-on-ones", k: "feedback daily weekly review one on one pip ojt training observation missed extend", who: "Team leads and up", f: "l dl",
+    s: ["Open Reports, then Feedback.", "Daily: everyone on Observation, PIP, OJT or Training. Weekly: everyone. The numbers fill in by themselves.", "Press Write and send. The person gets an email and a bell line, and presses I have read this.",
+      "Send by 6 PM IST. A missed one emails you, with Consulted and Informed in CC.", "When a stage's time is over, press Extend or close (Training: Close or fix dates). Extending needs a reason."], to: [["peoplefb"]] },
+  { id: "myfeedback", t: "My feedback", k: "my feedback daily weekly review read comment", who: "Everyone", f: "b l d dl",
+    s: ["Open the bell, or press Ctrl+K and type My feedback.", "It shows every feedback and comment your supervisor sent you.", "Press I have read this."], to: [["myfeedback"]] },
   { id: "reports", t: "Reports and Download CSV (entries)", k: "report reports entries download csv export production conso excel worked", who: "Team leads and up", f: "l",
     s: ["Open Claims, then Entries.", "Pick the dates, client, location or biller.", "Press Download CSV for the Production Conso layout.", "Brahmastra columns gives the SAAG fields and every note field."], to: [["reports"]], p: ["Entries", "Download CSV"] },
   { id: "sla", t: "SLA scorecard", k: "sla scorecard drishti kpi score green amber red", who: "Team leads and up", f: "l dl",
@@ -2264,7 +2269,7 @@ const HELP_TOPICS = [
   { id: "search", t: "Search for a page, client or claim (Ctrl+K)", k: "search find ctrl k claim number patient account page jump", who: "Everyone", f: "b l d dl",
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me", who: "Everyone", f: "b l d dl",
-    s: ["Press the bell at the top right.", "Each line opens the page that deals with it.", "The number counts what is new since you last opened it."], to: [] },
+    s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week.", "The number counts your open tasks and what is new."], to: [] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -2737,11 +2742,11 @@ const navFor = (me, ho, fb, at, tk) => {
    people compare and What changed (the old Insights) are People - Stack Rank's Compare with; the inventory compare is on Live ›
    Inventory; the quality compare is Third Eye's Comparison; posting's people compare is on its Stack Rank; Submission has none until its stack report (23 Dec 2026). */
 // owner, 23 Dec 2026: SLA has its own tab, and RACI (for information) is a report, the same for every team lead
-const REPORT_PAGES = [["dashboard", "People - Stack Rank", "How is each person doing?"], ["thirdeye", "Sasha's Third Eye", "What errors, which auditors?"],
+const REPORT_PAGES = [["dashboard", "People - Stack Rank", "How is each person doing?"], ["peoplefb", "Feedback", "Is every person getting feedback on time?"], ["thirdeye", "Sasha's Third Eye", "What errors, which auditors?"],
   ["c360report", "Client 360 report", "What goes to the client?"], ["raci", "RACI", "Who does what for each client?"]];
 /* The pages that open inside Reports (the Reports tab stays lit on them); compare and insights are old links: they open People
    - Stack Rank with Compare with on Last month. */
-const REPORT_VIEWS = ["thirdeye", "c360report", "raci", "compare", "insights"];
+const REPORT_VIEWS = ["peoplefb", "thirdeye", "c360report", "raci", "compare", "insights"];
 /* The Live tab: the floor now, and Inventory (where the claims stand). */
 const LIVE_PAGES = [["live", "Floor now", "Who is in, what moves now?"], ["portfolio", "Inventory", "Where do the claims stand?"]];
 /* Every page in the bar, the ones inside the Work and Manage menus included. */
@@ -2749,7 +2754,7 @@ const navItems = (nav) => nav.flatMap((x) => (Array.isArray(x) ? [x] : x.items))
 /* Every page this person may open: the menu, Settings, My tasks, the Monday digest and Client 360 (team leads and up: off the
    menu), and the pages the menu reaches under another name. The app's pages and the bell read this one list, so a bell line
    (the month-end steps past due open Client 360) shows for everyone who can open its page. */
-const openableViews = (me, nav, handoffs) => [...navItems(nav).map((x) => x[0]), "settings", "mytasks", ...(me.role !== "supervisor" ? [] : [...(evOnlyUi(me) ? [] : ["digest", "client"]),
+const openableViews = (me, nav, handoffs) => [...navItems(nav).map((x) => x[0]), "settings", "mytasks", "myfeedback", ...(me.role !== "supervisor" ? [] : [...(evOnlyUi(me) ? [] : ["digest", "client"]),
   ...REPORT_VIEWS, ...Object.keys(LEAD_ALIAS), ...(leadKind(me) === "ar" ? Object.keys(NAV_ALIAS) : ["locations", "teamtoday"])])];
 // every project: the Vice President, or an Assistant Vice President under their own title
 /* A person's email as the page shows it: never the made-up address Brahmastra keeps for someone the roster has no email for. */
@@ -2759,9 +2764,9 @@ const roleLabel = (me) => (me.is_admin ? "Admin" : me.access_all ? (me.designati
 /* ---------- Ctrl+K: jump to a page, a client, a person or a claim from anywhere ---------- */
 const CMDK_ORDER = ["Page", "Client", "Person", "Claim"];
 /* 2.163.0: the Reports pages keep their old names in the search (typing "dash" still finds People, the old Dashboard). */
-const CMDK_ALSO = { raci: "RACI responsible accountable consulted informed", qaaudit: "Audit quality Posting audit Dental EV", attention: "Needs attention Team tasks Day summary", workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
+const CMDK_ALSO = { peoplefb: "Feedback daily weekly review one-on-one PIP OJT Training Observation missed", myfeedback: "My feedback daily weekly review", raci: "RACI responsible accountable consulted informed", qaaudit: "Audit quality Posting audit Dental EV", attention: "Needs attention Team tasks Day summary", workflow: "Workflow flow chart how the work runs client", portfolio: "Portfolio Inventory status", thirdeye: "Sasha's Third Eye Quality Audit", sla: "SLA Clients", c360report: "Client 360 report client pack PDF month end", live: "Today Team today Live status Floor", dashboard: "Dashboard Scorecard People Stack Rank Reports Compare Insights" };
 /* The pages Ctrl+K offers: the bar, and for AR team leads and up the Reports and Live sub tabs by their own names. */
-const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([...(wfHas(me) ? [["workflow", "Workflow"]] : []), ["settings", "Settings"]]);
+const cmdkPages = (me, nav, handoffs) => { const base = navItems(nav).concat([...(wfHas(me) ? [["workflow", "Workflow"]] : []), ["myfeedback", "My feedback"], ["settings", "Settings"]]);
   if (me.role !== "supervisor") return base;
   const extra = [...REPORT_PAGES.map(([k, l]) => [k, "Reports › " + l]), ...(leadKind(me) === "ar" ? [["portfolio", "Live › Inventory"]] : [])];
   return base.filter(([k]) => k !== "dashboard").concat(extra); };
@@ -2822,54 +2827,122 @@ const SearchIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="n
 const BellIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>;
 /* The bell: what needs this person now. A count shows for what changed since they last opened it. */
 const BELL_KEY = "brahmastra2:bell";
-/* The bell, in categories: Past TAT first (red), then Needs attention, Tasks (given to you, or updates on the ones you gave),
-   Desks, Client escalations, Team, Setup; billers and desk people get My work and Updates. All shows every category in this order, each with its first 3; a chip shows one category. */
-const BELL_CATS = [["tat", "⏰", "Past TAT"], ["attention", "🙋", "Needs attention"], ["tasks", "🗂", "Tasks"], ["desks", "🏢", "Desks"], ["escalations", "📣", "Escalations"],
+/* The To do tab, on the bar before Manage (owner, 24 Dec 2026: "move this bell icon before manage", "basically, a task manager I want"), for
+   everyone: To do (a supervisor's feedback, one-on-ones and stages whose time is over, and the tasks a person kept or typed), Reminders
+   (tasks with a time, red once it has passed) and Notifications in categories: Past TAT (red), then Needs attention, Tasks (given to
+   you, or updates on the ones you gave), Desks, Client escalations, Team, Setup; billers and desk people get My work and Updates. All
+   shows every group in this order, each with its first 3. The number on the tab: to dos and reminders open, and what is new. */
+const BELL_CATS = [["todo", "✅", "To do"], ["remind", "⏰", "Reminders"], ["tat", "⏰", "Past TAT"], ["attention", "🙋", "Needs attention"], ["tasks", "🗂", "Tasks"], ["desks", "🏢", "Desks"], ["escalations", "📣", "Escalations"],
   ["team", "👥", "Team"], ["setup", "⚙", "Setup"], ["work", "📋", "My work"], ["updates", "🔔", "Updates"]];
-function Bell({ notify, allowed, onGo }) {
+const bellOwn = (k) => k === "todo" || k === "remind";
+const bellWhen = (ms) => { const d = istDay(ms), t = new Date(ms).toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) + " IST"; return (d === istDay(Date.now()) ? "Today" : d === istDay(Date.now() + 86400000) ? "Tomorrow" : fmtDate(d).replace(/, \d{4}$/, "")) + ", " + t; };
+/* A task's time: in 1 hour, tomorrow 10 AM, or a day and a time (IST) */
+function BellTime({ busy, onPick, repeat }) {
+  const [day, setDay] = useState(() => istDay(Date.now())), [time, setTime] = useState(""), [rep, setRep] = useState("");
+  const each = rep === "day" ? "every working day" : rep === "week" ? "every " + new Date(day + "T12:00:00Z").toLocaleDateString(LOC, { weekday: "long", timeZone: "UTC" }) : rep === "month" ? "last working day of the month" : "", pick = (to) => onPick(to, rep);
+  return <span className="bell-time">{repeat && <span className="bell-chips" style={{ padding: 0, border: 0, flexBasis: "100%", alignItems: "center" }}><span className="small muted">Repeat</span>{[["", "Never"], ["day", "Daily"], ["week", "Weekly"], ["month", "Month end"]].map(([k, l]) => <button key={k} type="button" className={rep === k ? "on" : ""} onClick={() => setRep(k)}>{l}</button>)}{each && <b className="tiny">{each}</b>}</span>}<button type="button" disabled={busy} onClick={() => pick("hour")}>In 1 hour</button><button type="button" disabled={busy} onClick={() => pick("tomorrow")}>Tomorrow 10 AM</button>
+    <input type="date" aria-label="Day" value={day} min={istDay(Date.now())} onChange={(e) => setDay(e.target.value)} /><input type="time" aria-label="Time (IST)" title="India time" value={time} onChange={(e) => setTime(e.target.value)} /><button type="button" disabled={busy || !day || !time} onClick={() => pick(day + "T" + time)}>Set</button></span>;
+}
+function Bell({ notify, allowed, onGo, reload, onOpen }) {
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState("all");
   const [more, setMore] = useState({});
   const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(BELL_KEY) || "{}") || {}; } catch (e) { return {}; } });
-  const [was, setWas] = useState({});
-  // a team lead's task notices open Needs attention › Team tasks, or the Team tasks tab of a Payment posting / Submission team lead
-  const toTasks = (x) => x;
-  const items = ((notify && notify.items) || []).map(toTasks).filter((x) => allowed.includes(x.view));
+  const [was, setWas] = useState({}), [own, setOwn] = useState(""), [ownTime, setOwnTime] = useState(false), [when, setWhen] = useState(null), [busy, setBusy] = useState(false);
+  const act = async (op, payload, said) => { setBusy(true); let good = false; try { await rpc(op, payload); good = true; setWhen(null); said && toast(said); await reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); return good; };
+  const keep = (x) => ({ key: x.key, text: x.text, view: x.view, params: x.params }), remind = (x, to) => act(x.id ? "bell.set" : "bell.add", x.id ? { id: x.id, remind: to } : { ...keep(x), remind: to }, "Reminder set.");
+  const add = async (to, repeat) => { if (own.trim() && await act("bell.add", { text: own.trim(), ...(to ? { remind: to } : {}), ...(repeat ? { repeat } : {}) }, to ? "Added to Reminders." : "Added to To do.")) { setOwn(""); setOwnTime(false); } };
+  const items = ((notify && notify.items) || []).filter((x) => (x.id && !x.view) || x.view === "claim" || allowed.includes(x.view)), isOwn = (x) => bellOwn(x.cat);
   const fresh = (x, s) => !(s[x.key] >= x.n);
-  const unseen = items.filter((x) => fresh(x, seen));
-  const groups = BELL_CATS.map(([k, icon, label]) => ({ k, icon, label, xs: items.filter((x) => (x.cat || "updates") === k) })).filter((g) => g.xs.length);
-  const count = (g) => g.k === "tat" ? g.xs.reduce((t, x) => t + (x.n || 0), 0) : g.xs.length;
-  const shown = cat === "all" ? groups : groups.filter((g) => g.k === cat);
-  useEffect(() => { if (cat !== "all" && !groups.some((g) => g.k === cat)) setCat("all"); }, [groups.map((g) => g.k).join(",")]);
-  useEffect(() => { if (!open) return undefined; const h = () => setOpen(false); const k = (e) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("click", h); window.addEventListener("keydown", k); return () => { window.removeEventListener("click", h); window.removeEventListener("keydown", k); }; }, [open]);
+  const onTab = items.filter((x) => isOwn(x) || fresh(x, seen));
+  const groups = BELL_CATS.map(([k, icon, label]) => ({ k, icon, label, xs: items.filter((x) => (x.cat || "updates") === k) })).filter((g) => g.xs.length), notes = groups.filter((g) => !bellOwn(g.k)), noteN = items.filter((x) => !isOwn(x)).length;
+  const count = (g) => g.k === "tat" ? g.xs.reduce((t, x) => t + (x.n || 0), 0) : g.xs.length, tone = (xs) => (xs.some((x) => x.tone === "red") ? "r" : xs.some((x) => x.tone === "amber") ? "a" : "");
+  const inNotes = cat === "notes" || notes.some((g) => g.k === cat), shown = cat === "all" ? groups : cat === "notes" ? notes : groups.filter((g) => g.k === cat);
+  useEffect(() => { if (!["all", "todo", "remind", "notes", "done"].includes(cat) && !groups.some((g) => g.k === cat)) setCat("all"); }, [groups.map((g) => g.k).join(",")]);
+  // capture: the other menus of the bar keep their clicks to themselves
+  useEffect(() => { if (!open) return undefined; const h = (e) => { if (!(e.target.closest && e.target.closest(".bell-tab"))) setOpen(false); }; const k = (e) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("click", h, true); window.addEventListener("keydown", k); return () => { window.removeEventListener("click", h, true); window.removeEventListener("keydown", k); }; }, [open]);
   const toggle = () => {
-    if (!open) { const s = {}; items.forEach((x) => { s[x.key] = x.n; }); setWas(seen); setSeen(s); try { localStorage.setItem(BELL_KEY, JSON.stringify(s)); } catch (e) {} }
+    if (!open) { onOpen(); const s = {}; items.forEach((x) => { s[x.key] = x.n; }); setWas(seen); setSeen(s); try { localStorage.setItem(BELL_KEY, JSON.stringify(s)); } catch (e) {} }
     setOpen(!open);
   };
-  const dot = { red: "#C94F4F", amber: "#E8A13C", info: "var(--teal)" };
+  const dot = { red: "#C94F4F", amber: "#E8A13C", info: "var(--teal)" }, chip = (k, label, xs, n) => <button type="button" key={k} className={cat === k || (k === "notes" && inNotes) ? "on" : ""} onClick={() => setCat(k)}>{label} <i className={k === "tat" ? "r" : k === "all" ? "" : tone(xs)}>{n}</i></button>;
+  const own1 = items.filter((x) => x.cat === "todo"), rem = items.filter((x) => x.cat === "remind");
   return (
-    <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className={"btn sm icon-btn" + (open ? " on" : "")} aria-label={"Notifications" + (unseen.length ? ", " + unseen.length + " new" : "")} title="What needs you" onClick={toggle}>
-        <BellIcon />{unseen.length > 0 && <span className={"bell-n" + (unseen.some((x) => x.tone === "red") ? " red" : "")}>{unseen.length}</span>}</button>
-      {open && <div className="menu bell-menu">
+    <div className="nav-group bell-tab" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={open ? "active" : ""} aria-label={"Notifications and to do" + (onTab.length ? ", " + onTab.length : "")} title="Your to do list, reminders and notifications" onClick={toggle}>
+        <BellIcon /> To do{onTab.length > 0 && <span className={"badge " + (tone(onTab) === "r" ? "red" : "amber")} style={{ marginLeft: 6 }}>{onTab.length}</span>}</button>
+      {open && <NavMenu cls="bell-menu">
         <div className="row between" style={{ padding: "6px 10px 8px" }}><b className="small">What needs you</b><span className="tiny muted">{notify && notify.at ? "as of " + new Date(notify.at).toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : ""}</span></div>
-        {groups.length > 1 && <div className="bell-chips">
-          <button type="button" className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>All <i>{items.length}</i></button>
-          {groups.map((g) => <button type="button" key={g.k} className={cat === g.k ? "on" : ""} onClick={() => setCat(g.k)}>{g.label} <i className={g.k === "tat" ? "r" : g.xs.some((x) => x.tone === "red") ? "r" : g.xs.some((x) => x.tone === "amber") ? "a" : ""}>{count(g)}</i></button>)}
-        </div>}
+        <div className="bell-chips">{chip("all", "All", items, items.length)}{chip("todo", "To do", own1, own1.length)}{chip("remind", "Reminders", rem, rem.length)}{chip("notes", "Notifications", items.filter((x) => !isOwn(x)), noteN)}<button type="button" className={cat === "done" ? "on" : ""} onClick={() => setCat("done")}>Done</button></div>
+        {cat === "done" && <BellDone reload={reload} />}
+        {inNotes && notes.length > 1 && <div className="bell-chips">{notes.map((g) => chip(g.k, g.label, g.xs, count(g)))}</div>}
+        {!inNotes && cat !== "done" && <form className="bell-own" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={own} maxLength={300} placeholder="Add a task" aria-label="Add a task" onChange={(e) => setOwn(e.target.value)} /><button className="btn sm" disabled={busy || !own.trim()}>Add</button><button type="button" className="btn sm" disabled={!own.trim()} onClick={() => setOwnTime(!ownTime)}>Add with a time</button>
+          {ownTime && own.trim() && <div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={add} repeat /></div>}</form>}
         {shown.map((g) => { const all = cat !== "all" || more[g.k] || g.xs.length <= 3, xs = all ? g.xs : g.xs.slice(0, 3); return (
           <div key={g.k} className={"bell-sec" + (g.k === "tat" ? " tat" : "")}>
-            {(groups.length > 1 || g.k === "tat") && <div className="bell-sh"><span>{g.icon} {g.label}</span><span>{g.k === "tat" ? plural(count(g), "task") + " · reminders until closed" : g.xs.length}</span></div>}
-            {xs.map((x) => <button key={x.key} type="button" className="bell-item" onClick={() => { setOpen(false); onGo(x.view, x.params); }}>
-              <i style={{ background: dot[x.tone] || dot.info }} /><span><span className="bell-t">{x.text}</span>{x.sub && <span className="tiny muted" style={{ display: "block", marginTop: 2 }}>{x.sub}</span>}</span>
-              {fresh(x, was) && <span className="badge teal" style={{ marginLeft: "auto" }}>new</span>}</button>)}
+            <div className="bell-sh"><span>{g.icon} {g.label}</span><span>{g.k === "tat" ? plural(count(g), "task") + " · reminders until closed" : g.xs.length}</span></div>
+            {xs.map((x) => { const sub = x.remind_at ? (x.remind_at <= Date.now() ? "Time passed: " : "") + bellWhen(x.remind_at) : x.sub; return <React.Fragment key={x.key}><button type="button" className="bell-item" onClick={() => { if (!x.view) return; setOpen(false); onGo(x.view, x.params); }}>
+              <i style={{ background: dot[x.tone] || dot.info }} /><span><span className="bell-t">{x.text}</span>{sub && <span className={"tiny " + (x.remind_at && x.remind_at <= Date.now() ? "red-ink b" : "muted")} style={{ display: "block", marginTop: 2 }}>{sub}</span>}</span>
+              {x.repeat ? <span className="badge blue nw" style={{ marginLeft: "auto" }}>↻ {BELL_REP[x.repeat]}</span> : fresh(x, was) && <span className="badge teal" style={{ marginLeft: "auto" }}>new</span>}</button>
+              <div className="bell-act">{x.id && <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id, done: true }, "Done.")}>Done</button>}
+                {!isOwn(x) && (x.listed ? <span>✓ On your list</span> : <button type="button" disabled={busy} onClick={() => act("bell.add", keep(x), "Added to To do.")}>Add to to do</button>)}
+                {x.repeat ? <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id, stop: true }, "It will not come again after this one.")}>Stop repeating</button> : x.remind_at && <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id }, "Time taken off.")}>No time</button>}
+                {!(x.listed && !isOwn(x)) && <button type="button" aria-expanded={when === x.key} onClick={() => setWhen(when === x.key ? null : x.key)}>{x.remind_at ? "Reschedule" : "Remind me"}</button>}
+                {when === x.key && <BellTime busy={busy} onPick={(to) => remind(x, to)} />}</div></React.Fragment>; })}
             {!all && <button type="button" className="btn link sm" style={{ padding: "2px 10px 8px" }} onClick={() => setMore({ ...more, [g.k]: true })}>Show all {g.xs.length} ▾</button>}
           </div>); })}
-        {!items.length && <div className="small muted" style={{ padding: "4px 10px 10px" }}>Nothing needs you right now.</div>}
-      </div>}
+        {!shown.length && cat !== "done" && <div className="small muted" style={{ padding: "8px 10px 10px" }}>{cat === "remind" ? "No reminders. Press Remind me on a line, or add a task with a time." : cat === "todo" ? "Nothing on your list." : "Nothing needs you right now."}</div>}
+      </NavMenu>}
     </div>
   );
+}
+const BELL_REP = { day: "Daily", week: "Weekly", month: "Month end" };
+/* Done this week: own tasks (Put back) and the feedback sent, to copy into a weekly review */
+function BellDone({ reload }) {
+  const q = useRpc("bell.done", {}, []), d = q.data, days = new Map(); for (const r of (d && d.rows) || []) { const k = istDay(r.at); if (!days.has(k)) days.set(k, []); days.get(k).push(r); }
+  const at = (ms) => new Date(ms).toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  const copy = async () => { try { await navigator.clipboard.writeText([...days].map(([k, l]) => fmtDate(k) + "\n" + l.map((r) => "- " + r.text).join("\n")).join("\n\n")); toast("Copied. Paste it into the weekly review."); } catch (e) { toast("Could not copy: select the list and copy it.", "err"); } };
+  if (!d) return <div style={{ padding: 10 }}><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (!d.rows.length) return <div className="small muted" style={{ padding: "8px 10px 10px" }}>Nothing done yet this week. Press Done on a task and it comes here.</div>;
+  return <><div className="bell-own" style={{ justifyContent: "space-between", alignItems: "center" }}><span className="small"><b>This week:</b> {d.rows.length} done, {d.on_time} on time</span><button type="button" className="btn sm" onClick={copy}>Copy for the weekly review</button></div>
+    {[...days].map(([k, l]) => <div key={k} className="bell-sec"><div className="bell-sh"><span>{k === istDay(Date.now()) ? "Today" : fmtDate(k)}</span><span>{l.length}</span></div>{l.map((r) => <React.Fragment key={r.key}><div className="bell-item" style={{ cursor: "default" }}><i style={{ background: "#2FA37A" }} /><span><span className="bell-t">{r.text}</span><span className="tiny muted" style={{ display: "block", marginTop: 2 }}>{r.late ? "Done late, " : "Done "}{at(r.at)}</span></span></div>
+      {r.id && <div className="bell-act"><button type="button" onClick={async () => { try { await rpc("bell.set", { id: r.id, back: true }); toast("Back on your list."); q.reload(); await reload(); } catch (e) { toast(e.message, "err"); } }}>Put back</button></div>}</React.Fragment>)}</div>)}</>;
+}
+/* Remind me on a claim: the reminder opens the claim. No patient name goes into it. */
+function ClaimRemind({ c }) {
+  const [open, setOpen] = useState(false), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const save = async (to) => { setBusy(true); try { const r = await rpc("bell.add", { text: "Claim " + (c.claim_no || "with no number") + ": " + (note.trim() || "look at it again"), view: "claim", params: { claim_id: c.id }, remind: to }); toast("Reminder set: " + bellWhen(r.remind_at) + "."); setOpen(false); setNote(""); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <span style={{ position: "relative", display: "inline-block" }}><button type="button" className="btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>⏰ Remind me</button>
+    {open && <div className="claim-rem"><b>Remind me about this claim</b><textarea className="input" rows={2} maxLength={250} value={note} placeholder="What to do then. No patient name." aria-label="What to do then" onChange={(e) => setNote(e.target.value)} /><div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={save} /></div><div className="tiny muted">It comes on To do, and on your screen 10 minutes before. Press it to open this claim.</div></div>}</span>;
+}
+/* Once a day, at the first sign-in: what is late, what is due today, and the feedback still to send. Not shown when there is nothing. */
+function MorningStart({ me, notify, onGo, allowed }) {
+  const key = "brahmastra2:morning:" + me.id, today = istDay(Date.now()), [off, setOff] = useState(() => { try { return localStorage.getItem(key) === today; } catch (e) { return true; } });
+  if (off || !notify) return null;
+  const now = Date.now(), own = (notify.items || []).filter((x) => bellOwn(x.cat) && (!x.remind_at || istDay(x.remind_at) <= today)), fb = (re) => own.filter((x) => re.test(x.key)).reduce((t, x) => t + x.n, 0);
+  if (!own.length) return null;
+  const close = () => { try { localStorage.setItem(key, today); } catch (e) {} setOff(true); }, late = own.filter((x) => x.tone === "red"), list = [...late, ...own.filter((x) => x.tone !== "red")].slice(0, 6), h = Number(new Date(now + 330 * 60000).toISOString().slice(11, 13));
+  return <Modal title={(h >= 5 && h < 12 ? "Good morning, " : h >= 12 && h < 17 ? "Good afternoon, " : "Hello, ") + String(me.name || "").split(" ")[0]} sub={fmtDate(today) + ". This is what today looks like."} onClose={close} footer={<button className="btn primary" onClick={close}>Start my day</button>}>
+    <div className="fb-nums"><div><small>Late</small><b><FbRed on={late.length > 0}>{late.length}</FbRed></b></div><div><small>With a time today</small><b>{own.filter((x) => x.remind_at && x.remind_at > now).length}</b></div>{me.role === "supervisor" && <><div><small>Feedback to send</small><b>{fb(/^fb:(day|week)/)}</b></div><div><small>One-on-ones</small><b>{fb(/^fb:one/)}</b></div></>}</div>
+    {list.map((x) => <div key={x.key} className="row between" style={{ gap: 10, padding: "9px 0", borderTop: "1px solid var(--line)" }}><span><span className={x.tone === "red" ? "red-ink b" : "b"}>{x.text}</span><span className="tiny muted" style={{ display: "block" }}>{x.remind_at ? (x.remind_at <= now ? "Time passed: " : "") + bellWhen(x.remind_at) : x.sub}</span></span>{x.view && (x.view === "claim" || allowed.includes(x.view)) && <button className="btn sm" onClick={() => { close(); onGo(x.view, x.params); }}>Open</button>}</div>)}
+    {own.length > list.length && <div className="tiny muted mt8">And {own.length - list.length} more on your To do tab.</div>}</Modal>;
+}
+/* On the screen, on any page: a task coming in 10 minutes, and once more when its time has passed and it is not done. Done, Reschedule,
+   or OK (it stays in Reminders). A signed-in person who comes back later still sees the ones that passed. */
+const DUE_KEY = "brahmastra2:due", DUE_MIN = 10;
+function TaskDuePopup({ notify, onGo, allowed, reload }) {
+  const [now, setNow] = useState(Date.now()), [off, setOff] = useState(() => { try { return JSON.parse(localStorage.getItem(DUE_KEY) || "[]"); } catch (e) { return []; } }), [move, setMove] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(t); }, []);
+  const key = (x) => x.id + ":" + x.remind_at + (x.remind_at <= now ? ":late" : ""), due = ((notify && notify.items) || []).filter((x) => x.id && x.remind_at && x.remind_at - now <= DUE_MIN * 60000 && !off.includes(key(x))).slice(0, 3);
+  useEffect(() => { for (const x of due) tellComputer("task:" + key(x), "Brahmastra: " + (x.remind_at <= now ? "time passed" : "coming up"), x.text); }, [due.map(key).join()]);
+  if (!due.length) return null;
+  const hide = (x) => { const l = [...off, key(x)].slice(-200); setOff(l); setMove(""); try { localStorage.setItem(DUE_KEY, JSON.stringify(l)); } catch (e) {} };
+  const act = async (x, p, said) => { setBusy(true); try { await rpc("bell.set", { id: x.id, ...p }); hide(x); toast(said); await reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <div className="due-pop" role="alertdialog" aria-label="Reminder">{due.map((x) => { const late = x.remind_at <= now, m = Math.max(1, Math.ceil((x.remind_at - now) / 60000)); return <div key={x.id} className={"due-card" + (late ? " late" : "")}>
+    <b className={late ? "red-ink" : ""}>{late ? "Time passed" : "Coming in " + plural(m, "minute")}</b><div>{x.text}</div><div className="tiny muted">{bellWhen(x.remind_at)}</div>
+    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}><button className="btn sm primary" disabled={busy} onClick={() => act(x, { done: true }, "Done.")}>Done</button>{x.view && (x.view === "claim" || allowed.includes(x.view)) && <button className="btn sm" onClick={() => { hide(x); onGo(x.view, x.params); }}>Open</button>}<button className="btn sm" onClick={() => setMove(move === x.id ? "" : x.id)}>Reschedule</button><button className="btn sm" onClick={() => hide(x)}>OK</button></div>
+    {move === x.id && <div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={(to) => act(x, { remind: to }, "Moved.")} /></div>}</div>; })}</div>;
 }
 /* Signed out after 24 hours without a key, click, scroll or touch in any Brahmastra tab (the embedded Third Eye and SLA pages
    included); a warning shows for the last minute. */
@@ -2998,7 +3071,7 @@ function AllocBanner({ items, onGo, onSeen }) {
 const menuFits = (logo, items, navGap, tools, gap, room) => logo + items.reduce((t, x) => t + x, 0) + Math.max(0, items.length - 1) * navGap + tools + 2 * gap <= room + 0.5;
 /* A menu of the top bar (Work, Manage): it opens under its button, and leftwards from the button's right edge when it would
    run off the right of the screen (the menu on its own row on a tablet ends near the edge). */
-function NavMenu({ children }) {
+function NavMenu({ children, cls }) {
   const ref = useRef(null);
   const [flip, setFlip] = useState(false);
   React.useLayoutEffect(() => {
@@ -3006,7 +3079,7 @@ function NavMenu({ children }) {
     const r = el.getBoundingClientRect(), b = el.parentElement.getBoundingClientRect();
     if (r.right > document.documentElement.clientWidth - 4 && b.right - r.width >= 4) setFlip(true);
   }, []);
-  return <div ref={ref} className={"menu" + (flip ? " flip" : "")}>{children}</div>;
+  return <div ref={ref} className={"menu" + (cls ? " " + cls : "") + (flip ? " flip" : "")}>{children}</div>;
 }
 function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount, attention, handoffs, fb, notify, tasks, onGo, onSearch, onRefreshNotify, wfOpen, setWfOpen, children }) {
   const [menu, setMenu] = useState(false);
@@ -3037,7 +3110,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
     fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit);
   });
   const nav = navFor(me, handoffs, fb, attention, tasks);
-  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "workflow" ? "Workflow" : view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
+  const pageLabel = (navItems(nav).find(([k]) => k === view) || REPORT_PAGES.concat(LIVE_PAGES).find(([k]) => k === view) || [view, view === "workflow" ? "Workflow" : view === "myfeedback" ? "My feedback" : view === "settings" ? "Settings" : view === "digest" ? "Monday digest" : view === "mytasks" ? "My tasks" : view])[1];
   // Client 360 is off the menu (it opens from Dashboard › Client 360 report): the Dashboard tab stays lit on it
   const navKey = view === "client" ? "dashboard" : me.role === "supervisor" ? (REPORT_VIEWS.includes(view) ? "dashboard" : view === "digest" ? "sla" : LEAD_ALIAS[view] || NAV_ALIAS[view] || view) : view;
   useEffect(() => { document.title = pageLabel + " · Brahmastra"; }, [pageLabel]);
@@ -3057,8 +3130,9 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {DEMO && <div className="banner">Demo mode: the server runs inside this browser and nothing is shared. Set <span className="mono">API_BASE</span> in index.html to go live.</div>}
       <div className="topbar"><div className={"topbar-in" + (navRow ? " nav-row" : "")} ref={barRef}>
         <Wordmark size={20} />
-        <div className="nav" style={{ flex: 1 }}>{nav.map((e) => Array.isArray(e)
-          ? <button key={e[0]} className={navKey === e[0] ? "active" : ""} onClick={() => { setOpenG(null); setView(e[0]); }}>{e[1]}{navBadge(e[0])}</button>
+        <div className="nav" style={{ flex: 1 }}>{[...nav.filter((e) => e.g !== "Manage"), "bell", ...nav.filter((e) => e.g === "Manage")].map((e) => e === "bell"
+          ? <Bell key="bell" notify={notify} allowed={allowedViews} onGo={onGo} reload={onRefreshNotify} onOpen={() => { setMenu(false); setOpenG(null); }} />
+          : Array.isArray(e) ? <button key={e[0]} className={navKey === e[0] ? "active" : ""} onClick={() => { setOpenG(null); setView(e[0]); }}>{e[1]}{navBadge(e[0])}</button>
           : <div key={e.g} className="nav-group" onClick={(ev) => ev.stopPropagation()}>
               <button className={e.items.some(([k]) => k === navKey) ? "active" : ""} onClick={() => setOpenG(openG === e.g ? null : e.g)}>{e.g} ▾{openG !== e.g && (e.items.map(([k]) => navBadge(k)).find(Boolean) || null)}</button>
               {openG === e.g && <NavMenu>
@@ -3067,7 +3141,6 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
             </div>)}</div>
         <div className="top-tools">
         <button type="button" className="btn sm cmdk-btn" onClick={onSearch} title="Search pages, clients, people and claims (Ctrl+K)"><SearchIcon /><span className="cmdk-lbl">Search</span><kbd>Ctrl K</kbd></button>
-        <Bell notify={notify} allowed={allowedViews} onGo={onGo} />
         <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
           <button className="btn sm" onClick={() => setMenu(!menu)}><span className="me-name">{me.name || me.email}</span> ▾</button>
           {menu && <div className="menu">
@@ -3093,6 +3166,8 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       {handoffs && !handoffs.overdue && handoffs.due_soon > 0 && view !== "handoffs" && !(me.role === "supervisor" && notify && notify.past_tat > 0 && view !== "attention") && (
         <div className="tat-bar soon" onClick={() => setView("handoffs")}>⏱ {handoffs.due_soon} posting / submission hand-off{handoffs.due_soon > 1 ? "s have" : " has"} under 4 hours left on the TAT. Open {(DESK[deskOf(me, handoffs)] || { tab: "Posting & submission" }).tab} to finish {handoffs.due_soon > 1 ? "them" : "it"} on time.</div>
       )}
+      <MorningStart me={me} notify={notify} onGo={onGo} allowed={allowedViews} />
+      <TaskDuePopup notify={notify} onGo={onGo} allowed={allowedViews} reload={onRefreshNotify} />
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
       <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
@@ -3380,6 +3455,7 @@ function ReportsPage(props) {
   const on = subs.some(([k]) => k === sub) ? sub : (subs[0] || [])[0];
   const stamp = new Date().toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   const body = page === "dashboard" ? <StackPage {...props} />
+    : page === "peoplefb" ? <FeedbackPage {...props} />
     : page === "thirdeye" ? (on === "reports" && qaa.data ? <AuditReports meta={qaa.data} /> : <ThirdEyeView {...props} />)
     : page === "c360report" ? <DashClientReport {...props} />
     : page === "raci" ? <RaciView {...props} />
@@ -4673,7 +4749,7 @@ function HeadsUp({ scope, mixed }) {
   const wk = (w) => fmtDate(w.from).replace(/,? \d{4}$/, "").replace(/\/\d{4}$/, ""), done = () => { setSay(null); setStage(null); q.reload(); };
   const act = (r) => (r.act === "feedback" || r.act === "one_to_one" ? setSay({ r, kind: r.act }) : setStage({ r, step: r.act }));
   return <div className="card tight heads-up">
-    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><h3>Heads up</h3>{mine.length ? <div className="seg2"><button className={cur ? "" : "on"} onClick={() => setPick("")}>All {mine.length}</button>{kinds.map((k) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setPick(k)}>{k} {mine.filter((r) => r.to === k).length}</button>)}</div>
+    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><h3>Heads up</h3>{mine.length ? <div className="seg2" style={{ flexWrap: "wrap" }}><button className={cur ? "" : "on"} onClick={() => setPick("")}>All {mine.length}</button>{kinds.map((k) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setPick(k)}>{k} {mine.filter((r) => r.to === k).length}</button>)}</div>
       : <span className="small muted">Nobody is dipping, on Observation, on PIP or late out of training.</span>}
       {mine.length > 0 && <CsvBtn rows={rows} name="Heads up" style={{ marginLeft: "auto" }} make={(r) => ({ Name: r.name, "Emp ID": r.emp_id, Scope: (DESK_TAG[r.desk] || [r.desk])[0], "Team lead": r.lead_name, Where: r.to, ...Object.fromEntries(d.weeks.flatMap((w, i) => [["Work % week of " + w.from, r.weeks[i].prod == null ? "" : r.weeks[i].prod], ["Quality % week of " + w.from, r.weeks[i].qa == null ? "" : r.weeks[i].qa]])), "Next step": r.next, By: r.by, "Last step": r.last_step ? HU_STEP[r.last_step.kind] + " " + r.last_step.day : "" })} />}</div>
     {mine.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Person</th><th>Where they are</th>{d.weeks.map((w) => <th key={w.key} className="r nw" title={"Work / quality, " + fmtDate(w.from) + " to " + fmtDate(w.to) + ". Red: under 95%"}>{wk(w)}</th>)}<th className="r nw" title="Work / quality since the last step">Since step</th><th>Next step</th><th></th></tr></thead>
@@ -4692,6 +4768,161 @@ function HeadsUpSay({ r, kind, onClose, onSaved }) {
   const save = async () => { setBusy(true); setErr(null); try { await rpc("people.step", { user_id: r.id, kind, note }); toast(fb ? r.name + " is told." : "One-on-one noted."); onSaved(); } catch (e) { setErr(e); setBusy(false); } };
   return <Modal narrow title={(fb ? "Heads up to " : "One-on-one with ") + r.name} sub={fb ? "Goes to their bell. Kept on their coaching card." : "What you agreed: the target, the quality and by when. Kept on their coaching card."} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !commentOkUI(note)} onClick={save}>{fb ? "Send" : "Save"}</button></>}>
     <ErrorBox error={err} /><Field label={fb ? "Message" : "What was agreed"}><textarea className="input" rows={5} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} /></Field></Modal>;
+}
+/* ---------- Reports › Feedback (owner, 24 Dec 2026): daily feedback for Observation, PIP, OJT and Training, a weekly review for everyone,
+   and the one-on-ones the policy asks for. Its own page, so the stack stays clean: people sit under their team lead, closed at first when
+   there is more than one, with a search and filters. Server: people.fbList, fbGet, fbSend, fbMany, fbOne, fbComment, fbResend, fbTime. ---------- */
+const FB_TABS = [["day", "Daily"], ["week", "Weekly"], ["one", "One-on-ones"], ["leads", "Team leads"]], FB_STAGE_UI = { pip: ["PIP", "red"], observation: ["Observation", "amber"], ojt: ["OJT", "amber"], training: ["Training", "blue"] };
+const FB_MARK = { sent: "✓", late: "✓", missed: "✕", leave: "L", due: "•" }, FB_SAYS = { sent: "Sent", late: "Sent late", missed: "Missed", leave: "On leave", due: "To send" };
+const fbShort = (iso) => (iso ? fmtDate(iso).replace(/, \d{4}$/, "") : "–"), fbAt = (ms) => fbShort(istDay(ms)) + " " + new Date(Number(ms)).toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const fbHM = (m) => (m == null ? "–" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " m"), fbPct = (v) => (v == null ? "–" : Math.floor(v) + "%"), FbRed = ({ on, children }) => <span className={on ? "red-ink b" : ""}>{children}</span>;
+const fbAmt = (desk, v) => (desk === "posting" ? fmtMoney(v) : fmtInt(Math.round(v * 10) / 10)), fbPer = (kind, day, to) => (kind === "week" ? fbShort(day) + " to " + fbShort(to) : fbShort(day));
+const FbStage = ({ s }) => (FB_STAGE_UI[s] ? <span className={"badge " + FB_STAGE_UI[s][1]}>{FB_STAGE_UI[s][0]}</span> : null);
+const FbStrip = ({ strip, keys, kind }) => <span className="fb-strip">{strip.map((x, i) => <i key={keys[i]} className={x || "none"} title={(kind === "week" ? "Week of " : "") + fbShort(keys[i]) + ": " + (FB_SAYS[x] || "nothing due")}>{FB_MARK[x] || ""}</i>)}</span>;
+const fbTimeSays = (t) => (!t ? "" : !t.start ? "Start date not set" : t.over ? (t.extended ? "Extra week ended " : t.says + " ended ") + fbShort(t.end) : t.extended ? "Extended 1 week · ends " + fbShort(t.end) : "Day " + t.day + " of " + t.of + " · ends " + fbShort(t.end));
+const FbMust = () => <span className="badge red must-tag" style={{ marginLeft: 6, fontSize: 10 }}>Must</span>;
+const FbArea = ({ label, v, set, rows = 3, max = 2000, ph }) => <Field label={<>{label}<FbMust /> <TextLimit v={v} max={max} /></>}><textarea className="input" rows={rows} maxLength={max} value={v} placeholder={ph} aria-required="true" onChange={(e) => set(e.target.value)} /></Field>;
+/* what happened to the email, with Send again when it failed */
+function FbMail({ x, onAgain }) {
+  if (x.mail === "failed") return <span className="badge red" title={x.mail_err}>Email failed{onAgain && <button type="button" className="btn link tiny" style={{ marginLeft: 6, padding: 0 }} onClick={onAgain}>Send again</button>}</span>;
+  return x.mail === "none" ? <span className="badge amber" title={x.mail_err}>No email, bell only</span> : null;
+}
+function FbNums({ f, marks, desk, week }) {
+  const b = (f && f.before) || {}, x = f || {};
+  return <div className="fb-nums">
+    {marks[0] != null && <div><small>Production</small><b><FbRed on={x.prod != null && x.prod < marks[0]}>{x.prod == null ? "–" : fbPct(x.prod)}</FbRed></b><small>{x.done != null ? fbAmt(desk, x.done) + (x.exp ? " of " + fbAmt(desk, x.exp) : "") : "nothing recorded"} · before {fbPct(b.prod)}</small></div>}
+    {marks[1] != null && <div><small>Quality</small><b><FbRed on={x.qa != null && x.qa < marks[1]}>{fbPct(x.qa)}</FbRed></b><small>{x.audits ? plural(x.audits, "audit") : x.qa == null ? "no audit yet" : "audited"} · mark {marks[1]}%</small></div>}
+    <div><small>TOF{week ? " a day" : ""}</small><b><FbRed on={x.tof != null && x.tof < 479}>{fbHM(x.tof)}</FbRed></b><small>mark 8 h · {week ? plural(x.late || 0, "late login") : x.days ? (x.late ? "late login" : "in on time") : "no record"}</small></div>
+    <div><small>{week ? "Break a day" : "Break / idle"}</small><b><FbRed on={x.brk != null && x.brk > 60}>{x.brk == null ? "–" : x.brk + (week ? " min" : " / " + (x.idle == null ? "–" : x.idle) + " min")}</FbRed></b><small>{week ? plural(x.over || 0, "day") + " over 60 min · leave " + (x.leave || 0) : "break limit 60"}</small></div>
+  </div>;
+}
+function FeedbackPage({ me, params, go }) {
+  const want = params && params.tab, [kind, setKind] = useState(FB_TABS.some(([k]) => k === want) ? want : "day"), [pick, setPick] = useState("all"), [find, setFind] = useState(""), [tick, setTick] = useState({}), [open, setOpen] = useState(null), [time, setTime] = useState(null), [many, setMany] = useState(false), [flip, setFlip] = useState({});
+  useEffect(() => { if (FB_TABS.some(([k]) => k === want)) setKind(want); }, [want]);
+  useEffect(() => { navKeep({ tab: kind }); setPick("all"); setTick({}); }, [kind]);
+  const q = useRpc("people.fbList", { kind: kind === "leads" ? "day" : kind }, [kind]), d = q.data && q.data.kind === kind ? q.data : null, leadsTab = !!(q.data && q.data.leads_tab), done = () => { setOpen(null); setTime(null); setMany(false); setTick({}); q.reload(); };
+  const st = (r) => (r.fb ? r.fb.state : ""), rows = d ? d.rows : [], covers = [...new Set(rows.filter((r) => r.cover && r.cover.mine).map((r) => r.cover.lead))], F = [["all", "All", () => true], ["due", kind === "one" ? "Due" : "To send", (r) => st(r) === "due"], ["missed", "Missed", (r) => st(r) === "missed"],
+    ...(kind === "one" ? [["done", "Done", (r) => r.fb.sent_at]] : [["low", "Under the mark", (r) => r.under]]), ...(kind === "day" ? [["over", "Time over", (r) => r.time && r.time.over]] : [])];
+  const on = F.find(([k]) => k === pick) || F[0], shown = rows.filter((r) => on[2](r) && (!find.trim() || (r.name + " " + r.emp_id + " " + r.lead_name).toLowerCase().includes(find.trim().toLowerCase())));
+  const mine = shown.filter((r) => !r.lead), leads = shown.filter((r) => r.lead), groups = groupByLead(mine, true), pc = (g) => { const a = g.rows.reduce((t, r) => t + r.on_time, 0), n = a + g.rows.reduce((t, r) => t + r.missed, 0); return n ? Math.round(a / n * 100) : null; };
+  groups.sort((a, b) => (pc(a) == null ? 101 : pc(a)) - (pc(b) == null ? 101 : pc(b)) || a.name.localeCompare(b.name));
+  // closed at first with more than one team lead; a search or a filter opens what it found
+  const single = groups.length < 2, base = !!find.trim() || pick !== "all", key = (g) => (base ? "f:" : "") + (g.key || "none"), isOpen = (g) => single || (flip[key(g)] === undefined ? base : flip[key(g)]), all = (o) => setFlip((x) => ({ ...x, ...Object.fromEntries(groups.map((g) => [key(g), o])) }));
+  const folds = { open: isOpen, toggle: (g) => setFlip((x) => ({ ...x, [key(g)]: !isOpen(g) })), all: (gs, o) => all(o) }, ticked = rows.filter((r) => tick[r.id] && r.fb && !r.fb.sent_at), canTick = (r) => kind === "week" && r.may === "write" && !r.lead && r.fb && !r.fb.sent_at && r.fb.state !== "leave" && !r.under;
+  const mean = (g, k) => { const v = g.rows.map((r) => r.fig && r.fig[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const excel = () => { try { const wb = XLSX.utils.book_new(), n = (v) => (v == null ? "" : v);
+    const out = kind === "one" ? [["Person", "Emp ID", "Team lead", "Why", "Due", "Status", "Done", "By", "What was agreed"], ...shown.map((r) => [r.name, r.emp_id, r.lead_name, r.why, istDay(r.fb.due_at), r.fb.sent_at ? "Done" : r.fb.state === "missed" ? "Missed" : "Due", r.fb.sent_at ? istDay(r.fb.sent_at) : "", r.fb.by, r.fb.note])]
+      : [["Person", "Emp ID", "Scope", "Team lead", "Stage", "Stage ends", "Production %", "Quality %", "TOF min a day", "Break min a day", "Idle min a day", "Status", "Sent", "By", "Read", "Email", ...d.keys.map((k) => (kind === "week" ? "Week of " : "") + k)],
+        ...shown.map((r) => [r.name, r.emp_id, (DESK_TAG[r.desk] || [r.lead ? "Team lead" : ""])[0], r.lead_name, (FB_STAGE_UI[r.stage] || [""])[0], (r.time && r.time.end) || "", n(r.fig && r.fig.prod), n(r.fig && r.fig.qa), n(r.fig && r.fig.tof), n(r.fig && r.fig.brk), n(r.fig && r.fig.idle), FB_SAYS[st(r)] || "", r.fb && r.fb.sent_at ? istDay(r.fb.sent_at) : "", (r.fb && r.fb.by) || "", r.fb && r.fb.read_at ? istDay(r.fb.read_at) : "", (r.fb && r.fb.mail) || "", ...r.strip.map((s) => FB_SAYS[s] || "")])];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(out), "Feedback"); XLSX.writeFile(wb, safeName("Feedback - " + (FB_TABS.find(([k]) => k === kind) || [])[1] + (d.key ? " - " + d.key : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  const act = (r) => { const w = r.may === "write", x = r.fb; if (!x) return null;
+    if (w && kind === "day" && r.time && r.time.over && !x.sent_at) return <button className="btn sm primary nw" onClick={() => setTime(r)}>{r.time.stage === "training" || r.time.extended ? "Close or fix dates" : "Extend or close"}</button>;
+    if (x.sent_at) return <div>{r.may === "i" ? <span className="badge green">{FB_SAYS[x.state]}</span> : <button type="button" className={"badge click " + (x.state === "late" ? "amber" : "green")} style={{ border: 0, cursor: "pointer" }} onClick={() => setOpen({ id: x.id })}>{FB_SAYS[x.state] + " " + fbAt(x.sent_at)}</button>}<div className="tiny muted">{x.read_at ? "Read " + fbAt(x.read_at) : "Not read yet"}</div>{r.may !== "i" && x.mail !== "sent" && <FbMail x={x} />}</div>;
+    if (x.state === "leave" && !w) return <span className="badge gray">On leave</span>;
+    return w ? <button className={"btn sm nw" + (x.state === "leave" ? "" : " primary")} onClick={() => setOpen({ id: x.id })}>{x.state === "leave" ? "On leave · write" : x.state === "missed" ? "Send late" : kind === "week" ? "Write review" : "Write and send"}</button> : <span className={"badge " + (x.state === "missed" ? "red" : "amber")}>{FB_SAYS[x.state]}</span>; };
+  const cols = kind === "week" ? 9 : 8, person = (r) => { const f = r.fig || {}, m = r.marks; return <tr key={r.id}><td className={single ? "" : "fb-who"}>{canTick(r) && <input type="checkbox" aria-label={"Tick " + r.name} style={{ marginRight: 6 }} checked={!!tick[r.id]} onChange={(e) => setTick({ ...tick, [r.id]: e.target.checked })} />}{r.may === "i" || !r.fb ? <b>{r.name}</b> : <button type="button" className="btn link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setOpen({ id: r.fb.id })}>{r.name}</button>}{r.cover && <span className="badge blue" style={{ marginLeft: 6 }}>{r.cover.mine ? "For " + r.cover.lead : "With " + r.cover.by}</span>}<div className="tiny muted">{r.emp_id}</div></td>
+    <td><FbStage s={r.stage} />{r.time && <div className={"tiny " + (r.time.over ? "red-ink b" : "muted")} style={{ marginTop: 3 }}>{fbTimeSays(r.time)}{r.may === "write" && <button type="button" className="btn link" style={{ padding: "0 0 0 6px", fontSize: 11.5 }} onClick={() => setTime(r)}>Dates</button>}</div>}{!r.stage && <span className="muted">–</span>}</td>
+    <td className="num nw"><FbRed on={m[0] != null && f.prod != null && f.prod < m[0]}>{f.done != null && f.exp ? fbAmt(r.desk, f.done) + " / " + fbAmt(r.desk, f.exp) + (f.prod == null ? "" : " · ") : ""}{f.prod == null && f.done != null ? "" : fbPct(f.prod)}</FbRed></td><td className="num"><FbRed on={m[1] != null && f.qa != null && f.qa < m[1]}>{fbPct(f.qa)}</FbRed></td>
+    <td className="num nw"><FbRed on={f.tof != null && f.tof < 479}>{fbHM(f.tof)}</FbRed></td><td className="num nw"><FbRed on={(f.brk != null && f.brk > 60) || f.over > 0}>{f.brk == null ? "–" : kind === "week" ? f.brk + " min" : f.brk + " / " + (f.idle == null ? "–" : f.idle) + " min"}</FbRed></td>{kind === "week" && <td className="num"><FbRed on={f.over > 0}>{f.over || 0}</FbRed></td>}
+    <td><FbStrip strip={r.strip} keys={d.keys} kind={kind} /></td><td className="r">{act(r)}</td></tr>; };
+  return <div className="stack">
+    <div className="card tight">
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" role="tablist" aria-label="Feedback">{FB_TABS.filter(([k]) => k !== "leads" || leadsTab || kind === k).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{l}</button>)}</div>
+        {d && <div className="seg2" style={{ flexWrap: "wrap" }}>{F.map(([k, l, f]) => <button key={k} className={on[0] === k ? "on" : ""} onClick={() => setPick(k)}>{l} {rows.filter(f).length}</button>)}</div>}
+        {kind !== "leads" && <><input className="input" style={{ width: 190 }} value={find} placeholder="Find a person" aria-label="Find a person" onChange={(e) => setFind(e.target.value)} />
+        <button className="btn sm" style={{ marginLeft: "auto" }} disabled={!shown.length} onClick={excel}>Download Excel</button></>}</div>
+      {kind === "leads" && <FbLeads />}{covers.length > 0 && <div className="alert info small mt8"><b>{covers.join(", ")} {covers.length === 1 ? "is" : "are"} on leave today.</b> You are covering, so their feedback and one-on-ones are on your list. They go back when {covers.length === 1 ? "they are" : "each is"} in again.</div>}
+      <ErrorBox error={q.error} />{!d && kind !== "leads" && !q.error && <Spinner label="Working out the numbers…" />}
+      {d && kind !== "one" && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="small muted">{kind === "week" ? "Week of " + fbPer("week", d.key, d.to) : "For " + fbShort(d.key)}. {d.starts ? "Feedback starts with the next one." : (Date.now() > d.due_at ? "Was due " : "Send by ") + fbAt(d.due_at) + " IST."}</span>
+        <span className="row" style={{ gap: 6 }}>{ticked.length > 0 && <button className="btn sm primary" onClick={() => setMany(true)}>One review for the {ticked.length} ticked</button>}{!single && <FoldAll f={folds} groups={groups} />}</span></div>}
+      {d && kind !== "one" && (mine.length ? <div className="table-wrap mt8"><table className="t fb-t"><thead><tr><th>{single ? "Person" : "Team lead / person"}</th><th>Stage and time</th><th className="r">Production</th><th className="r">Quality</th><th className="r">TOF{kind === "week" ? " a day" : ""}</th><th className="r nw">{kind === "week" ? "Break a day" : "Break / idle"}</th>{kind === "week" && <th className="r" title="Days with more than 60 minutes of break">Days over 60</th>}<th>Last {d.keys.length} {kind === "week" ? "weeks" : "working days"}</th><th></th></tr></thead>
+        <tbody>{groups.map((g) => { const p = pc(g), n = (f) => g.rows.filter(f).length; return <React.Fragment key={g.key || "none"}>{!single && <FoldRow f={folds} g={g} span={cols}><b>{g.key ? g.name : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · work {fbPct(mean(g, "prod"))} · quality {fbPct(mean(g, "qa"))} · sent {n((r) => r.fb && r.fb.sent_at)} · to send {n((r) => st(r) === "due")} · </span><span className={n((r) => st(r) === "missed") ? "red-ink b" : "muted"}>missed {n((r) => st(r) === "missed")}</span><span className="muted"> · read {n((r) => r.fb && r.fb.read_at)}</span> {p != null && <span className={"badge " + (p >= 95 ? "green" : p >= 80 ? "amber" : "red")} title={"Sent in time, over the last " + d.keys.length + (kind === "week" ? " weeks" : " working days")}>{p}% on time</span>}</FoldRow>}
+          {isOpen(g) && g.rows.map(person)}</React.Fragment>; })}</tbody></table></div>
+        : !leads.length && <Empty>{rows.length ? "Nobody matches." : kind === "day" ? "Nobody of yours is on Observation, PIP, OJT or Training." : "Nothing to review yet. The first week opens by itself."}</Empty>)}
+      {d && kind !== "one" && mine.length > 0 && <div className="tiny muted mt8">✓ sent (amber: late) · ✕ missed · L on leave · • to send. Red: under the mark, TOF under 8 h, or a break over 60 minutes. The numbers fill in by themselves; the stage times are Store Room's.{kind === "week" ? " Tick people who met every mark to send them one review." : ""}</div>}
+      {d && kind === "one" && (shown.length ? <div className="table-wrap mt8"><table className="t"><thead><tr><th>Person</th><th>Team lead</th><th>Why</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>{shown.map((r) => <tr key={r.fb.id}><td><b>{r.name}</b> <FbStage s={r.stage} />{r.cover && <span className="badge blue" style={{ marginLeft: 6 }}>{r.cover.mine ? "For " + r.cover.lead : "With " + r.cover.by}</span>}</td><td className="small">{r.lead_name}</td><td className="small">{r.why}</td><td className="nw">{fbShort(istDay(r.fb.due_at))}</td>
+        <td><span className={"badge " + (r.fb.sent_at ? "green" : r.fb.state === "missed" ? "red" : "amber")}>{r.fb.sent_at ? "Done " + fbShort(istDay(r.fb.sent_at)) : r.fb.state === "missed" ? "Missed" : "Due"}</span></td><td className="r"><button className={"btn sm nw" + (r.may === "write" && !r.fb.sent_at ? " primary" : " link")} onClick={() => setOpen({ id: r.fb.id })}>{r.may === "write" && !r.fb.sent_at ? "Write one-on-one" : "Open"}</button></td></tr>)}</tbody></table></div>
+        : <Empty>{rows.length ? "Nobody matches." : "No one-on-one is due. A line comes by itself when the company policy's steps ask for one."}</Empty>)}
+    </div>
+    {leads.length > 0 && <div className="card tight"><h3>Team leads</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Team lead</th><th className="r">People</th><th className="r">Team production</th><th className="r">Team quality</th><th className="r" title="Their own weekly reviews sent in time, over the last weeks">Reviews on time</th><th>Last {d.keys.length} weeks</th><th></th></tr></thead><tbody>{leads.map((r) => <tr key={r.id}><td>{r.fb ? <button type="button" className="btn link" style={{ padding: 0, fontWeight: 600 }} onClick={() => setOpen({ id: r.fb.id })}>{r.name}</button> : <b>{r.name}</b>}</td><td className="num">{r.team}</td><td className="num"><FbRed on={r.fig && r.fig.prod != null && r.fig.prod < 95}>{fbPct(r.fig && r.fig.prod)}</FbRed></td><td className="num"><FbRed on={r.fig && r.fig.qa != null && r.fig.qa < 95}>{fbPct(r.fig && r.fig.qa)}</FbRed></td><td className="num"><FbRed on={r.reviews != null && r.reviews < 95}>{fbPct(r.reviews)}</FbRed></td><td><FbStrip strip={r.strip} keys={d.keys} kind={kind} /></td><td className="r">{act(r)}</td></tr>)}</tbody></table></div></div>}
+    {open && <FbOpen id={open.id} onClose={() => setOpen(null)} onDone={done} onChanged={q.reload} />}
+    {time && <FbTime r={time} onClose={() => setTime(null)} onDone={done} />}
+    {many && <FbMany rows={ticked} onClose={() => setMany(false)} onDone={done} />}
+  </div>;
+}
+/* The manager's view: a line a team lead, with Remind (bell and email, once a day) */
+function FbLeads() {
+  const q = useRpc("people.fbLeads", {}, []), rows = (q.data && q.data.rows) || [], [busy, setBusy] = useState(""), [late, setLate] = useState(false), [told, setTold] = useState({});
+  const bad = (r) => r.day_missed + r.week_missed + r.one_missed + r.over, open = (r) => bad(r) + r.day_due + r.week_due, list = rows.filter((r) => !late || bad(r));
+  const remind = async (r) => { setBusy(r.id); try { const x = await rpc("people.fbNudge", { lead_id: r.id }); setTold({ ...told, [r.id]: 1 }); toast(r.name + " is reminded." + (x.mail === "failed" ? " The email failed: " + x.mail_err : ""), x.mail === "failed" ? "err" : undefined); } catch (e) { toast(e.message, "err"); } setBusy(""); };
+  if (!q.data) return <><ErrorBox error={q.error} />{!q.error && <Spinner />}</>;
+  return <><div className="row between mt8" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2"><button className={late ? "" : "on"} onClick={() => setLate(false)}>All {rows.length}</button><button className={late ? "on" : ""} onClick={() => setLate(true)}>Late {rows.filter(bad).length}</button></div><span className="small muted">What each team lead still has open. Missed: the last 14 days. The tasks they typed for themselves are not shown.</span></div>
+    {list.length ? <div className="table-wrap mt8"><table className="t"><thead><tr><th>Team lead</th><th className="r">Feedback to send</th><th className="r">Feedback missed</th><th className="r">Weekly reviews missed</th><th className="r">One-on-ones missed</th><th className="r">Stage time over</th><th className="r" title="Daily feedback sent in time, over the last 8 working days">On time</th><th></th></tr></thead>
+      <tbody>{list.map((r) => <tr key={r.id}><td><b>{r.name}</b> <DeskTag d={r.desk} /><div className="tiny muted">{plural(r.people, "person", "people")}</div></td><td className="num">{r.day_due + r.week_due}</td>{["day_missed", "week_missed", "one_missed", "over"].map((k) => <td key={k} className="num"><FbRed on={r[k] > 0}>{r[k]}</FbRed></td>)}<td className="r">{r.on_time == null ? "–" : <span className={"badge " + (r.on_time >= 95 ? "green" : r.on_time >= 80 ? "amber" : "red")}>{r.on_time}%</span>}</td>
+        <td className="r">{open(r) ? <button className="btn sm" disabled={busy === r.id || told[r.id]} onClick={() => remind(r)}>{told[r.id] ? "Reminded" : "Remind"}</button> : <span className="badge green">All done</span>}</td></tr>)}</tbody></table></div> : <Empty>{rows.length ? "Nobody is late." : "No team lead under you."}</Empty>}</>;
+}
+/* One feedback: written here while it is to send, read here after, with the comments and everything sent before */
+function FbOpen({ id, onClose, onDone, onChanged }) {
+  const q = useRpc("people.fbGet", { id }, [id]), d = q.data, [good, setGood] = useState(""), [note, setNote] = useState(""), [goal, setGoal] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null), [say, setSay] = useState("");
+  const told = (r, ok) => (r.mail === "failed" ? toast(ok + " The email failed: " + r.mail_err, "err") : toast(ok + (r.mail === "none" ? " No email went out: " + r.mail_err : "")));
+  const go = async (op, payload, ok, then) => { setBusy(true); setErr(null); try { const r = await rpc(op, payload); ok && told(r, ok); then(); } catch (e) { setErr(e.message); } setBusy(false); };
+  if (!d) return <Modal title="Feedback" onClose={onClose}><ErrorBox error={q.error} />{!q.error && <Spinner />}</Modal>;
+  const f = d.fb, week = f.kind === "week", one = f.kind === "one", write = d.may === "write" && !f.sent_at, ready = commentOkUI(note) && (!week || (commentOkUI(good) && commentOkUI(goal))), words = f.kind === "week" ? "Weekly review" : one ? "One-on-one" : "Daily feedback", past = d.history.filter((x) => x.id !== f.id);
+  const send = () => (one ? go("people.fbOne", { id, note }, "One-on-one saved.", onDone) : go("people.fbSend", { id, good, note, goal }, "Sent to " + d.person.name + ".", onDone)), again = () => { q.reload(); onChanged(); };
+  return <Modal title={words + " · " + d.person.name} sub={[one ? "Due " + fbShort(istDay(f.due_at)) : fbPer(f.kind, f.day, f.to), FB_STAGE_UI[d.stage] && FB_STAGE_UI[d.stage][0], d.time && fbTimeSays(d.time)].filter(Boolean).join(" · ")} onClose={onClose}
+    footer={write ? <><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={send}>{busy ? "Sending…" : one ? "Save" : week ? "Send review" : "Send feedback"}</button></> : null}>
+    <ErrorBox error={err} />
+    {!one && f.stage !== "lead" && <FbNums f={f.fig} marks={d.marks} desk={d.person.desk} week={week} />}
+    {!one && f.fig.errors && f.fig.errors.length > 0 && <div className="small mb"><b>Audit errors: </b>{f.fig.errors.map(([n, k]) => n + (k > 1 ? " x " + k : "")).join(", ")}</div>}
+    {one && <div className="alert info small mb">{f.sent_at ? "" : "Why: " + f.goal + ". Tell them where they stand, the target, the quality, and by when."}</div>}
+    {write ? <>{week && d.last_goal && <div className="alert info small mb"><b>Last week's goal: </b>{d.last_goal}</div>}{week && <FbArea label="What went well" v={good} set={setGood} rows={2} max={1000} />}<FbArea label={one ? "What was agreed" : week ? "What to improve" : "Your feedback"} v={note} set={setNote} />{week && <FbArea label="Goal for next week" v={goal} set={setGoal} rows={2} max={1000} />}
+      <div className="small muted">{one ? "Kept here and on the coaching card. The person does not get an email." : "Goes to " + d.person.name + " by email and to their bell. Copy to the team lead and the manager."}</div></>
+      : f.sent_at ? <FbSaid f={f} onAgain={d.may === "i" ? null : (n) => go("people.fbResend", n ? { note_id: n } : { id }, "Sent again.", again)} /> : <div className="alert warn small">{FB_SAYS[f.state]}. Not written yet.</div>}
+    {f.sent_at && !one && (d.may === "write" || d.may === "c") && <div className="mt"><Field label="Add a comment"><textarea className="input" rows={2} maxLength={2000} value={say} placeholder="Goes to the person by email and to their bell" onChange={(e) => setSay(e.target.value)} /></Field><button className="btn sm primary" disabled={busy || !commentOkUI(say)} onClick={() => go("people.fbComment", { id, text: say }, "Comment sent.", () => { setSay(""); again(); })}>Send comment</button></div>}
+    {past.length > 0 && <details className="mt"><summary className="small b" style={{ cursor: "pointer" }}>Earlier ({past.length})</summary><div className="stack mt8">{past.map((x) => <div key={x.id} className="card tight"><div className="row between"><b className="small">{({ day: "Daily", week: "Weekly", one: "One-on-one" })[x.kind]} · {fbPer(x.kind, x.day, x.to)}</b><span className={"badge " + ({ sent: "green", late: "amber", missed: "red" }[x.state] || "gray")}>{x.kind === "one" && x.sent_at ? "Done" : FB_SAYS[x.state]}</span></div>{x.sent_at && <FbSaid f={x} />}</div>)}</div></details>}
+  </Modal>;
+}
+function FbSaid({ f, onAgain }) {
+  const L = [["What went well", f.good], [f.kind === "week" ? "What to improve" : f.kind === "one" ? "What was agreed" : "", f.note], [f.kind === "week" ? "Goal for next week" : "", f.kind === "one" ? "" : f.goal]].filter(([, t]) => t);
+  return <div>{L.map(([h, t], i) => <div key={i} className="fb-said">{h && <b>{h}: </b>}{t}</div>)}<div className="tiny muted">{f.by}, {fbAt(f.sent_at)}{f.kind !== "one" && (f.read_at ? " · read " + fbAt(f.read_at) : " · not read yet")} {f.mail && <FbMail x={f} onAgain={onAgain && (() => onAgain())} />}</div>
+    {(f.notes || []).map((n) => <div key={n.id} className="mt8"><b className="small">Comment from {n.by}</b><div className="fb-said">{n.text}</div><div className="tiny muted">{fbAt(n.at)} {n.mail && <FbMail x={n} onAgain={onAgain && (() => onAgain(n.id))} />}</div></div>)}</div>;
+}
+/* One shared review for ticked people who met every mark */
+function FbMany({ rows, onClose, onDone }) {
+  const [good, setGood] = useState(""), [note, setNote] = useState(""), [goal, setGoal] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const send = async () => { setBusy(true); setErr(null); try { const r = await rpc("people.fbMany", { ids: rows.map((x) => x.fb.id), good, note, goal }); toast("Sent to " + plural(r.sent, "person", "people") + "." + (r.failed ? " " + r.failed + " emails failed: open them to send again." : ""), r.failed ? "err" : undefined); onDone(); } catch (e) { setErr(e.message); setBusy(false); } };
+  return <Modal title={"One review for " + plural(rows.length, "person", "people")} sub={rows.map((r) => r.name).join(", ")} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !commentOkUI(good) || !commentOkUI(note) || !commentOkUI(goal)} onClick={send}>{busy ? "Sending…" : "Send to all " + rows.length}</button></>}>
+    <ErrorBox error={err} /><FbArea label="What went well" v={good} set={setGood} rows={2} max={1000} /><FbArea label="What to improve" v={note} set={setNote} /><FbArea label="Goal for next week" v={goal} set={setGoal} rows={2} max={1000} /><div className="small muted">Each one gets their own email with their own numbers.</div></Modal>;
+}
+/* A stage's time (Store Room): extend once with an explanation, close it, or put the start date right */
+function FbTime({ r, onClose, onDone }) {
+  const t = r.time, name = FB_STAGE_UI[t.stage][0], can = t.over && !t.extended && t.stage !== "training", [mode, setMode] = useState(can ? "extend" : t.over ? "close" : "dates"), [why, setWhy] = useState(""), [goal, setGoal] = useState(""), [one, setOne] = useState(false), [ok, setOk] = useState(""), [start, setStart] = useState(t.start || ""), [exp, setExp] = useState(!!t.experienced), [to, setTo] = useState(t.stage === "training" ? "ojt" : "production"), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const plus = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10), ready = commentOkUI(why) && (mode !== "extend" || (commentOkUI(goal) && (t.stage === "ojt" ? one : ok.trim().length > 2))) && (mode !== "dates" || !!start);
+  const save = async () => { setBusy(true); setErr(null); try { if (mode === "close") { await rpc("people.step", { user_id: r.id, kind: to, note: why }); toast(name + " closed."); } else { const x = await rpc("people.fbTime", mode === "extend" ? { user_id: r.id, extend: true, why, goal, one_on_one: one, approved: ok } : { user_id: r.id, start, experienced: exp, why }); toast(mode === "extend" ? name + " extended to " + fbShort(x.ends) + "." + (x.mail === "failed" ? " The email failed: " + x.mail_err : "") : "Dates saved.", x.mail === "failed" ? "err" : undefined); } onDone(); } catch (e) { setErr(e.message); setBusy(false); } };
+  const M = [["extend", "Extend 1 week", !t.extended && t.stage !== "training" && !!t.end], ["close", "Close " + name, true], ["dates", "Dates", !t.extended]].filter(([, , on]) => on);
+  return <Modal title={name + " · " + r.name} sub={"Store Room: " + t.says + (t.stage === "training" ? "." : t.extended ? ", extended by 1 week." : ", then 1 more week if not cleared.")} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={save}>{mode === "extend" ? "Extend 1 week" : mode === "close" ? "Close " + name : "Save dates"}</button></>}>
+    <ErrorBox error={err} /><div className="seg2 mb" style={{ display: "inline-flex" }}>{M.map(([k, l]) => <button key={k} type="button" className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
+    <div className="fb-nums"><div><small>Time given</small><b>{t.says}</b><small>{t.start ? fbShort(t.start) + " to " + fbShort(t.first) : "start date not set"}</small></div><div><small>Last day</small><b><FbRed on={t.over}>{fbShort(t.end)}</FbRed></b><small>{t.over ? "the time is over" : t.day ? "day " + t.day + " of " + t.of : ""}</small></div>{mode === "extend" && <div><small>New last day</small><b>{fbShort(plus(t.end, 7))}</b><small>1 week, only once</small></div>}</div>
+    {t.extended && <div className="alert info small mb"><b>Why it was extended: </b>{t.why}</div>}
+    {mode === "extend" && <><FbArea label="Why is it extended?" v={why} set={setWhy} max={1000} /><FbArea label={"What must they reach by " + fbShort(plus(t.end, 7)) + "?"} v={goal} set={setGoal} rows={2} max={1000} />{t.stage === "ojt" ? <label className="row small" style={{ gap: 8 }}><input type="checkbox" checked={one} onChange={(e) => setOne(e.target.checked)} /> The one-on-one is done. They know why, and what is expected.</label> : <Field label={<>Approved by (Senior Management)<FbMust /></>}><input className="input" maxLength={120} value={ok} onChange={(e) => setOk(e.target.value)} /></Field>}<div className="small muted mt8">Goes to {r.name} by email. Copy to the team lead, the manager and Consulted. Kept in the audit trail.</div></>}
+    {mode === "close" && <><Field label="What is next"><select className="input" value={to} onChange={(e) => setTo(e.target.value)}>{t.stage === "training" && <option value="ojt">OJT</option>}<option value="production">Production</option></select></Field><FbArea label="Why" v={why} set={setWhy} max={280} rows={2} /><div className="small muted">Not cleared, and no time left? Tell them first, then {t.stage === "ojt" || t.stage === "training" ? "HR" : "Senior Management"} (Store Room). For Observation or PIP use Stage in Heads up on People - Stack Rank.</div></>}
+    {mode === "dates" && <><div className="grid g2"><Field label={"The day " + name + " started"}><input className="input" type="date" max={todayISO()} value={start} onChange={(e) => setStart(e.target.value)} /></Field>{(t.stage === "training" || t.stage === "ojt") && <Field label="Hired as"><select className="input" value={exp ? "1" : ""} onChange={(e) => setExp(!!e.target.value)}><option value="">Fresher</option><option value="1">Experienced</option></select></Field>}</div><FbArea label="Why the dates change" v={why} set={setWhy} max={1000} rows={2} /></>}
+  </Modal>;
+}
+/* What a person was sent (owner: by email, on the bell and here). box: on top of My quality and the EV page, hidden while there is nothing. */
+function MyFeedback({ box, go }) {
+  const q = useRpc("people.fbMine", {}, []), d = q.data, [all, setAll] = useState(!box), [busy, setBusy] = useState("");
+  const read = async (id) => { setBusy(id); try { await rpc("people.fbRead", { id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
+  if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (box && !d.rows.length) return null;
+  const rows = all ? d.rows : d.rows.slice(0, Math.max(1, Math.min(3, d.unread)));
+  return <div className="stack my-fb">{!box && <div><h1>My feedback</h1><div className="sub">Your daily feedback and weekly reviews, newest first.</div></div>}
+    <div className="card tight"><div className="row between"><h3>{box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
+      {d.time && <div className="small muted">{FB_STAGE_UI[d.time.stage][0]}{d.time.end ? ": " + fbShort(d.time.start) + " to " + fbShort(d.time.end) : ""}{d.time.extended ? ". Extended: " + d.time.why : ""}</div>}
+      {!rows.length && <Empty>No feedback yet. It comes here, to your email and to the bell.</Empty>}
+      {rows.map((r) => <div key={r.id} className="mt" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="row between mb"><b>{r.kind === "week" ? "Weekly" : "Daily"} · {fbPer(r.kind, r.day, r.to)}</b><span className={"badge " + (r.read_at ? "green" : "teal")}>{r.read_at ? "Read " + fbShort(istDay(r.read_at)) : "New"}</span></div>
+        {r.stage !== "lead" && <FbNums f={r.fig} marks={r.marks} desk={d.desk} week={r.kind === "week"} />}{r.fig.errors && r.fig.errors.length > 0 && <div className="small mb"><b>Audit errors: </b>{r.fig.errors.map(([n, k]) => n + (k > 1 ? " x " + k : "")).join(", ")}</div>}<FbSaid f={r} />
+        {!r.read_at && <button className="btn sm primary mt8" disabled={busy === r.id} onClick={() => read(r.id)}>I have read this</button>}</div>)}</div></div>;
 }
 /* Everyone who reports to the viewer on one list: AR and EV from stack.month, posters from pstack.month, ranked by their percentage
    (each scope has its own total, so points are not compared). */
@@ -11307,7 +11538,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
         {!c && !q.error && <Spinner />}
         {c && (
           <div className="stack" style={{ gap: 14, paddingRight: 30 }}>
-            <ClaimHeader c={c}>{c.view_share && <span className="badge amber" title="This client is shared with you view-only">view only</span>}{!ro && <button className="btn sm" onClick={() => setPatientOf(c.id)}>All claims of this patient</button>}<button className="btn sm" onClick={L.close}>Close</button></ClaimHeader>
+            <ClaimHeader c={c}>{c.view_share && <span className="badge amber" title="This client is shared with you view-only">view only</span>}{!ro && <button className="btn sm" onClick={() => setPatientOf(c.id)}>All claims of this patient</button>}<ClaimRemind c={c} /><button className="btn sm" onClick={L.close}>Close</button></ClaimHeader>
             {c.urgent_to && c.urgent_to === c.assigned_to && c.assigned_at <= c.urgent_at && (c.state === "assigned" || c.state === "in_progress") && <div className="alert err"><b>Urgent.</b> {c.urgent_by_name ? c.urgent_by_name + " gave" : "Your team lead gave"} this claim as urgent: work it first.</div>}
             {c.view_share && <div className="alert warn view-only-note"><b>View only.</b> {c.client_name || "This client"} is shared with you to look at: you can read this claim, its history and its notes. Nothing can be added, changed or assigned here.</div>}
             {c.locked && <div className="alert info"><b>Posting closed this claim: the payment is posted.</b> {ro ? "Anyone can open it to read; it is not on your desk, so there is nothing to work here." : "Anyone can open it to read."} Its notes can no longer be edited (only QA is left).</div>}
@@ -13173,7 +13404,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
     </div>
   );
 }
-const AUDIT_LABEL = { "people.step": "Heads up: step for a person", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+const AUDIT_LABEL = { "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
@@ -13603,7 +13834,7 @@ function QualityAuditView(props) {
         : cur === "rebut" ? <AuditRebuttals meta={d} me={me} onChanged={reload} onOpen={setOpen} />
         : cur === "rework" ? <AuditRework meta={d} onOpen={setOpen} />
         : cur === "errors" ? <AuditErrors meta={d} onSaved={reload} />
-        : <MyQuality me={me} onChanged={reload} onOpen={setOpen} />}
+        : <><MyFeedback {...props} box /><MyQuality me={me} onChanged={reload} onOpen={setOpen} /></>}
       {open && <AuditForm noteId={open} meta={d} me={me} ctx={props.ctx} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }} />}
     </div>
   );
@@ -14273,7 +14504,7 @@ function DeskQaView(props) {
         : cur === "rework" ? <PqaList key={"w" + n} what="rework" onChanged={again} onOpen={setOpen} />
         : cur === "rebut" ? <PqaList key={"r" + n} what="rebuttals" onChanged={again} onOpen={setOpen} />
         : cur === "errors" ? <PqaErrorList cats={d.cats} admin={!!me.is_admin} onSaved={again} />
-        : <><PqaMine key={"m" + n} meta={d} me={me} onChanged={again} onOpen={setOpen} />{d.submitter && <SqaMine onChanged={again} />}</>}
+        : <><MyFeedback {...props} box /><PqaMine key={"m" + n} meta={d} me={me} onChanged={again} onOpen={setOpen} />{d.submitter && <SqaMine onChanged={again} />}</>}
       {open && <PqaCheckModal ledgerId={open.ledger_id} k={open.key} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); again(); }} />}
     </div>
   );
@@ -18120,7 +18351,7 @@ function WorkPanel({ bundle, ctx, me, onDone, onPatient }) {
   return (
     <div className="stack" style={{ gap: 14, paddingRight: 36 }} ref={TG.ref}>
       {TG.ask}
-      <ClaimHeader c={c}><button className="btn sm" onClick={() => skip(false)} disabled={busy} title="Put this claim back on your list and return to your day">← Back to my day</button>{onPatient && <button className="btn sm" onClick={onPatient} title="Every claim of this patient on one screen">All claims of this patient</button>}<span className="tiny muted">opened {fmtWhen(c.started_at)}</span></ClaimHeader>
+      <ClaimHeader c={c}><button className="btn sm" onClick={() => skip(false)} disabled={busy} title="Put this claim back on your list and return to your day">← Back to my day</button>{onPatient && <button className="btn sm" onClick={onPatient} title="Every claim of this patient on one screen">All claims of this patient</button>}<ClaimRemind c={c} /><span className="tiny muted">opened {fmtWhen(c.started_at)}</span></ClaimHeader>
       <ClaimInfo c={c} siblings={bundle.siblings} notes={bundle.notes} />
       <HandoffCard handoffs={bundle.handoffs} role={bundle.handoff_role} compact />
       <LedgerReviewCard data={bundle.ledger} c={c} me={me} onChanged={() => onDone(null)} />
@@ -18230,6 +18461,7 @@ function App() {
   const [wfOpen, setWfOpen] = useState(false);   // the Workflow side tab: a panel over the page, never a page of its own
   const go = useCallback((view, params) => {
     if (view === "workflow") { setWfOpen(true); return; }
+    if (view === "claim") { if (params && params.claim_id) setPalClaim(params.claim_id); return; }   // a reminder kept from a claim
     const g = typedLayerFor({ view: shownRef.current || navRef.current.view, params: navRef.current.params || null }, { view, params: params || null });
     if (g) { g.ask(() => goNow(view, params)); return; }
     goNow(view, params);
@@ -18334,7 +18566,7 @@ function App() {
     : view === "mytasks" ? <MyTasksView {...props} />
     : view === "teamtasks" && me.role === "supervisor" ? <AttentionView {...props} params={{ ...(nav.params || {}), tab: "tasks" }} />
     : view === "files" ? <FilesView {...props} />
-    : view === "dentalev" ? <div className="stack"><EvClaimChecks {...props} /><EvView {...props} /></div>
+    : view === "dentalev" ? <div className="stack"><MyFeedback {...props} box /><EvClaimChecks {...props} /><EvView {...props} /></div>
     : view === "digest" ? <DigestDashboard {...props} />
     : view === "escalations" && me.role === "supervisor" ? <EscalationTrackerView {...props} />
     : view === "inventory" || view === "allocate" ? <InventoryView {...props} initialTab={view === "allocate" ? "allocate" : undefined} />
@@ -18353,6 +18585,8 @@ function App() {
     : view === "health" && me.is_admin ? <DataHealthView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
     : view === "raci" ? <ReportsPage {...props} page="raci" />
+    : view === "peoplefb" && me.role === "supervisor" ? <ReportsPage {...props} page="peoplefb" />
+    : view === "myfeedback" ? <MyFeedback {...props} />
     : view === "client" && me.role === "supervisor" ? <ClientView {...props} />
     : view === "audit" && (me.is_admin || me.access_all) ? <AuditView {...props} />
     : view === "feedback" ? <FeedbackInbox {...props} />

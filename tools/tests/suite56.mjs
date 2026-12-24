@@ -99,8 +99,9 @@ const tiCt = await TI("supervisor.callTime", { from_ms: 0, to_ms: Date.now() + 6
 ok("R4-A: Tina Lead's Time on calls still has Arun Agent's calls", tiCt.by_user.some((x) => x.user_id === U("Arun Agent")) && tiCt.total.minutes === 12, tiCt);
 
 S("R4-B: moving inside the app with an entry typed asks first");
+// (a reminder that opens a claim opens it over the page, as Ctrl+K does: the page under it, and what is typed there, stays)
 ok("R4-B: the app's go() (the menu, the bell, Ctrl+K, links) asks the top typed form or pop-up before moving, as Back and Forward do",
-  /const go = useCallback\(\(view, params\) => \{\s*(?:if \(view === "workflow"\) \{ setWfOpen\(true\); return; \}\s*)?const g = typedLayerFor\(/.test(src) && /if \(g\) \{ g\.ask\(\(\) => goNow\(view, params\)\); return; \}/.test(src));
+  /const go = useCallback\(\(view, params\) => \{\s*(?:if \(view === "workflow"\) \{ setWfOpen\(true\); return; \}\s*)?(?:if \(view === "claim"\) \{ if \(params && params\.claim_id\) setPalClaim\(params\.claim_id\); return; \}[^\n]*\s*)?const g = typedLayerFor\(/.test(src) && /if \(g\) \{ g\.ask\(\(\) => goNow\(view, params\)\); return; \}/.test(src));
 ok("R4-B: Back and Forward, once Discard is pressed, move without asking again (to the start page for the bare address #/)", /g\.ask\(\(\) => goNow\(h\.view \|\| startRef\.current, h\.params\)\)/.test(src));
 ok("R4-B: README says the menu, the bell and Ctrl+K ask too", /the menu, the bell, Ctrl\+K, Back and Forward ask first/.test(readme));
 
