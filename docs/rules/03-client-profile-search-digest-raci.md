@@ -60,13 +60,13 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
   itself when a link points to it.
 - **Edit profile has every setting**, 9 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
-  owner, 24 Dec 2026, page 2.259.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
+  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
   8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
 - **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
   with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from
   Purview Shastra until changed), and the Submission recheck. **Accountable** (Must): the team lead and two backups of each desk.
   **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
-- **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.226.0): a line a scope shows its responsible people, then
+- **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
   "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. But for AR, an auditor is
   an SME or above; an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
   are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit
