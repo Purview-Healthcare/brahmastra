@@ -54,29 +54,38 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   history, Start fresh for the admin, Delete). Then 5 status tiles (green fine, amber in progress, red to fix): Profile (what
   is left to fill; a click opens Edit profile), Quality this month, Ledgers this month, Day summary email (To whom), OneDrive.
 - **Who works it:** one line a desk: Accountable team lead, backups, Responsible (from Shastra unless set), and Quality
-  (Audit): the QA people, whether its team leads and SMEs audit too, the quality target. One line for the RACI Consulted and
+  (Audit): the auditor of each scope, who else can audit, the quality target. One line for the RACI Consulted and
   Informed and the shares.
 - **The rest is folded** (a click opens it): People and desks (change who works it, AR billers, sharing), Files (OneDrive,
   production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
   itself when a link points to it.
-- **Edit profile has every setting**, steps on the left with ✓ done or ! to fill (a click goes to the step): 1 Details,
-  2 Scope of work, 3 Locations, 4 Target and TAT, 5 OneDrive folders, 6 Accountable team leads (Save profile saves 1 to 6),
-  then, each saving on its own: 7 **Quality & Audit** (QA people; also audit: the client's team leads, its SMEs, both on by
-  default; the quality target, 98% by default, 50% to 100%; each biller's audit stage; the QA tracker), 8 Who works each
-  desk & RACI (Responsible team, Consulted and Informed), 9 AR billers & sharing, 10 Emails, 11 EV folders, 12 Ledgers & QA
-  tracker.
+- **Edit profile has every setting**, 9 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
+  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
+  8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
+- **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
+  with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from
+  Purview Shastra until changed), and the Submission recheck. **Accountable** (Must): the team lead and two backups of each desk.
+  **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
+- **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
+  "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. But for AR, an auditor is
+  an SME or above; an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
+  are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit
+  before still can. The "also audit" tick boxes are off the page; what a client had saved stays. (Check: suite211.)
+- **Files is one step** (step 7; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
+  each line with what it is in plain words, if this month is ready (✓) or needs someone (!), Open, and ⋯ (Sync now, Copy path, Edit,
+  ledger steps). "More for EV" has a location's own folder and next month's links.
 - **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.240.0; replaces the numbered step list of 2.174.0 on Add
   client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
   target or TAT and its team lead (backups optional); Submission also asks who does the recheck. An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
-  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (QA people, also audit, quality target) and the AR billers are filled before
-  Create client and saved with it; steps 8, 10, 11 and 12 need the client to exist and say so. After Create client the card
+  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target) and the AR billers are filled before
+  Create client and saved with it; Sharing and Emails need the client to exist and say so. After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
-- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 6 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.240.0).
+- The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 5 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.240.0).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
   later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
-  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 5
+  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 7
   have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
 - **Posting QA sheet (owner, 17 Dec 2026, server 2.179.0):** a client with Payment posting also gets **QA › QA Posting**. Each
   month Brahmastra makes "QA - <Client> - Posting - <Mon YYYY>.xlsx" there and writes the posting audits into it every hour

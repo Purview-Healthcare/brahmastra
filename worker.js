@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.227.0";
+const VERSION = "2.228.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -581,6 +581,8 @@ const EXTRA_COLUMNS = {
     ["resp_team_json", "TEXT NOT NULL DEFAULT '{}'"],
     // the client's QA people (2.139.0): they audit its billers' work in the Audit tab, with its team leads and SMEs
     ["qa_people_json", "TEXT NOT NULL DEFAULT '[]'"],
+    // the auditor of each other scope (owner, 24 Dec 2026, 2.227.0): {"posting": [user ids], "submission": [...], "rejection": [...], "ev": [...]}; AR's are qa_people_json
+    ["qa_auditors_json", "TEXT NOT NULL DEFAULT '{}'"],
     // the client's Quality & Audit settings (2.140.0): do its team leads and SMEs audit too (on by default), and its quality target
     ["qa_leads", "INTEGER NOT NULL DEFAULT 1"], ["qa_smes", "INTEGER NOT NULL DEFAULT 1"], ["qa_target", "REAL NOT NULL DEFAULT 0.98"],
     // The client's logo for the client report (a small image as a data URL; never sent with the client list).
@@ -1162,6 +1164,24 @@ async function qaClientsOf(env, user) {
   // the client's QA person or when saved as A / C / I on the RACI tab (not from being the desk's lead on the profile)
   if (deskOf(user)) { const saved = await qaRaciClients(env, user, cls, true); return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || saved.has(c.id)).map(out); }
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
+}
+/* The auditors sent from the client card, a list a scope: only the scopes sent change. A new pick is active, does not do that scope's
+   work (owner, 24 Dec 2026), and, but for AR, is an SME or above (the desks' audits are theirs). EV's team audits EV only. */
+async function auditorPicks(env, c, sent) {
+  if (!sent || typeof sent !== "object" || Array.isArray(sent)) throw bad("Send the auditors, a list for each scope.");
+  const users = await all(env, "SELECT * FROM users"), by = new Map(users.map((u) => [u.id, u])), out = [], saved = jsonObj(c.qa_auditors_json);
+  for (const k of AUDIT_SCOPES) {
+    if (sent[k] === undefined) continue; if (!Array.isArray(sent[k])) throw bad("Send the auditors, a list for each scope.");
+    const ids = [...new Set(sent[k].map((x) => str(x, 60)).filter(Boolean))].slice(0, 100), was = k === "ar" ? jsonList(c.qa_people_json) : jsonList(JSON.stringify(saved[k] || []));
+    const add = ids.filter((id) => !was.includes(id)), label = SERVICE_NAME[k] || k, does = add.length ? new Set(deskResponsible(c, k, users).ids) : null;
+    for (const id of ids) if (!by.has(id) || !by.get(id).active) throw bad("Someone picked is not active. Open the list again.");
+    for (const id of add) { const u = by.get(id), pu = publicUser(u);
+      if (does.has(id)) throw bad(`${u.name} does the ${label} work on this client, so they cannot audit it.`);
+      if (k !== "ar" && u.role === "user") throw bad(`${u.name} cannot audit ${label}: pick an SME, a team lead or above.`);
+      if (k !== "ev" && evOnly(pu)) throw bad(`${u.name} is on Eligibility Verification: they audit EV only.`); }
+    out.push({ k, ids, add, gone: was.filter((id) => !ids.includes(id)), names: ids.map((id) => by.get(id).name) });
+  }
+  return out;
 }
 /* the clients where this person is on the RACI as Accountable, Consulted or Informed (never only Responsible) */
 async function qaRaciClients(env, user, cls, savedOnly = false) {
@@ -6090,7 +6110,11 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json FROM clients`;
+/* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
+const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
+const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
+const auditPick = (user, clientId, ...kinds) => !!user && user.role === "supervisor" && kinds.some((k) => !!(user.audit_picks && user.audit_picks[k] && user.audit_picks[k].has(clientId)));
 const scopePre = async (env) => ({ cls: await all(env, SCOPE_CLIENTS_SQL), grants: await all(env, "SELECT user_id, client_id, level FROM client_access") });
 async function scopeOf(env, user, pre = null, opt = {}) {
   if (user.is_admin || user.access_all) { user.resp_clients = new Set(); return null; }
@@ -6101,6 +6125,9 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   // a client's QA people (2.139.0) get the client: they audit its billers' work
   const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id)).map((c) => c.id);
   user.resp_clients = new Set(resp);
+  // picked as the auditor of a scope other than AR (2.227.0): they read the client (view only unless it is theirs) and audit that scope
+  user.audit_picks = auditPicksOf(cls, user.id);
+  const picked = [...new Set([].concat(...Object.values(user.audit_picks).map((s) => [...s])))];
   const mine = (user.scope_projects && user.scope_projects.length ? user.scope_projects
     : (user.projects || []).map((p) => (p && p.name != null ? p.name : p))).filter(Boolean);
   // A team lead added by hand with no projects sees everything. A biller added by hand with no projects sees the clients they
@@ -6118,8 +6145,9 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   const own = [...new Set([...handBiller.filter((id) => !offFor.has(id)), ...cls.filter((c) => !offFor.has(c.id) && jsonList(c.roster_names_json).some((n) => names.has(projKey(n)))).map((c) => c.id), ...resp, ...onTeam])];
   // Clients shared person-to-person (Clients & locations, Shared with): they add to what this person sees; a "view" share cannot be changed.
   const grants = pre ? pre.grants.filter((g) => g.user_id === user.id) : await all(env, "SELECT client_id, level FROM client_access WHERE user_id = ?", user.id);
-  user.scope_view_only = new Set(grants.filter((g) => g.level !== "edit" && !own.includes(g.client_id)).map((g) => g.client_id));
-  return [...new Set([...own, ...grants.map((g) => g.client_id)])];
+  const mayEdit = new Set([...own, ...grants.filter((g) => g.level === "edit").map((g) => g.client_id)]);
+  user.scope_view_only = new Set([...grants.map((g) => g.client_id), ...picked].filter((id) => !mayEdit.has(id)));
+  return [...new Set([...own, ...grants.map((g) => g.client_id), ...picked])];
 }
 /* Who may be given a client's claims: an active biller (not a team lead) whose projects include the client. A biller added by
    hand with no projects can be given any client's claims (that is how they come to see it). */
@@ -8482,7 +8510,7 @@ const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDept
 const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
-const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
+const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
 const evClaimSql = (user, col) => (evOnly(user) ? ` AND ${col} IN (SELECT claim_id FROM handoffs WHERE dept = 'ev')` : "");
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
@@ -10461,7 +10489,7 @@ async function subledRun(env, user, payload, write) {
       url: httpsLink(r.web_url, 1000) || "", sent: /^Submitted/i.test(r.next_step || r.st || "") };
     for (const k of new Set([r.claim_no, r.sheet_no == null ? "" : String(r.sheet_no)].filter(Boolean).map((c) => subledKey(c)))) put(k, x);
   }
-  // uploaded this way before, and not (yet) a row that was read: the key has the insurance after "|" (none on uploads before 2.227.0)
+  // uploaded this way before, and not (yet) a row that was read: the key has the insurance after "|" (none on uploads before 2.228.0)
   for (const u of await all(env, `SELECT s.ckey, s.at, s.emp_id, l.title, l.last_sync_at, l.web_url FROM subled_claims s LEFT JOIN ledgers l ON l.id = s.ledger_id WHERE s.client_id = ?`, cl.id)) {
     const [k, payer = ""] = subledSplitKey(u.ckey); if ((led.get(k) || []).some((x) => !x.past && subledSamePayer(x.payer, payer))) continue;
     put(k, { status: k.startsWith("fp:") ? "Uploaded before" : u.last_sync_at && u.last_sync_at > u.at ? "Not in the ledger any more" : "Just added, ledger not read yet", emp_id: u.emp_id, day: "", ledger: u.title || "", past: false, payer, url: httpsLink(u.web_url, 1000) || "", sent: false });
@@ -11334,7 +11362,8 @@ const pqaMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
 // lead on the clients in their scope (owner, 18 Dec 2026: "Payment posting TL will complete the audit of payment posting team":
 // Snehal was not named on the profiles and had no posting audit)
 const pqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "posting")
-  || (!!user && user.role === "supervisor" && !isSME(user) && ["posting", "both"].includes(deskOf(user)) && inScope(user, clientId));
+  || (!!user && user.role === "supervisor" && !isSME(user) && ["posting", "both"].includes(deskOf(user)) && inScope(user, clientId))
+  || auditPick(user, clientId, "posting");   // picked on the client card
 /* ---- Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker): one ledger row at a time on 11 parameters, each right
    or wrong. The score is the right ones out of 11; any of the first three wrong is critical and makes it 0. ---- */
 const SQA_PARAMS = [["facility", "Facility / Location Details", true], ["insurance", "Insurance", true], ["patient", "Correct patient / DOS", true], ["provider", "Provider"], ["cpt", "CPT / Procedure Codes"], ["icd", "ICD / Diagnosis Codes"],
@@ -11343,7 +11372,8 @@ const SQA_BY = new Map(SQA_PARAMS.map((p) => [p.key, p])), SQA_TYPES = ["Critica
 const sqaScore = (wrong) => { const critical = wrong.some((w) => SQA_BY.get(w.key).critical); return { critical, score: critical ? 0 : Math.round((SQA_PARAMS.length - wrong.length) / SQA_PARAMS.length * 1e4) / 1e4 }; };
 // who audits: the Submission supervisor named on the client, the client's team lead, the admin, and every Submission team lead on their clients
 const sqaAuditor = (user, clientId) => ledgerSupervisorOk(user, clientId, "submission")
-  || (!!user && user.role === "supervisor" && !isSME(user) && ["submission", "both"].includes(deskOf(user)) && inScope(user, clientId));
+  || (!!user && user.role === "supervisor" && !isSME(user) && ["submission", "both"].includes(deskOf(user)) && inScope(user, clientId))
+  || auditPick(user, clientId, "submission", "rejection");   // picked on the client card; rejections are worked by the Submission desk
 const sqaClients = async (env, user, clientId) => (await all(env, "SELECT id, name FROM clients WHERE active = 1 AND (id IN (SELECT client_id FROM ledgers WHERE kind = 'submission' AND active = 1) OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(scope_json) THEN scope_json ELSE '[]' END) WHERE value = 'submission')) ORDER BY name"))
   .filter((c) => (!clientId || c.id === clientId) && sqaAuditor(user, c.id));
 // the parts of a Submission ledger row the audit shows and keeps
@@ -11775,7 +11805,7 @@ const OPS = {
     // qa_auditor: audits AR on some client (QA person, team lead / SME, or on its RACI but R): the Audit tab for desk people too
     const qaAuditor = env && env.DB && !evOnly(user) ? (await qaClientsOf(env, user)).length > 0 : false;
     const tg = user && env && env.DB && !evOnly(user) && !deskOf(user) ? await myArTarget(env, user) : null;   // today's own target (Manage › Team)
-    return { user: { ...user, ...(tg ? { capacity: tg.n } : {}), scope_view_only: undefined, resp_clients: [...(user.resp_clients || [])], qa_auditor: qaAuditor }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
+    return { user: { ...user, ...(tg ? { capacity: tg.n } : {}), scope_view_only: undefined, audit_picks: undefined, audit_scopes: user.role === "supervisor" ? Object.keys(user.audit_picks || {}) : [], resp_clients: [...(user.resp_clients || [])], qa_auditor: qaAuditor }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
   "auth.deleteMyAccount": async ({ env, user, payload }) => {
     throw denied("Accounts are removed by the admin only.");
     if (str(payload.confirm, 200).trim().toLowerCase() !== String(user.email || "").toLowerCase()) throw bad("Type your email address exactly to confirm.");
@@ -11998,14 +12028,15 @@ const OPS = {
     const clients = (await all(env, "SELECT * FROM clients ORDER BY active DESC, name")).filter((c) => inScope(user, c.id));
     const locs = await all(env, "SELECT * FROM locations ORDER BY active DESC, name");
     const access = user.role === "supervisor" ? await all(env, "SELECT a.client_id, a.user_id, a.level, a.at, a.granted_by_name, u.name, u.designation, u.department, u.active FROM client_access a JOIN users u ON u.id = a.user_id ORDER BY u.name") : [];
-    const shape = (r) => { const { team_json, roster_names_json, caps_json, logo, ...rest } = r; return { ...rest, has_logo: !!logo, active: !!r.active, auto_allocate: r.auto_allocate == null ? true : !!r.auto_allocate, team: parseTeam(team_json),
+    const shape = (r) => { const { team_json, roster_names_json, caps_json, logo, qa_auditors_json, ...rest } = r; return { ...rest, has_logo: !!logo, active: !!r.active, auto_allocate: r.auto_allocate == null ? true : !!r.auto_allocate, team: parseTeam(team_json),
       ...(roster_names_json !== undefined ? { roster_names: jsonList(roster_names_json), caps: jsonObj(caps_json) } : {}) }; };
     const people = await all(env, "SELECT id, name, active FROM users");
     const nm = new Map(people.map((u) => [u.id, u.name])), activeIds = new Set(people.filter((u) => u.active).map((u) => u.id));
     return { services: SERVICES, clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
-      profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).map((id) => ({ id, name: nm.get(id) || "" })), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
+      profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
+      qa_auditors: Object.fromEntries(Object.entries(jsonObj(c.qa_auditors_json)).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" }))])), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
       // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
       can_edit: (user.role === "supervisor" || (user.lead_clients || []).includes(c.id)) && canEditClient(user, c.id),
       access: access.filter((a) => a.client_id === c.id).map((a) => ({ user_id: a.user_id, name: a.name, designation: a.designation || "", department: a.department || "", active: !!a.active, level: a.level, granted_by_name: a.granted_by_name, at: a.at })) })) };
@@ -12448,8 +12479,10 @@ const OPS = {
   /* the client's QA people (2.139.0): they audit its billers' work in the Audit tab; a team lead or above sets them */
   "clients.saveQa": async ({ env, user, payload }) => {
     if (user.role !== "supervisor" || isSME(user)) throw denied("A team lead or above sets the QA people.");
-    const c = await one(env, "SELECT id, name, qa_people_json, qa_leads, qa_smes, qa_target FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Unknown client.");
+    const c = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Unknown client.");
     editableOr(user, c.id);
+    // the auditor of each scope (2.227.0): checked before anything is written
+    const picks = payload.auditors === undefined ? null : await auditorPicks(env, c, payload.auditors);
     // the Quality & Audit settings (2.140.0): sent only when the form changes them
     if (payload.leads !== undefined || payload.smes !== undefined || payload.target !== undefined) {
       const t = payload.target === undefined ? c.qa_target : Number(payload.target);
@@ -12457,7 +12490,17 @@ const OPS = {
       const leads = payload.leads === undefined ? c.qa_leads : payload.leads ? 1 : 0, smes = payload.smes === undefined ? c.qa_smes : payload.smes ? 1 : 0;
       await run(env, "UPDATE clients SET qa_leads = ?, qa_smes = ?, qa_target = ? WHERE id = ?", leads, smes, Math.round(t * 1000) / 1000, c.id);
       await audit(env, user, "client.qa", c.id, `Quality & Audit: team leads audit ${leads ? "yes" : "no"}, SMEs audit ${smes ? "yes" : "no"}, quality target ${Math.round(t * 1000) / 10}%`);
-      if (payload.people === undefined) return { ok: true };
+      if (payload.people === undefined && !picks) return { ok: true };
+    }
+    if (picks) {
+      for (const p of picks) {
+        if (!p.add.length && !p.gone.length) continue;
+        if (p.k === "ar") await run(env, "UPDATE clients SET qa_people_json = ? WHERE id = ?", JSON.stringify(p.ids), c.id);
+        else await run(env, `UPDATE clients SET qa_auditors_json = json_set(CASE WHEN json_valid(qa_auditors_json) THEN qa_auditors_json ELSE '{}' END, '$.${p.k}', json(?)) WHERE id = ?`, JSON.stringify(p.ids), c.id);
+        await audit(env, user, "client.qa", c.id, `Auditor · ${SERVICE_NAME[p.k] || p.k}: ${p.names.join(", ") || "none"}`);
+        for (const id of p.add) if (id !== user.id) await qaNotice(env, id, `You are the auditor of ${SERVICE_NAME[p.k] || p.k} on ${c.name}: audit the work in the Audit tab.`, c.id);
+      }
+      return { ok: true };
     }
     const ids = [...new Set((Array.isArray(payload.people) ? payload.people : []).map((x) => str(x, 60)).filter(Boolean))].slice(0, 100);
     const act = new Set((ids.length ? await all(env, `SELECT id FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(ids)) : []).map((u) => u.id));
@@ -15107,7 +15150,7 @@ const OPS = {
         can_edit: user.role === "supervisor" && !isSME(user) && canEditClient(user, c.id) };
     });
     return { rows, vp: vpRow ? person(vpRow) : null,
-      people: users.map((u) => ({ id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "" })) };
+      people: users.map((u) => ({ id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) };
   },
   /* The claims behind one missed-task count, for the drop-down with patient names. */
   "raci.missed": async ({ env, user, payload }) => {
@@ -18404,7 +18447,7 @@ const OPS = {
     const mine = emp ? await one(env, "SELECT SUM(CASE WHEN l.kind = 'posting' THEN 1 ELSE 0 END) AS p, SUM(CASE WHEN l.kind = 'submission' THEN 1 ELSE 0 END) AS s FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE upper(r.emp_id) = ? AND r.gone = 0", emp) : null;
     const audits = cls.filter((c) => pqaAuditor(user, c.id)), subs = cls.filter((c) => ledgerSupervisorOk(user, c.id, "submission"));
     const lead = user.role === "supervisor";
-    return { cats: await pqaCats(env), pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: lead && audits.length > 0 && desk !== "submission", sub_lead: lead && subs.length > 0 && desk !== "posting",
+    return { cats: await pqaCats(env), pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: lead && audits.length > 0 && (desk !== "submission" || audits.some((c) => auditPick(user, c.id, "posting"))), sub_lead: lead && subs.length > 0 && desk !== "posting",
       poster: !!(mine && mine.p) || (!lead && (desk === "posting" || desk === "both")), submitter: !!(mine && mine.s) || (!lead && (desk === "submission" || desk === "both")),
       clients: (lead ? cls.filter((c) => pqaAuditor(user, c.id) || ledgerSupervisorOk(user, c.id, "submission")) : []).map((c) => ({ id: c.id, name: c.name, posting: jsonList(c.scope_json).includes("posting"),
         submission: jsonList(c.scope_json).includes("submission"), posting_target: deskTargetOf(c.targets_json, "posting"), submission_target: deskTargetOf(c.targets_json, "submission") })) };

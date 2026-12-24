@@ -537,10 +537,10 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a name in the bar goes to its box", /^1 still needed: Payment posting team lead$/.test(await left()) && (await m.locator(".need-chip").click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
     await pick(row("Payment posting"), "Snail Post");
     ok("all filled: the bar and the box say so", /Everything needed is filled/.test(await left()) && (await m.locator(".need-box.ok").count()) === 1);
-    for (const n of ["7", "9"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
-    ok("steps 7 and 9 can be filled before Create client (QA people, AR billers)", (await m.locator('#pstep-7 .field:has-text("QA people")').count()) === 1 && (await m.locator('#pstep-9 .field:has-text("AR billers on this client")').count()) === 1);
-    await m.locator("#pstep-9 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
-    await m.locator('#pstep-7 input[type=number]').fill("97");
+    for (const n of ["5", "6"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
+    ok("steps 5 and 6 can be filled before Create client (AR billers, auditors)", (await m.locator('#pstep-6 .auditor-t tbody tr').count()) === 2 && (await m.locator('#pstep-5 .field:has-text("AR billers on this client")').count()) === 1);
+    await m.locator("#pstep-5 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
+    await m.locator('#pstep-6 input[type=number]').fill("97");
     await m.locator('button:has-text("Create client")').click(); await t(2500);
     ok("the client is created", /Dr\. Montella Eye Care/.test(await p.innerText(".main")));
     const after = p.locator(".overlay .modal").first();
@@ -568,9 +568,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pick(row(), "Tina Lead");
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
-    await m.locator("#pstep-5 > summary").click(); await t(200);
+    await m.locator("#pstep-7 > summary").click(); await t(200);
     // 2.156.0: Brahmastra makes the sheets is the default; the setup sheet buttons are there
-    ok("step 5: Brahmastra makes the sheets is picked, with the working days", await m.locator('.apt-opt.on:has-text("Brahmastra makes the sheets")').count() === 1 && await m.locator('.apt-make-box .apt-day.on').count() === 5);
+    ok("step 7: Brahmastra makes the sheets is picked, with the working days", await m.locator('.apt-opt.on:has-text("Brahmastra makes the sheets")').count() === 1 && await m.locator('.apt-make-box .apt-day.on').count() === 5);
     ok("the new client setup sheet buttons", await m.locator('button:has-text("Download setup sheet")').count() === 1 && await m.locator('label:has-text("Fill from setup sheet") input[type=file]').count() === 1);
     await m.locator('.apt-opt:has-text("We already have sheets")').click(); await t(300);
     await m.locator('.field:has-text("Whole client: appointment sheets folder") input').fill("https://purview-my.sharepoint.example/:f:/g/personal/x/pdec"); await t(300);

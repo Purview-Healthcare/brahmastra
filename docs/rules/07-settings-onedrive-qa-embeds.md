@@ -125,7 +125,7 @@ admin or the client's team lead can press **Make the QA tracker now** on the cli
 AR quality inside Brahmastra, with Sasha's Third Eye's rules. **One menu tab, Audit**, with sub tabs; each person sees only
 what they need.
 
-- **Who audits:** the client's **QA people** (client card › Quality › QA people, from Purview Shastra; a team lead or above
+- **Who audits:** the client's **QA people** (Edit profile › Quality & Audit, the AR auditor; each other scope has its own auditor there, docs/rules/03; a team lead or above
   sets them; they get the client), and the client's team leads and SMEs. They see every claim the client's billers worked.
   Nobody audits their own work. The admin sees every client.
 - **Everyone on the client's RACI but R audits it (owner, 17 Dec 2026, 2.180.0):** Accountable (each desk's team lead and

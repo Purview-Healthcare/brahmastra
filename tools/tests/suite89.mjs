@@ -89,7 +89,7 @@ S("1. The page: adding an EV-only client no longer sends you back to Manage");
   ok("a daily EV target, 25 to start", /p\.targets = \{ \.\.\.p\.targets, ev: 25 \}/.test(src) && /label="Daily EV target"/.test(src));
   ok("no follow-up for EV only", /None: EV has no follow-up/.test(src));
   ok("location optional for every client (2.153.0)", !/m\.push\("a location"\)/.test(src) && /Optional\. Only one place\? Leave it empty/.test(src));
-  ok("Supervisor (accountable), Supervisor 2 and 3 optional (2.153.0)", /Supervisor \(accountable\)…/.test(src) && /Supervisor 2 \(optional\)…/.test(src) && /Supervisor 3 \(optional\)…/.test(src));
+  ok("EV: one supervisor, two more optional (2.153.0; in RACI › Accountable since 2.259.0)", /ev \? "Supervisor…" : "Team lead…"/.test(src) && /<th>Backup 1<\/th><th>Backup 2<\/th>/.test(src) && /all three get the month-end reminder/.test(src));
   ok("a new EV client does not need the folder (optional, 2.153.0)", !/m\.push\("this month's appointment sheets folder/.test(src) && /optional: add them now or later on the client card/.test(src));
   ok("folders for the whole client and, optionally, each location", /Whole client: appointment sheets folder \(production\)/.test(src) && /A location keeps its own sheets\?/.test(src));
   ok("the save sends ev_folders and says any that did not open", /ev_folders: isNew && f\.scope\.includes\("ev"\)/.test(src) && /r\.ev_warnings/.test(src));
