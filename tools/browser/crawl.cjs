@@ -90,6 +90,8 @@ const THEMES = (process.env.THEMES || 'light').split(',');
     for (let i = 0; i < nTop; i++) {
       await clearModals(); await tops.nth(i).click({ timeout: 8000 }).catch(() => {}); await t(700);
       const m = await p.locator('.nav .menu button').count();
+      // To do is a list, not a menu of pages: look at it open, then close it
+      if (/^To do/.test(tabs[i])) { await note(role, 'To do'); await p.keyboard.press('Escape'); await t(300); continue; }
       if (m) {
         const items = []; for (let j = 0; j < m; j++) items.push((await p.locator('.nav .menu button').nth(j).innerText()).replace(/\d+$/, '').trim());
         console.log(`  [${theme}] ${role} ${tabs[i]} > ${items.join(' · ')}`);
