@@ -106,7 +106,7 @@ else ok("a verifier cannot open the board (server check)", /"dentalev\.board"[\s
 
 S("3. The page");
 ok("Audit has the dental EV board under Eligibility Verification (owner, 23 Dec 2026: the scope switch)", /s\.cur === "ev" \? <EvAudit/.test(src) && /<DentalEvBoard me=\{me\} \/>/.test(src));
-ok("EV view has Dental QA board", /\["board", "Dental QA board"\]/.test(src) && /tab === "board" \? <DentalEvBoard me=\{me\} \/>/.test(src));
+ok("EV view: the board is part of Quality, no tab of its own (owner, 24 Dec 2026)", !/"Dental QA board"\]/.test(src) && /tab === "qa" \? <EvQa s=\{s\} board=/.test(src) && /rpc\("dentalev\.board"|useRpc\("dentalev\.board", \{ client_id: everyClient/.test(src));
 ok("no audit shows the red flag, not 0%", /QA not done · no quality score/.test(src) && /tr\.dq-noqa td/.test(html) && /\.dq-flag\{/.test(html));
 ok("the page reads the same QA columns (client, fatal, non fatal)", /\["client", "Client"/.test(src) && /\["nonfatal", "Non fatal"/.test(src) && /\["fatal", "Fatal"/.test(src));
 
