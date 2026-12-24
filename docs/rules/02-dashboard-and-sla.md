@@ -563,6 +563,9 @@ rules 01, 03 and 04 that say where a page sits.
   under Work", "submission tab should be in front", "same for posting"; Claims is AR's list, they need it little).** Their bar:
   **Payment posting** (or Submission, or Posting & submission) **· Work ▾ · Audit · Live · SLA · Reports · Manage ▾**. Work ▾: Needs
   attention, Claims, Escalation tracker. AR, EV, managers and the admin keep the bar above.
+- **A team lead over AR and EV (owner, 24 Dec 2026, server 2.223.0 / page 2.254.0: "what if someone is accountable for EV & AR").** The AR bar,
+  with one Heads up box and one stack for both. When both are on it, a tag beside each name says AR or EV. Live and Audit have the AR / EV
+  switch. The EV supervisor or backup on a client's card gets it too, when the verifiers report to someone else.
 - **The desk page is one page (owner, 23 Dec 2026, page 2.250.0: "why do we have this desk list & dashboard two separate?").** Desk and
   Ledger only. The old Dashboard is the **Team numbers** box over the list, for team leads: received, done, within TAT, average and back to
   AR for the dates picked, on the client picked in the list; *By day, person, client* opens the rest. Old links to it still work.
