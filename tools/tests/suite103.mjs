@@ -75,7 +75,7 @@ S("Page and docs");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
   ok("the RACI tab: one line per desk, the note that Responsible is filled from Shastra, an editor with Back to Shastra", /function DeskTeamModal/.test(src) && /filled from Purview Shastra/.test(src) && /Back to Shastra/.test(src) && /from Shastra<\/div>/.test(src));
-  ok("the client profile says it too", /Who works each desk \(Responsible, no limit\) is filled from Purview Shastra/.test(src) && /Team lead \(accountable\)…/.test(src));
+  ok("the client profile says it too", /Filled from Purview Shastra\. A change keeps the list as you set it/.test(src) && /a: \["Who answers for it\?"/.test(src));
   ok("the person who makes a client is AR's Accountable by default (kept)", /ar_lead/.test(W));
 }
 const failed = results.filter((x) => !x.pass);

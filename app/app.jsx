@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.258.0";
+const APP_VERSION = "2.259.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1483,7 +1483,7 @@ function Combo({ value, options, onChange, placeholder, disabled, sm, width, cle
   const shown = (needle ? options.filter((o) => (o.label + " " + (o.sub || "")).toLowerCase().includes(needle)) : options).slice(0, 300);
   const pick = (o) => { onChange(o.id); setOpen(false); };
   const searchable = options.length > 7;
-  const kd = (e) => { if (e.key === "Escape") setOpen(false); else if (e.key === "Enter") { e.preventDefault(); if (open && shown.length) pick(shown[0]); } };
+  const kd = (e) => { if (e.key === "Escape") setOpen(false); else if (e.key === "Enter") { e.preventDefault(); const first = shown.find((o) => !o.off); if (open && first) pick(first); } };
   return (
     <div className={"combo" + (sm ? " sm" : "")} ref={ref} style={width ? { width } : undefined}>
       <button type="button" className="combo-ctl" disabled={disabled} onClick={() => setOpen(!open)} onKeyDown={kd}>
@@ -1495,7 +1495,7 @@ function Combo({ value, options, onChange, placeholder, disabled, sm, width, cle
         <div className="combo-list">
           {searchable && <input ref={qRef} className="input sm combo-q" placeholder="Type to search…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={kd} autoComplete="off" />}
           <div className="combo-opts">
-            {shown.map((o) => <button key={String(o.id)} type="button" className={"combo-item" + (String(o.id) === val ? " on" : "")} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{o.label}{o.sub ? <span className="tiny muted"> · {o.sub}</span> : null}</button>)}
+            {shown.map((o) => <button key={String(o.id)} type="button" className={"combo-item" + (String(o.id) === val ? " on" : "")} disabled={!!o.off} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{o.label}{o.sub ? <span className="tiny muted"> · {o.sub}</span> : null}</button>)}
             {!shown.length && <div className="combo-empty muted small">No match.</div>}
           </div>
         </div>
@@ -2070,14 +2070,17 @@ const HELP_TOPICS = [
     s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill the box on top: client name, the work we do, and for each desk a target or time and a team lead. Red boxes are still needed.",
       "The bar at the bottom names what is left. When it is all filled, press Create client. The lines below the box are optional."], to: [["clients"]], p: ["Add client"] },
   { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
-    s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In the Locations part, type the name and press Add location.",
+    s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In step 3, Locations, type the name and press Add location.",
       "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]], p: ["Edit profile"] },
   { id: "profile", t: "Fix a client that says Profile incomplete", k: "profile incomplete missing edit profile scope responsible person target client setup", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations.", "A client with gaps shows Profile incomplete and what is missing.", "Press Edit profile and fill the missing parts.",
       "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]], p: ["Edit profile"] },
   { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme recheck desk owner set person accountable", who: "Team leads and up", f: "l dl",
-    s: ["Open Manage, then Clients & locations, and find the client.", "On the client card or in Edit profile, pick the responsible person for each part, and up to two backups (an SME or anyone) if you want.",
-      "Submission also names who does the recheck after a claim is submitted.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
+    s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile, then open RACI › Accountable: pick the team lead for each desk, and up to two backups (an SME or anyone) if you want. Press Save RACI.",
+      "RACI › Responsible has who does the work. Submission also names there who does the recheck after a claim is submitted.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
+  { id: "scopeauditor", t: "Pick the auditor for each scope of a client", k: "auditor audit quality scope select qa person posting submission rejection eligibility ar who checks the work", who: "Team leads and up", f: "l dl",
+    s: ["Open Manage, then Clients & locations, find the client and press Edit profile.", "Open step 6, Quality & Audit. Each scope has a line with the people who do its work.", "Press Select the auditor and pick a name. A person who does that scope's work is grey: nobody can audit their own work.",
+      "Press Save Quality & Audit. The auditor gets a line in the bell and sees that client, view only, to audit it."], to: [["clients"]], p: ["Edit profile"] },
   { id: "share", t: "Share a client with someone (Shared with)", k: "share client crossover access view only can edit give access another team", who: "Team leads, managers and the VP", f: "l",
     s: ["Open Manage, then Clients & locations, and find the client card.", "Under Shared with, press + Share this client and pick the person.", "Pick View only (they can look, not change) or Can edit (they work it like their own client).",
       "You can take a share back at any time. SMEs cannot share."], to: [["clients"]] },
@@ -3339,12 +3342,13 @@ function useScopePick(me, params, page, handoffs) {
   const sc = useScopes(me), [pick, setPick] = useState((params && (params.scope || (page === "stack" && params.tab === "stack" ? "arev" : ""))) || "");
   if (!sc) return { ready: false, list: [], cur: "", set: setPick };
   const kind = leadKind(me), n = sc.n || {}, own = (k) => k === kind || (kind === "both" && (k === "posting" || k === "submission")), has = (k) => !!me.is_admin || own(k) || n[k] > 0;
+  const pickedFor = (k) => (me.audit_scopes || []).includes(k);   // picked as a client's auditor for that scope (2.226.0)
   let list;
   if (page === "stack") list = [["arev", has("ar") || has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
   // AR's own floor and AR's audit are for AR's team leads (and the client's QA person); a desk's team lead audits their own
   // desk; a manager of posters opens the Posting audit (the server says what they may do in it)
   else if (page === "live") list = [["ar", kind === "ar"], ["ev", has("ev")], ["posting", has("posting")], ["submission", has("submission")]];
-  else list = [["ar", kind === "ar" || !!me.qa_auditor], ["ev", has("ev") || !!(handoffs && handoffs.ev_sup)], ["posting", !!me.is_admin || own("posting") || (!!sc.all && n.posting > 0)], ["submission", has("submission")]];
+  else list = [["ar", kind === "ar" || !!me.qa_auditor], ["ev", has("ev") || !!(handoffs && handoffs.ev_sup) || pickedFor("ev")], ["posting", !!me.is_admin || own("posting") || (!!sc.all && n.posting > 0) || pickedFor("posting")], ["submission", has("submission") || pickedFor("submission") || pickedFor("rejection")]];
   list = list.filter(([, on]) => on).map(([k]) => k);
   if (page !== "audit" && (list.length > 1 || (page === "live" && kind !== "ar" && n.ar > 0))) list = ["all", ...list];
   const mine = page === "stack" && (kind === "ar" || kind === "ev") ? "arev" : kind === "both" ? "posting" : kind;
@@ -5509,7 +5513,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       // 2.156.0: Brahmastra makes the appointment sheets (default), or the team pastes its own folder links
       evMode: "make", evDays: "1111100", evPerLoc: false,
       // 2.174.0: Add client is the same card as Edit profile: Quality & Audit and the AR billers are filled before Create client
-      qa: { people: [], leads: true, smes: true, target: "98" }, ...p }; });
+      qa: { auditors: {}, target: "98" }, ...p }; });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   // 2.156.0: the new client setup sheet
@@ -5547,7 +5551,10 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
   const whyAsk = !isNew && ["ar", "ev"].some((k) => f.scope.includes(k) && Number((client.targets || {})[k]) > 0 && Number(f.targets[k]) > 0 && Number(f.targets[k]) !== Number(client.targets[k]));
   const missing = [...profileMissing(f, locCount), ...(whyAsk && !commentOkUI(f.targetWhy) ? ["a comment why the target changes (step 4)"] : [])];
   // a new client's card (2.174.0): the same steps as Edit profile, read from what is typed so far
-  const draftC = { scope_of_work: f.scope, qa_people: f.qa.people, qa_leads: f.qa.leads, qa_smes: f.qa.smes };
+  const draftC = { scope_of_work: f.scope };
+  // Edit profile: the client as it is now (a step that saves on its own shows its change), the RACI sub tab open, the files that need someone
+  const liveC = (!isNew && ctx.clients.find((x) => x.id === client.id)) || client;
+  const [raciTab, setRaciTab] = useState("all"), [filesNeed, setFilesNeed] = useState(0);
   const addLoc = async () => {
     const n = f.locDraft.replace(/\s+/g, " ").trim();
     if (!n) { setLocMsg("Type the location's name first."); return; }
@@ -5560,7 +5567,8 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
     try { const r = await rpc("locations.save", { client_id: client.id, name: n }); setLocs((x) => [...x, r.location]); set({ locDraft: "" }); setLocMsg(""); toast("Location added: " + r.location.name + "."); }
     catch (e) { setLocMsg(e.message); }
   };
-  const save = async () => {
+  // stay: Save RACI saves the same as Save profile and keeps the card open
+  const save = async (stay) => {
     setBusy(true); setErr(null);
     try {
       // seen: the client as this form opened it; if someone saved it since, the server refuses instead of undoing their change
@@ -5574,17 +5582,18 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       // the setup sheet's AR billers (2.156.0)
       if (isNew && r && r.client && (f.billers || []).length) { try { await rpc("clients.saveTeam", { client_id: r.client.id, team: f.billers }); } catch (e) { toast("AR billers not set: " + e.message + ". Add them on the client card.", "err"); } }
       // Quality & Audit typed before Create client (2.174.0): saved on the new client
-      const qaSet = f.qa.people.length || !f.qa.leads || !f.qa.smes || Number(f.qa.target) !== 98;
-      if (isNew && r && r.client && qaSet && !evOnlyScope(f.scope)) { try { await rpc("clients.saveQa", { client_id: r.client.id, people: f.qa.people.map((x) => x.id), leads: f.qa.leads, smes: f.qa.smes, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + ". Set it in Quality & Audit.", "err"); } }
+      const picks = Object.fromEntries(f.scope.filter((k) => (f.qa.auditors[k] || []).length).map((k) => [k, f.qa.auditors[k].map((x) => x.id)]));
+      if (isNew && r && r.client && (Object.keys(picks).length || Number(f.qa.target) !== 98)) { try { await rpc("clients.saveQa", { client_id: r.client.id, auditors: picks, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + " Set it in Quality & Audit.", "err"); } }
+      if (stay === true) { set({ targetWhy: "" }); await onSaved(r && r.client, { stay: true }); setBusy(false); return; }
       onSaved(r && r.client, isNew ? { made: true } : undefined);
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
   return (
-    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "Fill the top box and press Create client. Everything below it is optional." : "Every setting of the client. Steps 1 to 6: Save profile below. The other steps save on their own."} wide stickFoot={isNew} onClose={onClose}
-      footer={<>{isNew ? <NeedLeft missing={missing} /> : missing.length > 0 && <span className="tiny amber-ink" style={{ marginRight: "auto", maxWidth: 520 }}>Still needed: {missing.join(", ")}.</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || missing.length > 0} onClick={save}>{busy ? "Saving…" : isNew ? "Create client" : "Save profile"}</button></>}>
+    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "Fill the top box and press Create client. Everything below it is optional." : "Every setting of the client. Save profile below saves steps 1 to 5. The other steps save on their own."} wide stickFoot={isNew} onClose={onClose}
+      footer={<>{isNew ? <NeedLeft missing={missing} /> : missing.length > 0 && <span className="tiny amber-ink" style={{ marginRight: "auto", maxWidth: 520 }}>Still needed: {missing.join(", ")}.</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || missing.length > 0} onClick={() => save()}>{busy ? "Saving…" : isNew ? "Create client" : "Save profile"}</button></>}>
       <div className={isNew ? "" : "profile-lay"}>
-      {!isNew && <ProfileNav f={f} missing={missing} c={client} me={me} />}
+      {!isNew && <ProfileNav f={f} missing={missing} c={liveC} me={me} extra={extra} filesNeed={filesNeed} raciTab={raciTab} setRaciTab={setRaciTab} />}
       <div className="stack" style={{ minWidth: 0, flex: 1 }}>
         {err && <div className="alert err">{err}</div>}
         {made && <div className="alert info made-note"><b>{client.name} is created.</b> This is its card: finish any step left here now, or close and come back with Edit profile.</div>}
@@ -5628,11 +5637,10 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
               <input className="input" type="number" min={1} max={48} value={f.tat.subcheck || ""} onChange={(e) => set({ tat: { ...f.tat, subcheck: e.target.value } })} placeholder="48" /></Field>}
           </div> : <div className="tiny muted">Pick the scope of work first.</div>}
         </Step>}
-        <Step n="5" title={isNew && f.scope.includes("ev") ? "OneDrive folders and appointment sheets" : "OneDrive folders"} fold={isNew} note={isNew && f.scope.includes("ev") && f.evMode === "link" ? "Paste your EV folder links" : "Made by itself"} sub="Made by Brahmastra, nothing to link.">
+        {isNew ? <NewProfileMore c={draftC} f={f} set={set} ctx={ctx} me={me} files={
+          <Step n="7" title={f.scope.includes("ev") ? "Files and appointment sheets" : "Files"} fold note={f.scope.includes("ev") && f.evMode === "link" ? "Paste your EV folder links" : "Made by itself"} sub="Made by Brahmastra, nothing to link.">
           <div className="small">In the Purviewautomate OneDrive, <b>Brahmastra Clients › {f.name.trim() || "client"}</b> with <b>Inventory</b> (drop the client's inventory files here; Upload inventory opens it) and <b>Production</b> with a folder per scope (AR, Payment posting, Submission, Rejections), each with a new file every month (e.g. <span className="mono">AR Production - {f.name.trim() || "client"} - Nov 2026.xlsx</span>), one row per entry or desk action. And <b>QA</b> with <b>QA AR</b> and <b>QA EV</b> (Payment posting and Submission QA come later). Everyone at Purview can open them with the link on the client card.</div>
-          {client && client.od && client.od.link ? <a className="btn sm mt8" href={client.od.link} target="_blank" rel="noopener">Open the folder</a> : null}
-          {client && <OdFolderLinks c={client} />}
-          {f.scope.includes("ev") && isNew && <div className="ev-make mt8">
+          {f.scope.includes("ev") && <div className="ev-make mt8">
             <div className="small"><b>Eligibility Verification: appointment sheets</b></div>
             <label className={"apt-opt mt8" + (f.evMode === "make" ? " on" : "")}><input type="radio" name="evmode" checked={f.evMode === "make"} onChange={() => setF((x) => ({ ...x, evMode: "make" }))} />
               <span><b>Brahmastra makes the sheets</b> <span className="pill">default</span> <span className="tiny muted">one sheet a day in the default format; verifiers type their EMP ID</span></span></label>
@@ -5648,7 +5656,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
             <label className={"apt-opt mt8" + (f.evMode === "link" ? " on" : "")}><input type="radio" name="evmode" checked={f.evMode === "link"} onChange={() => setF((x) => ({ ...x, evMode: "link" }))} />
               <span><b>We already have sheets</b> <span className="tiny muted">paste this month's folder link (the client's own format, like Costa or Alpha)</span></span></label>
           </div>}
-          {f.scope.includes("ev") && (isNew ? f.evMode === "link" && <div className="ev-setup mt8">
+          {f.scope.includes("ev") && f.evMode === "link" && <div className="ev-setup mt8">
             <div className="small"><b>Eligibility Verification: this month's folders</b> <span className="tiny muted">(optional: add them now or later on the client card; one appointment sheet a day; each row carries the employee ID; Brahmastra reads every sheet every hour)</span></div>
             <div className="grid g2 mt8">
               <Field label="Whole client: appointment sheets folder (production)"><input className="input" value={evfOf("", "prod") || ""} onChange={(e) => setEvf("", "prod", e.target.value)} placeholder="Paste the OneDrive folder link (https://…)" /></Field>
@@ -5658,90 +5666,73 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
               {f.locations.map((l) => <div key={l} className="grid g3 mt8" style={{ alignItems: "end" }}><div className="small" style={{ paddingBottom: 8 }}><b>{l}</b></div>
                 <Field label="Appointment sheets folder"><input className="input sm" value={evfOf(l, "prod") || ""} onChange={(e) => setEvf(l, "prod", e.target.value)} placeholder="uses the whole-client folder" /></Field>
                 <Field label="QA folder"><input className="input sm" value={evfOf(l, "qa") || ""} onChange={(e) => setEvf(l, "qa", e.target.value)} placeholder="uses the whole-client folder" /></Field></div>)}</div>}
-          </div> : <div className="tiny muted mt8">Eligibility Verification folders (appointment sheets and QA, month by month, for the whole client or a location): on the client card.</div>)}
-        </Step>
-        {!isNew && <Step n="6" title="Accountable team lead for each desk" sub="For each part of the scope: the team lead who answers for it (for AR, you, as the person making the client). They get this client's claims and give them out. Up to two backups cover when they are out. Who works each desk (Responsible, no limit) is filled from Purview Shastra: the people who report to that team lead. See or edit it on the RACI tab.">
-          {f.scope.length ? f.scope.map((k) => (
-            <div key={k} className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <b style={{ width: 150 }}>{SERVICE_UI_NAME[k]}{k === "ar" && <span className="tiny muted" style={{ display: "block", fontWeight: 400 }}>Accountable on the RACI</span>}{k === "ev" && <span className="tiny muted" style={{ display: "block", fontWeight: 400 }}>Supervisors: all get the month-end reminder</span>}</b>
-              <Combo width={240} value={f.resp[k].lead} onChange={(v) => setResp(k, { lead: v })} placeholder={k === "ev" ? "Supervisor (accountable)…" : "Team lead (accountable)…"} options={opts(k)} />
-              <Combo width={210} value={f.resp[k].backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder={k === "ev" ? "Supervisor 2 (optional)…" : "Backup 1 (optional)…"} options={opts(k).filter((o) => o.id !== f.resp[k].lead)} />
-              {f.resp[k].backup && <Combo width={210} value={f.resp[k].backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder={k === "ev" ? "Supervisor 3 (optional)…" : "Backup 2 (optional)…"} options={opts(k).filter((o) => o.id !== f.resp[k].lead && o.id !== f.resp[k].backup)} />}
-            </div>)) : <div className="tiny muted">Pick the scope of work first.</div>}
-          {f.scope.includes("submission") && <div className="row mt8" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <b style={{ width: 150 }}>Submission follow-up</b>
-            <Combo width={260} clearable={false} value={f.resp.subcheck.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
-            {f.resp.subcheck.mode === "person" && <Combo width={240} value={f.resp.subcheck.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}
           </div>}
-        </Step>}
-        {isNew ? <NewProfileMore c={draftC} f={f} set={set} ctx={ctx} me={me} /> : extra && <ProfileMore c={client} ctx={ctx} me={me} extra={extra} />}
+        </Step>} />
+          : <><Step n="5" title="RACI" sub="Everyone on this client in one place."><ProfileRaci c={liveC} f={f} opts={opts} setResp={setResp} ctx={ctx} me={me} extra={extra || {}} tab={raciTab} setTab={setRaciTab} busy={busy} missing={missing} onSave={() => save(true)} /></Step>
+            {extra && <ProfileMore c={liveC} ctx={ctx} me={me} extra={extra} onNeed={setFilesNeed} />}</>}
       </div>
       </div>
     </Modal>
   );
 }
-/* Edit profile (2.140.0): the steps on the left, ✓ done or ! to fill; a click goes to the step */
-const PROFILE_MORE = (c, me) => [...(!evOnlyScope(c.scope_of_work) ? [["7", "Quality & Audit"]] : []), ...(me.role === "supervisor" ? [["8", "Who works each desk & RACI"]] : []), ["9", "AR billers & sharing"],
-  ...(me.role === "supervisor" ? [["10", "Emails"]] : []), ...((c.scope_of_work || []).includes("ev") ? [["11", "EV folders"]] : []), ...(!evOnlyScope(c.scope_of_work) ? [["12", "Ledgers & QA tracker"]] : [])];
+/* Edit profile: the steps on the left, ✓ done or ! to fill; a click goes to the step. Owner, 24 Dec 2026 (2.259.0): everyone in one RACI
+   step (sub tabs R, A, C, I), then the auditor of each scope, then every file in one Files step. */
+const PROFILE_MORE = (c, me) => [["6", "Quality & Audit"], ["7", "Files"], ["8", "Sharing"], ...(me.role === "supervisor" ? [["9", "Emails"]] : [])];
 // the steps a client cannot be saved without (owner rule 15 Dec 2026): name, scope, target or TAT, accountable team lead (2.178.0: tagged Must)
-const PROFILE_MUST = ["1", "2", "4", "6"];
-/* Open folder in OneDrive (owner, 16 Dec 2026): one link a scope, to the client's scope folder; the year and month folders are picked
-   inside. QA: QA AR and QA EV (server QA_FOLDERS, 2.165.0); Payment posting and Submission QA come later. */
-const OD_FOLDER_UI = [["inventory", "Inventory"], ["ar", "AR production"], ["posting", "Payment posting production"], ["submission", "Submission production"], ["rejection", "Rejections production"],
-  ["ev", "Eligibility Verification (appointment sheets)"], ["qa_ar", "QA AR"], ["qa_ev", "QA EV"], ["qa_posting", "QA Posting"]];
-function OdFolderLinks({ c, only }) {
-  const sc = (c.od && c.od.scopes) || {}, scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
-  const want = (k) => (k === "inventory" ? !!(c.od && c.od.inventory) : k === "qa_ar" ? !evOnlyScope(scope) : k === "qa_ev" ? has("ev") : k === "qa_posting" ? has("posting") : has(k));
-  const rows = OD_FOLDER_UI.filter(([k]) => (!only || only.includes(k)) && want(k)).map(([k, l]) => [k, l, k === "inventory" ? { link: c.od.inventory, path: "Brahmastra Clients › " + ((c.od && c.od.name) || c.name) + " › Inventory" } : sc[k] || {}]).filter(([, , x]) => x.link);
-  if (!rows.length) return null;
-  return <table className="od-files od-links mt8"><tbody>{rows.map(([k, l, x]) => <tr key={k}><td className="b">{l}</td><td className="small"><span className="mono">{x.path || ""}</span><div className="tiny muted">pick the year and month inside</div></td>
-    <td style={{ textAlign: "right" }}><a className="btn sm" href={x.link} target="_blank" rel="noopener">Open folder in OneDrive</a></td></tr>)}</tbody></table>;
-}
-function ProfileNav({ f, missing, c, me }) {
-  const has = (re) => missing.some((m) => re.test(m));
-  const core = [["1", "Details", !f.name.trim()], ["2", "Scope of work", !f.scope.length], ["3", "Locations", has(/location/)], ["4", "Target and TAT", !f.scope.length || has(/target|TAT|recheck opens/)], ["5", "OneDrive folders", has(/folder/)],
-    ["6", "Accountable team leads", !f.scope.length || has(/responsible|supervisor|recheck after|who does the recheck/)]];
+const PROFILE_MUST = ["1", "2", "4", "5"];
+const RACI_TABS = (me) => RACI_COLS.filter(([k]) => me.role === "supervisor" || k === "r" || k === "a").map(([k, l]) => [k, l]);
+const raciRowOf = (extra, c) => { const d = extra && extra.raciQ && extra.raciQ.data; return (d && (d.rows || []).find((r) => r.client_id === c.id)) || null; };
+/* the auditors picked for a scope: AR's are the client's QA people */
+const auditorsOf = (c, k) => (k === "ar" ? c.qa_people : (c.qa_auditors || {})[k]) || [];
+const auditScopes = (c) => { const s = (c.scope_of_work || []).filter((k) => SERVICE_UI_NAME[k]); return s.length ? s : ["ar"]; };
+function ProfileNav({ f, missing, c, me, extra, filesNeed, raciTab, setRaciTab }) {
+  const has = (re) => missing.some((m) => re.test(m)), row = raciRowOf(extra, c);
+  const noLead = !f.scope.length || has(/responsible|supervisor/), noCheck = has(/who does the recheck/);
+  const sub = { r: noCheck || (!!row && row.desks.some((d) => !d.r.length)), a: noLead, c: !!row && !row.c.length, i: !!row && !row.i.length };
+  const steps = [["1", "Details", !f.name.trim()], ["2", "Scope of work", !f.scope.length], ["3", "Locations", has(/location/)], ["4", "Target and TAT", !f.scope.length || has(/target|TAT|recheck opens/)],
+    ["5", "RACI", noLead || noCheck], ...PROFILE_MORE(c, me).map(([n, l]) => [n, l, n === "6" ? auditScopes(c).some((k) => !auditorsOf(c, k).length) : n === "7" ? filesNeed > 0 : false])];
   const go = (n) => { const el = document.getElementById("pstep-" + n); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
-  return <nav className="profile-nav" aria-label="Profile steps">{[...core, ...PROFILE_MORE(c, me).map(([n, l]) => [n, l, n === "7" ? !(c.qa_people || []).length && c.qa_leads === false && c.qa_smes === false : false])].map(([n, l, bad]) =>
-    <button key={n} type="button" onClick={() => go(n)} title={bad ? "Still needed" : "Done"}><span>{n}. {l}{PROFILE_MUST.includes(n) && <span className="badge red must-tag" style={{ marginLeft: 6, fontSize: 10 }}>Must</span>}</span><span className={bad ? "amber-ink" : "green-ink"}>{bad ? "!" : "✓"}</span></button>)}</nav>;
+  const mark = (bad) => <span className={bad ? "amber-ink" : "green-ink"}>{bad ? "!" : "✓"}</span>;
+  return <nav className="profile-nav" aria-label="Profile steps">{steps.map(([n, l, bad]) => <React.Fragment key={n}>
+    <button type="button" onClick={() => { if (n === "5") setRaciTab("all"); go(n); }} title={bad ? "Still needed" : "Done"}><span>{n}. {l}{PROFILE_MUST.includes(n) && <span className="badge red must-tag" style={{ marginLeft: 6, fontSize: 10 }}>Must</span>}</span>{mark(bad)}</button>
+    {n === "5" && <div className="profile-sub">{RACI_TABS(me).map(([k, t]) => <button key={k} type="button" className={raciTab === k ? "on" : ""} onClick={() => { setRaciTab(k); go("5"); }} title={sub[k] ? "Nobody yet for a part of it" : "Done"}><span><b>{t[0]}</b> {t}</span>{mark(sub[k])}</button>)}</div>}
+  </React.Fragment>)}</nav>;
 }
 /* Add client (2.174.0, owner; 2.240.0: closed lines under the needed box). Quality & Audit and the AR billers are filled here and
    saved with Create client; the steps that need the client to exist say so, and the card stays open on the new client to finish them. */
-function NewProfileMore({ c, f, set, ctx, me }) {
+function NewProfileMore({ c, f, set, ctx, me, files }) {
   const more = PROFILE_MORE(c, me), on = (n) => more.some(([k]) => k === n);
   const people = ((ctx && ctx.users) || []).filter((u) => u.active).sort((a, b) => ((b.role === "user") - (a.role === "user")) || a.name.localeCompare(b.name));
   const after = (t) => <div className="tiny muted after-create">{t}</div>;
   const setQa = (patch) => set({ qa: { ...f.qa, ...patch } });
   const billers = (f.billers || []).map((id) => ({ id, name: (people.find((u) => u.id === id) || {}).name || "someone" }));
+  const picked = f.scope.filter((k) => (f.qa.auditors[k] || []).length).length;
+  const doers = (k) => (k === "ar" ? billers : []);
   return <>
-    {on("7") && <Step fold note={"Team leads and SMEs audit, target " + (f.qa.target || 98) + "%"} n="7" title="Quality & Audit" sub="Who audits this client's billers in the Audit tab, its quality target, each biller's audit stage, and the QA tracker for Sasha's Third Eye.">
-      <PeoplePicker label="QA people (they audit this client's billers; from Purview Shastra)" value={f.qa.people} onChange={(v) => setQa({ people: v })} people={people} cap={100} />
-      <div className="small"><b>Also audit:</b> <label className="check"><input type="checkbox" checked={f.qa.leads} onChange={(e) => setQa({ leads: e.target.checked })} /> the client's team leads</label> <label className="check"><input type="checkbox" checked={f.qa.smes} onChange={(e) => setQa({ smes: e.target.checked })} /> SMEs</label></div>
-      <div className="row mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={f.qa.target} onChange={(e) => setQa({ target: e.target.value })} /></Field></div>
-      {after("Saved with Create client. Each biller's audit stage and the QA tracker: on this card right after.")}</Step>}
-    {on("8") && <Step fold note="Filled from Purview Shastra" n="8" title="Who works each desk & RACI" sub="The Responsible team of each desk (from Purview Shastra unless you set it) and the client's Consulted and Informed.">
-      {after("Filled from Purview Shastra by itself once the client is made. Change it, and the Consulted and Informed, on this card right after Create client.")}</Step>}
-    {on("9") && <Step fold note={billers.length ? plural(billers.length, "biller") : "Can be added later"} n="9" title="AR billers & sharing" sub="The billers claims go to when they load and in Allocate, and the people this client is shared with.">
+    <Step fold note={billers.length ? plural(billers.length, "AR biller") : "Filled from Purview Shastra"} n="5" title="RACI" sub="Who does the work, and who is Consulted and Informed. The accountable team leads are in the box on top.">
       {f.scope.includes("ar") ? <PeoplePicker label="AR billers on this client" value={billers} onChange={(v) => set({ billers: v.map((x) => x.id) })} people={people} cap={200} />
         : <div className="tiny muted">AR billers are for AR follow-up: tick it in the top box to add them.</div>}
-      {after("Billers are saved with Create client. Sharing with other people: on this card right after.")}</Step>}
-    {on("10") && <Step fold note="Starts by itself for the team leads" n="10" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
+      {after("Billers are saved with Create client. The other desks, Consulted and Informed fill from Purview Shastra by themselves: change them on this card right after Create client.")}</Step>
+    <Step fold note={picked ? plural(picked, "auditor") + " picked" : "Can be added later"} n="6" title="Quality & Audit" sub="Pick who checks the work of each scope, and the quality target.">
+      {f.scope.length ? <AuditorTable rows={f.scope.map((k) => ({ key: k, label: SERVICE_UI_NAME[k], r: doers(k), lead: f.resp[k] && f.resp[k].lead }))} value={f.qa.auditors} onChange={(auditors) => setQa({ auditors })} people={people} later />
+        : <div className="tiny muted">Pick the work in the top box first.</div>}
+      <div className="row mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={f.qa.target} onChange={(e) => setQa({ target: e.target.value })} /></Field></div>
+      {after("Saved with Create client. Each biller's audit stage: on this card right after.")}</Step>
+    {files}
+    <Step fold note="Can be added later" n="8" title="Sharing" sub="People outside this client's own team who can open it.">{after("Share it on this card right after Create client.")}</Step>
+    {on("9") && <Step fold note="Starts by itself for the team leads" n="9" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
       {after("Starts by itself for the team leads in the top box. Preview and send me a test on this card right after Create client.")}</Step>}
-    {on("11") && <Step fold note="Made by itself" n="11" title="EV folders" sub="Appointment sheets and QA folders, month by month.">
-      {after("Set in OneDrive folders above (appointment sheets). The folders month by month show here once the client is made.")}</Step>}
-    {on("12") && <Step fold note="Made by itself" n="12" title="Ledgers & QA tracker" sub="This month's Posting and Submission ledgers and the QA tracker, in OneDrive.">
-      {after("Made by Brahmastra once the client is made. Open them on this card right after Create client.")}</Step>}
   </>;
 }
-function ProfileMore({ c, ctx, me, extra }) {
-  const more = PROFILE_MORE(c, me), on = (n) => more.some(([k]) => k === n);
+function ProfileMore({ c, ctx, me, extra, onNeed }) {
+  const on = (n) => PROFILE_MORE(c, me).some(([k]) => k === n), row = raciRowOf(extra, c);
   return <>
-    {on("7") && <Step n="7" title="Quality & Audit" sub="Who audits this client's billers in the Audit tab, its quality target, each biller's audit stage, and the QA tracker for Sasha's Third Eye."><ProfileQaStep c={c} ctx={ctx} me={me} qaQ={extra.qaQ} /></Step>}
-    {on("8") && <Step n="8" title="Who works each desk & RACI" sub="The Responsible team of each desk (from Purview Shastra unless you set it) and the client's Consulted and Informed."><ProfileRaciStep c={c} raciQ={extra.raciQ} /></Step>}
-    {on("9") && <Step n="9" title="AR billers & sharing" sub="The billers claims go to when they load and in Allocate, and the people this client is shared with."><ClientPeople c={c} ctx={ctx} dir={extra.dir} ro={c.can_edit === false} onSaved={extra.reload} /><AccessRow c={c} ctx={ctx} me={me} onSaved={extra.reload} dir={extra.dir} /></Step>}
-    {on("10") && <Step n="10" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed."><ClientDaySummary c={c} me={me} /></Step>}
-    {on("11") && <Step n="11" title="EV folders" sub="Appointment sheets and QA folders, month by month."><ClientEvFolders c={c} me={me} /></Step>}
-    {on("12") && <Step n="12" title="Ledgers & QA tracker" sub="This month's Posting and Submission ledgers and the QA tracker, in OneDrive."><ClientLedgers c={c} lq={extra.ledgerQ} me={me} />{extra.qaQ && <ClientQa c={c} qq={extra.qaQ} me={me} />}</Step>}
+    <Step n="6" title="Quality & Audit" sub="Pick who checks the work of each scope. The responsible people come from step 5 RACI."><ProfileQaStep c={c} ctx={ctx} me={me} qaQ={extra.qaQ} row={row} extra={extra} /></Step>
+    <Step n="7" title="Files" sub="Every file of this client in OneDrive, by team. Brahmastra makes the monthly ones by itself.">
+      <ClientFiles c={c} lq={extra.ledgerQ} qq={extra.qaQ} me={me} wb={extra.wb} busyFolders={extra.busyFolders} makeFolders={extra.makeFolders} simple onNeed={onNeed} />
+      {(c.scope_of_work || []).includes("ev") && <details className="fold"><summary><b>More for EV</b><span className="muted small">a location's own folder, next month's links, sheets made ahead</span></summary><ClientEvFolders c={c} me={me} /></details>}</Step>
+    <Step n="8" title="Sharing" sub="People outside this client's own team who can open it."><AccessRow c={c} ctx={ctx} me={me} onSaved={extra.reload} dir={extra.dir} /></Step>
+    {on("9") && <Step n="9" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed."><ClientDaySummary c={c} me={me} /></Step>}
   </>;
 }
 const CLIENT_ACTION = { "client.save": "Profile", "client.responsibility": "Responsibility", "client.deskTeam": "Who works a desk", "client.qa": "Quality & Audit", "client.team": "Team", "client.location": "Location", "access.share": "Shared", "access.remove": "Share removed",
@@ -5936,7 +5927,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
           <ClientFiles c={c} lq={ledgerQ} qq={qaQ} me={me} wb={wbStatus} busyFolders={busy} makeFolders={makeFolders} />
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} noFile />}
-          {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <QaPeopleLine c={c} me={me} ctx={ctx} />}</details>}
+          </details>}
           {!ro && me.role === "supervisor" && <details className="fold"><summary><b>Emails</b><span className="muted small">{(c.mails_off || []).length ? plural(c.mails_off.length, "email") + " switched off · " : "all on · "}turn each email on or off · day summary preview, send me a test</span></summary>
             <ClientMails c={c} onChange={onMailsChanged} /><ClientDaySummary c={c} me={me} /></details>}
           {ev && <details className="fold" open={evOnlyScope(c.scope_of_work)}><summary><b>EV folders</b><span className="muted small">appointment sheets and QA, month by month</span></summary><ClientEvFolders c={c} me={me} /></details>}
@@ -5957,8 +5948,10 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
       {locOff && <Confirm title={"Switch off " + locOff.l.name + "?"} confirmLabel="Stopped working here: switch off" danger onNo={() => setLocOff(null)} onYes={() => { const l = locOff.l; setLocOff(null); toggleLoc(l); }}
         text={"Switch a location off only when the team has stopped working it. " + (locOff.last ? `${locOff.l.name} is the only active location of ${locOff.client}. With no active location the client's profile is incomplete and nothing reaches anyone (uploads and allocation need a location) until one is switched on again.`
           : `${locOff.l.name} is taken off uploads and allocation: an upload leaves its rows out. Its claims stay as they are.`) + " Switch it on again here if the work starts again."} />}
-      {prof && <ClientProfileForm ctx={ctx} me={me} key={prof.client ? prof.client.id : "new"} client={prof.client} made={prof.made} extra={{ dir, ledgerQ, qaQ, reload, raciQ }} onClose={() => { setProf(null); reload(); }}
-        onSaved={async (cl, how) => { // Add client (2.174.0): the card stays open on the new client, as Edit profile, to finish steps 7 to 12
+      {prof && <ClientProfileForm ctx={ctx} me={me} key={prof.client ? prof.client.id : "new"} client={prof.client} made={prof.made} extra={{ dir, ledgerQ, qaQ, reload, raciQ, wb: wbStatus, busyFolders: busy, makeFolders }} onClose={() => { setProf(null); reload(); }}
+        onSaved={async (cl, how) => { // Add client (2.174.0): the card stays open on the new client, as Edit profile, to finish the other steps
+          // Save RACI (2.259.0): saved, and the card stays open on the client as it is now
+          if (how && how.stay && cl) { try { const r = await rpc("clients.list"); const nc = (r.clients || []).find((x) => x.id === cl.id); if (nc) setProf((x) => ({ ...x, client: nc })); } catch (e) { setProf(null); } reload(); raciQ.reload && raciQ.reload(); return; }
           if (how && how.made && cl) { try { const r = await rpc("clients.list"); const nc = (r.clients || []).find((x) => x.id === cl.id); setProf(nc ? { client: nc, made: true } : null); } catch (e) { setProf(null); } reload(); raciQ.reload && raciQ.reload(); qaQ.reload && qaQ.reload(); return; }
           setProf(null); reload(); }} />}
       {edit && (
@@ -10197,7 +10190,13 @@ const FILES_GROUPS = [["ar", "AR"], ["ev", "Eligibility Verification (EV)"], ["s
 function filesMonthLedger(list, kind) {
   return list.filter((l) => l.kind === kind && !l.history).sort((a, b) => String(b.month).localeCompare(String(a.month)))[0] || null;
 }
-function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
+/* Edit profile › Files (owner, 24 Dec 2026: "make it better to track and understand simple what they mean"): the same lines, each with
+   what it is in plain words and if this month is ready. */
+const FILES_MEAN = { inventory: ["Inventory", "The claims the client gives us"], ar: ["Production", "What the billers worked, month by month"], qa_ar: ["AR QA", "Audit marks for the billers"],
+  lgposting: ["Posting ledger", "Every payment to post and its status"], eob: ["EOB folder", "The EOBs, with the claim number in the file name"], qa_post: ["Posting QA", "Audit marks for the posters"],
+  lgsubmission: ["Submission ledger", "Every claim to submit and its status"], rej: ["Rejection ledger", "Rejected claims to fix"], qa_sub: ["Submission QA", "Audit marks for the submitters"],
+  evp: ["Appointment sheets", "Patients whose insurance we check each day"], evq: ["EV QA", "Audit marks for the verifiers"] };
+function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders, simple, onNeed }) {
   const [busy, setBusy] = useState(""), [ed, setEd] = useState(null), [lm, setLm] = useState(null), [imp, setImp] = useState(false), [allL, setAllL] = useState(false);
   const scope = c.scope_of_work || [], has = (k) => !scope.length ? k === "ar" : scope.includes(k);
   const sc = (c.od && c.od.scopes) || {}, odn = (c.od && c.od.name) || c.name, root = CLIENT_ROOT_UI + " › " + odn;
@@ -10255,19 +10254,51 @@ function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
     lines.posting.push({ id: "eob", what: "EOB folder", path: folder("eob", root + " › Production › Payment posting › EOB"), link: sc.eob && sc.eob.link, note: "Read with the Posting ledger. Claim # in each file name",
       sync: pl.ledger ? () => syncLedger(pl.ledger) : null, syncing: pl.syncing, edit: { key: "eob", folder: true } });
   }
-  const groups = FILES_GROUPS.filter(([k]) => lines[k].length);
+  const groups = FILES_GROUPS.filter(([k]) => lines[k].length).sort(([a], [b]) => (simple ? ["ar", "posting", "submission", "ev"].indexOf(a) - ["ar", "posting", "submission", "ev"].indexOf(b) : 0));
+  // this month in a few words: [ready, words]; ready false = someone has to add or fix it; nothing is asked for while it still loads
+  const monthOf = (x) => {
+    if (x.id === "ar" || x.id === "rej") { const st = wb(x.id === "ar" ? c.id : c.id + ":rejection"); return st && !st.ok ? [false, "Last copy failed: " + String(st.error || "").slice(0, 80)] : [true, st && st.at ? "Last row " + fmtWhen(st.at) : "No rows yet"]; }
+    if (x.id === "qa_ar") return !qq.data ? [null, "Loading…"] : qa && qa.path ? [true, qa.read_at ? "Read " + fmtWhen(qa.read_at) : "Made, not read yet"] : [null, "Brahmastra makes it within the hour"];
+    if (x.id === "evp") { const p = evF("prod"); return evQ.error ? [false, "Could not be checked: " + evQ.error] : !ev ? [null, "Loading…"] : !p ? [false, "Add this month's folder"] : p.read_error ? [false, String(p.read_error).slice(0, 100)] : [true, p.read_at ? plural(p.files_n, "sheet") + ", read " + fmtWhen(p.read_at) : "Added, not read yet"]; }
+    if (x.id === "evq") { const q = evF("qa"); return !ev ? [null, evQ.error ? "Could not be checked" : "Loading…"] : !q ? [null, "No QA folder for this month yet"] : q.read_error ? [false, String(q.read_error).slice(0, 100)] : [true, q.read_at ? "Read " + fmtWhen(q.read_at) : "Added, not read yet"]; }
+    if (x.ledgerKind) return !lq.data ? [null, "Loading…"] : [false, "Not made for this month"];
+    if (x.ledger) { const l = x.ledger; return l.last_sync_at && l.sync && l.sync.ok === false ? [false, "Last sync failed: " + String(l.sync.error || "").slice(0, 80)] : [true, l.last_sync_at ? "Synced " + fmtWhen(l.last_sync_at) : "Made, not synced yet"]; }
+    return x.link ? [true, "Folder ready"] : [null, "Folder not made yet"];
+  };
+  const states = simple ? groups.flatMap(([k]) => lines[k].map(monthOf)) : [], ready = states.filter((x) => x[0]).length, need = states.filter((x) => x[0] === false).length;
+  useEffect(() => { if (onNeed) onNeed(need); }, [need]);
   const makeBtn = <button className="btn sm link" disabled={!!busy} onClick={() => go("make", async () => { const r = await rpc("ledger.create", { client_id: c.id }); toast(r.ledgers.some((l) => l.made) ? "This month's ledgers are made in OneDrive." : "This month's ledgers were already there."); lq.reload(); })}>Make this month's ledgers</button>;
   const noOd = !(c.od && c.od.link);
+  const ledgerSteps = (x, own) => <>{me.is_admin && x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "mode", l: x.ledger })}>{x.ledger.mode === "live" ? "Set to Test mode" : "Turn Live"}</button>}
+                {me.is_admin && x.ledger && x.ledger.mode !== "live" && <button className="btn sm link" onClick={() => setLm({ t: "fill", l: x.ledger })}>Names to Emp IDs</button>}
+                {!own && makeBtn}
+                {!own && me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</>;
   return (
-    <div className="od-box mt8 files-box">
-      <div className="small row between"><span><b>Files</b> <span className="muted">· one line a file or folder. Edit changes the path: type it, or pick it from OneDrive.</span></span>
+    <div className={simple ? "files-box" : "od-box mt8 files-box"}>
+      <div className="small row between"><span>{simple ? <span className="row" style={{ gap: 6 }}>{ready > 0 && <span className="badge green">{ready} ready</span>}{need > 0 && <span className="badge amber">{need} {need === 1 ? "needs" : "need"} you</span>}</span>
+        : <><b>Files</b> <span className="muted">· one line a file or folder. Edit changes the path: type it, or pick it from OneDrive.</span></>}</span>
         <span className="row" style={{ gap: 6 }}>{ledgers.length > 0 && <button className="btn sm" aria-expanded={allL} onClick={() => setAllL(!allL)}>{allL ? "Hide all ledgers" : "All ledgers (" + ledgers.length + ")"}</button>}
           {canEdit && !evOnlyScope(scope) && <details className="more-menu"><summary className="btn sm" aria-label="Ledger steps">Ledger steps ⋯</summary><div className="more-list">{makeBtn}
             {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
           {c.od && c.od.link && <a className="btn sm" href={c.od.link} target="_blank" rel="noopener">Client folder ↗</a>}</span></div>
       {noOd && <div className="small mt8"><span className={c.od && c.od.status && c.od.status.ok === false ? "red-ink" : "muted"}>{c.od && c.od.status && c.od.status.ok === false ? "The folders could not be made: " + String(c.od.status.error || "").slice(0, 140) : DEMO ? "Not made in demo mode (the live app makes them within the hour)." : "The folders are being made (within the hour)."}</span>
         {c.can_edit !== false && <button className="btn sm" disabled={busyFolders} onClick={() => makeFolders(c)}>Make folders now</button>}</div>}
-      <div className="table-wrap mt8"><table className="t files-t"><thead><tr><th>What</th><th>Current path in OneDrive</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+      {simple ? <><div className="table-wrap mt8"><table className="t files-t files-simple"><thead><tr><th>File</th><th>What it is</th><th>This month</th><th></th></tr></thead>
+        {groups.map(([k, label]) => <tbody key={k}><tr className="files-grp"><td colSpan={4}>{label}</td></tr>
+          {lines[k].map((x) => { const [good, words] = monthOf(x), mean = FILES_MEAN[x.id] || [x.what, ""], edit = canEdit && x.edit && !noOd; return <tr key={x.id} data-line={x.id}>
+            <td className="b">{mean[0]}{x.badge && x.badge[1] !== "Live" && <> <span className={"badge " + x.badge[0]}>{x.badge[1]}</span></>}</td>
+            <td className="small">{mean[1]}<div className="tiny muted mono">{x.path}</div></td>
+            <td className="small">{good === false ? <span className="amber-ink"><b>!</b> {words}</span> : good ? <><span className="green-ink">✓</span> {words}</> : <span className="muted">{words}</span>}</td>
+            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              {safeHref(x.link) ? <a className="btn sm" href={safeHref(x.link)} target="_blank" rel="noopener">Open ↗</a> : good === false && edit ? <button className="btn sm primary" disabled={!!busy} onClick={() => setEd(x)}>{x.edit.ev ? "Add link" : "Add"}</button> : null}
+              {(x.sync || !x.pathMuted || edit) && <details className="more-menu" style={{ display: "inline-block" }}><summary className="btn sm" aria-label={"More for " + mean[0]}>⋯</summary><div className="more-list">
+                {x.sync && <button className="btn sm link" disabled={!!busy} onClick={x.sync}>{x.syncing ? "Syncing…" : x.syncLabel || "Sync now"}</button>}
+                {!x.pathMuted && <button className="btn sm link" onClick={() => copyPath(x.path)}>Copy path</button>}
+                {edit && <button className="btn sm link" disabled={!!busy} onClick={() => setEd(x)}>Edit</button>}
+                {canEdit && (x.ledger || x.ledgerKind) && ledgerSteps(x, true)}</div></details>}
+            </td></tr>; })}</tbody>)}
+      </table></div><div className="tiny muted mt8">⋯ has Sync now, Copy path and Edit.</div></>
+      : <div className="table-wrap mt8"><table className="t files-t"><thead><tr><th>What</th><th>Current path in OneDrive</th><th>Status</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
         {groups.map(([k, label]) => <tbody key={k}><tr className="files-grp"><td colSpan={4}>{label}</td></tr>
           {lines[k].map((x) => <tr key={x.id} data-line={x.id}>
             <td className="b">{x.what}{x.badge && <> <span className={"badge " + x.badge[0]}>{x.badge[1]}</span></>}{x.sub && <div className="tiny muted">{x.sub}</div>}</td>
@@ -10279,12 +10310,9 @@ function ClientFiles({ c, lq, qq, me, wb, busyFolders, makeFolders }) {
                 : !x.pathMuted && <button className="btn sm" onClick={() => copyPath(x.path)}>Copy path</button>}
               {canEdit && x.edit && !noOd && <button className="btn sm" disabled={!!busy} onClick={() => setEd(x)}>Edit</button>}
               {canEdit && (x.ledger || x.ledgerKind) && <details className="more-menu" style={{ display: "inline-block" }}><summary className="btn sm" aria-label="More ledger steps">⋯</summary><div className="more-list">
-                {me.is_admin && x.ledger && <button className="btn sm link" onClick={() => setLm({ t: "mode", l: x.ledger })}>{x.ledger.mode === "live" ? "Set to Test mode" : "Turn Live"}</button>}
-                {me.is_admin && x.ledger && x.ledger.mode !== "live" && <button className="btn sm link" onClick={() => setLm({ t: "fill", l: x.ledger })}>Names to Emp IDs</button>}
-                {makeBtn}
-                {me.is_admin && <button className="btn sm link" onClick={() => setImp(true)}>Import past ledger</button>}</div></details>}
+                {ledgerSteps(x)}</div></details>}
             </td></tr>)}</tbody>)}
-      </table></div>
+      </table></div>}
       {allL && ledgers.length > 0 && <ClientLedgers c={c} lq={lq} me={me} />}
       {ed && <FilesEditModal c={c} x={ed} ev={ev} onClose={() => setEd(null)} onDone={() => { setEd(null); lq.reload(); qq.reload(); if (has("ev")) evQ.reload(); }} />}
       {lm && lm.t === "title" && <LedgerEditModal c={c} l={lm.l} me={me} onClose={() => setLm(null)} onDone={() => { setLm(null); lq.reload(); }} />}
@@ -14434,18 +14462,6 @@ function ClientDeskTargets({ c, me, onSaved }) {
     return <span key={k} style={t ? undefined : { background: "var(--amber-soft, #FFF4E0)", padding: "2px 8px", borderRadius: 6 }}><b>{k === "posting" ? "Payment posting target:" : "Submission target:"}</b>{" "}
       {sup ? <DeskTargetCell client={c} kind={k} target={t} onSaved={onSaved} /> : t ? (k === "posting" ? fmtMoney(t) + " a day" : fmtInt(t) + " claims a day") : <span className="badge amber">Target not set</span>}</span>; })}</div>;
 }
-/* the client's QA people, on its card (Quality): a team lead or above sets them */
-function QaPeopleLine({ c, me, ctx }) {
-  const [edit, setEdit] = useState(false), [val, setVal] = useState(c.qa_people || []), [busy, setBusy] = useState(false);
-  const can = me.role === "supervisor" && c.can_edit !== false && !/\bsme\b/i.test(me.designation || "");
-  const people = ((ctx && ctx.users) || []).filter((u) => u.active);
-  const save = async () => { setBusy(true); try { await rpc("clients.saveQa", { client_id: c.id, people: val.map((p) => p.id) }); toast("QA people saved."); c.qa_people = val; setEdit(false); } catch (e) { toast(e.message, "err"); } setBusy(false); };
-  return <div className="small mt8"><b>QA people (Audit tab):</b> {(c.qa_people || []).map((p) => p.name).join(", ") || <span className="muted">none yet; the client's team leads and SMEs audit</span>}
-    {can && <button className="btn sm link" onClick={() => setEdit(true)}>Edit</button>}
-    {edit && <Modal title={"QA people · " + c.name} sub="They audit this client's billers' work in the Audit tab, with its team leads and SMEs. From Purview Shastra." onClose={() => setEdit(false)} narrow footer={<><button className="btn" onClick={() => setEdit(false)}>Cancel</button><button className="btn primary" disabled={busy} onClick={save}>Save</button></>}>
-      <PeoplePicker label="QA people" value={val} onChange={setVal} people={people} cap={100} />
-    </Modal>}</div>;
-}
 /* The client card (owner, 14 Dec 2026, 2.140.0): short, what matters on top (status tiles, who works it), the rest folded. */
 function ClientTiles({ c, qa, ledgers, onFix }) {
   const gaps = (c.profile_gaps || []).length, odOk = !!(c.od && c.od.link), odBad = !!(c.od && c.od.status && c.od.status.ok === false);
@@ -14463,6 +14479,7 @@ function ClientTiles({ c, qa, ledgers, onFix }) {
   return <div className="client-tiles mt8">{tiles.map(([l, v, sub, tone, on]) => <div key={l} className={"client-tile " + tone} onClick={on || undefined} role={on ? "button" : undefined} style={on ? { cursor: "pointer" } : undefined}>
     <div className="l">{l}</div><div className="v">{v}</div><div className="tiny muted">{sub}</div></div>)}</div>;
 }
+const canAuditToo = (c) => ["its team leads" + (c.qa_leads === false ? " (not AR)" : ""), (c.scope_of_work || []).includes("ar") && c.qa_smes !== false ? "its SMEs (AR)" : ""].filter(Boolean).join(" and ") + " can audit too";
 /* Who works it: one line a desk, Accountable team lead, backups, the Responsible team (from Shastra unless set), and the QA people */
 function ClientWhoWorks({ c, row }) {
   const names = (xs) => (xs || []).map((p) => p.name);
@@ -14473,44 +14490,118 @@ function ClientWhoWorks({ c, row }) {
   return <div className="mt8"><div className="b small">Who works it</div>
     <div className="table-wrap"><table className="t who-works"><thead><tr><th>Desk</th><th>Accountable (team lead)</th><th>Backups</th><th>Responsible (who works it)</th></tr></thead>
       <tbody>{desks.map((d) => <tr key={d.key}><td><b>{d.label}</b></td><td>{short(d.a, 2)}</td><td>{short(d.backups, 2)}</td><td>{short(d.r)}{d.auto && (d.r || []).length > 0 ? <span className="tiny muted"> · from Shastra</span> : null}{d.ar ? <span className="tiny muted"> · the client's billers</span> : null}</td></tr>)}
-        {!evOnlyScope(c.scope_of_work) && <tr><td><b>Quality (Audit)</b></td><td>{(c.qa_people || []).map((p) => p.name).join(", ") || "–"}</td><td>–</td><td className="tiny muted">{[c.qa_leads !== false ? "its team leads" : "", c.qa_smes !== false ? "its SMEs" : ""].filter(Boolean).join(" and ") ? "plus " + [c.qa_leads !== false ? "its team leads" : "", c.qa_smes !== false ? "its SMEs" : ""].filter(Boolean).join(" and ") : "only the QA people"} · target {Math.round((c.qa_target || 0.98) * 1000) / 10}%</td></tr>}</tbody></table></div>
+        <tr><td><b>Quality (Audit)</b></td><td colSpan={2} className="small">{auditScopes(c).map((k) => <div key={k}>{SERVICE_UI_NAME[k]}: {auditorsOf(c, k).map((p) => p.name).join(", ") || <span className="amber-ink">no auditor picked</span>}</div>)}</td><td className="tiny muted">{canAuditToo(c)} · target {Math.round((c.qa_target || 0.98) * 1000) / 10}%</td></tr></tbody></table></div>
     {row && <div className="tiny muted">RACI: Consulted {names(row.c).join(", ") || "–"} · Informed {names(row.i).join(", ") || "–"}{(c.access || []).length ? " · shared with " + c.access.map((a) => a.name).join(", ") : ""}</div>}</div>;
 }
-/* Edit profile › Quality & Audit (2.140.0): QA people, whether the team leads and SMEs audit too, the quality target, each biller's
-   audit stage, and the QA tracker */
-function ProfileQaStep({ c, ctx, me, qaQ }) {
-  const [people, setPeople] = useState(c.qa_people || []), [leads, setLeads] = useState(c.qa_leads !== false), [smes, setSmes] = useState(c.qa_smes !== false);
+/* The auditor of each scope (owner, 24 Dec 2026): one line a scope, its responsible people, then the auditor. Who does the scope's work
+   cannot be picked, and but for AR an auditor is an SME or above. rows: { key, label, r, lead }; value: { scope: [{ id, name }] }. */
+function AuditorTable({ rows, value, onChange, people, ro, later }) {
+  const [extra, setExtra] = useState({});
+  const pick = (k, i, id) => { const cur = (value[k] || []).slice(), p = id && people.find((x) => x.id === id); if (p) cur[i] = { id: p.id, name: p.name }; else cur.splice(i, 1);
+    onChange({ ...value, [k]: cur.filter((x, n, a) => x && a.findIndex((y) => y.id === x.id) === n) }); setExtra({ ...extra, [k]: false }); };
+  const optsOf = (d, now) => { const does = new Set(d.r.map((p) => p.id)), have = new Set((value[d.key] || []).map((p) => p.id));
+    const list = people.filter((p) => ((does.has(p.id) || d.key === "ar" || p.lead || p.role === "supervisor") && !have.has(p.id)) || (now && p.id === now.id));
+    if (now && !list.some((p) => p.id === now.id)) list.unshift(now);
+    const off = (p) => does.has(p.id) && !(now && now.id === p.id);   // shown grey, with why
+    return list.sort((a, b) => (off(a) - off(b)) || ((b.id === d.lead) - (a.id === d.lead))).map((p) => ({ id: p.id, label: p.name, off: off(p), sub: off(p) ? "Cannot pick: does this work" : p.id === d.lead ? "Suggested: team lead of this scope" : [p.designation, p.department].filter(Boolean).join(" · ") })); };
+  return <div className="table-wrap auditor-wrap"><table className="t auditor-t"><thead><tr><th>Scope</th><th>Responsible (does the work)</th><th>Auditor (checks the work)</th><th></th></tr></thead>
+    <tbody>{rows.map((d) => { const v = value[d.key] || [], slots = ro ? [] : [...v, ...(!v.length || extra[d.key] ? [null] : [])];
+      return <tr key={d.key} data-scope={d.key}><td><b>{d.label}</b></td>
+        <td><div className="pill-list" style={{ gap: 4 }}>{d.r.slice(0, 8).map((p) => <span key={p.id} className="badge gray">{p.name}</span>)}{d.r.length > 8 && <span className="tiny muted">+{d.r.length - 8} more</span>}{!d.r.length && <span className="tiny muted">{later && d.key !== "ar" ? "from Purview Shastra, after Create client" : "nobody yet: add them in step 5 RACI"}</span>}</div></td>
+        <td>{ro ? v.map((p) => p.name).join(", ") || "–" : slots.map((p, i) => <div key={p ? p.id : "new"} style={{ marginTop: i ? 4 : 0 }}><Combo value={p ? p.id : ""} onChange={(id) => pick(d.key, i, id)} placeholder="Select the auditor…" options={optsOf(d, p)} /></div>)}
+          {!ro && v.length > 0 && !extra[d.key] && <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setExtra({ ...extra, [d.key]: true })}>+ One more auditor</button>}</td>
+        <td>{v.length ? <span className="small"><span className="green-ink">✓</span> Set</span> : <span className="badge amber">{later ? "Can wait" : "Needed"}</span>}</td></tr>; })}</tbody></table></div>;
+}
+/* Edit profile › Quality & Audit: the auditor of each scope, the quality target, and each biller's audit stage */
+function ProfileQaStep({ c, ctx, me, qaQ, row, extra }) {
+  const scopes = auditScopes(c), now = () => Object.fromEntries(scopes.map((k) => [k, auditorsOf(c, k)]));
+  const [picks, setPicks] = useState(now), [touched, setTouched] = useState(false);
   const [target, setTarget] = useState(String(Math.round((c.qa_target || 0.98) * 1000) / 10)), [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const sig = JSON.stringify([scopes, now()]);
+  useEffect(() => { if (!touched) setPicks(now()); }, [sig]);
+  const can = me.role === "supervisor" && !isSmeUI(me) && c.can_edit !== false;
+  const people = (extra.raciQ && extra.raciQ.data && extra.raciQ.data.people) || ((ctx && ctx.users) || []).filter((u) => u.active);
+  const rows = scopes.map((k) => { const d = row && row.desks.find((x) => x.key === k);
+    return { key: k, label: SERVICE_UI_NAME[k], r: d ? d.r : k === "ar" ? Object.entries(c.team_names || {}).map(([id, name]) => ({ id, name })) : [], lead: d && d.a[0] ? d.a[0].id : c[k + "_lead"] || "" }; });
+  const set = rows.filter((d) => (picks[d.key] || []).length).length, need = rows.length - set;
   const save = async () => { setBusy(true); setErr(null);
-    try { await rpc("clients.saveQa", { client_id: c.id, people: people.map((p) => p.id), leads, smes, target: Number(target) / 100 }); Object.assign(c, { qa_people: people, qa_leads: leads, qa_smes: smes, qa_target: Number(target) / 100 }); toast("Quality & Audit saved."); }
+    try { await rpc("clients.saveQa", { client_id: c.id, auditors: Object.fromEntries(scopes.map((k) => [k, (picks[k] || []).map((p) => p.id)])), target: Number(target) / 100 }); toast("Quality & Audit saved."); setTouched(false); extra.reload && extra.reload(); }
     catch (e) { setErr(e); } setBusy(false); };
   const team = Object.entries(c.team_names || {}).map(([id, name]) => ({ id, name }));
   const [stage, setStage] = useState(null);
   return <div>
     <ErrorBox error={err} />
-    <PeoplePicker label="QA people (they audit this client's billers; from Purview Shastra)" value={people} onChange={setPeople} people={((ctx && ctx.users) || []).filter((u) => u.active)} cap={100} />
-    <div className="small"><b>Also audit:</b> <label className="check"><input type="checkbox" checked={leads} onChange={(e) => setLeads(e.target.checked)} /> the client's team leads</label> <label className="check"><input type="checkbox" checked={smes} onChange={(e) => setSmes(e.target.checked)} /> its SMEs</label></div>
-    <div className="row mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={target} onChange={(e) => setTarget(e.target.value)} /></Field>
-      <button className="btn primary" style={{ marginBottom: 6 }} disabled={busy} onClick={save}>Save Quality & Audit</button></div>
+    <div className="row" style={{ gap: 6, marginBottom: 8 }}>{set > 0 && <span className="badge green">{plural(set, "scope")} {set === 1 ? "has" : "have"} an auditor</span>}{need > 0 && <span className="badge amber">{need} {need === 1 ? "needs" : "need"} an auditor</span>}</div>
+    <AuditorTable rows={rows} value={picks} onChange={(v) => { setTouched(true); setPicks(v); }} people={people} ro={!can} />
+    <div className="tiny muted mt8">Nobody can audit their own work. Not only the auditor: {canAuditToo(c)}{rows.some((d) => d.key === "ar") ? ", and for AR who is Consulted or Informed" : ""}.</div>
+    <div className="row between mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={target} disabled={!can} onChange={(e) => setTarget(e.target.value)} /></Field>
+      {can && <button className="btn primary" style={{ marginBottom: 6 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save Quality & Audit"}</button>}</div>
     {team.length > 0 && <div className="mt8"><div className="small"><b>Billers' audit stage</b> <span className="tiny muted">(sets how much of their work is audited; fresher and Outlier are worked out by themselves)</span></div>
       <div className="pill-list mt8">{team.map((b) => <button key={b.id} className="chip" onClick={() => setStage({ id: b.id, name: b.name, stage: { key: "" } })}>{b.name} · set stage</button>)}</div></div>}
-    {qaQ && <ClientQa c={c} qq={qaQ} me={me} />}
+    {qaQ && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} noFile />}
     {stage && <StageModal b={stage} onClose={() => setStage(null)} onSaved={() => setStage(null)} />}
   </div>;
 }
-/* Edit profile › Who works each desk and RACI: the Responsible team of each desk and the Consulted and Informed */
-function ProfileRaciStep({ c, raciQ }) {
-  const row = raciQ && raciQ.data && (raciQ.data.rows || []).find((r) => r.client_id === c.id);
-  const [desk, setDesk] = useState(null), [ci, setCi] = useState(false);
-  if (!raciQ || !raciQ.data) return <Spinner />;
-  if (!row) return <div className="tiny muted">Set the scope and the accountable team leads first (steps 2 and 6).</div>;
-  const people = raciQ.data.people || [];
-  return <div><ClientWhoWorks c={c} row={row} />
-    <div className="row mt8" style={{ gap: 6, flexWrap: "wrap" }}>{row.desks.filter((d) => !d.ar).map((d) => <button key={d.key} className="btn sm" onClick={() => setDesk(d)}>Who works {d.label}</button>)}
-      <button className="btn sm" onClick={() => setCi(true)}>Edit Consulted and Informed</button></div>
-    {desk && <DeskTeamModal row={row} desk={desk} people={people} onClose={() => setDesk(null)} onSaved={() => { setDesk(null); raciQ.reload(); }} />}
-    {ci && <RaciEditModal row={row} people={people} vp={raciQ.data.vp} onClose={() => setCi(false)} onSaved={() => { setCi(false); raciQ.reload(); }} />}
+/* Edit profile › RACI (owner, 24 Dec 2026): all of it in one step. All = the whole table; then a sub tab for each letter. */
+const RACI_ASK = { r: ["Who does the work?", "The people who work each desk. No limit. A change here is saved at once."], a: ["Who answers for it?", "One team lead for each desk. Up to two backups cover when they are out."],
+  c: ["Who is asked before a decision?", "Usually the manager. Up to 5 people. The same for every desk of this client."], i: ["Who is kept up to date?", "The VP is always here. You can add one more person. The same for every desk of this client."] };
+function ProfileRaci({ c, f, opts, setResp, ctx, me, extra, tab, setTab, busy, missing, onSave }) {
+  const raciQ = extra.raciQ || {}, row = raciRowOf(extra, c), sup = me.role === "supervisor", tabs = RACI_TABS(me), people = (raciQ.data && raciQ.data.people) || [], vp = raciQ.data && raciQ.data.vp;
+  const cur = tab === "all" || tabs.some(([k]) => k === tab) ? tab : "all", letter = (l) => <span className="raci-l">{l}</span>;
+  const nameOf = (id) => (ctx.users.find((u) => u.id === id) || people.find((u) => u.id === id) || {}).name || "someone";
+  // the desks as they are saved; a scope ticked now shows once it is saved
+  const desks = row ? row.desks : f.scope.map((k) => ({ key: k, label: SERVICE_UI_NAME[k], a: f.resp[k] && f.resp[k].lead ? [{ id: f.resp[k].lead, name: nameOf(f.resp[k].lead) }] : [],
+    backups: [f.resp[k] && f.resp[k].backup, f.resp[k] && f.resp[k].backup2].filter(Boolean).map((id) => ({ id, name: nameOf(id) })), r: k === "ar" ? Object.entries(c.team_names || {}).map(([id, name]) => ({ id, name })) : [], ar: k === "ar" }));
+  const pills = (xs) => <div className="pill-list" style={{ gap: 4 }}>{(xs || []).map((p) => <span key={p.id} className="badge gray">{p.name}</span>)}{!(xs || []).length && <span className="tiny muted">nobody yet</span>}</div>;
+  const saveBtn = <div className="row mt8" style={{ gap: 8, justifyContent: "flex-end", alignItems: "center" }}>{missing.length > 0 && <span className="tiny amber-ink">Still needed: {missing.join(", ")}.</span>}<button type="button" className="btn primary" disabled={busy || missing.length > 0} onClick={onSave}>{busy ? "Saving…" : "Save RACI"}</button></div>;
+  const ask = RACI_ASK[cur];
+  return <div className="raci-step">
+    <div className="row" role="tablist" aria-label="RACI" style={{ gap: 6, flexWrap: "wrap", margin: "4px 0 12px" }}>{[["all", "All"], ...tabs].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={cur === k} className={"chip" + (cur === k ? " on" : "")} onClick={() => setTab(k)}>{k !== "all" && <b>{l[0]} </b>}{l}</button>)}</div>
+    {sup && raciQ.error && <ErrorBox error={raciQ.error} />}
+    {ask && <div className="mb"><b>{ask[0]}</b>{cur === "a" && <span className="badge red must-tag" style={{ marginLeft: 6, fontSize: 10 }}>Must</span>}<div className="tiny muted">{ask[1]}</div></div>}
+    {cur === "all" && (!desks.length ? <div className="tiny muted">Pick the scope of work first (step 2).</div> : <><div className="table-wrap"><table className="t raci-all"><thead><tr><th>Desk</th>{tabs.map(([k, l]) => <th key={k}>{letter(l[0])}{l}</th>)}</tr></thead>
+      <tbody>{desks.map((d, n) => <tr key={d.key} data-desk={d.key}><td><b>{d.label}</b></td><td>{pills(d.r)}</td>
+        <td><div className="pill-list" style={{ gap: 4 }}>{d.a.map((p) => <span key={p.id} className="badge ink">{p.name}</span>)}{d.backups.map((p) => <span key={p.id} className="badge gray">{p.name} · backup</span>)}{!d.a.length && <span className="tiny muted">nobody yet</span>}</div></td>
+        {sup && n === 0 && <><td rowSpan={desks.length}>{row ? <RaciCell people={row.c} /> : null}<div className="tiny muted mt8">Same for every desk</div></td><td rowSpan={desks.length}>{row ? <RaciCell people={row.i} lockId={vp && vp.id} /> : null}<div className="tiny muted mt8">Same for every desk</div></td></>}</tr>)}</tbody></table></div>
+      <div className="tiny muted mt8">To change a name, open its tab above.</div></>)}
+    {cur === "r" && <>{desks.map((d) => <div key={d.key} className="raci-line" data-desk={d.key}><b>{d.label}</b>
+      {d.key === "ar" ? <div><ClientPeople c={c} ctx={ctx} dir={extra.dir} ro={c.can_edit === false} onSaved={() => { extra.reload && extra.reload(); raciQ.reload && raciQ.reload(); }} /></div>
+        : <DeskTeamLine c={c} d={d} people={people} ro={!sup || !row || !row.can_edit} onSaved={() => raciQ.reload && raciQ.reload()} />}</div>)}
+      {f.scope.some((k) => !desks.some((d) => d.key === k)) && <div className="tiny amber-ink mt8">A scope ticked now shows here once you press Save RACI.</div>}
+      {f.scope.includes("submission") && <><div className="raci-line"><b>Submission recheck</b><div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <Combo width={230} clearable={false} value={f.resp.subcheck.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
+        {f.resp.subcheck.mode === "person" && <Combo width={230} value={f.resp.subcheck.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}
+        <span className="tiny muted">who checks the claim after it is submitted</span></div></div>{saveBtn}</>}</>}
+    {cur === "a" && (f.scope.length ? <><div className="table-wrap raci-lead-wrap"><table className="t raci-leads"><thead><tr><th>Desk</th><th>Team lead</th><th>Backup 1</th><th>Backup 2</th></tr></thead>
+      <tbody>{f.scope.map((k) => { const x = f.resp[k], ev = k === "ev", not = (...ids) => opts(k).filter((o) => !ids.includes(o.id)); return <tr key={k} data-desk={k}><td><b>{SERVICE_UI_NAME[k]}</b>{ev && <div className="tiny muted">all three get the month-end reminder</div>}</td>
+        <td><Combo value={x.lead} onChange={(v) => setResp(k, { lead: v })} placeholder={ev ? "Supervisor…" : "Team lead…"} options={opts(k)} /></td>
+        <td><Combo value={x.backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder="Optional…" options={not(x.lead)} /></td>
+        <td>{x.backup ? <Combo value={x.backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder="Optional…" options={not(x.lead, x.backup)} /> : <span className="tiny muted">after backup 1</span>}</td></tr>; })}</tbody></table></div>{saveBtn}</>
+      : <div className="tiny muted">Pick the scope of work first (step 2).</div>)}
+    {(cur === "c" || cur === "i") && (row ? <RaciCiEdit key={cur + (row.updated_at || "")} what={cur} row={row} people={people} vp={vp} onSaved={() => raciQ.reload()} /> : raciQ.data ? <div className="tiny muted">Save the profile first.</div> : <Spinner />)}
   </div>;
+}
+/* one desk's Responsible people: a name added or taken off is saved at once; Use Shastra undoes the hand-made list */
+function DeskTeamLine({ c, d, people, ro, onSaved }) {
+  const [adding, setAdding] = useState(false), [busy, setBusy] = useState(false);
+  const save = async (team, msg) => { setBusy(true); try { await rpc("clients.saveDeskTeam", { client_id: c.id, dept: d.key, team }); toast(msg); setAdding(false); onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const ids = d.r.map((p) => p.id);
+  return <div><div className="pill-list" style={{ gap: 4, alignItems: "center" }}>
+    {d.r.map((p) => <span key={p.id} className="badge gray">{p.name}{!ro && <button type="button" className="btn link sm" style={{ padding: "0 2px" }} title={"Take off " + d.label} disabled={busy} onClick={() => save(ids.filter((x) => x !== p.id), p.name + " taken off " + d.label + ".")}>×</button>}</span>)}
+    {!d.r.length && <span className="tiny muted">nobody yet</span>}
+    {!ro && (adding ? <><span style={{ minWidth: 230 }}><Combo sm value="" onChange={(id) => { const p = people.find((x) => x.id === id); if (p) save([...ids, id], p.name + " added to " + d.label + "."); }} placeholder="Pick a person…" options={people.filter((p) => !ids.includes(p.id)).map((p) => ({ id: p.id, label: p.name, sub: [p.designation, p.department].filter(Boolean).join(" · ") }))} /></span><button type="button" className="btn sm link" onClick={() => setAdding(false)}>done</button></>
+      : <button type="button" className="btn sm" disabled={busy} onClick={() => setAdding(true)}>+ Add people</button>)}</div>
+    <div className="tiny muted" style={{ marginTop: 4 }}>{d.auto ? "Filled from Purview Shastra. A change keeps the list as you set it." : <>Set by hand.{!ro && <> <button type="button" className="btn link sm" style={{ padding: 0 }} disabled={busy} onClick={() => save(null, d.label + " follows Purview Shastra again.")}>Fill from Shastra again</button></>}</>}</div></div>;
+}
+/* Consulted, or Informed: the other three letters are kept as they are */
+function RaciCiEdit({ what, row, people, vp, onSaved }) {
+  const [v, setV] = useState(row[what]), [busy, setBusy] = useState(false), ro = !row.can_edit;
+  const save = async () => { setBusy(true); const d = { ...row, [what]: v }, ids = (k) => d[k].map((p) => p.id);
+    try { await rpc("raci.save", { client_id: row.client_id, r: ids("r"), a: ids("a"), c: ids("c"), i: ids("i") }); toast("RACI saved."); onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  if (ro) return <RaciCell people={row[what]} lockId={what === "i" && vp ? vp.id : undefined} />;
+  return <><PeoplePicker label={what === "c" ? "Consulted" : "Informed"} value={v} onChange={setV} people={people} cap={what === "c" ? 5 : 2} lockId={what === "i" && vp ? vp.id : undefined} />
+    <div className="tiny muted">They get a copy (Cc) of this client's reminders and day summary email.</div>
+    <div className="row mt8" style={{ justifyContent: "flex-end" }}><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save RACI"}</button></div></>;
 }
 /* Manage › SAAG reference › File labels (2.138.0): the admin's own lines on top of the owner's list (a client's word to a SAAG
    status, sub-status or action), and staff names typed many ways in client files ("Krishna T" is Krishna). Everyone sees them;
