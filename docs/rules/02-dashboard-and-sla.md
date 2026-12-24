@@ -680,7 +680,7 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   in a month whose stack is locked for the person. No target on a weekend or a holiday (AR's Overtime day takes the usual one).
 - The QA target is shown and judged on posting Team status and the day summary. The stack's quality points keep the sheet's bands.
 
-## Feedback (owner, 24 Dec 2026, server 2.228.0 / page 2.261.0)
+## Feedback (owner, 24 Dec 2026, server 2.229.0 / page 2.262.0)
 Reports > Feedback, right after People - Stack Rank. People sit under their team lead, closed at first; Expand all / Collapse all, a
 search, filters and Download Excel. The numbers (production, quality, TOF, breaks, idle) fill in by themselves; the supervisor writes the words.
 - **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
@@ -701,7 +701,7 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   date, or an experienced hire, is put right under Dates with a reason.
 (Check: suite212.)
 
-## To do (owner, 24 Dec 2026, server 2.228.0 / page 2.261.0)
+## To do (owner, 24 Dec 2026, server 2.229.0 / page 2.262.0)
 The bell is a tab between Reports and Manage (the last tab for people without Manage), for everyone, with a number: open to dos and
 reminders, and what is new.
 - **To do**: a person's own tasks; for supervisors also the feedback, reviews and one-on-ones still to do and the stages whose time is

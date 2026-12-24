@@ -21,7 +21,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
 const PAYERS = [["EYEMED", "EYEMED MANUAL PLAN", "Vision"], ["AETNA", "AETNA MEDICARE", "Medical"], ["DAVIS VISION", "DAVIS VISION", "Vision"], ["VSP", "VSP CHOICE", "Vision"], ["UNITED HEALTHCARE", "UHC COMMUNITY PLAN", "Medical"]];
 const INV = [["UID", "Claim No", "Order No", "Service Date", "Service Provider", "Office", "Auth Number", "Patient Name", "Patient DOB", "Insured ID", "Carrier", "Plan", "InsReceivable", "PatReceivable", "Paid Amount", "Notes", "Location", "Type"]];
 for (let i = 1; i <= 24; i++) { const [c, pl, ty] = PAYERS[i % 5]; INV.push(["U" + i, String(47100000 + i), String(66100000 + i), "12/" + String(1 + (i % 12)).padStart(2, "0") + "/2026", "Dr Test", "Downtown", "", "Testpatient Inv" + i, "01/01/1980", "X" + i, c, pl, 90 + i * 7, 0, 0, "", "Downtown", ty]); }
-INV.push(["U1", "47100001", "66100001", "12/02/2026", "Dr Test", "Downtown", "", "Testpatient Inv1", "01/01/1980", "X1", "VSP", "VSP CHOICE", 97, 0, 0, "", "Downtown", "Vision"]);
+INV.push(["U1", "47100001", "66100001", "12/02/2026", "Dr Test", "Downtown", "", "Testpatient Inv1", "01/01/1980", "X1", "AETNA", "AETNA MEDICARE", 97, 0, 0, "", "Downtown", "Medical"]);
 const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(INV), "Sheet1");
 const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
 (async () => {
