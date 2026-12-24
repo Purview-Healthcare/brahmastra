@@ -160,14 +160,14 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
   from the rig (With EOB where the EOB was already needed, else one made-up Without EOB line); suite115's form text check moved to the new note.
 
 
-## Claims page: one line on top (owner, 24 Dec 2026, page 2.265.0)
+## Claims page: one line on top (owner, 24 Dec 2026, page 2.266.0)
 - Owner: "so many empty space in the one side, we can just add everything to one line & categorize it". The title, Claims / Entries,
   the client and location, and every button sit on one line, each kind under its own small name with a thin line between: Show,
   Client / Location, Priority, Upload, Download. One line from a 1280 px window up; smaller windows wrap by group. A new button goes
   into the group it belongs to, never on a line of its own.
 - The line that explained the page is on the title (hover). A desk or EV team lead still sees it at the end of the line.
 - Entries uses the same line for its own client box and downloads. Its dates are back (last 7 days to start, any dates can be picked).
-  Check: suite216; pictures: tools/browser/shot-claimsbar.cjs.
+  Check: suite217; pictures: tools/browser/shot-claimsbar.cjs.
 
 ## Claims page cards (owner, 21 Dec 2026, server 2.196.0 / page 2.212.0)
 - Six cards above the Claims filters, each with the count and the $ amount (balance): Total inventory (with Fresh · Worked),
@@ -181,3 +181,6 @@ closed, no AR biller) are listed with the reason. Checks: suite153, suite155.
 - **For someone only on Eligibility Verification (2.221.0, owner, 23 Dec 2026: "Verifiers")** the six cards are in a verifier's
   words and count the EV hand-offs: Sent to EV (waiting, answered), Sent today, Answered today, No verifier yet, With verifiers,
   Late (open past its TAT). The AR-only filters (fresh / worked, posting and submission desks, follow-up due, overdue) are hidden.
+- **Only clients with AR are in the client box (page 2.265.0, owner, 24 Dec 2026: "Costa & Alpha don't have AR, still coming in claim
+  tab").** Claims and Entries list a client only when AR is in its scope of work (no scope saved = AR). On a desk or EV lead's Claims
+  page only the EV-only clients are left out. A client opened from a link stays listed. Check: suite216.
