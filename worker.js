@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.224.0";
+const VERSION = "2.225.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8704,6 +8704,13 @@ async function stackLeavers(env, users, first, last, cutoff) {
 /* On a month's Stack report (first to through): an associate who has joined by then, here or gone on or after its first day. */
 const stackOn = (u, first, through) => !(isoDate(u.doj) && u.doj > through) && (!!u.active || (!!leftOn(u) && leftOn(u) >= first));
 const stackAvg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/* Each AR biller's audits of a month from the QA trackers, on every client: user id → { sum: score × audits, n: audits }. */
+async function stackQaBy(env, month) {
+  const out = new Map();
+  for (const r of await all(env, "SELECT stats_json FROM qa_trackers WHERE month = ? AND audits > 0", month)) for (const x of jsonObj(r.stats_json).by_user || []) {
+    if (!x.user_id || x.score == null) continue; const p = out.get(x.user_id) || { sum: 0, n: 0 }; p.sum += x.score * x.audits; p.n += x.audits; out.set(x.user_id, p); }
+  return out;
+}
 /* The Eligibility Verification work of each person between two days (owner, 23 Dec 2026, the dental team's stack rank): what counted on
    the EV sheets for every client, their target a day (their own for the month, else the client's; on two clients, weighted by the
    days on each) and their average dental QA score of the month. By user id. */
@@ -8750,10 +8757,9 @@ async function stackLive(env, month, today, skip, span, shares) {
   // Title: the person's project, by the client it is matched to
   const projClient = new Map(); for (const c of await all(env, "SELECT name, roster_names_json FROM clients")) for (const n of jsonList(c.roster_names_json)) projClient.set(projKey(n), c.name);
   const titleOf = (u) => { const p = jsonList(u.projects_json)[0], n = p && (p.name != null ? p.name : p); return n ? projClient.get(projKey(n)) || String(n) : ""; };
-  // Quality from the month's QA trackers (2.128.0): each person's audits on every client, weighted by audits; a typed one wins
-  const qaP = new Map();
-  for (const r of await all(env, "SELECT stats_json FROM qa_trackers WHERE month = ? AND audits > 0", month)) for (const x of jsonObj(r.stats_json).by_user || []) {
-    if (!x.user_id || x.score == null) continue; const p = qaP.get(x.user_id) || { sum: 0, n: 0 }; p.sum += x.score * x.audits; p.n += x.audits; qaP.set(x.user_id, p); }
+  // Quality from the month's QA trackers (2.128.0): each person's audits on every client, weighted by audits. A typed one
+  // stands in only for someone with no audit in the month, as for Payment posting (owner, 24 Dec 2026)
+  const qaP = await stackQaBy(env, month);
   const R = STACK_RULES, evBy = await evStackWork(env, first, through, month, users), tplan = await targetPlan(env, "ar", first, through);
   // Submission and Eligibility Verification (no claims in Brahmastra): once a target is set on Manage › Team, their work and their
   // Expected (each day present × its target) fill Productivity by themselves; a typed one still wins (owner, 23 Dec 2026).
@@ -8801,7 +8807,7 @@ async function stackLive(env, month, today, skip, span, shares) {
     const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : auto ? auto.achieved : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : auto ? auto.expected : ev && present > 0 ? round2(ev.target * present) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
     const sub = subs.has(u.id), escs = sub ? escBy.get(u.id) || [] : null, sqa = sub ? sqaBy.get(u.id) : null;
-    const qT = ev || sub ? null : T(u.id, "quality"), qaU = sub ? (sqa ? { sum: sqa.score * sqa.n, n: sqa.n } : null) : evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
+    const qT = ev || sub || (qaP.get(u.id) || {}).n ? null : T(u.id, "quality"), qaU = sub ? (sqa ? { sum: sqa.score * sqa.n, n: sqa.n } : null) : evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
     const tT = ev ? null : T(u.id, "tp"), tp = !(tT && tT.v === "no"), tos = tosN ? tosSum / tosN : null;
     const sx = { pct, quality, al, lwp, late: lateDays.length, brk: brkDays.length, tp, pkt, tos }, s = sub ? stackSubScore({ ...sx, esc: escs.length }) : stackAssocScore(sx);
     const l = u.reports_to ? byId.get(u.reports_to) : null;
@@ -8957,7 +8963,7 @@ function stackCriteria() {
   return {
     assoc: [
       { name: "Productivity", max: 10, how: "Achieved / Expected for the month: the numbers Team status shows (claims worked, team task items done and extra production counted from the team leads' files in OneDrive, against the daily target on the days in; a half day counts half; no target before the date of joining). Typed by the team lead for someone Brahmastra has no work numbers for.", bands: W("prod"), list: L("prod") },
-      { name: "Quality", max: 10, how: "The month's quality %, typed by the team lead.", bands: W("qual"), list: L("qual") },
+      { name: "Quality", max: 10, how: "The month's average audit score from the QA trackers. The team lead types it only for someone with no audit in the month.", bands: W("qual"), list: L("qual") },
       { name: "Attendance", max: 10, how: "From Purview Shastra, on the working days (Monday to Friday, holidays left out, from the date of joining): approved and sick leave are AL (Shastra's maternity leave and sabbatical too; an approved half day 0.5), leave without pay and absent are LWP (a half day without pay 0.5); week off, holiday and comp off are neither. LWP of half a day or more scores 0; otherwise by AL + LWP.", bands: W("leave"), list: L("leave") },
       { name: "Late login", max: 1, group: "Others", how: "The days Purview Shastra marks the person late.", bands: W("count"), list: L("count") },
       { name: "Breaks over", max: 1, group: "Others", how: "The days the breaks added up to more than " + STACK_BREAK_LIMIT_MIN + " minutes.", bands: W("count"), list: L("count") },
@@ -9495,7 +9501,14 @@ async function pteamOutToday(env, ids, today) {
 async function pteamLive(env, user, payload) {
   if (!(await pstackSees(env, user))) throw denied(PTEAM_DENY);
   const now = Date.now(), today = istISO(now);
-  const base = await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id });
+  const base = await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id }), cid = await liveClient(env, user, payload.client_id);
+  // a client picked: its posters, their open claims and dollars of that client; the day's total and target stay the person's own
+  let on = null;
+  if (cid) {
+    const c = new Map((await pteamStatus(env, user, { from: today, to: today, lead_id: payload.lead_id, client_id: cid })).rows.map((r) => [r.id, r]));
+    const us = await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, listArg(base.rows.map((r) => r.id))), cl = await peopleClients(env, us);
+    base.rows = base.rows.filter((r) => cl.has(r.id) && cl.get(r.id).has(cid)); on = c;
+  }
   const ids = base.rows.map((r) => r.id), ida = listArg(ids.length ? ids : [""]);
   const users = new Map((await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, ida)).map((u) => [u.id, u]));
   const live = await shastraLive(env), outs = await pteamOutToday(env, ids, today);
@@ -9513,15 +9526,16 @@ async function pteamLive(env, user, payload) {
     else if (last) status = "working";
     return { id: r.id, name: r.name, emp_id: r.emp_id, lead_id: r.lead_id, lead_name: r.lead_name, can_act: r.can_act, status, shastra: sh, out: o ? { reason: o.reason, by: o.by_name } : null,
       last_at: last, idle_min: last ? Math.floor((now - last) / 60000) : null, posted_today: r.posted_today, lines_today: r.lines, target: r.target, attain: r.attain,
-      open_now: r.open_now, past_now: r.past_now };
+      posted_here: on ? (on.get(r.id) || {}).posted_today || 0 : null, open_now: on ? (on.get(r.id) || {}).open_now || 0 : r.open_now, past_now: on ? (on.get(r.id) || {}).past_now || 0 : r.past_now };
   });
   // claims sent to the desk that nobody has been given yet, by client (the viewer's clients)
   const scope = user.scope && user.scope.length ? user.scope : null;
   const waiting = await all(env, `SELECT h.client_id, cl.name AS client_name, COUNT(*) AS n, SUM(CASE WHEN h.due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id
     WHERE h.dept = 'posting' AND h.status = 'pending'${scope ? ` AND h.client_id IN ${IN_LIST}` : ""} GROUP BY h.client_id ORDER BY n DESC`, now, ...(scope ? [listArg(scope)] : []));
+  const sum = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
   const n = (k) => rows.filter((r) => r.status === k).length;
-  return { at: now, today, rows, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), posted_today: base.totals.posted_today, attain: base.totals.attain,
-    open_now: base.totals.open_now, past_now: base.totals.past_now }, waiting, shastra: live.state, leads: base.leads, can_pick_lead: base.can_pick_lead };
+  return { at: now, today, rows, totals: { people: rows.length, working: n("working"), idle: n("idle"), out: n("out"), not_started: n("not_started"), ...(on ? { posted_today: pqaMoney(sum("posted_here")), attain: null, open_now: sum("open_now"), past_now: sum("past_now") }
+    : { posted_today: base.totals.posted_today, attain: base.totals.attain, open_now: base.totals.open_now, past_now: base.totals.past_now }) }, waiting: cid ? waiting.filter((w) => w.client_id === cid) : waiting, shastra: live.state, leads: base.leads, can_pick_lead: base.can_pick_lead };
 }
 /* The Submission or EV person a team lead may mark out, share out from or coach: below them in the reporting chain; never themselves. */
 async function deskWho(env, user, id0) {
@@ -9532,6 +9546,26 @@ async function deskWho(env, user, id0) {
   if (!user.is_admin && !(await stackMine(env, user)).has(id)) throw denied("That person is not in your team.");
   return who;
 }
+/* The clients each of these people is on, for the client box of Live and Manage › Team (owner, 24 Dec 2026): their projects, a
+   client's team or a share to edit (scopeOf), and any client they worked in the last 45 days or hold open claims of.
+   user id → Set of client ids. */
+async function peopleClients(env, people) {
+  const out = new Map(people.map((u) => [u.id, new Set()])), pre = await scopePre(env), now = istISO(Date.now());
+  for (const row of people) { const u = publicUser(row), sc = await scopeOf(env, u, pre); for (const c of sc || []) if (!viewOnlyOf(u, c)) out.get(row.id).add(c); }
+  for (const desk of ["posting", "submission", "ev"]) if (people.some((u) => (desk === "posting" ? pstackOn(u) : tgDeskOf(u) === desk)))
+    for (const [id, days] of await tgWork(env, desk, addDays(now, -45), now)) if (out.has(id)) for (const x of days.values()) for (const c of x.by.keys()) out.get(id).add(c);
+  const ida = listArg(people.map((u) => u.id));
+  for (const h of await all(env, `SELECT DISTINCT assigned_to AS id, client_id FROM handoffs WHERE status IN ('pending','assigned','client') AND assigned_to IN ${IN_LIST}`, ida)) out.get(h.id).add(h.client_id);
+  for (const c of await all(env, `SELECT DISTINCT assigned_to AS id, client_id FROM claims WHERE state IN ('assigned','in_progress') AND assigned_to IN ${IN_LIST}`, ida)) out.get(c.id).add(c.client_id);
+  return out;
+}
+/* the picked client of Live: one of the viewer's own */
+async function liveClient(env, user, id0) {
+  const id = str(id0, 60); if (!id) return "";
+  if (!inScope(user, id)) throw outOfScope();
+  if (!(await one(env, "SELECT 1 AS x FROM clients WHERE id = ?", id))) throw bad("Pick a client.");
+  return id;
+}
 /* Live, the same columns for every scope (owner, 23 Dec 2026: "live should be available for all the scope, all the supervisor in the
    same manner"). AR's rows come from team.huddle and posting's from pteam.live, as on their own floors, only the viewer's own
    people; Submission's work is its ledger rows of today, EV's the EV sheets' rows of today (the sheets carry no time, so an EV
@@ -9539,34 +9573,39 @@ async function deskWho(env, user, id0) {
 async function livePeople(env, user, payload) {
   if (user.role !== "supervisor") throw denied("Live is for team leads and above.");
   const scope = ["all", "ev", "submission"].includes(payload.scope) ? payload.scope : "all", now = Date.now(), today = istISO(now), rows = [];
+  // a client picked: only the people on it; On desk is that client's, and done_here is their work on it. Done and the target stay
+  // the person's whole day, on every client, as on AR's floor (the target is the person's, not the client's).
+  const cid = await liveClient(env, user, payload.client_id);
   const mine = await stackMine(env, user), live = await shastraLive(env), users = new Map((await all(env, "SELECT * FROM users")).map((u) => [u.id, u]));
   const span = await stackSpan(env, user), leadOf = (u) => { const l = u && u.reports_to ? users.get(u.reports_to) : null; return { lead_id: l ? l.id : "", lead_name: l ? l.name : "" }; };
   let fl; try { fl = await shastraFloor(env, today, today, today, IST_MIN); } catch (e) { fl = { byUser: new Map() }; }
   const floor = (id) => { const x = fl.byUser && fl.byUser.get(id) ? fl.byUser.get(id).get(today) : null; return x ? { on: x.tof_min == null ? null : x.tof_min, idle: x.idle_min == null ? null : x.idle_min, brk: x.break_min == null ? null : x.break_min } : null; };
   const pct = (a, b) => (b > 0 && a != null ? Math.round(a / b * 1000) / 10 : null);
   if (scope === "all") {
-    const h = await OPS["team.huddle"]({ env, user, payload: { today, tz_offset_min: IST_MIN } });
+    const h = await OPS["team.huddle"]({ env, user, payload: { today, tz_offset_min: IST_MIN, client_id: cid || undefined } });
     for (const r of h.rows) { const u = users.get(r.id); if (!u || !(user.is_admin || mine.has(r.id) || (!isManagerUp(user) && span.has(r.id)))) continue; const t = r.work_day ? r.capacity : null;
       rows.push({ id: r.id, name: r.name, emp_id: u.emp_id || "", desk: "ar", ...leadOf(u), status: r.status, shastra: r.shastra, out: r.out, last_at: r.last, on_floor: floor(r.id), now: r.current ? (r.current.elsewhere ? "Another client's claim" : "Claim " + r.current.claim_no) : "",
-        done: r.worked, target: t, pct: pct(r.worked, t), unit: "claims", open_now: r.on_desk, past_now: r.carried, can_act: !!r.can_act }); }
-    if (await pstackSees(env, user)) for (const r of (await pteamLive(env, user, {})).rows) if (!rows.some((x) => x.id === r.id))
+        done: r.worked, done_here: cid ? r.worked_here || 0 : null, target: t, pct: pct(r.worked, t), unit: "claims", open_now: r.on_desk, past_now: r.carried, can_act: !!r.can_act }); }
+    if (await pstackSees(env, user)) for (const r of (await pteamLive(env, user, { client_id: cid })).rows) if (!rows.some((x) => x.id === r.id))
       rows.push({ id: r.id, name: r.name, emp_id: r.emp_id, desk: "posting", lead_id: r.lead_id, lead_name: r.lead_name, status: r.status, shastra: r.shastra, out: r.out, last_at: r.last_at, on_floor: floor(r.id), now: "",
-        done: r.posted_today, target: r.target, pct: r.attain, unit: "$", open_now: r.open_now, past_now: r.past_now, can_act: r.can_act });
+        done: r.posted_today, done_here: r.posted_here, target: r.target, pct: r.attain, unit: "$", open_now: r.open_now, past_now: r.past_now, can_act: r.can_act });
   }
-  const people = (await tgPeople(env, user)).people;
+  let people = (await tgPeople(env, user)).people;
+  if (cid) { const on = await peopleClients(env, people); people = people.filter((u) => on.get(u.id).has(cid)); }
   for (const desk of ["ev", "submission"]) if (scope === "all" || scope === desk) {
     const ps = people.filter((u) => tgDeskOf(u) === desk && !rows.some((x) => x.id === u.id)); if (!ps.length) continue;
     const ida = listArg(ps.map((u) => u.id)), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
     const plan = await targetPlan(env, desk, today, today), day = await tgDeskMonth(env, desk, ps, today, today.slice(0, 7), today), outs = await pteamOutToday(env, ps.map((u) => u.id), today);
-    const ho = new Map((await all(env, `SELECT assigned_to AS id, COUNT(*) AS n, SUM(CASE WHEN due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs WHERE dept IN (${q}) AND status IN ('pending','assigned','client') AND assigned_to IN ${IN_LIST} GROUP BY assigned_to`, now, ...depts, ida)).map((x) => [x.id, x]));
+    const ho = new Map((await all(env, `SELECT assigned_to AS id, COUNT(*) AS n, SUM(CASE WHEN due_at < ? THEN 1 ELSE 0 END) AS past FROM handoffs WHERE dept IN (${q}) AND status IN ('pending','assigned','client') AND assigned_to IN ${IN_LIST}${cid ? " AND client_id = ?" : ""} GROUP BY assigned_to`, now, ...depts, ida, ...(cid ? [cid] : []))).map((x) => [x.id, x]));
     const doneAt = new Map((await all(env, `SELECT done_by AS id, MAX(done_at) AS at FROM handoffs WHERE dept IN (${q}) AND done_at >= ? AND done_by IN ${IN_LIST} GROUP BY done_by`, ...depts, istDayStart(today), ida)).map((x) => [x.id, x.at]));
     const rowAt = desk === "ev" ? new Map() : new Map((await all(env, "SELECT UPPER(r.emp_id) AS emp, MAX(r.first_at) AS at FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND r.gone = 0 AND r.work_day = ? GROUP BY UPPER(r.emp_id)", today)).map((x) => [x.emp, x.at]));
+    const here = cid ? await tgWork(env, desk, today, today) : null, hereOf = (id) => { const x = here.get(id) && here.get(id).get(today); return (x && x.by.get(cid)) || 0; };
     for (const u of ps) {
       const sh = live.state === "ok" ? liveState(live.byUser.get(u.id), u, now) : null, o = outs.get(u.id), d = day.get(u.id) || {}, done = d.done || 0, t0 = plan.at(u.id, today), target = !isWorkDay(today) ? null : t0 != null ? t0 : d.base == null ? null : d.base;
       const last = Math.max(doneAt.get(u.id) || 0, (u.emp_id && rowAt.get(String(u.emp_id).toUpperCase())) || 0) || null, inNow = !!(sh && ["present", "late"].includes(sh.state));
       const status = o || (sh && sh.off && !done) ? "out" : desk === "ev" ? (done || last ? "working" : "not_started") : last && now - last <= 30 * 60000 ? "working" : inNow && sh.in_at && now - sh.in_at > 30 * 60000 ? "idle" : last ? "working" : "not_started";
       rows.push({ id: u.id, name: u.name, emp_id: u.emp_id || "", desk, ...leadOf(u), status, shastra: sh, out: o ? { reason: o.reason, by: o.by_name } : null, last_at: last, on_floor: floor(u.id), now: desk === "ev" && done ? "EV sheets" : "",
-        done, target, pct: pct(done, target), unit: TG_UNIT[desk][0], open_now: (ho.get(u.id) || {}).n || 0, past_now: (ho.get(u.id) || {}).past || 0, can_act: isStackLead(user) && u.id !== user.id && (user.is_admin || mine.has(u.id)) });
+        done, done_here: cid ? hereOf(u.id) : null, target, pct: pct(done, target), unit: TG_UNIT[desk][0], open_now: (ho.get(u.id) || {}).n || 0, past_now: (ho.get(u.id) || {}).past || 0, can_act: isStackLead(user) && u.id !== user.id && (user.is_admin || mine.has(u.id)) });
     }
   }
   rows.sort((a, b) => (a.lead_name || "~").localeCompare(b.lead_name || "~") || a.name.localeCompare(b.name));
@@ -13075,6 +13114,7 @@ const OPS = {
       // an associate is locked once their row is in a snapshot of the month, whichever team it was locked with (stackLockedIds)
       if (stackLockedIds(locks).has(id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
       if (field === "quality" && stackDeskOf(who) === "submission") throw bad("Quality is not typed for " + who.name + ": on the Submission stack its points come from the Escalation tracker.");
+      if (field === "quality" && payload.value !== "" && payload.value != null && ((await stackQaBy(env, month)).get(id) || {}).n) throw bad("Quality is not typed for " + who.name + ": it comes from the QA audits of " + label + ".");
       if ((field === "achieved" || field === "expected") && stackDeskOf(who) === "submission") throw bad("Productivity is not typed for " + who.name + ": it comes from the Submission ledger and their target on Manage › Team.");
       if ((field === "achieved" || field === "expected") && isArBiller(who)) throw bad("Brahmastra works out " + who.name + "'s productivity (the same numbers as Team status), so it is not typed.");
       // on Eligibility Verification only PKT is typed (owner, 23 Dec 2026): the rest comes from the EV sheets, the dental QA and Shastra
@@ -13354,13 +13394,13 @@ const OPS = {
       dayBy[k] = day <= today ? new Map((await ask(day, day)).rows.map((r) => [r.id, r])) : new Map();
     }
     for (const k of ["submission", "ev"]) if (has[k]) { plans[k] = await targetPlan(env, k, day, day); mon[k] = await tgDeskMonth(env, k, people.filter((u) => tgDeskOf(u) === k), day, month, today); }
-    const outs = await pteamOutToday(env, people.map((u) => u.id), day);
+    const outs = await pteamOutToday(env, people.map((u) => u.id), day), on = await peopleClients(env, people);
     const rows = people.map((u) => {
       const desk = tgDeskOf(u), plan = plans[desk], ur = plan.usualRow(u.id, day), dr = plan.dayRow(u.id, day), m = mon[desk].get(u.id), x = dayBy[desk] ? dayBy[desk].get(u.id) : null, z = dayBy[desk] ? null : m, o = desk === "posting" ? own.get(u.id) : null;
       // what the usual one is when none was set here: Claims per day; for a poster their own $ target, else their clients' (from the month)
       const usual = ur && ur.prod != null ? ur.prod : desk === "ar" ? Math.max(1, u.capacity || 35) : z ? z.base : o ? o.target : m && !m.target_by_day ? m.target : null;
       const done = z ? z.done : !x ? null : desk === "ar" ? x.count : x.posted, exp = z ? z.exp : m ? (desk === "ar" ? m.target_done : m.expected_done) : null, got = z ? z.got : m ? (desk === "ar" ? m.count_done : m.posted_done) : null;
-      return { id: u.id, name: u.name, emp_id: u.emp_id || "", desk, status: String(u.roster_status || "").trim() || "Production", doj: u.doj || "", lead_id: u.reports_to || "", lead_name: users.get(u.reports_to) || "",
+      return { id: u.id, name: u.name, emp_id: u.emp_id || "", desk, status: String(u.roster_status || "").trim() || "Production", doj: u.doj || "", lead_id: u.reports_to || "", lead_name: users.get(u.reports_to) || "", clients: [...on.get(u.id)].filter((c) => inScope(user, c)),
         usual, usual_set: !!ur, usual_from: ur ? ur.day : "", usual_reason: ur ? ur.reason : "", usual_by: ur ? ur.by_name : "", qa: desk === "submission" ? null : ur && ur.qa != null ? ur.qa : DAY_QA_TARGET,
         day_target: dr ? dr.prod : null, day_reason: dr ? dr.reason : "", day_by: dr ? dr.by_name : "", target: dr ? dr.prod : usual,
         done, out: outs.has(u.id) || (!!x && x.out_today === "out" && day === today), month_done: got, month_expected: exp, month_pct: exp > 0 && got != null ? Math.round(got / exp * 1000) / 10 : null, month_present: z && z.present != null ? z.present : null,
