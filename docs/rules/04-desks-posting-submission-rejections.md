@@ -46,6 +46,9 @@ expected date; **Clear hold** undoes it. The bell, the red bar on other pages, t
 Rejections go out at 08:30 IST; AR (Needs attention) at 18:30 IST** (owner, 11 Dec 2026, 2.134.2; before 09:00 and 19:00).
 A send that fails is tried again on the hourly runs for 3 hours; nobody gets the same one twice in a day.
 
+**Someone only on Eligibility Verification (24 Dec 2026, 2.232.0)** is told on the bell and the red bar about late claims sent to
+EV on their clients, never about Posting, Submission, Rejections or AR (`tatDepts`). The link opens Needs attention.
+
 Each hand-off has 24 working hours (a TAT tag and bar; red once past). The department
 has four choices: **Completed** (with proof), **Pending** (still theirs; the comment
 shows on the row and the clock keeps running), **Need assistance from AR** (back on

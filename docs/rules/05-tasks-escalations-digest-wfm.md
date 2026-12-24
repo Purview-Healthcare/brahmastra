@@ -18,6 +18,7 @@ Each person gets their share with a notice on the bell (and on the computer, if 
 done, the status (**In progress**, **Completed**, **Need help from team lead**: help needs a comment, and so does
 Completed with some left), a comment and files. The team lead gets a notice for each update, for a call for help, and
 when everyone has completed (the task then closes by itself, within the TAT or not).
+A verifier (only on EV) has the My tasks tab too when a task is theirs (24 Dec 2026, 2.232.0).
 
 The team lead's list has the cards **Open**, **Due in the next 4 hours**, **Past TAT** (at the top, red) and **Done ·
 7 days** (how many within the TAT), and each task shows everyone's count. **Open** shows each person's share, their
