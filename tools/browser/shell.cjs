@@ -30,6 +30,12 @@ const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
   await p.click('button[aria-label^="Notifications"]'); await t(500);
   ok("the bell opens its list", await p.locator(".bell-menu").count());
   await p.click("body", { position: { x: 30, y: 600 } }); await t(300);
+  // Everything you can do (page 2.264.0): the groups, one feature opened with its steps, then back to Ask
+  await p.click(".help-fab"); await t(400); await p.click('.help-seg button:has-text("Everything you can do")'); await t(200);
+  ok("Sarthi lists everything you can do, in groups", (await p.locator(".help-gt").count()) >= 5);
+  await p.locator(".help-gt").nth(1).click(); await t(200); await p.locator(".help-gl .help-t").first().click(); await t(200);
+  ok("a feature opens with its steps", (await p.locator(".help-gl .help-item.on ol li").count()) >= 2);
+  await p.keyboard.press("Escape"); await t(300);
   // Sarthi (page 2.187.0): a plain question, Where to click, and Show me the way lights each button until the page is reached
   await p.click(".help-fab"); await t(400); await p.fill(".help-q", "how do I give claims to billers"); await t(400);
   ok("Sarthi shows where to click for a plain question", /Work\s*›\s*Inventory & allocation/.test(await p.locator(".help-way").first().innerText().catch(() => "")));
