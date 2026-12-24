@@ -97,7 +97,7 @@ S("The templates");
   ok("the embedded posting template is the one tools/ledger/ledger_template.py made", fs2.toString("base64") === TPL.posting);
   const py = fs.readFileSync(path.join(REPO, "tools/ledger/ledger_template.py"), "utf8");
   ok("dropdowns (strict for Next step, Reason, Location, Emp ID, Supervisor decision), date and amount checks, a protected sheet", /errorStyle="stop" if strict/.test(py) && /"!A"/.test(py) && /"!D"/.test(py) && /"!F"/.test(py) && /"!H"/.test(py) && /type="date"/.test(py) && /type="decimal"/.test(py) && /p\.sheet = True/.test(py));
-  ok("2.171.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
+  ok("2.171.0: the Supervisor columns and Balance left are locked in the template, like the purple ones", /locked=\(groups\[h\] in \("back", "sup", "cat"\) or k == "formula"\)/.test(py) && /cell\.protection = Protection\(locked=True\)/.test(py));
   ok("the Emp ID is the only way to name a person in the ledger (no name columns for the team)", LAYOUT.posting.filter((c) => c.g !== "back").every((c) => !/name\)?$/i.test(c.h) || c.h === "Patient name"));
 }
 
@@ -115,7 +115,7 @@ const toNew = (kind) => { const b = bookOf(kind); const old = b.sheets.Ledger.ma
 S("The templates and the lists");
 {
   for (const [k, hs] of Object.entries(OPT)) ok(k + ": the new columns are in the layout and marked optional", hs.every((h) => { const c = LAYOUT[k].find((x) => x.h === h); return c && c.opt === true && c.g === "work"; }), LAYOUT[k].filter((c) => c.opt));
-  ok("only the new columns are optional", LAYOUT.posting.filter((c) => c.opt).length === 1 && LAYOUT.submission.filter((c) => c.opt).length === 2);
+  ok("only the new columns are optional", LAYOUT.posting.filter((c) => c.opt).length === 1 && LAYOUT.submission.filter((c) => c.opt).map((c) => c.h).join() === "Category,Responsibility,Claim kind");
   const LL = JSON.parse(W.match(/const LEDGER_LISTS = (\{.*?\});\n/)[1]);
   ok("Payment type has Charge back; Payment status is Posted / Resolved", LL.posting.modes.includes("Charge back") && JSON.stringify(LL.posting.pstatus) === '["Posted","Resolved"]');
   ok("Responsibility and Claim kind lists (NAEC)", JSON.stringify(LL.submission.resp) === '["MBC responsibility","Office responsibility","Medicare crossover","Voucher claim"]' && JSON.stringify(LL.submission.kinds) === '["Exam","Glasses","Contact lens","Voucher"]');
