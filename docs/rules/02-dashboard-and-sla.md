@@ -699,6 +699,11 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   working days; PIP 2 weeks. OJT, Observation and PIP can be extended once by a week: why and what they must reach are must, OJT also
   needs the one-on-one held, Observation and PIP also who in Senior Management approved it. Training has no extra week. A wrong start
   date, or an experienced hire, is put right under Dates with a reason.
+- **Team leads** (2.230.0, managers and up): a line a team lead with what is to send, missed in 14 days, stage times over, and on time over
+  the last 8 working days. Remind sends the team lead a bell line and an email, once a day. Tasks they typed are never shown.
+- **On leave** (2.230.0): when Shastra (or Mark out) says the team lead is on leave today, what is still to send goes to the backup on the
+  person's client card, else to the team lead's manager: on their To do, in their Feedback ("For ..."), and the missed email. It goes back
+  by itself when the team lead is in again.
 (Check: suite212.)
 
 ## To do (owner, 24 Dec 2026, server 2.229.0 / page 2.262.0)
@@ -711,4 +716,10 @@ reminders, and what is new.
 - **Notifications**: what changed, by category. Any line can go on the list: Add to to do, or Remind me.
 - 10 minutes before its time a task shows on the screen, on any page, and once more when the time has passed: Done, Open, Reschedule, OK.
 - A person's own tasks are seen by nobody else.
+- **Repeat** (2.230.0): a task with a time can come every working day, every week, or on the last working day of the month. Done brings
+  the next one; Stop repeating ends it.
+- **Remind me on a claim** (2.230.0): the reminder opens that claim. No patient name goes into it.
+- **Morning box** (2.230.0): once a day, at the first sign-in in a browser: late, with a time today, feedback and one-on-ones to do. Not
+  shown when there is nothing.
+- **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
 (Check: suite212, shot-feedback.cjs.)
