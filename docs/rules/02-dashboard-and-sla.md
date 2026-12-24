@@ -35,7 +35,8 @@ Sasha's Third Eye's client report (its `client.html`) page for page and rule for
 changed and keeps working on its own address. Team leads and above, for their own clients.
 
 **It starts with the data and the dates.** Opening the tab shows the start screen:
-1. **Data.** EV production is the one thing to upload, because Brahmastra does not do eligibility checks: *Upload EV
+1. **Data.** EV production is the one thing to upload, and it is asked for only when the client has Eligibility Verification in its
+   scope of work, or a file is there already (24 Dec 2026): the report reads EV from that file, not from the EV sheets. *Upload EV
    from OneDrive* reads the file in the browser, finds its columns by their usual names (date of the check, DOS,
    insurance, status or verification type, action, done by, account, comment) and shows what it found before
    *Save to the report*. The patient's name, birth date, member ID, phone and address are never read. Each date
@@ -277,7 +278,8 @@ grouped by team lead as on Team status, ranked by percentage (a tie: the higher 
   joining). 110.51% and above: 10; 99.51%: 8; 95.51%: 6; 90.51%: 4; 84.51%: 2; less: 0. Someone Team status does not
   count (a desk role) has Achieved and Expected typed by the team lead. AVR Production and Avr Target are the two
   divided by the days present.
-- **Quality (10)**: the month's quality %, typed by the team lead. 99% and above: 10; 94.51%: 8; 92.51%: 6;
+- **Quality (10)**: the month's average audit score from the QA trackers. Typed by the team lead only for someone with no audit
+  in the month, as for Payment posting; once an audit is in, a typed one no longer counts (owner, 24 Dec 2026). 99% and above: 10; 94.51%: 8; 92.51%: 6;
   89.51%: 4; 84.51%: 2; less: 0.
 - **Attendance (10)**: from Purview Shastra's attendance on the working days (Monday to Friday, Shastra holidays
   left out, from the date of joining). Approved leave and sick leave are **AL** (Shastra's maternity leave and
@@ -559,6 +561,11 @@ rules 01, 03 and 04 that say where a page sits.
 
 - **One bar for every team lead, SME, manager and the admin**, whatever the scope: **Work ▾ · Claims · Audit · Live · SLA · Reports · Manage ▾**.
   Workflow is not on it: it is the side tab above Feedback (rules 03).
+- **One client box, on top, and the cards follow it (owner, 24 Dec 2026, 2.225.0 / page 2.258.0: "fix all").** On the desk pages, Claims,
+  Escalation tracker, TFL / AFL, Live (every scope) and Manage › Team targets the client box sits above the number cards. A client's people
+  on Live and targets (server peopleClients): it is in their projects, they are on its team or it is shared with them to edit, they worked it in
+  the last 45 days, or hold open claims of it. With a client picked, On desk and Late are that client's; Done today and Of target stay the
+  person's whole day (the target is the person's), with their work on that client under it. Only the viewer's own clients. (Check: suite210.)
 - **Payment posting and Submission team leads: the desk first, Claims inside Work (owner, 23 Dec 2026, page 2.250.0: "claim tab should be
   under Work", "submission tab should be in front", "same for posting"; Claims is AR's list, they need it little).** Their bar:
   **Payment posting** (or Submission, or Posting & submission) **· Work ▾ · Audit · Live · SLA · Reports · Manage ▾**. Work ▾: Needs

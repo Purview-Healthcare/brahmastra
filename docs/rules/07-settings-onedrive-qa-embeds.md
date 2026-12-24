@@ -113,7 +113,7 @@ admin or the client's team lead can press **Make the QA tracker now** on the cli
 - **Until a row is typed every place says "QA in process".** Where quality shows: the client's card (Quality: the file
   with Open QA tracker, Copy path, Read now, and the billers' quality), Team status (a Quality column per person and per
   team lead), the Inventory dashboard's By client table and the Client reports table, stack ranking (a person's Quality
-  comes from the QA trackers unless the team lead typed one: a typed value wins), the SLA scorecard (Drishti's AR Quality
+  comes from the QA trackers : a typed one stands in only when the person has no audit in the month), the SLA scorecard (Drishti's AR Quality
   KPI, below), the evening AR email (each of the person's clients' quality this month and yesterday's audits) and the
   Monday digest (a Quality column and line per client). Green at 98% and above, amber from 95%, red under 95%.
 - **Drishti.** A month Drishti has no AR Quality for gets the QA tracker's quality in Brahmastra's copy of the scorecard
