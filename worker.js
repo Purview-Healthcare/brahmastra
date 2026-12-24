@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.222.0";
+const VERSION = "2.223.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -13233,6 +13233,8 @@ const OPS = {
     // a team lead's own scope as their stack lists it; another scope only for the people who report to them (a manager: their whole span)
     for (const u of await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1")) { const d = stackDeskOf(u);
       if (d === "posting" ? post.has(u.id) : mine.has(u.id) || ((mgr || d === own || (dk === "both" && d === "submission")) && span.has(u.id))) n[d]++; }
+    // the EV supervisor or backup on a client's card, whose verifiers report to someone else: EV counts for them too (as on Heads up)
+    if (!n.ev) n.ev = (await tgPeople(env, user)).people.filter((u) => tgDeskOf(u) === "ev").length;
     return { n, own, both: dk === "both", all: mgr };
   },
   /* Live for every scope, the same columns (livePeople): scope all, ev or submission. AR's own floor is team.huddle, posting's pteam.live. */
