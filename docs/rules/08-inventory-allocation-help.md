@@ -391,6 +391,14 @@ there** opens the page and rings the button on it. If a button is not on screen 
 seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with reduce motion, and is not printed. (Checks:
 suite163, shell.)
 
+**Everything you can do (owner, 24 Dec 2026, page 2.264.0):** "not always users will know what questions to ask & what they are looking
+for". Sarthi's box has two buttons: **Ask** (as before) and **Everything you can do**: every feature this person can open (91 in all),
+in 12 groups by what they want to do (Start here, Work claims, Load and give out claims, Check quality, Run your team, Reports and so
+on). Press a group, then a feature: the steps, Where to click, Show me the way, Take me there. Each person sees only what their login
+opens; the admin sees all, each with who it is for. **Only in Sarthi** (owner: no side tab). The list is GUIDE in app.jsx: a new
+feature gets a line there and a topic in HELP_TOPICS. Features that had no topic (audit, rebuttals, heads up, return to biller, EV,
+Data health...) are now found by Ask too. (Checks: suite215, shell, shot-guide.cjs.)
+
 **The button (owner, 17 Dec 2026, page 2.189.0; 2.190.0 bigger, 76px; 2.193.0 owner: 140px to start, and each person sets 80 to 150 px in Settings › Appearance › Sarthi size (saved to their account); the "Ask Sarthi" box stays the same size; was a 54px square head):** a 140px floating egg bot (page 2.227.0, owner: from 1 Dec to 6 Jan it dresses as Santa, with a hat, beard, bell and gift sack, and the same expressions) (page 2.196.0, owner: a small pink bow on the right of its head; the border stays as it was) from the owner's picture:
 white shell, dark visor with big round dome eyes, jets under both legs, small arms. He faces front. **Face cycle (owner, 17 Dec 2026, page 2.191.0):** one 58 second loop, the hands always move with
 the face: wave hello, wink with a thumbs up, thinking (eyes up, hand on chin, "..." dots), smirk with a hand on the chin,

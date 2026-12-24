@@ -597,17 +597,6 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .fb-tab:hover{opacity:1;padding-left:11px}
 .fb-tab.wf-tab{top:auto;bottom:calc(56% + 10px);background:var(--card);color:var(--tealink);box-shadow:0 0 0 1.5px var(--teal),0 6px 18px rgba(0,0,0,.18);opacity:1}
 .hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:14px 20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
-/* the Guide side tab: above Workflow, or above Feedback for people with no Workflow tab */
-.fb-tab.gd-tab{top:auto;bottom:calc(56% + 116px);background:var(--card);color:var(--tealink);box-shadow:0 0 0 1.5px var(--teal),0 6px 18px rgba(0,0,0,.18);opacity:1}.fb-tab.gd-tab.low{bottom:calc(56% + 10px)}
-.gd-q{width:100%;max-width:520px;margin-top:12px}.gd-n{color:var(--slate);font-weight:500;margin-left:2px}
-.gd-body{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}.gd-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.gd-cols.one{grid-template-columns:minmax(0,1fr)}
-.gd-g{margin:0 0 14px}.gd-g h2{font-size:14px;margin:8px 0 4px;padding:0 10px;color:var(--ink)}
-.gd-f{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:7px 10px;font-family:inherit;cursor:pointer;color:var(--body)}
-.gd-f b{display:block;font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.35}.gd-f span{display:block;font-size:12.5px;color:var(--slate);line-height:1.4}
-.gd-f b i{float:right;font-style:normal;font-weight:500;font-size:12px;color:var(--slate);margin-left:10px}.gd-f:hover{background:var(--hover)}.gd-f.on{background:var(--soft);border-radius:8px}.gd-f.on b{color:var(--tealink)}.gd-f:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
-.gd-d{position:sticky;top:0;padding:18px}.gd-d h2{font-size:18px;margin:0 0 4px}.gd-d p{margin:0 0 12px;color:var(--slate)}.gd-d ol{margin:12px 0 16px;padding-left:20px;font-size:13.5px;line-height:1.5}.gd-d li{margin:0 0 7px}.gd-who{font-size:12.5px;color:var(--slate);margin:0 0 10px}
-@media (max-width:1000px){.gd-body{grid-template-columns:minmax(0,1fr)}.gd-d{order:-1;position:static}}
-@media (max-width:760px){.gd-cols{grid-template-columns:minmax(0,1fr)}.fb-tab.gd-tab{bottom:266px}.fb-tab.gd-tab.low{bottom:178px}}
 @keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
 @media (max-width:760px){.fb-tab.wf-tab{bottom:178px}.hist.wf-panel{width:100vw;padding:14px 12px}}
 .fb-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -974,7 +963,7 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media (prefers-reduced-motion: reduce){.sg-ring{animation:none;transition:none}}
 @media print{.sarthi-guide{display:none}}
 .help-none{font-size:13px;color:var(--body);padding:10px 2px;display:flex;flex-direction:column;gap:8px}
-.help-seg{display:flex}.help-seg button{flex:1}.help-d{display:block;font-weight:400;font-size:12.5px;color:var(--slate);margin-top:1px}
+.help-seg{display:flex}.help-seg button{flex:1}.help-gn{font-weight:500;color:var(--slate);white-space:nowrap}.help-d{display:block;font-weight:400;font-size:12.5px;color:var(--slate);margin-top:1px}
 .help-gt{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:600 14px var(--font);padding:10px 6px;cursor:pointer;text-align:left}.help-gt:hover{color:var(--tealink)}.help-gl{display:flex;flex-direction:column;gap:6px;padding:8px 0}
 .help-foot{font-size:11.5px;color:var(--slate);border-top:1px solid var(--line);padding-top:6px}
 .help-lbl{position:fixed;z-index:45;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:calc(100vw - 100px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:7px 13px;box-shadow:0 8px 22px rgba(10,18,32,.18);font:13px var(--font);line-height:1.35;text-align:left;cursor:pointer;white-space:nowrap}
@@ -984,4 +973,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 @media print{.help-bot{display:none !important}}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=d4e7b203d0"></script></body></html>
+<script src="app/app.js?v=2fb1b889d0"></script></body></html>
