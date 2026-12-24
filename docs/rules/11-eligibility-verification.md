@@ -78,6 +78,9 @@ sheet again replaces the rows it held, so a corrected file never doubles the mon
   payer) is skipped. A row with a patient but no name and no status ("not worked"), or with no date, is kept as a data issue:
   not counted, and highlighted in red on the dashboard with the reason. Two names in the verifier cell ("Darshan/Chaitanya") give the row to the last one that is a person on the team
   (Chaitanya); a name that matches two people is still not guessed.
+  **Short, on the Data issues tab (owner, 24 Dec 2026, server 2.231.0 / page 2.265.0: "just with necessary info & send them to data
+  issue tab & from there to each apt tab").** The red box is no longer on Production: it is on top of Data issues, one line a person
+  and reason, each with links to its own appointment sheets. On Production the two count cards open the tab.
   **Rows not counted, in red (2.135.4, owner).** The EV dashboard shows a red note at the top when rows are not counted
   because of a data issue: each name and how many rows, with the reason (for example "Manasvi: 13 rows not counted, not on
   the EV team in Shastra"). The rows stay loaded and are counted once the sheet or Shastra is fixed. The note lists the **sheets to fix** with a link to each,
@@ -222,8 +225,8 @@ Owner, 22 Dec 2026: "Dental users are working but dashboard not showing with liv
 - **Data issues.** A Status with an empty DOW, or a DOW that cannot be read, is **No DOW**; a DOW later than today is **DOW after today**. Both
   are red in the month they are found, not counted, until the sheet is fixed.
 - **Pending appointments** (owner, same day: "add apt count without status & dow to see how many are still pending"). A row with no Status and
-  no DOW is pending, with or without an Emp ID. It is not a data issue. The Production tab has the count and a table by appointment
-  date and sheet (counted, pending, with and without an Emp ID; red when the date has passed; link to the sheet). This month's page shows
+  no DOW is pending, with or without an Emp ID. It is not a data issue and is not in that count. The Production tab has only the count; the table is on
+  the **Data issues** tab (owner, 24 Dec 2026, page 2.265.0: "add this to data issue tab no needed in productivity"), by appointment date and sheet (counted, pending, with and without an Emp ID; red when the date has passed; link to the sheet). This month's page shows
   everything still pending, next month's sheets too; another month shows its own.
 - **Emp ID** typed with a space or dash ("PHC 100") is PHC100.
 - One patient with two appointments worked on the same DOW is two pieces of work.

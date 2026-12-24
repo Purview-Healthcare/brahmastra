@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.230.0";
+const VERSION = "2.231.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -21431,6 +21431,7 @@ const OPS = {
       const g = plines.get(d.file + "|" + d.appt); if (g && keep(d)) g.done++; }
     const pending = { total: pend.length, assigned: pend.filter((r) => r.emp_id || r.verifier).length, overdue: pend.filter((r) => r.day && r.day < isoToday()).length,
       rows: [...plines.values()].sort((a, b) => (a.day || "9").localeCompare(b.day || "9") || a.file.localeCompare(b.file)) };
+    const ilinks = all_rows.some((r) => r.issue) ? await evFileLinks(env, client_id) : {};
     const near = await all(env, `SELECT read_at, read_error FROM ev_folders WHERE client_id = ? AND item_id <> '' AND kind = 'prod' AND month IN ${IN_LIST}`, client_id, listArg([nowM, nextMonthISO(nowM)]));
     const sync = { folders: near.length, read_at: near.reduce((m, f) => (f.read_at && (!m || f.read_at < m) ? f.read_at : m), 0), error: (near.find((f) => f.read_error) || {}).read_error || "" };
     return { client_id, month, sync, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc },
@@ -21448,10 +21449,12 @@ const OPS = {
         total: all_rows.filter((r) => r.issue).length + qa_all.filter((r) => r.issue).length,
         // the production rows not counted, by reason and by the name typed in the sheet, for the red note on the dashboard
         // (owner, 12 Dec 2026, 2.135.4): "Manasvi: 13 rows not counted, not in Shastra"
-        by_name: [...all_rows.filter((r) => r.issue).reduce((m, r) => { const w = r.verifier || r.emp_id || "", k = r.issue + "|" + w; const x = m.get(k) || { issue: r.issue, verifier: w, rows: 0 }; x.rows++; m.set(k, x); return m; }, new Map()).values()]
-          .sort((a, b) => b.rows - a.rows),
+        by_name: [...all_rows.filter((r) => r.issue).reduce((m, r) => { const w = r.verifier || r.emp_id || "", k = r.issue + "|" + w; const x = m.get(k) || { issue: r.issue, verifier: w, rows: 0, files: [] }; x.rows++; m.set(k, x);
+          // and the sheets those rows are in, the most rows first (2.231.0)
+          if (r.file) { const f = x.files.find((y) => y.file === r.file); if (f) f.rows++; else x.files.push({ file: r.file, rows: 1, link: ilinks[r.file] || "" }); } return m; }, new Map()).values()]
+          .map((x) => ({ ...x, files: x.files.sort((a, b) => b.rows - a.rows) })).sort((a, b) => b.rows - a.rows),
         // the sheets to open and fix, with how many rows each (2.135.6)
-        files: await (async () => { const links = await evFileLinks(env, client_id); return [...all_rows.filter((r) => r.issue && r.file).reduce((m, r) => m.set(r.file, (m.get(r.file) || 0) + 1), new Map()).entries()]
+        files: (() => { const links = ilinks; return [...all_rows.filter((r) => r.issue && r.file).reduce((m, r) => m.set(r.file, (m.get(r.file) || 0) + 1), new Map()).entries()]
           .map(([file, rows]) => ({ file, rows, link: links[file] || "",
             // how many of each kind of error in this sheet, so the team can sort them out sheet by sheet (owner, 2.135.6)
             kinds: all_rows.filter((r) => r.issue && r.file === file).reduce((m, r) => { m[r.issue] = (m[r.issue] || 0) + 1; return m; }, {}) })).sort((a, b) => b.rows - a.rows); })() },
