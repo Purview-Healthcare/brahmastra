@@ -2837,7 +2837,7 @@ function BellTime({ busy, onPick }) {
   return <span className="bell-time"><button type="button" disabled={busy} onClick={() => onPick("hour")}>In 1 hour</button><button type="button" disabled={busy} onClick={() => onPick("tomorrow")}>Tomorrow 10 AM</button>
     <input type="date" aria-label="Day" value={day} min={istDay(Date.now())} onChange={(e) => setDay(e.target.value)} /><input type="time" aria-label="Time (IST)" title="India time" value={time} onChange={(e) => setTime(e.target.value)} /><button type="button" disabled={busy || !day || !time} onClick={() => onPick(day + "T" + time)}>Set</button></span>;
 }
-function Bell({ notify, allowed, onGo, reload }) {
+function Bell({ notify, allowed, onGo, reload, onOpen }) {
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState("all");
   const [more, setMore] = useState({});
@@ -2853,16 +2853,17 @@ function Bell({ notify, allowed, onGo, reload }) {
   const count = (g) => g.k === "tat" ? g.xs.reduce((t, x) => t + (x.n || 0), 0) : g.xs.length, tone = (xs) => (xs.some((x) => x.tone === "red") ? "r" : xs.some((x) => x.tone === "amber") ? "a" : "");
   const inNotes = cat === "notes" || notes.some((g) => g.k === cat), shown = cat === "all" ? groups : cat === "notes" ? notes : groups.filter((g) => g.k === cat);
   useEffect(() => { if (!["all", "todo", "remind", "notes"].includes(cat) && !groups.some((g) => g.k === cat)) setCat("all"); }, [groups.map((g) => g.k).join(",")]);
-  useEffect(() => { if (!open) return undefined; const h = () => setOpen(false); const k = (e) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("click", h); window.addEventListener("keydown", k); return () => { window.removeEventListener("click", h); window.removeEventListener("keydown", k); }; }, [open]);
+  // capture: the other menus of the bar keep their clicks to themselves
+  useEffect(() => { if (!open) return undefined; const h = (e) => { if (!(e.target.closest && e.target.closest(".bell-tab"))) setOpen(false); }; const k = (e) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("click", h, true); window.addEventListener("keydown", k); return () => { window.removeEventListener("click", h, true); window.removeEventListener("keydown", k); }; }, [open]);
   const toggle = () => {
-    if (!open) { const s = {}; items.forEach((x) => { s[x.key] = x.n; }); setWas(seen); setSeen(s); try { localStorage.setItem(BELL_KEY, JSON.stringify(s)); } catch (e) {} }
+    if (!open) { onOpen(); const s = {}; items.forEach((x) => { s[x.key] = x.n; }); setWas(seen); setSeen(s); try { localStorage.setItem(BELL_KEY, JSON.stringify(s)); } catch (e) {} }
     setOpen(!open);
   };
   const dot = { red: "#C94F4F", amber: "#E8A13C", info: "var(--teal)" }, chip = (k, label, xs, n) => <button type="button" key={k} className={cat === k || (k === "notes" && inNotes) ? "on" : ""} onClick={() => setCat(k)}>{label} <i className={k === "tat" ? "r" : k === "all" ? "" : tone(xs)}>{n}</i></button>;
   const own1 = items.filter((x) => x.cat === "todo"), rem = items.filter((x) => x.cat === "remind");
   return (
-    <div className="nav-group bell-tab" onClick={(e) => { e.stopPropagation(); if (e.target.closest(".bell-tab>button")) document.body.click(); }}>
+    <div className="nav-group bell-tab" onClick={(e) => e.stopPropagation()}>
       <button type="button" className={open ? "active" : ""} aria-label={"Notifications and to do" + (onTab.length ? ", " + onTab.length : "")} title="Your to do list, reminders and notifications" onClick={toggle}>
         <BellIcon /> To do{onTab.length > 0 && <span className={"badge " + (tone(onTab) === "r" ? "red" : "amber")} style={{ marginLeft: 6 }}>{onTab.length}</span>}</button>
       {open && <NavMenu cls="bell-menu">
@@ -3092,7 +3093,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       <div className="topbar"><div className={"topbar-in" + (navRow ? " nav-row" : "")} ref={barRef}>
         <Wordmark size={20} />
         <div className="nav" style={{ flex: 1 }}>{[...nav.filter((e) => e.g !== "Manage"), "bell", ...nav.filter((e) => e.g === "Manage")].map((e) => e === "bell"
-          ? <Bell key="bell" notify={notify} allowed={allowedViews} onGo={onGo} reload={onRefreshNotify} />
+          ? <Bell key="bell" notify={notify} allowed={allowedViews} onGo={onGo} reload={onRefreshNotify} onOpen={() => { setMenu(false); setOpenG(null); }} />
           : Array.isArray(e) ? <button key={e[0]} className={navKey === e[0] ? "active" : ""} onClick={() => { setOpenG(null); setView(e[0]); }}>{e[1]}{navBadge(e[0])}</button>
           : <div key={e.g} className="nav-group" onClick={(ev) => ev.stopPropagation()}>
               <button className={e.items.some(([k]) => k === navKey) ? "active" : ""} onClick={() => setOpenG(openG === e.g ? null : e.g)}>{e.g} ▾{openG !== e.g && (e.items.map(([k]) => navBadge(k)).find(Boolean) || null)}</button>
