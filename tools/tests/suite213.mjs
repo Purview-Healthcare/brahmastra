@@ -1,4 +1,4 @@
-/* Suite 213 (owner, 24 Dec 2026, "yes add all ... do this for payment posting as well"; server 2.228.0 / page 2.261.0): the Posting ledger
+/* Suite 213 (owner, 24 Dec 2026, "yes add all ... do this for payment posting as well"; server 2.229.0 / page 2.262.0): the Posting ledger
    works as the Submission one (assign, Emp ID in the sheet, AR posting / Regular posting), share evenly between the people in today, the
    working days a claim waits, the morning bell line, and the counts by Category in the stack reports. Made-up people and patients only. */
 import fs from "fs"; import path from "path";

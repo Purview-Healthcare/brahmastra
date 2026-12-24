@@ -1,4 +1,4 @@
-/* Suite 212 (owner, 24 Dec 2026; server 2.228.0 / page 2.261.0): the Submission team lead assigns Submission ledger claims and the
+/* Suite 212 (owner, 24 Dec 2026; server 2.229.0 / page 2.262.0): the Submission team lead assigns Submission ledger claims and the
    person's Emp ID goes into the sheet; claims AR sent to Submission are in the ledger; Category says AR submission or Regular
    submission. Made-up people and patients only (Testpatient; the fake Microsoft Graph of suite201). */
 import fs from "fs"; import path from "path";
@@ -110,7 +110,7 @@ S("2. Category");
   at(pool[0].claim_no)[col("Comment")] = "working on it"; await sync(LG.id);
   ok("AR stays AR when the team changes the Comment", (await lrow(pool[0].claim_no)).category === "AR submission");
   at(pool[0].claim_no)[col("Comment")] = "From AR (Need to Resubmit): Bea Biller"; await sync(LG.id);
-  // a file made before 2.228.0 has no Category column
+  // a file made before 2.229.0 has no Category column
   const b = bookOf(), ci = col("Category"), cut = b.sheets.Ledger.map((r) => (r ? [...r.slice(0, ci), ...r.slice(ci + 1)] : r)), was = b.sheets.Ledger, wasL = LAYOUT.submission;
   b.sheets.Ledger = cut; LAYOUT.submission = wasL.filter((c) => c.h !== "Category");
   const s = await sync(LG.id), h = b.sheets.Ledger[1], cc = h.indexOf("Category");

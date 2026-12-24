@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.228.0";
+const VERSION = "2.229.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -512,7 +512,7 @@ const EXTRA_COLUMNS = {
   ledger_out: [["rec_json", "TEXT NOT NULL DEFAULT ''"]],
   // 2.171.0 (owner): the supervisor decides in Brahmastra only; Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns
   ledger_rows: [["sup_dec", "TEXT NOT NULL DEFAULT ''"], ["sup_note", "TEXT NOT NULL DEFAULT ''"], ["sup_emp", "TEXT NOT NULL DEFAULT ''"],
-    // 2.228.0 (owner, 24 Dec 2026): AR submission / Regular submission, and the Emp ID the team lead assigned, until the sync writes it in the sheet
+    // 2.229.0 (owner, 24 Dec 2026): AR submission / Regular submission, and the Emp ID the team lead assigned, until the sync writes it in the sheet
     ["category", "TEXT NOT NULL DEFAULT ''"], ["emp_set", "TEXT NOT NULL DEFAULT ''"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
@@ -10128,7 +10128,7 @@ const isLedgerCron = (cron) => String(cron || "").trim().replace(/\s+/g, " ") ==
 const ledgerCols = (kind) => LEDGER_LAYOUT[kind];
 const ledgerTeamCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g !== "back" && c.g !== "cat");
 const ledgerBackCols = (kind) => LEDGER_LAYOUT[kind].filter((c) => c.g === "back");
-/* 2.228.0 (owner, 24 Dec 2026: "AR claim which came for submission should be added to submission ledger mentioning category AR submission
+/* 2.229.0 (owner, 24 Dec 2026: "AR claim which came for submission should be added to submission ledger mentioning category AR submission
    & Regular submission"): Brahmastra fills Category (locked). It is not a team column, so it never makes a row a new version. */
 /* The two desks' ledgers work the same (owner, 24 Dec 2026: "do this for payment posting as well"): a row nobody worked yet is assigned,
    its Emp ID goes into the sheet, it has a Category and the days it waits. */
@@ -10288,7 +10288,7 @@ function ledgerJudgeRow(kind, f, ctx) {
   if (!ctx.history) { if (!f.emp) P.push("Emp ID missing: pick your Emp ID"); else if (!emp) P.push(`Emp ID ${f.emp} is not in Shastra`); }
   if (!f.next && /^From AR/.test(f.comment)) {
     const c = ledgerFind(ctx.ix, f).claim || null, d = c && ctx.arDone ? ctx.arDone.get(c.id) : "";
-    // 2.228.0: finished on the desk page, not in the sheet: nothing left to work on this row
+    // 2.229.0: finished on the desk page, not in the sheet: nothing left to work on this row
     if (d) return { status: "recorded", result: `${d === "complete" ? "Done" : "Sent back to AR"} on the ${LEDGER_DESK[kind].name} desk`, problems: [], act: null, claim: c, emp };
     return { status: "todo", result: "From AR: to work", problems: [], act: null, claim: c, emp };
   }
@@ -10618,7 +10618,7 @@ function remitLedgerRecs(remit, billerName) {
 /* A claim AR sent to the ledger's desk (Payment posting; Submission or Rejections): an AR biller's entry, or a team lead's review. Not the desk's own upload or the fax
    ledger ("Need to submit"), nor a recheck or a claim back from EV. h: the handoffs alias. */
 const AR_SENT_SQL = (h, kind) => `${h}.dept IN ${ledgerDeptsIn(kind)} AND COALESCE(${h}.from_dept, '') IN ('', 'review') AND ${h}.saag_action <> 'Need to submit'`;
-/* 2.228.0 (owner, 24 Dec 2026): every claim AR sent that is open with the desk is a row of this month's ledger of that desk. sendToDesk
+/* 2.229.0 (owner, 24 Dec 2026): every claim AR sent that is open with the desk is a row of this month's ledger of that desk. sendToDesk
    queues it when AR sends it; this adds the ones it missed (sent before the ledger was made, or by a team lead's review). A claim with
    an unworked row, or a row added since it was sent (also one the team deleted), is not added again. */
 async function ledgerArFill(env, lg) {
@@ -10828,7 +10828,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const ix = await ledgerClaimIndex(env, lg.client_id);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
-  // 2.228.0: the ledger's Category, and the Emp IDs assigned in Brahmastra (a file open in the Excel app: tried again next sync)
+  // 2.229.0: the ledger's Category, and the Emp IDs assigned in Brahmastra (a file open in the Excel app: tried again next sync)
   const withCat = !!LEDGER_DESK[lg.kind] && !lg.history, ar = withCat ? await ledgerArMap(env, lg.client_id, lg.kind) : null;
   let empDone = [], catAt = withCat && !ro ? pos.get("Category") : null, catNew = false;
   if (withCat && !ro && catAt == null) { catNew = true; let w = vals[hi].length; while (w > 0 && xlStr(vals[hi][w - 1]) === "") w--; catAt = w; }
@@ -11379,7 +11379,7 @@ function ledgerArView(r, lg) {
   if (r.rv_how === "kept") return { key: "open", label: "Open in AR (biller kept it open)", text: [who, r.claim_fu ? "follow-up " + r.claim_fu : ""].filter(Boolean).join(" · ") };
   return { key: "open", label: `Open in AR (${r.claim_state})`, text: [who, r.claim_fu ? "follow-up " + r.claim_fu : ""].filter(Boolean).join(" · ") };
 }
-/* 2.228.0: a ledger row nobody worked yet (no Next step): the team lead can assign it. On the Posting ledger a row with its Posted date
+/* 2.229.0: a ledger row nobody worked yet (no Next step): the team lead can assign it. On the Posting ledger a row with its Posted date
    or Date worked is a poster's own, left without a Next step: theirs to fix. */
 const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo" || (r.status === "problem" && (kind !== "posting" || (!r.work_day && !xlStr(jsonObj(r.data_json)["Posted date"])))));
 /* who assigns them: the desk's supervisor, a team lead, the admin, and the client card's person and backups of the desk (a backup has the lead's access) */
@@ -11407,7 +11407,7 @@ async function ledgerWaits(env, lg, rows, now = Date.now()) {
   }
   return out;
 }
-/* 2.228.0 (owner, 24 Dec 2026): share the ticked rows evenly between the desk's people who are in today: not marked out here, not out in Shastra. The same
+/* 2.229.0 (owner, 24 Dec 2026): share the ticked rows evenly between the desk's people who are in today: not marked out here, not out in Shastra. The same
    number each, the longest waiting first; who has the fewest to work gets the odd one. The rows of one claim stay with one person. */
 async function ledgerSharePlan(env, lg, work, team) {
   const now = Date.now(), onDesk = (u) => u.role === "user" && (lg.kind === "posting" ? pstackOn(u) : tgDeskOf(u) === "submission");
@@ -11424,7 +11424,7 @@ async function ledgerSharePlan(env, lg, work, team) {
   }
   return { pairs, to: people.map((t) => ({ id: t.id, name: t.name, emp_id: t.emp_id, n: got.get(t.id) })), out: doers.filter((t) => !people.includes(t)).map((t) => t.name) };
 }
-/* 2.228.0 (owner, 24 Dec 2026): how many claims each person worked in the ledgers, by Category (Emp ID -> { ar, reg }), for the stack reports. A past ledger has none. */
+/* 2.229.0 (owner, 24 Dec 2026): how many claims each person worked in the ledgers, by Category (Emp ID -> { ar, reg }), for the stack reports. A past ledger has none. */
 async function ledgerCatCounts(env, kind, from, to, clientId = "") {
   const K = LEDGER_DESK[kind], out = new Map();
   for (const r of await all(env, `SELECT UPPER(TRIM(r.emp_id)) AS emp, r.category, COUNT(DISTINCT COALESCE(NULLIF(r.claim_id, ''), r.ledger_id || r.rid)) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
@@ -11435,7 +11435,7 @@ async function ledgerCatCounts(env, kind, from, to, clientId = "") {
   return out;
 }
 const ledgerCatPut = (rows, by) => { for (const r of rows) r.by_cat = by.get(String(r.emp_id || "").trim().toUpperCase()) || null; };
-/* 2.228.0 (owner, 24 Dec 2026): each working morning from 9:00 India time, one bell line a ledger to the client's Submission / Payment posting person and backups:
+/* 2.229.0 (owner, 24 Dec 2026): each working morning from 9:00 India time, one bell line a ledger to the client's Submission / Payment posting person and backups:
    how many claims have nobody and how many are past the TAT. Counts only, no claim or patient. Nothing to say: no line. */
 async function ledgerMorning(env, now = Date.now()) {
   const today = istISO(now), hh = Number(new Date(now + IST_MIN * 60000).toISOString().slice(11, 13));
@@ -19275,7 +19275,7 @@ const OPS = {
     const eobF = lg.kind === "posting" ? jsonObj((await one(env, "SELECT od_prod_json FROM clients WHERE id = ?", lg.client_id) || {}).od_prod_json).eob : null;
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
-    // 2.228.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
+    // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map(workTeam.map((u) => [u.emp_id, u.name]));
@@ -19385,7 +19385,7 @@ const OPS = {
     if (payload.user_id && !to) throw bad("That person is not active in Brahmastra.");
     const byEmp = new Map((await all(env, "SELECT id, name, emp_id FROM users WHERE active = 1 AND emp_id <> ''")).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
     const out = { done: 0, skipped: [] }, per = new Map(), now = Date.now(), stmts = [];
-    /* 2.228.0 (owner, 24 Dec 2026: "in submission TL should be able to assign ledger claims as well & their Emp ID should come in ledger"):
+    /* 2.229.0 (owner, 24 Dec 2026: "in submission TL should be able to assign ledger claims as well & their Emp ID should come in ledger"):
        rows nobody worked yet go to one person. Their Emp ID goes into Submitted by (Emp ID) of the sheet, and a claim AR sent is
        theirs on the Submission desk too. No note needed. */
     const work = workOk ? rows.filter((r) => ledgerToWork(r, lg.kind)) : [], flagged = rows.filter((r) => !work.includes(r));

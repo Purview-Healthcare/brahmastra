@@ -25,7 +25,7 @@ PAY_TYPES = ["EFT", "Check", "Virtual card", "ERA", "Eyefinity", "Payspan", "APE
 PAY_STATUS = ["Posted", "Resolved"]
 RESPONSIBILITY = ["MBC responsibility", "Office responsibility", "Medicare crossover", "Voucher claim"]
 CLAIM_KINDS = ["Exam", "Glasses", "Contact lens", "Voucher"]
-# 2.228.0 (owner, 24 Dec 2026): Category: AR submission or Regular submission, AR posting or Regular posting: locked, Brahmastra fills it. A file made
+# 2.229.0 (owner, 24 Dec 2026): Category: AR submission or Regular submission, AR posting or Regular posting: locked, Brahmastra fills it. A file made
 # before has it added after its last column at the next sync
 NEW_COLS = {"Payment status", "Responsibility", "Claim kind", "Category"}
 SUB_MODES = ["Electronic", "Paper", "Portal", "Fax"]
