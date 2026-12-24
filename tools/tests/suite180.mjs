@@ -148,7 +148,7 @@ S("The page and the rules");
 {
   const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8"), WK = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("page: upload and review file stay, no routing box or Type picker", /SubUploadBox/.test(src) && /ReviewFileBox/.test(src) && !/SubRoutesBox/.test(src) && !/handoffs\.setType/.test(src));
+  ok("page: review file stays; no upload button for new submission claims (owner, 24 Dec 2026), no routing box or Type picker", !/SubUploadBox|Upload new submission claims<\/button>/.test(src) && /ReviewFileBox/.test(src) && !/SubRoutesBox/.test(src) && !/handoffs\.setType/.test(src));
   ok("server: no routing left", !/subRoutesOf|subRouteFor|sub_routes_json|route_why/.test(WK));
   ok("the rules say it was removed", /Submission routing: removed/.test(rules));
 }
