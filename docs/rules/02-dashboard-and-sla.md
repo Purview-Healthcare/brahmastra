@@ -640,9 +640,16 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   day; posting: the person's own target, else the clients' targets).
 - **Every scope (2.218.0, owner, 23 Dec 2026: "we need this for all the scopes")**: Payment posting ($), AR (claims), Submission
   (claims) and Eligibility Verification (verifications). Submission's done is the Submission ledger by the Date worked, EV's the EV
-  sheets by the DOW; their month counts the days worked. A day worked on two clients shares its target by the work on each. Before a
+  sheets by the DOW. A day worked on two clients shares its target by the work on each. Before a
   target is set, the client's counts. They feed the desk production page, My quality, the EV page, the day summary and, once a target
   is set, the Stack report (days present x the days' targets; a typed number wins). Submission has no QA target: it has no audit.
+- **Days present from Shastra, everywhere (2.221.0, owner, 23 Dec 2026: "present days only from Shastra")**: for Submission and
+  EV the Team page and the coaching card count Expected the way the Stack report does: the working days present in Shastra before
+  today (a half day is half, a day on leave is none, from the date of joining to the last day) x each day's target. A working day
+  Shastra has nothing for yet counts as present. The Team page says how many days present. Days with work no longer set Expected.
+- **A submitter's desk claims count too (2.221.0, owner, 23 Dec 2026)**: Submission's done is the Submission ledger rows by the
+  Date worked plus the Submission and Rejection claims that person completed on the desk in Brahmastra that day. A claim on both
+  counts once; rechecks, claims sent back and open ones do not count. Live, the Team page, the coaching card and the stack read it.
 - Who sets it: the person's team lead or a manager above them, and the client's EV or Submission supervisor and backups. Someone of
   another desk who helps on EV has their EV target on the EV page (Files & targets), as before.
 - **A comment is a must** (owner, 23 Dec 2026) on every change: a person's target, a client's Payment posting or Submission target,
