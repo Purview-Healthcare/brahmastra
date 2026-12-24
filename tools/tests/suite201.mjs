@@ -181,6 +181,47 @@ S("6. The ledger sync reads the rows as to work, not Needs fixing");
   const c2 = await A("subledger.check", pay(FILE)); ok("no Next step: the sheet's Status", c2.lines.find((x) => x.claim_no === "46600003").inled.status === "Submitted", c2.in_ledger);
 }
 
+S("8. A claim that is only in a past ledger");
+{
+  const mkRow = async (lid, i, claim, next, st, payer, more = {}) => DB.prepare("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_no, next_step, status, result, work_day, first_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(lid, "P" + i, i, JSON.stringify({ Status: st, Payer: payer, "Claim # / Invoice": Number(claim) }), more.ar || claim, next, "kept", "Kept open", "2026-08-15", NOW, NOW).run();
+  await DB.prepare("INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES ('past1', ?, 'submission', '2026-01~x', 'Jan-Dec 2026', 'd1', '', 'past.xlsx', '', 'https://od.example/past', 'would', 1, ?, 'x')").bind(cl.id, NOW).run();
+  await mkRow("past1", 1, "46600050", "Submitted - AR follow up", "Submitted", "Blue Cross Blue Sh");
+  await mkRow("past1", 2, "46600051", "Submitted - AR follow up", "Submitted", "Blue Cross Blue Sh");
+  await mkRow("past1", 3, "46600052", "Submission to check", "Not submitted", "Davis Visi");
+  await mkRow("past1", 4, "46600001", "Submission to check", "Not submitted", "EYEMED");
+  await mkRow("past1", 5, "46600053", "Submitted - AR follow up", "Submitted", "VSP", { ar: "99999999" });
+  const F = [inv(50, "BCBS"), inv(51, "SUPERIOR VISION SERVICES"), inv(52, "DAVIS VISION"), inv(1, "EYEMED"), inv(53, "Vision Service Plan")];
+  const c = await A("subledger.check", pay(F)), L = (cn) => c.lines.find((x) => x.claim_no === cn);
+  ok("submitted to the same payer: left out, the past ledger named and linked", L("46600050").result === "skip" && L("46600050").inled.past && L("46600050").inled.ledger === "Jan-Dec 2026" && L("46600050").inled.url === "https://od.example/past", L("46600050"));
+  ok("submitted, another payer now: added, said why", L("46600051").result === "add" && /^Other insurance: Blue Cross/.test(L("46600051").back), L("46600051"));
+  ok("never submitted there: added, said why", L("46600052").result === "add" && /^Not submitted in the past ledger Jan-Dec 2026: Submission to check/.test(L("46600052").back), L("46600052"));
+  ok("also in this month's ledger: left out, this month's status wins", L("46600001").result === "skip" && !L("46600001").inled.past, L("46600001"));
+  ok("the sheet's own claim # is found when the AR claim has another number", L("46600053").result === "skip", L("46600053"));
+  ok("counted", c.add === 2 && c.back === 2 && c.already === 3, c);
+  const before = ledgerRows().length, r = await A("subledger.add", pay(F));
+  ok("added once, with the reason in the comment", r.add === 2 && ledgerRows().length === before + 2 && ledgerRows().some((x) => /Other insurance: Blue Cross.*: to work$/.test(x[col("Comment")])));
+  ok("the same file again adds nothing", (await A("subledger.add", pay(F))).add === 0);
+  // one patient, more than one insurance: the same claim # under each is its own row
+  const two = [inv(60, "AETNA"), inv(60, "EYEMED"), inv(60, "Aetna"), inv(3, "VSP")], t = await A("subledger.check", pay(two));
+  ok("two insurances in the file: two rows; one insurance twice: once", t.lines.filter((x) => x.claim_no === "46600060" && x.result === "add").length === 2 && t.repeat === 1, t.lines);
+  ok("in this month's ledger under another insurance: added, said which", t.lines.some((x) => x.claim_no === "46600003" && x.result === "add" && /^Other insurance: AETNA is in Dec 2026/.test(x.back)), t.lines);
+  const n0 = ledgerRows().length; ok("three rows added", (await A("subledger.add", pay(two))).add === 3 && ledgerRows().length === n0 + 3);
+  const z = await A("subledger.check", pay([...two, inv(60, "MEDICARE")])); ok("again, before the ledger is read: only a third insurance comes in", z.add === 1 && z.lines.find((x) => x.result === "add").payer === "MEDICARE", z.lines);
+  NOW += 130000; await A("ledger.sync", { id: LG.id }); ok("again, after the ledger is read: nothing", (await A("subledger.check", pay(two))).add === 0);
+  await DB.prepare("UPDATE subled_claims SET ckey = substr(ckey, 1, instr(ckey, '|ins:') - 1) WHERE ckey = 'claim:46600004|ins:aetna'").run();
+  const o = await A("subledger.check", pay([inv(4, "AETNA"), inv(4, "VSP")])); ok("an upload from before (no insurance kept): the ledger row's insurance decides", o.add === 1 && o.lines.find((x) => x.result === "add").payer === "VSP", o.lines);
+}
+
+S("9. The same insurance, however it is written");
+{
+  const same = new Function(W.match(/const subledSamePayer = [\s\S]*?\n};/)[0] + "; return subledSamePayer;")();
+  const S1 = [["BCBS", "Blue Cross Blue Sh"], ["Anthem BCBS Medica", "BCBS"], ["DAVIS VISION", "Davis Vision - Man"], ["Superior Vision Se", "SUPERIOR VISION SERVICES (DUP)"], ["UHC", "United Healthcare "], ["Medicare of New Yo", "Medicare"], ["Health First Healt", "HEALTHFIRST NY"], ["VSP", "Vision Service Plan"], ["", "AETNA"]];
+  const D1 = [["Medicare", "AARP Medicare Supp"], ["Medicare", "Aetna Medicare"], ["Medicare", "Medicare Supplemen"], ["Medicare", "Medicaid of New Yo"], ["Blue Cross Blue Sh", "SUPERIOR VISION SERVICES"], ["Fidelis", "1199 Local Benefit"], ["NYC District Counc", "NYC EMPLOYEES PPO PLAN"], ["Humana Gold Plus", "EYEMED"]];
+  ok("one insurance, two spellings: the same", S1.every(([a, b]) => same(a, b) && same(b, a)), S1.filter(([a, b]) => !same(a, b) || !same(b, a)));
+  ok("two insurances: not the same (Medicare and its supplement too)", D1.every(([a, b]) => !same(a, b) && !same(b, a)), D1.filter(([a, b]) => same(a, b) || same(b, a)));
+}
+
 S("7. Page");
 {
   const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
