@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.223.0";
+const VERSION = "2.224.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8796,7 +8796,7 @@ async function stackLive(env, month, today, skip, span, shares) {
     const t = tsBy.get(u.id), tracked = !!t;
     const present = working - al - lwp;
     // someone on Eligibility Verification: the EV sheets fill the work and the QA, and only PKT is typed (owner, 23 Dec 2026)
-    const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null, aT = tracked || ev ? null : T(u.id, "achieved"), eT = tracked || ev ? null : T(u.id, "expected");
+    const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null, counted = tracked || ev || subs.has(u.id), aT = counted ? null : T(u.id, "achieved"), eT = counted ? null : T(u.id, "expected");   // Submission too: the ledger and the target, never typed (owner, 24 Dec 2026)
     const auto = tracked ? null : deskFill(u, inDays, ev ? ev.target : null);
     const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : auto ? auto.achieved : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : auto ? auto.expected : ev && present > 0 ? round2(ev.target * present) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
@@ -8817,7 +8817,7 @@ async function stackLive(env, month, today, skip, span, shares) {
       tp, tp_typed: tT, pkt, pkt_typed: pT, tos, tos_days: tosN, shastra: fl.state !== "ok" ? fl.state : seen ? "ok" : "none", s,
       why: { prod: stackApplied(R.prod, pct), qual: sub ? stackApplied(SSTACK_RULES.esc, escs.length) : stackApplied(R.qual, quality), att: sub ? stackSubAttApplied(al, lwp) : stackAttApplied(al, lwp), late: stackApplied(R.count, lateDays.length),
         brk: stackApplied(R.count, brkDays.length), tp: tp ? "Yes → 1" : "No → 0", pkt: stackApplied(R.pkt, pkt), tos: stackApplied(R.tos, tos), stack: stackApplied(R.stack, s.pct) },
-      to_enter: [...(!tracked && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null && !ev && !sub ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
+      to_enter: [...(!tracked && !sub && (achieved == null || expected == null) ? ["prod"] : []), ...(quality == null && !ev && !sub ? ["quality"] : []), ...(pkt == null ? ["pkt"] : [])] };
   });
   // the team leads: each one's whole team
   const leavers = await stackLeavers(env, users, first, last, last < today ? last : today);
@@ -13075,6 +13075,7 @@ const OPS = {
       // an associate is locked once their row is in a snapshot of the month, whichever team it was locked with (stackLockedIds)
       if (stackLockedIds(locks).has(id)) throw bad(label + " is locked for " + who.name + ": ask the admin to unlock it first.");
       if (field === "quality" && stackDeskOf(who) === "submission") throw bad("Quality is not typed for " + who.name + ": on the Submission stack its points come from the Escalation tracker.");
+      if ((field === "achieved" || field === "expected") && stackDeskOf(who) === "submission") throw bad("Productivity is not typed for " + who.name + ": it comes from the Submission ledger and their target on Manage › Team.");
       if ((field === "achieved" || field === "expected") && isArBiller(who)) throw bad("Brahmastra works out " + who.name + "'s productivity (the same numbers as Team status), so it is not typed.");
       // on Eligibility Verification only PKT is typed (owner, 23 Dec 2026): the rest comes from the EV sheets, the dental QA and Shastra
       if (field !== "pkt" && !isArBiller(who) && (await evStackWork(env, first, last, month, await all(env, "SELECT id, emp_id, name, active FROM users"))).has(id))
