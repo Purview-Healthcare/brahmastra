@@ -2568,6 +2568,7 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(null);   // the topic opened in the list (the first one when null)
+  const [every, setEvery] = useState(false), [grpOpen, setGrpOpen] = useState("");   // Everything you can do: the Guide's list, inside Sarthi
   const [win, setWin] = useState(() => [window.innerWidth, window.innerHeight]);
   const btn = useRef(null), inp = useRef(null), drag = useRef(null), dragged = useRef(false);
   useEffect(() => { const f = () => setWin([window.innerWidth, window.innerHeight]); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
@@ -2599,6 +2600,22 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
   const left = at.x + HELP_SIZE / 2 < win[0] / 2 ? at.x : at.x + HELP_SIZE - W;
   const place = phone ? {} : { left: Math.max(HELP_EDGE, Math.min(win[0] - W - HELP_EDGE, left)), width: W,
     ...(above ? { bottom: win[1] - at.y + 10, maxHeight: at.y - 10 - HELP_EDGE } : { top: at.y + HELP_SIZE + 10, maxHeight: win[1] - at.y - HELP_SIZE - 10 - HELP_EDGE }) };
+  const item = (t) => { const on = t.id === openId, to = dest(t), way = on ? helpSteps(t, to, nav, me) : null;
+            const nTop = way ? way.filter((x) => x.k !== "page").length + (way.some((x) => x.k === "page" && !(t.p || []).includes(x.l)) ? 1 : 0) : 0;
+            const here = !!to && (view === to[0] || NAV_ALIAS[to[0]] === view); return (
+            <div key={t.id} className={"help-item" + (on ? " on" : "")}>
+              <button type="button" className="help-t" aria-expanded={on} onClick={() => setShown(on ? "-" : t.id)}>{t.name || t.t}{t.d && <span className="help-d">{t.d}</span>}</button>
+              {on && <div className="help-body">
+                <div className="help-who">For: {t.who}</div>
+                <ol>{t.s.map((x, i) => <li key={i}>{x}</li>)}</ol>
+                {way && <div className="help-way"><span className="help-way-h">Where to click</span>
+                  {way.map((x, n) => <span key={n} className="help-crumb">{n ? <i aria-hidden="true">›</i> : null}<b>{x.k === "me" ? "Your name (top right)" : x.l}</b></span>)}</div>}
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  {way && <button type="button" className="btn sm" onClick={() => { close(); onGuide({ t, steps: way, from: here ? nTop : 0 }); }}>Show me the way</button>}
+                  {to && <button type="button" className="btn sm primary" onClick={() => { close(); onGo(to[0], to[1]); if (way && way.length > nTop) onGuide({ t, steps: way, from: nTop }); }}>Take me there</button>}
+                </div>
+              </div>}
+            </div>); };
   const lblRight = at.x + HELP_SIZE / 2 < win[0] / 2;
   return (
     <>
@@ -2613,29 +2630,16 @@ function HelpBot({ me, nav, view, allowed, desk, onGo, onFeedback, onGuide }) {
       {open && <div className={"help-bot help-panel" + (phone ? " phone" : "")} style={place} role="dialog" aria-modal="false" aria-labelledby="help-bot-h"
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
         <div className="help-head"><h2 id="help-bot-h">Sarthi<span className="help-tag">your charioteer through Brahmastra</span></h2><button type="button" className="help-x" aria-label="Close help" onClick={close}>✕</button></div>
+        <div className="seg2 help-seg">{[[false, "Ask"], [true, "Everything you can do"]].map(([k, l]) => <button key={l} type="button" className={every === k ? "on" : ""} aria-pressed={every === k} onClick={() => { setEvery(k); setQ(""); setShown(null); }}>{l}</button>)}</div>
         <input ref={inp} className="input help-q" type="search" value={q} aria-label="What do you want to do?" placeholder="Ask in your own words… e.g. I am new, what is TFL"
           onChange={(e) => { setQ(e.target.value); setShown(null); }} />
-        {!found && <div className="help-try"><span>Try asking</span>{(HELP_TRY[grp] || HELP_TRY.b).map((x) => <button key={x} type="button" className="help-chip" onClick={() => { setQ(x); setShown(null); }}>{x}</button>)}</div>}
-        <div className="help-sub" aria-live="polite">{found ? (found.length ? plural(found.length, "topic") + " found" : "") : "Popular for you"}</div>
+        {!found && !every && <div className="help-try"><span>Try asking</span>{(HELP_TRY[grp] || HELP_TRY.b).map((x) => <button key={x} type="button" className="help-chip" onClick={() => { setQ(x); setShown(null); }}>{x}</button>)}</div>}
+        <div className="help-sub" aria-live="polite">{found ? (found.length ? plural(found.length, "topic") + " found" : "") : every ? "Pick what you want to do" : "Popular for you"}</div>
         <div className="help-list">
           {found && !found.length && <div className="help-none">No match. Try other words, or send us feedback.
             <div><button type="button" className="btn sm" onClick={() => { close(); onFeedback(); }}>Send feedback</button></div></div>}
-          {list.map((t) => { const on = t.id === openId, to = dest(t), way = on ? helpSteps(t, to, nav, me) : null;
-            const nTop = way ? way.filter((x) => x.k !== "page").length + (way.some((x) => x.k === "page" && !(t.p || []).includes(x.l)) ? 1 : 0) : 0;
-            const here = !!to && (view === to[0] || NAV_ALIAS[to[0]] === view); return (
-            <div key={t.id} className={"help-item" + (on ? " on" : "")}>
-              <button type="button" className="help-t" aria-expanded={on} onClick={() => setShown(on ? "-" : t.id)}>{t.t}</button>
-              {on && <div className="help-body">
-                <div className="help-who">For: {t.who}</div>
-                <ol>{t.s.map((x, i) => <li key={i}>{x}</li>)}</ol>
-                {way && <div className="help-way"><span className="help-way-h">Where to click</span>
-                  {way.map((x, n) => <span key={n} className="help-crumb">{n ? <i aria-hidden="true">›</i> : null}<b>{x.k === "me" ? "Your name (top right)" : x.l}</b></span>)}</div>}
-                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-                  {way && <button type="button" className="btn sm" onClick={() => { close(); onGuide({ t, steps: way, from: here ? nTop : 0 }); }}>Show me the way</button>}
-                  {to && <button type="button" className="btn sm primary" onClick={() => { close(); onGo(to[0], to[1]); if (way && way.length > nTop) onGuide({ t, steps: way, from: nTop }); }}>Take me there</button>}
-                </div>
-              </div>}
-            </div>); })}
+          {every && !found ? guideFor(me, nav, allowed, grp).map(([n, rows]) => <div key={n} className="help-grp"><button type="button" className="help-gt" aria-expanded={grpOpen === n} onClick={() => { setGrpOpen(grpOpen === n ? "" : n); setShown("-"); }}><span>{n}</span><span className="gd-n">{rows.length} {grpOpen === n ? "▾" : "▸"}</span></button>
+            {grpOpen === n && <div className="help-gl">{rows.map(item)}</div>}</div>) : list.map(item)}
         </div>
         <div className="help-foot">Drag Sarthi to move it. Esc closes this.</div>
       </div>}
