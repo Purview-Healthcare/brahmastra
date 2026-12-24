@@ -579,7 +579,8 @@ rules 01, 03 and 04 that say where a page sits.
 - **Stack Rank**: one stack for AR and EV, one for Payment posting, one for Submission. *All my people* ranks everyone by percentage (the totals differ).
 - **The Submission stack (owner, 23 Dec 2026, server 2.220.0 / page 2.251.0: "submission stack report", her Nov stack file)**, out of 40. Bands as AR's, except:
   - **Productivity**: the Submission ledger by Emp ID and Date worked. A claim filed (Next step Submitted) counts **1**, any other row worked **0.5**. The same
-    count is used on Manage › Team, Live and the production tables. Expected: the person's own target by day, else the client's Submission target. A typed number wins.
+    count is used on Manage › Team, Live and the production tables. Expected: the person's own target by day, else the client's Submission target. Never typed (owner,
+    24 Dec 2026, server 2.224.0 / page 2.255.0): with no ledger row the cell says *no ledger work*, with no target *no target*.
   - **Quality** (10): the month's escalations that are the person's error (Escalation tracker): none 10, 1 to 4 8, 5 to 8 6, more 0. Never typed.
     The Submission audit's score is shown under it and gives no points.
   - **Attendance**: AL + LWP up to 2 days 10, up to 3 8, up to 4 6, up to 5 4, more 2 (3.5 days count as 4); LWP of half a day or more 0.
