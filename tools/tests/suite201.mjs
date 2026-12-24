@@ -1,5 +1,5 @@
 /* Suite 201 (owner, 22 Dec 2026, NAEC; server 2.216.0 / page 2.242.0): the Submission team lead uploads the client's raw submission
-   inventory; Brahmastra splits the new claims by Emp ID among the people ticked and adds the rows to this month's Submission ledger,
+   inventory; Brahmastra splits the new claims by Emp ID among the client card's Submission people and adds the rows to this month's Submission ledger,
    where the team works them. No doubles, an Assign To column wins, no patient names sent back, only the Submission person, backups,
    Submission team lead and admin. Made-up people and patients only (Testpatient; a fake Microsoft Graph). */
 import fs from "fs"; import path from "path";
@@ -72,6 +72,8 @@ const users = (await A("users.list")).users, U = {};
 for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
 const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
 await DB.prepare("UPDATE clients SET submission_mode = 'person', submission_lead = ?, submission_backup = ? WHERE id = ?").bind(U.U1.id, U.U2.id, cl.id).run();
+const setTeam = (ids) => A("clients.saveDeskTeam", { client_id: cl.id, dept: "submission", team: ids });
+await setTeam([U.U1.id, U.U2.id, U.U3.id]);
 const loc = (await rows("SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name LIMIT 1", cl.id))[0].name;
 const bookOf = () => [...OD.books.values()].find((b) => b.kind === "submission" && b.sheets);
 const col = (h) => LAYOUT.submission.find((x) => x.h === h).col - 1;
@@ -80,13 +82,22 @@ const ledgerRows = () => bookOf().sheets.Ledger.slice(2).filter((r) => r && r.so
 const inv = (n, payer, o = {}) => ({ row: n + 1, claim_no: String(46600000 + n), account_no: String(65600000 + n), patient: "Testpatient Inv" + n, dos: "2026-12-1" + (n % 10), payer, plan: payer === "EYEMED" ? "EYEMED MANUAL PLAN" : payer,
   type: payer === "AETNA" ? "Medical" : "Vision", balance: String(100 + n), location: loc, office: "0000 - SAMPLE OPTOMETRY PC", assign: "", ...o });
 const FILE = [inv(1, "EYEMED"), inv(2, "EYEMED"), inv(3, "AETNA"), inv(4, "AETNA"), inv(5, "DAVIS VISION"), inv(6, "DAVIS VISION")];
-const pay = (r, more = {}) => ({ client_id: cl.id, file: "NAEC Inventory 12.22.2026.xlsx", rows: r, people: [U.U1.id, U.U2.id, U.U3.id], ...more });
+const pay = (r, more = {}) => ({ client_id: cl.id, file: "NAEC Inventory 12.22.2026.xlsx", rows: r, ...more });
 
 S("1. Who may upload");
 {
   const m = await A("subledger.meta", { client_id: cl.id });
-  ok("the admin can; the team lists the Submission people with Emp IDs", m.can && ["U1", "U2", "U3"].every((e) => m.team.some((u) => u.emp_id === e)) && !m.team.some((u) => u.emp_id === "B1"), m.team);
-  ok("ticked to start: the client's Submission person and backup", m.team.find((u) => u.emp_id === "U1").recent && m.team.find((u) => u.emp_id === "U2").recent && !m.team.find((u) => u.emp_id === "U3").recent);
+  const emps = (x) => x.people.map((u) => u.emp_id).sort().join();
+  ok("the admin can; the claims go to who works Submission on the client card", m.can && emps(m) === "U1,U2,U3" && !m.no_emp.length, m);
+  await setTeam([]);
+  ok("nobody works it on the card: its Submission person and backup", emps(await A("subledger.meta", { client_id: cl.id })) === "U1,U2");
+  await setTeam([U.U1.id, U.U3.id]);
+  ok("changed on the client card: the upload follows", emps(await A("subledger.meta", { client_id: cl.id })) === "U1,U3");
+  await DB.prepare("UPDATE users SET emp_id = '' WHERE id = ?").bind(U.U3.id).run();
+  const ne = await A("subledger.meta", { client_id: cl.id });
+  ok("no Emp ID: left out and said", emps(ne) === "U1" && ne.no_emp.join() === "Usha Submitter", ne);
+  await DB.prepare("UPDATE users SET emp_id = 'U3' WHERE id = ?").bind(U.U3.id).run();
+  await setTeam([U.U1.id, U.U2.id, U.U3.id]);
   ok("no ledger yet: made on the first upload", !m.ledger.there && m.ledger.month === "2026-12");
   ok("the Submission person can", (await U.U1.as("subledger.meta", { client_id: cl.id })).can === true);
   const b = await U.B1.as("subledger.meta", { client_id: cl.id }), c = await T(() => U.B1.as("subledger.check", pay(FILE)));
@@ -101,8 +112,12 @@ S("2. Check: the split, nothing written");
   ok("a payer's claims stay with one person", by("46600001") === by("46600002") && by("46600003") === by("46600004") && by("46600005") === by("46600006"), c.lines);
   ok("no patient names are sent back", !/Testpatient/i.test(JSON.stringify(c)));
   ok("nothing written by a check", !bookOf() && !(await rows("SELECT * FROM subled_claims")).length);
-  const none = await T(() => A("subledger.check", pay(FILE, { people: [] })));
-  ok("nobody ticked and nobody named: asked to tick", !none.ok && /Tick who gets the claims/.test(none.e), none);
+  const old = await A("subledger.check", pay(FILE, { people: [U.U1.id] }));
+  ok("people sent by an old page are not read: the client card decides", old.people.length === 3, old.people);
+  await setTeam([]); await DB.prepare("UPDATE clients SET submission_lead = NULL, submission_backup = NULL WHERE id = ?").bind(cl.id).run();
+  const none = await T(() => A("subledger.check", pay(FILE)));
+  ok("nobody on the client card: said, with where to set it", !none.ok && /Nobody is set to work Submission on .*client card/.test(none.e), none);
+  await DB.prepare("UPDATE clients SET submission_lead = ?, submission_backup = ? WHERE id = ?").bind(U.U1.id, U.U2.id, cl.id).run(); await setTeam([U.U1.id, U.U2.id, U.U3.id]);
 }
 
 S("3. Add: the rows in this month's Submission ledger");
@@ -128,6 +143,7 @@ S("4. No doubles");
 {
   const again = await A("subledger.add", pay(FILE));
   ok("the same file again adds nothing", again.add === 0 && again.already === 6 && ledgerRows().length === 6, again);
+  ok("not read back yet: said so", again.in_ledger.length === 1 && again.in_ledger[0].status === "Just added, ledger not read yet" && again.in_ledger[0].n === 6, again.in_ledger);
   const twice = await A("subledger.check", pay([inv(7, "VSP"), inv(7, "VSP")]));
   ok("the same claim twice in a file: once", twice.add === 1 && twice.repeat === 1, twice);
   const bad = await A("subledger.check", pay([inv(8, "VSP", { claim_no: "", patient: "" })]));
@@ -136,10 +152,11 @@ S("4. No doubles");
 
 S("5. An Assign To column wins");
 {
-  const r = await A("subledger.add", pay([inv(11, "VSP", { assign: "U3" }), inv(12, "VSP", { assign: "udit submitter" }), inv(13, "VSP", { assign: "Nobody Here" }), inv(14, "VSP")], { people: [U.U1.id] }));
+  await setTeam([U.U1.id]);
+  const r = await A("subledger.add", pay([inv(11, "VSP", { assign: "U3" }), inv(12, "VSP", { assign: "udit submitter" }), inv(13, "VSP", { assign: "Nobody Here" }), inv(14, "VSP")]));
   const to = (cn) => r.lines.find((x) => x.claim_no === cn).emp_id;
   ok("Emp ID and full name in the file give the claim to that person", to("46600011") === "U3" && to("46600012") === "U2", r.lines);
-  ok("a name not on the team is split to the ticked person, and said", to("46600013") === "U1" && r.unknown_names.includes("Nobody Here"), r);
+  ok("a name not on the team is split to the client card's person, and said", to("46600013") === "U1" && r.unknown_names.includes("Nobody Here"), r);
   ok("10 rows in the sheet now", ledgerRows().length === 10);
 }
 
@@ -156,6 +173,12 @@ S("6. The ledger sync reads the rows as to work, not Needs fixing");
   NOW += 130000; await A("ledger.sync", { id: LG.id });
   const after = b.sheets.Ledger[r0][col("Brahmastra result")];
   ok("a worked row is judged as any row (no longer to work)", after && after !== "New inventory: to work" && !/Needs fixing/.test(after), after);
+  const c = await A("subledger.check", pay([...FILE, inv(20, "VSP")])), L = (cn) => c.lines.find((x) => x.claim_no === cn).inled;
+  ok("left out as in a ledger already: its ledger status, ledger, person and day", c.add === 1 && L("46600003").status === "Submitted - AR follow up" && !!L("46600003").ledger && !!L("46600003").emp_id && /^2026-12-/.test(L("46600003").day), L("46600003"));
+  ok("one nobody worked: New inventory: to work", L("46600001").status === "New inventory: to work" && !L("46600020"), L("46600001"));
+  ok("counted by status; no patient names", c.in_ledger.reduce((t, x) => t + x.n, 0) === 6 && c.in_ledger.find((x) => x.status === "Submitted - AR follow up").n === 1 && !/Testpatient/.test(JSON.stringify(c)), c.in_ledger);
+  b.sheets.Ledger[r0][col("Next step")] = ""; NOW += 130000; await A("ledger.sync", { id: LG.id });
+  const c2 = await A("subledger.check", pay(FILE)); ok("no Next step: the sheet's Status", c2.lines.find((x) => x.claim_no === "46600003").inled.status === "Submitted", c2.in_ledger);
 }
 
 S("7. Page");
@@ -163,6 +186,7 @@ S("7. Page");
   const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
   ok("the button on the Submission desk page", /Upload inventory to the ledger/.test(APP) && /function SubLedgerUploadBox/.test(APP));
   ok("only for NAEC: the button shows when the desk's client is NAEC, the box fixed to it", /const subLedClient = \(c\) => !!c && \/\\bNAEC\\b\/i/.test(APP) && /subLedClient\(ctx\.clients\.find\(\(c\) => c\.id === clientId\)\) && <button/.test(APP) && /<SubLedgerUploadBox ctx=\{ctx\} clientId=\{clientId\}/.test(APP));
+  ok("no biller picker on the upload", !/Ticked to start/.test(APP) && !/const \[clientId, setClientId\][^\n]*\[pick, setPick\] = useState\(null\), \[pv/.test(APP) && /<b>Goes to:<\/b>/.test(APP));
   ok("the page reads Office and Assign To", /assign: \["assign to"/.test(APP) && /office: \["office"/.test(APP));
   ok("the done message and the ledger's place", /Claims added to this sheet\. Please start working\./.test(APP) && /OneDrive › \{done\.ledger\.path\}/.test(APP));
   const R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
