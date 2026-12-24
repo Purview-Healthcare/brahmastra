@@ -679,3 +679,36 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
 - Nobody sets their own, every change is kept (History, Audit trail). From last month to two months ahead; never
   in a month whose stack is locked for the person. No target on a weekend or a holiday (AR's Overtime day takes the usual one).
 - The QA target is shown and judged on posting Team status and the day summary. The stack's quality points keep the sheet's bands.
+
+## Feedback (owner, 24 Dec 2026, server 2.228.0 / page 2.261.0)
+Reports > Feedback, right after People - Stack Rank. People sit under their team lead, closed at first; Expand all / Collapse all, a
+search, filters and Download Excel. The numbers (production, quality, TOF, breaks, idle) fill in by themselves; the supervisor writes the words.
+- **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
+  leave needs none. Training shows no production and no quality.
+- **Weekly**: everyone, Monday to Sunday, due the second working day after it at 6 PM IST. Three musts: what went well, what to improve,
+  the goal for next week. Managers review their team leads. One review may go to several ticked people only when each met every mark.
+- **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
+- **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
+  read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
+- **RACI**: the team lead and those above write. Consulted reads all, may comment, and hears on the bell that it was sent. Informed sees the
+  numbers and sent or missed, never the stage or the words, and gets one summary email a week.
+- **Missed**: one email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
+  No feedback emails on a day off. Feedback starts from the day it goes live: nothing older counts as missed.
+- **One-on-ones** come by themselves when the policy's steps ask for one (still short after 3 days of monitoring, or OJT not cleared).
+- **Stage times are Store Room's** (WF-08, PL-08): Training 5 weeks for a fresher, 1 for an experienced hire; OJT 2 weeks or 1; Observation 5
+  working days; PIP 2 weeks. OJT, Observation and PIP can be extended once by a week: why and what they must reach are must, OJT also
+  needs the one-on-one held, Observation and PIP also who in Senior Management approved it. Training has no extra week. A wrong start
+  date, or an experienced hire, is put right under Dates with a reason.
+(Check: suite212.)
+
+## To do (owner, 24 Dec 2026, server 2.228.0 / page 2.261.0)
+The bell is a tab between Reports and Manage (the last tab for people without Manage), for everyone, with a number: open to dos and
+reminders, and what is new.
+- **To do**: a person's own tasks; for supervisors also the feedback, reviews and one-on-ones still to do and the stages whose time is
+  over. Those come and go by themselves, missed ones first in red. A manager also gets a red line for each team lead right under them
+  who missed any, until it is sent.
+- **Reminders**: tasks with a time (India time). Red once the time has passed, until done or moved. Reschedule any time.
+- **Notifications**: what changed, by category. Any line can go on the list: Add to to do, or Remind me.
+- 10 minutes before its time a task shows on the screen, on any page, and once more when the time has passed: Done, Open, Reschedule, OK.
+- A person's own tasks are seen by nobody else.
+(Check: suite212, shot-feedback.cjs.)

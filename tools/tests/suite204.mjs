@@ -48,7 +48,7 @@ for (const [n, X] of LEADS) { const me = (await X("auth.me")).user, nav = navFor
   ok(n + ": no page twice", new Set(all).size === all.length, all); }
 { const seen = []; for (const [, X] of LEADS) seen.push(kindOf((await X("auth.me")).user)); ok("each login's own scope", seen.join() === "ar,posting,submission,ev,ar,ar", seen); }
 { const me = (await VI("auth.me")).user, nav = items(navFor(me, await VI("handoffs.count"), null, null, null)).map(([k]) => k); ok("a verifier's bar did not change", nav[0] === "dentalev" && !nav.includes("dashboard"), nav); }
-{ const rp = vm.runInContext("REPORT_PAGES", app).map(([, l]) => l).join(","); ok("Reports holds the other reports, RACI last; SLA and Live are not in it", rp === "People - Stack Rank,Sasha's Third Eye,Client 360 report,RACI", rp); }
+{ const rp = vm.runInContext("REPORT_PAGES", app).map(([, l]) => l).join(","); ok("Reports holds the other reports, RACI last; SLA and Live are not in it", rp === "People - Stack Rank,Feedback,Sasha's Third Eye,Client 360 report,RACI", rp); }
 
 S("2. The scope switch");
 { const s = await MO("people.scopes"); ok("a manager has people in all four", s.all && ["ar", "ev", "posting", "submission"].every((k) => s.n[k] === 2), s); }
