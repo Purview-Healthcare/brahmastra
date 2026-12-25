@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.232.0";
+const VERSION = "2.233.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -21294,7 +21294,9 @@ const OPS = {
     const cls = await evClients(env, user);
     // opens on a client this person is EV supervisor or backup of, else on their first client
     const sup = payload.client_id ? null : (await evMine(env, user)).find((id) => cls.some((c) => c.id === id));
-    const client_id = payload.client_id ? evScoped(user, payload.client_id, cls) : sup ? sup : (cls[0] ? cls[0].id : "");
+    // (2.233.0) then on their first client that has EV in its scope: the admin's first client by name may have none, and the page was empty
+    const withEv = payload.client_id || sup || !cls.length ? null : new Set((await all(env, "SELECT id, scope_json FROM clients WHERE active = 1")).filter(evIsClient).map((c) => c.id));
+    const client_id = payload.client_id ? evScoped(user, payload.client_id, cls) : sup ? sup : cls.length ? (cls.find((c) => withEv.has(c.id)) || cls[0]).id : "";
     const month = evMonth(payload.month);
     const out = { clients: cls, client_id, month, is_ev: isEvUser(user), can_edit: !!client_id && (await evLeads(env, user, client_id)),
       default_target: client_id ? await evDefaultTarget(env, client_id) : 25, months: [], files: [], targets: [] };

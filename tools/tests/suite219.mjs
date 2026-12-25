@@ -1,4 +1,4 @@
-/* Suite 219 (server 2.232.0, page 2.268.0; the 24 Dec 2026 bug test): a verifier can open the task their team lead gave, and an EV
+/* Suite 219 (server 2.232.0 to 2.233.0, page 2.268.0 to 2.269.0; the 24 Dec 2026 bug test): a verifier can open the task their team lead gave, and an EV
    team lead is told about late EV claims only, never another desk's. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
@@ -59,6 +59,19 @@ S("3. Words");
   ok("productivity is not typed any more", !/typed by the team lead wins/.test(w));
   ok("no page says Submission has no audit", !/Submission has no audit/.test(src));
   ok("Eligibility Verification has its name on every list", /const DEPT_NAME = \{[^}]*ev: "Eligibility Verification"/.test(src));
+}
+S("4. The EV page opens on a client that has EV (2.233.0)");
+{
+  const adm = U("Vera Verifier");
+  const ev = (await A("clients.save", { name: "Zed Dental", code: "ZED", profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: adm } } } })).client.id;
+  const noEv = (await A("clients.save", { name: "Aaa No Ev", code: "ANE", profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: adm } } } })).client.id;
+  await sql("UPDATE clients SET scope_json = '[\"ar\"]' WHERE id = ?", noEv); await sql("DELETE FROM ev_folders WHERE client_id = ?", noEv).catch(() => {});
+  const m = await A("dentalev.meta", {}), first = m.clients[0];
+  ok("the admin's first client by name has no EV, and the page opens on one that has", first.name === "Aaa No Ev" && m.client_id !== first.id && (await rows("SELECT scope_json FROM clients WHERE id = ?", m.client_id))[0].scope_json.includes("ev"), [first, m.client_id]);
+  ok("a picked client still wins", (await A("dentalev.meta", { client_id: first.id })).client_id === first.id);
+  ok("an EV team lead still opens on their own client", (await lead("dentalev.meta", {})).client_id === sun);
+  await sql("UPDATE clients SET scope_json = '[\"ar\"]'"); ok("with no EV client anywhere, the first client as before", (await A("dentalev.meta", {})).client_id === first.id, ev);
+  ok("the desk list keeps its buttons in view", /className="t desk-t"/.test(src) && /\.desk-t td:last-child\{position:sticky;right:0/.test(fs.readFileSync(path.join(REPO, "index.html"), "utf8")));
 }
 const failed = results.filter((r) => !r.pass);
 if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
