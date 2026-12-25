@@ -5906,6 +5906,19 @@ function readSetupSheet(rows, users) {
   if (a.billers) patch.billers = list(a.billers).map((x) => who(x, "AR biller")).filter(Boolean);
   return { patch, issues, filled: Object.keys(a).length };
 }
+/* New client's Workflow line (page 2.270.0): the standard workflow, or the changes this client needs (sent on Create client). */
+function NewClientWorkflow({ f, set, users }) {
+  return <>
+          <div className="alert warn" style={{ margin: "4px 0 8px" }}><b>This is the standard workflow.</b> If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).</div>
+          <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}><button type="button" className="btn sm" disabled={!f.scope.length} onClick={() => set({ wfShow: true })}>See the standard workflow</button>
+            <span className="tiny muted">{f.scope.length ? "for the work ticked above" : "tick the work we do above first"}</span></div>
+          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode !== "changes"} onChange={() => set({ wfMode: "standard" })} /> Standard workflow, no changes</label>
+          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode === "changes"} onChange={() => set({ wfMode: "changes" })} /> <b>Changes needed</b></label>
+          {f.wfMode === "changes" && <><textarea className="input" rows={3} style={{ width: "100%", marginTop: 4 }} value={f.wfText || ""} onChange={(e) => set({ wfText: e.target.value })} placeholder="What this client needs differently from the standard workflow" aria-label="The workflow change this client needs" />
+            <div className="tiny muted">A few words at least. Sent when you press Create client.</div></>}
+          {f.wfShow && <WfStandardModal c={wfStdClient("", f.name.trim(), f, users)} onClose={() => set({ wfShow: false })} />}
+  </>;
+}
 function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, extra, made }) {
   const isNew = !client;
   // a team lead who adds a client is its AR follow-up person (accountable) to start with: they can pick someone else (2.126.0)
@@ -6026,16 +6039,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
         {!isNew && <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
           <div className="scope-grid">{SERVICES_UI.map(([k, l, d]) => <label key={k} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><span><b>{l}</b><span className="tiny muted">{d}</span></span></label>)}</div>
         </Step>}
-        {isNew && <Step n="wf" title="Workflow" fold note={f.wfMode === "changes" ? "Changes needed: they go by email to the feedback people" : "Standard. Changes? Write them here"}>
-          <div className="alert warn" style={{ margin: "4px 0 8px" }}><b>This is the standard workflow.</b> If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).</div>
-          <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}><button type="button" className="btn sm" disabled={!f.scope.length} onClick={() => set({ wfShow: true })}>See the standard workflow</button>
-            <span className="tiny muted">{f.scope.length ? "for the work ticked above" : "tick the work we do above first"}</span></div>
-          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode !== "changes"} onChange={() => set({ wfMode: "standard" })} /> Standard workflow, no changes</label>
-          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode === "changes"} onChange={() => set({ wfMode: "changes" })} /> <b>Changes needed</b></label>
-          {f.wfMode === "changes" && <><textarea className="input" rows={3} style={{ width: "100%", marginTop: 4 }} value={f.wfText || ""} onChange={(e) => set({ wfText: e.target.value })} placeholder="What this client needs differently from the standard workflow" aria-label="The workflow change this client needs" />
-            <div className="tiny muted">A few words at least. Sent when you press Create client.</div></>}
-          {f.wfShow && <WfStandardModal c={wfStdClient("", f.name.trim(), f, ctx.users)} onClose={() => set({ wfShow: false })} />}
-        </Step>}
+        {isNew && <Step n="wf" title="Workflow" fold note={f.wfMode === "changes" ? "Changes needed: they go by email to the feedback people" : "Standard. Changes? Write them here"}><NewClientWorkflow f={f} set={set} users={ctx.users} /></Step>}
         <Step n="3" title="Locations" fold={isNew} note={f.locations.length ? plural(f.locations.length, "location") : "Only one place? Leave it empty"} sub={isNew ? "Optional. Only one place? Leave it empty: the client itself is the one place. Add locations when inventory is uploaded and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
           {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
             {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}
