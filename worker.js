@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.233.0";
+const VERSION = "2.234.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -240,6 +240,7 @@ const SCHEMA = [
      client_id TEXT, detail TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log (at)`,
   `CREATE TABLE IF NOT EXISTS user_notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, view TEXT NOT NULL DEFAULT 'clients', client_id TEXT)`,
+  `CREATE TABLE IF NOT EXISTS sticky_notes (user_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, tab TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS digest_runs (week TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', PRIMARY KEY (week, client_id))`,
   `CREATE TABLE IF NOT EXISTS tat_holds (id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, client_id TEXT NOT NULL, claim_id TEXT, since INTEGER, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', until TEXT NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, cleared_at INTEGER, cleared_by_name TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_tat_holds_ref ON tat_holds (kind, ref_id, cleared_at)`,
@@ -4052,6 +4053,7 @@ const TYPED_MAX = {
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
   "people.coachNote": { text: [2000, "The note"] }, "people.step": { note: [280, "The note"] },
+  "sticky.save": { text: [10000, "Your note"] },
   "bell.add": { text: [300, "The to do"] }, "people.fbSend": { good: [1000, "What went well"], note: [2000, "The feedback"], goal: [1000, "The goal"] }, "people.fbMany": { good: [1000, "What went well"], note: [2000, "What to improve"], goal: [1000, "The goal"] }, "people.fbOne": { note: [2000, "What was agreed"] },
   "people.fbComment": { text: [2000, "The comment"] }, "people.fbTime": { why: [1000, "The reason"], goal: [1000, "What they must reach"], approved: [120, "Who approved it"] },
   "live.setOut": { reason: [120, "The reason"] },
@@ -8492,6 +8494,7 @@ async function removeUser(env, id) {
   await env.DB.batch([
     env.DB.prepare("UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = CASE WHEN state IN ('assigned','in_progress') THEN 'open' ELSE state END, updated_at = ? WHERE assigned_to = ?").bind(now, id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM sticky_notes WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
 }
@@ -8531,7 +8534,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -12296,6 +12299,19 @@ const OPS = {
     for (const k in PREF_KEYS) if (payload[k] !== undefined) { if (!PREF_KEYS[k].includes(payload[k])) throw bad("Unknown setting."); next[k] = payload[k]; }
     await run(env, "UPDATE users SET prefs_json = ? WHERE id = ?", JSON.stringify(next), user.id);
     return { prefs: next };
+  },
+  /* The sticky note (2.234.0; owner, 25 Dec 2026): one for each account, only ever its own person's (no op reads another's). The page saves
+     it as it is typed. A save says which copy it was typed on (base) and from which open page (tab): when another page saved in
+     between, nothing is written and the kept text goes back, so the page puts the two together and no words are lost. */
+  "sticky.get": async ({ env, user }) => { const n = await one(env, "SELECT text, at FROM sticky_notes WHERE user_id = ?", user.id); return { text: n ? n.text : "", at: n ? n.at : 0 }; },
+  "sticky.save": async ({ env, user, payload }) => {
+    if (typeof payload.text !== "string") throw bad("Send the note as text.");
+    const base = Number(payload.base) || 0, tab = str(payload.tab, 40);
+    const r = await one(env, `INSERT INTO sticky_notes (user_id, text, at, tab) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (user_id) DO UPDATE SET text = ?2, at = MAX(?3, sticky_notes.at + 1), tab = ?4
+      WHERE sticky_notes.at = ?5 OR (?4 <> '' AND sticky_notes.tab = ?4) RETURNING at`, user.id, payload.text, Date.now(), tab, base);
+    if (r) return { at: r.at };
+    const n = await one(env, "SELECT text, at FROM sticky_notes WHERE user_id = ?", user.id);
+    return { conflict: true, text: n ? n.text : "", at: n ? n.at : 0 };
   },
   "auth.sessions": async ({ env, user, token }) => {
     const r = await one(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token <> ? AND expires_at > ?", user.id, token || "", Date.now());

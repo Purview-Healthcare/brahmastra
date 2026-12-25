@@ -227,6 +227,19 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Workflow: a box opens its page and the panel goes", !(await p.locator(".wf-panel").count()) && /client_?id=/i.test(p.url()), p.url());
     await as("tina");
   });
+  // owner, 25 Dec 2026 (page 2.270.0): everyone's own sticky note, with no Save button
+  await step("my-note", async () => {
+    await open("#/claims"); await p.click(".note-tab"); await t(900);
+    ok("My note: opens empty, with no Save button", (await p.locator(".sticky textarea").inputValue()) === "" && !(await p.locator('.sticky button:has-text("Save")').count()));
+    await p.fill(".sticky textarea", "Call the client at 4"); await t(1800);
+    ok("My note: saves by itself and says so", /Saved/.test(await p.innerText(".sticky-f")) && (await rpc("sticky.get")).text === "Call the client at 4", await p.innerText(".sticky-f"));
+    await open("#/sla"); await t(800); ok("My note: stays open on another page", (await p.locator(".sticky textarea").inputValue()) === "Call the client at 4");
+    await p.fill(".sticky textarea", "Typed, then closed at once"); await p.click('.sticky button[aria-label="Close my note"]'); await t(800);
+    ok("My note: closing it at once loses nothing", !(await p.locator(".sticky").count()) && (await rpc("sticky.get")).text === "Typed, then closed at once");
+    await as("arun"); await open("#/queue"); await p.click(".note-tab"); await t(900);
+    ok("My note: the next person sees their own, not hers", (await p.locator(".sticky textarea").inputValue()) === "");
+    await p.click('.sticky button[aria-label="Close my note"]'); await as("tina");
+  });
   await step("dashboard", async () => {
     // Live status: its own tab, right after Sasha's Third Eye
     await open("#/live"); await t(2500);
