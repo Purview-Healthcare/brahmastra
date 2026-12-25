@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.231.0";
+const VERSION = "2.232.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -2599,6 +2599,9 @@ async function tatHolds(env, ids) {
   const rows = await all(env, `SELECT * FROM tat_holds WHERE cleared_at IS NULL AND client_id IN ${IN_LIST} ORDER BY at`, listArg(ids));
   return new Map(rows.map((h) => [h.kind + ":" + h.ref_id, h]));
 }
+/* The claims waiting with EV past their TAT, per client; one on hold ("Can't close yet", date not passed) is not counted. */
+const evLate = (env, clientIds, now) => all(env, `SELECT h.client_id, COUNT(*) AS n, MIN(h.created_at) AS since FROM handoffs h WHERE h.dept = 'ev' AND h.status IN ('pending','assigned') AND h.due_at < ?
+  AND h.client_id IN ${IN_LIST} AND h.claim_id IN (SELECT id FROM claims) AND NOT EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = h.id AND th.cleared_at IS NULL AND th.until >= ?) GROUP BY h.client_id`, now, listArg(clientIds), istISO(now));
 async function tatBoard(env, clientIds, now = Date.now()) {
   const ids = [...new Set(clientIds || [])].filter(Boolean);
   const per = new Map(ids.map((id) => [id, blankTat()]));
@@ -2899,7 +2902,7 @@ async function lateTeamTasks(env, now) {
 function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = null) {
   const groups = [];
   // a Payment posting / Submission person (team leads too) hears about their own desk only: not AR's Needs attention, not another desk
-  const dd = deskDepts(u);
+  const dd = tatDepts(u);
   for (const c of clients) {
     if (!onClient(u, c.id) || (dd && kind !== "desks")) continue;
     const t = board.get(c.id); if (!t) continue;
@@ -8528,7 +8531,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|notify\.(list|seen)$|bell\.)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -8536,6 +8539,9 @@ const evClaimSql = (user, col) => (evOnly(user) ? ` AND ${col} IN (SELECT claim_
 // A Payment posting / Submission person's desk (null for AR people and the admin), and the departments it covers.
 const deskOf = (user) => (user && !user.is_admin ? userDesk(user) : null);
 const deskDepts = (user) => { const d = deskOf(user); return d ? DESK_DEPTS[d] : null; };
+/* What a person is told is past its TAT (the red bar, the bell, the emails): a desk person their own desk, someone only on EV the
+   claims sent to EV, everyone else (null) every desk and AR's Needs attention. */
+const tatDepts = (user) => (evOnly(user) ? ["ev"] : deskDepts(user));
 /* What is AR's and never a desk person's (team leads too), whatever the call: inventory, allocation and the claims pool, excluding or
    reprioritising claims and their log, Needs attention, My day, Live status and the day's team, the AR entries, Team allocations,
    repeat denials and the AR Inventory report (the Client 360 report is every team lead's since 2.219.0); and the AR floor's people: Team status (its rows, dates and
@@ -9039,7 +9045,7 @@ function stackCriteria() {
 function stackSubCriteria() {
   const c = stackCriteria(), B = (rule) => { const list = stackBandTexts(rule); return { bands: list.map((b) => b.text + ": " + b.score).join(" · "), list }; };
   const put = (list, name, x) => list.map((y) => (y.name === name ? { ...y, ...x } : y));
-  c.assoc = put(c.assoc, "Productivity", { how: "Achieved / Expected for the month. Achieved: the rows on the Submission ledger with their Emp ID, by Date worked. A claim filed (Next step Submitted) counts 1; any other row worked (assistance, on hold, to check, rejected) counts 0.5. Expected: the daily target on Manage › Team for each day present. A number typed by the team lead wins." });
+  c.assoc = put(c.assoc, "Productivity", { how: "Achieved / Expected for the month. Achieved: the rows on the Submission ledger with their Emp ID, by Date worked. A claim filed (Next step Submitted) counts 1; any other row worked (assistance, on hold, to check, rejected) counts 0.5. Expected: the daily target on Manage › Team for each day present." });
   c.assoc = put(c.assoc, "Quality", { name: "Quality (escalations)", how: "The escalations of the month marked as this person's error on the Escalation tracker. The Submission audit's score is shown beside it; it gives no points.", ...B(SSTACK_RULES.esc) });
   c.assoc = put(c.assoc, "Attendance", { how: "From Purview Shastra, on the working days: approved and sick leave are AL, leave without pay and absent are LWP. LWP of half a day or more scores 0; otherwise by AL + LWP, half a day counted up to the next whole day.", ...B(SSTACK_RULES.leave) });
   c.tl = put(c.tl, "Productivity", { how: "The whole team's claims done / the whole team's expected." });
@@ -14100,7 +14106,7 @@ const OPS = {
       if (empty && kind === "usual") throw bad("Type " + u.name + "'s usual target.");
       if (!empty && (!Number.isFinite(n) || n < least || n > most || (!money && Math.round(n) !== n))) throw bad(u.name + ": " + (money ? `an amount in $ from ${least} to 1,000,000.` : `a whole number of ${unit} from ${least} to ${most}.`));
       let qa = null;
-      // Submission has no audit in Brahmastra, so no QA target
+      // Submission's audit score gives no points on the stack, so no QA target
       if (kind === "usual" && desk !== "submission") { qa = r.qa == null || String(r.qa).trim() === "" ? DAY_QA_TARGET : Number(r.qa); if (!Number.isFinite(qa) || qa < 50 || qa > 100) throw bad(u.name + ": the QA target is from 50 to 100 (%)."); }
       const prod = empty ? null : money ? pqaMoney(n) : n;
       for (const d of days) put.push(env.DB.prepare("INSERT INTO team_targets (user_id, desk, kind, day, prod, qa, inflow, reason, by_id, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, desk, kind, d, prod, qa, inflow, reason, user.id, user.name || "", now));
@@ -14703,7 +14709,7 @@ const OPS = {
     const shape = (c, x) => ({ ...x, client_id: c.id, client_name: c.name, type: label(x), tat: x.group === "desks" ? (x.tat != null ? x.tat : tatHours(c, x.dept)) : ATTN_TAT_HOURS, can_hold: canEditClient(user, c.id) });
     const late = [], soon = [], held = [];
     // desk people: their own desk's tasks only (never AR's Needs attention, nor another desk's)
-    const dd = deskDepts(user), mine = (x) => !dd || (x.group === "desks" && dd.includes(x.dept));
+    const dd = tatDepts(user), mine = (x) => !dd || (x.group === "desks" && dd.includes(x.dept));
     for (const c of cls) { const t = board.get(c.id); if (!t) continue; t.late.filter(mine).forEach((x) => late.push(shape(c, x))); t.soon.filter(mine).forEach((x) => soon.push(shape(c, x))); t.held.filter(mine).forEach((x) => held.push(shape(c, x))); }
     late.sort((a, b) => b.over_h - a.over_h); soon.sort((a, b) => a.due - b.due); held.sort((a, b) => a.hold.until.localeCompare(b.hold.until));
     return { late, soon, held, reasons: TAT_HOLD_REASONS, due_soon_hours: DUE_SOON_HOURS, max_days: 30, clients: cls.map((c) => ({ id: c.id, name: c.name })) };
@@ -14789,7 +14795,11 @@ const OPS = {
       const tcl = (await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours FROM clients WHERE active = 1 ORDER BY name")).filter((c) => leadFor(user, c.id));
       const tb = await tatBoard(env, tcl.map((c) => c.id), now);
       // a desk person (team leads too) hears about their own desk only, never AR's Needs attention: as tat.list and the email (QA3-07)
-      const dd = deskDepts(user);
+      const dd = tatDepts(user);
+      if (evOnly(user)) for (const r of await evLate(env, tcl.map((c) => c.id), now)) {
+        items.push({ key: `tat:${r.client_id}:ev`, cat: "tat", tone: "red", n: r.n, text: plural(r.n, "Eligibility Verification claim", "Eligibility Verification claims") + " past the TAT · " + tcl.find((c) => c.id === r.client_id).name, sub: `Oldest waiting ${Math.floor(workingHoursBetween(r.since, now))} working hours`, view: "attention", params: { client_id: r.client_id } });
+        pastTat += r.n;
+      }
       for (const c of tcl) {
         const t = tb.get(c.id); if (!t) continue;
         for (const [k, label] of TAT_DEPTS) {

@@ -664,7 +664,7 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   (claims) and Eligibility Verification (verifications). Submission's done is the Submission ledger by the Date worked, EV's the EV
   sheets by the DOW. A day worked on two clients shares its target by the work on each. Before a
   target is set, the client's counts. They feed the desk production page, My quality, the EV page, the day summary and, once a target
-  is set, the Stack report (days present x the days' targets; a typed number wins). Submission has no QA target: it has no audit.
+  is set, the Stack report (days present x the days' targets; a typed number wins). Submission has no QA target: its audit's score gives no points.
 - **Days present from Shastra, everywhere (2.221.0, owner, 23 Dec 2026: "present days only from Shastra")**: for Submission and
   EV the Team page and the coaching card count Expected the way the Stack report does: the working days present in Shastra before
   today (a half day is half, a day on leave is none, from the date of joining to the last day) x each day's target. A working day
