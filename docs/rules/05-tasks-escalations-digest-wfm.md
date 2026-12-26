@@ -271,7 +271,7 @@ at most 93 days a call, so longer dates are asked for in parts and joined. Until
 
 One email a client each working day (Mon to Fri), sent by **11 PM US Eastern**: from 22:00 US Eastern the every-minute
 run sends 3 clients a minute (180 an hour), so the database is never asked too much at once. The hourly run takes at
-most 3 new clients' first count a run. Also on screen: **Needs attention > Day summary**, the EV page's Production tab (Today, no tab of its own since 24 Dec 2026), and the client card.
+most 3 new clients' first count a run. Also on screen: the EV page's Production tab (Today) and the client card (Emails: preview with today's numbers). **Needs attention has no Day summary tab** (owner, 26 Dec 2026: "don't need day summary in attention tab"): do not bring it back. The email's button opens Needs attention for that client; old links with tab=day open Claims there.
 
 - **To:** the client's team lead (AR person or EV person) and the backups. **Cc:** the managers and the VP above them,
   and whoever is Accountable, Consulted and Informed on the client's RACI. Nobody twice.
