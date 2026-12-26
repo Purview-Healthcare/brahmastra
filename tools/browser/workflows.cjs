@@ -227,7 +227,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("Workflow: a box opens its page and the panel goes", !(await p.locator(".wf-panel").count()) && /client_?id=/i.test(p.url()), p.url());
     await as("tina");
   });
-  // owner, 25 Dec 2026 (page 2.270.0): everyone's own sticky note, with no Save button
+  // owner, 25 Dec 2026 (page 2.271.0): everyone's own sticky note, with no Save button
   await step("my-note", async () => {
     await open("#/claims"); await p.click(".note-tab"); await t(900);
     ok("My note: opens empty, with no Save button", (await p.locator(".sticky textarea").inputValue()) === "" && !(await p.locator('.sticky button:has-text("Save")').count()));

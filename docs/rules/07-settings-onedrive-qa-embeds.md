@@ -326,7 +326,7 @@ arrives, sign out and try **Sign in with a code**.
   working ledger or folder with no read in 24 hours; a past ledger is never old), rows, rows with a problem, and ledger rows whose
   Emp ID is not in Shastra. Five count cards on top and "Only with a problem". Counts only: no patient names.
 
-## My note, the sticky note (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0)
+## My note, the sticky note (owner, 25 Dec 2026, server 2.235.0 / page 2.271.0)
 - Owner: "a notepad, a sticky note type for every account ... they should not need save button". Everyone signed in has one: the
   yellow **My note** tab on the right edge, under Feedback.
 - **No Save button.** It saves 0.7 seconds after the typing stops, and when it is closed, the page is hidden or closed, or the person signs
@@ -335,4 +335,4 @@ arrives, sign out and try **Sign in with a code**.
   Feedback's screen capture and of printing. Its words are never kept on the computer, only where it sits and whether it is open.
 - Kept with the account, so it is the same on any computer. Typed in two places at once, both texts are kept, one under the other.
 - Up to 10,000 characters. It stays open from page to page and over a claim's window; drag it by its top. A deleted account's note is deleted.
-- Check: suite220, workflows.cjs "My note".
+- Check: suite221, workflows.cjs "My note".

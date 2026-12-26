@@ -1,4 +1,4 @@
-/* Suite 220 (server 2.234.0 / page 2.270.0; owner, 25 Dec 2026): the sticky note. Every kind of user has one, it is only theirs, nothing
+/* Suite 221 (server 2.235.0 / page 2.271.0; owner, 25 Dec 2026): the sticky note. Every kind of user has one, it is only theirs, nothing
    typed in two places is lost, and the page has no Save button. Made-up people only. */
 import fs from "fs"; import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.234.0";
+const VERSION = "2.235.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -12300,7 +12300,7 @@ const OPS = {
     await run(env, "UPDATE users SET prefs_json = ? WHERE id = ?", JSON.stringify(next), user.id);
     return { prefs: next };
   },
-  /* The sticky note (2.234.0; owner, 25 Dec 2026): one for each account, only ever its own person's (no op reads another's). The page saves
+  /* The sticky note (2.235.0; owner, 25 Dec 2026): one for each account, only ever its own person's (no op reads another's). The page saves
      it as it is typed. A save says which copy it was typed on (base) and from which open page (tab): when another page saved in
      between, nothing is written and the kept text goes back, so the page puts the two together and no words are lost. */
   "sticky.get": async ({ env, user }) => { const n = await one(env, "SELECT text, at FROM sticky_notes WHERE user_id = ?", user.id); return { text: n ? n.text : "", at: n ? n.at : 0 }; },
