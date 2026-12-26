@@ -328,7 +328,8 @@ arrives, sign out and try **Sign in with a code**.
 
 ## My note, the sticky note (owner, 25 Dec 2026, server 2.235.0 / page 2.271.0)
 - Owner: "a notepad, a sticky note type for every account ... they should not need save button". Everyone signed in has one: the
-  yellow **My note** tab on the right edge, under Feedback.
+  **My note** tab on the right edge, under Feedback. Workflow, Feedback and My note are one set (owner, 26 Dec 2026, page 2.272.0:
+  "formatting & colors of these tabs"): same size, shape, letters and the theme's own colour. The note itself stays yellow.
 - **No Save button.** It saves 0.7 seconds after the typing stops, and when it is closed, the page is hidden or closed, or the person signs
   out. The bottom line says Saving, Saved, or "Not saved yet, trying again" (tried every 5 seconds).
 - **Only its own person sees it**: not the team lead, not the admin. sticky.get and sticky.save take no user id. It is left out of
