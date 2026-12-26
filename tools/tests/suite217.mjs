@@ -46,7 +46,7 @@ S("3. The page");
   ok("Production, Quality, Data issues, and Upload appointments when the client has it", /"Quality"/.test(tabs) && /"Data issues"/.test(tabs) && /canUpload \? \[\["upload"/.test(tabs) && !/Dental QA board|Day summary|Daily & conso|Files & targets/.test(tabs), tabs);
   ok("Data issues has the rows to fix, the counted rows and the files", /"Rows to fix \("/.test(src) && /"Counted rows \("/.test(src) && /rowsOf === "files" \? <EvFiles /.test(src));
   ok("Today is for team leads, on this month only", /me\.role === "supervisor" && month === devThisMonth\(\) && <><EvToday/.test(src));
-  ok("Needs attention keeps the whole day summary", /function DaySummaryView/.test(src) && /<DayAttention s=\{s\} \/>/.test(src) && /<DayMail s=\{s\} clientId=\{clientId\} \/>/.test(src));
+  ok("the EV page keeps the whole day summary; Needs attention has none (owner, 26 Dec 2026)", !/function DaySummaryView/.test(src) && /<DayAttention s=\{s\} \/>/.test(src) && /<DayMail s=\{s\} clientId=\{clientId\} \/>/.test(src));
 }
 const failed = results.filter((r) => !r.pass);
 if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
