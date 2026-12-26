@@ -34,13 +34,13 @@ ok("from 28 Dec 00:00 to the end of 1 Jan, in India", !ny(new Date("2026-12-27T1
 ok("Sarthi has the party hat and one sparkler, and no bow", ["nyHat", "nyArm", "nySp nySp0"].every((c) => PS.split('class="' + c + '"').length === 2) && !PS.includes("sbBow") && !PS.includes('class="sbArmL"') && PS.indexOf("nyHat") < PS.indexOf("sb-vclip)") && src.includes("__html: newYearSeason() ? BOT_PARTY_SVG : santaSeason()"));
 const nw = {}; vm.runInNewContext(nyl, { window: nw, Date, Math });
 ok("the countdown ends at midnight in India", ["2026-12-28T00:00:00Z", "2026-12-31T18:29:59Z", "2027-01-01T10:00:00Z"].every((d) => { const x = nw.BrahmaNewYear.target(Date.parse(d)); return x.year === 2027 && x.at === Date.parse("2026-12-31T18:30:00Z"); }));
-ok("fireworks in place of the snow, 8 seconds, and they remove themselves", src.includes("window.BrahmaNewYear.fireworks(); return; }") && /SHOW = \{ secs: 8,/.test(nyl) && nyl.includes("if (t >= SHOW.secs) { cv.remove(); return; }"));
+ok("the arrow in place of the snow, 8 seconds, with the first name only, and it removes itself", src.includes("window.BrahmaNewYear.arrow(name); return; }") && src.includes('loginSnow(u && (u.first_name || String(u.name || "").split(" ")[0]))') && /SHOW = \{ secs: 8,/.test(nyl) && nyl.includes("if (t >= SHOW.secs) { cv.remove(); return; }"));
 ok("still with reduce motion, stops at sign in, nothing is loaded from outside", nyl.includes("prefers-reduced-motion: reduce") && css.includes(".ny-still *{animation:none!important}") && nyl.includes("cancelAnimationFrame(raf)") && !/https?:\/\/(?!www\.w3\.org)/.test(nyl));
 
 S("Snow after sign in (owner, 22 Dec 2026, page 2.228.0)");
-const snow = vm.runInContext("LOGIN_SNOW", app), snowSrc = src.slice(src.indexOf("function loginSnow()"), src.indexOf("// never in the way of signing in"));
+const snow = vm.runInContext("LOGIN_SNOW", app), snowSrc = src.slice(src.indexOf("function loginSnow(name)"), src.indexOf("// never in the way of signing in"));
 ok("8 seconds, with a soft fade inside them", snow.secs === 8 && snow.fade > 0 && snow.fade < snow.secs, snow);
-ok("starts at sign in only, once in the page", src.split("loginSnow()").length === 3 && src.includes("setMe(u); loginSnow();"));
+ok("starts at sign in only, once in the page", src.split("loginSnow(").length === 3 && src.includes("setMe(u); loginSnow(u &&"));
 ok("same dates as Santa, not with reduce motion, and it removes itself", snowSrc.includes("!santaSeason()") && snowSrc.includes("prefers-reduced-motion: reduce") && snowSrc.includes("if (t >= secs) { cv.remove(); return; }"));
 ok("clicks pass through, and it is not printed", /#login-snow\{[^}]*pointer-events:none/.test(css) && css.includes("@media print{#login-snow{display:none}}"));
 

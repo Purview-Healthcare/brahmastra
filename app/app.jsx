@@ -1614,7 +1614,7 @@ function useChristmasLogin() {
   const scene = useRef(null), top = useRef(null);
   useEffect(() => {
     if (!santaSeason()) return undefined;
-    // 28 Dec to 1 Jan (India) it is the New Year page (lib/newyear.js): countdown, fireworks, balloons, confetti at midnight
+    // 28 Dec to 1 Jan (India) it is the New Year page (lib/newyear.js): the chariot, the arrow, a countdown made of sparks
     const ny = newYearSeason(), lib = () => (ny ? window.BrahmaNewYear : window.BrahmaChristmas);
     let stop = null, gone = false;
     const start = () => { if (gone || !lib() || !scene.current || !top.current) return; try { stop = lib().mount(scene.current, top.current, { bot: BOT_PARTY_SVG }); } catch (e) { scene.current.textContent = ""; top.current.textContent = ""; } };
@@ -2012,10 +2012,10 @@ function snowCrystal(g, r) {
   }
   g.stroke();
 }
-function loginSnow() {
+function loginSnow(name) {
   try {
     if (!santaSeason() || document.getElementById("login-snow")) return;
-    if (newYearSeason()) { if (window.BrahmaNewYear) window.BrahmaNewYear.fireworks(); return; }   // fireworks in place of the snow
+    if (newYearSeason()) { if (window.BrahmaNewYear) window.BrahmaNewYear.arrow(name); return; }   // Sarthi fires the arrow, in place of the snow
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const { secs, fade } = LOGIN_SNOW;
     const cv = document.createElement("canvas"), g = cv.getContext("2d");
@@ -19079,7 +19079,7 @@ function App() {
   const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null); };
   const idleLeft = useIdleSignOut(!!me, signOut);
   if (me === undefined) return <div className="login"><Spinner label="Starting…" /></div>;
-  if (!me) return <><LoginScreen onSignedIn={(u) => { setMe(u); loginSnow(); rpc("auth.me").then((r) => { if (r && Array.isArray(r.holidays)) APP_HOLIDAYS = new Set(r.holidays); }).catch(() => {}); go(u.role === "supervisor" ? "dashboard" : "queue"); }} /><Toaster /></>;
+  if (!me) return <><LoginScreen onSignedIn={(u) => { setMe(u); loginSnow(u && (u.first_name || String(u.name || "").split(" ")[0])); rpc("auth.me").then((r) => { if (r && Array.isArray(r.holidays)) APP_HOLIDAYS = new Set(r.holidays); }).catch(() => {}); go(u.role === "supervisor" ? "dashboard" : "queue"); }} /><Toaster /></>;
   if (me.must_change) return (
     <div className="login"><div className="box stack"><div style={{ display: "flex", justifyContent: "center" }}><Wordmark size={28} /></div><div className="card"><h2>Set your password</h2><div className="sub mb">Signed in as {me.email_missing ? me.name : me.email}</div><ChangePasswordForm forced me={me} onDone={() => setMe({ ...me, must_change: false, has_password: true })} /><div className="mt"><button className="btn link sm" onClick={signOut}>Sign out</button></div></div></div><Toaster /></div>
   );
