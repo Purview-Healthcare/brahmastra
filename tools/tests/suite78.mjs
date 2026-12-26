@@ -31,7 +31,7 @@ ok("the floating bot uses Santa in season", src.includes("santaSeason() ? BOT_SA
 S("New Year look, 28 Dec to 1 Jan India time (owner, 26 Dec 2026, page 2.277.0)");
 const ny = vm.runInContext("newYearSeason", app), PS = vm.runInContext("BOT_PARTY_SVG", app), nyl = fs.readFileSync(REPO + "/lib/newyear.js", "utf8");
 ok("from 28 Dec 00:00 to the end of 1 Jan, in India", !ny(new Date("2026-12-27T18:29:59Z")) && ny(new Date("2026-12-27T18:30:00Z")) && ny(new Date("2027-01-01T18:29:59Z")) && !ny(new Date("2027-01-01T18:30:00Z")));
-ok("Sarthi has the party hat and one sparkler, and no bow", ["nyHat", "nyArm", "nySp nySp0"].every((c) => PS.split('class="' + c + '"').length === 2) && !PS.includes("sbBow") && !PS.includes('class="sbArmL"') && src.includes("__html: newYearSeason() ? BOT_PARTY_SVG : santaSeason()"));
+ok("Sarthi has the party hat and one sparkler, and no bow", ["nyHat", "nyArm", "nySp nySp0"].every((c) => PS.split('class="' + c + '"').length === 2) && !PS.includes("sbBow") && !PS.includes('class="sbArmL"') && PS.indexOf("nyHat") < PS.indexOf("sb-vclip)") && src.includes("__html: newYearSeason() ? BOT_PARTY_SVG : santaSeason()"));
 const nw = {}; vm.runInNewContext(nyl, { window: nw, Date, Math });
 ok("the countdown ends at midnight in India", ["2026-12-28T00:00:00Z", "2026-12-31T18:29:59Z", "2027-01-01T10:00:00Z"].every((d) => { const x = nw.BrahmaNewYear.target(Date.parse(d)); return x.year === 2027 && x.at === Date.parse("2026-12-31T18:30:00Z"); }));
 ok("fireworks in place of the snow, 8 seconds, and they remove themselves", src.includes("window.BrahmaNewYear.fireworks(); return; }") && /SHOW = \{ secs: 8,/.test(nyl) && nyl.includes("if (t >= SHOW.secs) { cv.remove(); return; }"));
