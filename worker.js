@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.235.0";
+const VERSION = "2.236.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9636,18 +9636,19 @@ async function bellTodos(env, user, items, now) {
   return out;
 }
 /* The bell's To do (owner, 24 Dec 2026: "what needs you ... we will make it supervisors to do list as well"): what this supervisor still
-   has to send, hold or close. Each line stays until it is done; missed ones first, in red. */
+   has to send, hold or close. Each line stays until it is done; missed ones first, in red. people (every name, the line shows 3) and due
+   are for the list's filters (2.236.0). */
 async function fbTodo(env, user, now) {
   const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.user_id, f.goal, u.name FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
-  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab } }), when = (r) => fbDayWord(istISO(r.due_at));
+  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab, due) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab }, people: [...new Set(l.map((r) => r.name))], due: due || l[0].due_at }), when = (r) => fbDayWord(istISO(r.due_at));
   for (const [late, tone] of [[true, "red"], [false, "amber"]]) for (const k of ["one", "day", "week"]) { const l = rows.filter((r) => r.kind === k && (r.due_at < now) === late); if (!l.length) continue;
     if (k === "one") put(late ? "one_missed" : "one", tone, l, late ? (l.length === 1 ? "One-on-one missed: " + l[0].name : l.length + " one-on-ones missed") : l.length === 1 ? "One-on-one due: " + l[0].name : l.length + " one-on-ones due", (late ? "Was due " : "By ") + when(l[0]) + (l.length > 1 ? " · " + few(l) : " · " + l[0].goal), "one");
     else put(k + (late ? "_missed" : ":" + l[0].day), tone, l, `${FB_KIND[k]}${late ? " missed" : ""}: ${l.length}${late ? "" : " to send"}`, (late ? "Send it late · " : `By ${when(l[0])}, 6 PM IST · `) + few(l), k); }
   // a manager (owner: "these reminders are needed for managers as well"): what the supervisors right under them missed, a line each
   const under = new Map(); for (const r of await all(env, "SELECT l.id, l.name, f.kind, COUNT(*) AS n FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 JOIN users l ON l.id = f.lead_id AND l.active = 1 WHERE l.reports_to = ? AND f.sent_at IS NULL AND f.away = 0 AND f.due_at < ? AND f.due_at > ? GROUP BY l.id, l.name, f.kind ORDER BY l.name", user.id, now, now - 14 * 86400000)) { if (!under.has(r.id)) under.set(r.id, { name: r.name, k: {} }); under.get(r.id).k[r.kind] = r.n; }
-  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" } }); }
+  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" }, people: [x.name] }); }
   const team = (await all(env, "SELECT * FROM users WHERE active = 1 AND reports_to = ?", user.id)).filter((u) => tgDeskOf(u) && fbStageOf(u));
-  if (team.length) { const t = await fbTimes(env, team, istISO(now)); for (const u of team) { const x = t.get(u.id); if (x && x.over) put("over:" + u.id + ":" + x.end, "amber", [u], `${u.name}: the time for ${FB_STAGE[x.stage]} ended ${fbDayWord(x.end)}`, x.extended ? "Close it, or take the next step" : x.stage === "training" ? "Move to OJT, or put the dates right" : "Extend with a reason, or close it", "day"); } }
+  if (team.length) { const t = await fbTimes(env, team, istISO(now)); for (const u of team) { const x = t.get(u.id); if (x && x.over) put("over:" + u.id + ":" + x.end, "amber", [u], `${u.name}: the time for ${FB_STAGE[x.stage]} ended ${fbDayWord(x.end)}`, x.extended ? "Close it, or take the next step" : x.stage === "training" ? "Move to OJT, or put the dates right" : "Extend with a reason, or close it", "day", istDayStart(addDays(x.end, 1)) - 1); } }
   return out;
 }
 const FB_MAILS_PER_RUN = 25;
@@ -14937,9 +14938,9 @@ const OPS = {
     for (const r of await all(env, `SELECT p.id, p.share, p.done_n, p.seen_at, p.reminded_at, t.id AS task_id, t.title, t.due_at, t.hold_until, t.created_by_name, cl.name AS client_name
         FROM team_task_people p JOIN team_tasks t ON t.id = p.task_id LEFT JOIN clients cl ON cl.id = t.client_id WHERE p.user_id = ? AND t.status = 'open' AND p.status <> 'completed' ORDER BY t.due_at LIMIT 50`, user.id)) {
       const held = !!r.hold_until && r.hold_until >= todayIst, sub = `${r.client_name || "Internal"} · ${r.done_n} of ${plural(r.share, "item", "items")} done · due ${istWhen(r.due_at)}`;
-      if (!r.seen_at) items.push({ key: "task_new:" + r.id, cat: "tasks", tone: "info", n: 1, text: `New task from ${r.created_by_name}: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
-      else if (r.reminded_at && r.reminded_at > r.seen_at) items.push({ key: "task_remind:" + r.id + ":" + r.reminded_at, cat: "tasks", tone: "amber", n: 1, text: `Reminder from ${r.created_by_name}: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
-      if (!held && now > r.due_at) items.push({ key: "task_late:" + r.id, cat: "tasks", tone: "red", n: 1, text: `A task is past the TAT: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
+      if (!r.seen_at) items.push({ key: "task_new:" + r.id, cat: "tasks", tone: "info", n: 1, text: `New task from ${r.created_by_name}: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
+      else if (r.reminded_at && r.reminded_at > r.seen_at) items.push({ key: "task_remind:" + r.id + ":" + r.reminded_at, cat: "tasks", tone: "amber", n: 1, text: `Reminder from ${r.created_by_name}: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
+      if (!held && now > r.due_at) items.push({ key: "task_late:" + r.id, cat: "tasks", tone: "red", n: 1, text: `A task is past the TAT: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
     }
     if (user.role === "supervisor") {
       // the open tasks, and the ones everyone completed in the last 3 days (the last update closed them: the team lead still hears of it)

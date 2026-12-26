@@ -722,4 +722,8 @@ reminders, and what is new.
 - **Morning box** (2.230.0): once a day, at the first sign-in in a browser: late, with a time today, feedback and one-on-ones to do. Not
   shown when there is nothing.
 - **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
-(Check: suite214, shot-feedback.cjs.)
+- **Filters** (owner, 26 Dec 2026, server 2.236.0 / page 2.272.0): on All, To do, Reminders and Notifications. Find a name or a word (every
+  name of a feedback line, not only the 3 shown), Type (only the types on the list, with their number) and When: Late (time passed, or a
+  red line with no date), Today, Next 7 days, No date. The numbers on the chips and on the tab never change with a filter. Filters are
+  off each time the list opens, and after a task is added.
+(Check: suite214, suite222, shot-feedback.cjs, shot-todofilters.cjs.)
