@@ -725,7 +725,16 @@ reminders, and what is new.
 - **Morning box** (2.230.0): once a day, at the first sign-in in a browser: late, with a time today, feedback and one-on-ones to do. Not
   shown when there is nothing.
 - **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
-(Check: suite214, shot-feedback.cjs.)
+- **Four lists, no All** (owner, 26 Dec 2026, page 2.276.0): To do, Reminders, Notifications, Done. It opens on To do; when that is empty, on
+  Reminders, then Notifications. A task added with a time takes you to Reminders.
+- **Filters** (owner, 26 Dec 2026, server 2.239.0 / page 2.276.0): on To do, Reminders and Notifications. Find a name or a word (every
+  name of a feedback line, not only the 3 shown). **Scope**: AR, EV, Posting, Submission (Rejections is Submission's), No scope (own typed
+  tasks, team tasks, a client's profile and month end); a feedback line is in the scope of each person on it, and names the ones of the
+  scope picked. Scope shows for supervisors, and for anyone with lines of two scopes. **Issue**: what the line is about (Daily feedback, Past
+  TAT, Flagged by billers ...), only the ones in the scope picked, with their number. **When**: Late (time passed, or a red line with no
+  date), Today, Next 7 days, No date. The numbers on the chips and on the tab never change with a filter. Filters are off each time the
+  list opens, and after a task is added.
+(Check: suite214, suite222, shot-feedback.cjs, shot-todofilters.cjs.)
 
 ## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
 - Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no

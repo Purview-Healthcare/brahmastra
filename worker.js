@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.238.0";
+const VERSION = "2.239.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9644,11 +9644,30 @@ async function bellTodos(env, user, items, now) {
   for (const r of kept) {
     const fb = r.src.startsWith("fb:"); if (fb && (!r.remind_at || (/^fb:(over|lead):/.test(r.src) ? !have.has(r.src) : !auto.has(kindOf(r.src))))) continue;
     if (r.src) listed.add(r.src);
+    const from = r.src && items.find((x) => x.key === r.src || (fb && x.key.startsWith("fb:") && !/^fb:(over|lead):/.test(r.src) && kindOf(x.key) === kindOf(r.src)));   // the line it was kept from: whose it is, and its scope
     let params = null; try { params = r.params ? JSON.parse(r.params) : null; } catch (e) {}
-    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params });
+    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params, src: r.src, ...(from ? { people: from.people, desks: from.desks, scopes: from.scopes } : {}) });
   }
   for (const x of items) if (listed.has(x.key)) x.listed = true;
   return out;
+}
+/* The scope of each line, for the list's Scope filter (2.239.0; owner, 26 Dec 2026: "scope wise"): ar, ev, posting, submission (Rejections is
+   Submission's). None: a client's profile, month end, team tasks, a task the person typed. A person of one desk: their notices are that desk's. */
+const bellDesk = (u) => tgDeskOf(u) || (evOnly(u) ? "ev" : { posting: "posting", submission: "submission" }[userDesk(u)] || (isAR(u) ? "ar" : ""));
+const fbWho = (l) => { const m = new Map(l.map((u) => [u.id, u])), us = [...m.values()], desks = us.map(bellDesk); return { people: us.map((u) => u.name), desks, scopes: [...new Set(desks.filter(Boolean))] }; };
+function bellScopes(user, x) {
+  if (x.scopes) return x.scopes;
+  const k = x.id ? x.src || "" : x.key, own = evOnly(user) ? "ev" : { posting: "posting", submission: "submission" }[deskOf(user)] || "", grp = (d) => (d === "rejection" || d === "subcheck" ? "submission" : d === "attn" ? "ar" : d);
+  if (/^(tat|soon):/.test(k)) return [grp(k.split(":").pop())];
+  if (/^(profiles$|monthend$|tasks?_|feedback$|fb:|doubt:)/.test(k) || (x.id && !k && x.view !== "claim")) return [];
+  if (own) return [own];
+  if (k === "handoffs") return ["posting", "submission"];
+  if (/^notice:/.test(k)) {
+    if (["clients", "client", "peoplefb", "myfeedback", "feedback", "doubts"].includes(x.view)) return [];
+    const t = /^EV:/.test(x.text) || x.view === "dentalev" ? ["ev"] : [...(/\b(posting|posted|poster)\b/i.test(x.text) ? ["posting"] : []), ...(/\b(submission|rejections?|resubmission)\b/i.test(x.text) ? ["submission"] : [])];
+    return t.length ? t : ["ar"];
+  }
+  return ["ar"];
 }
 /* ---------- Ask a doubt (owner, 26 Dec 2026: "ask doubt to supervisors ... hierarchy should be followed", "users can't ask managers") ----------
    A biller, poster, submitter or verifier asks their own team lead in Shastra, or the team lead and the backups of their desk on the
@@ -9703,25 +9722,27 @@ async function doubtHeld(env, user, id) { const d = await one(env, "SELECT * FRO
 /* The To do tab: each doubt waiting for this person is a line until it is answered or sent up; and the number on the Ask a doubt tab
    (waiting for them, and answers they have not closed). The question's words stay on the page: a doubt may name a patient. */
 async function doubtTodo(env, user, now) {
-  const w = await all(env, "SELECT id, user_name, kind, claims_json, to_at FROM doubts WHERE to_id = ? AND status = 'waiting' ORDER BY to_at", user.id), a = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND status = 'answered'", user.id), items = [];
+  const w = await all(env, "SELECT id, user_id, user_name, kind, claims_json, to_at FROM doubts WHERE to_id = ? AND status = 'waiting' ORDER BY to_at", user.id), a = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND status = 'answered'", user.id), items = [];
   let late = 0;
+  const who = new Map(w.length ? (await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, listArg(new Set(w.map((d) => d.user_id))))).map((u) => [u.id, u]) : []);   // the scope of who asked, for the Scope filter
   for (const d of w) { const h = workingHoursBetween(d.to_at, now), c = jsonList(d.claims_json)[0], red = h >= DOUBT_LATE_H; if (red) late++;
-    items.push({ key: "doubt:" + d.id + ":" + d.to_at, cat: "todo", tone: red ? "red" : "amber", n: 1, text: d.user_name + " asked a doubt", sub: (d.kind === "claim" ? "Claim " + ((c && c.no) || "") : d.kind === "workflow" ? "Workflow" : "General") + (h >= 1 ? ` · waiting ${Math.floor(h)} working h` : ""), view: "doubts", params: { id: d.id } }); }
+    items.push({ key: "doubt:" + d.id + ":" + d.to_at, cat: "todo", tone: red ? "red" : "amber", n: 1, text: d.user_name + " asked a doubt", sub: (d.kind === "claim" ? "Claim " + ((c && c.no) || "") : d.kind === "workflow" ? "Workflow" : "General") + (h >= 1 ? ` · waiting ${Math.floor(h)} working h` : ""), view: "doubts", params: { id: d.id }, ...fbWho(who.has(d.user_id) ? [who.get(d.user_id)] : []) }); }
   return { items, count: { wait: w.length, late, answers: (a && a.n) || 0 } };
 }
 /* The bell's To do (owner, 24 Dec 2026: "what needs you ... we will make it supervisors to do list as well"): what this supervisor still
-   has to send, hold or close. Each line stays until it is done; missed ones first, in red. */
+   has to send, hold or close. Each line stays until it is done; missed ones first, in red. people (every name, the line shows 3) and due
+   are for the list's filters (2.239.0). */
 async function fbTodo(env, user, now) {
-  const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.user_id, f.goal, u.name FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
-  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab } }), when = (r) => fbDayWord(istISO(r.due_at));
+  const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.goal, u.* FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
+  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab, due) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab }, ...fbWho(l), due: due || l[0].due_at }), when = (r) => fbDayWord(istISO(r.due_at));
   for (const [late, tone] of [[true, "red"], [false, "amber"]]) for (const k of ["one", "day", "week"]) { const l = rows.filter((r) => r.kind === k && (r.due_at < now) === late); if (!l.length) continue;
     if (k === "one") put(late ? "one_missed" : "one", tone, l, late ? (l.length === 1 ? "One-on-one missed: " + l[0].name : l.length + " one-on-ones missed") : l.length === 1 ? "One-on-one due: " + l[0].name : l.length + " one-on-ones due", (late ? "Was due " : "By ") + when(l[0]) + (l.length > 1 ? " · " + few(l) : " · " + l[0].goal), "one");
     else put(k + (late ? "_missed" : ":" + l[0].day), tone, l, `${FB_KIND[k]}${late ? " missed" : ""}: ${l.length}${late ? "" : " to send"}`, (late ? "Send it late · " : `By ${when(l[0])}, 6 PM IST · `) + few(l), k); }
   // a manager (owner: "these reminders are needed for managers as well"): what the supervisors right under them missed, a line each
-  const under = new Map(); for (const r of await all(env, "SELECT l.id, l.name, f.kind, COUNT(*) AS n FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 JOIN users l ON l.id = f.lead_id AND l.active = 1 WHERE l.reports_to = ? AND f.sent_at IS NULL AND f.away = 0 AND f.due_at < ? AND f.due_at > ? GROUP BY l.id, l.name, f.kind ORDER BY l.name", user.id, now, now - 14 * 86400000)) { if (!under.has(r.id)) under.set(r.id, { name: r.name, k: {} }); under.get(r.id).k[r.kind] = r.n; }
-  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" } }); }
+  const under = new Map(); for (const r of await all(env, "SELECT l.id, l.name, l.role, l.department, l.departments_also, f.kind, COUNT(*) AS n FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 JOIN users l ON l.id = f.lead_id AND l.active = 1 WHERE l.reports_to = ? AND f.sent_at IS NULL AND f.away = 0 AND f.due_at < ? AND f.due_at > ? GROUP BY l.id, l.name, f.kind ORDER BY l.name", user.id, now, now - 14 * 86400000)) { if (!under.has(r.id)) under.set(r.id, { name: r.name, k: {}, u: { id: r.id, name: r.name, role: r.role, active: 1, department: r.department, departments_also: r.departments_also } }); under.get(r.id).k[r.kind] = r.n; }
+  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" }, ...fbWho([x.u]) }); }
   const team = (await all(env, "SELECT * FROM users WHERE active = 1 AND reports_to = ?", user.id)).filter((u) => tgDeskOf(u) && fbStageOf(u));
-  if (team.length) { const t = await fbTimes(env, team, istISO(now)); for (const u of team) { const x = t.get(u.id); if (x && x.over) put("over:" + u.id + ":" + x.end, "amber", [u], `${u.name}: the time for ${FB_STAGE[x.stage]} ended ${fbDayWord(x.end)}`, x.extended ? "Close it, or take the next step" : x.stage === "training" ? "Move to OJT, or put the dates right" : "Extend with a reason, or close it", "day"); } }
+  if (team.length) { const t = await fbTimes(env, team, istISO(now)); for (const u of team) { const x = t.get(u.id); if (x && x.over) put("over:" + u.id + ":" + x.end, "amber", [u], `${u.name}: the time for ${FB_STAGE[x.stage]} ended ${fbDayWord(x.end)}`, x.extended ? "Close it, or take the next step" : x.stage === "training" ? "Move to OJT, or put the dates right" : "Extend with a reason, or close it", "day", istDayStart(addDays(x.end, 1)) - 1); } }
   return out;
 }
 const FB_MAILS_PER_RUN = 25;
@@ -15054,6 +15075,7 @@ const OPS = {
       const missed = await missedByClient(env, payload, user.scope || null);
       let m = 0; for (const [cid, v] of missed) if (leadFor(user, cid)) m += v.ar + v.posting + v.submission;
       add("missed", "amber", m, plural(m, "missed task", "missed tasks") + " on your clients (allocated or handed off, not worked)", "raci");
+      if (m) items[items.length - 1].scopes = ["ar", "posting", "submission"].filter((k) => [...missed].some(([cid, v]) => leadFor(user, cid) && v[k]));
       // claims on the desks of people out today (Live status's Rebalance): the AR floor's, never a desk person's (team leads too)
       const team = deskOf(user) ? [] : (await visibleUsers(env, user)).filter((u) => u.role === "user" && u.active);
       const outIds = new Set(team.length ? (await all(env, "SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out'", addDays(today, -1), today)).map((r) => r.user_id + "|" + r.day) : []);
@@ -15092,9 +15114,9 @@ const OPS = {
     for (const r of await all(env, `SELECT p.id, p.share, p.done_n, p.seen_at, p.reminded_at, t.id AS task_id, t.title, t.due_at, t.hold_until, t.created_by_name, cl.name AS client_name
         FROM team_task_people p JOIN team_tasks t ON t.id = p.task_id LEFT JOIN clients cl ON cl.id = t.client_id WHERE p.user_id = ? AND t.status = 'open' AND p.status <> 'completed' ORDER BY t.due_at LIMIT 50`, user.id)) {
       const held = !!r.hold_until && r.hold_until >= todayIst, sub = `${r.client_name || "Internal"} · ${r.done_n} of ${plural(r.share, "item", "items")} done · due ${istWhen(r.due_at)}`;
-      if (!r.seen_at) items.push({ key: "task_new:" + r.id, cat: "tasks", tone: "info", n: 1, text: `New task from ${r.created_by_name}: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
-      else if (r.reminded_at && r.reminded_at > r.seen_at) items.push({ key: "task_remind:" + r.id + ":" + r.reminded_at, cat: "tasks", tone: "amber", n: 1, text: `Reminder from ${r.created_by_name}: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
-      if (!held && now > r.due_at) items.push({ key: "task_late:" + r.id, cat: "tasks", tone: "red", n: 1, text: `A task is past the TAT: ${r.title}`, sub, view: "mytasks", params: { id: r.task_id } });
+      if (!r.seen_at) items.push({ key: "task_new:" + r.id, cat: "tasks", tone: "info", n: 1, text: `New task from ${r.created_by_name}: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
+      else if (r.reminded_at && r.reminded_at > r.seen_at) items.push({ key: "task_remind:" + r.id + ":" + r.reminded_at, cat: "tasks", tone: "amber", n: 1, text: `Reminder from ${r.created_by_name}: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
+      if (!held && now > r.due_at) items.push({ key: "task_late:" + r.id, cat: "tasks", tone: "red", n: 1, text: `A task is past the TAT: ${r.title}`, sub, due: r.due_at, view: "mytasks", params: { id: r.task_id } });
     }
     if (user.role === "supervisor") {
       // the open tasks, and the ones everyone completed in the last 3 days (the last update closed them: the team lead still hears of it)
@@ -15133,6 +15155,7 @@ const OPS = {
     const VIEW_CAT = { queue: "work", escalations: "escalations", attention: "attention", handoffs: "desks", clients: "setup", client: "setup", raci: "team", live: "team", teamtoday: "team", peoplefb: "team" };
     for (const x of items) if (!x.cat) x.cat = x.key.startsWith("notice:") ? (sup ? VIEW_CAT[x.view] || "updates" : x.view === "queue" || x.view === "handoffs" ? "work" : "updates") : KEY_CAT[x.key] || "updates";
     items.push(...(await bellTodos(env, user, items, now)));
+    for (const x of items) x.scopes = bellScopes(user, x);
     return { items, at: now, alerts, alloc_new: allocNew, past_tat: pastTat, doubts: doubts.count };
   },
 
