@@ -392,7 +392,7 @@ seconds). Esc or Stop ends it; the ring lets clicks through, does not pulse with
 suite163, shell.)
 
 **Everything you can do (owner, 24 Dec 2026, page 2.264.0):** "not always users will know what questions to ask & what they are looking
-for". Sarthi's box has two buttons: **Ask** (as before) and **Everything you can do**: every feature this person can open (91 in all),
+for". Sarthi's box has two buttons: **Ask** (as before) and **Everything you can do**: every feature this person can open (92 in all),
 in 12 groups by what they want to do (Start here, Work claims, Load and give out claims, Check quality, Run your team, Reports and so
 on). Press a group, then a feature: the steps, Where to click, Show me the way, Take me there. Each person sees only what their login
 opens; the admin sees all, each with who it is for. **Only in Sarthi** (owner: no side tab). The list is GUIDE in app.jsx: a new
