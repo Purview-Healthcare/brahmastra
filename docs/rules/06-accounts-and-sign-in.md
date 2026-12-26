@@ -193,6 +193,10 @@ Save, and deploy if the editor asks.
 - **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
   soft fade at the end, then stop. Only at sign in (not on a refresh), from 1 Dec to 6 Jan like Santa Sarthi, blue on Light and
   white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
+- **New Year look (owner, 26 Dec 2026, page 2.277.0):** from 28 Dec to 1 Jan (India time) `lib/newyear.js` takes the place of the
+  Christmas sign-in page: a city by the water at night with fireworks, "Welcome" and the year, a countdown to midnight in India, gold
+  balloons and Sarthi. At midnight it says "Happy New Year" and gold confetti falls and stays. After sign in there are fireworks for
+  8 seconds in place of the snow, and Sarthi wears a party hat and holds a sparkler in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
   whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree

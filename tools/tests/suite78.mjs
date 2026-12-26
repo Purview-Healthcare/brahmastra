@@ -26,7 +26,16 @@ S("Santa Sarthi (owner, 22 Dec 2026, page 2.227.0)");
 const santa = vm.runInContext("santaSeason", app), BS = vm.runInContext("BOT_SANTA_SVG", app);
 ok("Santa shows 1 Dec to 6 Jan only", santa(new Date(2026, 11, 1)) && santa(new Date(2026, 11, 31)) && santa(new Date(2027, 0, 6)) && !santa(new Date(2027, 0, 7)) && !santa(new Date(2026, 10, 30)));
 ok("Santa has the hat, beard, bell, sack and snow, and no bow", ["snHat", "snBeard", "snBell", "snSack", "snFlake"].every((c) => BS.includes('class="' + c + '"')) && !BS.includes("sbBow"));
-ok("the floating bot uses Santa in season", src.includes("__html: santaSeason() ? BOT_SANTA_SVG : BOT_FACE_SVG") && /@keyframes snRing/.test(css));
+ok("the floating bot uses Santa in season", src.includes("santaSeason() ? BOT_SANTA_SVG : BOT_FACE_SVG") && /@keyframes snRing/.test(css));
+
+S("New Year look, 28 Dec to 1 Jan India time (owner, 26 Dec 2026, page 2.277.0)");
+const ny = vm.runInContext("newYearSeason", app), PS = vm.runInContext("BOT_PARTY_SVG", app), nyl = fs.readFileSync(REPO + "/lib/newyear.js", "utf8");
+ok("from 28 Dec 00:00 to the end of 1 Jan, in India", !ny(new Date("2026-12-27T18:29:59Z")) && ny(new Date("2026-12-27T18:30:00Z")) && ny(new Date("2027-01-01T18:29:59Z")) && !ny(new Date("2027-01-01T18:30:00Z")));
+ok("Sarthi has the party hat and one sparkler, and no bow", ["nyHat", "nyArm", "nySp nySp0"].every((c) => PS.split('class="' + c + '"').length === 2) && !PS.includes("sbBow") && !PS.includes('class="sbArmL"') && src.includes("__html: newYearSeason() ? BOT_PARTY_SVG : santaSeason()"));
+const nw = {}; vm.runInNewContext(nyl, { window: nw, Date, Math });
+ok("the countdown ends at midnight in India", ["2026-12-28T00:00:00Z", "2026-12-31T18:29:59Z", "2027-01-01T10:00:00Z"].every((d) => { const x = nw.BrahmaNewYear.target(Date.parse(d)); return x.year === 2027 && x.at === Date.parse("2026-12-31T18:30:00Z"); }));
+ok("fireworks in place of the snow, 8 seconds, and they remove themselves", src.includes("window.BrahmaNewYear.fireworks(); return; }") && /SHOW = \{ secs: 8,/.test(nyl) && nyl.includes("if (t >= SHOW.secs) { cv.remove(); return; }"));
+ok("still with reduce motion, stops at sign in, nothing is loaded from outside", nyl.includes("prefers-reduced-motion: reduce") && css.includes(".ny-still *{animation:none!important}") && nyl.includes("cancelAnimationFrame(raf)") && !/https?:\/\/(?!www\.w3\.org)/.test(nyl));
 
 S("Snow after sign in (owner, 22 Dec 2026, page 2.228.0)");
 const snow = vm.runInContext("LOGIN_SNOW", app), snowSrc = src.slice(src.indexOf("function loginSnow()"), src.indexOf("// never in the way of signing in"));
@@ -37,7 +46,7 @@ ok("clicks pass through, and it is not printed", /#login-snow\{[^}]*pointer-even
 
 S("Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0)");
 const xm = fs.readFileSync(REPO + "/lib/christmas.js", "utf8"), hook = src.slice(src.indexOf("function useChristmasLogin()"), src.indexOf("function LoginScreen("));
-ok("loaded on the sign-in page only, and only in season", hook.includes("if (!santaSeason()) return undefined;") && hook.includes('"lib/christmas.js?v=" + APP_VERSION') && src.split("useChristmasLogin()").length === 3 && !css.includes('src="lib/christmas.js'));
+ok("loaded on the sign-in page only, and only in season", hook.includes("if (!santaSeason()) return undefined;") && hook.includes('"lib/christmas.js?v=") + APP_VERSION') && src.split("useChristmasLogin()").length === 3 && !css.includes('src="lib/christmas.js'));
 ok("signing in stops it", hook.includes("if (stop) stop();") && /cancelAnimationFrame\(raf\)/.test(xm) && /removeEventListener\("resize"/.test(xm));
 ok("clicks pass through, and the box is in front", /\.xm-scene,\.xm-scene \*,\.xm-top,\.xm-top \*\{pointer-events:none\}/.test(css) && css.includes(".login .box{position:relative;z-index:1}"));
 ok("still with reduce motion, and nothing is loaded from outside", xm.includes("prefers-reduced-motion: reduce") && css.includes(".xm-still .xm-hop") && !/https?:\/\/(?!www\.w3\.org)/.test(xm));
