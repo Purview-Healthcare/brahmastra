@@ -2015,7 +2015,7 @@ function snowCrystal(g, r) {
 function loginSnow(name) {
   try {
     if (!santaSeason() || document.getElementById("login-snow")) return;
-    if (newYearSeason()) { if (window.BrahmaNewYear) window.BrahmaNewYear.welcome(name); return; }   // soft ash and one small line, in place of the snow
+    if (newYearSeason()) { if (window.BrahmaNewYear) window.BrahmaNewYear.fireworks(); return; }   // fireworks and the days to go, in place of the snow
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const { secs, fade } = LOGIN_SNOW;
     const cv = document.createElement("canvas"), g = cv.getContext("2d");
