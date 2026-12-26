@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.237.0";
+const VERSION = "2.239.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -244,6 +244,15 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log (at)`,
   `CREATE TABLE IF NOT EXISTS user_notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, view TEXT NOT NULL DEFAULT 'clients', client_id TEXT)`,
   `CREATE TABLE IF NOT EXISTS sticky_notes (user_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, tab TEXT NOT NULL DEFAULT '')`,
+  // Ask a doubt (2.237.0): the doubt, who has it now (to_id) and everyone it was ever with (chain "|id|id|"); each message; the files
+  `CREATE TABLE IF NOT EXISTS doubts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, claims_json TEXT NOT NULL DEFAULT '[]',
+     first_to TEXT NOT NULL, to_id TEXT NOT NULL, to_name TEXT NOT NULL DEFAULT '', to_at INTEGER NOT NULL, chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', done_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS idx_doubts_user ON doubts (user_id, at)`,
+  `CREATE INDEX IF NOT EXISTS idx_doubts_to ON doubts (to_id, status)`,
+  `CREATE TABLE IF NOT EXISTS doubt_msgs (id TEXT PRIMARY KEY, doubt_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, by_id TEXT NOT NULL, by_name TEXT NOT NULL DEFAULT '', to_name TEXT NOT NULL DEFAULT '',
+     text TEXT NOT NULL DEFAULT '', claims_json TEXT NOT NULL DEFAULT '[]', files_json TEXT NOT NULL DEFAULT '[]')`,
+  `CREATE INDEX IF NOT EXISTS idx_doubt_msgs ON doubt_msgs (doubt_id, at)`,
+  `CREATE TABLE IF NOT EXISTS doubt_files (id TEXT PRIMARY KEY, doubt_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS digest_runs (week TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', PRIMARY KEY (week, client_id))`,
   `CREATE TABLE IF NOT EXISTS tat_holds (id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, client_id TEXT NOT NULL, claim_id TEXT, since INTEGER, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', until TEXT NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, cleared_at INTEGER, cleared_by_name TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_tat_holds_ref ON tat_holds (kind, ref_id, cleared_at)`,
@@ -4058,6 +4067,7 @@ const TYPED_MAX = {
   "pteam.coachNote": { text: [2000, "The note"] },
   "people.coachNote": { text: [2000, "The note"] }, "people.step": { note: [280, "The note"] },
   "sticky.save": { text: [10000, "Your note"] },
+  "doubts.ask": { text: [2000, "Your doubt"] }, "doubts.again": { text: [2000, "Your doubt"] }, "doubts.answer": { text: [2000, "Your answer"] }, "doubts.up": { text: [2000, "Your note"] },
   "bell.add": { text: [300, "The to do"] }, "people.fbSend": { good: [1000, "What went well"], note: [2000, "The feedback"], goal: [1000, "The goal"] }, "people.fbMany": { good: [1000, "What went well"], note: [2000, "What to improve"], goal: [1000, "The goal"] }, "people.fbOne": { note: [2000, "What was agreed"] },
   "people.fbComment": { text: [2000, "The comment"] }, "people.fbTime": { why: [1000, "The reason"], goal: [1000, "What they must reach"], approved: [120, "Who approved it"] },
   "live.setOut": { reason: [120, "The reason"] },
@@ -4079,7 +4089,7 @@ function typedTooLong(op, payload) {
    names of files added to a claim, a team task or feedback (op: [where the names are, most characters]). */
 const keepEnding = (v, max) => { const s = v == null ? "" : String(v); if (s.length <= max) return s; const m = /\.[A-Za-z0-9]{1,10}$/.exec(s), end = m ? m[0] : "";
   return s.slice(0, max - end.length).replace(/[\s.]+$/, "") + end; };
-const FILE_NAMES = { "attachments.add": ["name", 200], "tasks.create": ["files", 200], "tasks.update": ["files", 200], "feedback.send": ["files", 120] };
+const FILE_NAMES = { "attachments.add": ["name", 200], "tasks.create": ["files", 200], "tasks.update": ["files", 200], "feedback.send": ["files", 120], "doubts.ask": ["files", 120], "doubts.again": ["files", 120], "doubts.answer": ["files", 120], "doubts.up": ["files", 120] };
 function fileNamesKept(op, payload) {
   const f = Object.prototype.hasOwnProperty.call(FILE_NAMES, op) ? FILE_NAMES[op] : null; if (!f) return;
   const [k, max] = f;
@@ -8538,7 +8548,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -9441,11 +9451,15 @@ const fbLast = (kind, key) => { const out = [key]; while (out.length < FB_SPAN[k
 const fbTo = (kind, key) => (kind === "week" ? addDays(key, 6) : key);
 const fbDayWord = (d, long) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: long ? "long" : "short", month: "short", day: "numeric", timeZone: "UTC" });
 const fbPeriod = (kind, key) => (kind === "week" ? `week of ${fbDayWord(key).replace(/^\w+, /, "")} to ${fbDayWord(addDays(key, 6)).replace(/^\w+, /, "")}` : fbDayWord(key));
-/* Who gets a review: the people of a desk, and the team leads (someone with a person under them) from their own manager. */
+/* Who gets a review: everyone with a supervisor (owner, 26 Dec 2026: "show all the people & TLs", 2.238.0). people: the people of a desk, and
+   those of a department with no stack here (their supervisor writes, the page says Stack not available). leads: every team lead and SME, from
+   their own manager. tl: the ones called a team lead (by position, or with a person under them); the rest are SMEs. */
+const fbLeadTitle = (u) => /\bteam lead\b|\btl\b/i.test(u.position || u.designation || "");
 async function fbPeople(env) {
   const us = await all(env, "SELECT * FROM users WHERE active = 1"), by = new Map(us.map((u) => [u.id, u])), over = new Set(us.filter((u) => u.role === "user").map((u) => u.reports_to).filter(Boolean));
-  const people = us.filter((u) => tgDeskOf(u)), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && over.has(u.id) && by.has(u.reports_to));
-  return { us, by, people, leads };
+  const people = us.filter((u) => tgDeskOf(u) || (u.role === "user" && by.has(u.reports_to))), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && by.has(u.reports_to));
+  const tl = new Set(leads.filter((u) => over.has(u.id) || fbLeadTitle(u)).map((u) => u.id));
+  return { us, by, people, leads, tl };
 }
 /* Shastra: a day off, on leave or absent has no feedback to give */
 const fbAway = (days, list) => list.length > 0 && list.every((d) => { const x = days && days.get(d), k = x && shastraDay(x.status); return !!k && k.share === 0; });
@@ -9522,6 +9536,7 @@ function fbRaci(ctx, c, desk) { const r = raciMailPeople(ctx, c, [desk]), l = [.
 async function fbAccess(env, user, pp) {
   if (user.role !== "supervisor") throw denied("Feedback is written by team leads and above.");
   const out = new Map(); for (const u of (await tgPeople(env, user)).people) out.set(u.id, "write");
+  const below = await stackMine(env, user); for (const u of pp.people) if (u.id !== user.id && below.has(u.id)) out.set(u.id, "write");   // a department with no desk here too
   for (const u of pp.leads) if (u.id !== user.id && (user.is_admin || u.reports_to === user.id)) out.set(u.id, "write");
   if (user.is_admin) return out;
   for (const r of await all(env, "SELECT DISTINCT user_id FROM people_fb WHERE cover_id = ? AND (sent_at IS NULL OR sent_at > ?)", user.id, Date.now() - 86400000)) if (r.user_id !== user.id && pp.by.has(r.user_id)) out.set(r.user_id, "write");
@@ -9610,7 +9625,7 @@ async function fbLeadRows(env, user) {
   const team = o.people.filter((u) => per.has(u.reports_to)), times = await fbTimes(env, team.filter(fbStageOf), o.today);
   return leads.map((l) => { const rs = per.get(l.id), t = team.filter((u) => u.reports_to === l.id), n = (kind, state) => rs.filter((r) => r.kind === kind && fbState(r, now) === state && (state !== "missed" || r.due_at > now - 14 * 86400000)).length;
     const d = rs.filter((r) => r.kind === "day" && r.day >= keys[0]).map((r) => fbState(r, now)), ok = d.filter((s) => s === "sent").length, all1 = d.filter((s) => s !== "leave" && s !== "due").length;
-    return { id: l.id, name: l.name, desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : ""), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
+    return { id: l.id, name: l.name, sme: !o.tl.has(l.id), desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : stackDeskOf(l)), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
 }
 /* The next time of a repeating task, after now: the next working day, the same day next week, or the month's last working day (same time) */
 const BELL_REPEAT = ["day", "week", "month"];
@@ -9629,14 +9644,14 @@ async function bellTodos(env, user, items, now) {
   for (const r of kept) {
     const fb = r.src.startsWith("fb:"); if (fb && (!r.remind_at || (/^fb:(over|lead):/.test(r.src) ? !have.has(r.src) : !auto.has(kindOf(r.src))))) continue;
     if (r.src) listed.add(r.src);
-    const from = fb && items.find((x) => x.key === r.src || (x.key.startsWith("fb:") && !/^fb:(over|lead):/.test(r.src) && kindOf(x.key) === kindOf(r.src)));   // whose feedback the kept line is about
+    const from = r.src && items.find((x) => x.key === r.src || (fb && x.key.startsWith("fb:") && !/^fb:(over|lead):/.test(r.src) && kindOf(x.key) === kindOf(r.src)));   // the line it was kept from: whose it is, and its scope
     let params = null; try { params = r.params ? JSON.parse(r.params) : null; } catch (e) {}
     const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params, src: r.src, ...(from ? { people: from.people, desks: from.desks, scopes: from.scopes } : {}) });
   }
   for (const x of items) if (listed.has(x.key)) x.listed = true;
   return out;
 }
-/* The scope of each line, for the list's Scope filter (2.237.0; owner, 26 Dec 2026: "scope wise"): ar, ev, posting, submission (Rejections is
+/* The scope of each line, for the list's Scope filter (2.239.0; owner, 26 Dec 2026: "scope wise"): ar, ev, posting, submission (Rejections is
    Submission's). None: a client's profile, month end, team tasks, a task the person typed. A person of one desk: their notices are that desk's. */
 const bellDesk = (u) => tgDeskOf(u) || (evOnly(u) ? "ev" : { posting: "posting", submission: "submission" }[userDesk(u)] || (isAR(u) ? "ar" : ""));
 const fbWho = (l) => { const m = new Map(l.map((u) => [u.id, u])), us = [...m.values()], desks = us.map(bellDesk); return { people: us.map((u) => u.name), desks, scopes: [...new Set(desks.filter(Boolean))] }; };
@@ -9644,19 +9659,79 @@ function bellScopes(user, x) {
   if (x.scopes) return x.scopes;
   const k = x.id ? x.src || "" : x.key, own = evOnly(user) ? "ev" : { posting: "posting", submission: "submission" }[deskOf(user)] || "", grp = (d) => (d === "rejection" || d === "subcheck" ? "submission" : d === "attn" ? "ar" : d);
   if (/^(tat|soon):/.test(k)) return [grp(k.split(":").pop())];
-  if (/^(profiles$|monthend$|tasks?_|feedback$|fb:)/.test(k) || (x.id && !k && x.view !== "claim")) return [];
+  if (/^(profiles$|monthend$|tasks?_|feedback$|fb:|doubt:)/.test(k) || (x.id && !k && x.view !== "claim")) return [];
   if (own) return [own];
   if (k === "handoffs") return ["posting", "submission"];
   if (/^notice:/.test(k)) {
-    if (["clients", "client", "peoplefb", "myfeedback", "feedback"].includes(x.view)) return [];
+    if (["clients", "client", "peoplefb", "myfeedback", "feedback", "doubts"].includes(x.view)) return [];
     const t = /^EV:/.test(x.text) || x.view === "dentalev" ? ["ev"] : [...(/\b(posting|posted|poster)\b/i.test(x.text) ? ["posting"] : []), ...(/\b(submission|rejections?|resubmission)\b/i.test(x.text) ? ["submission"] : [])];
     return t.length ? t : ["ar"];
   }
   return ["ar"];
 }
+/* ---------- Ask a doubt (owner, 26 Dec 2026: "ask doubt to supervisors ... hierarchy should be followed", "users can't ask managers") ----------
+   A biller, poster, submitter or verifier asks their own team lead in Shastra, or the team lead and the backups of their desk on the
+   clients they work: never a manager or above. A team lead or SME asks the person they report to; a manager too. With nobody set above
+   them, a team lead or manager gets the Vice President. Whoever has the doubt answers it, or sends it up to the person above them. */
+const DOUBT_KINDS = ["claim", "workflow", "general"], DOUBT_LATE_H = 4;
+const DOUBT_MOVED = "This doubt has moved on meanwhile. Open the page again.", DOUBT_NOBODY = "No team lead is set for you. Ask your manager to put it right in Shastra.";
+async function doubtTo(env, user) {
+  const rows = (await all(env, "SELECT * FROM users WHERE active = 1 ORDER BY name")).map(publicUser), by = new Map(rows.map((u) => [u.id, u])), me = by.get(user.id), out = new Map();
+  if (!me) return [];
+  const put = (u, why) => { if (u && u.id !== me.id && !out.has(u.id)) out.set(u.id, { id: u.id, name: u.name, why }); }, boss = by.get(me.reports_to || "");
+  // an AR backup who is a biller (acting_lead) is a biller here: read from their own row, not from the powers they have today
+  if (me.role === "supervisor") {
+    put(boss, isManagerUp(boss) ? "Your manager" : "You report to them");
+    if (!out.size && !me.is_admin) for (const u of rows) if (u.access_all && !u.is_admin) put(u, u.designation || "Vice President");
+  } else {
+    if (boss && boss.role === "supervisor" && !isBossUp(boss)) put(boss, "Your team lead");
+    const pre = await scopePre(env), scope = await scopeOf(env, me, pre), cls = await all(env, "SELECT * FROM clients WHERE active = 1 ORDER BY name");
+    const d = evOnly(me) ? ["ev"] : userDesk(me) === "both" ? ["posting", "submission", "rejection"] : userDesk(me) === "submission" ? ["submission", "rejection"] : userDesk(me) === "posting" ? ["posting"] : ["ar"];
+    const lead = new Map(), back = new Map(), add = (m, id, c) => { if (!id) return; if (!m.has(id)) m.set(id, new Set()); m.get(id).add(c.name); };
+    for (const c of cls) if (!scope || scope.includes(c.id)) for (const k of d) { if (c[k + "_mode"] !== "person") continue; add(lead, c[k + "_lead"], c); add(back, c[k + "_backup"], c); add(back, c[k + "_backup2"], c); }
+    const on = (s) => { const l = [...s]; return l.slice(0, 2).join(", ") + (l.length > 2 ? " and " + (l.length - 2) + " more" : ""); };
+    for (const [m, w] of [[lead, "Team lead on "], [back, "Backup on "]]) for (const [id, s] of m) { const u = by.get(id); if (u && !isBossUp(u)) put(u, w + on(s)); }
+  }
+  const people = [...out.values()]; if (!people.length) return people;
+  const gone = new Set((await all(env, `SELECT user_id FROM attendance WHERE day = ? AND status = 'out' AND user_id IN ${IN_LIST}`, isoToday(), listArg(people.map((p) => p.id)))).map((r) => r.user_id));
+  return people.map((p) => ({ ...p, out: gone.has(p.id) }));
+}
+// a manager or above, by their own row (isManagerUp also takes someone whose scope was not read)
+const isBossUp = (u) => !!u && (u.is_admin || u.access_all || u.roster_kind === "manager");
+const doubtSees = async (env, user, c) => (evOnly(user) ? evReads(env, user, c) : viewShareOf(user, c) || (await canViewClaim(env, user, c)));
+const doubtClients = async (env, cs) => new Map(cs.length ? (await all(env, `SELECT id, name FROM clients WHERE id IN ${IN_LIST}`, listArg(new Set(cs.map((c) => c.client_id))))).map((c) => [c.id, c.name]) : []);
+const doubtNo = (c) => c.claim_no || (c.account_no ? "Account " + c.account_no : "Claim with no number");
+const doubtClaim = (c, cl) => ({ id: c.id, no: doubtNo(c), payer: c.payer || "", balance: c.balance, client: cl.get(c.client_id) || "", state: c.state });
+// the claims put on a doubt or an answer: each one must be a claim this person may open
+async function doubtPicked(env, user, list) {
+  const ids = [...new Set((Array.isArray(list) ? list : []).map((x) => str(x, 60)).filter(Boolean))]; if (ids.length > 10) throw bad("Up to 10 claims in one message."); if (!ids.length) return [];
+  const by = new Map((await all(env, `SELECT * FROM claims WHERE id IN ${IN_LIST}`, listArg(ids))).map((c) => [c.id, c])), out = [];
+  for (const id of ids) { const c = by.get(id); if (!c || !(await doubtSees(env, user, c))) throw denied("One of the claims is not in your queue. Take it off."); out.push({ id, no: doubtNo(c) }); }
+  return out;
+}
+function doubtFiles(list) {
+  const files = (Array.isArray(list) ? list : []).slice(0, 4).map((f) => ({ id: uuid(), name: str(f && f.name, 120).replace(/[\\/:*?"<>|]+/g, "-") || "file", type: str(f && f.type, 80), b64: str(f && f.b64, 1600000).replace(/^data:[^,]*,/, "") }));
+  for (const f of files) { if (!FEEDBACK_TYPES.test(f.type)) throw bad("Attach pictures (PNG, JPG, GIF, WebP) or a PDF."); if (!/^[A-Za-z0-9+/=]+$/.test(f.b64)) throw bad("One of the files could not be read. Attach it again."); if (f.b64.length > 1500000) throw bad(f.name + " is too large. Keep each file under about 1 MB."); }
+  return files;
+}
+const doubtMsg = (env, id, at, kind, user, toName, text, claims, files) => [env.DB.prepare("INSERT INTO doubt_msgs (id, doubt_id, at, kind, by_id, by_name, to_name, text, claims_json, files_json) VALUES (?,?,?,?,?,?,?,?,?,?)")
+  .bind(uuid(), id, at, kind, user.id, user.name || "", toName, text, JSON.stringify(claims), JSON.stringify(files.map((f) => ({ id: f.id, name: f.name, type: f.type })))),
+...files.map((f) => env.DB.prepare("INSERT INTO doubt_files (id, doubt_id, name, type, data) VALUES (?,?,?,?,?)").bind(f.id, id, f.name, f.type, f.b64))];
+const doubtNotice = (env, userId, at, text) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, kind) VALUES (?,?,?,?,?,?)").bind(uuid(), userId, at, str(text, 300), "doubts", "doubt");
+async function doubtHeld(env, user, id) { const d = await one(env, "SELECT * FROM doubts WHERE id = ? AND to_id = ?", str(id, 60), user.id); if (!d || d.status !== "waiting") throw bad("This doubt is not waiting for you."); return d; }
+/* The To do tab: each doubt waiting for this person is a line until it is answered or sent up; and the number on the Ask a doubt tab
+   (waiting for them, and answers they have not closed). The question's words stay on the page: a doubt may name a patient. */
+async function doubtTodo(env, user, now) {
+  const w = await all(env, "SELECT id, user_id, user_name, kind, claims_json, to_at FROM doubts WHERE to_id = ? AND status = 'waiting' ORDER BY to_at", user.id), a = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND status = 'answered'", user.id), items = [];
+  let late = 0;
+  const who = new Map(w.length ? (await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, listArg(new Set(w.map((d) => d.user_id))))).map((u) => [u.id, u]) : []);   // the scope of who asked, for the Scope filter
+  for (const d of w) { const h = workingHoursBetween(d.to_at, now), c = jsonList(d.claims_json)[0], red = h >= DOUBT_LATE_H; if (red) late++;
+    items.push({ key: "doubt:" + d.id + ":" + d.to_at, cat: "todo", tone: red ? "red" : "amber", n: 1, text: d.user_name + " asked a doubt", sub: (d.kind === "claim" ? "Claim " + ((c && c.no) || "") : d.kind === "workflow" ? "Workflow" : "General") + (h >= 1 ? ` · waiting ${Math.floor(h)} working h` : ""), view: "doubts", params: { id: d.id }, ...fbWho(who.has(d.user_id) ? [who.get(d.user_id)] : []) }); }
+  return { items, count: { wait: w.length, late, answers: (a && a.n) || 0 } };
+}
 /* The bell's To do (owner, 24 Dec 2026: "what needs you ... we will make it supervisors to do list as well"): what this supervisor still
    has to send, hold or close. Each line stays until it is done; missed ones first, in red. people (every name, the line shows 3) and due
-   are for the list's filters (2.236.0). */
+   are for the list's filters (2.239.0). */
 async function fbTodo(env, user, now) {
   const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.goal, u.* FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
   const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab, due) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab }, ...fbWho(l), due: due || l[0].due_at }), when = (r) => fbDayWord(istISO(r.due_at));
@@ -12337,6 +12412,86 @@ const OPS = {
     const n = await one(env, "SELECT text, at FROM sticky_notes WHERE user_id = ?", user.id);
     return { conflict: true, text: n ? n.text : "", at: n ? n.at : 0 };
   },
+  /* ---- Ask a doubt (rules: docs/rules/02 "Ask a doubt") ---- */
+  // who this person may ask
+  "doubts.to": async ({ env, user }) => ({ people: await doubtTo(env, user) }),
+  // the claims a typed number or a pasted link means, of the ones this person may open; no patient name goes back
+  "doubts.claim": async ({ env, user, payload }) => {
+    const id = str(payload.id, 60).trim(), q = str(payload.q, 80).trim();
+    if (!id && q.length < 2) return { claims: [] };
+    const rows = id ? await all(env, "SELECT * FROM claims WHERE id = ?", id)
+      : await all(env, `SELECT * FROM claims WHERE state <> 'excluded' AND (claim_no = ?1 OR account_no = ?1 OR claim_no LIKE ?2${LIKE_ESC})${user.scope ? ` AND client_id IN (SELECT value FROM json_each(?3))` : ""} ORDER BY claim_no = ?1 DESC, claim_no LIMIT 60`, q, likeAny(q), ...(user.scope ? [listArg(user.scope)] : []));
+    const out = []; for (const c of rows) { if (out.length >= 6) break; if (await doubtSees(env, user, c)) out.push(c); }
+    const cl = await doubtClients(env, out);
+    return { claims: out.map((c) => doubtClaim(c, cl)) };
+  },
+  "doubts.list": async ({ env, user }) => {
+    const now = Date.now(), from = now - 180 * 86400000, me = user.id;
+    const rows = await all(env, `SELECT d.*, h.active AS to_active FROM doubts d LEFT JOIN users h ON h.id = d.to_id
+      WHERE (d.user_id = ?1 OR instr(d.chain, ?2) > 0) AND (d.status = 'waiting' OR d.at > ?3 OR d.done_at > ?3) ORDER BY d.at DESC LIMIT 300`, me, "|" + me + "|", from);
+    const msgs = rows.length ? await all(env, `SELECT * FROM doubt_msgs WHERE doubt_id IN ${IN_LIST} ORDER BY at, rowid`, listArg(rows.map((r) => r.id))) : [];
+    const ids = [...new Set([...rows, ...msgs].flatMap((r) => jsonList(r.claims_json).map((c) => c.id)))], by = new Map();
+    for (const part of chunks(ids, 400)) for (const c of await all(env, `SELECT * FROM claims WHERE id IN ${IN_LIST}`, listArg(part))) by.set(c.id, c);
+    const cl = await doubtClients(env, [...by.values()]), seen = new Map();
+    for (const c of by.values()) seen.set(c.id, await doubtSees(env, user, c));
+    // a claim this person may not open is its number only, with no link
+    const claims = (j) => jsonList(j).map((x) => { const c = by.get(x.id); return c && seen.get(x.id) ? doubtClaim(c, cl) : { id: "", no: x.no }; });
+    const of = new Map(); for (const m of msgs) { if (!of.has(m.doubt_id)) of.set(m.doubt_id, []); of.get(m.doubt_id).push({ id: m.id, at: m.at, kind: m.kind, by_name: m.by_name, mine: m.by_id === me, to_name: m.to_name, text: m.text, claims: claims(m.claims_json), files: jsonList(m.files_json) }); }
+    const all1 = rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, user_name: r.user_name, to_name: r.to_name, to_at: r.to_at, status: r.status, done_at: r.done_at, claims: claims(r.claims_json), msgs: of.get(r.id) || [],
+      mine: r.user_id === me, with_me: r.to_id === me && r.status === "waiting", hours: r.status === "waiting" ? workingHoursBetween(r.to_at, now) : 0, gone: r.status === "waiting" && !r.to_active }));
+    return { mine: all1.filter((d) => d.mine), wait: all1.filter((d) => d.with_me).sort((a, b) => a.to_at - b.to_at), past: all1.filter((d) => !d.mine && !d.with_me), late_h: DOUBT_LATE_H };
+  },
+  "doubts.ask": async ({ env, user, payload }) => {
+    if (!DOUBT_KINDS.includes(payload.kind)) throw bad("Pick what it is about: a claim, workflow or general.");
+    const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write your doubt, a few words at least.");
+    const claims = await doubtPicked(env, user, payload.claims), more = await doubtPicked(env, user, payload.links);
+    if (payload.kind === "claim" && !claims.length) throw bad("Pick the claim your doubt is about.");
+    const to = (await doubtTo(env, user)).find((u) => u.id === payload.to); if (!to) throw denied("You can ask only the people on your list.");
+    const n = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND at > ?", user.id, Date.now() - 86400000);
+    if (n && n.n >= 60) throw bad("That is a lot of doubts for one day. Please talk to " + to.name + ".");
+    const id = uuid(), now = Date.now();
+    await env.DB.batch([env.DB.prepare("INSERT INTO doubts (id, at, user_id, user_name, kind, claims_json, first_to, to_id, to_name, to_at, chain) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(id, now, user.id, user.name || "", payload.kind, JSON.stringify(payload.kind === "claim" ? claims : []), to.id, to.id, to.name, now, "|" + to.id + "|"),
+    ...doubtMsg(env, id, now, "ask", user, to.name, text, more, doubtFiles(payload.files))]);
+    return { ok: true, id, to: to.name };
+  },
+  "doubts.answer": async ({ env, user, payload }) => {
+    const d = await doubtHeld(env, user, payload.id), text = str(payload.text).trim(); if (!text) throw bad("Write your answer.");
+    const links = await doubtPicked(env, user, payload.links), files = doubtFiles(payload.files), now = Date.now();
+    const r = await one(env, "UPDATE doubts SET status = 'answered', done_at = ? WHERE id = ? AND to_id = ? AND status = 'waiting' RETURNING id", now, d.id, user.id); if (!r) throw bad(DOUBT_MOVED);
+    const st = doubtMsg(env, d.id, now, "answer", user, d.user_name, text, links, files);
+    // the person who asked, and whoever sent it up on the way, are told
+    for (const id of new Set([d.user_id, ...d.chain.split("|").filter(Boolean)])) if (id !== user.id) st.push(doubtNotice(env, id, now, id === d.user_id ? `${user.name} answered your doubt` : `${user.name} answered ${d.user_name}'s doubt you sent up`));
+    await env.DB.batch(st); return { ok: true };
+  },
+  "doubts.up": async ({ env, user, payload }) => {
+    const d = await doubtHeld(env, user, payload.id), text = str(payload.text).trim();
+    // never back to the person who asked it
+    const to = (await doubtTo(env, user)).filter((u) => u.id !== d.user_id).find((u) => !payload.to || u.id === payload.to); if (!to) throw bad("There is nobody above you to send it to. Please answer it.");
+    const links = await doubtPicked(env, user, payload.links), files = doubtFiles(payload.files), now = Date.now();
+    const r = await one(env, "UPDATE doubts SET to_id = ?1, to_name = ?2, to_at = ?3, chain = chain || ?1 || '|' WHERE id = ?4 AND to_id = ?5 AND status = 'waiting' RETURNING id", to.id, to.name, now, d.id, user.id); if (!r) throw bad(DOUBT_MOVED);
+    await env.DB.batch([...doubtMsg(env, d.id, now, "up", user, to.name, text, links, files), doubtNotice(env, d.user_id, now, `${user.name} sent your doubt up to ${to.name}`)]);
+    return { ok: true, to: to.name };
+  },
+  // asked again: to the person it was first asked to (never straight to a manager who answered it), or the first one on the list now
+  "doubts.again": async ({ env, user, payload }) => {
+    const d = await one(env, "SELECT d.*, h.active AS to_active FROM doubts d LEFT JOIN users h ON h.id = d.to_id WHERE d.id = ? AND d.user_id = ?", str(payload.id, 60), user.id); if (!d) throw bad("That doubt is not yours, or it is gone.");
+    if (d.status === "waiting" && d.to_active) throw bad("It is already waiting for " + d.to_name + ".");
+    const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write what is still not clear, a few words at least.");
+    const people = await doubtTo(env, user), to = people.find((u) => u.id === d.first_to) || people[0]; if (!to) throw bad(DOUBT_NOBODY);
+    const links = await doubtPicked(env, user, payload.links), files = doubtFiles(payload.files), now = Date.now();
+    const r = await one(env, "UPDATE doubts SET status = 'waiting', done_at = NULL, first_to = ?1, to_id = ?1, to_name = ?2, to_at = ?3, chain = ?4 WHERE id = ?5 AND status = ?6 AND to_at = ?7 RETURNING id",
+      to.id, to.name, now, d.chain.includes("|" + to.id + "|") ? d.chain : d.chain + to.id + "|", d.id, d.status, d.to_at); if (!r) throw bad(DOUBT_MOVED);
+    await env.DB.batch(doubtMsg(env, d.id, now, "again", user, to.name, text, links, files)); return { ok: true, to: to.name };
+  },
+  "doubts.close": async ({ env, user, payload }) => {
+    const r = await one(env, "UPDATE doubts SET status = 'closed' WHERE id = ? AND user_id = ? AND status = 'answered' RETURNING id", str(payload.id, 60), user.id);
+    if (!r) throw bad("It has no answer to close yet."); return { ok: true };
+  },
+  "doubts.file": async ({ env, user, payload }) => {
+    const f = await one(env, "SELECT f.name, f.type, f.data FROM doubt_files f JOIN doubts d ON d.id = f.doubt_id WHERE f.id = ?1 AND (d.user_id = ?2 OR instr(d.chain, ?3) > 0)", str(payload.id, 60), user.id, "|" + user.id + "|");
+    if (!f) throw bad("That file is no longer there."); return { name: f.name, type: f.type, b64: f.data };
+  },
   "auth.sessions": async ({ env, user, token }) => {
     const r = await one(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token <> ? AND expires_at > ?", user.id, token || "", Date.now());
     return { others: r ? r.n : 0 };
@@ -13999,11 +14154,11 @@ const OPS = {
     const cur = o[kind], keys = fbLast(kind, cur.key), rows = await all(env, `SELECT * FROM people_fb WHERE kind = ? AND day >= ? AND user_id IN ${IN_LIST}`, kind, keys[0], listArg(ids)), per = new Map();
     for (const r of rows) if (o.by.has(r.user_id)) { if (!per.has(r.user_id)) per.set(r.user_id, new Map()); per.get(r.user_id).set(r.day, r); }
     const on = [...per.keys()].map((id) => o.by.get(id)).filter((u) => per.get(u.id).has(cur.key) || kind === "week"), fig = await fbFigures(env, on, kind, cur.key, o.today), times = await fbTimes(env, on.filter(fbStageOf), o.today);
-    const list = on.map((u) => { const m = per.get(u.id), r = m.get(cur.key) || null, hide = may.get(u.id) === "i", lead = o.leads.some((x) => x.id === u.id) && !tgDeskOf(u), strip = keys.map((k) => (m.has(k) ? fbState(m.get(k), now) : "")), stage = lead ? "lead" : fbStageOf(u), f = r && r.sent_at ? { ...fig.get(u.id), ...jsonObj(r.fig_json) } : fig.get(u.id), n = (l) => strip.filter((s) => l.includes(s)).length;
+    const list = on.map((u) => { const m = per.get(u.id), r = m.get(cur.key) || null, hide = may.get(u.id) === "i", lead = u.role !== "user" && o.leads.some((x) => x.id === u.id), strip = keys.map((k) => (m.has(k) ? fbState(m.get(k), now) : "")), stage = lead ? (o.tl.has(u.id) ? "lead" : "sme") : fbStageOf(u), f = r && r.sent_at ? { ...fig.get(u.id), ...jsonObj(r.fig_json) } : fig.get(u.id), n = (l) => strip.filter((s) => l.includes(s)).length;
       const fb = r ? fbOut(r, now) : null; if (fb && hide) { fb.good = fb.note = fb.goal = ""; fb.stage = ""; fb.mail_err = ""; } if (fb) delete fb.fig;
       return { ...base(u), cover: hide ? null : cover(r), lead, stage: hide ? "" : stage, time: hide ? null : times.get(u.id) || null, marks: hide ? [95, 95] : fbMarks(stage), fig: f, under: fbUnder(f, fbMarks(stage)), fb, strip, sent: n(["sent", "late"]), on_time: n(["sent"]), missed: n(["missed", "late"]), read: [...m.values()].filter((x) => x.read_at).length }; });
     // a team lead's own numbers: the average of their people
-    for (const l of list.filter((x) => x.lead)) { const t = on.filter((u) => u.reports_to === l.id && tgDeskOf(u)).map((u) => list.find((x) => x.id === u.id)), av = (k) => { const v = t.map((x) => x.fig && x.fig[k]).filter((x) => x != null); return v.length ? pct1(v.reduce((a, b) => a + b, 0) / v.length) : null; }, due = t.reduce((a, x) => a + x.on_time + x.missed, 0);
+    for (const l of list.filter((x) => x.lead)) { const t = on.filter((u) => u.reports_to === l.id && u.role === "user").map((u) => list.find((x) => x.id === u.id)), av = (k) => { const v = t.map((x) => x.fig && x.fig[k]).filter((x) => x != null); return v.length ? pct1(v.reduce((a, b) => a + b, 0) / v.length) : null; }, due = t.reduce((a, x) => a + x.on_time + x.missed, 0);
       l.team = t.length; if (!(l.fb && l.fb.sent_at)) l.fig = { ...l.fig, prod: av("prod"), qa: av("qa") }; l.reviews = due ? pct1(t.reduce((a, x) => a + x.on_time, 0) / due * 100) : null; l.under = fbUnder({ prod: l.fig && l.fig.prod, qa: l.fig && l.fig.qa }, [95, 95]); }
     return { kind, key: cur.key, to: fbTo(kind, cur.key), due_at: cur.due, keys, starts: cur.due <= o.from, leads_tab, rows: list };
   },
@@ -14875,6 +15030,7 @@ const OPS = {
       items.push({ key: "notice:" + n.id, tone: "info", n: 1, text: n.text, view: n.view, params: n.view === "escalations" && n.client_id ? { client_id: n.client_id } : n.kind === "profile" && n.client_id ? { client_id: n.client_id, focus: "profile" }
         : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : null, at: n.at });
     if (user.role === "supervisor") items.push(...(await fbTodo(env, user, now)));
+    const doubts = await doubtTodo(env, user, now); items.push(...doubts.items);
     const ho = await OPS["handoffs.count"]({ env, user });
     add("handoffs", ho.overdue ? "red" : ho.due_soon ? "amber" : "info", ho.n, plural(ho.n, "posting / submission hand-off", "posting / submission hand-offs") + " on your desk" + (ho.overdue ? `, ${ho.overdue} past the TAT` : ""), "handoffs");
     if (user.role === "supervisor") {
@@ -15000,7 +15156,7 @@ const OPS = {
     for (const x of items) if (!x.cat) x.cat = x.key.startsWith("notice:") ? (sup ? VIEW_CAT[x.view] || "updates" : x.view === "queue" || x.view === "handoffs" ? "work" : "updates") : KEY_CAT[x.key] || "updates";
     items.push(...(await bellTodos(env, user, items, now)));
     for (const x of items) x.scopes = bellScopes(user, x);
-    return { items, at: now, alerts, alloc_new: allocNew, past_tat: pastTat };
+    return { items, at: now, alerts, alloc_new: allocNew, past_tat: pastTat, doubts: doubts.count };
   },
 
   /* ---- Monday digest: the spans this person can see (all for admins and the VP), who gets each, and when it went ---- */

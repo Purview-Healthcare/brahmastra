@@ -1,4 +1,4 @@
-/* Suite 222 (server 2.237.0 / page 2.274.0; owner, 26 Dec 2026: "here give filters", "scope wise, issue wise"): the To do tab's filters. The feedback lines carry
+/* Suite 222 (server 2.239.0 / page 2.276.0; owner, 26 Dec 2026: "here give filters", "scope wise, issue wise"): the To do tab's filters. The feedback lines carry
    every name and their due time, a team task its due time, and the page's find / scope / issue / when rules. Made-up people only. */
 import fs from "fs"; import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";
@@ -32,7 +32,9 @@ ok("every line is marked", items.every((x) => Array.isArray(x.scopes)));
 await T("bell.add", { key: day.key, text: day.text, view: day.view, params: day.params, remind: "tomorrow" });
 const kept = (await T("notify.list")).items.find((x) => x.id && /^fb:day/.test(x.src)); ok("a line kept with a time keeps its scope and its people", kept && kept.scopes.join() === "ar" && kept.people.length === 5, kept);
 for (const [i, x] of ["Pia Paid", "Sol Sent", "Eli Verifier"].entries()) await fb("m" + i, x, "day", now + 2 * D);
-const mix = (await T("notify.list")).items.find((x) => /^fb:day/.test(x.key)); ok("a line of four desks is in all four", [...mix.scopes].sort().join() === "ar,ev,posting,submission" && mix.desks[mix.people.indexOf("Sol Sent")] === "submission", mix);
+const mix = (await T("notify.list")).items.find((x) => /^fb:day/.test(x.key)); const eli = await login("Eli Verifier"); const da = await eli("doubts.ask", { to: id("Tina Lead"), kind: "general", text: "Which portal first?" }).catch((e) => ({ err: e.message }));
+const dl = (await T("notify.list")).items.find((x) => /^doubt:/.test(x.key)); ok("a doubt has the scope of who asked", dl && dl.scopes.join() === "ev" && dl.people.join() === "Eli Verifier", [da, dl]);
+ok("a line of four desks is in all four", [...mix.scopes].sort().join() === "ar,ev,posting,submission" && mix.desks[mix.people.indexOf("Sol Sent")] === "submission", mix);
 ok("the manager's line: the team lead's scope", lead.scopes.join() === "ar", lead);
 const wc = REPO + "/tools/tests/.worker-222-" + process.pid + ".mjs"; process.on("exit", () => { try { fs.unlinkSync(wc); } catch (e) {} });
 fs.writeFileSync(wc, fs.readFileSync(REPO + "/worker.js", "utf8") + "\nexport { bellScopes };\n"); const SC = (await import(wc)).bellScopes, sup = { id: "u", role: "supervisor", active: 1, department: "AR", departments_also: "" }, post = { ...sup, department: "Posting" }, sc = (u, key, text = "", view = "") => SC(u, { key, text, view }).join();
@@ -48,7 +50,7 @@ ok("no filter: every line", hits({}).length === items.length);
 ok("a name the line does not show is found", hits({ q: "eva" }).length === 1 && hits({ q: "EVA five" })[0] === day.text, hits({ q: "eva" }));
 ok("every word must be there", !hits({ q: "eva zzz" }).length);
 ok("types", bellIssue(day) === "Daily feedback" && bellIssue(week) === "Weekly review" && bellIssue(lead) === "Team lead missed" && items.filter((x) => bellIssue(x) === "My own task").length === 2 && bellIssue({ id: "1", view: "claim", key: "todo:1" }) === "Claim reminder" && bellIssue({ key: "x", cat: "desks" }) === "Update: Desks", items.map(bellIssue));
-ok("issues", bellIssue({ key: "tat:c:posting" }) === "Past TAT" && bellIssue({ key: "escalations" }) === "Flagged by billers" && bellIssue({ key: "tasks_late" }) === "Team tasks" && bellIssue({ key: "task_help:1" }) === "Help on a task" && bellIssue(kept) === "Daily feedback");
+ok("issues", bellIssue(dl) === "Ask a doubt" && bellIssue({ key: "tat:c:posting" }) === "Past TAT" && bellIssue({ key: "escalations" }) === "Flagged by billers" && bellIssue({ key: "tasks_late" }) === "Team tasks" && bellIssue({ key: "task_help:1" }) === "Help on a task" && bellIssue(kept) === "Daily feedback");
 ok("scope picks its own lines, No scope the typed ones", hits({ scope: "ar" }).includes(day.text) && !hits({ scope: "ar" }).includes("Call the fee schedule desk") && !hits({ scope: "ev" }).includes(day.text) && hits({ scope: "none" }).includes("Call the fee schedule desk"));
 ok("scope and issue together", bellHit(mix, { ...all, scope: "ev", type: "Daily feedback" }, now) && !bellHit(mix, { ...all, scope: "ev", type: "Past TAT" }, now));
 ok("a mixed line names the people of the scope", bellWho(mix, "ev") === "EV: Eli Verifier" && bellWho(mix, "") === "" && bellWho(day, "ar") === "", bellWho(mix, "ev"));

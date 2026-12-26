@@ -686,13 +686,16 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
 - **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
   leave needs none. Training shows no production and no quality.
 - **Weekly**: everyone, Monday to Sunday, due the second working day after it at 6 PM IST. Three musts: what went well, what to improve,
-  the goal for next week. Managers review their team leads. One review may go to several ticked people only when each met every mark.
+  the goal for next week. Managers review their team leads, and their SMEs, also
+  one with nobody reporting to them in Shastra (2.238.0). People of a department with no stack here are on the list too, from their
+  supervisor. Where no work or quality is counted the row says **Stack not available** (owner, 26 Dec 2026). One review may go to several ticked people only when each met every mark.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
 - **RACI**: the team lead and those above write. Consulted reads all, may comment, and hears on the bell that it was sent. Informed sees the
   numbers and sent or missed, never the stage or the words, and gets one summary email a week.
-- **Missed**: one email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
+- **Missed** means the supervisor did not send it by its due time (the supervisor's miss, not the person's); every Feedback tab says so in
+  words under the tabs (owner, 26 Dec 2026). One email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
   No feedback emails on a day off. Feedback starts from the day it goes live: nothing older counts as missed.
 - **One-on-ones** come by themselves when the policy's steps ask for one (still short after 3 days of monitoring, or OJT not cleared).
 - **Stage times are Store Room's** (WF-08, PL-08): Training 5 weeks for a fresher, 1 for an experienced hire; OJT 2 weeks or 1; Observation 5
@@ -722,9 +725,9 @@ reminders, and what is new.
 - **Morning box** (2.230.0): once a day, at the first sign-in in a browser: late, with a time today, feedback and one-on-ones to do. Not
   shown when there is nothing.
 - **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
-- **Four lists, no All** (owner, 26 Dec 2026, page 2.275.0): To do, Reminders, Notifications, Done. It opens on To do; when that is empty, on
+- **Four lists, no All** (owner, 26 Dec 2026, page 2.276.0): To do, Reminders, Notifications, Done. It opens on To do; when that is empty, on
   Reminders, then Notifications. A task added with a time takes you to Reminders.
-- **Filters** (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0): on To do, Reminders and Notifications. Find a name or a word (every
+- **Filters** (owner, 26 Dec 2026, server 2.239.0 / page 2.276.0): on To do, Reminders and Notifications. Find a name or a word (every
   name of a feedback line, not only the 3 shown). **Scope**: AR, EV, Posting, Submission (Rejections is Submission's), No scope (own typed
   tasks, team tasks, a client's profile and month end); a feedback line is in the scope of each person on it, and names the ones of the
   scope picked. Scope shows for supervisors, and for anyone with lines of two scopes. **Issue**: what the line is about (Daily feedback, Past
@@ -732,3 +735,17 @@ reminders, and what is new.
   date), Today, Next 7 days, No date. The numbers on the chips and on the tab never change with a filter. Filters are off each time the
   list opens, and after a task is added.
 (Check: suite214, suite222, shot-feedback.cjs, shot-todofilters.cjs.)
+
+## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
+- Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no
+  users can't ask managers", "give option to add claim link hyperlink". The **Ask a doubt** tab is on the bar right after To do, for everyone.
+- **Who may be asked** (server, doubtTo): a biller, poster, submitter or verifier gets their team lead in Shastra, then the team leads
+  and backups of their own desk on their clients. **Never a manager or above**, even one they report to or one set on the client card.
+  Nobody left: the page says no team lead is set. A team lead, SME or manager gets the person they report to; with nobody set, the Vice President.
+- About a claim (its link or number, up to 10), workflow or general. Claims go in only if the person may open them; whoever may not
+  open one sees its number with no link. A claim has **Copy link**; `#/claim?claim_id=` opens it.
+- The one who has it answers, or sends it up to the person above them. The answer goes to the one who asked and whoever sent it up.
+  Ask again goes back to the team lead, not to the manager who answered. Got it closes it.
+- To do has a line for each doubt waiting (red after 4 working hours, my choice, not the owner's) and one for each answer. The
+  doubt's words are not in it. Only the people a doubt was with can read it, not the admin. No emails.
+- Tables doubts, doubt_msgs, doubt_files. Checks: suite223, shot-doubts.cjs.

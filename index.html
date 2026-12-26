@@ -606,6 +606,18 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:14px 20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
 @keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
 @media (max-width:760px){.fb-tab.wf-tab{top:auto;bottom:186px}.hist.wf-panel{width:100vw;padding:14px 12px}}
+/* Ask a doubt (owner, 26 Dec 2026) */
+.dq{display:grid;gap:16px;align-items:start}.dq.ask{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.dq.ans{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.dq-f{margin-bottom:17px}.dq-l{font-size:12.5px;font-weight:600;color:var(--slate);margin-bottom:7px}
+.dq-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--tealink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.dq-x{border:0;background:none;color:inherit;cursor:pointer;padding:0 2px;font:inherit}
+.dq-claim{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:14px}
+.dq-find{position:absolute;z-index:8;left:0;right:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--line2);border-radius:8px;box-shadow:var(--shadow-lg);overflow:hidden}.dq-find button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-size:13.5px;padding:9px 12px;cursor:pointer}.dq-find button:hover{background:var(--hover)}
+.dq-per{display:flex;width:100%;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:9px;padding:10px 13px;margin-top:8px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}.dq-per:hover{background:var(--hover)}.dq-per.on{border-color:var(--teal);background:var(--soft)}.dq-per>span:nth-child(2){flex:1}.dq-per>span>.small{display:block}.dq-per i{width:17px;height:17px;border-radius:50%;border:2px solid var(--line2);flex:none;box-sizing:border-box}.dq-per.on i{border:5px solid var(--teal)}
+.dq-it{padding:12px 13px;border-top:1px solid var(--line)}.dq-it.on{background:var(--soft);border-radius:8px;border-color:transparent}.dq-it.pick{display:block;width:100%;text-align:left;border-width:1px 0 0;border-style:solid;background:none;color:var(--ink);font:inherit;cursor:pointer}.dq-it.pick.on{background:var(--soft)}.dq-it.pick:not(.on):hover{background:var(--hover)}
+.dq-q{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:14px;line-height:1.4;margin:5px 0 4px;overflow-wrap:anywhere}
+.dq-msg{border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin:8px 0;background:var(--card)}.dq-msg.ans{border-color:var(--brand-line)}.dq-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;margin-top:3px;color:var(--ink)}
+.dq-cl{display:flex;gap:26px;flex-wrap:wrap;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:10px 14px;margin-top:12px;font-size:13.5px}.dq-cl>div>span{display:block;font-size:11.5px;color:var(--slate)}
+@media (max-width:900px){.dq.ask,.dq.ans{grid-template-columns:minmax(0,1fr)}}
 /* the sticky note (owner, 25 Dec 2026): yellow paper with dark ink in every theme; above a claim's window, so it can be written on beside a claim */
 .note-tab{position:fixed;right:0;top:calc(44% + 104px);z-index:40;box-sizing:border-box;width:32px;height:96px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);background:var(--teal);color:var(--pri-ink);border:0;border-radius:0 10px 10px 0;padding:0;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:width .12s}
 .sticky{position:fixed;z-index:60;display:flex;flex-direction:column;background:#FFF4B8;color:#3D3205;border-radius:4px 4px 12px 4px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 14px 34px rgba(0,0,0,.28);overflow:hidden;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
@@ -993,4 +1005,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=8613375c65"></script></body></html>
+<script src="app/app.js?v=64bbe67d8c"></script></body></html>
