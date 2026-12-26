@@ -1614,7 +1614,7 @@ function useChristmasLogin() {
   const scene = useRef(null), top = useRef(null);
   useEffect(() => {
     if (!santaSeason()) return undefined;
-    // 28 Dec to 1 Jan (India) it is the New Year page (lib/newyear.js): the chariot, the arrow, a countdown made of sparks
+    // 28 Dec to 1 Jan (India) it is the New Year page (lib/newyear.js): 2026 as four sparklers that burn slowly, their ash fills 2027
     const ny = newYearSeason(), lib = () => (ny ? window.BrahmaNewYear : window.BrahmaChristmas);
     let stop = null, gone = false;
     const start = () => { if (gone || !lib() || !scene.current || !top.current) return; try { stop = lib().mount(scene.current, top.current, { bot: BOT_PARTY_SVG }); } catch (e) { scene.current.textContent = ""; top.current.textContent = ""; } };
