@@ -11,7 +11,7 @@ const T = X("HELP_TOPICS"), G = X("GUIDE"), guideFor = X("guideFor"), navFor = X
 const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8"), css = fs.readFileSync(REPO + "/index.html", "utf8");
 S("The list");
 const rows = G.flatMap(([, r]) => r);
-ok("91 features in 12 groups", rows.length === 91 && G.length === 12, [rows.length, G.length]);
+ok("92 features in 12 groups", rows.length === 92 && G.length === 12, [rows.length, G.length]);
 ok("each one is a Sarthi topic with steps", rows.every(([id]) => { const t = T.find((x) => x.id === id); return t && t.s.length; }), rows.filter(([id]) => !T.some((x) => x.id === id)).map((r) => r[0]));
 ok("no feature twice, by id or by name", new Set(rows.map((r) => r[0])).size === rows.length && new Set(rows.map((r) => r[1])).size === rows.length);
 ok("names and lines are short, no long dash", rows.every(([, n, d]) => n.length <= 42 && d && d.length <= 60 && !/[\u2013\u2014]/.test(n + d)), rows.filter(([, n, d]) => n.length > 42 || d.length > 60).map((r) => r[1]));
@@ -31,7 +31,7 @@ ok("a posting team lead: the desk, its audit, targets; no AR inventory", has("po
 ok("a submission person: the desk only", has("sub", "submissiondesk", "ledger", "deskbulk") && not("sub", "ledgerwork", "deskassign", "daytarget", "allocate"), seen.sub);
 ok("an EV team lead: EV and the team, not AR's inventory or returns", has("evlead", "evprod", "evquality", "daytarget") && not("evlead", "allocate", "auto5pm", "returnbiller", "auditclaims"), seen.evlead);
 ok("a verifier: the EV screens, no claims work", has("ev", "evprod", "evissues") && not("ev", "nextclaim", "daytarget", "mywork", "files"), seen.ev);
-ok("the admin sees all 91", seen.admin.length === 91, seen.admin.length);
+ok("the admin sees all 92", seen.admin.length === 92, seen.admin.length);
 ok("a feature with a page opens it, with the clicks", !noWay.length, noWay);
 S("Sarthi finds the new features by words");
 [["how do I audit a claim", "l", "auditclaims"], ["rebuttal", "l", "rebuttals"], ["return a claim to biller", "l", "returnbiller"], ["data health", "l", "health"], ["heads up", "l", "headsup"], ["third eye", "l", "thirdeye"]].forEach(([q, g, id]) => ok(`"${q}" -> ${id}`, search(q, g).slice(0, 3).some((t) => t.id === id), search(q, g).slice(0, 4).map((t) => t.id)));

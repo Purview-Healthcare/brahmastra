@@ -605,6 +605,17 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:14px 20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
 @keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
 @media (max-width:760px){.fb-tab.wf-tab{bottom:178px}.hist.wf-panel{width:100vw;padding:14px 12px}}
+/* the sticky note (owner, 25 Dec 2026): yellow paper with dark ink in every theme; above a claim's window, so it can be written on beside a claim */
+.note-tab{position:fixed;right:0;top:calc(44% + 98px);z-index:40;writing-mode:vertical-rl;transform:rotate(180deg);background:#FFE57A;color:#3D3205;border:0;border-radius:0 10px 10px 0;padding:14px 8px;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.note-tab:hover{padding-left:11px}
+.sticky{position:fixed;z-index:60;display:flex;flex-direction:column;background:#FFF4B8;color:#3D3205;border-radius:4px 4px 12px 4px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 14px 34px rgba(0,0,0,.28);overflow:hidden;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
+.sticky-h{display:flex;align-items:center;justify-content:space-between;background:#FFE57A;padding:4px 4px 4px 12px;font-size:13px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.sticky-h:active{cursor:grabbing}
+.sticky button{background:transparent;border:0;color:inherit;font:600 13px/1 Inter,system-ui,sans-serif;padding:8px 10px;border-radius:6px;cursor:pointer}.sticky button:hover{background:rgba(61,50,5,.12)}
+.sticky textarea{width:300px;height:220px;min-width:220px;min-height:120px;max-width:100%;resize:both;border:0;outline:0;background:transparent;color:inherit;padding:12px;font:400 14px/1.55 Inter,system-ui,sans-serif}.sticky textarea::placeholder{color:#7A6A24}
+.sticky:focus-within{box-shadow:0 0 0 2px #B8901A,0 14px 34px rgba(0,0,0,.28)}
+.sticky-f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 12px 8px;font-size:12px;color:#6B5B14}.sticky-f .bad{color:#9B2C1F;font-weight:600}.sticky-f button{padding:2px 6px;text-decoration:underline}
+.sticky.phone{left:8px;right:8px;bottom:8px}.sticky.phone textarea{width:100%;height:34vh;resize:none;font-size:16px}
+@media (max-width:760px){.note-tab{top:auto;bottom:16px;padding:10px 6px;font-size:11px}}
 .fb-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .fb-file{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card2);height:104px;display:flex;align-items:center;justify-content:center}
 .fb-file img{width:100%;height:100%;object-fit:cover;display:block}.fb-file .pdf{font-weight:700;color:var(--slate);font-size:12px;padding:8px;text-align:center}
@@ -981,4 +992,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=75a4312ce9"></script></body></html>
+<script src="app/app.js?v=aa6e38802f"></script></body></html>
