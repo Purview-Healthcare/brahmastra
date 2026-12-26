@@ -686,13 +686,16 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
 - **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
   leave needs none. Training shows no production and no quality.
 - **Weekly**: everyone, Monday to Sunday, due the second working day after it at 6 PM IST. Three musts: what went well, what to improve,
-  the goal for next week. Managers review their team leads. One review may go to several ticked people only when each met every mark.
+  the goal for next week. Managers review their team leads, and their SMEs, also
+  one with nobody reporting to them in Shastra (2.238.0). People of a department with no stack here are on the list too, from their
+  supervisor. Where no work or quality is counted the row says **Stack not available** (owner, 26 Dec 2026). One review may go to several ticked people only when each met every mark.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
 - **RACI**: the team lead and those above write. Consulted reads all, may comment, and hears on the bell that it was sent. Informed sees the
   numbers and sent or missed, never the stage or the words, and gets one summary email a week.
-- **Missed**: one email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
+- **Missed** means the supervisor did not send it by its due time (the supervisor's miss, not the person's); every Feedback tab says so in
+  words under the tabs (owner, 26 Dec 2026). One email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
   No feedback emails on a day off. Feedback starts from the day it goes live: nothing older counts as missed.
 - **One-on-ones** come by themselves when the policy's steps ask for one (still short after 3 days of monitoring, or OJT not cleared).
 - **Stage times are Store Room's** (WF-08, PL-08): Training 5 weeks for a fresher, 1 for an experienced hire; OJT 2 weeks or 1; Observation 5

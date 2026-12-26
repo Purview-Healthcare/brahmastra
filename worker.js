@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.237.0";
+const VERSION = "2.238.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9451,11 +9451,15 @@ const fbLast = (kind, key) => { const out = [key]; while (out.length < FB_SPAN[k
 const fbTo = (kind, key) => (kind === "week" ? addDays(key, 6) : key);
 const fbDayWord = (d, long) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: long ? "long" : "short", month: "short", day: "numeric", timeZone: "UTC" });
 const fbPeriod = (kind, key) => (kind === "week" ? `week of ${fbDayWord(key).replace(/^\w+, /, "")} to ${fbDayWord(addDays(key, 6)).replace(/^\w+, /, "")}` : fbDayWord(key));
-/* Who gets a review: the people of a desk, and the team leads (someone with a person under them) from their own manager. */
+/* Who gets a review: everyone with a supervisor (owner, 26 Dec 2026: "show all the people & TLs", 2.238.0). people: the people of a desk, and
+   those of a department with no stack here (their supervisor writes, the page says Stack not available). leads: every team lead and SME, from
+   their own manager. tl: the ones called a team lead (by position, or with a person under them); the rest are SMEs. */
+const fbLeadTitle = (u) => /\bteam lead\b|\btl\b/i.test(u.position || u.designation || "");
 async function fbPeople(env) {
   const us = await all(env, "SELECT * FROM users WHERE active = 1"), by = new Map(us.map((u) => [u.id, u])), over = new Set(us.filter((u) => u.role === "user").map((u) => u.reports_to).filter(Boolean));
-  const people = us.filter((u) => tgDeskOf(u)), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && over.has(u.id) && by.has(u.reports_to));
-  return { us, by, people, leads };
+  const people = us.filter((u) => tgDeskOf(u) || (u.role === "user" && by.has(u.reports_to))), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && by.has(u.reports_to));
+  const tl = new Set(leads.filter((u) => over.has(u.id) || fbLeadTitle(u)).map((u) => u.id));
+  return { us, by, people, leads, tl };
 }
 /* Shastra: a day off, on leave or absent has no feedback to give */
 const fbAway = (days, list) => list.length > 0 && list.every((d) => { const x = days && days.get(d), k = x && shastraDay(x.status); return !!k && k.share === 0; });
@@ -9532,6 +9536,7 @@ function fbRaci(ctx, c, desk) { const r = raciMailPeople(ctx, c, [desk]), l = [.
 async function fbAccess(env, user, pp) {
   if (user.role !== "supervisor") throw denied("Feedback is written by team leads and above.");
   const out = new Map(); for (const u of (await tgPeople(env, user)).people) out.set(u.id, "write");
+  const below = await stackMine(env, user); for (const u of pp.people) if (u.id !== user.id && below.has(u.id)) out.set(u.id, "write");   // a department with no desk here too
   for (const u of pp.leads) if (u.id !== user.id && (user.is_admin || u.reports_to === user.id)) out.set(u.id, "write");
   if (user.is_admin) return out;
   for (const r of await all(env, "SELECT DISTINCT user_id FROM people_fb WHERE cover_id = ? AND (sent_at IS NULL OR sent_at > ?)", user.id, Date.now() - 86400000)) if (r.user_id !== user.id && pp.by.has(r.user_id)) out.set(r.user_id, "write");
@@ -9620,7 +9625,7 @@ async function fbLeadRows(env, user) {
   const team = o.people.filter((u) => per.has(u.reports_to)), times = await fbTimes(env, team.filter(fbStageOf), o.today);
   return leads.map((l) => { const rs = per.get(l.id), t = team.filter((u) => u.reports_to === l.id), n = (kind, state) => rs.filter((r) => r.kind === kind && fbState(r, now) === state && (state !== "missed" || r.due_at > now - 14 * 86400000)).length;
     const d = rs.filter((r) => r.kind === "day" && r.day >= keys[0]).map((r) => fbState(r, now)), ok = d.filter((s) => s === "sent").length, all1 = d.filter((s) => s !== "leave" && s !== "due").length;
-    return { id: l.id, name: l.name, desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : ""), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
+    return { id: l.id, name: l.name, sme: !o.tl.has(l.id), desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : stackDeskOf(l)), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
 }
 /* The next time of a repeating task, after now: the next working day, the same day next week, or the month's last working day (same time) */
 const BELL_REPEAT = ["day", "week", "month"];
@@ -14128,11 +14133,11 @@ const OPS = {
     const cur = o[kind], keys = fbLast(kind, cur.key), rows = await all(env, `SELECT * FROM people_fb WHERE kind = ? AND day >= ? AND user_id IN ${IN_LIST}`, kind, keys[0], listArg(ids)), per = new Map();
     for (const r of rows) if (o.by.has(r.user_id)) { if (!per.has(r.user_id)) per.set(r.user_id, new Map()); per.get(r.user_id).set(r.day, r); }
     const on = [...per.keys()].map((id) => o.by.get(id)).filter((u) => per.get(u.id).has(cur.key) || kind === "week"), fig = await fbFigures(env, on, kind, cur.key, o.today), times = await fbTimes(env, on.filter(fbStageOf), o.today);
-    const list = on.map((u) => { const m = per.get(u.id), r = m.get(cur.key) || null, hide = may.get(u.id) === "i", lead = o.leads.some((x) => x.id === u.id) && !tgDeskOf(u), strip = keys.map((k) => (m.has(k) ? fbState(m.get(k), now) : "")), stage = lead ? "lead" : fbStageOf(u), f = r && r.sent_at ? { ...fig.get(u.id), ...jsonObj(r.fig_json) } : fig.get(u.id), n = (l) => strip.filter((s) => l.includes(s)).length;
+    const list = on.map((u) => { const m = per.get(u.id), r = m.get(cur.key) || null, hide = may.get(u.id) === "i", lead = u.role !== "user" && o.leads.some((x) => x.id === u.id), strip = keys.map((k) => (m.has(k) ? fbState(m.get(k), now) : "")), stage = lead ? (o.tl.has(u.id) ? "lead" : "sme") : fbStageOf(u), f = r && r.sent_at ? { ...fig.get(u.id), ...jsonObj(r.fig_json) } : fig.get(u.id), n = (l) => strip.filter((s) => l.includes(s)).length;
       const fb = r ? fbOut(r, now) : null; if (fb && hide) { fb.good = fb.note = fb.goal = ""; fb.stage = ""; fb.mail_err = ""; } if (fb) delete fb.fig;
       return { ...base(u), cover: hide ? null : cover(r), lead, stage: hide ? "" : stage, time: hide ? null : times.get(u.id) || null, marks: hide ? [95, 95] : fbMarks(stage), fig: f, under: fbUnder(f, fbMarks(stage)), fb, strip, sent: n(["sent", "late"]), on_time: n(["sent"]), missed: n(["missed", "late"]), read: [...m.values()].filter((x) => x.read_at).length }; });
     // a team lead's own numbers: the average of their people
-    for (const l of list.filter((x) => x.lead)) { const t = on.filter((u) => u.reports_to === l.id && tgDeskOf(u)).map((u) => list.find((x) => x.id === u.id)), av = (k) => { const v = t.map((x) => x.fig && x.fig[k]).filter((x) => x != null); return v.length ? pct1(v.reduce((a, b) => a + b, 0) / v.length) : null; }, due = t.reduce((a, x) => a + x.on_time + x.missed, 0);
+    for (const l of list.filter((x) => x.lead)) { const t = on.filter((u) => u.reports_to === l.id && u.role === "user").map((u) => list.find((x) => x.id === u.id)), av = (k) => { const v = t.map((x) => x.fig && x.fig[k]).filter((x) => x != null); return v.length ? pct1(v.reduce((a, b) => a + b, 0) / v.length) : null; }, due = t.reduce((a, x) => a + x.on_time + x.missed, 0);
       l.team = t.length; if (!(l.fb && l.fb.sent_at)) l.fig = { ...l.fig, prod: av("prod"), qa: av("qa") }; l.reviews = due ? pct1(t.reduce((a, x) => a + x.on_time, 0) / due * 100) : null; l.under = fbUnder({ prod: l.fig && l.fig.prod, qa: l.fig && l.fig.qa }, [95, 95]); }
     return { kind, key: cur.key, to: fbTo(kind, cur.key), due_at: cur.due, keys, starts: cur.due <= o.from, leads_tab, rows: list };
   },
