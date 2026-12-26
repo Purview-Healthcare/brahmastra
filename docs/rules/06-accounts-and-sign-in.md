@@ -195,12 +195,15 @@ Save, and deploy if the editor asks.
   white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
 - **New Year look (owner, 26 Dec 2026, page 2.277.0):** from 28 Dec to 1 Jan (India time) `lib/newyear.js` takes the place of the Christmas
   sign-in page. The idea: every end is a new start. The four numbers of 2026 are thin sparklers that all burn slowly; their ash falls
-  softly and fills 2027 below them. It follows the real time: half on 28 Dec, full at midnight of 31 Dec in India, with "2027 is N% ready"
-  under it. On every visit ash is falling and the last bit of today's level goes up while the person looks. Smooth and easy on the eyes:
+  softly and fills 2027 below them. It follows the real time: half on 28 Dec, full at midnight of 31 Dec in India, with the line
+  "Every end is a new start" under it (no percent: the owner did not want "2027 is N% ready"). On every visit ash is falling and the last bit of today's level goes up while the person looks. Smooth and easy on the eyes:
   no flashes, no quick start, a plain countdown (the owner found the pops, confetti and spark countdown too flashy). At midnight 2026
   fades away, 2027 turns to gold and "Happy New Year" fades in. The box stands on the left on a computer; on a phone the numbers are under it.
-  After sign in, for 8 seconds in place of the snow, the same soft ash falls over the app and one small line says "Welcome, (first name)"
-  with "2027 is N% ready"; on 1 Jan gold dust and "Happy New Year, (first name)". No arrow, no fireworks, the app is not darkened (owner: calm). Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
+  After sign in, for 8 seconds in place of the snow, soft ash falls over the app and the ash itself writes "Welcome, (first name)" grain by
+  grain, from the bottom up; under it one line for the day ("Four days to a new start" ... "Last day of 2026. Tomorrow is a new start").
+  Then a soft wind takes the words away. On 1 Jan the grains are gold and write "Happy New Year, (first name)". No arrow, no fireworks, no
+  percent, the app is not darkened (owner: calm).
+  Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
   whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
