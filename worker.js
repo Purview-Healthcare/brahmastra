@@ -235,6 +235,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', user_email TEXT NOT NULL DEFAULT '',
      kind TEXT NOT NULL DEFAULT 'bug', message TEXT NOT NULL DEFAULT '', page TEXT NOT NULL DEFAULT '', context_json TEXT NOT NULL DEFAULT '{}', files_json TEXT NOT NULL DEFAULT '[]',
      emailed_to TEXT NOT NULL DEFAULT '', email_error TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', done_by_name TEXT NOT NULL DEFAULT '', done_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS client_wf_asks (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '',
+     text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', done_by_name TEXT NOT NULL DEFAULT '', done_at INTEGER, feedback_id TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_client_wf_asks ON client_wf_asks (client_id, at)`,
   `CREATE TABLE IF NOT EXISTS feedback_files (id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL,
      client_id TEXT, detail TEXT NOT NULL DEFAULT '')`,
@@ -4038,6 +4041,7 @@ const TYPED_MAX = {
   "team.setOut": { reason: [120, "The reason"] },
   "team.saveNote": { comment: [500, "The comment"] },
   "feedback.send": { message: [4000, "Your message"] },
+  "clients.wfAsk": { text: [2000, "The change"] },
   "clients.save": { name: [160, "The client's name"], code: [12, "The short code"], locations: [160, "A location's name"] },
   "locations.save": { name: [160, "The location's name"] },
   "tat.hold": { note: [500, "The note"] },
@@ -12522,7 +12526,8 @@ const OPS = {
       ...(roster_names_json !== undefined ? { roster_names: jsonList(roster_names_json), caps: jsonObj(caps_json) } : {}) }; };
     const people = await all(env, "SELECT id, name, active FROM users");
     const nm = new Map(people.map((u) => [u.id, u.name])), activeIds = new Set(people.filter((u) => u.active).map((u) => u.id));
-    return { services: SERVICES, clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    const wfAsks = await all(env, "SELECT id, client_id, at, user_name, text, status, done_by_name, done_at FROM client_wf_asks ORDER BY at DESC LIMIT 2000");
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
@@ -12530,6 +12535,50 @@ const OPS = {
       // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
       can_edit: (user.role === "supervisor" || (user.lead_clients || []).includes(c.id)) && canEditClient(user, c.id),
       access: access.filter((a) => a.client_id === c.id).map((a) => ({ user_id: a.user_id, name: a.name, designation: a.designation || "", department: a.department || "", active: !!a.active, level: a.level, granted_by_name: a.granted_by_name, at: a.at })) })) };
+  },
+  /* Standard workflow (owner, 25 Dec 2026): every client follows the one standard workflow. A change wanted for a client is written
+     on the client card (or while creating it) and goes by email to the feedback people, and into their Feedback inbox. */
+  "clients.wfAsk": async ({ env, user, payload, ctx: run_ctx }) => {
+    const cid = str(payload.client_id, 60); editableOr(user, cid);
+    if (user.role !== "supervisor") throw denied("Asking a workflow change is for team leads and up.");
+    const c = await one(env, "SELECT id, name, scope_json FROM clients WHERE id = ?", cid); if (!c) throw bad("Client not found.");
+    const text = str(payload.text, 2000).trim();
+    if (!commentOk(text)) throw bad("Write the change this client needs, a few words at least.");
+    const open = await one(env, "SELECT COUNT(*) AS n FROM client_wf_asks WHERE client_id = ? AND status = 'open'", cid);
+    if (open && open.n >= 10) throw bad("This client already has 10 changes waiting. Ask the feedback people to look at them first.");
+    const now = Date.now(), id = uuid(), fid = uuid(), scope = jsonList(c.scope_json).map((k) => SERVICE_NAME[k]).filter(Boolean).join(", ") || "no scope set";
+    const message = "Workflow change asked for " + c.name + " (" + scope + "):\n" + text;
+    const page = "Clients › " + c.name + " › Workflow";
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO client_wf_asks (id, client_id, at, user_id, user_name, text, status, feedback_id) VALUES (?,?,?,?,?,?, 'open', ?)").bind(id, cid, now, user.id, user.name || "", text, fid),
+      env.DB.prepare("INSERT INTO feedback (id, at, user_id, user_name, user_email, kind, message, page, context_json, files_json) VALUES (?,?,?,?,?, 'workflow', ?, ?, ?, '[]')")
+        .bind(fid, now, user.id, user.name || "", user.email || "", message, page, JSON.stringify({ page, client_id: cid }))]);
+    await audit(env, user, "clients.wfAsk", cid, text.slice(0, 300));
+    const to = (await feedbackRecipients(env)).filter((u) => u.email && !u.email_missing && mailOk(u.email));
+    const sent = [], errors = [];
+    const subject = "Workflow change asked: " + c.name;
+    const textMail = "Client: " + c.name + " (" + scope + ")\nAsked by: " + (user.name || "") + "\nChange asked: " + text + "\n\nOpen in Brahmastra: " + page + "\nIt is also in your Feedback inbox.";
+    const html = `<div style="font:14px/1.5 Segoe UI,Arial,sans-serif;color:#0F1B24;max-width:640px"><p style="margin:0 0 10px"><b>Workflow change asked</b> for <b>${htmlEsc(c.name)}</b> (${htmlEsc(scope)}).</p>
+      <table style="border-collapse:collapse;font-size:14px"><tr><td style="padding:3px 12px 3px 0;color:#627079">Asked by</td><td>${htmlEsc(user.name || "")}</td></tr>
+      <tr><td style="padding:3px 12px 3px 0;color:#627079;vertical-align:top">Change asked</td><td>${htmlEsc(text)}</td></tr></table>
+      <p style="margin:12px 0 0;color:#627079">Open in Brahmastra: ${htmlEsc(page)}. It is also in your Feedback inbox. This is the standard workflow with a change asked: mark it done on the client card once it is handled.</p></div>`;
+    const mail = async () => { if (!env.EMAIL_PROVIDER || !to.length) return;
+      await Promise.all(to.map(async (u) => { try { await sendEmail(env, { to: u.email, subject, text: textMail, html }); sent.push(u.name); } catch (e) { errors.push(u.name + ": " + String((e && e.message) || e).slice(0, 160)); } })); };
+    const record = () => run(env, "UPDATE feedback SET emailed_to = ?, email_error = ? WHERE id = ?", sent.join(", "), (!env.EMAIL_PROVIDER ? "Email is not set up on the server." : !to.length ? "Nobody to send it to." : errors.join("; ")).slice(0, 600), fid);
+    if (env.EMAIL_PROVIDER && to.length && !env.DEMO && run_ctx && run_ctx.waitUntil) { run_ctx.waitUntil(mail().then(record).catch(() => {})); return { ok: true, id, sending: to.map((u) => u.name) }; }
+    await mail(); await record();
+    return { ok: true, id, emailed: sent.sort(), sending: [], to: to.map((u) => u.name) };
+  },
+  /* A workflow change handled: the feedback people (or the admin) mark it done, here or in their Feedback inbox. */
+  "clients.wfDone": async ({ env, user, payload }) => {
+    if (!(await isFeedbackReader(env, user))) throw denied("Only the feedback people and the admin mark a workflow change done.");
+    const a = await one(env, "SELECT * FROM client_wf_asks WHERE id = ?", str(payload.id, 60)); if (!a) throw bad("That change is no longer there.");
+    if (!inScope(user, a.client_id)) throw outOfScope();
+    const done = payload.done !== false, now = Date.now();
+    await run(env, "UPDATE client_wf_asks SET status = ?, done_by_name = ?, done_at = ? WHERE id = ?", done ? "done" : "open", done ? user.name || "" : "", done ? now : null, a.id);
+    if (a.feedback_id) await run(env, "UPDATE feedback SET status = ?, done_by_name = ?, done_at = ? WHERE id = ?", done ? "done" : "new", done ? user.name || "" : "", done ? now : null, a.feedback_id);
+    await audit(env, user, done ? "clients.wfDone" : "clients.wfReopen", a.client_id, a.text.slice(0, 300));
+    return { ok: true };
   },
   /* Make the client's OneDrive folders now (one client, or every client for an admin). */
   "clients.setupFolders": async ({ env, user, payload }) => {
@@ -13126,7 +13175,7 @@ const OPS = {
     const show = payload.show === "done" ? "done" : payload.show === "all" ? "all" : "new";
     const rows = await all(env, `SELECT * FROM feedback${show === "all" ? "" : " WHERE status = ?"} ORDER BY at DESC LIMIT 200`, ...(show === "all" ? [] : [show]));
     const counts = await one(env, "SELECT SUM(status = 'new') AS n_new, SUM(status = 'done') AS n_done FROM feedback");
-    return { rows: rows.map((r) => ({ id: r.id, at: r.at, user_name: r.user_name, user_email: r.user_email, kind: r.kind, kind_label: FEEDBACK_KINDS[r.kind] || r.kind, message: r.message, page: r.page,
+    return { rows: rows.map((r) => ({ id: r.id, at: r.at, user_name: r.user_name, user_email: r.user_email, kind: r.kind, kind_label: FEEDBACK_KINDS[r.kind] || (r.kind === "workflow" ? "Workflow change for a client" : r.kind), message: r.message, page: r.page,
       context: jsonObj(r.context_json), files: jsonList(r.files_json), emailed_to: r.emailed_to, email_error: r.email_error, status: r.status, done_by_name: r.done_by_name, done_at: r.done_at })),
       counts: { new: (counts && counts.n_new) || 0, done: (counts && counts.n_done) || 0 }, recipients: (await feedbackRecipients(env)).map((u) => ({ id: u.id, name: u.name })) };
   },
@@ -13140,6 +13189,8 @@ const OPS = {
     await feedbackReader(env, user);
     const done = payload.status === "done";
     await run(env, "UPDATE feedback SET status = ?, done_by_name = ?, done_at = ? WHERE id = ?", done ? "done" : "new", done ? user.name || "" : "", done ? Date.now() : null, str(payload.id, 60));
+    // a workflow change (2.234.0) is the same item as the line on the client card: done in one place is done in both
+    await run(env, "UPDATE client_wf_asks SET status = ?, done_by_name = ?, done_at = ? WHERE feedback_id = ?", done ? "done" : "open", done ? user.name || "" : "", done ? Date.now() : null, str(payload.id, 60));
     return { ok: true };
   },
   "feedback.count": async ({ env, user }) => {

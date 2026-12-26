@@ -5995,6 +5995,19 @@ function readSetupSheet(rows, users) {
   if (a.billers) patch.billers = list(a.billers).map((x) => who(x, "AR biller")).filter(Boolean);
   return { patch, issues, filled: Object.keys(a).length };
 }
+/* New client's Workflow line (page 2.270.0): the standard workflow, or the changes this client needs (sent on Create client). */
+function NewClientWorkflow({ f, set, users }) {
+  return <>
+          <div className="alert warn" style={{ margin: "4px 0 8px" }}><b>This is the standard workflow.</b> If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).</div>
+          <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}><button type="button" className="btn sm" disabled={!f.scope.length} onClick={() => set({ wfShow: true })}>See the standard workflow</button>
+            <span className="tiny muted">{f.scope.length ? "for the work ticked above" : "tick the work we do above first"}</span></div>
+          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode !== "changes"} onChange={() => set({ wfMode: "standard" })} /> Standard workflow, no changes</label>
+          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode === "changes"} onChange={() => set({ wfMode: "changes" })} /> <b>Changes needed</b></label>
+          {f.wfMode === "changes" && <><textarea className="input" rows={3} style={{ width: "100%", marginTop: 4 }} value={f.wfText || ""} onChange={(e) => set({ wfText: e.target.value })} placeholder="What this client needs differently from the standard workflow" aria-label="The workflow change this client needs" />
+            <div className="tiny muted">A few words at least. Sent when you press Create client.</div></>}
+          {f.wfShow && <WfStandardModal c={wfStdClient("", f.name.trim(), f, users)} onClose={() => set({ wfShow: false })} />}
+  </>;
+}
 function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, extra, made }) {
   const isNew = !client;
   // a team lead who adds a client is its AR follow-up person (accountable) to start with: they can pick someone else (2.126.0)
@@ -6063,6 +6076,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
   };
   // stay: Save RACI saves the same as Save profile and keeps the card open
   const save = async (stay) => {
+    if (isNew && f.wfMode === "changes" && !wfTextOk(f.wfText)) { setErr("Workflow: write the change this client needs, a few words at least, or pick Standard workflow, no changes."); return; }
     setBusy(true); setErr(null);
     try {
       // seen: the client as this form opened it; if someone saved it since, the server refuses instead of undoing their change
@@ -6073,6 +6087,8 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       toast(isNew ? f.name.trim() + " created. Everyone set as responsible sees it now." : "Client profile saved.");
       if (r && r.ev_make) toast("Appointment sheets: " + plural(r.ev_make.sheets, "sheet") + " made" + (r.ev_make.later ? ", the rest within the hour" : "") + ". This month's folder is set by itself.");
       if (r && r.ev_warnings && r.ev_warnings.length) toast("EV not set: " + r.ev_warnings.join("; ") + ". Add it on the client card.", "err");
+      // a workflow change asked while creating (page 2.270.0): to the feedback people, and on the new client card
+      if (isNew && r && r.client && f.wfMode === "changes") { try { await rpc("clients.wfAsk", { client_id: r.client.id, text: f.wfText.trim() }); toast("Workflow change sent to the feedback people."); } catch (e) { toast("Workflow change not sent: " + e.message + ". Ask it on the client card (Workflow).", "err"); } }
       // the setup sheet's AR billers (2.156.0)
       if (isNew && r && r.client && (f.billers || []).length) { try { await rpc("clients.saveTeam", { client_id: r.client.id, team: f.billers }); } catch (e) { toast("AR billers not set: " + e.message + ". Add them on the client card.", "err"); } }
       // Quality & Audit typed before Create client (2.174.0): saved on the new client
@@ -6112,6 +6128,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
         {!isNew && <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
           <div className="scope-grid">{SERVICES_UI.map(([k, l, d]) => <label key={k} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><span><b>{l}</b><span className="tiny muted">{d}</span></span></label>)}</div>
         </Step>}
+        {isNew && <Step n="wf" title="Workflow" fold note={f.wfMode === "changes" ? "Changes needed: they go by email to the feedback people" : "Standard. Changes? Write them here"}><NewClientWorkflow f={f} set={set} users={ctx.users} /></Step>}
         <Step n="3" title="Locations" fold={isNew} note={f.locations.length ? plural(f.locations.length, "location") : "Only one place? Leave it empty"} sub={isNew ? "Optional. Only one place? Leave it empty: the client itself is the one place. Add locations when inventory is uploaded and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
           {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
             {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}
@@ -6410,6 +6427,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           <ClientDeskTargets c={c} me={me} onSaved={reload} />
           {(c.profile_gaps || []).length > 0 && <div className="alert warn mt8" style={{ fontSize: 13 }}><b>Profile incomplete:</b> {c.profile_gaps.join(", ")}. {c.can_edit !== false ? <button className="btn link sm" style={{ padding: 0 }} onClick={() => setProf({ client: c })}>Complete it</button> : "A supervisor completes it."}</div>}
           <ClientWhoWorks c={c} row={raciRow} />
+          {!ro && <ClientWorkflowLine c={c} ctx={ctx} me={me} reader={!!(ctx.wfReader)} onChanged={reload} />}
           <details className="fold" open={focusPeople}><summary><b>People and desks</b><span className="muted small">change who works it, AR billers, sharing</span></summary>
             <ResponsibilityRow c={c} dept="ar" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <ClientPeople c={c} ctx={ctx} dir={dir} ro={c.can_edit === false} onSaved={reload} focus={focusPeople} />
@@ -13698,7 +13716,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
     </div>
   );
 }
-const AUDIT_LABEL = { "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+const AUDIT_LABEL = { "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
@@ -15651,6 +15669,8 @@ const wfWorkers = (c, k, one, many) => { const l = (c.people[k] && c.people[k].w
 function wfCharts(c) {
   const as = Object.fromEntries(c.mine.map((m) => [m.key, m.as])), has = (k) => c.scope.includes(k);
   const mine = (k) => ["lead", "backup", "team"].includes(as[k]);
+  // "std": the standard workflow from the client card (2.270.0), every part of the scope drawn, nobody's step marked as yours
+  const on = (k) => mine(k) || as[k] === "std";
   const lead = (k) => (c.people[k] && c.people[k].lead) || "";
   const sup = (k) => (as[k] === "lead" ? "You" : as[k] === "backup" ? "You" + (lead(k) ? ", backup for " + lead(k) : "") : lead(k) || WF_NAME[k] + " supervisor");
   const biller = wfWorkers(c, "ar", "AR biller", "AR billers"), poster = wfWorkers(c, "posting", "Poster", "posters");
@@ -15662,7 +15682,7 @@ function wfCharts(c) {
   const n = (key, col, row, t, d, who, pages, o) => ({ id: key, col, row, t, d, who, pages: pages || [], ...(o || {}) });
   const S = (k) => ({ mine: mine(k) }), END = { end: true }, out = [];
   const sub = has("submission"), post = has("posting"), ev = has("ev"), desks = sub || post;
-  if (mine("ar")) {
+  if (on("ar")) {
     const nodes = [n("inv", 0, 1, "Inventory uploaded", "The client's claims file is loaded", sup("ar"), [P.inv], S("ar")),
       n("give", 1, 1, "Claims given out", "The supervisor allocates, or the 5 PM run does", sup("ar"), [P.give], S("ar")),
       n("work", 2, 1, "Biller works the claim", "Status, action and note", biller, [P.claims]),
@@ -15762,7 +15782,47 @@ function WfChart({ name, chart, open, tabs, onTab }) {
     </div></div>
     <div className="wf-k"><span><i className="you" />{mine ? "Your step" : "Supervisor's step"}</span><span><i />Someone else's step</span><span><i className="end" />The end</span><span>Click a box to open that page.</span></div></div>;
 }
-let WF_LAST = "", WF_TAB = "";   // the client and the scope picked last, so opening it again shows the same chart
+let WF_LAST = "", WF_TAB = "";
+/* ---------- Standard workflow (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0): "one standard workflow ... if they want any changes, they'll let me
+   know". Every client follows it; the chart is the Workflow tab's own, drawn from the client card (or from Add client before it is
+   saved). A change wanted for one client is written here and goes by email to the feedback people (clients.wfAsk). ---------- */
+const wfTextOk = (t) => { const x = String(t || "").trim(); return x.length >= 8 && x.split(/\s+/).filter((w) => w.length >= 2).length >= 2 && /[a-zA-Z]/.test(x); };   // the server's commentOk
+const WF_STD_NOTE = "This is the standard workflow. If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).";
+function wfStdClient(id, name, p, users) {
+  const nm = (x) => ((users || []).find((u) => u.id === x) || {}).name || "";
+  const scope = (p.scope || []).filter((k) => WF_NAME[k]);
+  const people = Object.fromEntries(scope.map((k) => { const r = p.resp[k] || {}; return [k, { lead: nm(r.lead), backups: [r.backup, r.backup2].map(nm).filter(Boolean), workers: [] }]; }));
+  const sc = p.resp.subcheck || {};
+  return { id: id || "new", name: name || "New client", scope, mine: scope.map((key) => ({ key, as: "std" })), people, checker: sc.mode === "person" ? nm(sc.lead) : "",
+    tat: { posting: Number(p.tat.posting) || 24, submission: Number(p.tat.submission) || 24, recheck: Number(p.tat.subcheck) || 48 }, ledger: {}, pms: false };
+}
+function WfStandardModal({ c, onClose }) {
+  const charts = c.scope.length ? wfCharts(c) : [], [tab, setTab] = useState(""), ch = charts.find((x) => x.key === tab) || charts[0];
+  return <Modal wide title={"Standard workflow · " + c.name} sub="Every client follows this. Only the work this client has is shown." onClose={onClose}>
+    <div className="alert warn" style={{ marginBottom: 10 }}>{WF_STD_NOTE}</div>
+    {ch ? <WfChart key={ch.key} name={c.name} chart={ch} open={() => null} tabs={charts.map((x) => [x.key, x.title])} onTab={setTab} /> : <Empty>Tick the work we do for this client first.</Empty>}
+  </Modal>;
+}
+const wfBadge = (asks) => { const open = asks.filter((a) => a.status === "open").length;
+  return open ? <span className="badge amber">{open > 1 ? open + " changes asked · waiting" : "Changes asked · waiting"}</span> : asks.length ? <span className="badge green">Standard + changes done</span> : <span className="badge green">Standard workflow</span>; };
+/* The client card's Workflow line: the state, every change asked (newest first), Open the workflow, Ask a change, and Mark done for the feedback people. */
+function ClientWorkflowLine({ c, ctx, me, reader, onChanged }) {
+  const asks = c.wf_asks || [], [show, setShow] = useState(false), [ask, setAsk] = useState(null), [busy, setBusy] = useState(false);
+  const canAsk = me && me.role === "supervisor" && c.can_edit !== false;
+  const send = async () => { setBusy(true); try { const r = await rpc("clients.wfAsk", { client_id: c.id, text: ask }); toast("Change sent" + ((r.emailed || r.sending || []).length ? " to " + (r.emailed || r.sending).join(", ") : "") + ". It is in the Feedback inbox too."); setAsk(null); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const done = async (a, d) => { setBusy(true); try { await rpc("clients.wfDone", { id: a.id, done: d }); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  return <details className="fold wf-line"><summary><b>Workflow</b><span className="muted small">{wfBadge(asks)} {asks.length ? plural(asks.length, "change") + " asked · open the chart" : "standard workflow · open the chart, ask a change"}</span></summary>
+    <div className="small muted" style={{ margin: "6px 0" }}>{WF_STD_NOTE}</div>
+    {asks.map((a) => <div key={a.id} className="wf-ask"><div className="small">“{a.text}”</div>
+      <div className="tiny muted">Asked by {a.user_name || "someone"} on {fmtWhen(a.at)}{a.status === "done" ? " · done by " + (a.done_by_name || "the feedback people") + (a.done_at ? " on " + fmtWhen(a.done_at) : "") : " · waiting"}
+        {reader && <button type="button" className="btn sm link" disabled={busy} onClick={() => done(a, a.status !== "done")}>{a.status === "done" ? "Open it again" : "Mark done"}</button>}</div></div>)}
+    {ask != null ? <div style={{ marginTop: 8 }}><textarea className="input" rows={3} style={{ width: "100%" }} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="What this client needs differently from the standard workflow" aria-label="The change this client needs" />
+      <div className="row" style={{ gap: 6, marginTop: 6 }}><button type="button" className="btn sm primary" disabled={busy || !wfTextOk(ask)} onClick={send}>Send the change</button><button type="button" className="btn sm" onClick={() => setAsk(null)}>Cancel</button></div></div>
+    : <div className="row" style={{ gap: 6, marginTop: 8 }}><button type="button" className="btn sm" onClick={() => setShow(true)}>Open the workflow</button>{canAsk && <button type="button" className="btn sm" onClick={() => setAsk("")}>Ask a change</button>}
+      {!reader && <span className="tiny muted">Mark done: the feedback people and the admin.</span>}</div>}
+    {show && <WfStandardModal c={wfStdClient(c.id, c.name, profileFrom(c), ctx.users)} onClose={() => setShow(false)} />}
+  </details>;
+}   // the client and the scope picked last, so opening it again shows the same chart
 /* One row of small client buttons, one row of tabs for the parts of the scope, one chart (owner, 23 Dec 2026: no scrolling). */
 function WorkflowPanel({ me, go, allowed, onClose }) {
   const { data, error, loading } = useRpc("workflow.mine", {}, []);
@@ -18831,7 +18891,7 @@ function App() {
       const sup = me.role === "supervisor";
       // someone only on EV who is not a team lead may not call clients.list: their screens start with no client list instead of loading forever
       const [cl, us, st] = await Promise.all([evOnlyUi(me) ? rpc("clients.list").catch(() => ({ clients: [] })) : rpc("clients.list"), sup ? (evOnlyUi(me) ? rpc("users.list").catch(() => ({ users: [] })) : rpc("users.list")) : Promise.resolve({ users: [] }), sup ? rpc("settings.get").catch(() => ({ settings: {} })) : Promise.resolve({ settings: {} })]);
-      setCtx({ clients: cl.clients, codes: [], users: us.users, settings: st.settings || {}, loaded: true });
+      setCtx({ clients: cl.clients, wfReader: !!cl.wf_reader, codes: [], users: us.users, settings: st.settings || {}, loaded: true });
     } catch (e) { toast(e.message, "err"); }
   }, [me && me.id, me && me.must_change, me && me.role]);
   useEffect(() => { reload(); }, [reload]);

@@ -282,3 +282,20 @@ production against it on *My quality*.
   A click on a box opens that page, when the person may open it.
 - The chart uses the client's own settings: names, TAT hours, monthly ledgers, the fax ledger, the PMS report upload.
 - Names of the team only. No claims and no patients.
+
+## Standard workflow (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0)
+
+Owner: "let's create one standard workflow ... if everyone will look at the workflow while creating client, and if they want to do any
+changes, they'll let me know." Every client follows the one standard workflow: the chart is the Workflow tab's own (AR, Payment posting,
+Submission, Rejections, Eligibility Verification), drawn from the client card, showing only the work the client has.
+
+- **New client:** the first line under Optional is **Workflow**: "This is the standard workflow. If this client needs any change, write it
+  here. It goes by email to the people set to receive feedback (and to their Feedback inbox)." **See the standard workflow** opens the chart
+  for the work ticked. Pick **Standard workflow, no changes** (the default) or **Changes needed** with a few words; the change is sent when
+  Create client is pressed. Changes needed with no words stops Create client with a message.
+- **Client card:** a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
+  **Standard + changes done**. Inside: every change asked (who, when, done by), **Open the workflow**, **Ask a change** (team leads and up who
+  can edit the client), and **Mark done** / **Open it again** (only the feedback people and the admin).
+- **The email** goes to the feedback people (Settings › Feedback, else Shreya and Sweety): "Workflow change asked: <client>", the scopes,
+  who asked and the change. No claim or patient data. The same item is in their Feedback inbox as "Workflow change for a client"; done in
+  the inbox is done on the card, and the other way round. Table client_wf_asks; ops clients.wfAsk, clients.wfDone. (Check: suite220.)
