@@ -105,7 +105,7 @@ S("3. The day so far: production vs target, QA, statuses, hand-offs");
   ok("no email addresses go to the page", !JSON.stringify(s.people).includes("@"));
   ok("the subject: client, day, production % and QA", s.subject === "Lakeview Dental Group · AR day summary · Wed 9 Dec 2026 · Production 14% · QA in process", s.subject);
   const pv = await A("daysum.preview", { client_id: cl.id });
-  ok("the email preview", /Lakeview Dental Group · day summary/.test(pv.html) && /Aisha Verma/.test(pv.html) && /Open the day summary/.test(pv.html));
+  ok("the email preview", /Lakeview Dental Group · day summary/.test(pv.html) && /Aisha Verma/.test(pv.html) && /Open Needs attention/.test(pv.html) && !/tab=day/.test(pv.html));
   ok("no patient names in the email", !claims.some((c) => c.patient && pv.html.includes(c.patient)));
 }
 
@@ -159,7 +159,7 @@ let ev;
 
 S("6. The page and the rules");
 {
-  ok("Needs attention has a Day summary tab", /\["day", "Day summary", 0\]/.test(src) && /tab === "day" && sup \? <DaySummaryView/.test(src));
+  ok("Needs attention has no Day summary tab (owner, 26 Dec 2026)", !/\["day", "Day summary"/.test(src) && !/DaySummaryView|attention\?tab=day/.test(src));
   ok("the EV screen has it on Production, no tab of its own (owner, 24 Dec 2026)", !/"Quality"\][^\n]*"Day summary"/.test(src) && /<EvToday clientId=\{clientId\}/.test(src) && /<DayEv s=\{s\} \/>/.test(src));
   ok("the client card: who gets it, preview, a test, RACI; each biller's targets", /function ClientDaySummary\(/.test(src) && /<ClientDaySummary c=\{c\} me=\{me\} \/>/.test(src) && /Targets for each biller/.test(src) && /Reason \(needed\)/.test(src));
   ok("a plain change-history label", /"daysum\.target": "Changed a biller's targets"/.test(src));

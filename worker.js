@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.234.0";
+const VERSION = "2.235.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7512,8 +7512,8 @@ async function aptBlankCheck(tok, drive, id, name) {
 /* ------------------------------------------------------------ the day summary (2.132.0)
    For each client, every working day: Needs attention at the start of the day (the last summary) and now, each biller's
    production and QA against their own targets, the AR claims worked by status, the hand-offs to Posting and Submission, and
-   for Eligibility Verification each verifier's form types with and without Recently verified. Shown on Needs attention ›
-   Day summary, and emailed by 11 PM US Eastern time (the 22:17 run) to the client's team lead and backups, with their managers,
+   for Eligibility Verification each verifier's form types with and without Recently verified. Shown on the EV page's
+   Production tab and in the client card's email preview, and emailed by 11 PM US Eastern time (the 22:17 run) to the client's team lead and backups, with their managers,
    the VP and the client's RACI (Accountable, Consulted, Informed) in Cc. */
 const DAY_QA_TARGET = 98;
 const DAY_SYS = { id: "", role: "supervisor", is_admin: 1, access_all: 1, scope: null, name: "Brahmastra" };
@@ -7682,10 +7682,10 @@ function dayHtml(s, appUrl) {
         tr(["<b>Team</b>", "<b>" + usd(pp.team.target) + "</b>", "<b>" + usd(pp.team.posted) + "</b>", "<b>" + pp.team.lines + "</b>", "<b>" + fmt(pp.team.achieved) + "%</b>", "<b>" + (pp.team.qa_score == null ? "–" : pp.team.qa_score + "%") + "</b>"])]) +
       (pp.posters.length ? "" : `<p style="font-size:13px;margin:6px 0 0">Nothing posted on the ledger today.</p>`) + (pp.team.rework_open ? `<p style="font-size:13px;margin:6px 0 0">Posting rework open: ${pp.team.rework_open}</p>` : "");
   }
-  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?tab=day&client_id=" + encodeURIComponent(s.client.id) : "";
+  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?client_id=" + encodeURIComponent(s.client.id) : "";
   return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:760px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${htmlEsc(s.client.name)} · day summary</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(s.day_label)} · from Brahmastra</div></div>
-<div style="padding:12px 22px 18px">${b}${link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open the day summary</a></p>` : ""}</div></div>`;
+<div style="padding:12px 22px 18px">${b}${link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open Needs attention</a></p>` : ""}</div></div>`;
 }
 function dayText(s) {
   const L = [s.subject, ""];
@@ -18862,7 +18862,7 @@ const OPS = {
     await audit(env, user, "apt.make", c.id, `Appointment sheets for ${aptPeriodLabel(period)} (${await aptPlanName(env, p)}): ${r.done ? r.made + " made, " + r.have + " already there" : "part made, the rest within the hour"}`);
     return { ok: true, period, label: aptPeriodLabel(period), ...r };
   },
-  /* the day summary (2.132.0): one client's day so far (Needs attention › Day summary and the client card) */
+  /* the day summary (2.132.0): one client's day so far (the EV page's Production tab and the client card) */
   "daysum.get": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");
