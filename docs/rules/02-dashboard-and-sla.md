@@ -686,7 +686,8 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
 - **Daily**: everyone on Observation, PIP, OJT or Training, for the last working day, due the next working day at 6 PM IST. A day on
   leave needs none. Training shows no production and no quality.
 - **Weekly**: everyone, Monday to Sunday, due the second working day after it at 6 PM IST. Three musts: what went well, what to improve,
-  the goal for next week. Managers review their team leads. One review may go to several ticked people only when each met every mark.
+  the goal for next week. Managers review their team leads, a Team Lead with nobody
+  reporting to them in Shastra too (2.236.0). One review may go to several ticked people only when each met every mark.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.

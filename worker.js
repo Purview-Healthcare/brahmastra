@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.235.0";
+const VERSION = "2.236.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9441,10 +9441,12 @@ const fbLast = (kind, key) => { const out = [key]; while (out.length < FB_SPAN[k
 const fbTo = (kind, key) => (kind === "week" ? addDays(key, 6) : key);
 const fbDayWord = (d, long) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: long ? "long" : "short", month: "short", day: "numeric", timeZone: "UTC" });
 const fbPeriod = (kind, key) => (kind === "week" ? `week of ${fbDayWord(key).replace(/^\w+, /, "")} to ${fbDayWord(addDays(key, 6)).replace(/^\w+, /, "")}` : fbDayWord(key));
-/* Who gets a review: the people of a desk, and the team leads (someone with a person under them) from their own manager. */
+/* Who gets a review: the people of a desk, and the team leads from their own manager: anyone with a person under them, and a Team Lead by
+   position with nobody under them in Shastra too (2.236.0; owner: a weekly review is a must for everyone). */
+const fbLeadTitle = (u) => /\bteam lead\b|\btl\b/i.test(u.position || u.designation || "");
 async function fbPeople(env) {
   const us = await all(env, "SELECT * FROM users WHERE active = 1"), by = new Map(us.map((u) => [u.id, u])), over = new Set(us.filter((u) => u.role === "user").map((u) => u.reports_to).filter(Boolean));
-  const people = us.filter((u) => tgDeskOf(u)), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && over.has(u.id) && by.has(u.reports_to));
+  const people = us.filter((u) => tgDeskOf(u)), leads = us.filter((u) => u.role === "supervisor" && u.roster_kind !== "manager" && (over.has(u.id) || fbLeadTitle(u)) && by.has(u.reports_to));
   return { us, by, people, leads };
 }
 /* Shastra: a day off, on leave or absent has no feedback to give */
@@ -9610,7 +9612,7 @@ async function fbLeadRows(env, user) {
   const team = o.people.filter((u) => per.has(u.reports_to)), times = await fbTimes(env, team.filter(fbStageOf), o.today);
   return leads.map((l) => { const rs = per.get(l.id), t = team.filter((u) => u.reports_to === l.id), n = (kind, state) => rs.filter((r) => r.kind === kind && fbState(r, now) === state && (state !== "missed" || r.due_at > now - 14 * 86400000)).length;
     const d = rs.filter((r) => r.kind === "day" && r.day >= keys[0]).map((r) => fbState(r, now)), ok = d.filter((s) => s === "sent").length, all1 = d.filter((s) => s !== "leave" && s !== "due").length;
-    return { id: l.id, name: l.name, desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : ""), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
+    return { id: l.id, name: l.name, desk: tgDeskOf(l) || (t[0] ? tgDeskOf(t[0]) : stackDeskOf(l)), people: t.length, day_due: n("day", "due"), week_due: n("week", "due"), day_missed: n("day", "missed"), week_missed: n("week", "missed"), one_missed: n("one", "missed"), over: t.filter((u) => (times.get(u.id) || {}).over).length, on_time: all1 ? Math.round(ok / all1 * 100) : null }; }).sort((a, b) => b.day_missed + b.week_missed + b.one_missed - (a.day_missed + a.week_missed + a.one_missed) || a.name.localeCompare(b.name));
 }
 /* The next time of a repeating task, after now: the next working day, the same day next week, or the month's last working day (same time) */
 const BELL_REPEAT = ["day", "week", "month"];
