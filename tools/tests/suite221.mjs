@@ -50,4 +50,8 @@ S("The page");
   ok("the words are never kept on the computer", !/(localStorage|sessionStorage)\.setItem\([^)]*text/.test(c));
   ok("not in a feedback screenshot", /classList\.contains\("sticky"\)/.test(src));
 }
+{
+  const css = fs.readFileSync(REPO + "/index.html", "utf8"), look = (q) => { const m = css.split("\n").find((l) => l.startsWith(q + "{position:fixed")); return m && m.slice(q.length).replace(/top:[^;]+;/, ""); };
+  ok("the side tabs are one set: Feedback and My note have the same look, Workflow only its own place (owner, 26 Dec 2026)", look(".fb-tab") && look(".fb-tab") === look(".note-tab") && /^\.fb-tab\.wf-tab\{top:[^;}]+\}$/m.test(css));
+}
 const bad = results.filter((x) => !x).length; console.log(`\n==== ${results.length - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

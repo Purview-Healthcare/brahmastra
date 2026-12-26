@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.236.0";
+const VERSION = "2.237.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7514,8 +7514,8 @@ async function aptBlankCheck(tok, drive, id, name) {
 /* ------------------------------------------------------------ the day summary (2.132.0)
    For each client, every working day: Needs attention at the start of the day (the last summary) and now, each biller's
    production and QA against their own targets, the AR claims worked by status, the hand-offs to Posting and Submission, and
-   for Eligibility Verification each verifier's form types with and without Recently verified. Shown on Needs attention ›
-   Day summary, and emailed by 11 PM US Eastern time (the 22:17 run) to the client's team lead and backups, with their managers,
+   for Eligibility Verification each verifier's form types with and without Recently verified. Shown on the EV page's
+   Production tab and in the client card's email preview, and emailed by 11 PM US Eastern time (the 22:17 run) to the client's team lead and backups, with their managers,
    the VP and the client's RACI (Accountable, Consulted, Informed) in Cc. */
 const DAY_QA_TARGET = 98;
 const DAY_SYS = { id: "", role: "supervisor", is_admin: 1, access_all: 1, scope: null, name: "Brahmastra" };
@@ -7684,10 +7684,10 @@ function dayHtml(s, appUrl) {
         tr(["<b>Team</b>", "<b>" + usd(pp.team.target) + "</b>", "<b>" + usd(pp.team.posted) + "</b>", "<b>" + pp.team.lines + "</b>", "<b>" + fmt(pp.team.achieved) + "%</b>", "<b>" + (pp.team.qa_score == null ? "–" : pp.team.qa_score + "%") + "</b>"])]) +
       (pp.posters.length ? "" : `<p style="font-size:13px;margin:6px 0 0">Nothing posted on the ledger today.</p>`) + (pp.team.rework_open ? `<p style="font-size:13px;margin:6px 0 0">Posting rework open: ${pp.team.rework_open}</p>` : "");
   }
-  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?tab=day&client_id=" + encodeURIComponent(s.client.id) : "";
+  const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/attention?client_id=" + encodeURIComponent(s.client.id) : "";
   return `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f1b24;max-width:760px;margin:0 auto;border:1px solid #dfe4ea;border-radius:10px;overflow:hidden;background:#ffffff">
 <div style="background:#0b2740;color:#fff;padding:16px 22px"><div style="font-size:18px;font-weight:700">${htmlEsc(s.client.name)} · day summary</div><div style="color:#bcd0e2;font-size:13px;margin-top:3px">${htmlEsc(s.day_label)} · from Brahmastra</div></div>
-<div style="padding:12px 22px 18px">${b}${link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open the day summary</a></p>` : ""}</div></div>`;
+<div style="padding:12px 22px 18px">${b}${link ? `<p style="margin:16px 0 4px"><a href="${htmlEsc(link)}" style="display:inline-block;background:#17b39a;color:#ffffff;border-radius:7px;padding:9px 16px;font-weight:700;text-decoration:none">Open Needs attention</a></p>` : ""}</div></div>`;
 }
 function dayText(s) {
   const L = [s.subject, ""];
@@ -9629,24 +9629,43 @@ async function bellTodos(env, user, items, now) {
   for (const r of kept) {
     const fb = r.src.startsWith("fb:"); if (fb && (!r.remind_at || (/^fb:(over|lead):/.test(r.src) ? !have.has(r.src) : !auto.has(kindOf(r.src))))) continue;
     if (r.src) listed.add(r.src);
+    const from = fb && items.find((x) => x.key === r.src || (x.key.startsWith("fb:") && !/^fb:(over|lead):/.test(r.src) && kindOf(x.key) === kindOf(r.src)));   // whose feedback the kept line is about
     let params = null; try { params = r.params ? JSON.parse(r.params) : null; } catch (e) {}
-    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params });
+    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params, src: r.src, ...(from ? { people: from.people, desks: from.desks, scopes: from.scopes } : {}) });
   }
   for (const x of items) if (listed.has(x.key)) x.listed = true;
   return out;
+}
+/* The scope of each line, for the list's Scope filter (2.237.0; owner, 26 Dec 2026: "scope wise"): ar, ev, posting, submission (Rejections is
+   Submission's). None: a client's profile, month end, team tasks, a task the person typed. A person of one desk: their notices are that desk's. */
+const bellDesk = (u) => tgDeskOf(u) || (evOnly(u) ? "ev" : { posting: "posting", submission: "submission" }[userDesk(u)] || (isAR(u) ? "ar" : ""));
+const fbWho = (l) => { const m = new Map(l.map((u) => [u.id, u])), us = [...m.values()], desks = us.map(bellDesk); return { people: us.map((u) => u.name), desks, scopes: [...new Set(desks.filter(Boolean))] }; };
+function bellScopes(user, x) {
+  if (x.scopes) return x.scopes;
+  const k = x.id ? x.src || "" : x.key, own = evOnly(user) ? "ev" : { posting: "posting", submission: "submission" }[deskOf(user)] || "", grp = (d) => (d === "rejection" || d === "subcheck" ? "submission" : d === "attn" ? "ar" : d);
+  if (/^(tat|soon):/.test(k)) return [grp(k.split(":").pop())];
+  if (/^(profiles$|monthend$|tasks?_|feedback$|fb:)/.test(k) || (x.id && !k && x.view !== "claim")) return [];
+  if (own) return [own];
+  if (k === "handoffs") return ["posting", "submission"];
+  if (/^notice:/.test(k)) {
+    if (["clients", "client", "peoplefb", "myfeedback", "feedback"].includes(x.view)) return [];
+    const t = /^EV:/.test(x.text) || x.view === "dentalev" ? ["ev"] : [...(/\b(posting|posted|poster)\b/i.test(x.text) ? ["posting"] : []), ...(/\b(submission|rejections?|resubmission)\b/i.test(x.text) ? ["submission"] : [])];
+    return t.length ? t : ["ar"];
+  }
+  return ["ar"];
 }
 /* The bell's To do (owner, 24 Dec 2026: "what needs you ... we will make it supervisors to do list as well"): what this supervisor still
    has to send, hold or close. Each line stays until it is done; missed ones first, in red. people (every name, the line shows 3) and due
    are for the list's filters (2.236.0). */
 async function fbTodo(env, user, now) {
-  const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.user_id, f.goal, u.name FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
-  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab, due) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab }, people: [...new Set(l.map((r) => r.name))], due: due || l[0].due_at }), when = (r) => fbDayWord(istISO(r.due_at));
+  const rows = await all(env, "SELECT f.kind, f.day, f.due_at, f.goal, u.* FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 WHERE ((f.lead_id = ? AND f.cover_id = '') OR f.cover_id = ?) AND f.sent_at IS NULL AND f.away = 0 AND f.due_at > ? ORDER BY f.due_at, u.name", user.id, user.id, now - 14 * 86400000), out = [];
+  const few = (l) => { const n = [...new Set(l.map((r) => r.name))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? " and " + (n.length - 3) + " more" : ""); }, put = (key, tone, l, text, sub, tab, due) => out.push({ key: "fb:" + key, cat: "todo", tone, n: l.length, text, sub, view: "peoplefb", params: { tab }, ...fbWho(l), due: due || l[0].due_at }), when = (r) => fbDayWord(istISO(r.due_at));
   for (const [late, tone] of [[true, "red"], [false, "amber"]]) for (const k of ["one", "day", "week"]) { const l = rows.filter((r) => r.kind === k && (r.due_at < now) === late); if (!l.length) continue;
     if (k === "one") put(late ? "one_missed" : "one", tone, l, late ? (l.length === 1 ? "One-on-one missed: " + l[0].name : l.length + " one-on-ones missed") : l.length === 1 ? "One-on-one due: " + l[0].name : l.length + " one-on-ones due", (late ? "Was due " : "By ") + when(l[0]) + (l.length > 1 ? " · " + few(l) : " · " + l[0].goal), "one");
     else put(k + (late ? "_missed" : ":" + l[0].day), tone, l, `${FB_KIND[k]}${late ? " missed" : ""}: ${l.length}${late ? "" : " to send"}`, (late ? "Send it late · " : `By ${when(l[0])}, 6 PM IST · `) + few(l), k); }
   // a manager (owner: "these reminders are needed for managers as well"): what the supervisors right under them missed, a line each
-  const under = new Map(); for (const r of await all(env, "SELECT l.id, l.name, f.kind, COUNT(*) AS n FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 JOIN users l ON l.id = f.lead_id AND l.active = 1 WHERE l.reports_to = ? AND f.sent_at IS NULL AND f.away = 0 AND f.due_at < ? AND f.due_at > ? GROUP BY l.id, l.name, f.kind ORDER BY l.name", user.id, now, now - 14 * 86400000)) { if (!under.has(r.id)) under.set(r.id, { name: r.name, k: {} }); under.get(r.id).k[r.kind] = r.n; }
-  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" }, people: [x.name] }); }
+  const under = new Map(); for (const r of await all(env, "SELECT l.id, l.name, l.role, l.department, l.departments_also, f.kind, COUNT(*) AS n FROM people_fb f JOIN users u ON u.id = f.user_id AND u.active = 1 JOIN users l ON l.id = f.lead_id AND l.active = 1 WHERE l.reports_to = ? AND f.sent_at IS NULL AND f.away = 0 AND f.due_at < ? AND f.due_at > ? GROUP BY l.id, l.name, f.kind ORDER BY l.name", user.id, now, now - 14 * 86400000)) { if (!under.has(r.id)) under.set(r.id, { name: r.name, k: {}, u: { id: r.id, name: r.name, role: r.role, active: 1, department: r.department, departments_also: r.departments_also } }); under.get(r.id).k[r.kind] = r.n; }
+  for (const [id, x] of under) { const n = Object.values(x.k).reduce((a, b) => a + b, 0); out.push({ key: "fb:lead:" + id, cat: "todo", tone: "red", n, text: `${x.name}: ${n} missed`, sub: Object.keys(FB_KIND).filter((k) => x.k[k]).map((k) => FB_KIND[k] + " " + x.k[k]).join(", "), view: "peoplefb", params: { tab: x.k.day ? "day" : x.k.week ? "week" : "one" }, ...fbWho([x.u]) }); }
   const team = (await all(env, "SELECT * FROM users WHERE active = 1 AND reports_to = ?", user.id)).filter((u) => tgDeskOf(u) && fbStageOf(u));
   if (team.length) { const t = await fbTimes(env, team, istISO(now)); for (const u of team) { const x = t.get(u.id); if (x && x.over) put("over:" + u.id + ":" + x.end, "amber", [u], `${u.name}: the time for ${FB_STAGE[x.stage]} ended ${fbDayWord(x.end)}`, x.extended ? "Close it, or take the next step" : x.stage === "training" ? "Move to OJT, or put the dates right" : "Extend with a reason, or close it", "day", istDayStart(addDays(x.end, 1)) - 1); } }
   return out;
@@ -14900,6 +14919,7 @@ const OPS = {
       const missed = await missedByClient(env, payload, user.scope || null);
       let m = 0; for (const [cid, v] of missed) if (leadFor(user, cid)) m += v.ar + v.posting + v.submission;
       add("missed", "amber", m, plural(m, "missed task", "missed tasks") + " on your clients (allocated or handed off, not worked)", "raci");
+      if (m) items[items.length - 1].scopes = ["ar", "posting", "submission"].filter((k) => [...missed].some(([cid, v]) => leadFor(user, cid) && v[k]));
       // claims on the desks of people out today (Live status's Rebalance): the AR floor's, never a desk person's (team leads too)
       const team = deskOf(user) ? [] : (await visibleUsers(env, user)).filter((u) => u.role === "user" && u.active);
       const outIds = new Set(team.length ? (await all(env, "SELECT user_id, day FROM attendance WHERE day IN (?, ?) AND status = 'out'", addDays(today, -1), today)).map((r) => r.user_id + "|" + r.day) : []);
@@ -14979,6 +14999,7 @@ const OPS = {
     const VIEW_CAT = { queue: "work", escalations: "escalations", attention: "attention", handoffs: "desks", clients: "setup", client: "setup", raci: "team", live: "team", teamtoday: "team", peoplefb: "team" };
     for (const x of items) if (!x.cat) x.cat = x.key.startsWith("notice:") ? (sup ? VIEW_CAT[x.view] || "updates" : x.view === "queue" || x.view === "handoffs" ? "work" : "updates") : KEY_CAT[x.key] || "updates";
     items.push(...(await bellTodos(env, user, items, now)));
+    for (const x of items) x.scopes = bellScopes(user, x);
     return { items, at: now, alerts, alloc_new: allocNew, past_tat: pastTat };
   },
 
@@ -18879,7 +18900,7 @@ const OPS = {
     await audit(env, user, "apt.make", c.id, `Appointment sheets for ${aptPeriodLabel(period)} (${await aptPlanName(env, p)}): ${r.done ? r.made + " made, " + r.have + " already there" : "part made, the rest within the hour"}`);
     return { ok: true, period, label: aptPeriodLabel(period), ...r };
   },
-  /* the day summary (2.132.0): one client's day so far (Needs attention › Day summary and the client card) */
+  /* the day summary (2.132.0): one client's day so far (the EV page's Production tab and the client card) */
   "daysum.get": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");

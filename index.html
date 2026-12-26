@@ -588,7 +588,8 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 @media (max-width:600px){.stick-foot{bottom:-12px;margin:14px -14px -16px;padding:10px 14px;flex-wrap:wrap}}
 .digest-span{border-top:1px solid var(--line);padding-top:10px}
 .digest-frame{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
-.fb-tab{position:fixed;right:0;top:44%;z-index:40;writing-mode:vertical-rl;transform:rotate(180deg);background:var(--teal);color:var(--pri-ink);border:0;border-radius:0 10px 10px 0;padding:14px 8px;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:.92}
+/* the side tabs, Workflow, Feedback and My note, are one set (owner, 26 Dec 2026): same size, shape, letters and the theme's own colour, 8px apart */
+.fb-tab{position:fixed;right:0;top:44%;z-index:40;box-sizing:border-box;width:32px;height:96px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);background:var(--teal);color:var(--pri-ink);border:0;border-radius:0 10px 10px 0;padding:0;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:width .12s}
 @media(max-width:760px){
 .topbar-in{padding:8px 12px;gap:8px 10px}.topbar-in>.nav{order:3;flex:1 1 100% !important;gap:0;margin:0 -4px}
 .nav button{padding:7px 9px;font-size:13px}.nav .menu{position:fixed;left:12px;right:12px;top:auto;min-width:0}
@@ -596,18 +597,17 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .top-tools{gap:6px}.cmdk-btn{min-width:0}.cmdk-btn .cmdk-lbl,.cmdk-btn kbd{display:none}.me-name{display:inline-block;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .main{padding:16px 12px 70px}.modal{padding:16px 14px}.overlay{padding:12px 8px}
 .table-wrap>table.t{min-width:720px}.card,.stack>*{min-width:0}
-.fb-tab{top:auto;bottom:90px;padding:10px 6px;font-size:11px}
+.fb-tab{top:auto;bottom:100px;width:26px;height:78px;font-size:11px}
 .row.between{flex-wrap:wrap;gap:10px}h1{font-size:22px}
 .cmdk-overlay{padding-top:8px}.cmdk-foot span:last-child{display:none}
 }
-.fb-tab:hover{opacity:1;padding-left:11px}
-.fb-tab.wf-tab{top:auto;bottom:calc(56% + 10px);background:var(--card);color:var(--tealink);box-shadow:0 0 0 1.5px var(--teal),0 6px 18px rgba(0,0,0,.18);opacity:1}
+.fb-tab:hover,.note-tab:hover{width:37px}.fb-tab:focus-visible,.note-tab:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.fb-tab.wf-tab{top:calc(44% - 104px)}
 .hist.wf-panel{position:fixed;top:0;right:0;bottom:0;width:min(1360px,96vw);z-index:72;max-width:none;background:var(--paper);overflow:auto;padding:14px 20px;box-shadow:var(--shadow-lg);outline:0;animation:wfIn .18s ease-out}
 @keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
-@media (max-width:760px){.fb-tab.wf-tab{bottom:178px}.hist.wf-panel{width:100vw;padding:14px 12px}}
+@media (max-width:760px){.fb-tab.wf-tab{top:auto;bottom:186px}.hist.wf-panel{width:100vw;padding:14px 12px}}
 /* the sticky note (owner, 25 Dec 2026): yellow paper with dark ink in every theme; above a claim's window, so it can be written on beside a claim */
-.note-tab{position:fixed;right:0;top:calc(44% + 98px);z-index:40;writing-mode:vertical-rl;transform:rotate(180deg);background:#FFE57A;color:#3D3205;border:0;border-radius:0 10px 10px 0;padding:14px 8px;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.18)}
-.note-tab:hover{padding-left:11px}
+.note-tab{position:fixed;right:0;top:calc(44% + 104px);z-index:40;box-sizing:border-box;width:32px;height:96px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);background:var(--teal);color:var(--pri-ink);border:0;border-radius:0 10px 10px 0;padding:0;font:600 12.5px/1 Inter,system-ui,sans-serif;letter-spacing:.05em;white-space:nowrap;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:width .12s}
 .sticky{position:fixed;z-index:60;display:flex;flex-direction:column;background:#FFF4B8;color:#3D3205;border-radius:4px 4px 12px 4px;box-shadow:0 1px 2px rgba(0,0,0,.2),0 14px 34px rgba(0,0,0,.28);overflow:hidden;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
 .sticky-h{display:flex;align-items:center;justify-content:space-between;background:#FFE57A;padding:4px 4px 4px 12px;font-size:13px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.sticky-h:active{cursor:grabbing}
 .sticky button{background:transparent;border:0;color:inherit;font:600 13px/1 Inter,system-ui,sans-serif;padding:8px 10px;border-radius:6px;cursor:pointer}.sticky button:hover{background:rgba(61,50,5,.12)}
@@ -615,7 +615,7 @@ details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padd
 .sticky:focus-within{box-shadow:0 0 0 2px #B8901A,0 14px 34px rgba(0,0,0,.28)}
 .sticky-f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 12px 8px;font-size:12px;color:#6B5B14}.sticky-f .bad{color:#9B2C1F;font-weight:600}.sticky-f button{padding:2px 6px;text-decoration:underline}
 .sticky.phone{left:8px;right:8px;bottom:8px}.sticky.phone textarea{width:100%;height:34vh;resize:none;font-size:16px}
-@media (max-width:760px){.note-tab{top:auto;bottom:16px;padding:10px 6px;font-size:11px}}
+@media (max-width:760px){.note-tab{top:auto;bottom:14px;width:26px;height:78px;font-size:11px}}
 .fb-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .fb-file{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card2);height:104px;display:flex;align-items:center;justify-content:center}
 .fb-file img{width:100%;height:100%;object-fit:cover;display:block}.fb-file .pdf{font-weight:700;color:var(--slate);font-size:12px;padding:8px;text-align:center}
@@ -864,7 +864,7 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .bell-sh{display:flex;justify-content:space-between;gap:8px;padding:8px 10px 4px;font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--slate)}
 .bell-sh span:last-child{letter-spacing:0;text-transform:none;font-weight:700}
 .bell-own{display:flex;flex-wrap:wrap;gap:6px;padding:9px 10px;border-bottom:1px solid var(--line)}.bell-own .input{flex:1;min-width:170px}.nav .menu .bell-own>.btn{display:inline-flex;width:auto;padding:6px 11px;font-size:12.5px;font-weight:600;border:1px solid var(--line2);border-radius:8px}
-.bell-filt{display:flex;flex-wrap:wrap;gap:6px;padding:9px 10px;border-bottom:1px solid var(--line)}.bell-filt .input{flex:1 1 100%;min-width:0}.bell-filt .select{flex:1 1 120px;width:auto;min-width:0}.bell-filt .select.on{border-color:var(--teal);font-weight:700}
+.bell-filt{display:flex;flex-wrap:wrap;gap:6px;padding:9px 10px;border-bottom:1px solid var(--line)}.bell-filt .input{flex:1 1 100%;min-width:0}.bell-filt .select{flex:1 1 110px;width:auto;min-width:0}.bell-filt .select.on{border-color:var(--teal);font-weight:700}
 .bell-act{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:0 10px 8px 28px;font-size:12px;color:var(--slate)}.menu .bell-act button,.nav .menu .bell-act button{display:inline;width:auto;padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}.menu .bell-act button:hover{text-decoration:underline}.bell-tab>button svg{vertical-align:-4px;width:17px;height:17px}.bell-tab .menu.bell-menu{padding-bottom:6px}.bell-time{display:inline-flex;flex-wrap:wrap;gap:10px;align-items:center}
 .nav .menu .bell-act .bell-chips button,.claim-rem .bell-chips button{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--body)}.nav .menu .bell-act .bell-chips button.on{background:var(--ink);color:var(--card);border-color:var(--ink);text-decoration:none}
 .claim-rem{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:340px;max-width:calc(100vw - 40px);display:flex;flex-direction:column;gap:9px;text-align:left;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:13px 15px;box-shadow:0 14px 40px rgba(0,0,0,.3)}.claim-rem .bell-act button{padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}
@@ -993,4 +993,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=3d8e5bd73f"></script></body></html>
+<script src="app/app.js?v=497bdff171"></script></body></html>

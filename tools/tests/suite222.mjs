@@ -1,11 +1,11 @@
-/* Suite 222 (server 2.236.0 / page 2.272.0; owner, 26 Dec 2026: "here give filters"): the To do tab's filters. The feedback lines carry
-   every name and their due time, a team task its due time, and the page's find / type / when rules. Made-up people only. */
+/* Suite 222 (server 2.237.0 / page 2.274.0; owner, 26 Dec 2026: "here give filters", "scope wise, issue wise"): the To do tab's filters. The feedback lines carry
+   every name and their due time, a team task its due time, and the page's find / scope / issue / when rules. Made-up people only. */
 import fs from "fs"; import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";
 let n = 0, bad = 0; const ok = (name, c, x) => { n++; if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + name + (c || x === undefined ? "" : "  -> " + JSON.stringify(x).slice(0, 700))); };
 const F = (emp_id, name, department, reports_to, position = "Agent") => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2024-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
 const TEAM = ["Ana One", "Ben Two", "Cara Three", "Dev Four", "Eva Five"];
-const FEED = [F("M1", "Mona Manager", "AR", "", "Manager"), F("T1", "Tina Lead", "AR", "Mona Manager", "Team Lead"), ...TEAM.map((x, i) => F("A" + i, x, "AR", "Tina Lead"))];
+const FEED = [F("M1", "Mona Manager", "AR", "", "Manager"), F("P1", "Pat Poster", "Posting", "Mona Manager", "Team Lead"), F("P2", "Pia Paid", "Posting", "Tina Lead"), F("S1", "Sol Sent", "Submission", "Tina Lead"), F("E1", "Eli Verifier", "Eligibility Verification", "Tina Lead"), F("T1", "Tina Lead", "AR", "Mona Manager", "Team Lead"), ...TEAM.map((x, i) => F("A" + i, x, "AR", "Tina Lead"))];
 const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
 const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => (String(url).includes("brahmastra_roster") ? J({ ok: true, rows: FEED }) : J({ ok: true, rows: [], holidays: [] })) });
 const { as, sha, app } = rig, DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run();
@@ -25,14 +25,33 @@ ok("a feedback line has all 5 names, though it shows 3", day && day.people.lengt
 ok("and its due time", day && day.due === now + 2 * D && week && week.due === now - D, [day, week]);
 const lead = (await M("notify.list")).items.find((x) => /^fb:lead/.test(x.key)); ok("the manager's line has the team lead's name", lead && lead.people[0] === "Tina Lead", lead);
 
+console.log("\n## Scopes, on the server");
+ok("feedback of AR people: AR", day.scopes.join() === "ar" && day.desks.every((d) => d === "ar"), day);
+ok("a typed task has no scope", items.filter((x) => x.id).length === 2 && items.filter((x) => x.id).every((x) => !x.scopes.length));
+ok("every line is marked", items.every((x) => Array.isArray(x.scopes)));
+await T("bell.add", { key: day.key, text: day.text, view: day.view, params: day.params, remind: "tomorrow" });
+const kept = (await T("notify.list")).items.find((x) => x.id && /^fb:day/.test(x.src)); ok("a line kept with a time keeps its scope and its people", kept && kept.scopes.join() === "ar" && kept.people.length === 5, kept);
+for (const [i, x] of ["Pia Paid", "Sol Sent", "Eli Verifier"].entries()) await fb("m" + i, x, "day", now + 2 * D);
+const mix = (await T("notify.list")).items.find((x) => /^fb:day/.test(x.key)); ok("a line of four desks is in all four", [...mix.scopes].sort().join() === "ar,ev,posting,submission" && mix.desks[mix.people.indexOf("Sol Sent")] === "submission", mix);
+ok("the manager's line: the team lead's scope", lead.scopes.join() === "ar", lead);
+const wc = REPO + "/tools/tests/.worker-222-" + process.pid + ".mjs"; process.on("exit", () => { try { fs.unlinkSync(wc); } catch (e) {} });
+fs.writeFileSync(wc, fs.readFileSync(REPO + "/worker.js", "utf8") + "\nexport { bellScopes };\n"); const SC = (await import(wc)).bellScopes, sup = { id: "u", role: "supervisor", active: 1, department: "AR", departments_also: "" }, post = { ...sup, department: "Posting" }, sc = (u, key, text = "", view = "") => SC(u, { key, text, view }).join();
+ok("past TAT by its desk; Rejections is Submission's; Needs attention is AR's", sc(sup, "tat:c1:posting") === "posting" && sc(sup, "tat:c1:rejection") === "submission" && sc(sup, "soon:c1:submission") === "submission" && sc(sup, "tat:c1:ev") === "ev" && sc(sup, "tat:c1:attn") === "ar");
+ok("flagged by billers is AR's; a profile and month end are no scope", sc(sup, "escalations") === "ar" && sc(sup, "profiles") === "" && sc(sup, "monthend") === "" && sc(sup, "tasks_late") === "");
+ok("notices by their words; a posting person's are Posting", sc(sup, "notice:1", "EV: Eli answered on claim T1", "handoffs") === "ev" && sc(sup, "notice:1", "Rejections sent claim T1 back", "attention") === "submission" && sc(sup, "notice:1", "12 claims allocated", "allocate") === "ar" && sc(post, "notice:1", "2 claims", "handoffs") === "posting" && sc(post, "handoffs") === "posting");
+
 console.log("\n## The page's rules");
 const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8"), line = (a, b) => { const i = src.indexOf(a), e = src.indexOf(b, i); if (i < 0 || e < 0) throw new Error("not found: " + a); return src.slice(i, e); };
-const box = {}; vm.createContext(box); vm.runInContext(line("const BELL_CATS", "const bellOwn") + line("const istDay = (ms)", "\n") + "\n" + line("const BELL_WHEN", "function Bell(") + "\nthis.R = { bellType, bellHit };", box);
-const { bellType, bellHit } = box.R, all = { q: "", type: "", when: "" }, hits = (f) => items.filter((x) => bellHit(x, { ...all, ...f }, now)).map((x) => x.text);
+const box = {}; vm.createContext(box); vm.runInContext(line("const BELL_CATS", "const bellOwn") + line("const istDay = (ms)", "\n") + "\n" + line("const BELL_WHEN", "function Bell(") + "\nthis.R = { bellIssue, bellHit, bellWho };", box);
+const { bellIssue, bellHit, bellWho } = box.R, all = { q: "", scope: "", type: "", when: "" }, hits = (f) => items.filter((x) => bellHit(x, { ...all, ...f }, now)).map((x) => x.text);
 ok("no filter: every line", hits({}).length === items.length);
 ok("a name the line does not show is found", hits({ q: "eva" }).length === 1 && hits({ q: "EVA five" })[0] === day.text, hits({ q: "eva" }));
 ok("every word must be there", !hits({ q: "eva zzz" }).length);
-ok("types", bellType(day) === "Daily feedback" && bellType(week) === "Weekly review" && bellType(lead) === "Team lead missed" && items.filter((x) => bellType(x) === "My own task").length === 2 && bellType({ id: "1", view: "claim", key: "todo:1" }) === "Claim reminder" && bellType({ key: "x", cat: "desks" }) === "Desks", items.map(bellType));
+ok("types", bellIssue(day) === "Daily feedback" && bellIssue(week) === "Weekly review" && bellIssue(lead) === "Team lead missed" && items.filter((x) => bellIssue(x) === "My own task").length === 2 && bellIssue({ id: "1", view: "claim", key: "todo:1" }) === "Claim reminder" && bellIssue({ key: "x", cat: "desks" }) === "Update: Desks", items.map(bellIssue));
+ok("issues", bellIssue({ key: "tat:c:posting" }) === "Past TAT" && bellIssue({ key: "escalations" }) === "Flagged by billers" && bellIssue({ key: "tasks_late" }) === "Team tasks" && bellIssue({ key: "task_help:1" }) === "Help on a task" && bellIssue(kept) === "Daily feedback");
+ok("scope picks its own lines, No scope the typed ones", hits({ scope: "ar" }).includes(day.text) && !hits({ scope: "ar" }).includes("Call the fee schedule desk") && !hits({ scope: "ev" }).includes(day.text) && hits({ scope: "none" }).includes("Call the fee schedule desk"));
+ok("scope and issue together", bellHit(mix, { ...all, scope: "ev", type: "Daily feedback" }, now) && !bellHit(mix, { ...all, scope: "ev", type: "Past TAT" }, now));
+ok("a mixed line names the people of the scope", bellWho(mix, "ev") === "EV: Eli Verifier" && bellWho(mix, "") === "" && bellWho(day, "ar") === "", bellWho(mix, "ev"));
 ok("type picks its own lines", hits({ type: "Daily feedback" }).join() === day.text);
 ok("late: the missed one, not the one still to send", hits({ when: "late" }).includes(week.text) && !hits({ when: "late" }).includes(day.text), hits({ when: "late" }));
 ok("next 7 days: feedback and the reminder, not the late one", hits({ when: "week" }).includes(day.text) && hits({ when: "week" }).includes("Send the leave plan") && !hits({ when: "week" }).includes(week.text));
