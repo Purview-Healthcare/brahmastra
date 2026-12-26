@@ -687,7 +687,7 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   leave needs none. Training shows no production and no quality.
 - **Weekly**: everyone, Monday to Sunday, due the second working day after it at 6 PM IST. Three musts: what went well, what to improve,
   the goal for next week. Managers review their team leads, and their SMEs, also
-  one with nobody reporting to them in Shastra (2.237.0). People of a department with no stack here are on the list too, from their
+  one with nobody reporting to them in Shastra (2.238.0). People of a department with no stack here are on the list too, from their
   supervisor. Where no work or quality is counted the row says **Stack not available** (owner, 26 Dec 2026). One review may go to several ticked people only when each met every mark.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
@@ -726,3 +726,17 @@ reminders, and what is new.
   shown when there is nothing.
 - **Done** (2.230.0): this week's finished tasks and sent feedback, with Put back, and Copy for the weekly review.
 (Check: suite214, shot-feedback.cjs.)
+
+## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
+- Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no
+  users can't ask managers", "give option to add claim link hyperlink". The **Ask a doubt** tab is on the bar right after To do, for everyone.
+- **Who may be asked** (server, doubtTo): a biller, poster, submitter or verifier gets their team lead in Shastra, then the team leads
+  and backups of their own desk on their clients. **Never a manager or above**, even one they report to or one set on the client card.
+  Nobody left: the page says no team lead is set. A team lead, SME or manager gets the person they report to; with nobody set, the Vice President.
+- About a claim (its link or number, up to 10), workflow or general. Claims go in only if the person may open them; whoever may not
+  open one sees its number with no link. A claim has **Copy link**; `#/claim?claim_id=` opens it.
+- The one who has it answers, or sends it up to the person above them. The answer goes to the one who asked and whoever sent it up.
+  Ask again goes back to the team lead, not to the manager who answered. Got it closes it.
+- To do has a line for each doubt waiting (red after 4 working hours, my choice, not the owner's) and one for each answer. The
+  doubt's words are not in it. Only the people a doubt was with can read it, not the admin. No emails.
+- Tables doubts, doubt_msgs, doubt_files. Checks: suite223, shot-doubts.cjs.
