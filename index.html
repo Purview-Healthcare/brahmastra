@@ -918,15 +918,15 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .xm-still .xm-hop,.xm-still .xm-tw,.xm-still .xm-snowed{animation:none}
 .xm-scene:not(:empty)~.box .login-ver{align-self:center;background:var(--card);border-radius:8px;padding:2px 10px}
 /* 2.277.0 the New Year sign-in page (lib/newyear.js) and Sarthi's party hat and sparkler; night in every theme, so the name above the box is white */
-.ny-l{position:absolute;left:0;top:0}.ny-dawn{opacity:0;transition:opacity 5s ease-in}.ny-party .ny-dawn{opacity:1}.ny-cap{position:absolute;left:-10px;top:-38px;height:40px}
+.ny-l{position:absolute;left:0;top:0}.ny-cap{position:absolute;left:-10px;top:-38px;height:40px}
 .ny-on .wordmark .t2 .b{color:#fff}.ny-on .wordmark .t1{color:#c9d8df}.ny-on .login-card{box-shadow:0 18px 60px rgba(0,6,14,.55)}
-.ny-ch{position:absolute;left:0;top:0;transform-origin:47% 60%;will-change:transform}.ny-ch>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ny-rider{position:absolute;left:23.2%;top:5.6%;width:45.5%}.ny-rider svg{width:100%;height:auto;display:block;overflow:visible}.ny-rider .nyArm,.ny-rider .sbArmR,.ny-rider .sbShadow,.ny-rider .sxPalms{display:none}.ny-rider .sbFloat{animation:none}
-.ny-spin{animation:nySpin 1.6s linear infinite}@keyframes nySpin{to{transform:rotate(360deg)}}.ny-pulse{animation:nyPulse .5s ease-in-out infinite alternate}@keyframes nyPulse{from{opacity:.55}to{opacity:1}}
-.ny-fe{transform-box:view-box;transform-origin:112px 210px;animation:nyFe 1.5s ease-in-out infinite alternate}@keyframes nyFe{from{transform:rotate(-5deg)}to{transform:rotate(8deg)}}
-.ny-count{position:absolute;left:0;right:0;text-align:center;color:#fff}.ny-h{font-size:17px;font-weight:600;line-height:26px;color:#ffe2a0;text-shadow:0 1px 8px #000}.ny-gap{height:78px}
+.ny-ghost{transition:opacity 1.5s}.ny-party .ny-ghost{opacity:0}.ny-glow{opacity:.38}.ny-party .ny-glow{opacity:.55}
+.ny-wide{justify-items:start;padding-left:max(40px,calc(28vw - 230px))}.ny-tall{align-items:start;padding-top:120px}
+.ny-bot{position:absolute}.ny-bot svg{width:100%;height:100%;overflow:visible}
+.ny-count{position:absolute;width:560px;text-align:center;color:#fff}.ny-h{font-size:17px;font-weight:600;line-height:26px;color:#ffe2a0;text-shadow:0 1px 8px #000}.ny-gap{height:78px}
 .ny-t{display:inline-flex;gap:0;font-size:12px;color:#c9dbe2;text-shadow:0 1px 6px #000}.ny-t span{width:128px}.ny-party .ny-h,.ny-party .ny-t{display:none}
 .ny-small .ny-h{font-size:14px;line-height:18px}.ny-small .ny-gap{height:46px}.ny-small .ny-t{font-size:11px}.ny-small .ny-t span{width:84px}
+.ny-pc{position:absolute;width:320px;text-align:center;font-size:14px;font-weight:600;color:#ffe2a0;text-shadow:0 1px 6px #000,0 0 2px #000}
 .nyBot .sxPalms{animation:none}.nyArm{transform-box:view-box;transform-origin:38px 148px;animation:nyArm 2.6s ease-in-out infinite alternate}@keyframes nyArm{from{transform:rotate(126deg)}to{transform:rotate(146deg)}}
 .nySp{animation:nySp .32s steps(1) infinite}.nySp1{animation-delay:-.11s}.nySp2{animation-delay:-.21s}@keyframes nySp{0%{transform:none;opacity:1}25%{transform:rotate(24deg) scale(.78);opacity:.7}50%{transform:rotate(61deg) scale(1.12);opacity:1}75%{transform:rotate(97deg) scale(.62);opacity:.5}}
 .nyHat{transform-box:view-box;transform-origin:122px 36px;animation:snHat 2.4s ease-in-out infinite}

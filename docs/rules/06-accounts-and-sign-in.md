@@ -193,11 +193,12 @@ Save, and deploy if the editor asks.
 - **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
   soft fade at the end, then stop. Only at sign in (not on a refresh), from 1 Dec to 6 Jan like Santa Sarthi, blue on Light and
   white on Navy and Gold. Clicks pass through it, and it is off for people whose computer asks for reduced motion.
-- **New Year look (owner, 26 Dec 2026: "something creative", page 2.277.0):** from 28 Dec to 1 Jan (India time) `lib/newyear.js` takes
-  the place of the Christmas sign-in page: Sarthi rides a gold chariot above the clouds and fires the Brahmastra arrow; its sparks write the
-  old year, which turns into the new one, and the next arrow opens into a lotus. The countdown to midnight in India is made of sparks. At
-  midnight the sun comes up, the sparks write "Happy New Year" and gold confetti falls. No room (a phone): only the countdown and fireworks.
-  After sign in, for 8 seconds in place of the snow, Sarthi's button fires the arrow and the sparks write "Welcome 2027" and the
+- **New Year look (owner, 26 Dec 2026, page 2.277.0):** from 28 Dec to 1 Jan (India time) `lib/newyear.js` takes the place of the Christmas
+  sign-in page. 2026 hangs there as a string of firecrackers and burns; its ashes fall and build 2027. It follows the real time: half
+  burnt and half built when 28 Dec starts, full at midnight of 31 Dec in India, with "2027 is N% ready" under it and a countdown clock over the
+  box. When the page opens, the burning runs fast up to today's point (about 5 seconds). At midnight the ashes turn to gold, "Happy New Year"
+  takes the place of 2026 and confetti falls. The box stands on the left on a computer; on a phone the numbers are under it.
+  After sign in, for 8 seconds in place of the snow, Sarthi's button fires an arrow and its sparks write "Welcome 2027" and the
   person's first name. Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
