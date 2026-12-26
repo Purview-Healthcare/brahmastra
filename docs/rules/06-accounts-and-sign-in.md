@@ -199,8 +199,8 @@ Save, and deploy if the editor asks.
   under it. On every visit ash is falling and the last bit of today's level goes up while the person looks. Smooth and easy on the eyes:
   no flashes, no quick start, a plain countdown (the owner found the pops, confetti and spark countdown too flashy). At midnight 2026
   fades away, 2027 turns to gold and "Happy New Year" fades in. The box stands on the left on a computer; on a phone the numbers are under it.
-  After sign in, for 8 seconds in place of the snow, Sarthi's button fires an arrow and its sparks write "Welcome 2027" and the
-  person's first name. Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
+  After sign in, for 8 seconds in place of the snow, the same soft ash falls over the app and one small line says "Welcome, (first name)"
+  with "2027 is N% ready"; on 1 Jan gold dust and "Happy New Year, (first name)". No arrow, no fireworks, the app is not darkened (owner: calm). Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
   whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
