@@ -694,7 +694,8 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
 - **RACI**: the team lead and those above write. Consulted reads all, may comment, and hears on the bell that it was sent. Informed sees the
   numbers and sent or missed, never the stage or the words, and gets one summary email a week.
-- **Missed**: one email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
+- **Missed** means the supervisor did not send it by its due time (the supervisor's miss, not the person's); every Feedback tab says so in
+  words under the tabs (owner, 26 Dec 2026). One email to the supervisor, the clients' Consulted and Informed in CC (a one-on-one: the manager in CC), and red on their To do.
   No feedback emails on a day off. Feedback starts from the day it goes live: nothing older counts as missed.
 - **One-on-ones** come by themselves when the policy's steps ask for one (still short after 3 days of monitoring, or OJT not cleared).
 - **Stage times are Store Room's** (WF-08, PL-08): Training 5 weeks for a fresher, 1 for an experienced hire; OJT 2 weeks or 1; Observation 5
