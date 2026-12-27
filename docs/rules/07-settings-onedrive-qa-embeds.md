@@ -4,9 +4,9 @@ Everyone opens **Settings** from their name (top right): the theme (Light, Navy 
 Shastra, or Match my computer), the text size, their password, signing out on every other device, their roster
 profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
 The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
-**Theme wipe (owner, 27 Dec 2026, page 2.279.0):** the new theme lands on the screen like paint, in
-3 seconds: a splat on the clicked card, more splats, drops and drips, then the paint covers everything (`themeWipe`, `paintFrames`; the
-owner did not want a line of light, an outlined cover or soft ink). It plays only on the person's own
+**Theme wipe (owner, 27 Dec 2026, page 2.279.0):** the new theme spills over the screen like paint, in
+1.5 seconds: one blob grows from the clicked card with round bumps on its edge, and small drops land ahead of it (`themeWipe`,
+`paintFrames`; from the owner's own video). It plays only on the person's own
 click, not at sign in and not when the computer switches by itself. A computer set to less motion, or an old browser, changes at once.
 **Sarthi size (owner, 17 Dec 2026, server 2.178.0 / page 2.193.0):** under Appearance, a slider and a number box set how
 big the Sarthi bot is, 80 to 150 pixels (140 to start). It is saved to the account with the theme (`prefs.bot`), and the

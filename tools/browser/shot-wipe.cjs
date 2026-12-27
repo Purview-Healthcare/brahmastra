@@ -23,20 +23,20 @@ const OUT = process.env.OUT || "/tmp/shots", W = Number(process.env.W || 1280), 
   const pick = (l) => p.evaluate((x) => [...document.querySelectorAll(".theme-opt")].find((e) => e.querySelector(".nm").textContent.startsWith(x)).click(), l);
   let was = ["light", "Light"];
   for (const [label, key] of [["Navy", "navy"], ["Gold", "gold"], ["Light", "light"]]) {
-    for (let i = 0; i < 14; i++) await frame();
+    for (let i = 0; i < 24; i++) await frame();
     await p.evaluate(() => { const o = document.startViewTransition; document.startViewTransition = function (f) { document.startViewTransition = o; const v = o.call(document, () => { window.__old = [document.documentElement.getAttribute("data-theme") || "light", document.querySelector(".theme-opt.on .nm").textContent]; return f(); }); window.__held = false;
       v.ready.then(() => setTimeout(() => { window.__a = document.getAnimations().filter((a) => /view-transition/.test((a.effect && a.effect.pseudoElement) || "")); window.__a.forEach((a) => a.pause()); window.__held = true; }, 0)); return v; }; });
     await pick(label); for (let i = 0; i < 100 && !(await p.evaluate(() => window.__held)); i++) await t(30);
     ok(label + ": the wipe plays", (await anims()) >= 1, await anims());
     const old = await p.evaluate(() => window.__old); ok(label + ": the old side is still the old theme", old[0] === was[0] && old[1].startsWith(was[1]), old); was = [key, label];
-    for (let ms = 0; ms <= 3000; ms += 50) { await p.evaluate((x) => window.__a.forEach((a) => { a.currentTime = x; }), ms); await frame(); }
-    await p.evaluate(() => { const a = window.__a[0]; a.currentTime = 2999; }); fs.writeFileSync(path.join(OUT, "end-" + key + ".png"), await p.screenshot());
+    for (let ms = 0; ms <= 1500; ms += 30) { await p.evaluate((x) => window.__a.forEach((a) => { a.currentTime = x; }), ms); await frame(); }
+    await p.evaluate(() => { const a = window.__a[0]; a.currentTime = 1499; }); fs.writeFileSync(path.join(OUT, "end-" + key + ".png"), await p.screenshot());
     await p.evaluate(() => window.__a.forEach((a) => a.finish())); await t(600);
     fs.writeFileSync(path.join(OUT, "after-" + key + ".png"), await p.screenshot()); const s = await state(); ok(label + ": theme on, saved, nothing left behind", s.theme === key && s.saved === key && s.on.startsWith(label) && !/wiping/.test(s.cls), s);
   }
   for (let i = 0; i < 6; i++) await frame();
   // two fast clicks: the last one wins, nothing is left behind
-  await pick("Navy"); await t(250); await pick("Gold"); await t(3800); let s = await state(); ok("two fast clicks: the last one wins", s.theme === "gold" && s.saved === "gold" && s.on.startsWith("Gold") && !s.cls.includes("wiping"), s);
+  await pick("Navy"); await t(250); await pick("Gold"); await t(2600); let s = await state(); ok("two fast clicks: the last one wins", s.theme === "gold" && s.saved === "gold" && s.on.startsWith("Gold") && !s.cls.includes("wiping"), s);
   ok("saved to the account", (await p.evaluate(async () => (await window.__rpc("auth.me")).user.prefs.theme)) === "gold");
   await pick("Gold"); ok("the same theme again: no wipe", !(await anims()));
   await p.click('.seg2 button:has-text("Larger")'); await t(80); ok("text size: no wipe", !(await anims())); await p.click('.seg2 button:has-text("Normal")'); await t(800);
