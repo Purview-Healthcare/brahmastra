@@ -1,4 +1,4 @@
-/* Suite 224 (server 2.240.0 / page 2.278.0; the 27 Dec 2026 bug test, after the 26 Dec changes): Ask a doubt calls only a manager "Your manager",
+/* Suite 224 (server 2.240.0 / page 2.279.0; the 27 Dec 2026 bug test, after the 26 Dec changes): Ask a doubt calls only a manager "Your manager",
    an answer's line opens where the answer is, an account number typed whole comes first, what is typed is kept, and a link opened while
    signed out is kept until after the sign-in. Made-up people only. */
 import fs from "fs";

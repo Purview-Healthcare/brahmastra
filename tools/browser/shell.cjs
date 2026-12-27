@@ -63,7 +63,7 @@ const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
   // a plain wait (the page's content policy blocks code made from text, which waitForFunction uses)
   for (let i = 0; i < 25 && !/without activity/.test(await p.innerText("body").catch(() => "")); i++) await t(200);
   ok("staying quiet signs them out, and says why", (await p.locator(".topbar").count()) === 0 && /without activity/.test(await p.innerText("body")));
-  // a link opened in a new tab (an email's link, a claim's link): the sign-in comes first, then the page the link names (2.278.0)
+  // a link opened in a new tab (an email's link, a claim's link): the sign-in comes first, then the page the link names (2.279.0)
   await p.goto("about:blank"); await p.goto(url + "#/doubts"); await p.click('button:has-text("Email & password")'); await p.locator('.login form button[type="submit"], .login .btn.primary').first().click();
   await p.waitForSelector(".topbar", { timeout: 15000 }).catch(() => {}); await p.waitForSelector('h1:has-text("Ask a doubt")', { timeout: 6000 }).catch(() => {});
   ok("a link opened while signed out opens its page after the sign-in", await p.locator('h1:has-text("Ask a doubt")').count());

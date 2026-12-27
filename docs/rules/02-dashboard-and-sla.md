@@ -748,6 +748,6 @@ reminders, and what is new.
   Ask again goes back to the team lead, not to the manager who answered. Got it closes it.
 - To do has a line for each doubt waiting (red after 4 working hours, my choice, not the owner's) and one for each answer. The
   doubt's words are not in it. Only the people a doubt was with can read it, not the admin. No emails.
-- What is typed and not sent stays while the person looks at a claim or another page, until the tab closes (2.278.0). An answer's line in
+- What is typed and not sent stays while the person looks at a claim or another page, until the tab closes (2.279.0). An answer's line in
   To do opens where the answer is. Only a manager or above is called "Your manager".
 - Tables doubts, doubt_msgs, doubt_files. Checks: suite223, suite224, shot-doubts.cjs.
