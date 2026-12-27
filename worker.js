@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.239.0";
+const VERSION = "2.240.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -548,7 +548,8 @@ const EXTRA_COLUMNS = {
   // how a sign-in code reached the person: email (sent to the address), lead (a team lead handed it over), screen (demo, no email)
   otps: [["via", "TEXT NOT NULL DEFAULT ''"]],
   // kind 'alloc': "N new claims were allocated to you"; seen_at once the biller has closed the banner
-  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"]],
+  // del_at: when the person deleted the task (done_at is set too, so it is off every open list); Undo clears both
+  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"], ["del_at", "INTEGER NOT NULL DEFAULT 0"]],
   people_fb: [["cover_id", "TEXT NOT NULL DEFAULT ''"]],
   user_notices: [["kind", "TEXT NOT NULL DEFAULT ''"], ["seen_at", "INTEGER"]],
   notes: [["status", "TEXT NOT NULL DEFAULT ''"], ["sub_status", "TEXT NOT NULL DEFAULT ''"], ["action", "TEXT NOT NULL DEFAULT ''"], ["bucket", "TEXT NOT NULL DEFAULT ''"],
@@ -14727,7 +14728,18 @@ const OPS = {
     const id = uuid(); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat) VALUES (?,?,?,?,?,?,?,?,?)", id, user.id, src, text, view, params, now, remind, repeat); return { ok: true, id, remind_at: remind };
   },
   "bell.set": async ({ env, user, payload }) => {
-    const r = await one(env, `SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND done_at IS ${payload.back ? "NOT NULL" : "NULL"}`, str(payload.id, 60), user.id), now = Date.now(); if (!r) throw bad("That line is no longer on your list.");
+    // Delete (owner, 27 Dec 2026): off the list and not in Done; a repeating one does not come again. Undo brings it back as it was. A day later the row goes for good.
+    if (payload.del) {
+      const t = Date.now(); await run(env, "DELETE FROM user_todos WHERE user_id = ? AND del_at > 0 AND del_at < ?", user.id, t - 86400000);
+      if (!changesOf(await run(env, "UPDATE user_todos SET done_at = ?, del_at = ? WHERE id = ? AND user_id = ? AND done_at IS NULL", t, t, str(payload.id, 60), user.id))) throw bad("That line is no longer on your list.");
+      return { ok: true };
+    }
+    if (payload.undel) {
+      const d = await one(env, "SELECT id, src FROM user_todos WHERE id = ? AND user_id = ? AND del_at > 0", str(payload.id, 60), user.id); if (!d) throw bad("That task can't be brought back any more.");
+      if (d.src && await one(env, "SELECT id FROM user_todos WHERE user_id = ? AND src = ? AND done_at IS NULL", user.id, d.src)) throw bad("That line is on your list again already.");
+      await run(env, "UPDATE user_todos SET done_at = NULL, del_at = 0 WHERE id = ?", d.id); return { ok: true };
+    }
+    const r = await one(env, `SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND del_at = 0 AND done_at IS ${payload.back ? "NOT NULL" : "NULL"}`, str(payload.id, 60), user.id), now = Date.now(); if (!r) throw bad("That line is no longer on your list.");
     if (payload.back) await run(env, "UPDATE user_todos SET done_at = NULL, repeat = '' WHERE id = ?", r.id);   // the next one of a repeating task is on the list already
     else if (payload.stop) await run(env, "UPDATE user_todos SET repeat = '' WHERE id = ?", r.id);
     else if (payload.done) {
@@ -14738,7 +14750,7 @@ const OPS = {
   },
   /* Done this week, Monday on: the person's own tasks and the feedback they sent, newest first; seen by nobody else */
   "bell.done": async ({ env, user }) => {
-    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
+    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND del_at = 0 AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
     for (const r of await all(env, "SELECT f.id, f.kind, f.sent_at, f.due_at, u.name FROM people_fb f JOIN users u ON u.id = f.user_id WHERE f.by_id = ? AND f.sent_at >= ? ORDER BY f.sent_at DESC LIMIT 300", user.id, from)) rows.push({ key: r.id, text: `${FB_KIND[r.kind]}: ${r.name}`, at: r.sent_at, late: r.sent_at > r.due_at });
     rows.sort((a, b) => b.at - a.at); return { rows, on_time: rows.filter((r) => !r.late).length };
   },

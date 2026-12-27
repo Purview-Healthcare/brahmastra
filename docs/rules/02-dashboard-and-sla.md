@@ -734,7 +734,11 @@ reminders, and what is new.
   TAT, Flagged by billers ...), only the ones in the scope picked, with their number. **When**: Late (time passed, or a red line with no
   date), Today, Next 7 days, No date. The numbers on the chips and on the tab never change with a filter. Filters are off each time the
   list opens, and after a task is added.
-(Check: suite214, suite222, shot-feedback.cjs, shot-todofilters.cjs.)
+- **Delete** (owner, 27 Dec 2026, server 2.240.0 / page 2.278.0): "give them option and when it's delete it should give effect like delete collapse".
+  Every task a person has on To do or Reminders has Delete: the line turns red, slides off and closes up. Undo stays 8 seconds. A deleted
+  task is not in Done; a repeating one does not come again. The automatic lines (feedback to send, a doubt waiting) have no Delete: they
+  go when the work is done, so nobody can hide missed work. That part is my choice, told, not confirmed.
+(Check: suite214, suite222, suite224, shot-feedback.cjs, shot-todofilters.cjs, shot-tododelete.cjs.)
 
 ## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
 - Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no
