@@ -8,8 +8,10 @@ const OUT = process.env.OUT || "/tmp/shots", W = Number(process.env.W || 1280), 
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
   const PORT = Number(process.env.PORT || 8788); await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
   const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const from = process.env.FROM;   // FROM=click films the other shape
   const p = await (await b.newContext({ viewport: { width: W, height: H } })).newPage(); await routeCdn(p);
   await p.route(/supabase\.co|script\.google\.com/, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":true,"rows":[],"holidays":[]}' }));
+  if (from) await p.route(/app-test\.js/, (r) => { const f = path.join(__dirname, "..", "..", "app", "app-test.js"); r.fulfill({ contentType: "application/javascript", body: fs.readFileSync(f, "utf8").replace(/WIPE_FROM="top"/, 'WIPE_FROM="' + from + '"') }); });
   const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const t = (ms) => p.waitForTimeout(ms); let bad = 0, n = 0;
   const ok = (name, c, x) => { console.log((c ? "PASS " : "FAIL ") + name + (c || x === undefined ? "" : " -> " + JSON.stringify(x))); if (!c) bad++; };
@@ -18,28 +20,28 @@ const OUT = process.env.OUT || "/tmp/shots", W = Number(process.env.W || 1280), 
   await t(9000);   // the New Year fireworks after sign in are over
   await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForSelector(".theme-opt"); await t(1500);
   const anims = () => p.evaluate(() => document.getAnimations().filter((a) => a.effect && /view-transition/.test(a.effect.pseudoElement || "")).length);
-  const state = () => p.evaluate(() => ({ theme: document.documentElement.getAttribute("data-theme") || "light", on: document.querySelector(".theme-opt.on .nm").textContent, saved: JSON.parse(localStorage.getItem("brahmastra:prefs")).theme, line: document.querySelectorAll(".wipe-line").length, cls: document.documentElement.className }));
+  const state = () => p.evaluate(() => ({ theme: document.documentElement.getAttribute("data-theme") || "light", on: document.querySelector(".theme-opt.on .nm").textContent, saved: JSON.parse(localStorage.getItem("brahmastra:prefs")).theme, cls: document.documentElement.className }));
   const frame = () => p.screenshot({ type: "jpeg", quality: 93, path: path.join(OUT, String(n++).padStart(3, "0") + ".jpg") });
   const pick = (l) => p.evaluate((x) => [...document.querySelectorAll(".theme-opt")].find((e) => e.querySelector(".nm").textContent.startsWith(x)).click(), l);
   let was = ["light", "Light"];
   for (const [label, key] of [["Navy", "navy"], ["Gold", "gold"], ["Light", "light"]]) {
-    for (let i = 0; i < 18; i++) await frame();
+    for (let i = 0; i < 14; i++) await frame();
     await p.evaluate(() => { const o = document.startViewTransition; document.startViewTransition = function (f) { document.startViewTransition = o; const v = o.call(document, () => { window.__old = [document.documentElement.getAttribute("data-theme") || "light", document.querySelector(".theme-opt.on .nm").textContent]; return f(); }); window.__held = false;
       v.ready.then(() => setTimeout(() => { window.__a = document.getAnimations().filter((a) => /view-transition/.test((a.effect && a.effect.pseudoElement) || "")); window.__a.forEach((a) => a.pause()); window.__held = true; }, 0)); return v; }; });
     await pick(label); for (let i = 0; i < 100 && !(await p.evaluate(() => window.__held)); i++) await t(30);
-    ok(label + ": the wipe plays", (await anims()) >= 2, await anims());
+    ok(label + ": the wipe plays", (await anims()) >= 1, await anims());
     const old = await p.evaluate(() => window.__old); ok(label + ": the old side is still the old theme", old[0] === was[0] && old[1].startsWith(was[1]), old); was = [key, label];
-    for (let ms = 0; ms <= 1100; ms += 40) { await p.evaluate((x) => window.__a.forEach((a) => { a.currentTime = x; }), ms); await frame(); }
+    for (let ms = 0; ms <= 2800; ms += 50) { await p.evaluate((x) => window.__a.forEach((a) => { a.currentTime = x; }), ms); await frame(); }
     await p.evaluate(() => window.__a.forEach((a) => a.finish())); await t(600);
-    const s = await state(); ok(label + ": theme on, saved, nothing left behind", s.theme === key && s.saved === key && s.on.startsWith(label) && !s.line && !/wiping/.test(s.cls), s);
+    const s = await state(); ok(label + ": theme on, saved, nothing left behind", s.theme === key && s.saved === key && s.on.startsWith(label) && !/wiping/.test(s.cls), s);
   }
   for (let i = 0; i < 6; i++) await frame();
   // two fast clicks: the last one wins, nothing is left behind
-  await pick("Navy"); await t(250); await pick("Gold"); await t(2000); let s = await state(); ok("two fast clicks: the last one wins", s.theme === "gold" && s.saved === "gold" && s.on.startsWith("Gold") && !s.line && !s.cls.includes("wiping"), s);
+  await pick("Navy"); await t(250); await pick("Gold"); await t(3600); let s = await state(); ok("two fast clicks: the last one wins", s.theme === "gold" && s.saved === "gold" && s.on.startsWith("Gold") && !s.cls.includes("wiping"), s);
   ok("saved to the account", (await p.evaluate(async () => (await window.__rpc("auth.me")).user.prefs.theme)) === "gold");
   await pick("Gold"); ok("the same theme again: no wipe", !(await anims()));
   await p.click('.seg2 button:has-text("Larger")'); await t(80); ok("text size: no wipe", !(await anims())); await p.click('.seg2 button:has-text("Normal")');
-  await p.emulateMedia({ reducedMotion: "reduce" }); await pick("Light"); s = await state(); ok("less motion: changes at once", s.theme === "light" && !(await anims()) && !s.line, s);
-  await p.emulateMedia({ reducedMotion: "no-preference" }); await p.evaluate(() => { document.startViewTransition = undefined; }); await pick("Navy"); await t(50); s = await state(); ok("old browser: changes at once", s.theme === "navy" && !s.line, s);
+  await p.emulateMedia({ reducedMotion: "reduce" }); await pick("Light"); s = await state(); ok("less motion: changes at once", s.theme === "light" && !(await anims()), s);
+  await p.emulateMedia({ reducedMotion: "no-preference" }); await p.evaluate(() => { document.startViewTransition = undefined; }); await pick("Navy"); await t(50); s = await state(); ok("old browser: changes at once", s.theme === "navy", s);
   ok("no page error", !errs.length, errs); await b.close(); console.log(bad ? bad + " failed" : "all passed", n, "frames"); process.exit(bad ? 1 : 0);
 })();

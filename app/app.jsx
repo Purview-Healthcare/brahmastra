@@ -1869,24 +1869,44 @@ function applyPrefs(p) {
   if (p.text === "large") el.setAttribute("data-text", "large"); else el.removeAttribute("data-text");
 }
 function storePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) {} applyPrefs(p); try { window.dispatchEvent(new Event("brahmastra:prefs")); } catch (e) {} }
-// 2.279.0 (owner, 27 Dec 2026): picking another theme wipes it across the screen, left to right, behind a line of light in the new theme's colour.
-// Only on a person's own click. Returns when the new theme is on; until then the old one must stay, the browser is taking its picture. A browser without view transitions, or a computer set to less motion, changes at once.
-const WIPE_MS = 1100;
-function themeWipe(next, paint) {
-  const now = document.documentElement.getAttribute("data-theme") || "light";
+// 2.279.0 (owner, 27 Dec 2026): picking another theme: the new theme takes over the screen slowly, like a thick cover, with a living edge and a shadow
+// under it ("something is taking over"; a straight line of light was shown first and not wanted). Only on a person's own click. A browser without view
+// transitions, or a computer set to less motion, changes at once.
+const WIPE_MS = 2800, WIPE_FROM = "top";   // "top": flows down the screen; "click": spreads from the card that was clicked
+function wipeShape(k, w, h, x0, y0) {   // the cover's outline at k (0 to 1)
+  const pt = [], e = k * k * (3 - 2 * k), live = Math.sin(Math.PI * Math.min(1, k * 1.02 + 0.04));
+  if (WIPE_FROM === "top") {
+    const deep = Math.min(h * 0.3, 230), wide = Math.max(w, 700);
+    for (let i = 0; i <= 60; i++) {
+      const u = (i / 60) * w / wide, n = 0.5 * Math.sin(u * 7.3 + 0.6 + k * 1.6) + 0.32 * Math.sin(u * 15.1 + 2.1 - k * 2.2) + 0.18 * Math.sin(u * 27.7 + 4 + k * 3);
+      pt.push([(i / 60) * w, e * (h + deep * 1.1) - deep * 0.55 * (1 - live) - deep * 0.5 + deep * n * live * 0.8]);
+    }
+    if (k >= 1) pt.forEach((q) => { q[1] = h + 2; });
+    if (k <= 0) pt.forEach((q) => { q[1] = -2; });
+    pt.push([w, -4], [0, -4]);
+  } else {
+    const far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0)) * 1.3;
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * 2 * Math.PI, n = 0.5 * Math.sin(3 * a + 0.7 + k * 2) + 0.3 * Math.sin(5 * a + 2 - k * 3) + 0.2 * Math.sin(9 * a + 4 + k * 4);
+      const r = far * e * (1 + 0.2 * n); pt.push([x0 + Math.cos(a) * r, y0 + Math.sin(a) * r]);
+    }
+  }
+  return "polygon(" + pt.map((q) => q[0].toFixed(1) + "px " + q[1].toFixed(1) + "px").join(",") + ")";
+}
+// Returns when the new theme is on; until then the old one must stay, the browser is taking its picture.
+function themeWipe(next, at, paint) {
+  const el = document.documentElement, now = el.getAttribute("data-theme") || "light";
   if (themeOf(next) === now || !document.startViewTransition || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { paint(); return; }
-  const el = document.documentElement, line = document.createElement("div");
-  line.className = "wipe-line"; line.setAttribute("aria-hidden", "true");
-  let runs = [];
-  el.classList.add("wiping");
-  const vt = document.startViewTransition(() => { ReactDOM.flushSync(paint); document.querySelectorAll(".wipe-line").forEach((x) => x.remove()); document.body.appendChild(line); });
+  let run = null;
+  el.classList.remove("wipe-new"); el.classList.add("wiping");
+  const vt = document.startViewTransition(() => { el.classList.add("wipe-new"); ReactDOM.flushSync(paint); });
   vt.ready.then(() => {
-    const o = { duration: WIPE_MS, easing: "cubic-bezier(.6,.05,.3,1)", fill: "both" };
-    runs = [el.animate({ clipPath: ["inset(0 100% 0 0)", "inset(0 0 0 0)"] }, { ...o, pseudoElement: "::view-transition-new(root)" }),
-    el.animate({ transform: ["translateX(-3px)", `translateX(${window.innerWidth}px)`] }, { ...o, pseudoElement: "::view-transition-group(wipe-line)" })];
+    const w = window.innerWidth, h = window.innerHeight, frames = [];
+    for (let i = 0; i <= 56; i++) frames.push(wipeShape(i / 56, w, h, at ? at[0] : w / 2, at ? at[1] : h / 2));
+    run = el.animate({ clipPath: frames }, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
   }).catch(() => {});
-  // a second click ends the first wipe: only the last one takes the class away
-  const done = () => { runs.forEach((a) => a.cancel()); line.remove(); if (themeWipe.last === vt) el.classList.remove("wiping"); };
+  // a second click ends the first wipe: only the last one takes the classes away
+  const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) el.classList.remove("wiping", "wipe-new"); };
   themeWipe.last = vt; vt.finished.then(done, done);
   return vt.updateCallbackDone;
 }
@@ -1904,9 +1924,9 @@ function SettingsView({ me, setMe, ctx }) {
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState(null);
   useEffect(() => { rpc("auth.sessions").then((r) => setOthers(r.others)).catch(() => {}); rpc("meta.info").then(setInfo).catch(() => {}); }, []);
-  const save = async (patch) => {
+  const save = async (patch, at) => {
     const next = { ...prefs, ...patch };
-    await themeWipe(next, () => { setPrefs(next); storePrefs(next); });
+    await themeWipe(next, at, () => { setPrefs(next); storePrefs(next); });
     try { const r = await rpc("auth.savePrefs", patch); setMe((m) => ({ ...m, prefs: r.prefs })); } catch (e) { toast("Saved on this computer only: " + e.message, "err"); }
   };
   // Sarthi size: the slider moves the bot as it goes; the number is saved when the slider is let go or the box is left
@@ -1931,7 +1951,7 @@ function SettingsView({ me, setMe, ctx }) {
           <div className="card set-sec" id="set-appearance">
             <h2>Appearance</h2><div className="sub">The same themes as Purview Shastra. Your choice is saved to your account, so it follows you to any computer.</div>
             <div className="theme-grid">{THEMES.map(([k, l, d, c]) => (
-              <button key={k} type="button" className={"theme-opt" + (prefs.theme === k ? " on" : "")} onClick={() => save({ theme: k })}>
+              <button key={k} type="button" className={"theme-opt" + (prefs.theme === k ? " on" : "")} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); save({ theme: k }, [b.left + b.width / 2, b.top + b.height / 2]); }}>
                 <ThemePreview c={c} /><div className="nm">{l}{prefs.theme === k && <span className="badge teal">In use</span>}</div><div className="ds">{d}</div></button>))}</div>
             <div className="row between mt16" style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}>
               <div><div className="b">Text size</div><div className="small muted">Larger makes every screen about 10% bigger.</div></div>
