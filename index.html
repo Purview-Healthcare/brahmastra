@@ -917,12 +917,13 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .sl-tw{animation:slTw .7s ease-in-out infinite alternate}@keyframes slTw{from{opacity:1}to{opacity:.12}}
 .xm-still .xm-hop,.xm-still .xm-tw,.xm-still .xm-snowed{animation:none}
 .xm-scene:not(:empty)~.box .login-ver{align-self:center;background:var(--card);border-radius:8px;padding:2px 10px}
-/* 2.279.0 a new theme lands on the screen like paint (themeWipe, paintFrames in app.jsx): the old page lies still, the new one is cut to the shape of the paint */
+/* 2.279.0 a new theme takes over the screen like ink spreading (themeWipe in app.jsx): the old page lies still under the new one, which shows through two soft clouds */
 .wiping{view-transition-name:page-old}.wiping.wipe-new{view-transition-name:page-new}
 .wiping *,.wiping *::before,.wiping *::after{transition:none!important}
 .wiping::view-transition-old(page-old),.wiping::view-transition-new(page-new),.wiping::view-transition-group(page-old),.wiping::view-transition-group(page-new){animation:none;mix-blend-mode:normal;opacity:1}
 .wiping::view-transition-group(page-old){z-index:1}
 .wiping::view-transition-group(page-new){z-index:2}
+.wiping::view-transition-new(page-new){mask-image:var(--wipe-ink);mask-repeat:no-repeat;mask-size:0 0}
 /* 2.277.0 the New Year sign-in page (lib/newyear.js) and Sarthi's party hat and sparkler; night in every theme, so the name above the box is white */
 .ny-l{position:absolute;left:0;top:0}.ny-in{position:absolute;inset:0;animation:nyIn 2s ease-out both}@keyframes nyIn{from{opacity:0}to{opacity:1}}
 .ny-on .wordmark .t2 .b{color:#fff}.ny-on .wordmark .t1{color:#c9d8df}.ny-on .login-card{box-shadow:0 18px 60px rgba(0,4,8,.5)}
@@ -1024,4 +1025,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=d35e1f4cde"></script></body></html>
+<script src="app/app.js?v=7cb08340c7"></script></body></html>
