@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.280.0";
+const APP_VERSION = "2.281.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1121,13 +1121,44 @@ function getLocalBackend() {
   })().catch((e) => { localBackendPromise = null; throw e; });
   return localBackendPromise;
 }
+/* Saves that would count twice when sent twice (the server's ONCE_OPS): each goes with its own key. When no answer comes back (the
+   connection dropped after the save), the same save sent again carries the same key, and the server gives the first answer instead of
+   saving it again. The key is kept, in memory only, until an answer comes or ten minutes passed. */
+const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
+  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add"]);
+const ONCE_KEYS = new Map();   // what was sent and got no answer: {at, key}
+function onceKey(what) {
+  const now = Date.now(); for (const [k, x] of ONCE_KEYS) if (now - x.at > 600000 || ONCE_KEYS.size > 30) ONCE_KEYS.delete(k);
+  const x = ONCE_KEYS.get(what); ONCE_KEYS.delete(what);
+  return x ? x.key : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/* Only reads (nothing is saved twice): when the connection drops, the page asks once more by itself. */
+const READ_OPS = /\.(list|get|count|meta|me|mine|month|months|status|stats|summary|dashboard|overview|compare|directory|rows|board|global|lookup|suggest|scopes|leads|live)$/;
+/* How long the page waits for an answer: a read one minute, a save three (an upload or a ledger read takes longer). */
+const READ_WAIT_MS = 60000, SAVE_WAIT_MS = 180000;
+const napMs = (ms) => new Promise((r) => setTimeout(r, ms));
 async function rpc(op, payload = {}, more) {
-  const body = JSON.stringify({ op, payload: { today: todayISO(), tz_offset_min: 330, ...payload } });
-  const init = { method: "POST", headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) }, body, ...(more || {}) };
-  let res;
-  try { res = DEMO ? await (await getLocalBackend()).fetch("https://demo.brahmastra.local/api", init) : await fetch(API_BASE + "/api", init); }
-  catch (e) { throw new Error(DEMO ? (e.message || "The demo backend could not start.") : "Could not reach the server. Check your connection and try again."); }
-  let data = null; try { data = await res.json(); } catch (e) {}
+  const what = { op, payload: { today: todayISO(), tz_offset_min: 330, ...payload } }, plain = JSON.stringify(what), kept = TOKEN + plain, once = ONCE_OPS.has(op), read = READ_OPS.test(op) && !once, idem = once ? onceKey(kept) : "";
+  const body = once ? JSON.stringify({ ...what, idem }) : plain;
+  const send = async () => {
+    const init = { method: "POST", headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) }, body, ...(more || {}) };
+    if (DEMO) return (await getLocalBackend()).fetch("https://demo.brahmastra.local/api", init);
+    if (!init.signal && typeof AbortSignal !== "undefined" && AbortSignal.timeout) init.signal = AbortSignal.timeout(read ? READ_WAIT_MS : SAVE_WAIT_MS);
+    return fetch(API_BASE + "/api", init);
+  };
+  let res = null, data = null;
+  for (let turn = 1; !res; turn++) {
+    try { res = await send(); data = null; try { data = await res.json(); } catch (e) { if (!DEMO && res.ok) { res = null; throw e; } } }
+    catch (e) {
+      if (DEMO) throw new Error(e.message || "The demo backend could not start.");
+      const late = !!(e && (e.name === "TimeoutError" || e.name === "AbortError"));
+      if (!late && turn === 1 && (read || once)) { await napMs(800); continue; }
+      if (once) ONCE_KEYS.set(kept, { at: Date.now(), key: idem });
+      throw new Error(late ? (read ? "The server took too long to answer. Try again." : "The server took too long to answer. It may still have been saved: refresh and check before you do it again.") : "Could not reach the server. Check your connection and try again.");
+    }
+    // sent again while the first try is still being saved: its answer is there in a moment
+    if (once && turn > 1 && turn < 6 && data && data.once === "busy") { res = null; await napMs(1500); }
+  }
   if (!res.ok) {
     if (res.status === 401 && TOKEN) signedOut();
     const err = new Error((data && data.error) || `Request failed (${res.status}).`); err.status = res.status; throw err;
@@ -1224,6 +1255,9 @@ function Wordmark({ size = 22 }) {
   );
 }
 const Spinner = ({ label }) => <span className="muted small"><span className="spin" /> {label || "Working…"}</span>;
+/* A page or a list that is still loading (2.281.0): grey lines where the rows will be, so the page keeps its height. It shows after a
+   blink (0.15 s), so a quick answer never flashes. Spinner stays for a wait inside a line, a button or a working step. */
+const Loading = ({ label, rows = 4 }) => <div className="skel" role="status" aria-label={label || "Loading"}>{Array.from({ length: rows }, (_, i) => <span key={i} className="skel-l" style={{ width: [96, 88, 92, 70][i % 4] + "%" }} />)}{label && !/^Loading…?$/.test(label) ? <span className="tiny muted">{label}</span> : null}</div>;
 /* ---------- pop-ups: one behaviour for all of them ----------
    Every pop-up (Modal, the claim profile, Ctrl+K, the not-logged-in alert, the side panels) is a layer marked data-layer.
    Only the top one (the last in the page) answers Escape and Tab, so a box opened on a box closes on its own; Escape in an
@@ -1457,6 +1491,8 @@ function useRpc(op, payload, deps = [], enabled = true, call = rpc) {
   }, [...deps, tick, enabled]);
   return { ...state, reload: () => setTick((t) => t + 1) };
 }
+/* What is typed, once the typing stops for a moment: a search asks the server once, not at every letter. */
+function useSettled(v, ms = 350) { const [s, setS] = useState(v); useEffect(() => { const t = setTimeout(() => setS(v), ms); return () => clearTimeout(t); }, [v, ms]); return s; }
 /* Escape while a dropdown's list is open closes only the list: it is taken before anything else hears it (the pop-up
    around the dropdown stays open, whatever has the focus). */
 function useComboEsc(open, setOpen) {
@@ -2403,8 +2439,8 @@ const HELP_MORE = [
     s: ["Open Eligibility Verification, then Data issues. Counted rows and Files are there too.", "Each row says what is wrong. It is not counted until it is put right.", "Fix it in the sheet. Brahmastra reads the sheet again by itself.", "Pending appointments by date are on this tab too: no Status and no DOW yet."], to: [["dentalev"]] },
   { id: "roster", t: "Roster from Shastra", k: "roster shastra sync now joined left people", who: "Admin", f: "l dl",
     s: ["Open Manage, then Roster.", "It is read from Purview Shastra every hour. Press Sync now to read it at once."], to: [["roster"]] },
-  { id: "health", t: "Data health", k: "data health sheets not read ledger errors emp id", who: "Admin", f: "l dl",
-    s: ["Open Manage, then Data health.", "One card for each client: the last read, errors, and rows with a problem.", "Tick Only with a problem to see what to fix."], to: [["health"]] },
+  { id: "health", t: "Data health", k: "data health sheets not read ledger errors emp id speed slow server", who: "Admin", f: "l dl",
+    s: ["Open Manage, then Data health.", "One card for each client: the last read, errors, and rows with a problem.", "Tick Only with a problem to see what to fix.", "Speed, at the end of the page, shows how long the server takes for each action. Red is slow."], to: [["health"]] },
   { id: "trail", t: "Audit trail", k: "audit trail who changed what log admin", who: "Admin and the Vice President", f: "l dl",
     s: ["Open Manage, then Audit trail.", "Filter it, then Download CSV if you need the list."], to: [["audit"]] },
 ];
@@ -3128,7 +3164,7 @@ function BellDone({ reload }) {
   const q = useRpc("bell.done", {}, []), d = q.data, days = new Map(); for (const r of (d && d.rows) || []) { const k = istDay(r.at); if (!days.has(k)) days.set(k, []); days.get(k).push(r); }
   const at = (ms) => new Date(ms).toLocaleTimeString(LOC, { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   const copy = async () => { try { await navigator.clipboard.writeText([...days].map(([k, l]) => fmtDate(k) + "\n" + l.map((r) => "- " + r.text).join("\n")).join("\n\n")); toast("Copied. Paste it into the weekly review."); } catch (e) { toast("Could not copy: select the list and copy it.", "err"); } };
-  if (!d) return <div style={{ padding: 10 }}><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (!d) return <div style={{ padding: 10 }}><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   if (!d.rows.length) return <div className="small muted" style={{ padding: "8px 10px 10px" }}>Nothing done yet this week. Press Done on a task and it comes here.</div>;
   return <><div className="bell-own" style={{ justifyContent: "space-between", alignItems: "center" }}><span className="small"><b>This week:</b> {d.rows.length} done, {d.on_time} on time</span><button type="button" className="btn sm" onClick={copy}>Copy for the weekly review</button></div>
     {[...days].map(([k, l]) => <div key={k} className="bell-sec"><div className="bell-sh"><span>{k === istDay(Date.now()) ? "Today" : fmtDate(k)}</span><span>{l.length}</span></div>{l.map((r) => <React.Fragment key={r.key}><div className="bell-item" style={{ cursor: "default" }}><i style={{ background: "#2FA37A" }} /><span><span className="bell-t">{r.text}</span><span className="tiny muted" style={{ display: "block", marginTop: 2 }}>{r.late ? "Done late, " : "Done "}{at(r.at)}</span></span></div>
@@ -3212,6 +3248,8 @@ function useIdleSignOut(on, signOut) {
 }
 /* ---------- Not logged in to Shastra (the team lead's pop-up, on any page) and new claims (the biller's banner),
    both also as the computer's own notification once the person allows it ---------- */
+/* Every ms while the tab is looked at; a tab in the background asks every fourth time only (its computer notifications still come). */
+function everyWhenSeen(f, ms) { let n = 0; return setInterval(() => { n++; if (document.visibilityState !== "hidden" || n % 4 === 0) f(); }, ms); }
 const canTellComputer = () => typeof window !== "undefined" && "Notification" in window;
 function tellComputer(key, title, body) {
   try {
@@ -3388,6 +3426,13 @@ function StickyNote({ me, onClose }) {
 }
 
 function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount, attention, handoffs, fb, notify, tasks, onGo, onSearch, onRefreshNotify, wfOpen, setWfOpen, children }) {
+  // another page opens with a short, soft fade (not for people whose computer asks for less motion); nothing moves or loads again
+  const mainRef = useRef(null), firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return; }
+    const el = mainRef.current; if (!el || !el.animate || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+  }, [view]);
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (!notify) return;
@@ -3479,7 +3524,7 @@ function Shell({ me, view, setView, onSignOut, onChangePassword, onDeleteAccount
       <TaskDuePopup notify={notify} onGo={onGo} allowed={allowedViews} reload={onRefreshNotify} />
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && <MissingAlertPopup alerts={notify.alerts} onChanged={onRefreshNotify} />}
       {me.role === "supervisor" && leadKind(me) === "ar" && notify && !(notify.alerts || []).some((a) => a.popup) && <TflPopup me={me} onOpenList={() => onGo && onGo("attention", { tab: "tfl" })} />}
-      <div className="main">{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
+      <div className="main" ref={mainRef}>{notify && (notify.alloc_new || []).length > 0 && view !== "settings" && <AllocBanner items={notify.alloc_new} onGo={onGo} onSeen={onRefreshNotify} />}{children}</div>
       {wfHas(me) && <button type="button" className="fb-tab wf-tab" onClick={() => setWfOpen(true)} title="How the work runs for each of your clients">Workflow</button>}
       {wfOpen && <WorkflowPanel me={me} allowed={allowedViews} go={(v, p) => { setWfOpen(false); onGo(v, p); }} onClose={() => setWfOpen(false)} />}
       <button type="button" className="fb-tab" onClick={() => setFbOpen(true)} title="Tell Shreya and Sweety what is wrong or what would help, with a screenshot">Feedback</button>
@@ -3516,7 +3561,7 @@ function OverdueModal({ ctx, clientId, locId, onClose, onChanged }) {
     <Modal title="Overdue follow-ups" sub="The follow-up date passed and nobody has made a new entry. Pick who works them; they go to the top of that person's list." onClose={onClose} wide
       footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><div className="row"><Combo sm width={240} value={user} onChange={setUser} placeholder="Assign to…" options={billers.map((u) => ({ id: u.id, label: u.name + (u.role === "supervisor" ? " (TL)" : "") }))} /><button className="btn primary" disabled={busy || !user || !chosen.size} onClick={assign}>{busy ? "Assigning…" : `Assign ${plural(chosen.size, "claim")}`}</button></div></>}>
       <ErrorBox error={q.error} />
-      {!q.data && !q.error && <Spinner />}
+      {!q.data && !q.error && <Loading />}
       {q.data && (
         <div className="table-wrap" style={{ maxHeight: 420 }}><table className="t"><thead><tr><th><input type="checkbox" checked={chosen.size === rows.length && rows.length > 0} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th><th>Claim #</th><th>Patient</th><th>Payer</th><th className="r">Balance</th><th>Follow-up was</th><th>Last entry</th><th>Last worked by</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.location_name || ""}</div></td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small" style={{ color: "var(--red-ink)" }}>{fmtDate(r.follow_up_on)}</td><td className="small">{r.last_status_code}{r.last_sub_status ? <div className="tiny muted">{r.last_sub_status}</div> : null}</td><td className="small">{r.assigned_name || "–"}</td></tr>)}
@@ -3533,7 +3578,7 @@ function PatientModal({ id, ctx, me, onClose, onOpenClaim }) {
   return (
     <Modal title={q.data ? q.data.patient || "Patient" : "Patient"} sub={q.data ? `${q.data.account_no ? "Account " + q.data.account_no + " · " : ""}${plural(open.length, "open claim")} · ${fmtMoney(sum(open, (r) => r.balance))} · one call can cover them all` : ""} onClose={onClose} wide>
       <ErrorBox error={q.error} />
-      {!q.data && !q.error && <Spinner />}
+      {!q.data && !q.error && <Loading />}
       {q.data && (
         <div className="table-wrap" style={{ maxHeight: 480 }}><table className="t"><thead><tr><th>Claim #</th><th>DOS</th><th>CPT</th><th>Payer</th><th>Provider</th><th className="r">Balance</th><th className="r">Age</th><th>File status</th><th>Last SAAG entry</th><th>Follow-up</th><th>State</th><th>With</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id} className={"click " + workTone(r)} onClick={() => onOpenClaim && onOpenClaim(r)} title={r.last_note || ""}>
@@ -3651,7 +3696,7 @@ function DeskDashboard({ ctx, desk, go, box, client, startOpen }) {
         <div className="row" style={{ alignItems: "flex-end" }}><div style={{ minWidth: 220 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div><DateRange value={dr} onChange={setDr} /></div>
       </div>
       <ErrorBox error={q.error} />
-      {q.loading && !d && <Spinner />}
+      {q.loading && !d && <Loading />}
       {d && <>
         <div className="grid g4">
           <Kpi label="Received" value={fmtInt(t.received || 0)} sub={"sent to " + label + ", " + rangeText(dr)} tone="accent" />
@@ -3798,7 +3843,7 @@ function LivePage(props) {
       <ScopeSwitch s={{ ...s, cur: page === "portfolio" ? "ar" : s.cur, set: (k) => (page === "portfolio" && k !== "ar" ? go("live", { scope: k }) : s.set(k)) }} />
       {ar && <div className="seg2 live-subtabs" role="tablist" aria-label="Live" style={{ alignSelf: "flex-start" }}>{LIVE_PAGES.map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={k === cur[0]} className={k === cur[0] ? "on" : ""} onClick={() => k !== cur[0] && go(k, k === "live" ? { scope: "ar" } : undefined)}>{l}</button>)}</div>}
-      <React.Fragment key={cur[0] + s.cur}>{page === "portfolio" ? <InventoryStatusTab {...props} /> : !s.ready ? <Spinner label="Loading…" /> : ar ? <LiveStatusView {...props} noHead />
+      <React.Fragment key={cur[0] + s.cur}>{page === "portfolio" ? <InventoryStatusTab {...props} /> : !s.ready ? <Loading label="Loading…" /> : ar ? <LiveStatusView {...props} noHead />
         : s.cur === "posting" ? <PostFloorNow {...props} clientId={liveClient} setClientId={setLiveClient} /> : <LivePeople ctx={props.ctx} scope={s.cur} clientId={liveClient} setClientId={setLiveClient} />}</React.Fragment>
     </div>
   );
@@ -3818,7 +3863,7 @@ function LivePeople({ ctx, scope, clientId, setClientId }) {
   const openShare = async (r) => { setShare({ r, plan: null, reason: r.out ? r.out.reason || "out today" : "out today", mark: !r.out }); try { const plan = await rpc(ops(r)[1], { user_id: r.id, dry: true }); setShare((x) => x && { ...x, plan }); } catch (e) { toast(e.message, "err"); setShare(null); } };
   const doShare = async () => { setBusy(true); try { const x = await rpc(ops(share.r)[1], { user_id: share.r.id, reason: share.reason, mark_out: share.mark }); toast(plural(x.moved, "claim") + " shared out from " + share.r.name + "."); setShare(null); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   if (q.error && !d) return <ErrorBox error={q.error} />;
-  if (!d) return <Spinner label="Loading…" />;
+  if (!d) return <Loading label="Loading…" />;
   return <div className="stack">
     <div className="row dash-filters" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
       <div style={{ minWidth: 240 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
@@ -3857,7 +3902,7 @@ function LivePeople({ ctx, scope, clientId, setClientId }) {
     {coach && <PersonCoach userId={coach.id} desk={coach.desk} onClose={() => setCoach(null)} />}
     {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the people of each client's team who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
       footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
-      {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
+      {!share.plan ? <Loading label="Working out the plan…" /> : <div className="stack">
         <div className="small">{plural(share.plan.open, "open claim")} with {share.r.name}.</div>
         {share.plan.to.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Goes to</th><th className="num">Claims</th></tr></thead><tbody>{share.plan.to.map((x) => <tr key={x.id}><td>{x.name}</td><td className="num">{x.n}</td></tr>)}</tbody></table></div>}
         {share.plan.kept.map((k) => <div key={k.client_id} className="alert warn small">{k.client_name}: {plural(k.n, "claim")} stay with {share.r.name}, {k.why}.</div>)}
@@ -3880,7 +3925,7 @@ function DeskCoach({ userId, onClose }) {
   const by = new Map(((d && d.days) || []).map((x) => [x.day, x])), slots = d ? Array.from({ length: 30 }, (_, i) => { const day = addDaysISO(d.to, i - 29); return by.get(day) || { day, n: 0 }; }) : [], tg = d && d.target, max = Math.max(1, tg || 0, ...slots.map((x) => x.n)), ev = d && d.desk === "ev";
   return <Modal wide title={d ? "Coaching · " + d.person.name : "Coaching"} onClose={onClose}
     sub={d ? [d.person.designation, d.person.emp_id, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, tg != null ? "target " + fmtInt(tg) + " " + d.unit + " a day" : "no target"].filter(Boolean).join(" · ") : ""}>
-    {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+    {q.error ? <div className="alert err">{q.error}</div> : !d ? <Loading label="Loading…" /> : <div className="stack">
       <div className="c3-kpis">
         <Kpi tone="accent" label={(ev ? "Verifications" : "Claims") + " a day"} value={stkN(d.avg_per_day, 1)} sub={"on " + plural(d.worked_days, "day") + " worked" + (tg != null ? " · target " + fmtInt(tg) : "")} />
         <Kpi label="Done · 30 days" value={fmtInt(d.done)} sub={d.attain == null ? "no target to count against" : d.attain + "% of target" + (d.present_days != null ? " · " + plural(d.present_days, "day") + " present" : "")} />
@@ -4036,7 +4081,7 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
       .sort((p, r) => (p.a ? p.a.rank : 1e6) - (r.a ? r.a.rank : 1e6) || (p.b ? p.b.rank : 1e6) - (r.b ? r.b.rank : 1e6));
   }, [d, isTl, leadF, clientF]);
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!d) return <Spinner label="Comparing…" />;
+  if (!d) return <Loading label="Comparing…" />;
   const span = (x) => <b>{x.label}{x.kind === "month" && x.to < stkMonthEnd(x.from.slice(0, 7)) ? " (" + stkDay(x.from) + " – " + stkDay(x.to) + ")" : ""}</b>;
   const both = pairs.filter((x) => x.a && x.b), up = both.filter((x) => x.a.s.stack > x.b.s.stack).length, dn = both.filter((x) => x.a.s.stack < x.b.s.stack).length;
   const avg = (side) => { const xs = pairs.map((x) => x[side]).filter(Boolean); return xs.length ? xs.reduce((s, r) => s + r.s.pct, 0) / xs.length : null; };
@@ -4388,7 +4433,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
   const rows = useMemo(() => (d ? d.rows.filter((r) => (!leadF || (r.lead_id || "none") === leadF) && (!clientF || r.title === clientF)) : []), [d, leadF, clientF]);
   const tls = useMemo(() => (d ? d.tls.filter((t) => (!leadF || t.id === leadF) && (!clientF || t.title === clientF || d.rows.some((r) => r.lead_id === t.id && r.title === clientF))) : []), [d, leadF, clientF]);
   if (q.error && !d) return <ErrorBox error={q.error} />;
-  if (!d) return <div className="card"><Spinner label="Working out the month…" /></div>;
+  if (!d) return <div className="card"><Loading label="Working out the month…" /></div>;
   const sub = scope === "submission", arEv = scope === "arev" && d.rows.some((r) => r.desk === "ev") && d.rows.some((r) => r.desk !== "ev"), showTl = d.manager || d.tls.length > 0, isTl = showTl && view === "tl", mon = d.label.split(" ")[0];
   const leads = [...new Map(d.rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const clients = [...new Set(d.rows.map((r) => r.title).filter(Boolean))].sort();
@@ -4828,7 +4873,7 @@ function PostStackTab({ board }) {
   const [view, setView] = useState("assoc"), [lead, setLead] = useState(null), [tick, setTick] = useState(null);
   const [cmp, setCmp] = useState("off"), [vsM, setVsM] = useState(""), [cd, setCd] = useState({});
   if (q.error && !d) return <div className="card stack"><ErrorBox error={q.error} />{table(null)}</div>;
-  if (!d) return <div className="card stack"><Spinner label="Working out the month…" />{table(null)}</div>;
+  if (!d) return <div className="card stack"><Loading label="Working out the month…" />{table(null)}</div>;
   const rows = d.rows, mon = d.label.split(" ")[0], lk = d.lock, allLocked = lk.people > 0 && lk.locked === lk.people, by0 = lk.by[0];
   const again = q.reload;
   const cur = person && rows.find((r) => r.id === person.id);
@@ -5038,7 +5083,7 @@ const FoldRow = ({ f, g, span, cls, children }) => <tr className={(cls || "lead-
 function StackPage(props) {
   const { me, params, go } = props, kind = leadKind(me), s = useScopePick(me, params, "stack");
   if (!canStack(me)) return kind === "ar" ? <TeamStatusTab {...props} /> : kind === "ev" ? <InProcess what="The team's numbers for an EV subject matter expert" now="The stack is for team leads and above. Production and quality are on the EV page." go={() => go("dentalev")} goLabel="Open Eligibility Verification" /> : <DeskDashboard {...props} desk={kind} />;
-  if (!s.ready) return <Spinner label="Loading…" />;
+  if (!s.ready) return <Loading label="Loading…" />;
   return <div className="stack">
     <ScopeSwitch s={s} />
     <HeadsUp scope={s.cur} mixed={s.mixed} />
@@ -5150,7 +5195,7 @@ function FeedbackPage({ me, params, go }) {
         <button className="btn sm" style={{ marginLeft: "auto" }} disabled={!shown.length} onClick={excel}>Download Excel</button></>}</div>
       <FbMissed kind={kind} />
       {kind === "leads" && <FbLeads />}{covers.length > 0 && <div className="alert info small mt8"><b>{covers.join(", ")} {covers.length === 1 ? "is" : "are"} on leave today.</b> You are covering, so their feedback and one-on-ones are on your list. They go back when {covers.length === 1 ? "they are" : "each is"} in again.</div>}
-      <ErrorBox error={q.error} />{!d && kind !== "leads" && !q.error && <Spinner label="Working out the numbers…" />}
+      <ErrorBox error={q.error} />{!d && kind !== "leads" && !q.error && <Loading label="Working out the numbers…" />}
       {d && kind !== "one" && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="small muted">{kind === "week" ? "Week of " + fbPer("week", d.key, d.to) : "For " + fbShort(d.key)}. {d.starts ? "Feedback starts with the next one." : (Date.now() > d.due_at ? "Was due " : "Send by ") + fbAt(d.due_at) + " IST."}</span>
         <span className="row" style={{ gap: 6 }}>{ticked.length > 0 && <button className="btn sm primary" onClick={() => setMany(true)}>One review for the {ticked.length} ticked</button>}{!single && <FoldAll f={folds} groups={groups} />}</span></div>}
       {d && kind !== "one" && (mine.length ? <div className="table-wrap mt8"><table className="t fb-t"><thead><tr><th>{single ? "Person" : "Team lead / person"}</th><th>Stage and time</th><th className="r">Production</th><th className="r">Quality</th><th className="r">TOF{kind === "week" ? " a day" : ""}</th><th className="r nw">{kind === "week" ? "Break a day" : "Break / idle"}</th>{kind === "week" && <th className="r" title="Days with more than 60 minutes of break">Days over 60</th>}<th>Last {d.keys.length} {kind === "week" ? "weeks" : "working days"}</th><th></th></tr></thead>
@@ -5173,7 +5218,7 @@ function FbLeads() {
   const q = useRpc("people.fbLeads", {}, []), rows = (q.data && q.data.rows) || [], [busy, setBusy] = useState(""), [late, setLate] = useState(false), [told, setTold] = useState({});
   const bad = (r) => r.day_missed + r.week_missed + r.one_missed + r.over, open = (r) => bad(r) + r.day_due + r.week_due, list = rows.filter((r) => !late || bad(r));
   const remind = async (r) => { setBusy(r.id); try { const x = await rpc("people.fbNudge", { lead_id: r.id }); setTold({ ...told, [r.id]: 1 }); toast(r.name + " is reminded." + (x.mail === "failed" ? " The email failed: " + x.mail_err : ""), x.mail === "failed" ? "err" : undefined); } catch (e) { toast(e.message, "err"); } setBusy(""); };
-  if (!q.data) return <><ErrorBox error={q.error} />{!q.error && <Spinner />}</>;
+  if (!q.data) return <><ErrorBox error={q.error} />{!q.error && <Loading />}</>;
   return <><div className="row between mt8" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2"><button className={late ? "" : "on"} onClick={() => setLate(false)}>All {rows.length}</button><button className={late ? "on" : ""} onClick={() => setLate(true)}>Late {rows.filter(bad).length}</button></div><span className="small muted">What each team lead still has open. The tasks they typed for themselves are not shown.</span></div>
     {list.length ? <div className="table-wrap mt8"><table className="t"><thead><tr><th>Team lead</th><th className="r">Feedback to send</th><th className="r">Feedback missed</th><th className="r">Weekly reviews missed</th><th className="r">One-on-ones missed</th><th className="r">Stage time over</th><th className="r" title="Daily feedback sent in time, over the last 8 working days">On time</th><th></th></tr></thead>
       <tbody>{list.map((r) => <tr key={r.id}><td><b>{r.name}</b> <DeskTag d={r.desk} /> {r.sme && <FbStage s="sme" />}<div className="tiny muted">{r.people ? plural(r.people, "person", "people") : "Nobody reports to them in Shastra. Stack not available"}</div></td><td className="num">{r.day_due + r.week_due}</td>{["day_missed", "week_missed", "one_missed", "over"].map((k) => <td key={k} className="num"><FbRed on={r[k] > 0}>{r[k]}</FbRed></td>)}<td className="r">{r.on_time == null ? "–" : <span className={"badge " + (r.on_time >= 95 ? "green" : r.on_time >= 80 ? "amber" : "red")}>{r.on_time}%</span>}</td>
@@ -5184,7 +5229,7 @@ function FbOpen({ id, onClose, onDone, onChanged }) {
   const q = useRpc("people.fbGet", { id }, [id]), d = q.data, [good, setGood] = useState(""), [note, setNote] = useState(""), [goal, setGoal] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(null), [say, setSay] = useState("");
   const told = (r, ok) => (r.mail === "failed" ? toast(ok + " The email failed: " + r.mail_err, "err") : toast(ok + (r.mail === "none" ? " No email went out: " + r.mail_err : "")));
   const go = async (op, payload, ok, then) => { setBusy(true); setErr(null); try { const r = await rpc(op, payload); ok && told(r, ok); then(); } catch (e) { setErr(e.message); } setBusy(false); };
-  if (!d) return <Modal title="Feedback" onClose={onClose}><ErrorBox error={q.error} />{!q.error && <Spinner />}</Modal>;
+  if (!d) return <Modal title="Feedback" onClose={onClose}><ErrorBox error={q.error} />{!q.error && <Loading />}</Modal>;
   const f = d.fb, week = f.kind === "week", one = f.kind === "one", write = d.may === "write" && !f.sent_at, ready = commentOkUI(note) && (!week || (commentOkUI(good) && commentOkUI(goal))), words = f.kind === "week" ? "Weekly review" : one ? "One-on-one" : "Daily feedback", past = d.history.filter((x) => x.id !== f.id);
   const send = () => (one ? go("people.fbOne", { id, note }, "One-on-one saved.", onDone) : go("people.fbSend", { id, good, note, goal }, "Sent to " + d.person.name + ".", onDone)), again = () => { q.reload(); onChanged(); };
   return <Modal title={words + " · " + d.person.name} sub={[one ? "Due " + fbShort(istDay(f.due_at)) : fbPer(f.kind, f.day, f.to), FB_STAGE_UI[d.stage] && FB_STAGE_UI[d.stage][0], d.time && fbTimeSays(d.time)].filter(Boolean).join(" · ")} onClose={onClose}
@@ -5231,7 +5276,7 @@ function FbTime({ r, onClose, onDone }) {
 function MyFeedback({ box, go }) {
   const q = useRpc("people.fbMine", {}, []), d = q.data, [all, setAll] = useState(!box), [busy, setBusy] = useState("");
   const read = async (id) => { setBusy(id); try { await rpc("people.fbRead", { id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
-  if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   if (box && !d.rows.length) return null;
   const rows = all ? d.rows : d.rows.slice(0, Math.max(1, Math.min(3, d.unread)));
   return <div className="stack my-fb">{!box && <div><h1>My feedback</h1><div className="sub">Your daily feedback and weekly reviews, newest first.</div></div>}
@@ -5259,7 +5304,7 @@ function StackAll({ me, params, openScope }) {
   useEffect(() => { if (d && d.month) navKeep({ month: d.month }); }, [d && d.month]);
   const rows = useMemo(() => (d ? stkAllRows(d.rows, p ? p.rows : []) : []), [d, p]);
   if (q.error && !d) return <ErrorBox error={q.error} />;
-  if (!d || (!p && !pq.error)) return <div className="card"><Spinner label="Working out the month…" /></div>;
+  if (!d || (!p && !pq.error)) return <div className="card"><Loading label="Working out the month…" /></div>;
   const leads = [...new Map(rows.map((r) => [r.lead_id || "none", r.lead_name || "No team lead"])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const shown = rows.filter((r) => !leadF || (r.lead_id || "none") === leadF), groups = groupByLead(shown, true), avg = shown.length ? shown.reduce((a, r) => a + r.s.pct, 0) / shown.length : null;
   const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx), cur = person && rows.find((r) => r.id === person), src = cur && cur.desk === "posting" && p ? p : d;
@@ -5323,7 +5368,7 @@ function PosterCoach({ userId, onClose }) {
   const tg = d && d.target, maxDay = d ? Math.max(1, tg || 0, ...d.days.map((x) => x.amount)) : 1;
   return (
     <Modal title={d ? "Coaching · " + d.person.name : "Coaching"} sub={d ? [d.person.designation, d.person.emp_id, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, tg != null ? "target " + fmtMoney(tg) + " a day" + (d.target_own ? " (own)" : "") : "no target"].filter(Boolean).join(" · ") : ""} wide onClose={onClose}>
-      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Loading label="Loading…" /> : <div className="stack">
         <div className="c3-kpis">
           <Kpi tone="accent" label="$ posted a day" value={fmtMoney(d.avg_per_day)} sub={"on " + plural(d.worked_days, "day") + " posted" + (tg != null ? " · target " + fmtMoney(tg) : "")} />
           <Kpi label="Posted · 30 days" value={fmtMoney(d.posted)} sub={plural(d.lines, "line") + (d.attain != null ? " · " + d.attain + "% of target" : "")} />
@@ -5363,7 +5408,7 @@ function PostFloorNow({ ctx, me, clientId, setClientId }) {
       <div className="row" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}><div style={{ minWidth: 240 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
         {d && d.can_pick_lead && <div style={{ minWidth: 220 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={d.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "poster") }))} /></Field></div>}</div>
       <ErrorBox error={q.error} />
-      {!d && !q.error ? <Spinner label="Loading…" /> : d && <>
+      {!d && !q.error ? <Loading label="Loading…" /> : d && <>
         {d.shastra !== "ok" && <div className="small muted">{SH_OFF_NOTE[d.shastra] || "Purview Shastra status shows once its live feed answers."}</div>}
         <div className="grid dash-k6">
           <Kpi tone="accent" label="Posters" value={fmtInt(t.people)} sub={fmtInt(t.working) + " working · " + fmtInt(t.idle) + " idle"} />
@@ -5396,7 +5441,7 @@ function PostFloorNow({ ctx, me, clientId, setClientId }) {
       {coach && <PosterCoach userId={coach} onClose={() => setCoach(null)} />}
       {share && <Modal title={"Share out · " + share.r.name} sub="Their open desk claims go to the posters of each client who are in today, the same number each, the oldest due first." narrow onClose={() => setShare(null)}
         footer={<><button className="btn" onClick={() => setShare(null)}>Cancel</button><button className="btn primary" disabled={busy || !share.plan || !share.plan.moves} onClick={doShare}>Share {share.plan ? plural(share.plan.moves, "claim") : ""}</button></>}>
-        {!share.plan ? <Spinner label="Working out the plan…" /> : <div className="stack">
+        {!share.plan ? <Loading label="Working out the plan…" /> : <div className="stack">
           <div className="small">{plural(share.plan.open, "open claim")} with {share.r.name}.</div>
           {share.plan.to.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Goes to</th><th className="num">Claims</th></tr></thead><tbody>{share.plan.to.map((x) => <tr key={x.id}><td>{x.name}</td><td className="num">{x.n}</td></tr>)}</tbody></table></div>}
           {share.plan.kept.map((k) => <div key={k.client_id} className="alert warn small">{k.client_name}: {plural(k.n, "claim")} stay with {share.r.name}, {k.why}.</div>)}
@@ -5542,7 +5587,7 @@ function PostTeamStatus({ board, go }) {
         {board && <div style={{ minWidth: 150 }}><Field label="Month"><Combo value={stkMonth} clearable={false} onChange={(v) => v && pickMonth(v)} options={monthOpts} /></Field></div>}
       </div>
       <ErrorBox error={q.error} />
-      {!d && !q.error ? <Spinner label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>{d.self ? "Nothing for you in these dates yet." : "No posters here for this selection."}</Empty></div> : d && <>
+      {!d && !q.error ? <Loading label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>{d.self ? "Nothing for you in these dates yet." : "No posters here for this selection."}</Empty></div> : d && <>
         {d.floor_source !== "ok" && <div className="small muted">On floor, breaks and attendance come from Purview Shastra{d.floor_error ? " (it did not answer just now: " + d.floor_error + ")" : ""}.</div>}
         <div className="grid dash-k6">
           <Kpi tone="accent" label={d.self ? "Posted" : "Posters"} value={d.self ? fmtMoney(t.posted) : fmtInt(t.people)} sub={d.self ? plural(t.lines, "line") + " · " + word : plural(t.leads, "team lead")} />
@@ -5685,7 +5730,7 @@ function TeamStatusTab({ ctx, me, go, extras }) {
       <div><button type="button" className="btn link biller-link" style={{ padding: 0 }} onClick={() => go("claims", { assigned_to: x.user_id, state: "" })}>{x.who}</button>{x.lead ? <span className="tiny muted"> · {x.lead}</span> : null}</div>
       {x.items.map((it, i) => <div key={i} className={i ? "mt8" : ""}><div className="small muted">{it.seen}</div><div className="sgdo">→ {it.do}</div></div>)}</div></li>)}</ul> : <div className="small muted" style={{ padding: "4px 10px" }}>Nothing here.</div>}</div>; };
   // 2.148.0 (owner): on Live status, only Team status's suggestions and roster checks (this week); the table lives on the Stack report
-  if (extras) return (!d ? (q.error ? <ErrorBox error={q.error} /> : <Spinner label="Loading suggestions…" />) : <div className="stack">
+  if (extras) return (!d ? (q.error ? <ErrorBox error={q.error} /> : <Loading label="Loading suggestions…" />) : <div className="stack">
     <div className="card">
       <div className="row between"><div className="cv-sec" style={{ margin: 0 }}>Suggestions · {word}</div><button className="btn sm" onClick={copy}>⬇ Copy for my 1:1s</button></div>
       <div className="sg-grid mt8"><Sugg tone="red" title="Do today" list={sg.today} /><Sugg tone="amber" title="This week" list={sg.week} /><Sugg tone="green" title="Keep going" list={sg.good} /></div>
@@ -5713,7 +5758,7 @@ function TeamStatusTab({ ctx, me, go, extras }) {
         <DateRange value={range} onChange={setRange} />
       </div>
       <ErrorBox error={q.error} />
-      {!d && !q.error ? <Spinner label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>Nobody here for this selection.</Empty></div> : d && <>
+      {!d && !q.error ? <Loading label="Loading…" /> : d && !rows.length ? <div className="card"><Empty>Nobody here for this selection.</Empty></div> : d && <>
         {d.floor_error && d.floor_source === "ok" && <div className="small muted">Purview Shastra did not answer just now ({d.floor_error}); on floor and idle show the last figures it sent, and the days it has not answered for are not judged (not known).</div>}
         {t.esc > 0 && <div className="alert" style={{ background: "var(--red-soft)", borderColor: "rgba(201,79,79,.35)" }}><b className="red-ink">📣 {plural(t.esc, "escalation")} as our error, {word} ({t.esc_ext || 0} external · {t.esc_int || 0} internal):</b>{" "}
           {rows.filter((r) => r.esc_n).sort((a, b) => b.esc_n - a.esc_n).map((r, i) => <React.Fragment key={r.id}>{i ? ", " : ""}<button type="button" className="btn link" style={{ padding: 0 }} onClick={() => setEscOf(r)}>{r.name}</button> ({[r.esc_ext ? r.esc_ext + " external" : "", r.esc_int ? r.esc_int + " internal" : ""].filter(Boolean).join(", ")})</React.Fragment>)}
@@ -5853,7 +5898,7 @@ function ClaimsSection({ ctx, go, clientId, setClientId, locId, setLocId, leadId
         </div>
       )}
       <ErrorBox error={stats.error || act.error} />
-      {!d && !stats.error && <div className="mt8"><Spinner label="Loading…" /></div>}
+      {!d && !stats.error && <div className="mt8"><Loading label="Loading…" /></div>}
       {d && !compact && (
         <div className="stack mt8">
           <div className="grid dash-k6">
@@ -6315,7 +6360,7 @@ function ClientHistory({ c, onClose }) {
   const rows = (q.data && q.data.rows) || [];
   return (
     <Modal title={"Change history · " + c.name} sub="Who changed what on this client: the profile, responsible people, teams, locations, shares, RACI and month-end. Supervisors on the client see it." wide onClose={onClose}>
-      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Spinner label="Loading…" /> : !rows.length ? <Empty>No changes recorded yet.</Empty> :
+      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Loading label="Loading…" /> : !rows.length ? <Empty>No changes recorded yet.</Empty> :
         <div className="stack" style={{ gap: 0 }}>{rows.map((r, i) => <div key={i} className="hist-row"><div className="tiny muted" style={{ width: 130, flex: "none" }}>{fmtWhen(r.at)}</div>
           <div style={{ flex: 1 }}><b>{r.user_name || "Brahmastra"}</b> <span className="badge gray">{CLIENT_ACTION[r.action] || (r.action.startsWith("monthend") ? "Month-end" : r.action)}</span><div className="small" style={{ whiteSpace: "pre-wrap" }}>{String(r.detail || "").split("; ").join("\n")}</div></div></div>)}</div>}
     </Modal>
@@ -6329,7 +6374,8 @@ function DeskClaimsView({ ctx, me }) {
   const [state, setState] = useState("workable");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null);
-  const q = useRpc("claims.list", { client_id: cid || undefined, q: qs.trim() || undefined, state, page, page_size: 50 }, [cid, qs, state, page], !!cid);
+  const qs1 = useSettled(qs.trim());
+  const q = useRpc("claims.list", { client_id: cid || undefined, q: qs1 || undefined, state, page, page_size: 50 }, [cid, qs1, state, page], !!cid);
   const rows = (q.data && q.data.rows) || [];
   return (
     <div className="stack">
@@ -6343,7 +6389,7 @@ function DeskClaimsView({ ctx, me }) {
         <div className="card tight"><div className="table-wrap"><table className="t">
           <thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="num">Balance</th><th>State</th><th>With</th></tr></thead>
           <tbody>{rows.map((c) => <tr key={c.id} className="click" onClick={() => setOpen(c.id)}><td className="mono">{c.claim_no}</td><td className="phi">{c.patient}</td><td>{fmtDate(c.dos)}</td><td>{c.payer}</td><td className="num">{fmtMoney(c.balance, 2)}</td><td className="small">{c.state}</td><td className="small">{c.assigned_name || "–"}</td></tr>)}</tbody></table></div>
-          {!q.data ? <Spinner label="Loading…" /> : !rows.length ? <Empty>No claims match.</Empty> : null}
+          {!q.data ? <Loading label="Loading…" /> : !rows.length ? <Empty>No claims match.</Empty> : null}
           {q.data && q.data.total > rows.length && <div className="row between mt8"><span className="tiny muted">{plural(q.data.total, "claim")}</span><span><button className="btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button> <button className="btn sm" disabled={page * 50 >= q.data.total} onClick={() => setPage(page + 1)}>Next</button></span></div>}
         </div></>}
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
@@ -6868,6 +6914,22 @@ function ShastraSync({ data, onDone }) {
 }
 /* Data health (owner, 23 Dec 2026), admin only: every client's ledgers and EV folders on one page: when each was last read, the
    error of that read, and the rows whose Emp ID is not in Shastra. Counts only, no patient names. */
+/* Speed (2.281.0), admin only: how long the server took for each action. "95 of 100" is the p95: 95 of 100 answers came within it. */
+function SpeedCard() {
+  const [days, setDays] = useState(1), [all, setAll] = useState(false), q = useRpc("health.speed", { days }, [days]), d = q.data, T = (d && d.total) || {};
+  const secs = (ms) => (ms == null ? "–" : ms > d.max_ms ? "over " + d.max_ms / 1000 + " s" : ms < 1000 ? ms + " ms" : ms / 1000 + " s");
+  const list = d ? (all ? d.rows : d.rows.slice(0, 10)) : [];
+  return <div className="card tight speed-card">
+    <div className="row between"><div><h3 style={{ margin: 0 }}>Speed</h3><div className="small muted">How long the server takes to answer. Red: 5 of 100 answers took more than 2 seconds.</div></div>
+      <div className="row" style={{ gap: 6 }}>{[[1, "Today"], [7, "Last 7 days"]].map(([k, l]) => <button key={k} className={"btn sm" + (days === k ? " primary" : "")} aria-pressed={days === k} onClick={() => setDays(k)}>{l}</button>)}<button className="btn sm" onClick={q.reload} disabled={q.loading}>Refresh</button></div></div>
+    <ErrorBox error={q.error} />{!d && !q.error && <Loading />}
+    {d && !T.n && <Empty>Nothing counted yet. It fills up as people work.</Empty>}
+    {d && T.n > 0 && <><div className="small mt8"><b>{fmtInt(T.n)}</b> answers · half came within <b>{secs(T.half)}</b> · 95 of 100 within <b style={T.slow ? { color: "var(--red-ink)" } : null}>{secs(T.p95)}</b> · <b>{fmtInt(d.slow)}</b> of {plural(d.actions, "action")} slow · <b>{fmtInt(T.errors)}</b> server errors</div>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th>Action</th><th className="r">Answers</th><th className="r">Half within</th><th className="r">95 of 100 within</th><th className="r">Server errors</th></tr></thead>
+        <tbody>{list.map((r) => <tr key={r.op}><td className="mono">{r.op}</td><td className="num">{fmtInt(r.n)}</td><td className="num">{secs(r.half)}</td><td className="num" style={r.slow ? { color: "var(--red-ink)", fontWeight: 700 } : null}>{secs(r.p95)}</td><td className="num" style={r.errors ? { color: "var(--red-ink)", fontWeight: 700 } : null}>{fmtInt(r.errors)}</td></tr>)}</tbody></table></div>
+      {d.rows.length > 10 && <button className="btn sm mt8" onClick={() => setAll(!all)}>{all ? "Show the 10 slowest" : "Show all " + d.rows.length}</button>}</>}
+  </div>;
+}
 function DataHealthView() {
   const q = useRpc("health.data", {}, []);
   const [only, setOnly] = useState(false);
@@ -6878,11 +6940,11 @@ function DataHealthView() {
   const list = ((d && d.clients) || []).filter((c) => !only || c.bad);
   return (
     <div className="stack">
-      <div className="row between"><div><h1>Data health</h1><div className="sub">Each client's ledgers and EV folders: when Brahmastra last read them, and what went wrong. Only admins see this page.</div></div>
+      <div className="row between"><div><h1>Data health</h1><div className="sub">Each client's ledgers and EV folders: when Brahmastra last read them, and what went wrong. Then how fast the server answers. Only admins see this page.</div></div>
         <div className="row" style={{ gap: 8 }}><label className="check small"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Only with a problem</label>
           <button className="btn" onClick={() => q.reload()} disabled={q.loading}>Refresh</button></div></div>
       <ErrorBox error={q.error} />
-      {q.loading && !d && <Spinner />}
+      {q.loading && !d && <Loading />}
       {d && <div className="claim-cards">{cards.map(([l, n, sub, c]) => <div key={l} className="claim-card" style={{ "--cc": c, cursor: "default" }}><span className="cc-l">{l}</span><span className="cc-n">{fmtInt(n || 0)}</span><span className="cc-s">{sub}</span></div>)}</div>}
       {d && !list.length && <div className="card tight"><Empty>{only ? "Nothing has a problem." : "No client has a ledger or an EV folder yet."}</Empty></div>}
       {list.map((c) => (
@@ -6898,6 +6960,7 @@ function DataHealthView() {
                 <td className="small">{f.error || (f.old ? "Check the folder link on the client card." : plural(f.files, "file"))}</td></tr>)}
             </tbody></table></div>
         </div>))}
+      <SpeedCard />
     </div>
   );
 }
@@ -7778,7 +7841,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
       )}
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr>
           <th><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((r) => r.id)))} /></th>
           {th("priority", "Priority", "r")}{th("claim_no", "Claim #")}{th("patient", "Patient")}{th("payer", "Payer")}{th("dos", "DOS")}{th("age_days", "Age", "r")}{th("balance", "Balance", "r")}{th("tier", "Tier")}{th("status_class", "Status")}{th("inventory_kind", "Kind")}{th("state", "State")}{th("assigned", "Assigned")}{th("last_status_code", "Last SAAG & comment")}{th("follow_up_on", "Follow-up")}</tr></thead>
@@ -7990,7 +8053,7 @@ function UrgentModal({ ctx, clientId: fixed, defaultClient, ids: ticked, onClose
               <div className="row"><button className="btn sm ghost" onClick={() => setList([])}>Empty the list</button></div></>}
           </Field>
           <Field label="3 · Who gets how many" hint="Tick the billers and type how many each gets, or press Split evenly. The claims are given down the list: the first biller's number first.">
-            {team.loading ? <Spinner label="Loading the client's billers…" /> : !members.length ? <div className="small red-ink">No biller can be given this client's claims yet.</div> : <>
+            {team.loading ? <Loading label="Loading the client's billers…" /> : !members.length ? <div className="small red-ink">No biller can be given this client's claims yet.</div> : <>
               <div className="row" style={{ gap: 8, marginBottom: 6 }}><button className="btn sm" disabled={!list.length} onClick={even}>Split evenly</button>
                 <button className="btn sm ghost" disabled={!on.size} onClick={() => { setOn(new Set()); setCounts({}); }}>Clear</button>
                 {status && <span className={"small" + (ready ? "" : total ? " red-ink" : " muted")} style={ready ? { color: "var(--tealink)" } : undefined}><b>{status}</b></span>}</div>
@@ -8051,7 +8114,7 @@ function PriorityLogModal({ onClose, onOpen }) {
       <div className="stack">
         <div className="pill-list">{[7, 30, 90, 365].map((d) => <button key={d} className={"chip " + (days === d ? "on" : "")} onClick={() => setDays(d)}>Last {d} days</button>)}</div>
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         {cats.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Reason</th><th className="r">Claims</th><th className="r">Top</th><th className="r">Raised</th><th className="r">Lowered</th><th className="r">Back to auto</th><th className="r">Balance</th></tr></thead>
           <tbody>{cats.map((c) => <tr key={c.category}><td className="b small">{c.category}</td><td className="num">{fmtInt(c.n)}</td><td className="num">{c.top || ""}</td><td className="num">{c.high || ""}</td><td className="num">{c.low || ""}</td><td className="num">{c.auto || ""}</td><td className="num">{fmtMoney(c.balance)}</td></tr>)}</tbody></table></div>}
         <div className="table-wrap"><table className="t"><thead><tr>{sort.Th("at", "When")}{sort.Th("user_name", "By")}{sort.Th("claim_no", "Claim")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("text", "Priority")}{sort.Th("category", "Why")}</tr></thead>
@@ -8108,7 +8171,7 @@ function LimitsView({ ctx }) {
           <span style={{ flex: 1 }} /><button className="btn sm" onClick={() => setEdit({ client_id: clientId || ((ctx.clients.find((c) => c.active) || {}).id) || "", payer: "", tfl: "", afl: "", note: "", isNew: true })}>+ Add insurance</button>
         </div>
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr>{sort.Th("payer", "Insurance")}{sort.Th("client_name", "Client")}{sort.Th("tfl_days", "TFL (days)", "r")}{sort.Th("afl_days", "AFL (days)", "r")}{sort.Th("open_n", "Open claims", "r")}{sort.Th("past_bal", "Past TFL", "r")}{sort.Th("soon_bal", "TFL in 30 days", "r")}{sort.Th("afl_past_bal", "Past AFL", "r")}{sort.Th("afl_soon_bal", "AFL in 30 days", "r")}{sort.Th("updated_at", "Last updated")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.client_id + "|" + r.payer_key}>
@@ -8201,7 +8264,7 @@ function TflNamedView({ clientId, onChanged }) {
   const q = useRpc("attention.tflNamed", { client_id: clientId || undefined }, [clientId]);
   const [pick, setPick] = useState({});
   const { busy, give } = useTflGive(() => { q.reload(); onChanged && onChanged(); });
-  if (q.loading && !q.data) return <Spinner />;
+  if (q.loading && !q.data) return <Loading />;
   if (q.error) return <div className="alert err">{q.error}</div>;
   const d = q.data || { rows: [], people: {} };
   if (!d.rows.length) return <div className="alert info">Nothing here: no claim named for a biller is near TFL without someone to work it in time.</div>;
@@ -8273,7 +8336,7 @@ function DeskAttention(props) {
     </div>
     <div style={{ minWidth: 240, maxWidth: 320 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div>
     {tab === "tasks" ? <TeamTasksView {...props} clientId={clientId} params={props.params} /> : <>
-      <ErrorBox error={q.error} />{!d ? (q.error ? null : <Spinner />) : <>
+      <ErrorBox error={q.error} />{!d ? (q.error ? null : <Loading />) : <>
         <div className="grid g4">
           <Kpi label="Past TAT" value={fmtInt(t.overdue_now || 0)} tone={t.overdue_now ? "bad" : ""} sub={t.overdue_now ? "answer these first" : "none"} onClick={open} />
           <Kpi label="Almost due" value={fmtInt(why("soon"))} tone={why("soon") ? "warn" : ""} sub={"under " + d.due_soon_hours + " hours left"} />
@@ -8361,7 +8424,7 @@ function DayPeople({ p }) {
 function DayPreview({ clientId, onClose }) {
   const q = useRpc("daysum.preview", { client_id: clientId }, [clientId]);
   return <Modal title="The day summary email" sub={q.data ? q.data.subject : ""} wide onClose={onClose}>
-    <ErrorBox error={q.error} />{!q.data ? <Spinner /> : <iframe title="Email preview" className="day-frame" sandbox="" srcDoc={q.data.html} />}
+    <ErrorBox error={q.error} />{!q.data ? <Loading /> : <iframe title="Email preview" className="day-frame" sandbox="" srcDoc={q.data.html} />}
   </Modal>;
 }
 /* The parts of the day summary shown on the EV page's Production tab. Needs attention has no Day summary tab (owner, 26 Dec 2026). */
@@ -8404,7 +8467,7 @@ function DayEv({ s }) {
 function EvToday({ clientId, readAt }) {
   const q = useRpc("daysum.get", { client_id: clientId }, [clientId, readAt], !!clientId), s = q.data && q.data.client.id === clientId ? q.data : null;
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!s) return <Spinner label="Working the day out…" />;
+  if (!s) return <Loading label="Working the day out…" />;
   return <div className="stack ev-today">
     <div className="row between" style={{ gap: 10, flexWrap: "wrap", alignItems: "baseline" }}><h3 style={{ margin: 0 }}>Today · {s.day_label}</h3><span className="sub">The whole client. The filters above change the month below, not today.</span></div>
     {!s.ev ? <div className="card tight small muted">No Eligibility Verification on this client's card.</div>
@@ -8495,7 +8558,7 @@ function RepeatDenialsView({ ctx, me, clientId }) {
     : <span className="tiny muted">Nothing has led to payment for this reason yet: a team lead decides the next step.</span>;
   return (
     <div className="stack">
-      {q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Spinner label="Loading…" /></div> : <>
+      {q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Loading label="Loading…" /></div> : <>
         <div className="card tight"><div className="row between" style={{ padding: "12px 14px 0" }}><h3 style={{ margin: 0 }}>Denied again for the same reason <span className="badge amber" style={{ marginLeft: 6 }}>{fmtInt(d.total != null ? d.total : d.claims.length)}</span></h3><span className="tiny muted">still being worked · last 12 months{d.total > d.claims.length ? ` · the latest ${fmtInt(d.claims.length)} of ${fmtInt(d.total)} listed` : ""}</span></div>
           {!d.claims.length ? <Empty>No claim has been denied twice for the same reason.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>Client</th><th>Claim #</th><th>Payer</th><th>Reason</th><th className="r">Times</th><th>Last denied</th><th>Last action</th><th>What worked before</th><th>Biller</th><th></th></tr></thead>
             <tbody>{d.claims.map((r) => <tr key={r.claim_id + r.reason}><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.payer || "–"}</td><td className="small"><b>{r.reason}</b></td>
@@ -8718,7 +8781,7 @@ function TaskDetailModal({ id, ctx, onClose, onChanged, onUpdate }) {
         <div className="row" style={{ gap: 8 }}>{lead && open && <button className="btn" disabled={busy} onClick={() => act(() => rpc("tasks.remind", { id }), (r) => "Reminder sent to " + plural(r.reminded, "person", "people") + ".")}>Remind {t.people.filter((p) => p.status !== "completed").length > 1 ? "everyone" : ""}</button>}
           {lead && open && <button className="btn primary" onClick={() => setClosing({ comment: "" })}>Close the task</button>}
           {d.me && open && d.me.status !== "completed" && onUpdate && <button className="btn primary" onClick={() => onUpdate()}>Update</button>}</div></div>}>
-      {q.error ? <ErrorBox error={q.error} /> : !t ? <Spinner /> : <div className="stack" style={{ gap: 12 }}>
+      {q.error ? <ErrorBox error={q.error} /> : !t ? <Loading /> : <div className="stack" style={{ gap: 12 }}>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           {open ? <span className={"badge " + (t.late ? "red" : t.held ? "amber" : t.due_soon ? "amber" : "teal")}>{t.held ? "On hold until " + fmtMDY(t.hold.until) : t.late ? "Past the TAT by " + whLeft(-t.left_wh) : whLeft(t.left_wh) + " left"}</span>
             : <span className={"badge " + (t.status === "closed" ? "gray" : t.within_tat ? "green" : "amber")}>{t.status === "closed" ? "Closed by " + t.closed_by_name : "Done · " + (t.within_tat ? "within TAT" : "after the TAT")}</span>}
@@ -8773,7 +8836,7 @@ function TeamTasksView({ ctx, me, clientId, params, refreshAttention, refreshTas
       </div>
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !d && <Spinner />}
+        {q.loading && !d && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr><th>TAT</th><th>Task</th><th>Client · scope</th><th>Assigned to</th><th>Done</th><th>Received</th><th /></tr></thead>
           <tbody>{rows.map((t) => (
             <tr key={t.id} className={t.late ? "tat-missed" : ""}>
@@ -8869,7 +8932,7 @@ function MyTasksView({ ctx, me, params, refreshTasks }) {
       </div>
       <div className="seg2" style={{ alignSelf: "flex-start" }}><button type="button" className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>To do {fmtInt(st.todo || 0)}</button><button type="button" className={tab === "done" ? "on" : ""} onClick={() => setTab("done")}>Done {fmtInt(st.done_7 || 0)}</button></div>
       <div className="card tight">
-        <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+        <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
         {d && (rows.length ? <MyTaskRows rows={rows} onOpen={(r) => setOpen(r.task_id)} onUpdate={setUpd} /> : <Empty>{tab === "todo" ? "Nothing to do: no task from your team lead right now." : "No task done in the last 7 days."}</Empty>)}
       </div>
       {upd && <TaskUpdateModal row={upd} onClose={() => setUpd(null)} onDone={() => { setUpd(null); reload(); }} />}
@@ -9011,7 +9074,7 @@ function EscalationTrackerView({ ctx, me, params }) {
       </div>
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr><th>SR No</th><th>Type</th><th>Department</th>{!clientId && <th>Client</th>}<th>Received</th><th>Raised by</th><th>Reported to / responding</th><th>Error description</th><th>Error</th><th>Status</th><th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.needs_reason || r.past_expected ? "tat-missed" : ""}>
@@ -9124,7 +9187,7 @@ function DigestDashboard({ params, go }) {
     setTimeout(() => { try { window.print(); } catch (e) {} setTimeout(() => { document.body.classList.remove("dd-printing"); st.remove(); }, 800); }, 300);
   };
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!d) return <Spinner label="Building the digest…" />;
+  if (!d) return <Loading label="Building the digest…" />;
   if (d.empty) return <div className="card"><h2>Monday digest</h2><Empty>No digests yet: add clients and their managers first, then each manager's clients get a Monday digest.</Empty></div>;
   const R = d.rollup, money = digestMoney;
   const f1 = (v) => (v == null ? "–" : String(Math.round(v * 10) / 10));
@@ -9209,7 +9272,7 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, on
       {rows.some((r) => r.late && !r.held) && <div className="alert err"><b>{rows.filter((r) => r.late && !r.held).length} waiting more than 48 working hours</b> since the department sent them back (at the top). Make sure the biller picks them up.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="row from-desks-filters" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
           {!only && <Field label="Department"><Combo sm value={f.dept} onChange={(v) => setF({ ...f, dept: v })} placeholder="All" options={opts("dept").map((d) => ({ id: d, label: DEPT_NAME[d] || d }))} /></Field>}
           <Field label="Why AR is needed"><Combo sm width={230} value={f.reason} onChange={(v) => setF({ ...f, reason: v })} placeholder="All reasons" options={opts("reason").map((x) => ({ id: x, label: x }))} /></Field>
@@ -9289,7 +9352,7 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, onHo
       </div>
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr><th>Asked</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Department</th><th>What is needed from the client</th><th>{show === "sent" ? "Sent" : "Biller"}</th><th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.late && !r.held ? "tat-missed" : ""}>
@@ -9465,7 +9528,7 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
       {late > 0 && <div className="alert err"><b>{late} past the {q.data.tat_hours}-hour TAT.</b> They are at the top: answer these first.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="row" style={{ marginBottom: 8 }}><AttnCsv rows={rows} name="flagged-by-billers.csv" cols={[{ label: "Waiting", get: (r) => fmtWait(r.waiting_ms) }, { label: "Flagged on", get: (r) => fmtWhen(r.escalated_at) }, ...ATTN_CSV_BASE,
           { key: "location_name", label: "Location" }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }, { label: "Biller", get: (r) => r.escalated_by_name || r.assigned_name || "" }, { key: "flag_label", label: "Flag" },
           { label: "Last SAAG", get: (r) => [r.last_status_code, r.last_sub_status].filter(Boolean).join(" › ") }, { key: "last_note", label: "Last note" }, { label: "TAT missed", get: (r) => (r.overdue && !r.held ? "Yes" : "") }]} /></div>
@@ -9859,7 +9922,7 @@ function ClaimHistory({ claimId, claim, me, version, audit }) {
           {away && <button className="btn sm primary hist-jump" style={{ position: "absolute", right: 24, bottom: 20, zIndex: 2, boxShadow: "0 4px 14px rgba(0,0,0,.18)" }} onClick={toLatest}>{newest ? "↑" : "↓"} Jump to latest</button>}
           <div className="hist-body" ref={bodyRef} onScroll={onScroll}>
             <ErrorBox error={q.error} />
-            {q.loading && !q.data && <div className="mt"><Spinner /></div>}
+            {q.loading && !q.data && <div className="mt"><Loading /></div>}
             {q.data && !items.length && <div className="muted small mt">{side === "audit" ? "No audit on this claim yet." : "Nothing here yet."}</div>}
             {days.map((d) => <div key={d.k}><div className="hist-day">{dayLabel(d.k)}</div><div className="hist-tl">{d.items.map((it, i) => <HistEvent key={i} it={it} onFile={openFile} onEdit={(x) => { setEdit(x); setOpen(false); }} />)}</div></div>)}
           </div>
@@ -10426,7 +10489,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId: fixedId }) {
         <button className={"btn" + (file ? "" : " primary")} disabled={!!busy} onClick={() => inputRef.current && inputRef.current.click()}>{file ? "Pick another file" : "Pick the inventory file"}</button>
         <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" aria-label="Submission inventory file" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
         {file && <span className="small muted">{file.name} · {plural(file.rows.length, "row")} read{file.col.assign != null ? " · Assign To column found" : ""}</span>}</div>
-      {clientId && meta.loading && <Spinner label="Loading the team…" />}
+      {clientId && meta.loading && <Loading label="Loading the team…" />}
       {M && !M.can && <div className="alert warn">Only the client's Submission person, its backups, the Submission team lead and the admin upload its inventory.</div>}
       {M && M.can && <>
         {L && <div className="small muted">{L.there ? <>Goes into <b>{String(L.name).replace(/\.xlsx$/, "")}</b> ({L.mode === "live" ? "Live" : "Test mode"}){L.url && <> · <a href={L.url} target="_blank" rel="noreferrer">Open ledger ↗</a></>}</> : <>This month's Submission ledger ({L.label}) is made on the first upload.</>}</div>}
@@ -10920,7 +10983,7 @@ function FilesEditModal({ c, x, ev, onClose, onDone }) {
     } catch (er) { setErr(er.message); }
     setBusy(false);
   };
-  const picker = <div className="mt8 files-pick">{bq.error ? <ErrorBox error={bq.error} /> : !b ? <Spinner /> : <>
+  const picker = <div className="mt8 files-pick">{bq.error ? <ErrorBox error={bq.error} /> : !b ? <Loading /> : <>
     <div className="small row" style={{ gap: 6, alignItems: "center" }}>{b.up && <button className="btn sm" onClick={() => { setAt(b.up); setPick(null); }}>↑ Up</button>}<span className="mono">{b.at.path}</span></div>
     <div className="files-pick-list mt8">{b.kids.filter((k) => k.folder || wantFile).map((k) => <div key={k.id} className={"files-pick-row" + (pick && pick.id === k.id ? " on" : "")}
       onClick={() => { if (k.folder) { setAt(k.id); setPick(null); } else { setPick(k); setVal(""); } }}>{k.folder ? "📁 " : "📄 "}{k.name}</div>)}
@@ -11288,7 +11351,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient }) {
   if (f.dfrom || f.dto) chips.push(["d", `DOS ${f.dfrom ? fmtDate(f.dfrom) : "…"} to ${f.dto ? fmtDate(f.dto) : "…"}`]);
   if (f.gone === "show") chips.push(["gone", "Removed rows shown"]);
   const unchip = (k) => setF(k === "w" ? { ...f, wfrom: "", wto: "" } : k === "d" ? { ...f, dfrom: "", dto: "" } : k === "gone" ? { ...f, gone: "hide" } : { ...f, [k]: "" });
-  if (lq.loading && !lq.data) return <div className="card"><Spinner /></div>;
+  if (lq.loading && !lq.data) return <div className="card"><Loading /></div>;
   if (client && !all0.some((l) => l.client_id === client)) return <div className="card"><Empty>No ledger yet for {(ctx.clients.find((x) => x.id === client) || {}).name || "this client"}. Pick another client above.</Empty></div>;
   if (!all0.length) return <div className="card"><Empty>No ledger yet for your clients. The admin or the client's team lead makes them on the client's card (Clients & locations › Ledgers).</Empty></div>;
   return (
@@ -11359,7 +11422,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient }) {
               {picked.some((r) => r.status !== "review") && <button className={"btn sm" + (picked.every((r) => r.can_work) ? " primary" : "")} onClick={() => setAsg(true)}>Assign to…</button>}
               {sup && picked.some(pickable) && ["Send to AR", "Send to client", "Close - with comment"].map((d) => <button key={d} className="btn sm" onClick={() => setDec(d)}>{d === "Close - with comment" ? "Close: no help needed" : d === "Send to AR" ? "→ All to AR" : "✉ All to client"}</button>)}
               <button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button></span> : <span className="tiny muted">Only the client's supervisor or team lead decides kept-open rows.</span>}</div>}
-          {rq.loading && !rq.data && <Spinner />}
+          {rq.loading && !rq.data && <Loading />}
           <div className="table-wrap mt8"><table className="t"><thead><tr>
             <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title={canAssign ? "Pick every row shown that can be assigned or decided" : "Pick every kept-open, to-check or on-hold row shown"} /></th>
             <th>Row</th><th>Claim #</th>{hasCat && <th>Category</th>}{hasCat && <th><button type="button" className="btn link sm b" style={{ padding: 0 }} aria-pressed={oldest} onClick={() => setOldest(!oldest)} title={oldest ? "The longest waiting is on top. Press for the sheet's own order" : "Press to put the longest waiting on top"}>Waiting {oldest ? "▾" : "↕"}</button></th>}<th>Patient</th><th>DOS</th><th>Payer</th><th>Paid</th><th>Next step</th><th>Reason</th>{sup && rows.some(pickable) && <th style={{ minWidth: 200 }}>Action (supervisor)</th>}<th>Brahmastra</th>{posting && <th style={{ minWidth: 150 }}>EOB</th>}<th>In AR inventory</th><th>By</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
@@ -11419,7 +11482,7 @@ function LedgerLineHistory({ lg, r, onClose, onClaim }) {
     <div className="ledger-tabs" role="tablist" aria-label="History">
       <button type="button" role="tab" aria-selected={tab === "ops"} className={"ledger-tab" + (tab === "ops" ? " on" : "")} onClick={() => setTab("ops")}>Operations<b>{(d.ops || []).length}</b></button>
       <button type="button" role="tab" aria-selected={tab === "audit"} className={"ledger-tab" + (tab === "audit" ? " on" : "")} onClick={() => setTab("audit")}>Audit<b>{(d.audit || []).length}</b></button></div>
-    {q.loading && !q.data && <Spinner />}
+    {q.loading && !q.data && <Loading />}
     {q.data && !list.length && <Empty>{tab === "ops" ? "Nothing yet." : "This line was not audited yet."}</Empty>}
     <div className="stack mt8" style={{ gap: 8 }}>{list.map((e, i) => <div key={i} className="row top" style={{ gap: 10, alignItems: "flex-start", borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
       <span className="tiny muted" style={{ minWidth: 120 }}>{fmtWhen(e.at)}</span>
@@ -11475,7 +11538,7 @@ function LedgerWorkModal({ lg, rows, team, onClose, onDone }) {
       <div className="row" style={{ gap: 14 }} role="radiogroup" aria-label="How">{[["one", "To one person"], ["even", "Share evenly"]].map(([k, l]) => <label key={k} className="row" style={{ gap: 6 }}><input type="radio" name="ledger-how" checked={how === k} onChange={() => setHow(k)} /> {l}</label>)}</div>
       {!even ? <><Field label="Assign to"><select className="input" value={uid} onChange={(e) => setUid(e.target.value)} aria-label="Person"><option value="">Pick someone…</option>{team.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.emp_id}) · {fmtInt(u.open)} to work</option>)}</select></Field>
         {!team.length && <div className="alert warn small">Nobody on {desk} for this client has an Emp ID. Set them on the client card.</div>}</>
-        : err ? <div className="alert err small">{err}</div> : !plan ? <Spinner label="Working out who is in…" /> : <>
+        : err ? <div className="alert err small">{err}</div> : !plan ? <Loading label="Working out who is in…" /> : <>
           {plan.to.length ? <div className="table-wrap"><table className="t"><thead><tr><th>In today</th><th className="num">Gets</th></tr></thead><tbody>{plan.to.map((x) => <tr key={x.id}><td>{x.name} <span className="mono tiny">{x.emp_id}</span></td><td className="num"><b>{x.n}</b></td></tr>)}</tbody></table></div>
             : <div className="alert warn small">Nobody on {desk} for this client is in today. Pick one person instead.</div>}
           {plan.out.length > 0 && <div className="tiny muted">Not in today, so they get none: {plan.out.join(", ")}.</div>}</>}
@@ -11744,7 +11807,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       </div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         {tickable.length > 0 && <div className="bulk-give desk-bulk row" style={{ gap: 6, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 10, marginBottom: 8, background: "var(--card2)" }}>
           {!chosen.length ? <span className="small muted">Tick claims (or the box on top for all {fmtInt(tickable.length)} shown) to do the same thing to all of them at once.</span> : <>
             <b>{plural(chosen.length, "claim")} ticked</b><button className="btn sm link" onClick={() => setSel(new Set())}>Clear</button>
@@ -11836,7 +11899,7 @@ function LedgerReviewsView({ ctx, me, clientId }) {
       {LEDGER_REVIEW_KINDS.map(([k, l]) => <button key={k} className={"chip-btn " + (LEDGER_REVIEW_TONE[k] || "") + (kind === k ? " on" : "")} onClick={() => setKind(k)}>{l}: <b>{fmtInt(cn[k] || 0)}</b></button>)}
       {(cn.late || 0) > 0 && <span className="chip-btn arr">Over 2 working days: <b>{fmtInt(cn.late)}</b></span>}</div>
       <div className="tiny muted mt8">Posting never closes a claim in AR: the biller checks every CPT and closes it. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
-    <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+    <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
       <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Payer</th><th>DOS</th><th>Balance</th><th>From the ledger</th><th>Biller</th><th>Waiting</th></tr></thead><tbody>
         {rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
           <td><LedgerReviewTag rv={r.ledger_review} /></td><td className="small">{r.assigned_name || <span className="muted">not given</span>}</td>
@@ -11869,7 +11932,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
     <div className="overlay" data-layer="" ref={L.ref} onMouseDown={L.shade}>
       <div className="modal wide" ref={L.box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Claim profile" style={{ maxWidth: 1240, background: "var(--card2)", position: "relative" }}>
         <ErrorBox error={q.error} />
-        {!c && !q.error && <Spinner />}
+        {!c && !q.error && <Loading />}
         {c && (
           <div className="stack" style={{ gap: 14, paddingRight: 30 }}>
             <ClaimHeader c={c}>{c.view_share && <span className="badge amber" title="This client is shared with you view-only">view only</span>}{!ro && <button className="btn sm" onClick={() => setPatientOf(c.id)}>All claims of this patient</button>}<ClaimRemind c={c} /><CopyClaimLink c={c} /><button className="btn sm" onClick={L.close}>Close</button></ClaimHeader>
@@ -12512,7 +12575,7 @@ function AllocateView({ ctx, params, go, embedded }) {
             </div>
             <div className="card stack">
               <div className="row between"><h3>2 · Who works it</h3>{clientId && go && <button className="btn sm" onClick={() => go("clients", { client_id: clientId, focus: "people" })} title="Opens this client's card, where its people are added or taken off">Change people on the client card</button>}</div>
-              {!members ? <Spinner label="Loading the client's people…" /> : !members.length ? <div className="alert warn" style={{ fontSize: 13 }}>Nobody is on this client yet. Add its people on the client card, then come back.</div> : <>
+              {!members ? <Loading label="Loading the client's people…" /> : !members.length ? <div className="alert warn" style={{ fontSize: 13 }}>Nobody is on this client yet. Add its people on the client card, then come back.</div> : <>
                 <div className="small">Each person on <b>{(ctx.clients.find((c) => c.id === clientId) || {}).name}</b> can be given their daily target and 10 more today, less what they were given today already. Fewer claims than that: they are split evenly.</div>
                 <div className="pill-list">{members.map((m) => <span key={m.id} className={"badge " + (m.out ? "gray" : "teal")} style={m.out ? { opacity: .7 } : null}
                   title={m.joins ? `Joins on ${fmtDate(m.joins)}: no claims before that day` : m.out ? "Marked out today in Team today" : m.target != null ? (m.cap_own ? `Set by the team lead: ${m.cap} a day` : `Daily target ${m.target} and 10 more: ${m.cap} today`) + (m.given_today ? `, ${m.given_today} given already, so ${roomOf(m)} more` : "") : "Daily target"}>{m.name} {m.joins ? <span className="muted">joins {fmtDate(m.joins)}</span> : m.out ? <span className="red-ink">out today</span> : <b>{roomOf(m)}</b>}{!m.out && m.given_today > 0 && <span className="tiny"> ({m.given_today} given today)</span>}</span>)}</div>
@@ -12673,7 +12736,7 @@ function TeamTargets({ ctx, me }) {
         <span className="badge red must-tag">Comment is a must</span><input className={"input sm" + (commentOkUI(why) ? "" : " need-in")} style={{ flex: 1, minWidth: 220 }} maxLength={300} list="tg-whys" placeholder="Why does the target change? A few words" aria-label="Comment: why the target changes" aria-required="true" value={why} onChange={(e) => setWhy(e.target.value)} />
         <datalist id="tg-whys">{TG_WHYS.map((x) => <option key={x} value={x} />)}</datalist>
         <button type="button" className="btn sm" disabled={busy} onClick={wipe}>Clear</button><button type="button" className="btn sm primary" disabled={busy || !commentOkUI(why)} title={commentOkUI(why) ? "" : "Write the comment first, a few words"} onClick={save}>{busy ? "Saving…" : "Save targets"}</button></div>}
-      {!d && !q.error ? <Spinner label="Loading…" /> : d && !all.length ? <div className="card"><Empty>Nobody who reports to you in Purview Shastra has a daily target.</Empty></div> : d && <>
+      {!d && !q.error ? <Loading label="Loading…" /> : d && !all.length ? <div className="card"><Empty>Nobody who reports to you in Purview Shastra has a daily target.</Empty></div> : d && <>
         {!d.work_day && !many && <div className="alert warn">{fmtDate(day)} is a weekend or a holiday: no target is counted on it.</div>}
         <div className="grid g4">
           <Kpi tone="accent" label={"Target · " + dayTxt} value={tgFmt(dk, dayTotal)} sub={plural(rows.filter((r) => !r.out).length, "person", "people") + (post ? "" : " · " + unit) + (many ? ", each day" : "")} />
@@ -12705,7 +12768,7 @@ function TargetHistory({ r, onClose }) {
   const q = useRpc("team.targetHistory", { user_id: r.id }, [r.id]), rows = (q.data && q.data.rows) || [];
   return (
     <Modal title={"Targets · " + r.name} sub="Every change, newest first." onClose={onClose}><ErrorBox error={q.error} />
-      {!q.data && !q.error ? <Spinner label="Loading…" /> : !rows.length ? <Empty>No change yet.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>For</th><th className="num">Target</th><th className="num">QA</th><th>Comment</th><th>By</th></tr></thead>
+      {!q.data && !q.error ? <Loading label="Loading…" /> : !rows.length ? <Empty>No change yet.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>For</th><th className="num">Target</th><th className="num">QA</th><th>Comment</th><th>By</th></tr></thead>
         <tbody>{rows.map((x, i) => <tr key={i}><td>{x.kind === "day" ? fmtDate(x.day) : "Usual, from " + fmtDate(x.day)}</td><td className="num">{x.prod == null ? "usual" : tgFmt(x.desk, x.prod)}{x.inflow != null ? <div className="tiny muted">of {tgFmt(x.desk, x.inflow)} inflow</div> : null}</td>
           <td className="num">{x.qa == null ? "–" : x.qa + "%"}</td><td className="small">{x.reason}</td><td className="small">{x.by_name}<div className="tiny muted">{fmtWhen(x.at)}</div></td></tr>)}</tbody></table></div>}
     </Modal>);
@@ -12893,7 +12956,7 @@ function MissedModal({ row, kind, onClose }) {
   return (
     <Modal title={"Missed tasks · " + MISSED_KINDS[kind][0] + " · " + row.client} sub={MISSED_KINDS[kind][1]} onClose={onClose} wide
       footer={<button className="btn primary" onClick={onClose}>Close</button>}>
-      {!q.data ? <Spinner label="Loading…" /> : !rows.length ? <Empty>Nothing missed right now.</Empty> : (
+      {!q.data ? <Loading label="Loading…" /> : !rows.length ? <Empty>Nothing missed right now.</Empty> : (
         <div className="table-wrap"><table className="t">
           {kind === "ar" ? <>
             <thead><tr><th>Patient</th><th>Claim #</th><th>Payer</th><th>Balance</th><th>Biller</th><th>Allocated</th><th>Status</th></tr></thead>
@@ -12950,7 +13013,7 @@ function RaciView({ me, go }) {
     <div className="stack">
       <div className="row between"><div><h2>RACI</h2><div className="sub">One line per desk of each client: <b>A</b> is the team lead who answers for it, <b>R</b> are the people who work it (no limit). Responsible is <b>filled from Purview Shastra</b> (the people who report to the team lead) until someone edits it. Everyone from SME up reads it; team leads and managers edit their own clients.{vp ? " " + vp.name + " (VP) is always informed." : ""}</div></div></div>
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>{RACI_COLS.map(([k, l, h]) => <span key={k} className="badge gray" title={h}><b>{l[0]}</b> · {l}</span>)}</div>
-      {!q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>No active clients in your span yet.</Empty></div> : (
+      {!q.data ? <Loading label="Loading…" /> : !rows.length ? <div className="card"><Empty>No active clients in your span yet.</Empty></div> : (
         <div className="card tight"><div className="table-wrap"><table className="t">
           <thead><tr><th>Client</th><th>Desk</th><th>R · works it</th><th>A · accountable</th><th>C · consulted</th><th>I · informed</th><th title="AR: allocated before today, still not worked. Desks: past the TAT, open or finished late (30 days).">Missed</th><th /></tr></thead>
           <tbody>{rows.map((r) => { const ds = r.desks && r.desks.length ? r.desks : [{ key: "ar", label: "AR follow-up", a: r.a, backups: [], r: r.r, auto: false, ar: true, missed: (r.missed || {}).ar || 0 }]; return ds.map((d, di) => (
@@ -13225,7 +13288,7 @@ function DoubtsView({ me, go, params, refreshTasks }) {
   const again = useRef(q.reload), first = useRef(""); again.current = q.reload;
   useEffect(() => { const h = setInterval(() => { if (document.visibilityState === "visible") again.current(); }, 60000); return () => clearInterval(h); }, []);
   const reload = async () => { q.reload(); if (refreshTasks) refreshTasks(); };
-  if (!d || !t.data) return <><ErrorBox error={q.error || t.error} />{!q.error && !t.error && <Spinner label="Loading…" />}</>;
+  if (!d || !t.data) return <><ErrorBox error={q.error || t.error} />{!q.error && !t.error && <Loading label="Loading…" />}</>;
   if (!first.current) first.current = !d.wait.length && d.mine.some((x) => x.status === "answered") ? "ask" : "wait";   // it opens on what is new: a doubt waiting, else their own answer
   // someone doubts come to: every team lead and up, and anyone (a backup who is a biller) who has or had one
   const lead = me.role === "supervisor" || d.wait.length > 0 || d.past.length > 0, on = !lead ? "ask" : ["wait", "ask", "past"].includes(tab) ? tab : first.current, cur = d.wait.find((x) => x.id === sel) || d.wait[0], up = people.filter((p) => p.name !== (cur && cur.user_name));
@@ -13267,7 +13330,7 @@ function FeedbackInbox({ ctx, me, refreshFb }) {
         {people.map((u) => <span key={u.id} className="badge gray">{u.name} <button type="button" className="btn link sm" style={{ padding: "0 2px" }} disabled={busy || people.length < 2} title={people.length < 2 ? "Someone must get the feedback" : "Remove"} onClick={() => setTo(people.filter((x) => x.id !== u.id).map((x) => x.id))}>×</button></span>)}
         <span style={{ minWidth: 220 }}><Combo sm value={pick} onChange={(v) => { setPick(""); if (v) setTo([...people.map((x) => x.id), v]); }} placeholder="Add a person…" options={ctx.users.filter((u) => u.active && !people.some((x) => x.id === u.id)).map((u) => ({ id: u.id, label: u.name, sub: u.designation }))} /></span>
         <span className="tiny muted">Shreya and Sweety unless you pick others; only an admin changes this.</span></div>}
-      {!q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>{show === "new" ? "Nothing new. Feedback arrives here when someone uses the Feedback tab." : "Nothing here yet."}</Empty></div>
+      {!q.data ? <Loading label="Loading…" /> : !rows.length ? <div className="card"><Empty>{show === "new" ? "Nothing new. Feedback arrives here when someone uses the Feedback tab." : "Nothing here yet."}</Empty></div>
         : rows.map((r) => (
           <div key={r.id} className={"card fb-card " + r.kind}>
             <div className="row between top">
@@ -13376,7 +13439,7 @@ function LiveFloor({ ctx, me, go, q, clientId, locId, grouped, filtered }) {
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{grouped && <><div className="seg2">{[["tl", "By team lead"], ["one", "One list"]].map(([k, l]) => <button key={k} type="button" className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
           {byTl && <><button type="button" className="btn sm" onClick={() => setAll(true)}>Expand all</button><button type="button" className="btn sm" onClick={() => setAll(false)}>Collapse all</button></>}</>}
           <span className="small muted">click a name to open their claims, a claim number to open the claim</span></div></div>
-      {q.error ? <div className="alert err mt8">{q.error}</div> : !q.data ? <div className="mt8"><Spinner label="Loading…" /></div> : !rows.length ? <div className="mt8"><Empty>{filtered ? "Nobody here for this selection." : "Nobody on your team yet. Billers come from the roster and the clients' teams."}</Empty></div> : <>
+      {q.error ? <div className="alert err mt8">{q.error}</div> : !q.data ? <div className="mt8"><Loading label="Loading…" /></div> : !rows.length ? <div className="mt8"><Empty>{filtered ? "Nobody here for this selection." : "Nobody on your team yet. Billers come from the roster and the clients' teams."}</Empty></div> : <>
         {missing.map((r) => <div key={r.id} className="sh-alert mt8"><div className="ic">⚠</div>
           <div style={{ flex: 1, minWidth: 240 }}><b className="red-ink">{r.name} has not logged in to Shastra</b><div className="small">Shift {r.shift} · {r.shastra.sub} · no leave, week off or holiday in Shastra. May be absent. <b>{fmtInt(r.untouched)} claim{r.untouched === 1 ? "" : "s"}</b> on their desk {r.untouched === 1 ? "is" : "are"} not started.</div></div>
           {r.can_act !== false && r.untouched > 0 && <button type="button" className="btn primary" disabled={busy} onClick={() => shareOut(r)}>Reallocate {fmtInt(r.untouched)} equally</button>}
@@ -13433,7 +13496,7 @@ function CoachDrawer({ userId, onClose }) {
   const slots = useMemo(() => { if (!d) return []; const by = new Map(d.days.map((x) => [x.day, x])); const t0 = todayISO(); return Array.from({ length: 30 }, (_, i) => { const day = addDaysISO(t0, i - 29); return by.get(day) || { day, work: 0, skips: 0 }; }); }, [d]);
   return (
     <Modal title={d ? "Coaching · " + d.person.name : "Coaching"} sub={d ? [d.person.designation, d.person.reports_to_name ? "reports to " + d.person.reports_to_name : "", d.person.shift, "target " + d.person.capacity + " a day"].filter(Boolean).join(" · ") : ""} wide onClose={onClose}>
-      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : <div className="stack">
+      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Loading label="Loading…" /> : <div className="stack">
         <div className="c3-kpis">
           <Kpi tone="accent" label="Entries a day" value={d.avg_per_day} sub={"on " + d.worked_days + (d.worked_days === 1 ? " day" : " days") + " worked · target " + d.person.capacity} />
           <Kpi label="Entries · 30 days" value={fmtInt(d.entries)} sub={d.skips + " skipped"} />
@@ -13486,7 +13549,7 @@ function TemplatesList({ ctx, me }) {
         {canEdit && tab !== "removed" && <button className="btn primary" onClick={() => setEdit({ title: "", text: "", client_id: "", dept: forD || "ar" })}>New template</button>}</div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" style={{ alignSelf: "flex-start" }}>{[["in_use", "Templates"], ["removed", "Removed"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
         {!fixDept && <div className="seg2" style={{ alignSelf: "flex-start" }} aria-label="Who the templates are for">{[["", "All"], ...Object.entries(TPL_FOR)].map(([k, l]) => <button key={k} type="button" className={forD === k ? "on" : ""} onClick={() => setForD(k)}>{l}</button>)}</div>}</div>
-      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>{tab === "removed" ? "No template has been removed." : "No templates yet." + (canEdit ? " Add the notes your team types most often." : "")}</Empty></div> :
+      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Loading label="Loading…" /> : !rows.length ? <div className="card"><Empty>{tab === "removed" ? "No template has been removed." : "No templates yet." + (canEdit ? " Add the notes your team types most often." : "")}</Empty></div> :
         <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>Title</th><th>Text</th><th>For</th><th>Client</th><th>{tab === "removed" ? "Removed" : "Changed"}</th><th /></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id}><td className="b"><button type="button" className="btn link sm" style={{ padding: 0, fontWeight: 600, textAlign: "left" }} title="Who added and changed it, and when" onClick={() => setOpen(r.id)}>{r.title}</button></td><td className="small" style={{ maxWidth: 520, whiteSpace: "pre-wrap" }}>{r.text}</td><td className="small">{TPL_FOR[r.dept || "ar"]}</td><td className="small">{r.client_name || "every client"}</td><td className="small">{who(r)}</td>
             <td style={{ whiteSpace: "nowrap" }}>{canEdit && (tab === "removed" ? <button className="btn sm" disabled={busy} onClick={() => restore(r)}>Restore</button>
@@ -13510,7 +13573,7 @@ function TemplateTimeline({ id, onClose }) {
   const was = (label, a, b) => (a === b ? null : <div className="small mt8"><span className="tiny muted b">{label}</span><div className="tpl-was" style={{ whiteSpace: "pre-wrap", textDecoration: "line-through", opacity: 0.7 }}>{a || "–"}</div><div style={{ whiteSpace: "pre-wrap" }}>{b || "–"}</div></div>);
   return (
     <Modal title={t ? t.title : "Template"} sub={t ? (t.client_name || "every client") + (t.removed_at ? " · removed" : "") : ""} onClose={onClose}>
-      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Spinner label="Loading…" /> : (
+      {q.error ? <div className="alert err">{q.error}</div> : !d ? <Loading label="Loading…" /> : (
         <div className="stack">
           <div className="small" style={{ whiteSpace: "pre-wrap" }}>{t.text}</div>
           <div className="hist-tl">
@@ -13625,7 +13688,7 @@ function PeopleCompare({ me, own, scopeFixed }) {
         {on && d && !own && <button className="btn sm" style={{ marginLeft: "auto", marginBottom: 6 }} onClick={excel}>⬇ Excel</button>}
       </div>
       {!on ? <div className="tiny muted">Each person this period against the one before, every measure, with a read and a next step. Pick Last week or Last month.</div>
-        : q.error ? <ErrorBox error={q.error} /> : !d ? <Spinner label="Comparing…" /> : <>
+        : q.error ? <ErrorBox error={q.error} /> : !d ? <Loading label="Comparing…" /> : <>
         <div className="small muted"><b>{span(d.a)}</b> against <b>{span(d.b)}</b> · each cell: before → <b>now</b> and the change · green is the better direction</div>
         {!rows.length ? <Empty>Nobody here for these dates.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>Person</th>
           {ar ? <><th className="num">Claims worked</th><th className="num">Attainment</th><th className="num">QA score</th><th className="num">Errors</th><th className="num">Breaks + idle a day</th><th className="num">Time on system</th><th className="num">Late logins</th></>
@@ -13689,7 +13752,7 @@ function InventoryCompare({ clientId, startOn }) {
         {on && d && <button className="btn sm" style={{ marginLeft: "auto", marginBottom: 6 }} onClick={excel}>⬇ Excel of the compare</button>}
       </div>
       {!on ? <div className="tiny muted mt8">Compare the inventory with last week, last month or a date, from Brahmastra's own daily snapshots (no file to upload).</div>
-        : q.error ? <ErrorBox error={q.error} /> : !d ? <Spinner label="Reading the snapshots…" /> : <>
+        : q.error ? <ErrorBox error={q.error} /> : !d ? <Loading label="Reading the snapshots…" /> : <>
         {!A || !B ? <div className="alert info mt8">No snapshot {!A ? "for " + fmtDate(d.a) : "for " + fmtDate(d.b)} yet: Brahmastra keeps one a day from its first day, then every Sunday and month end after 45 days.</div> : null}
         <div className="grid dash-k6 mt8">
           <Kpi label="Workable AR" value={A ? fmtK(A.ar) : "–"} sub={B ? <>was {fmtK(B.ar)} · <CmpChange a={A && A.ar} b={B.ar} lowerBetter money /></> : ""} />
@@ -13747,7 +13810,7 @@ function InventoryStatusTab(props) {
           {canLead && <div style={{ minWidth: 210 }}><Field label="Team lead"><Combo value={leadId} onChange={setLeadId} placeholder="All team leads" options={leadsQ.data.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "biller") }))} /></Field></div>}
           {d && <div className="small muted" style={{ marginLeft: "auto", textAlign: "right" }}>{plural(d.clients.length, "client")} · last inventory upload <b>{ago(d.last_inventory)}</b><br />Month-end in <b>{plural(d.wd_left, "working day")}</b></div>}
         </div>
-        {q.error ? <ErrorBox error={q.error} /> : !d ? <Spinner label="Reading the inventory…" /> : <>
+        {q.error ? <ErrorBox error={q.error} /> : !d ? <Loading label="Reading the inventory…" /> : <>
           <div className="row between" style={{ marginTop: 14, flexWrap: "wrap" }}><div><span className="inv-lbl">Where the inventory stands</span> <span className="small muted">· {plural(INV_STAGES.reduce((t, [k]) => t + d.stages[k].n, 0), "open claim")} (at a desk or waiting on the client included) · {fmtK(INV_STAGES.reduce((t, [k]) => t + d.stages[k].bal, 0))}</span></div>
             <span className="small muted">Closed this month: <b className="teal-ink">{plural(d.closed.n, "claim")} · {fmtK(d.closed.bal)}</b></span></div>
           <InvStrip stages={d.stages} />
@@ -13825,7 +13888,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
           options={leadsQ.data.leads.map((l) => ({ id: l.id, label: l.name + " · " + plural(l.n, "biller") }))} /></Field></div>}
         <DateRange value={dr} onChange={setDr} />
         {(me.is_admin || me.access_all) && <button className="btn" style={{ marginLeft: "auto" }} onClick={() => go("audit")}>Audit trail</button>}</div>}
-      {!d ? <Spinner label="Loading…" /> : <>
+      {!d ? <Loading label="Loading…" /> : <>
         {!fixed && <><div className="grid dash-k6">
           <Kpi tone="accent" label="Workable AR" value={fmtMoney(t.ar)} sub={<>{plural(t.clients, "client")} · {t.at_risk ? <span className="red-ink b">{t.at_risk} at risk</span> : "none at risk"}{t.ar_month_ago ? <> · {chg(t.ar_comparable != null ? t.ar_comparable : t.ar, t.ar_month_ago, true) || "no change"} vs a month ago</> : null}</>} />
           <Kpi label="Unassigned" value={fmtInt(t.open_n)} sub={fmtMoney(t.open_bal) + " waiting for allocation"} />
@@ -13863,7 +13926,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
         <ClaimsSection compact ctx={ctx} go={go} clientId={clientId} setClientId={setClientId} locId="" setLocId={() => {}} leadId={leadId} leadName={leadName} rangeMs={ms} rangeLabel={rangeText(dr)} />
         <div className="c3-g2">
           {mgr && <div className="card"><div className="row between"><h3 className="c3-h">Managers side by side · {rangeText(dr).toLowerCase()}</h3></div>
-            {!mq.data ? <Spinner label="Loading…" /> : !mq.data.rows.length ? <Empty>No managers on the roster yet.</Empty> : <div className="table-wrap"><table className="t">
+            {!mq.data ? <Loading label="Loading…" /> : !mq.data.rows.length ? <Empty>No managers on the roster yet.</Empty> : <div className="table-wrap"><table className="t">
               <thead><tr><th>Manager</th><th className="num">Clients</th><th className="num">People</th><th className="num">Entries</th><th className="num">Skips</th><th className="num">Missed</th><th className="num" title="Client escalations in the Escalation tracker, open over 24 hours with no reason given">Client escalations &gt; 24 h</th><th className="num" title="Drishti's last finished month of each client it has scored, as in the SLA score average above and the Monday digest. With none of the clients scored in Drishti: the scores typed at month-end.">SLA avg</th></tr></thead>
               <tbody>{mq.data.rows.map((m) => <tr key={m.id}><td className="b">{m.name}</td><td className="num" title={m.clients.join(", ")}>{m.clients.length}</td><td className="num">{m.people}</td><td className="num">{fmtInt(m.entries)}</td><td className="num">{m.skips}</td><td className="num">{m.missed}</td><td className={"num " + (m.escalations_late ? "red-ink b" : "")}>{m.escalations_late}</td><td className="num">{m.sla_avg != null ? m.sla_avg + "%" : "–"}</td></tr>)}</tbody></table></div>}
             <div className="tiny muted mt8">Entries and skips by everyone under each manager in the roster; missed tasks, escalations and SLA for the clients in their span.</div></div>}
@@ -13902,7 +13965,7 @@ function AuditView({ ctx }) {
           <option value="">Every change</option><option value="access">Sharing</option><option value="raci">RACI</option><option value="user">Team members</option><option value="client">Clients</option><option value="creport">Client 360 report</option><option value="monthend">Month-end</option><option value="stack">Stack report</option><option value="feedback">Feedback</option><option value="settings">Settings</option><option value="template">Note templates</option><option value="alloc">Allocation</option><option value="server">Server errors</option></select>
         <span className="small muted" style={{ marginLeft: "auto" }}>{plural(rows.length, "change")}</span>
         <CsvBtn rows={rows} name="Audit trail" make={(r) => ({ When: fmtWhen(r.at), Who: r.user_name || "", What: AUDIT_LABEL[r.action] || r.action, Client: r.client_name || "", Detail: r.detail || "" })} /></div>
-      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Spinner label="Loading…" /> : !rows.length ? <div className="card"><Empty>No changes recorded yet. They are recorded from now on.</Empty></div> :
+      {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Loading label="Loading…" /> : !rows.length ? <div className="card"><Empty>No changes recorded yet. They are recorded from now on.</Empty></div> :
         <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Client</th><th>Detail</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id}><td className="small" style={{ whiteSpace: "nowrap" }}>{fmtWhen(r.at)}</td><td className="small">{r.user_name || "–"}</td><td className="small b">{AUDIT_LABEL[r.action] || r.action}</td><td className="small">{r.client_name || "–"}</td><td className="small">{r.detail}</td></tr>)}</tbody></table></div></div>}
     </div>
@@ -13941,7 +14004,7 @@ function DigestSpans({ clientId, me }) {
   const preview = (s) => act("p" + s.key, async () => setPrev(await rpc("digest.preview", { span: s.key })));
   const sendMe = (s) => act("m" + s.key, async () => { const r = await rpc("digest.sendMe", { span: s.key }); toast("A copy is on its way to " + r.to + "."); });
   const sendNow = (s) => act("n" + s.key, async () => { const r = await rpc("digest.sendNow", { span: s.key }); toast(r.sent || r.failed ? `Sent to ${r.sent}${r.failed ? ", " + r.failed + " failed" : ""}.` : "Everyone on this span already had this week's digest."); q.reload(); });
-  if (!d) return <div className="card no-print">{q.error ? <div className="alert err">{q.error}</div> : <Spinner label="Loading the Monday digest…" />}</div>;
+  if (!d) return <div className="card no-print">{q.error ? <div className="alert err">{q.error}</div> : <Loading label="Loading the Monday digest…" />}</div>;
   return (
     <div className="card no-print"><div className="row between"><h3 className="c3-h">Monday digest email</h3><span className="tiny muted">every Monday, about 8:30 AM IST</span></div>
       <div className="small">One email per manager's span: their clients' health, AR, over 90, collected, entries, what needs attention, client by client, and the team, for last week. It goes to the manager and every supervisor on those clients. No patient details.</div>
@@ -14002,7 +14065,7 @@ function ClientView({ ctx, me, go, params }) {
           <button className="btn c3-report" onClick={() => go("dashboard", { tab: "report", client_id: cid })} title="The client's report pack, on the Dashboard: its pages, charts and the PDF">Client 360 report ›</button></div>
       </div>
       {missing && <div className="alert">The client in the link is not one of your active clients. Showing {(active.find((c) => c.id === cid) || {}).name || "another client"} instead.</div>}
-      {!d ? <Spinner label="Loading…" /> : <>
+      {!d ? <Loading label="Loading…" /> : <>
         <div className={"c3-health " + hp[0]}><span className={"badge " + hp[0]}>● {hp[1]}</span>
           {d.reasons.length ? <ul>{d.reasons.map((r, i) => <li key={i} className={r.tone}>{r.text}</li>)}</ul> : <span className="small muted">Nothing needs attention: aging, timely filing, escalations and client requests are all within range.</span>}</div>
         <div className="c3-kpis">
@@ -14088,7 +14151,7 @@ function AuditPage(props) {
   const { me, params, handoffs } = props, s = useScopePick(me, params, "audit", handoffs);
   return <div className="stack">
     <h1>Audit</h1>
-    {!s.ready ? <Spinner label="Loading…" /> : <><ScopeSwitch s={s} />
+    {!s.ready ? <Loading label="Loading…" /> : <><ScopeSwitch s={s} />
       <React.Fragment key={s.cur}>{s.cur === "ev" ? <EvAudit me={me} go={props.go} /> : s.cur === "posting" ? <DeskQaView {...props} embedded /> : s.cur === "submission" ? <SubAudit {...props} /> : <QualityAuditView {...props} embedded />}</React.Fragment></>}
   </div>;
 }
@@ -14125,7 +14188,7 @@ function SubAudit(props) {
     <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">Submission quality, claim by claim, on your tracker's 11 points. Score: the right ones out of 11. A wrong Facility, Insurance or Patient / DOS makes it 0%. Pass {d ? Math.round(d.pass * 100) : 98}%.</div>
       <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l, c, tone]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}{c ? <span className={"badge " + tone} style={{ marginLeft: 6 }}>{c}</span> : null}</button>)}</div></div>
     <ErrorBox error={q.error} />
-    {!d ? (q.error ? null : <Spinner />) : <>
+    {!d ? (q.error ? null : <Loading />) : <>
       {!d.auditor && <div className="alert info small">The Submission audit is done by the Submission team lead of the client. You audit no Submission client.</div>}
       {cur === "todo" ? <SqaClaims meta={d} version={n} onOpen={setOpen} onChanged={again} /> : cur === "dash" ? <SqaDash meta={d} version={n} setTab={setTab} go={props.go} onOpen={setOpen} />
         : cur === "rebut" || cur === "rework" ? <SqaAnswers key={cur} what={cur} version={n} onOpen={setOpen} onChanged={again} /> : cur === "mine" ? <SqaMine onChanged={again} /> : <SqaErrorList params={d.params} />}
@@ -14150,7 +14213,7 @@ function SqaClaims({ meta, version, onOpen, onChanged }) {
         Audit: r.audit ? sqaState(r.audit)[1] : "Not audited", Score: r.audit ? stkPct(r.audit.score) : "", Wrong: r.audit ? r.audit.wrong.map((w) => w.name + ": " + w.note).join(" · ") : "" })} />
     </div>
     <ErrorBox error={q.error} />
-    {!d ? (q.error ? null : <Spinner />) : <div className="card tight">
+    {!d ? (q.error ? null : <Loading />) : <div className="card tight">
       <div className="row" style={{ gap: 8, minHeight: 32 }}>{ticked.length ? <><b className="small">{plural(ticked.length, "claim")} ticked</b><button className="btn sm primary" disabled={busy} onClick={clean}>✓ No error on {ticked.length === 1 ? "it" : "all " + ticked.length}</button><button className="btn sm link" onClick={() => setTick({})}>Clear</button></>
         : <span className="small muted">{plural(d.total, "claim")}. Checked and all right? Tick them and press No error. Found something wrong? Open the claim.</span>}</div>
       <div className="table-wrap mt8"><table className="t"><thead><tr><th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all on this page" disabled={!free.length} checked={free.length > 0 && ticked.length === free.length} onChange={(e) => setTick(e.target.checked ? Object.fromEntries(free.map((r) => [key(r), true])) : {})} /></th>
@@ -14207,7 +14270,7 @@ function SqaDash({ meta, version, setTab, go, onOpen }) {
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}><SqaPeriod month={month} setMonth={setMonth} clientId={clientId} setClientId={setClientId} clients={meta.clients} /><span style={{ flex: 1 }} />
       <button className="btn" disabled={!d || !d.audits.length} onClick={download} title="Your tracker's sheets, filled from Brahmastra">⬇ Excel (your tracker)</button></div>
     <ErrorBox error={q.error} />
-    {!d ? (q.error ? null : <Spinner />) : <>
+    {!d ? (q.error ? null : <Loading />) : <>
       <div className="grid sqa-kpis">
         <Kpi label="Team score" value={stkPct(t.score)} sub={"pass " + Math.round(d.pass * 100) + "% · average of the audits"} tone={t.score != null && t.score < d.pass ? "bad" : t.score != null ? "good" : undefined} />
         <Kpi label="Audited" value={fmtInt(t.audited)} sub={"of " + plural(t.worked, "claim") + " worked"} tone="accent" onClick={() => setTab("todo")} />
@@ -14225,14 +14288,14 @@ function SqaDash({ meta, version, setTab, go, onOpen }) {
     </>}
     {stage && <StageModal b={stage} desk="submission" onClose={() => setStage(null)} onSaved={() => { setStage(null); q.reload(); }} />}
     <h3>Production against the target</h3>
-    {pq.data ? pq.data.sub_lead && <PqaDeck meta={pq.data} kind="submission" setTab={() => {}} go={go} onChanged={pq.reload} /> : <><ErrorBox error={pq.error} />{!pq.error && <Spinner />}</>}
+    {pq.data ? pq.data.sub_lead && <PqaDeck meta={pq.data} kind="submission" setTab={() => {}} go={go} onChanged={pq.reload} /> : <><ErrorBox error={pq.error} />{!pq.error && <Loading />}</>}
   </div>;
 }
 /* the rebuttals to answer and the errors to fix, open first, whatever their month */
 function SqaAnswers({ what, version, onOpen, onChanged }) {
   const q = useRpc("sqa.deck", {}, [version]), reb = what === "rebut", [say, setSay] = useState(null), open = (a) => (reb ? a.rb_state === "raised" : !a.fixed_at);
   const rows = [...((q.data && (reb ? q.data.rebuttals : q.data.rework)) || [])].sort((a, b) => (open(b) ? 1 : 0) - (open(a) ? 1 : 0));
-  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
     <div className="row" style={{ gap: 8 }}><div className="small muted">{reb ? "Agree takes the error off: the score is 100% again. Disagree keeps it, and the claim is still to fix." : "Every error goes to the person who worked the claim. It is done once they fix it and click Fixed it."}</div><CsvBtn rows={rows} name={reb ? "Submission audit rebuttals" : "Submission audit rework"} style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
     <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Person</th><th>Client</th><th>What is wrong</th><th className="r">Score</th><th>{reb ? "Rebuttal" : "Fix"}</th><th>State</th><th></th></tr></thead>
       <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td>{a.submitter_name}<div className="tiny muted">{fmtDate(a.work_day)}</div></td><td className="small">{a.client}</td><td><SqaWrong a={a} /></td><td className="num">{sqaScoreUi(a)}</td>
@@ -14245,7 +14308,7 @@ function SqaAnswers({ what, version, onOpen, onChanged }) {
 /* a submitter's own audits: the month's score, and their errors to fix or rebut */
 function SqaMine({ onChanged }) {
   const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
-  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   const act = async (op, a, extra) => { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); }, todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", m = d.month;
   return <div className="stack">
     <div className="grid g4"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
@@ -14301,7 +14364,7 @@ function QualityAuditView(props) {
         <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l, n, tone]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}{n ? <span className={"badge " + (tone || "gray")} style={{ marginLeft: 6 }}>{n}</span> : null}</button>)}</div>
       </div>
       <ErrorBox error={q.error} />
-      {!d ? <Spinner /> : cur === "dash" ? <AuditDash meta={d} me={me} ctx={props.ctx} onAudit={setOpen} />
+      {!d ? <Loading /> : cur === "dash" ? <AuditDash meta={d} me={me} ctx={props.ctx} onAudit={setOpen} />
         : cur === "todo" ? <AuditClaims meta={d} me={me} onAudit={setOpen} version={ver} />
         : cur === "rebut" ? <AuditRebuttals meta={d} me={me} onChanged={reload} onOpen={setOpen} />
         : cur === "rework" ? <AuditRework meta={d} onOpen={setOpen} />
@@ -14334,7 +14397,7 @@ function DentalEvBoard({ me }) {
       <Field label="Search"><input className="input sm" placeholder="Name or EMP ID" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></Field>
       <button className="btn sm" style={{ marginBottom: 6 }} disabled={!list.length} onClick={csv}>Download shown (CSV)</button>
     </div>
-    <ErrorBox error={b.error} />{b.loading && !d && <Spinner />}
+    <ErrorBox error={b.error} />{b.loading && !d && <Loading />}
     {d && !d.clients.length && <div className="card"><Empty>No dental (Eligibility Verification) client is yours yet.</Empty></div>}
     {d && d.clients.length > 0 && <>
       <div className="grid g5">
@@ -14415,7 +14478,7 @@ function AuditDash({ meta, me, onAudit }) {
   return (
     <div className="stack">
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}><AuditClientDay meta={meta} f={f} setF={setF} day />{d && <span className="small muted">DOW: {range}</span>}</div>
-      <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+      <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
       {d && <>
         <div className="grid g5">
           <Kpi label={"Claims worked · " + range} value={fmtInt(k.worked || 0)} sub={plural(k.billers || 0, "biller")} />
@@ -14571,7 +14634,7 @@ function AuditClaims({ meta, me, onAudit, version }) {
         </div>
         <div className="seg2"><button className={view === "claims" ? "on" : ""} onClick={() => setView("claims")}>Claims worked</button><button className={view === "set" ? "on" : ""} onClick={() => setView("set")}>My audit set{set.length ? <span className="badge blue" style={{ marginLeft: 6 }}>{set.length}</span> : null}</button></div>
       </div>
-      <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+      <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
       {view === "set" ? <AuditSetView set={set} saveSet={saveSet} me={me} onAudit={onAudit} version={version} /> : d && <>
         <div className="grid g6">
           <Kpi label="Claims worked" value={fmtInt(k.all || 0)} sub={plural(d.billers.length, "biller")} on={f.plan === "all"} onClick={() => setF({ ...f, plan: "all" })} />
@@ -14673,7 +14736,7 @@ function AuditSetView({ set, saveSet, me, onAudit, version }) {
   };
   if (!set.length) return <div className="card"><Empty>Your audit set is empty. In All claims, tick claims or use "Add 10 per biller". The set stays on this computer until you clear it.</Empty></div>;
   return <div className="stack">
-    <ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+    <ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
     <div className="grid g6">
       <Kpi label="Claims in my set" value={fmtInt(all.length)} sub={plural(byB.size, "biller")} on={!st} onClick={() => setSt("")} />
       <Kpi label="Audited" value={fmtInt(aud.length)} sub={fmtInt(n("not") + n("draft")) + " not audited yet"} on={st === "not"} onClick={() => setSt(st === "not" ? "" : "not")} />
@@ -14722,7 +14785,7 @@ function AuditForm({ noteId, me, ctx, onClose, onSaved }) {
   const [yes, setYes] = useState(null), [notes, setNotes] = useState({}), [form, setForm] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false), [claim, setClaim] = useState(false), [tab, setTab] = useState("audit");
   useEffect(() => { if (!d) return; const e = (a && a.errors) || []; setYes(new Set(e.map((x) => x.key))); setNotes(Object.fromEntries(e.map((x) => [x.key, x.note || ""])));
     setForm({ audit_type: (a && a.audit_type) || "Data Audit", voip: (a && a.voip) || "", category: (a && a.category) || "Random (sampling)", qa_note: (a && a.qa_note) || "", suggestion: (a && a.suggestion) || "", rework: !!(a && a.rework), qa_status: (a && a.qa_status) || "" }); }, [d]);
-  if (!d || !yes || !form) return <Modal title="Audit" onClose={onClose} wide><ErrorBox error={q.error} /><Spinner /></Modal>;
+  if (!d || !yes || !form) return <Modal title="Audit" onClose={onClose} wide><ErrorBox error={q.error} /><Loading /></Modal>;
   const errs = d.errors.filter((e) => yes.has(e.key)).map((e) => ({ ...e, note: notes[e.key] || "" })), sc = ro && a ? a : qaScoreOfUi(errs), ent = d.entry;
   const groups = [...new Set(d.errors.map((e) => e.group))];
   const set = (k, on) => { const s = new Set(yes); if (on) s.add(k); else s.delete(k); setYes(s); };
@@ -14786,7 +14849,7 @@ function AuditClaimFacts({ claimId }) {
   const q = useRpc("claims.get", { id: claimId, audit: 1 }, [claimId]);
   const c = q.data && q.data.claim, ho = (q.data && q.data.handoffs) || [];
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!c) return <Spinner />;
+  if (!c) return <Loading />;
   const last = ho.slice().sort((a, b) => (b.done_at || b.created_at || 0) - (a.done_at || a.created_at || 0))[0];
   const F = [["Payer · plan", [c.payer, c.plan || c.carrier].filter(Boolean).join(" · ")], ["DOS · CPT", [c.dos ? fmtDate(c.dos) : "", c.cpt].filter(Boolean).join(" · ")],
     ["Billed · balance", [c.billed == null ? "" : fmtMoney(c.billed, 2), fmtMoney(c.balance, 2)].filter(Boolean).join(" · ")], ["Age · bucket · tier", [c.age_days == null ? "" : c.age_days + " days", c.bucket, c.tier].filter(Boolean).join(" · ")],
@@ -14802,7 +14865,7 @@ function AuditPatientClaims({ claimId }) {
   const q = useRpc("claims.byPatient", { id: claimId, audit: 1 }, [claimId]);
   const [open, setOpen] = useState(null);
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!q.data) return <Spinner />;
+  if (!q.data) return <Loading />;
   const rows = q.data.rows || [];
   return <div><div className="small muted">{plural(rows.length, "claim")} of this patient on this client{q.data.account_no ? " · account " + q.data.account_no : ""}</div>
     <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>DOS</th><th className="num">Balance</th><th>State</th><th>Last SAAG</th><th>Last worked</th></tr></thead>
@@ -14817,7 +14880,7 @@ function MyQuality({ onChanged, onOpen }) {
   const d = q.data, [rb, setRb] = useState(null);
   const accept = async (id) => { try { await rpc("qaa.accept", { id }); toast("Accepted. Fix the claim: it is first on your list."); q.reload(); onChanged(); } catch (e) { toast(e.message, "err"); } };
   return <div className="stack">
-    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <>
       <div className="grid g5">
         <Kpi label="My QA score, this month" value={qaPctUi(d.month.score)} tone={d.month.score == null ? "" : d.month.score >= 0.98 ? "good" : "bad"} sub={"pass 98% · " + plural(d.month.audits, "audit")} />
@@ -14861,7 +14924,7 @@ function AuditRebuttals({ me, onChanged, onOpen }) {
   const rbCsv = (a) => ({ "Claim #": a.claim_no || "", Biller: a.biller_name || "", Client: a.client_name || "", "Errors rebutted": (a.errors || []).filter((e) => (a.rb_keys || []).includes(e.key)).map((e) => e.name).join("; "),
     "Biller says": a.rb_reason || "", "Team lead note": a.rb_tl_note ? (a.rb_tl_name || "") + ": " + a.rb_tl_note : "", Score: qaPctUi(a.score), Verdict: a.rb_state === "agreed" ? "Agreed" : a.rb_state === "disagreed" ? "Not agreed" : "Waiting", "Verdict note": a.rb_verdict_note || "", By: a.rb_by_name || "" });
   const T = ({ rows, empty }) => <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Client</th><th>Errors rebutted</th><th>Biller says</th><th>Score</th><th></th></tr></thead><tbody>{rows.map((a) => <Row key={a.id} a={a} />)}{!rows.length && <tr><td colSpan={7}><Empty>{empty}</Empty></td></tr>}</tbody></table></div>;
-  return <div className="stack"><ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+  return <div className="stack"><ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <>{me.role === "supervisor" && <div className="card tight"><div className="row" style={{ gap: 8 }}><b>To re-audit (team lead)</b><CsvBtn rows={d.tl} make={rbCsv} name="Rebuttals to re-audit" style={{ marginLeft: "auto" }} /></div><T rows={d.tl} empty="No rebuttal waits for your re-audit." /></div>}
       <div className="card tight"><div className="row" style={{ gap: 8 }}><b>Verdict (your audits)</b><CsvBtn rows={d.qa} make={rbCsv} name="Rebuttals for verdict" style={{ marginLeft: "auto" }} /></div><div className="tiny muted">Agree takes the rebutted errors off and the score is revised. Disagree keeps them: the biller does the rework.</div><T rows={d.qa} empty="No rebuttal waits for your verdict." /></div>
       <div className="card tight"><div className="row" style={{ gap: 8 }}><b>Decided</b><CsvBtn rows={d.done} make={rbCsv} name="Rebuttals decided" style={{ marginLeft: "auto" }} /></div><div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Verdict</th><th>By</th><th>Score now</th></tr></thead><tbody>{d.done.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td>{a.biller_name}</td><td><span className={"badge " + (a.rb_state === "agreed" ? "green" : "red")}>{a.rb_state === "agreed" ? "Agreed" : "Not agreed"}</span> <span className="tiny muted">{a.rb_verdict_note}</span></td><td className="small">{a.rb_by_name}</td><td>{qaPctUi(a.score)}</td></tr>)}</tbody></table></div></div></>}
@@ -14880,7 +14943,7 @@ function RebutActModal({ a, onClose, onSaved }) {
 function AuditRework({ onOpen }) {
   const q = useRpc("qaa.rework", {}, []), rows = (q.data && q.data.rows) || [];
   const open = rows.filter((r) => !r.done_at).length;
-  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
     <div className="row" style={{ gap: 8 }}><div className="small muted">{plural(open, "rework")} open · {plural(rows.length - open, "done")}. Done once the biller saves an entry on the claim after the audit.</div>
       <CsvBtn rows={rows} name="Audit rework" style={{ marginLeft: "auto" }} make={(r) => ({ "Claim #": r.claim_no || "", Biller: r.biller_name || "", Client: r.client_name || "", Audited: fmtWhen(r.submitted_at), Score: qaPctUi(r.score), State: r.done_at ? "Done " + fmtWhen(r.done_at) : "Open" })} /></div>
     <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Client</th><th>Audited</th><th>Score</th><th>State</th><th></th></tr></thead>
@@ -14901,7 +14964,7 @@ function AuditReports({ meta }) {
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}><AuditClientDay meta={meta} f={f} setF={setF} /><Field label="Month"><input type="month" className="input sm" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} /></Field>
       <button className="btn sm" style={{ marginBottom: 6 }} disabled={!(l.data && l.data.rows.length)} onClick={csv}>Download audits (CSV, QA sheet columns)</button></div>
-    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <>
       <div className="grid g4"><Kpi label="Audits" value={fmtInt(d.total.audits)} /><Kpi label="QA score" value={qaPctUi(d.total.score)} tone={d.total.score == null ? "" : d.total.score >= 0.98 ? "good" : "bad"} sub="pass 98%" />
         <Kpi label="Fatal / Major / Non-fatal" value={d.total.fatal + " / " + d.total.major + " / " + d.total.nonfatal} /><Kpi label="Top error" value={d.total.top_error || "–"} /></div>
@@ -14970,7 +15033,7 @@ function DeskQaView(props) {
         <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <ErrorBox error={q.error} />
-      {!d ? <Spinner /> : !subs.length ? <div className="card"><Empty>Nothing here for you yet: it shows once your Emp ID is on a ledger row, or you are a desk supervisor of a client.</Empty></div>
+      {!d ? <Loading /> : !subs.length ? <div className="card"><Empty>Nothing here for you yet: it shows once your Emp ID is on a ledger row, or you are a desk supervisor of a client.</Empty></div>
         : cur === "deck" ? <PqaDeck key={"p" + n} meta={d} kind="posting" setTab={setTab} go={props.go} onChanged={again} />
         : cur === "checks" ? <PqaChecks key={"c" + n} meta={d} onOpen={setOpen} />
         : cur === "rework" ? <PqaList key={"w" + n} what="rework" onChanged={again} onOpen={setOpen} />
@@ -15005,7 +15068,7 @@ function PqaDeck({ meta, kind, setTab, go, onChanged }) {
       <Field label="Client"><select className="input sm" value={clientId} onChange={(e) => setClientId(e.target.value)}><option value="">All my clients ({cls.length})</option>{cls.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       {go && <button className="btn" onClick={() => go("thirdeye")}>Open Sasha's Third Eye</button>}
     </div>
-    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <>
       {gaps.length > 0 && <div className="alert warn"><b>{post ? "Payment posting" : "Submission"} target not set on {plural(gaps.length, "client")}.</b> People see their production against it: set it.
         <div className="row mt8" style={{ gap: 14, flexWrap: "wrap" }}>{gaps.map((g) => <span key={g.id} className="small"><b>{g.name}</b> <DeskTargetCell client={g} kind={kind} target={null} onSaved={() => { q.reload(); onChanged && onChanged(); }} /></span>)}</div></div>}
@@ -15058,7 +15121,7 @@ function PqaChecks({ meta, onOpen }) {
           "Why suggested": (r.reasons || []).map((x) => x.text).join(" | "), "In my audit set": r.in_set ? "Yes" : "", Audit: a ? (a.errors ? plural(a.errors, "error") : "No error") : r.audit ? "Draft" : "Not audited", Auditor: a ? a.auditor_name || "" : "" }; }} />
       <button className="btn" disabled={!d || !d.rows.length} onClick={download}>Download Excel (check-wise)</button>
     </div>
-    <ErrorBox error={q.error} />{q.loading && !d && <Spinner />}
+    <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <><div className="grid g4">
       <Kpi label="Checks / EFTs" value={fmtInt(t.checks)} sub={month} tone="accent" /><Kpi label="Posted" value={fmtMoney(t.posted, 2)} sub="sum of Paid on their lines" />
       <Kpi label="Audited" value={t.audited + " of " + t.checks} sub={"suggested " + (t.suggested || 0) + " · " + (t.suggested_left || 0) + " left" + (t.by_error ? " · " + t.by_error + " like a past error" : "")} /><Kpi label="Audited checks not matching" value={fmtInt(t.not_matching)} tone={t.not_matching ? "bad" : undefined} sub="check amount against posted" /></div>
@@ -15084,7 +15147,7 @@ function PqaCheckModal({ ledgerId, k, onClose, onSaved }) {
   const [amt, setAmt] = useState(""), [remarks, setRemarks] = useState(""), [marks, setMarks] = useState({}), [sel, setSel] = useState(null), [busy, setBusy] = useState(false);
   useEffect(() => { if (!d) return; setAmt(d.audit && d.audit.check_amount != null ? String(d.audit.check_amount) : ""); setRemarks((d.audit && d.audit.remarks) || "");
     const m = {}; for (const l of d.lines) if (l.audit) m[l.rid] = Object.fromEntries((l.audit.cats || []).map((c) => [c.key, { mark: c.mark, note: c.note || "" }])); setMarks(m); setSel(d.lines[0] ? d.lines[0].rid : null); }, [d]);
-  if (!d) return <Modal title="Check" onClose={onClose} wide><ErrorBox error={q.error} />{!q.error && <Spinner />}</Modal>;
+  if (!d) return <Modal title="Check" onClose={onClose} wide><ErrorBox error={q.error} />{!q.error && <Loading />}</Modal>;
   const done = d.audit && d.audit.state === "submitted", ed = d.can_audit && !done, n = Number(String(amt).replace(/[$,\s]/g, "")), has = amt !== "" && Number.isFinite(n), diff = has ? Math.round((d.check.posted - n) * 100) / 100 : null;
   const stOf = (rid) => { const m = marks[rid] || {}, v = Object.values(m); return v.some((x) => x.mark === "Yes") ? "Error" : v.some((x) => x.mark === "FYI") ? "FYI" : "No Error"; };
   const set = (rid, key, mark) => setMarks((m) => { const cur = { ...(m[rid] || {}) }; if (!mark) delete cur[key]; else cur[key] = { mark, note: (cur[key] && cur[key].note) || "" }; return { ...m, [rid]: cur }; });
@@ -15142,7 +15205,7 @@ function PqaSayModal({ title, sub, label, extra, onClose, onSay }) {
 function PqaList({ what, onChanged, onOpen }) {
   const q = useRpc("pqa.deck", { kind: "posting", period: "month" }, []), [say, setSay] = useState(null);
   const rows = (q.data && q.data[what]) || [], reb = what === "rebuttals";
-  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Spinner />}
+  return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
     <div className="row" style={{ gap: 8 }}><div className="small muted">{reb ? "A poster's rebuttal comes straight to the auditor. Agree takes the error off the line; Disagree keeps it and the rework." : "Every error line goes to its poster. Done once the poster fixes the ledger and clicks Fixed it."}</div>
       <CsvBtn rows={rows} name={reb ? "Posting audit rebuttals" : "Posting audit rework"} style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Poster: a.poster_name || "", Client: a.client_name || "", Error: pqaErrText(a), Score: a.score == null ? "" : qaPctUi(a.score),
         [reb ? "Rebuttal" : "What is wrong"]: reb ? a.rb_reason || "" : (a.cats || []).map((c) => c.note).filter(Boolean).join(" · "), Answer: a.rb_note ? (a.rb_by_name || "") + ": " + a.rb_note : "", "Fixed note": a.fixed_note || "", Audited: fmtWhen(a.submitted_at), State: pqaStateText(a) })} /></div>
@@ -15158,7 +15221,7 @@ function PqaList({ what, onChanged, onOpen }) {
 /* a poster's (or a submitter's) own screen: today's production against the target, quality, and their error lines */
 function PqaMine({ meta, onChanged, onOpen }) {
   const q = useRpc("pqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
-  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Spinner />}</div>;
+  if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
@@ -15329,7 +15392,7 @@ function ProfileRaci({ c, f, opts, setResp, ctx, me, extra, tab, setTab, busy, m
         <td><Combo value={x.backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder="Optional…" options={not(x.lead)} /></td>
         <td>{x.backup ? <Combo value={x.backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder="Optional…" options={not(x.lead, x.backup)} /> : <span className="tiny muted">after backup 1</span>}</td></tr>; })}</tbody></table></div>{saveBtn}</>
       : <div className="tiny muted">Pick the scope of work first (step 2).</div>)}
-    {(cur === "c" || cur === "i") && (row ? <RaciCiEdit key={cur + (row.updated_at || "")} what={cur} row={row} people={people} vp={vp} onSaved={() => raciQ.reload()} /> : raciQ.data ? <div className="tiny muted">Save the profile first.</div> : <Spinner />)}
+    {(cur === "c" || cur === "i") && (row ? <RaciCiEdit key={cur + (row.updated_at || "")} what={cur} row={row} people={people} vp={vp} onSaved={() => raciQ.reload()} /> : raciQ.data ? <div className="tiny muted">Save the profile first.</div> : <Loading />)}
   </div>;
 }
 /* one desk's Responsible people: a name added or taken off is saved at once; Use Shastra undoes the hand-made list */
@@ -15993,7 +16056,7 @@ function WorkflowPanel({ me, go, allowed, onClose }) {
   const say = (x) => { const own = x.mine.filter((m) => m.as !== "team"); return own.length ? "You: " + wfSay(own) : wfSay(x.mine); };
   return <SidePanel className="wf-panel" label="Workflow" onClose={onClose}>
     <div className="wf-head"><h1>Workflow</h1><span className="sub">{all ? "How the work runs for each client." : "Your clients only."}</span><button type="button" className="btn sm" onClick={onClose}>Close</button></div>
-    {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Spinner label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
+    {error ? <div className="alert err mt">{error}</div> : loading && !data ? <Loading label="Loading…" /> : !c ? <div className="card mt"><Empty>No client is assigned to you yet. Your name has to be on the client card (Manage › Clients & locations), as the person or a backup.</Empty></div> : <>
       <div className="wf-pick" role="group" aria-label="Client">{list.map((x) => <button type="button" key={x.id} className={x === c ? "on" : ""} aria-pressed={x === c} title={say(x)} onClick={() => { WF_LAST = x.id; setPick(x.id); }}>{x.name}</button>)}</div>
       <WfChart key={c.id + ch.key} name={c.name} chart={ch} open={open} tabs={charts.map((x) => [x.key, x.title])} onTab={(k) => { WF_TAB = k; setTab(k); }} /></>}
   </SidePanel>;
@@ -16019,7 +16082,7 @@ function EvView({ me, params, go }) {
   // the numbers come again by themselves every 3 minutes (owner, 23 Dec 2026), as the sheets are read
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState === "visible") { sum.reload(); if (canBoard && tab === "qa") board.reload(); } }, 180000); return () => clearInterval(t); }, [clientId, month, tab, everyClient]);
   if (meta.error) return <ErrorBox error={meta.error} />;
-  if (!M) return <Spinner label="Loading Eligibility Verification…" />;
+  if (!M) return <Loading label="Loading Eligibility Verification…" />;
   if (!M.clients.length) return <div className="card"><Empty>No client yet. The EV screens show the clients you are on.</Empty></div>;
   const s = sum.data;
   const set = (k, v) => setF((x) => ({ ...x, [k]: x[k] === v ? "" : v }));
@@ -16044,8 +16107,8 @@ function EvView({ me, params, go }) {
       </div></div>
       {tab !== "upload" && s && <EvSyncLine s={s} clientId={clientId} reload={reload} />}
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
-      {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Spinner label="Opening…" />)
-        : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Spinner label="Working the month out…" />
+      {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Loading label="Opening…" />)
+        : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Loading label="Working the month out…" />
         : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <><EvToday clientId={clientId} readAt={(s.sync || {}).read_at} /><h3 style={{ margin: "6px 0 0" }}>The month · {monthLabel(month)}</h3></>}<EvProd s={s} month={month} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} me={me} /></>
         : tab === "qa" ? <EvQa s={s} board={canBoard ? board : null} all={everyClient} setAll={setEveryClient} />
         : <div className="stack">
@@ -16121,7 +16184,7 @@ function EvBreakdown({ s, month, onForm }) {
         <div className="row" style={{ gap: 8 }}><select className="input sm" style={{ width: "auto" }} aria-label="Months shown" value={n} onChange={(e) => setN(Number(e.target.value))}>{[[1, "This month"], [3, "Last 3 months"], [6, "Last 6 months"], [12, "Last 12 months"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <button className="btn sm" disabled={!d || !d.months.length} onClick={dl}>⬇ Download</button></div></div>
       <ErrorBox error={q.error} />
-      {!d ? (q.error ? null : <Spinner />) : !d.months.length ? <Empty>Nothing yet.</Empty> :
+      {!d ? (q.error ? null : <Loading />) : !d.months.length ? <Empty>Nothing yet.</Empty> :
       <div className="table-wrap mt"><table className="t dev-conso ev-bd"><thead><tr><th>User</th><th>Location</th>
         {cols.map((c) => <th key={c} className="sort" style={R} title="Filter the page to this form type" onClick={() => onForm(c)}>{c}{f.form === c ? " ✓" : ""}</th>)}
         <th style={R}>Present days</th><th style={R} className="dev-c1">Total incl. RV</th><th style={R} className="dev-c1">Avg / day incl. RV</th>
@@ -16159,7 +16222,7 @@ function EvStackCard({ s, me }) {
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" role="radiogroup" aria-label="Who is ranked">{[[true, "Whole EV team"], [false, "This client"]].map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={all === k} className={all === k ? "on" : ""} onClick={() => setAll(k)}>{l}</button>)}</div>
           <button className="btn sm" disabled={!d} onClick={() => setCrit(true)}>How it is worked out</button><button className="btn sm" disabled={!rows.length} onClick={dl}>⬇ Download</button></div></div>
       <ErrorBox error={q.error} />
-      {!d ? (q.error ? null : <Spinner label="Working out the month…" />) : !rows.length ? <Empty>{d.not_started ? "The rank starts after the first finished day of " + d.label + "." : "Nobody in your team has counted work in " + d.label + " yet."}</Empty> : <>
+      {!d ? (q.error ? null : <Loading label="Working out the month…" />) : !rows.length ? <Empty>{d.not_started ? "The rank starts after the first finished day of " + d.label + "." : "Nobody in your team has counted work in " + d.label + " yet."}</Empty> : <>
         {d.current && <div className="small muted mt8">{d.label} is still under way: worked out up to {stkDay(d.through)}.</div>}
         {d.floor.state !== "ok" && rows.some((r) => !r.locked) && <div className="alert warn small mt8">Purview Shastra's attendance is not in for these days: leave, late logins, breaks and time on system are empty.</div>}
         <div className="table-wrap mt"><table className="t stk-t"><thead><tr>
@@ -16274,7 +16337,7 @@ function EvQa({ s, board, all, setAll }) {
   // a client with no Eligibility Verification on its card is not on the board: its own month is shown instead
   const lead = !!board && !(board.error && !all), d = lead ? board.data : evQaOf(s);
   if (lead && board.error) return <ErrorBox error={board.error} />;
-  if (!d) return <Spinner label="Working the quality out…" />;
+  if (!d) return <Loading label="Working the quality out…" />;
   const k = d.kpis, qq = find.trim().toLowerCase(), many = lead && d.clients.length > 1, wide = lead && !d.client_id;
   const list = d.people.filter((p) => (!show || (show === "need" ? p.need > 0 : p.state === show)) && (!qq || [p.name, p.emp_id].some((x) => String(x || "").toLowerCase().includes(qq))));
   const audited = d.people.filter((p) => p.audits), top = d.errors[0], marks = d.errors.reduce((t, e) => t + e.count, 0);
@@ -16389,7 +16452,7 @@ function EvRows({ s, clientId, month, f, only }) {
           <div className="row" style={{ gap: 4 }}>{[["prod", "Production rows"], ["qa", "QA rows"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (kind === k ? "on" : "")} onClick={() => setKind(k)}>{l}</button>)}</div>
           <span className="row" style={{ gap: 6 }}><DowFilter k={dow.k} a={dow.a} b={dow.b} onChange={setDow} never={false} />
           <button className="btn sm" disabled={!evRows.length} onClick={dl}>⬇ Download</button></span></div>
-        {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Spinner label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
+        {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Loading label="Loading rows…" /> : !q.data.rows.length ? <Empty>{only === "issues" ? "Nothing to put right: every row was read." : "No row for these filters."}</Empty> :
         <div className="table-wrap mt"><table className="t"><thead>{kind === "qa"
           ? <tr><th>Date</th><th>Employee ID</th><th>Verifier</th><th>Auditor</th>{names && <th>Patient</th>}<th>Score</th><th>Result</th><th>Error</th>{only === "issues" ? <th>What is wrong</th> : <th>Comments</th>}</tr>
           : <tr><th>Date</th><th>Employee ID</th><th>Verifier</th>{names && <th>Patient</th>}<th>Insurance</th><th>Form type</th><th>Status</th><th>Patient type</th><th>Time</th>{only === "issues" ? <th>What is wrong</th> : <th>File</th>}</tr>}</thead>
@@ -16503,7 +16566,7 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
         {!edit.why.trim() && <div className="tiny muted mt">Say why first: the reason is kept with the change.</div>}
       </div>}
       <details className="fold"><summary><b>Every target change made here</b><span className="muted small">when, from, to, why and by whom</span></summary><div className="mt8">
-        {log.error ? <ErrorBox error={log.error} /> : !log.data ? <Spinner label="Loading…" /> : !log.data.rows.length ? <Empty>No target has been changed for this client.</Empty> :
+        {log.error ? <ErrorBox error={log.error} /> : !log.data ? <Loading label="Loading…" /> : !log.data.rows.length ? <Empty>No target has been changed for this client.</Empty> :
         <div className="table-wrap mt"><table className="t"><thead><tr><th>When</th><th>Month</th><th>Verifier</th><th>From</th><th>To</th><th>Why</th><th>By</th></tr></thead>
           <tbody>{log.data.rows.map((r, i) => <tr key={i}><td>{fmtWhen(r.at)}</td><td>{r.month}</td><td>{r.verifier}</td><td>{fmtInt(r.from_target)}</td><td>{fmtInt(r.to_target)}</td>
             <td className="tiny">{r.why}</td><td>{r.by_user || "–"}</td></tr>)}</tbody></table></div>}
@@ -16546,7 +16609,7 @@ function FilesList({ ctx, me, handoffs }) {
     setBusy("");
   };
   if (err) return <div className="alert err">{err}</div>;
-  if (!tree) return <Spinner label="Loading files…" />;
+  if (!tree) return <Loading label="Loading files…" />;
   const toggle = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const isSel = (cid, m, folder) => sel && sel.client_id === cid && sel.month === m && sel.folder === folder;
   return (
@@ -16571,7 +16634,7 @@ function FilesList({ ctx, me, handoffs }) {
           </div>)}
         </div>
         <div className="card">
-          {!sel ? <div className="muted">Pick a client, a month, then Inventory or Production.</div> : !month ? <Spinner label="Loading…" /> : <>
+          {!sel ? <div className="muted">Pick a client, a month, then Inventory or Production.</div> : !month ? <Loading label="Loading…" /> : <>
             <h3 style={{ margin: 0 }}>{month.client.name} › {month.month} › {sel.folder === "inventory" ? "Inventory" : "Production"}</h3>
             {sel.folder === "production" ? <>
               <div className="sub">One file per team. It fills up by itself as work is done. Your own Excel files stay as they are.</div>
@@ -18076,7 +18139,7 @@ function ClientReportStudio({ ctx, me, go, clientId }) {
           {made.length > 0 && <div className="small">Made before: {made.map((m, i) => <React.Fragment key={m.period_key}>{i ? " · " : ""}<button type="button" className="btn link" style={{ padding: 0, fontWeight: 700 }} onClick={() => openMade(m.period_key)}>{crRangeLabel(m.r)}</button></React.Fragment>)}</div>}
         </div></div>
         <div className="card"><div className="crx-step"><span className="crx-n">1</span><b>Data</b><span className="small muted">what goes into the dashboard for {crRangeLabel(range)}{locName ? " · " + locName : ""}</span></div>
-          {q.error ? <ErrorBox error={q.error} /> : !raw ? <Spinner label="Reading Brahmastra for these dates…" /> : <div className="crx-src">
+          {q.error ? <ErrorBox error={q.error} /> : !raw ? <Loading label="Reading Brahmastra for these dates…" /> : <div className="crx-src">
             {evShow && <><div className="crx-sec">Upload</div>
             <span className="up">⬆</span><b>EV production</b><span className="from">from OneDrive</span>
             <div className="crx-evbox">
@@ -18119,7 +18182,7 @@ function ClientReportStudio({ ctx, me, go, clientId }) {
         {Object.keys(sel).length > 0 && <button className="btn" disabled={!raw} title="Every ticked page with the filters you have set" onClick={() => setPrintJob({ sel, pages: included.map((p) => p.id) })}>⬇ PDF of this view</button>}
         <button className="btn primary" disabled={!raw || !included.length} onClick={() => setPresent({ idx: Math.max(0, pIdx) })}>▶ Present</button>
       </div>
-      {q.error ? <ErrorBox error={q.error} /> : !raw ? <div className="card"><Spinner label="Building the report from Brahmastra…" /></div> : <>
+      {q.error ? <ErrorBox error={q.error} /> : !raw ? <div className="card"><Loading label="Building the report from Brahmastra…" /></div> : <>
         {page !== "cover" && page !== "exec" && <div className="card crx-fbar">
           {(model && model.slicers || []).map((f) => { const n = sel[f] ? sel[f].size : 0; return <span key={f} className="crx-slc-w"><button type="button" className={"crx-slc" + (n ? " on" : "")} onClick={() => setOpenSlicer(openSlicer === f ? null : f)}>{crDimLabel(null, f)} {n ? <span className="c">{n}</span> : "▾"}</button>
             {openSlicer === f && slice && <div className="crx-menu" onMouseLeave={() => setOpenSlicer(null)}>{crAgg(slice.rows, f, slice.ds, { measure: "count" }).slice(0, 40).map((it) => <label key={it.key} className="check small"><input type="checkbox" checked={!!(sel[f] && sel[f].has(it.key))} onChange={() => toggleSel(f, it.key, true)} /> {it.label} <span className="muted">· {crF.int(it.count)}</span></label>)}</div>}</span>; })}
@@ -18388,7 +18451,7 @@ function TeamDesk({ ctx, from, to, rangeLabel, fixedUser }) {
       </div>
       <ErrorBox error={q.error} />
       <div className="card tight">
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap" style={{ maxHeight: 640 }}><table className="t desk"><thead><tr>
           {sort.Th("who", "Biller")}{sort.Th("claim_no", "Claim")}{sort.Th("client_name", "Client")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("assigned_at", "Allocated")}
           <th className="desk-split">Work done {rangeLabel}</th>{sort.Th("next_follow_up", "Next follow-up")}</tr></thead>
@@ -18589,7 +18652,7 @@ function SlaScorecard({ ctx, me, go, clientId, setClientId, openInputs }) {
         {ok && <button className="btn sm" onClick={csv} disabled={!d.items.length}>⬇ CSV</button>}
         <button className="btn sm primary" onClick={openInputs} title="Drishti's page: upload the period's reports or type a value">Reports →</button>
       </div>
-      {!clientId ? <div className="card"><Empty>Pick a client to see its scorecard.</Empty></div> : q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Spinner label="Reading Drishti's scorecard…" /></div>
+      {!clientId ? <div className="card"><Empty>Pick a client to see its scorecard.</Empty></div> : q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Loading label="Reading Drishti's scorecard…" /></div>
         : d.state === "off" ? <div className="alert warn">Drishti's scorecard is not connected yet: the Worker secret DRISHTI_TOKEN_SECRET is not set (README › docs/rules/07 › Drishti opens signed in). Until then, open Drishti's own pages with <b>Reports →</b> and read the scores there.</div>
         : d.state === "error" ? <div className="alert err">{drReadNote(d)}</div>
         : d.state === "unmatched" ? <div className="alert warn"><b>{first}</b> is not in Drishti under this name. Drishti knows: {(d.others || []).join(", ") || "no clients yet"}. Name the client the same in both, or add it on Drishti's <b>Clients</b> tab.</div>
@@ -18726,7 +18789,7 @@ function ReportsView({ ctx, from, to, bar }) {
       )}
       <div className="card tight">
         <div className="tiny muted" style={{ marginBottom: 6 }}>Every entry the team wrote in these dates, with the claim it belongs to.</div>
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap" style={{ maxHeight: 600 }}><table className="t"><thead><tr>{rSort.Th("created_at", "When")}{rSort.Th("user_name", "Who")}{rSort.Th("client_name", "Client")}{rSort.Th("claim_no", "Claim #")}{rSort.Th("patient", "Patient")}{rSort.Th("payer", "Payer")}{rSort.Th("balance", "Balance", "r")}{rSort.Th("status_code", "Status")}{rSort.Th("action_code", "Action")}{rSort.Th("follow_up_on", "Follow-up")}<th>Comment</th></tr></thead>
           <tbody>{shownRows.slice(0, TABLE_MAX).map((r, i) => <tr key={i}><td className="small">{fmtWhen(r.created_at)}</td><td className="small">{r.user_name}</td><td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small">{r.status_code ? <><b>{r.status_code}</b>{r.sub_status ? <div className="tiny muted">{r.sub_status}</div> : null}</> : <span className="tiny muted">{r.kind}</span>}</td><td className="small">{r.action_code || ""}{r.work_bucket ? <div><span className={"badge " + (r.work_bucket === "Closed" ? "green" : "teal")}>{r.work_bucket}</span></div> : null}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td><td className="small" style={{ maxWidth: 360 }}>{r.comment}</td></tr>)}
             {q.data && !rows.length && <tr><td colSpan={11}><Empty>No entries in this range.</Empty></td></tr>}</tbody></table></div>
@@ -18959,7 +19022,7 @@ function HistoryView({ ctx, me }) {
       <ErrorBox error={q.error} />
       {q.data && <div className="grid g3"><Kpi label="Claims worked" value={fmtInt(new Set(rows.filter((r) => r.kind === "work").map((r) => r.claim_id)).size)} tone="accent" /><Kpi label="Balance touched" value={fmtMoney(sum(rows.filter((r) => r.kind === "work"), (r) => r.balance))} /><Kpi label="Resolved" value={fmtInt(rows.filter((r) => r.kind === "work" && r.state === "closed").length)} tone="good" /></div>}
       <div className="card tight">
-        {q.loading && !q.data && <Spinner />}
+        {q.loading && !q.data && <Loading />}
         <div className="table-wrap"><table className="t"><thead><tr>{hSort.Th("created_at", "When")}{hSort.Th("claim_no", "Claim #")}{hSort.Th("patient", "Patient")}{hSort.Th("client_name", "Client")}{hSort.Th("payer", "Payer")}{hSort.Th("balance", "Balance", "r")}{hSort.Th("status_code", "Status")}{hSort.Th("action_code", "Action")}{hSort.Th("follow_up_on", "Follow-up")}<th>Posting / submission</th><th>Comment</th></tr></thead>
           <tbody>{shownRows.map((r) => <tr key={r.note_id} className="click" onClick={() => setOpen(r.claim_id)}><td className="small">{fmtWhen(r.created_at)}</td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}</td><td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small">{r.status_code ? <><b>{r.status_code}</b>{r.sub_status ? <div className="tiny muted">{r.sub_status}</div> : null}</> : <span className="tiny muted">{r.kind}</span>}</td><td className="small">{r.action_code || ""}{r.bucket ? <div><span className={"badge " + (r.bucket === "Closed" ? "green" : "teal")}>{r.bucket}</span></div> : null}</td><td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td><td className="small"><HandoffCell h={r.handoff} /></td><td className="small" style={{ maxWidth: 380 }}>{r.comment}</td></tr>)}
             {q.data && !rows.length && <tr><td colSpan={11}><Empty>Nothing in this range yet.</Empty></td></tr>}</tbody></table></div>
@@ -19082,16 +19145,16 @@ function App() {
   useEffect(() => { if (!ctx.loaded) return; refreshFb(); const t = setInterval(refreshFb, 5 * 60 * 1000); return () => clearInterval(t); }, [ctx.loaded, refreshFb]);
   const [handoffs, setHandoffs] = useState(null);
   const refreshHandoffs = useCallback(async () => { if (!me) return; try { setHandoffs(await rpc("handoffs.count")); } catch (e) {} }, [me && me.id]);
-  useEffect(() => { if (!ctx.loaded) return; refreshHandoffs(); const t = setInterval(refreshHandoffs, 30000); return () => clearInterval(t); }, [ctx.loaded, refreshHandoffs]);
+  useEffect(() => { if (!ctx.loaded) return; refreshHandoffs(); const t = everyWhenSeen(refreshHandoffs, 30000); return () => clearInterval(t); }, [ctx.loaded, refreshHandoffs]);
   // Tasks from a team lead: the My tasks tab and its badge (to do, past the TAT, not opened yet)
   const [tasks, setTasks] = useState(null);
   const refreshTasks = useCallback(async () => { if (!me) return; try { setTasks(await rpc("tasks.count")); } catch (e) {} }, [me && me.id]);
-  useEffect(() => { if (!ctx.loaded) return undefined; refreshTasks(); const t = setInterval(refreshTasks, 60000); return () => clearInterval(t); }, [ctx.loaded, refreshTasks, nav.view]);
+  useEffect(() => { if (!ctx.loaded) return undefined; refreshTasks(); const t = everyWhenSeen(refreshTasks, 60000); return () => clearInterval(t); }, [ctx.loaded, refreshTasks, nav.view]);
   const [notify, setNotify] = useState(null);
   // a claim's link ("#/claim?claim_id=.."): the start page, with that claim open on it
   useEffect(() => { if (!me || me.must_change || nav.view !== "claim") return; const id = nav.params && nav.params.claim_id; try { history.replaceState(null, "", "#/"); } catch (e) {} setNav({ view: null, params: null }); if (id) setPalClaim(id); }, [me, nav]);
   const refreshNotify = useCallback(async () => { if (!me) return; try { setNotify(await rpc("notify.list", { today: todayISO() })); } catch (e) {} }, [me && me.id]);
-  useEffect(() => { if (!ctx.loaded) return undefined; refreshNotify(); const t = setInterval(refreshNotify, 30000); return () => clearInterval(t); }, [ctx.loaded, refreshNotify, nav.view]);
+  useEffect(() => { if (!ctx.loaded) return undefined; refreshNotify(); const t = everyWhenSeen(refreshNotify, 30000); return () => clearInterval(t); }, [ctx.loaded, refreshNotify, nav.view]);
   // Back on the tab: refresh the desk count and the bell at once, so a hand-off or its result shows without waiting.
   useEffect(() => { if (!ctx.loaded) return undefined; const f = () => { if (document.visibilityState === "visible") { refreshHandoffs(); refreshNotify(); refreshTasks(); } };
     document.addEventListener("visibilitychange", f); window.addEventListener("focus", f); return () => { document.removeEventListener("visibilitychange", f); window.removeEventListener("focus", f); }; }, [ctx.loaded, refreshHandoffs, refreshNotify, refreshTasks]);
@@ -19107,7 +19170,7 @@ function App() {
   const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null);
     try { history.replaceState(null, "", "#/"); } catch (e) {} setNav({ view: null, params: null }); };   // the next person here starts on their own start page
   const idleLeft = useIdleSignOut(!!me, signOut);
-  if (me === undefined) return <div className="login"><Spinner label="Starting…" /></div>;
+  if (me === undefined) return <div className="login"><Loading label="Starting…" /></div>;
   if (!me) return <><LoginScreen onSignedIn={(u) => { setMe(u); loginSnow(u && (u.first_name || String(u.name || "").split(" ")[0])); rpc("auth.me").then((r) => { if (r && Array.isArray(r.holidays)) APP_HOLIDAYS = new Set(r.holidays); }).catch(() => {}); if (!(linkRef.current && navRef.current.view)) go(u.role === "supervisor" ? "dashboard" : "queue"); }} /><Toaster /></>;
   if (me.must_change) return (
     <div className="login"><div className="box stack"><div style={{ display: "flex", justifyContent: "center" }}><Wordmark size={28} /></div><div className="card"><h2>Set your password</h2><div className="sub mb">Signed in as {me.email_missing ? me.name : me.email}</div><ChangePasswordForm forced me={me} onDone={() => setMe({ ...me, must_change: false, has_password: true })} /><div className="mt"><button className="btn link sm" onClick={signOut}>Sign out</button></div></div></div><Toaster /></div>
@@ -19122,7 +19185,7 @@ function App() {
   // A page this person cannot open (or a name that is not a page) shows their start page, and the address says so too.
   if (nav.view && nav.view !== view && ctx.loaded && handoffs !== null) { try { if ((location.hash || "").replace(/^#\/?/, "").split("?")[0] === nav.view) history.replaceState(null, "", "#/" + view); } catch (e) {} }
   const props = { ctx, me, reload, go, params: nav.params, refreshAttention, refreshHandoffs, handoffs, refreshFb, refreshTasks: () => { refreshTasks(); refreshNotify(); } };
-  const body = !ctx.loaded ? <Spinner label="Loading…" />
+  const body = !ctx.loaded ? <Loading label="Loading…" />
     : view === "dashboard" && me.role !== "supervisor" && deskOf(me, handoffs) ? (["posting", "both"].includes(deskOf(me, handoffs)) ? <PosterDashboard {...props} desk={deskOf(me, handoffs)} /> : <DeskDashboard {...props} desk={deskOf(me, handoffs)} />)
     : view === "dashboard" && me.role !== "supervisor" ? <DashboardHub {...props} />
     // an old link to the desk's dashboard: it is the Dashboard board of the desk's page now

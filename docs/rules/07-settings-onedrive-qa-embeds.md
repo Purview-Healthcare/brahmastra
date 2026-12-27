@@ -325,6 +325,7 @@ arrives, sign out and try **Sign in with a code**.
   and the EV folders of this month and the last: the last read, Error (the last read failed, with its words), Not read today (a
   working ledger or folder with no read in 24 hours; a past ledger is never old), rows, rows with a problem, and ledger rows whose
   Emp ID is not in Shastra. Five count cards on top and "Only with a problem". Counts only: no patient names.
+  At the end, Speed: how long the server takes for each action (docs/rules/10, 2.242.0).
 
 ## My note, the sticky note (owner, 25 Dec 2026, server 2.235.0 / page 2.271.0)
 - Owner: "a notepad, a sticky note type for every account ... they should not need save button". Everyone signed in has one: the
