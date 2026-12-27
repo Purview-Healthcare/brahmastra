@@ -36,7 +36,7 @@ const sun = (await A("clients.list")).clients.find((c) => c.name === SUN);
 const TI = await firstIn("Tina Lead"), PO = await firstIn("Paula Postlead"), SU = await firstIn("Suman Sublead"), EV = await firstIn("Eva Evlead"), MO = await firstIn("Mona Manager"), AR = await firstIn("Arun Agent"), VI = await firstIn("Vic Verifier");
 const LEADS = [["AR", TI], ["Payment posting", PO], ["Submission", SU], ["EV", EV], ["manager", MO], ["admin", A]], id = (n) => U(n).id;
 const names = (rows) => rows.map((r) => r.name).sort().join(","), no = async (fn) => !(await T(fn)).ok;
-const month = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
+const month = new Date(Date.now() + 330 * 60000 - 86400000).toISOString().slice(0, 7);   // yesterday's month: a stack counts through yesterday, so on the 1st this month has nobody yet
 
 S("1. One bar for every team lead and up");
 const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app), kindOf = vm.runInContext("leadKind", app);

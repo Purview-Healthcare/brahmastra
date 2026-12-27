@@ -178,6 +178,8 @@ Save, and deploy if the editor asks.
 - **Sign-out:** a session ends after **30 minutes without use** and **12 hours after sign-in** in any case (dashboard
   variables SESSION_IDLE_MIN and SESSION_MAX_HOURS can change them); the page signs out after 30 minutes without use.
 - **One tab:** the sign-in is kept for the browser tab only. Closing the tab ends it; a new tab signs in again.
+  A link opened in a new tab (in an email, or a claim's Copy link) is kept: after the sign-in that page or claim opens (2.279.0). After
+  Sign out the next person starts on their own start page.
 - **Audit trail:** every sign-in (and how), wrong password and lock, opening a claim and its history, opening a file, and
   desk and file exports are recorded, with ids only: never a password, a code or a patient detail.
 - **Security headers** on every server answer (no type guessing, no framing, no referrer, HTTPS only).

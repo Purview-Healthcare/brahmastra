@@ -101,7 +101,8 @@ S("X-03 / X-04: the Monday digest's Needs your attention");
   const dash = await at(nextMon + 9.5 * H, () => TI.call("digest.dashboard", {}));
   const card = dash.clients.find((c) => c.name === SUN), attn = dash.rollup.attention.filter((x) => x[1] === SUN);
   ok("X-03: the digest page: Sunrise's over 90 and its attention line agree", card && attn.some((x) => x[2] === `Over-90 AR is ${card.ar.over90_pct}%, above the 15% target`) && !attn.some((x) => /Over-90 AR is/.test(x[2]) && !x[2].includes(card.ar.over90_pct + "%")), { pct: card && card.ar.over90_pct, attn });
-  ok("X-04: the digest page names the escalation once, and lists the month-end steps past due", attn.filter((x) => /escalation/.test(x[2]) && /24 h/.test(x[2])).length === 1 && attn.some((x) => /month-end for .* past due/.test(x[2])), attn);
+  const mdue = Number(IST(nextMon).slice(8)) <= 5;   // the steps are due by the 5th: before that none has to be past due
+  ok("X-04: the digest page names the escalation once, and lists the month-end steps past due", attn.filter((x) => /escalation/.test(x[2]) && /24 h/.test(x[2])).length === 1 && (mdue || attn.some((x) => /month-end for .* past due/.test(x[2]))), attn);
 }
 
 S("X-06: the bell keeps the month-end line and it opens Client 360 on that month");
