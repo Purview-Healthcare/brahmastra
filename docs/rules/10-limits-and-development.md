@@ -16,7 +16,7 @@
 - Not carried over from the previous Brahmastra: the departmental TAT boards,
   OneDrive / Microsoft sign-in, and the feedback widget.
 
-## Speed and safety behind the screens (owner, 27 Dec 2026, server 2.241.0 / page 2.280.0)
+## Speed and safety behind the screens (owner, 27 Dec 2026, server 2.242.0 / page 2.281.0)
 
 The owner sent a list of 32 app improvements: "Add whatever you can add, and if anything you are not adding let me know why".
 
@@ -41,7 +41,7 @@ The owner sent a list of 32 app improvements: "Add whatever you can add, and if 
 - **Not added, on purpose:** Redis, load balancing and a job queue (Cloudflare and the scheduled jobs do this), Argon2id (not in
   Cloudflare's crypto; PASSWORD_PBKDF2 is the strong way here), cookies (the sign-in lives in one tab, the owner's rule), WebP (hardly any
   pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
-  (Check: suite225.)
+  (Check: suite226.)
 
 ## Development on this PC
 

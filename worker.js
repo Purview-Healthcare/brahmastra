@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.241.0";
+const VERSION = "2.242.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -280,10 +280,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS auth_hits (k TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_auth_hits ON auth_hits (k, at)`,
   `CREATE INDEX IF NOT EXISTS idx_auth_hits_at ON auth_hits (at)`,
-  // a save sent with its own key (2.241.0): the same key again gets the first answer, never a second save (ONCE_OPS)
+  // a save sent with its own key (2.242.0): the same key again gets the first answer, never a second save (ONCE_OPS)
   `CREATE TABLE IF NOT EXISTS once_keys (k TEXT PRIMARY KEY, op TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, res TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_once_keys_at ON once_keys (at)`,
-  // how long the server took, by day, action and time step (Data health > Speed, 2.241.0): counts only. b: the step, -1 = server errors
+  // how long the server took, by day, action and time step (Data health > Speed, 2.242.0): counts only. b: the step, -1 = server errors
   `CREATE TABLE IF NOT EXISTS op_speed (day TEXT NOT NULL, op TEXT NOT NULL, b INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, op, b))`,
   // production rows that could not be written to OneDrive: kept and written by the hourly job, once each
   `CREATE TABLE IF NOT EXISTS od_outbox (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '',
@@ -553,7 +553,8 @@ const EXTRA_COLUMNS = {
   // how a sign-in code reached the person: email (sent to the address), lead (a team lead handed it over), screen (demo, no email)
   otps: [["via", "TEXT NOT NULL DEFAULT ''"]],
   // kind 'alloc': "N new claims were allocated to you"; seen_at once the biller has closed the banner
-  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"]],
+  // del_at: when the person deleted the task (done_at is set too, so it is off every open list); Undo clears both
+  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"], ["del_at", "INTEGER NOT NULL DEFAULT 0"]],
   people_fb: [["cover_id", "TEXT NOT NULL DEFAULT ''"]],
   user_notices: [["kind", "TEXT NOT NULL DEFAULT ''"], ["seen_at", "INTEGER"]],
   notes: [["status", "TEXT NOT NULL DEFAULT ''"], ["sub_status", "TEXT NOT NULL DEFAULT ''"], ["action", "TEXT NOT NULL DEFAULT ''"], ["bucket", "TEXT NOT NULL DEFAULT ''"],
@@ -682,7 +683,7 @@ const FETCH_TIMEOUT_MS = 20000;
 const fetchOnce = (url, init, ms) => fetch(url, { ...init, ...(!init.signal && globalThis.AbortSignal && globalThis.AbortSignal.timeout ? { signal: globalThis.AbortSignal.timeout(ms) } : {}) });
 /* An outside server that does not answer at all (no connection, or the time above ran out) OUT_AFTER times in a row is left alone for
    OUT_REST_MS: calls to it fail at once instead of each waiting 20 seconds. Then one call tries it again; any answer, an error
-   answer too, clears the count. Kept in this copy of the server only. (2.241.0) */
+   answer too, clears the count. Kept in this copy of the server only. (2.242.0) */
 const OUT_AFTER = 5, OUT_REST_MS = 30000, OUT = new Map();
 async function fetchT(url, init = {}, ms = FETCH_TIMEOUT_MS) {
   let host = ""; try { host = new URL(String(url)).host; } catch (e) { /* fetch says what is wrong with the address */ }
@@ -4224,7 +4225,7 @@ function noteServerError(env, ctx, op, e, user) {
    carry a claim's or a person's details. */
 const errText = (e) => String((e && (e.message || e)) || "").replace(/"[^"]*"|'[^']*'/g, '"…"').replace(/\S+@\S+/g, "[email]").replace(/\d{5,}/g, "#").replace(/\s+/g, " ").slice(0, 300);
 
-/* ---- requests: how many, how long, and once only (2.241.0) ---- */
+/* ---- requests: how many, how long, and once only (2.242.0) ---- */
 /* Too many requests: 600 a minute for one person, 1,500 a minute for one network address before the sign-in (an office signs in from one
    address). Counted by Cloudflare (the two [[ratelimits]] in wrangler.toml), so it costs no database call; without them (the demo, the
    tests) there is no limit. If the counter itself fails, the request goes on. */
@@ -14813,7 +14814,18 @@ const OPS = {
     const id = uuid(); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat) VALUES (?,?,?,?,?,?,?,?,?)", id, user.id, src, text, view, params, now, remind, repeat); return { ok: true, id, remind_at: remind };
   },
   "bell.set": async ({ env, user, payload }) => {
-    const r = await one(env, `SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND done_at IS ${payload.back ? "NOT NULL" : "NULL"}`, str(payload.id, 60), user.id), now = Date.now(); if (!r) throw bad("That line is no longer on your list.");
+    // Delete (owner, 27 Dec 2026): off the list and not in Done; a repeating one does not come again. Undo brings it back as it was. A day later the row goes for good.
+    if (payload.del) {
+      const t = Date.now(); await run(env, "DELETE FROM user_todos WHERE user_id = ? AND del_at > 0 AND del_at < ?", user.id, t - 86400000);
+      if (!changesOf(await run(env, "UPDATE user_todos SET done_at = ?, del_at = ? WHERE id = ? AND user_id = ? AND done_at IS NULL", t, t, str(payload.id, 60), user.id))) throw bad("That line is no longer on your list.");
+      return { ok: true };
+    }
+    if (payload.undel) {
+      const d = await one(env, "SELECT id, src FROM user_todos WHERE id = ? AND user_id = ? AND del_at > 0", str(payload.id, 60), user.id); if (!d) throw bad("That task can't be brought back any more.");
+      if (d.src && await one(env, "SELECT id FROM user_todos WHERE user_id = ? AND src = ? AND done_at IS NULL", user.id, d.src)) throw bad("That line is on your list again already.");
+      await run(env, "UPDATE user_todos SET done_at = NULL, del_at = 0 WHERE id = ?", d.id); return { ok: true };
+    }
+    const r = await one(env, `SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND del_at = 0 AND done_at IS ${payload.back ? "NOT NULL" : "NULL"}`, str(payload.id, 60), user.id), now = Date.now(); if (!r) throw bad("That line is no longer on your list.");
     if (payload.back) await run(env, "UPDATE user_todos SET done_at = NULL, repeat = '' WHERE id = ?", r.id);   // the next one of a repeating task is on the list already
     else if (payload.stop) await run(env, "UPDATE user_todos SET repeat = '' WHERE id = ?", r.id);
     else if (payload.done) {
@@ -14824,7 +14836,7 @@ const OPS = {
   },
   /* Done this week, Monday on: the person's own tasks and the feedback they sent, newest first; seen by nobody else */
   "bell.done": async ({ env, user }) => {
-    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
+    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND del_at = 0 AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
     for (const r of await all(env, "SELECT f.id, f.kind, f.sent_at, f.due_at, u.name FROM people_fb f JOIN users u ON u.id = f.user_id WHERE f.by_id = ? AND f.sent_at >= ? ORDER BY f.sent_at DESC LIMIT 300", user.id, from)) rows.push({ key: r.id, text: `${FB_KIND[r.kind]}: ${r.name}`, at: r.sent_at, late: r.sent_at > r.due_at });
     rows.sort((a, b) => b.at - a.at); return { rows, on_time: rows.filter((r) => !r.late).length };
   },
@@ -21500,7 +21512,7 @@ const OPS = {
     return { at: now, clients: out, totals: { clients: out.length, sources: flat.length, bad: flat.filter((x) => x.bad).length, errors: flat.filter((x) => x.error).length,
       old: flat.filter((x) => x.old).length, unknown_emp: out.reduce((n, c) => n + c.ledgers.reduce((m, l) => m + l.unknown_emp, 0), 0) } };
   },
-  /* Data health > Speed (2.241.0), admin only: how long the server took for each action, today or in the last 7 days. */
+  /* Data health > Speed (2.242.0), admin only: how long the server took for each action, today or in the last 7 days. */
   "health.speed": async ({ env, payload }) => {
     const days = Number(payload.days) === 7 ? 7 : 1, to = istISO(Date.now()), from = addDays(to, 1 - days), by = new Map(), blank = () => ({ steps: SPEED_MS.map(() => 0).concat(0), errors: 0 }), sum = blank();
     for (const r of await all(env, "SELECT op, b, SUM(n) AS n FROM op_speed WHERE day BETWEEN ? AND ? GROUP BY op, b", from, to)) {

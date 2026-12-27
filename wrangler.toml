@@ -12,7 +12,7 @@ binding = "DB"
 database_name = "brahmastra"
 database_id = "abd329d7-ed96-4541-b6c4-c4bc7b9642ae"
 
-# The server's log (2.241.0): what the server writes itself (slow or failed actions, the scheduled jobs), kept by Cloudflare for up to
+# The server's log (2.242.0): what the server writes itself (slow or failed actions, the scheduled jobs), kept by Cloudflare for up to
 # 7 days: Workers > brahmastra-api > Logs. No request details: invocation_logs would keep people's network addresses.
 # Tracing stays off: a trace keeps the full address of every OneDrive call, and those carry client and file names.
 [observability]
@@ -25,7 +25,7 @@ invocation_logs = false
 [observability.traces]
 enabled = false
 
-# Too many requests in a minute (2.241.0): one signed-in person, and one network address before the sign-in (a whole office is one
+# Too many requests in a minute (2.242.0): one signed-in person, and one network address before the sign-in (a whole office is one
 # address). Cloudflare counts them; no database call.
 [[ratelimits]]
 name = "API_LIMIT"

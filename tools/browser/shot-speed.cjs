@@ -1,4 +1,4 @@
-/* Pictures of page 2.280.0 (not a check; run by hand): Data health with Speed, and a page while it loads (grey lines), in the three
+/* Pictures of page 2.281.0 (not a check; run by hand): Data health with Speed, and a page while it loads (grey lines), in the three
    themes and on a phone. Made-up people and claims only. */
 const { chromium } = require("playwright");
 const path = require("path");
