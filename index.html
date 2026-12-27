@@ -917,6 +917,10 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .sl-tw{animation:slTw .7s ease-in-out infinite alternate}@keyframes slTw{from{opacity:1}to{opacity:.12}}
 .xm-still .xm-hop,.xm-still .xm-tw,.xm-still .xm-snowed{animation:none}
 .xm-scene:not(:empty)~.box .login-ver{align-self:center;background:var(--card);border-radius:8px;padding:2px 10px}
+/* 2.279.0 a new theme wipes across the screen (themeWipe in app.jsx); the line of light rides on its edge */
+.wipe-line{position:fixed;left:0;top:0;width:3px;height:100vh;background:var(--teal);box-shadow:0 0 10px 1px var(--teal),0 0 30px 3px var(--teal);z-index:2147483647;pointer-events:none;view-transition-name:wipe-line}
+.wiping *,.wiping *::before,.wiping *::after{transition:none!important}
+.wiping::view-transition-old(root),.wiping::view-transition-new(root),.wiping::view-transition-new(wipe-line){animation:none;mix-blend-mode:normal}
 /* 2.277.0 the New Year sign-in page (lib/newyear.js) and Sarthi's party hat and sparkler; night in every theme, so the name above the box is white */
 .ny-l{position:absolute;left:0;top:0}.ny-in{position:absolute;inset:0;animation:nyIn 2s ease-out both}@keyframes nyIn{from{opacity:0}to{opacity:1}}
 .ny-on .wordmark .t2 .b{color:#fff}.ny-on .wordmark .t1{color:#c9d8df}.ny-on .login-card{box-shadow:0 18px 60px rgba(0,4,8,.5)}
@@ -1018,4 +1022,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=0f56479965"></script></body></html>
+<script src="app/app.js?v=3a46473568"></script></body></html>
