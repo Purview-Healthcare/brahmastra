@@ -1,8 +1,7 @@
 ## Limits and notes
 
 - Demo mode is for trying the app; it is one browser, one tab, no sharing.
-- The Worker has no rate limiting on sign-in; keep the allowed domains and
-  strong passwords. Put the Worker behind Cloudflare Access if you want SSO.
+- Sign-in has its own limits (docs/rules/06). Put the Worker behind Cloudflare Access if you want SSO.
 - Uploads go to the server in chunks of 250 claims; very large files just take
   a little longer.
 - Typed text is never cut without a word. Each box takes up to a set length (an escalation's description, comment,
@@ -16,6 +15,33 @@
   limit prompt starts at 360 days. Both live in `index.html` (`urgencyOf`).
 - Not carried over from the previous Brahmastra: the departmental TAT boards,
   OneDrive / Microsoft sign-in, and the feedback widget.
+
+## Speed and safety behind the screens (owner, 27 Dec 2026, server 2.242.0 / page 2.281.0)
+
+The owner sent a list of 32 app improvements: "Add whatever you can add, and if anything you are not adding let me know why".
+
+- **A save sent twice counts once.** The saves in ONCE_OPS (notes, desk steps, files, escalations, tasks, doubts, feedback, uploads) go
+  with their own key. When the connection drops after a save, the page sends it once more by itself, or the person presses again, with the
+  same key, and the server gives the first answer (table once_keys, kept two hours). Any other save is never sent again by itself.
+- **Too many requests:** 600 a minute for one person, 1,500 a minute for one network address before the sign-in; more gets "Too many
+  requests in one minute". Counted by Cloudflare ([[ratelimits]] in wrangler.toml).
+- **Waits have an end:** the page waits one minute for a read and three for a save, then says so. A read is asked once more when the
+  connection drops. An outside server (OneDrive, Shastra, Drishti, email) that does not answer five times in a row is left alone for 30
+  seconds, so nobody waits 20 seconds for each call.
+- **Speed**, at the end of Manage > Data health (admin only): for each action, how many answers, half within, 95 of 100 within (red over
+  2 seconds) and server errors, today or the last 7 days. Counts only (table op_speed, kept 30 days; a copy of the server that Cloudflare
+  stops can lose its last minute).
+- **The server's log** is kept by Cloudflare for up to 7 days (Workers > brahmastra-api > Logs): slow, refused and failed actions and the
+  scheduled jobs. No request details, no network addresses; quoted text, emails and long numbers are taken out of error words (errText).
+  Tracing stays off: it would keep the full address of every OneDrive call, with client and file names.
+- **Loading** shows grey lines where the rows will be; another page opens with a short fade (neither moves for people whose computer asks
+  for less motion). A tab in the background asks for its counts every fourth time only.
+- **Live check** (.github/workflows/live-check.yml): after every push to main it waits until the live server and page are that release and
+  answer; red means they are not. Going back is by hand: Cloudflare > Deployments > Rollback, or Revert on the pull request.
+- **Not added, on purpose:** Redis, load balancing and a job queue (Cloudflare and the scheduled jobs do this), Argon2id (not in
+  Cloudflare's crypto; PASSWORD_PBKDF2 is the strong way here), cookies (the sign-in lives in one tab, the owner's rule), WebP (hardly any
+  pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
+  (Check: suite226.)
 
 ## Development on this PC
 

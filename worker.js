@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.241.0";
+const VERSION = "2.242.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -280,6 +280,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS auth_hits (k TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_auth_hits ON auth_hits (k, at)`,
   `CREATE INDEX IF NOT EXISTS idx_auth_hits_at ON auth_hits (at)`,
+  // a save sent with its own key (2.242.0): the same key again gets the first answer, never a second save (ONCE_OPS)
+  `CREATE TABLE IF NOT EXISTS once_keys (k TEXT PRIMARY KEY, op TEXT NOT NULL, at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, res TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS idx_once_keys_at ON once_keys (at)`,
+  // how long the server took, by day, action and time step (Data health > Speed, 2.242.0): counts only. b: the step, -1 = server errors
+  `CREATE TABLE IF NOT EXISTS op_speed (day TEXT NOT NULL, op TEXT NOT NULL, b INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, op, b))`,
   // production rows that could not be written to OneDrive: kept and written by the hourly job, once each
   `CREATE TABLE IF NOT EXISTS od_outbox (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '',
      tries INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', taken_at INTEGER, done_at INTEGER)`,
@@ -675,7 +680,24 @@ const UPLOAD_STOPPED_MS = 3 * 60 * 1000;
    In demo mode (no provider) the code is shown on screen instead. */
 /* Every call to an outside server (Shastra, Drishti, Graph, email) gives up after a while, so a slow server cannot hold up a page or the scheduled job. */
 const FETCH_TIMEOUT_MS = 20000;
-const fetchT = (url, init = {}, ms = FETCH_TIMEOUT_MS) => fetch(url, { ...init, ...(!init.signal && globalThis.AbortSignal && globalThis.AbortSignal.timeout ? { signal: globalThis.AbortSignal.timeout(ms) } : {}) });
+const fetchOnce = (url, init, ms) => fetch(url, { ...init, ...(!init.signal && globalThis.AbortSignal && globalThis.AbortSignal.timeout ? { signal: globalThis.AbortSignal.timeout(ms) } : {}) });
+/* An outside server that does not answer at all (no connection, or the time above ran out) OUT_AFTER times in a row is left alone for
+   OUT_REST_MS: calls to it fail at once instead of each waiting 20 seconds. Then one call tries it again; any answer, an error
+   answer too, clears the count. Kept in this copy of the server only. (2.242.0) */
+const OUT_AFTER = 5, OUT_REST_MS = 30000, OUT = new Map();
+async function fetchT(url, init = {}, ms = FETCH_TIMEOUT_MS) {
+  let host = ""; try { host = new URL(String(url)).host; } catch (e) { /* fetch says what is wrong with the address */ }
+  const o = OUT.get(host);
+  if (o && o.until > Date.now()) throw new Error(host + " is not answering. Brahmastra tries it again in " + Math.ceil((o.until - Date.now()) / 1000) + " seconds.");
+  // only one call at a time tries a server that was left alone: the others wait out one more rest
+  if (o && o.until) o.until = Date.now() + OUT_REST_MS;
+  try { const r = await fetchOnce(url, init, ms); OUT.delete(host); return r; }
+  catch (e) {
+    const x = OUT.get(host) || { bad: 0, until: 0 }; x.bad++;
+    if (x.bad >= OUT_AFTER) x.until = Date.now() + OUT_REST_MS;
+    OUT.set(host, x); throw e;
+  }
+}
 function splitFrom(from) { const m = String(from || "").match(/^\s*(.*?)\s*<([^>]+)>\s*$/); return m ? { name: m[1].replace(/^"|"$/g, ""), email: m[2] } : { name: "Brahmastra", email: String(from || "").trim() }; }
 async function sendEmail(env, { to, cc, subject, text, html, attachments }) {
   const att = Array.isArray(attachments) ? attachments : [];
@@ -1081,12 +1103,12 @@ async function qaCron(env, { makeMax = 8, readMax = 20 } = {}) {
   // an EV-only client keeps its QA in its EV folders, not in the AR QA tracker (2.131.0)
   for (const c of (await all(env, "SELECT id, scope_json FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM qa_trackers WHERE scope = 'ar' AND month = ? AND item_id <> '') ORDER BY name LIMIT ?", month, makeMax * 3))
     .filter((c) => { const sc = jsonList(c.scope_json); return !(sc.length && sc.every((k) => k === "ev")); }).slice(0, makeMax)) {
-    try { await qaMake(env, null, c.id, month, tok); made++; } catch (e) { console.log("QA tracker: " + (e && e.message)); }
+    try { await qaMake(env, null, c.id, month, tok); made++; } catch (e) { console.log("QA tracker: " + errText(e)); }
   }
-  try { await qaWrite(env, tok); } catch (e) { console.log("QA write: " + (e && e.message)); }
+  try { await qaWrite(env, tok); } catch (e) { console.log("QA write: " + errText(e)); }
   const months = [month, ...(Number(istISO(now).slice(8, 10)) <= 5 ? [prevMonthISO(month)] : [])];
   for (const qt of await all(env, `SELECT * FROM qa_trackers WHERE scope = 'ar' AND item_id <> '' AND month IN (${months.map(() => "?").join(",")}) AND (read_at IS NULL OR read_at < ?) ORDER BY read_at LIMIT ?`, ...months, now - QA_READ_MS, readMax)) {
-    try { await qaRead(env, qt, tok); read++; } catch (e) { console.log("QA read: " + (e && e.message)); }
+    try { await qaRead(env, qt, tok); read++; } catch (e) { console.log("QA read: " + errText(e)); }
   }
   return { made, read };
 }
@@ -1332,7 +1354,7 @@ async function qaWrite(env, tok, max = 40) {
       await writeRange(tok, base + `/range(address='A${row}:${colLetter(sh.H.length)}${row}')`, [qaTrackerRow(sh.H, a, !!a.done_at)]);
       await run(env, "UPDATE qa_audits SET written_at = ?, tracker_row = ? WHERE id = ?", Date.now(), row, a.id);
       wrote++;
-    } catch (e) { console.log("QA write: " + (e && e.message)); }
+    } catch (e) { console.log("QA write: " + errText(e)); }
   }
   return wrote;
 }
@@ -1743,7 +1765,7 @@ async function ledgerUseFile(env, user, tok, c, lg, it, made) {
     await env.DB.batch([env.DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = ?").bind(lg.id), env.DB.prepare("DELETE FROM ledger_eobs WHERE ledger_id = ?").bind(lg.id),
       env.DB.prepare("UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ?, last_sync_at = NULL, sync_json = '{}' WHERE id = ?").bind(drive, it.id, it.name || "", path, link, lg.id)]);
   }
-  if (made) { try { await ledgerLists(env, tok, await one(env, "SELECT * FROM ledgers WHERE id = ?", id)); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  if (made) { try { await ledgerLists(env, tok, await one(env, "SELECT * FROM ledgers WHERE id = ?", id)); } catch (e) { console.log("Ledger lists: " + errText(e)); } }
   await audit(env, user, "files.set", c.id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${made ? "new file made" : "file changed"}, from ${lg.path} to ${path}${acted ? ". The old file is kept as a past ledger (" + acted + " rows already acted on)" : ""}`);
   return { id, path, link, kept_old: !!acted };
 }
@@ -1787,7 +1809,7 @@ async function ensureClientFolders(env, clientId, tok) {
     // owner (21 Dec 2026): the folder is called EOB everywhere; one made as "Denial EOBs" is renamed in OneDrive (its link stays)
     if (have.eob && have.eob.id && /Denial EOBs$/.test(have.eob.path || "") && !have.eob.hand) {
       try { await graphCall(tok, "PATCH", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(have.eob.id)}`, { name: EOB_FOLDER }); scopes.eob = { ...have.eob, path: have.eob.path.replace(/Denial EOBs$/, EOB_FOLDER) }; }
-      catch (e) { scopes.eob = have.eob; console.log("Folders: EOB rename " + (e && e.message)); }   // tried again next hour
+      catch (e) { scopes.eob = have.eob; console.log("Folders: EOB rename " + errText(e)); }   // tried again next hour
     } else if (have.eob && have.eob.id) scopes.eob = have.eob;
     else { const it = await odChild(tok, drive, scopes.posting.id, EOB_FOLDER); scopes.eob = { id: it.id, link: await odShareLink(tok, drive, it.id, it.webUrl), path: [CLIENT_ROOT, odn, "Production", SCOPE_FOLDER.posting, EOB_FOLDER].join(" › ") }; }
     // an EV client's Eligibility Verification folder (the appointment sheets go in it by year and month), for its Open folder link (2.165.0)
@@ -1809,7 +1831,7 @@ async function monthFilesCron(env, max = 12) {
     const sc = jsonList(c.scope_json), has = sc.length ? sc : ["ar"];   // a client saved before scopes is AR
     for (const k of Object.keys(SCOPE_FOLDER).filter((k) => has.includes(k))) {
       if (fresh >= max) return { fresh };
-      try { if ((await clientProductionFile(env, tok, c.id, now, k)).fresh) fresh++; } catch (e) { fresh++; console.log("Production file " + k + ": " + (e && e.message)); }
+      try { if ((await clientProductionFile(env, tok, c.id, now, k)).fresh) fresh++; } catch (e) { fresh++; console.log("Production file " + k + ": " + errText(e)); }
     }
   }
   return { fresh };
@@ -1818,8 +1840,8 @@ async function monthFilesCron(env, max = 12) {
 async function clientMonthFiles(env, user, clientId, scope, at) {
   if (!env.MS_CLIENT_SECRET) return { made: 0 };
   const tok = await graphAppToken(env); let made = 0;
-  for (const k of Object.keys(SCOPE_FOLDER).filter((k) => (scope || []).includes(k))) { try { await clientProductionFile(env, tok, clientId, at, k); made++; } catch (e) { console.log("Production file " + k + ": " + (e && e.message)); } }
-  if ((scope || []).some((k) => k !== "ev")) { try { await qaMake(env, user, clientId, qaMonthOf(at), tok); made++; } catch (e) { console.log("QA tracker: " + (e && e.message)); } }
+  for (const k of Object.keys(SCOPE_FOLDER).filter((k) => (scope || []).includes(k))) { try { await clientProductionFile(env, tok, clientId, at, k); made++; } catch (e) { console.log("Production file " + k + ": " + errText(e)); } }
+  if ((scope || []).some((k) => k !== "ev")) { try { await qaMake(env, user, clientId, qaMonthOf(at), tok); made++; } catch (e) { console.log("QA tracker: " + errText(e)); } }
   return { made };
 }
 /* The month's Production workbook in the client's Production folder: found, or made from the template the first time. */
@@ -1898,7 +1920,7 @@ async function keepProdRow(env, r) {
   try {
     await run(env, "INSERT OR IGNORE INTO prod_rows (id, client_id, scope, month, at, source, claim_no, by_name, row_json) VALUES (?,?,?,?,?,?,?,?,?)",
       str(r.id, 300), r.client_id, r.scope, istISO(r.at).slice(0, 7), r.at, r.source === "manual" ? "manual" : "brahmastra", str(r.claim_no, 80), str(r.by_name, 120), JSON.stringify(r.row));
-  } catch (e) { console.log("production row kept: " + (e && e.message)); }
+  } catch (e) { console.log("production row kept: " + errText(e)); }
 }
 /* Desk work whose hand-off is gone (2.208.0): Start fresh clears a client's claims with their hand-offs, but the work was done, and its
    production row stays (prod_rows, id "desk:<hand-off>:<step>:<at>"). Each such hand-off once, by its last step, when that step
@@ -2356,6 +2378,12 @@ async function namedGive(env, who, client, today, batch = null) {
 }
 const isoDaysApart = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
 const tflLeft = (dos, tflDays, today) => (dos && tflDays ? isoDaysApart(today, addDays(dos, tflDays)) : null);
+/* each client's TFL days by payer, read for all of them at once */
+async function tflDaysOf(env, clientIds) {
+  const ids = [...new Set(clientIds)], out = new Map(ids.map((id) => [id, new Map()]));
+  for (const l of await all(env, `SELECT client_id, payer_key, tfl_days FROM payer_limits WHERE client_id IN ${IN_LIST}`, listArg(ids))) out.get(l.client_id).set(l.payer_key, l.tfl_days);
+  return out;
+}
 /* The claims near TFL whose named biller cannot work them in time (see above), with a suggested biller each. */
 async function tflNamedRows(env, user, clientId = "") {
   const now = Date.now(), today = istISO(now), next = workingDayOnOrAfter(addDays(today, 1));
@@ -2364,7 +2392,7 @@ async function tflNamedRows(env, user, clientId = "") {
       WHERE c.named_to IS NOT NULL AND c.dos <> '' AND cl.active = 1 AND (((c.state = 'open' OR (c.state = 'completed' AND c.follow_up_on <> '' AND c.follow_up_on <= ?)) AND c.named_raw <> '' AND c.assigned_to IS NULL) OR (c.state = 'assigned' AND c.assigned_to = c.named_to))${clientId ? " AND c.client_id = ?" : ""}${editScopeSql(user, "c.client_id")}
       LIMIT 20000`, today, ...(clientId ? [clientId] : []), ...editScopeArgs(user));
   if (!cands.length) return { rows: [], today, next };
-  const lims = new Map(); for (const cid of new Set(cands.map((r) => r.client_id))) lims.set(cid, new Map((await all(env, "SELECT payer_key, tfl_days FROM payer_limits WHERE client_id = ?", cid)).map((l) => [l.payer_key, l.tfl_days])));
+  const lims = await tflDaysOf(env, cands.map((r) => r.client_id));
   const near = cands.map((r) => ({ ...r, tfl_in: tflLeft(r.dos, lims.get(r.client_id).get(payerKey(r.payer)), today) })).filter((r) => r.tfl_in != null && r.tfl_in < NAMED_TFL_DAYS);
   if (!near.length) return { rows: [], today, next };
   // the named billers' next working day: out (Brahmastra's mark or Shastra's leave, week off, holiday) and how many they still have
@@ -3235,7 +3263,7 @@ async function syncEntryToWorkbook(env, claimId, by, extra) {
 const OUTBOX_TAKE_MS = 15 * 60000;
 async function outboxKeep(env, id, clientId, scope, at, row, claimNo, error) {
   try { await run(env, "INSERT OR IGNORE INTO od_outbox (id, client_id, scope, at, row_json, claim_no, tries, error) VALUES (?,?,?,?,?,?,1,?)", id, clientId, scope, at, JSON.stringify(row), str(claimNo, 80), str(error, 300)); }
-  catch (e) { console.log("OneDrive rows kept: " + (e && e.message)); }
+  catch (e) { console.log("OneDrive rows kept: " + errText(e)); }
 }
 const outboxWaiting = async (env, clientId, scope) => ((await one(env, "SELECT COUNT(*) AS n FROM od_outbox WHERE done_at IS NULL AND client_id = ? AND scope = ?", clientId, scope)) || {}).n || 0;
 // the header, tab and formats of a desk's rows (deskProduction writes them so too)
@@ -4193,6 +4221,64 @@ function noteServerError(env, ctx, op, e, user) {
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p);
   } catch (x) { /* never let the note itself fail the answer */ }
 }
+/* An error's words as they may go in the server's log (kept a few days by Cloudflare): no quoted text, email or long number, which could
+   carry a claim's or a person's details. */
+const errText = (e) => String((e && (e.message || e)) || "").replace(/"[^"]*"|'[^']*'/g, '"…"').replace(/\S+@\S+/g, "[email]").replace(/\d{5,}/g, "#").replace(/\s+/g, " ").slice(0, 300);
+
+/* ---- requests: how many, how long, and once only (2.242.0) ---- */
+/* Too many requests: 600 a minute for one person, 1,500 a minute for one network address before the sign-in (an office signs in from one
+   address). Counted by Cloudflare (the two [[ratelimits]] in wrangler.toml), so it costs no database call; without them (the demo, the
+   tests) there is no limit. If the counter itself fails, the request goes on. */
+async function underLimit(lim, key) { if (!lim) return true; try { return (await lim.limit({ key })).success !== false; } catch (e) { return true; } }
+const RATE_MSG = "Too many requests in one minute. Wait a minute, then try again.";
+/* Saves that would count twice when sent twice. The page sends each with its own key (idem). A key seen before is not run again: it gets
+   the first answer, or "still being saved". Kept two hours. A save that failed frees its key. */
+const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
+  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add"]);
+const ONCE_KEEP_MS = 2 * 3600000, ONCE_MAX_CHARS = 200000;
+async function runOnce(env, ctx, user, op, idem, work) {
+  if (!user || !ONCE_OPS.has(op) || typeof idem !== "string" || !/^[\w-]{8,64}$/.test(idem)) return work();
+  const k = user.id + ":" + op + ":" + idem;
+  if (!changesOf(await run(env, "INSERT OR IGNORE INTO once_keys (k, op, at) VALUES (?,?,?)", k, op, Date.now()))) {
+    const p = await one(env, "SELECT done, res FROM once_keys WHERE k = ?", k);
+    if (p && p.done && p.res) return JSON.parse(p.res);
+    const e = new ApiError(409, p && p.done ? "This was already saved. Refresh the page to see it." : "This is still being saved. Refresh the page in a few seconds to see it."); e.once = p && p.done ? "saved" : "busy"; throw e;
+  }
+  let result;
+  try { result = (await work()) || { ok: true }; } catch (e) { try { await run(env, "DELETE FROM once_keys WHERE k = ?", k); } catch (x) { /* the hourly job clears it */ } throw e; }
+  const text = JSON.stringify(result);
+  // the work is saved: a note of it that fails must not turn the answer into an error
+  const p = run(env, "UPDATE once_keys SET done = 1, res = ? WHERE k = ?", text.length > ONCE_MAX_CHARS ? "" : text, k).catch((e) => console.log("Save key: " + errText(e)));
+  if (!env.DEMO && ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+  return result;
+}
+/* How long each action took, counted in time steps (SPEED_MS, in ms) in this copy of the server and added to op_speed once a minute or
+   every 50 requests, after the answer is sent: one small write, no names, no claim. The admin sees it on Data health > Speed. */
+const SPEED_MS = [50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 8000, 12000, 20000, 30000, 60000, 120000];
+const SPEED_KEEP_DAYS = 30, SLOW_MS = 2000;
+let SPEED = new Map(), SPEED_N = 0, SPEED_AT = 0;
+function noteSpeed(env, ctx, op, ms, status) {
+  try {
+    if (env.DEMO || !env.DB || !Object.prototype.hasOwnProperty.call(OPS, op)) return;
+    // one line for the server's log (Cloudflare > Workers > brahmastra-api > Logs): slow, refused as too many, or failed; ids only
+    if (ms >= SLOW_MS || status === 429 || status >= 500) console.log(JSON.stringify({ at: "request", op, ms, status, version: VERSION }));
+    let b = SPEED_MS.findIndex((x) => ms <= x); if (b < 0) b = SPEED_MS.length;
+    const now = Date.now(), day = istISO(now), add = (step) => { const k = day + "|" + op + "|" + step; SPEED.set(k, (SPEED.get(k) || 0) + 1); };
+    add(b); if (status >= 500) add(-1);
+    SPEED_N++; if (!SPEED_AT) SPEED_AT = now;
+    if (!ctx || !ctx.waitUntil || (SPEED_N < 50 && now - SPEED_AT < 60000)) return;
+    const rows = [...SPEED].map(([k, n]) => { const [d, o, s] = k.split("|"); return [d, o, Number(s), n]; });
+    SPEED = new Map(); SPEED_N = 0; SPEED_AT = now;
+    ctx.waitUntil(run(env, `INSERT INTO op_speed (day, op, b, n) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]') FROM json_each(?) WHERE true
+      ON CONFLICT (day, op, b) DO UPDATE SET n = n + excluded.n`, JSON.stringify(rows)).catch((e) => console.log("Speed: " + errText(e))));
+  } catch (e) { /* counting never fails a request */ }
+}
+/* The time (ms) that `part` of the answers came within: the end of the step the request at that place is in. */
+function speedAt(steps, part) {
+  const n = steps.reduce((t, x) => t + x, 0); if (!n) return null;
+  let seen = 0; for (let i = 0; i < steps.length; i++) { seen += steps[i]; if (seen >= n * part) return i < SPEED_MS.length ? SPEED_MS[i] : SPEED_MS[SPEED_MS.length - 1] + 1; }
+  return null;
+}
 let READY = null, READY_DB = null;
 /* The table check at a fresh start (ensureReady) is skipped when this database was already brought up to this release and these
    admin emails: one read instead of about 240 queries, so the first sign-in after Cloudflare starts the server fresh stays quick
@@ -5113,7 +5199,7 @@ function autoAllocLine(name, given, billers, short, reason, planned) {
 /* One client's 5 PM allocation, every place of it. r: the run's shared reads (scope, every active person, out today, leads). */
 async function autoAllocClient(env, c, locs, r) {
   // the claims the inventory named for a biller that still wait go to them first, as far as each can take today (2.147.0)
-  try { await namedGive(env, AUTO_ALLOC_WHO, c, r.today); } catch (e) { console.log("Assign To at 5 PM: " + (e && e.message)); }
+  try { await namedGive(env, AUTO_ALLOC_WHO, c, r.today); } catch (e) { console.log("Assign To at 5 PM: " + errText(e)); }
   const places = [null, ...locs.filter((l) => l.client_id === c.id && l.active && (l.auto_allocate == null || l.auto_allocate))];
   const per = new Map(), planned = new Map(), reasons = [];
   let given = 0;
@@ -5181,7 +5267,7 @@ async function autoAllocRun(env0, { now = Date.now(), budget = AUTO_ALLOC_BUDGET
       out.done++; out.given += x.given;
     } catch (e) {
       out.failed++;
-      console.log("5 PM allocation, " + c.name + ": " + (e && e.message));
+      console.log("5 PM allocation, " + c.name + ": " + errText(e));
       try { await run(env, "UPDATE auto_alloc_runs SET state = 'failed', at = ?, error = ? WHERE day = ? AND client_id = ?", Date.now(), str((e && e.message) || e, 300), today, c.id); } catch (x) { /* left running: taken over later */ }
     }
   }
@@ -6133,7 +6219,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
       const link = env.APP_URL ? env.APP_URL.replace(/\/+$/, "") + "/#/clients" : "";
       try { await sendEmail(env, { to: u.email, subject: `You are now ${role} for ${client.name}`, text: text + (link ? "\n\nOpen Brahmastra: " + link : ""),
         html: `<div style="font:14px/1.5 Segoe UI,Arial,sans-serif;color:#0F1B24;max-width:600px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#0E8C74;font-weight:700">Brahmastra</div><p>${htmlEsc(text)}</p>${link ? `<p><a href="${htmlEsc(link)}" style="background:#14B8A6;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600">Open my clients</a></p>` : ""}</div>` }); }
-      catch (e) { console.log("Responsibility email: " + (e && e.message)); }
+      catch (e) { console.log("Responsibility email: " + errText(e)); }
     }
   }
   // the lines in the bell in one go, and the clients, shares and people read once for all of them (QA9-14: taking a client's 59
@@ -6925,7 +7011,7 @@ async function evFoldersDue(env, { now = Date.now(), readMax = 6 } = {}) {
   if (!due.length) return 0;
   const tok = await graphAppToken(env), budget = { n: EV_FILES_RUN }; let read = 0;
   for (const f of due) { if (budget.n <= 0) break;
-    try { await evFolderRead(env, f, tok, { budget }); read++; } catch (e) { console.log("EV folder read: " + (e && e.message)); } }
+    try { await evFolderRead(env, f, tok, { budget }); read++; } catch (e) { console.log("EV folder read: " + errText(e)); } }
   return read;
 }
 /* Every hour: the month's folders that are due (and last month's until the 5th), the new month's folders looked for by
@@ -6968,7 +7054,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
         await run(env, `INSERT OR IGNORE INTO ev_folders (id, client_id, location_id, month, kind, link, drive_id, item_id, name, web_url, found_by, set_by_name, set_at) VALUES (?,?,?,?,?,?,?,?,?,?,'auto','Brahmastra',?)`,
           uuid(), c.id, old.location_id, month, old.kind, hit.webUrl || "", old.drive_id, hit.id, hit.name, hit.webUrl || "", now);
         found++;
-      } catch (e) { console.log("EV folder look-up: " + (e && e.message)); }
+      } catch (e) { console.log("EV folder look-up: " + errText(e)); }
     }
   }
   read = await evFoldersDue(env, { now, readMax });
@@ -6989,7 +7075,7 @@ async function evFolderCron(env, { now = Date.now(), readMax = 12 } = {}) {
           const link = env.APP_URL ? env.APP_URL.replace(/\/+$/, "") + "/#/clients" : "";
           try { await sendEmail(env, { to: u.email, subject: `Add ${ml}'s EV folder links for ${c.name}`, text: text + (link ? "\n\nOpen the client card: " + link : ""),
             html: `<div style="font:14px/1.5 Segoe UI,Arial,sans-serif;color:#0F1B24;max-width:600px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#0E8C74;font-weight:700">Brahmastra</div><p>${htmlEsc(text)}</p>${link ? `<p><a href="${htmlEsc(link)}" style="display:inline-block;background:#14B8A6;color:#04211D;font-weight:700;padding:9px 16px;border-radius:8px;text-decoration:none">Open the client card</a></p>` : ""}</div>` }); }
-          catch (e) { console.log("EV reminder email: " + (e && e.message)); }
+          catch (e) { console.log("EV reminder email: " + errText(e)); }
         }
         reminded++;
       }
@@ -7004,7 +7090,7 @@ function evReadLater(env, ctx, ids, tok) {
   ctx.waitUntil((async () => {
     for (const id of ids) {
       try { tok = tok || await graphAppToken(env); const f = await one(env, "SELECT * FROM ev_folders WHERE id = ?", id); if (f) await evFolderRead(env, f, tok, { force: true }); }
-      catch (e) { console.log("EV folder read later: " + (e && e.message)); }
+      catch (e) { console.log("EV folder read later: " + errText(e)); }
     }
   })());
 }
@@ -7418,7 +7504,7 @@ const aptPlanName = async (env, plan) => {
 async function aptTell(env, plan, text) {
   const ids = new Set((await all(env, "SELECT id FROM users WHERE active = 1 AND role = 'admin'")).map((u) => u.id));
   for (const u of await evSupervisors(env, plan.client_id)) ids.add(u.id);
-  for (const id of ids) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), id, Date.now(), str(text, 300), "clients", plan.client_id);
+  await batchAll(env, [...ids].map((id) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, Date.now(), str(text, 300), "clients", plan.client_id)));
 }
 /* every hour: each plan that is due makes next period's sheets; a run cut short (calls used up) goes on next hour */
 async function aptCron(env, { now = Date.now() } = {}) {
@@ -7724,7 +7810,7 @@ async function dayCron(env, { now = Date.now() } = {}) {
   let started = 0;
   const fresh = await all(env, `SELECT id FROM clients WHERE active = 1 AND id NOT IN (SELECT client_id FROM day_counts) ORDER BY name LIMIT ${DAY_FIRST_PER_RUN}`);
   for (const c of fresh) {
-    try { await run(env, "INSERT OR IGNORE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(await dayAttn(env, c.id, now))); started++; } catch (e) { console.log("Day summary count: " + (e && e.message)); }
+    try { await run(env, "INSERT OR IGNORE INTO day_counts (client_id, at, counts_json) VALUES (?,?,?)", c.id, now, JSON.stringify(await dayAttn(env, c.id, now))); started++; } catch (e) { console.log("Day summary count: " + errText(e)); }
   }
   // counts older than 60 days are not needed
   await run(env, "DELETE FROM day_counts WHERE at < ?", now - 60 * 86400000);
@@ -7748,7 +7834,7 @@ async function daySendRun(env, { now = Date.now(), max = DAY_SEND_PER_MIN } = {}
       await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, r.sent || 0, r.why || "");
       done++; if (r.sent) sent++;
     } catch (e) {
-      failed++; console.log("Day summary " + c.id + ": " + (e && e.message));
+      failed++; console.log("Day summary " + c.id + ": " + errText(e));
       // a client that fails is not tried again every minute; its error is kept on the client card
       try { await run(env, "INSERT OR REPLACE INTO day_mails (client_id, day, at, sent, error) VALUES (?,?,?,?,?)", c.id, ny.day, now, 0, String((e && e.message) || "failed").slice(0, 300)); } catch (e2) {}
     }
@@ -8006,7 +8092,7 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   }
   if (hs.length) await batchAll(env, hs, 40);
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
-  if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + (e && e.message)); } }
+  if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
   return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
 }
@@ -9771,7 +9857,7 @@ async function fbCron(env, now = Date.now()) {
       const x = await fbSendMail(env, { to: fbMailable(lead) ? [lead.email] : [], cc: [...new Set(cc)], subject: `${what} missed: ${rows.length} ${rows.length === 1 ? "person" : "people"} · ${per}`,
         text: `Hi ${fbFirst(lead.name)}, not done by ${fbDayWord(istISO(f.due_at))}, 6 PM IST: ${l.join(", ")}.\n${fbLink(env, "peoplefb")}`,
         html: fbShell(what + " missed", per, `<p style="margin:0">Hi ${htmlEsc(fbFirst(lead.name))}, this was not done by ${htmlEsc(fbDayWord(istISO(f.due_at)))}, 6 PM IST:</p>` + fbTable(["Person", "Missed in the last 2 weeks"], rows.map((r) => [htmlEsc(name(r.user_id)), `<b style="color:#B42318">${(before.get(r.user_id + r.kind) || 0) + 1}</b>`])) + `<p style="margin:0">Please do it today. It will show as late.</p>`, fbLink(env, "peoplefb"), "Open Feedback") });
-      out.mails++; if (x.mail === "failed") console.log("Feedback missed email: " + x.err);
+      out.mails++; if (x.mail === "failed") console.log("Feedback missed email: " + errText(x.err));
     }
   }
   // the Informed people's week, once, after it is due
@@ -9782,7 +9868,7 @@ async function fbCron(env, now = Date.now()) {
     for (const { p, m } of per.values()) { const l = [...m.values()], n = (s) => l.filter((r) => s.includes(fbState(r, now))).length;
       const x = await fbSendMail(env, { to: [p.email], cc: [], subject: `Weekly reviews · ${fbPeriod("week", o.week.key)}: ${n(["sent", "late"])} sent, ${n(["missed"])} missed`, text: l.map((r) => `${name(r.user_id)} (${name(r.lead_id)}): ${says[fbState(r, now)]}`).join("\n"),
         html: fbShell("Weekly reviews", fbPeriod("week", o.week.key), `<p style="margin:0">${n(["sent", "late"])} sent, ${n(["missed"])} missed, ${l.filter((r) => r.read_at).length} read.</p>` + fbTable(["Person", "Team lead", "Review", "Read"], l.sort((a, b) => name(a.lead_id).localeCompare(name(b.lead_id)) || name(a.user_id).localeCompare(name(b.user_id))).map((r) => [htmlEsc(name(r.user_id)), htmlEsc(name(r.lead_id)), says[fbState(r, now)], r.read_at ? "Yes" : "No"])), fbLink(env, "peoplefb"), "Open Feedback", "You get this because you are Informed on the RACI of these people's clients.") });
-      out.mails++; if (x.mail === "failed") console.log("Feedback summary email: " + x.err); }
+      out.mails++; if (x.mail === "failed") console.log("Feedback summary email: " + errText(x.err)); }
   }
   return out;
 }
@@ -10835,7 +10921,7 @@ async function ledgerMake(env, user, clientId, kind, month, opt = {}) {
     id, clientId, kind, month, label, drive, it.id, it.name, path, link, opt.history ? "would" : ((await one(env, "SELECT mode FROM ledgers WHERE client_id = ? AND kind = ? AND history = 0 ORDER BY month DESC LIMIT 1", clientId, kind)) || {}).mode || "would",
     opt.history ? 1 : 0, now, (user && user.name) || "Brahmastra");
   const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", id);
-  try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); }
+  try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + errText(e)); }
   if (user) await audit(env, user, "ledger.create", clientId, `${LEDGER_LABEL[kind]} ${label} made: ${path}`);
   return { ledger: lg, made: true };
 }
@@ -11243,8 +11329,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
   }
   let fromAR = 0;
-  if (!ro) { try { await ledgerArFill(env, lg); } catch (e) { console.log("Ledger rows missing from AR: " + (e && e.message)); }
-    try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + (e && e.message)); }
+  if (!ro) { try { await ledgerArFill(env, lg); } catch (e) { console.log("Ledger rows missing from AR: " + errText(e)); }
+    try { fromAR = await ledgerFlushOut(env, tok, lg); } catch (e) { console.log("Ledger rows from AR: " + errText(e)); }
     if (fromAR) used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values"); }
   const vals = (used && used.values) || [];
   const m0 = String((used && used.address) || "").match(/!([A-Z]+)(\d+)/), top = m0 ? Number(m0[2]) : 1, left = m0 ? m0[1] : "A";
@@ -11275,7 +11361,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const withCat = !!LEDGER_DESK[lg.kind] && !lg.history, ar = withCat ? await ledgerArMap(env, lg.client_id, lg.kind) : null;
   let empDone = [], catAt = withCat && !ro ? pos.get("Category") : null, catNew = false;
   if (withCat && !ro && catAt == null) { catNew = true; let w = vals[hi].length; while (w > 0 && xlStr(vals[hi][w - 1]) === "") w--; catAt = w; }
-  if (withCat && !ro) { try { empDone = await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind); } catch (e) { console.log("Ledger Emp IDs: " + (e && e.message)); } }
+  if (withCat && !ro) { try { empDone = await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); } }
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro, arDone: ar ? ar.done : null };
   if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   let blank = 0;
@@ -11301,7 +11387,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   // 2.197.0: the EOB folder, read each sync (a folder that cannot be read keeps what was found before)
   if (lg.kind === "posting" && !lg.history) {
     for (const x of rows) { const fd = ledgerFind(ix, x.f); x.claim = fd.claim ? fd.claim.id : ""; }
-    try { ctx.eobs = await ledgerEobScan(env, tok, lg, rows); } catch (e) { console.log("Ledger EOB folder: " + (e && e.message)); }
+    try { ctx.eobs = await ledgerEobScan(env, tok, lg, rows); } catch (e) { console.log("Ledger EOB folder: " + errText(e)); }
     if (!ctx.eobs) ctx.eobs = new Set((await all(env, "SELECT DISTINCT rid FROM ledger_eobs WHERE ledger_id = ?", lg.id)).map((r) => r.rid));
   }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
@@ -11400,11 +11486,11 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
         try {
           for (const c of ledgerLockCols(lg.kind)) { const L1 = colLetter(pos.get(c.h) + 1); await graphCall(tok, "PATCH", base + `/range(address='${L1}:${L1}')/format/protection`, { locked: true }); }
           await run(env, "UPDATE ledgers SET locked_v = ? WHERE id = ?", LEDGER_LOCK_V, lg.id);
-        } catch (e) { console.log("Ledger lock: " + (e && e.message)); }
+        } catch (e) { console.log("Ledger lock: " + errText(e)); }
       }
     } finally { await ledgerProtect(tok, base, true); }
   }
-  if (!ro && (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000))) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  if (!ro && (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000))) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + errText(e)); } }
   const summary = { ok: true, at: now, by: by ? by.name : "Brahmastra", rows: rows.length, from_ar: fromAR, changed, acted: todo.length, waiting: later, wrote, gone: goneRows.length, counts, mode: lg.mode, read_only: ro || undefined };
   await run(env, "UPDATE ledgers SET last_sync_at = ?, last_sync_by = ?, sync_json = ? WHERE id = ?", now, summary.by, JSON.stringify(summary), lg.id);
   return summary;
@@ -11580,7 +11666,7 @@ async function faxSyncOnce(env, lg, opt = {}) {
       wrote = outBack.filter((o) => !o.same).length;
     } finally { await ledgerProtect(tok, base, true); }
   }
-  if (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000)) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + (e && e.message)); } }
+  if (!lg.lists_at || now - lg.lists_at > 6 * 3600000 || (opt.manual && now - lg.lists_at > 600000)) { try { await ledgerLists(env, tok, lg); } catch (e) { console.log("Ledger lists: " + errText(e)); } }
   const summary = { ok: true, at: now, by: by ? by.name : "Brahmastra", rows: rows.length, changed, acted: sendNow.length, waiting: Math.max(0, toAdd.length - sendNow.length), wrote, gone: goneRows.length, counts, mode: lg.mode };
   await run(env, "UPDATE ledgers SET last_sync_at = ?, last_sync_by = ?, sync_json = ? WHERE id = ?", now, summary.by, JSON.stringify(summary), lg.id);
   return summary;
@@ -12163,7 +12249,7 @@ async function pqaTrackerCron(env, { max = 6 } = {}) {
       const qt = await pqaTrackerMake(env, tok, cid, m);
       if (await pqaWriteSheets(env, tok, ledgerBase(qt), "pqa_tracker:" + qt.id, tb)) written++;
       await run(env, "UPDATE qa_trackers SET read_at = ?, audits = ?, read_error = '' WHERE id = ?", Date.now(), tb.t2.length - 1, qt.id);
-    } catch (e) { console.log("Posting QA tracker: " + (e && e.message)); }
+    } catch (e) { console.log("Posting QA tracker: " + errText(e)); }
   }
   return { written };
 }
@@ -12193,9 +12279,9 @@ async function ledgerCron(env) {
     }
   }
   // the Check-wise and Posting audit sheets of the posting ledgers just read (only when what they show changed)
-  if (list.length) { const tok = await graphAppToken(env); for (const lg of list) if (lg.kind === "posting" && lg.mode === "live") { try { const c = await one(env, "SELECT name FROM clients WHERE id = ?", lg.client_id); await pqaWriteBook(env, tok, { ...lg, client_name: c ? c.name : "" }); } catch (e) { console.log("Posting audit sheets: " + (e && e.message)); } } }
+  if (list.length) { const tok = await graphAppToken(env); for (const lg of list) if (lg.kind === "posting" && lg.mode === "live") { try { const c = await one(env, "SELECT name FROM clients WHERE id = ?", lg.client_id); await pqaWriteBook(env, tok, { ...lg, client_name: c ? c.name : "" }); } catch (e) { console.log("Posting audit sheets: " + errText(e)); } } }
   // rows given to someone: after the syncs, so a row marked Done is judged on the sheet as it is now
-  try { await ledgerAssignCron(env); } catch (e) { console.log("Ledger rows given: " + (e && e.message)); }
+  try { await ledgerAssignCron(env); } catch (e) { console.log("Ledger rows given: " + errText(e)); }
 }
 /* the 1st of a month: this month's two ledgers for every client that has had ledgers */
 async function ledgerMonthStart(env) {
@@ -12203,7 +12289,7 @@ async function ledgerMonthStart(env) {
   const month = isoToday().slice(0, 7);
   const want = await all(env, `SELECT DISTINCT l.client_id, l.kind FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0
     AND NOT EXISTS (SELECT 1 FROM ledgers n WHERE n.client_id = l.client_id AND n.kind = l.kind AND n.month = ?) LIMIT 4`, month);
-  for (const w of want) { try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + (e && e.message)); } }
+  for (const w of want) { try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + errText(e)); } }
 }
 
 const OPS = {
@@ -14698,7 +14784,7 @@ const OPS = {
     // 2.147.0 (owner): their untouched claims near TFL, said first in the pop-up (they may not be coming)
     let tfl = 0;
     { const mine = await all(env, `SELECT client_id, payer, dos FROM claims WHERE assigned_to = ? AND state = 'assigned' AND dos <> ''${editScopeSql(user, "client_id")} LIMIT 5000`, id, ...editScopeArgs(user));
-      const lims = new Map(); for (const cid of new Set(mine.map((r) => r.client_id))) lims.set(cid, new Map((await all(env, "SELECT payer_key, tfl_days FROM payer_limits WHERE client_id = ?", cid)).map((l) => [l.payer_key, l.tfl_days])));
+      const lims = await tflDaysOf(env, mine.map((r) => r.client_id));
       for (const r of mine) { const d = tflLeft(r.dos, lims.get(r.client_id).get(payerKey(r.payer)), today); if (d != null && d < NAMED_TFL_DAYS) tfl++; } }
     return { user_id: id, n: plan.n, high: plan.high, tfl_soon: tfl, tfl_days: NAMED_TFL_DAYS, plan: plan.to, skipped: plan.skipped, left: plan.left, clients: plan.clients.map((c) => c.name) };
   },
@@ -16220,7 +16306,7 @@ const OPS = {
     // 2.165.0 (owner): this month's files are there from the start: a Production file for each scope (AR, Payment posting, Submission,
     // Rejections) and the AR QA tracker in QA / QA AR (not for an EV-only client). Made after the answer; the hourly job and the first row
     // make any that fail.
-    const files = clientMonthFiles(env, user, id, p.scope, now).catch((e) => console.log("Month files: " + (e && e.message)));
+    const files = clientMonthFiles(env, user, id, p.scope, now).catch((e) => console.log("Month files: " + errText(e)));
     if (ctx && ctx.waitUntil) ctx.waitUntil(files); else await files;
     return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn, ev_make: evMake };
   },
@@ -16532,7 +16618,7 @@ const OPS = {
     if (again) for (const k in counts) counts[k] += again[k] || 0;
     // the last part: the claims the file names go to their biller (as far as each can take today); the rest wait for them
     let named = null;
-    if (final && !payload.again) { try { named = await namedGive(env, user, client, today, bid); } catch (e) { console.log("Assign To: " + (e && e.message)); } }
+    if (final && !payload.again) { try { named = await namedGive(env, user, client, today, bid); } catch (e) { console.log("Assign To: " + errText(e)); } }
     return { batch_id: bid, ...counts, ...(named && named.length ? { named } : {}) };
   },
   "inventory.batches": async ({ env, user, payload }) => {
@@ -17437,7 +17523,7 @@ const OPS = {
     const remitRecs = remit && remit.mode === "no_eob" ? { [c.id]: remitLedgerRecs(remit, user.name) } : null;
     const handoff = await sendToDesk(env, user, c.client_id, saag, targets, now, user.id, remitRecs);
     if (remitRecs && !(handoff && handoff.dept === "posting" && handoff.mode === "person")) {
-      try { await ledgerQueue(env, c.client_id, "posting", [c.id], "", remitRecs); } catch (e) { console.log("Ledger queue: " + (e && e.message)); }
+      try { await ledgerQueue(env, c.client_id, "posting", [c.id], "", remitRecs); } catch (e) { console.log("Ledger queue: " + errText(e)); }
     }
     // Copy the entry into the client's / location's OneDrive workbook in the background (when a link is set and Microsoft 365 is configured).
     { for (const t of targets) { const p = syncEntryToWorkbook(env, t.id, user, { ended_at: now, day: today, fields: t.id === c.id ? fields : { ...fields, call_start: "", call_end: "" } }); if (ctx && ctx.waitUntil && !env.DEMO && env.MS_CLIENT_SECRET) ctx.waitUntil(p); else await p; } }
@@ -18937,7 +19023,8 @@ const OPS = {
     const rows = await all(env, "SELECT id, location_id, month, kind, link, name, web_url, found_by, set_by_name, set_at, read_at, read_error, files_n, rows_n, issues_n FROM ev_folders WHERE client_id = ? ORDER BY month DESC, location_id, kind", c.id);
     const shape = (f) => ({ ...f, location_name: f.location_id ? lname.get(f.location_id) || "(location switched off)" : "" });
     const files = {};
-    for (const f of rows.filter((f) => f.month === month)) files[f.id] = await all(env, "SELECT name, read_at, rows_n, issues_n, error FROM ev_folder_files WHERE folder_id = ? ORDER BY name", f.id);
+    const fids = rows.filter((f) => f.month === month).map((f) => f.id); for (const id of fids) files[id] = [];
+    if (fids.length) for (const { folder_id, ...x } of await all(env, `SELECT folder_id, name, read_at, rows_n, issues_n, error FROM ev_folder_files WHERE folder_id IN ${IN_LIST} ORDER BY name`, listArg(fids))) files[folder_id].push(x);
     const dom = Number(istISO(Date.now()).slice(8, 10));
     const next = nextMonthISO(istISO(Date.now()).slice(0, 7));
     return { client_id: c.id, month, next, next_folders: rows.filter((f) => f.month === next).map(shape), prev: prevMonthISO(month), prev_read_until: dom <= 5 ? 5 : 0, locations: locs, folders: rows.filter((f) => f.month === month).map(shape),
@@ -20179,7 +20266,7 @@ const OPS = {
     // the Emp IDs into the sheet now; a sheet that is busy or open in the Excel app gets them at the next read
     if (out.work) {
       await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
-      try { await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger assign: " + (e && e.message)); }
+      try { await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger assign: " + errText(e)); }
       out.waiting = ((await one(env, "SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND emp_set <> '' AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(work.map((r) => r.rid)))) || {}).n || 0;
       await audit(env, user, "ledger.assign", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${out.work} claims ${K.todo} assigned to ${out.shared ? out.shared.map((x) => `${x.name} ${x.n}`).join(", ") : `${out.to} (${out.emp_id})`}${note ? ": " + note : ""}`.slice(0, 500));
     }
@@ -21077,7 +21164,7 @@ const OPS = {
   "attention.count": async ({ env, user, payload }) => {
     // 2.171.0 (owner, 16 Dec 2026): no "At Submission by mistake" list: a team lead's look moves any such claim into Sent back to AR ›
     // By Submission at once (the hourly run does it too), so none waits unseen
-    if (user.role === "supervisor") { try { await misroutedAutoReturn(env); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
+    if (user.role === "supervisor") { try { await misroutedAutoReturn(env); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "", one1 = (col) => (cid ? ` AND ${col} = ?` : ""), cargs = cid ? [cid] : [];
     const now = Date.now(), flagHeld = `EXISTS (SELECT 1 FROM tat_holds t WHERE t.kind = 'flag' AND t.ref_id = claims.id AND t.cleared_at IS NULL AND t.until >= ? AND (t.since IS NULL OR t.since = claims.escalated_at))`;
     const cr = await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE status = 'client' AND client_sent_at IS NULL${one1("client_id")}${scopeSql(user, "client_id")}`, ...cargs, ...scopeArgs(user));
@@ -21424,6 +21511,17 @@ const OPS = {
     const flat = out.flatMap((c) => [...c.ledgers, ...c.folders]);
     return { at: now, clients: out, totals: { clients: out.length, sources: flat.length, bad: flat.filter((x) => x.bad).length, errors: flat.filter((x) => x.error).length,
       old: flat.filter((x) => x.old).length, unknown_emp: out.reduce((n, c) => n + c.ledgers.reduce((m, l) => m + l.unknown_emp, 0), 0) } };
+  },
+  /* Data health > Speed (2.242.0), admin only: how long the server took for each action, today or in the last 7 days. */
+  "health.speed": async ({ env, payload }) => {
+    const days = Number(payload.days) === 7 ? 7 : 1, to = istISO(Date.now()), from = addDays(to, 1 - days), by = new Map(), blank = () => ({ steps: SPEED_MS.map(() => 0).concat(0), errors: 0 }), sum = blank();
+    for (const r of await all(env, "SELECT op, b, SUM(n) AS n FROM op_speed WHERE day BETWEEN ? AND ? GROUP BY op, b", from, to)) {
+      if (!by.has(r.op)) by.set(r.op, blank());
+      for (const x of [by.get(r.op), sum]) { if (r.b < 0) x.errors += r.n; else if (r.b < x.steps.length) x.steps[r.b] += r.n; }
+    }
+    const line = (x) => { const p95 = speedAt(x.steps, 0.95); return { n: x.steps.reduce((t, k) => t + k, 0), half: speedAt(x.steps, 0.5), p95, errors: x.errors, slow: p95 != null && p95 > SLOW_MS }; };
+    const rows = [...by].map(([op, x]) => ({ op, ...line(x) })).sort((a, b) => b.p95 - a.p95 || b.n - a.n);
+    return { days, from, to, total: line(sum), slow: rows.filter((r) => r.slow).length, actions: rows.length, rows: rows.slice(0, 200), slow_ms: SLOW_MS, max_ms: SPEED_MS[SPEED_MS.length - 1] };
   },
   "roster.meta": async ({ env }) => {
     const meta = await getSetting(env, "roster_meta", null);
@@ -22005,78 +22103,83 @@ const WORKER = {
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
-    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + (e && e.message)); }
+    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
-      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + errText(e)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute
-      if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + (e && e.message)); } }
-      if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + (e && e.message)); } }
+      if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + errText(e)); } }
+      if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + errText(e)); } }
       // 10:00 IST on a working day: the daily task reminder (2.134.2), on the dot; the hourly runs retry a failed send
-      if (env.EMAIL_PROVIDER && !env.DEMO && taskMailStart(Date.now())) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + (e && e.message)); } }
+      if (env.EMAIL_PROVIDER && !env.DEMO && taskMailStart(Date.now())) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + errText(e)); } }
       // and, from 22:00 US Eastern on a weekday only, a few day summary emails (2.132.0); any other time this reads nothing
-      if (dayDue(Date.now())) { try { const r = await daySendRun(env); if (r.sent || r.failed) console.log(`Day summary: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + (e && e.message)); } } })()); return; }
+      if (dayDue(Date.now())) { try { const r = await daySendRun(env); if (r.sent || r.failed) console.log(`Day summary: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Day summary: " + errText(e)); } } })()); return; }
     if (isAutoAllocCron(event.cron)) {
       ctx.waitUntil((async () => {
-        try { await ensureReady(env); await loadHolidays(env); const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day}: ${r.done} clients done, ${r.failed} failed, ${r.left} left, ${r.given} claims`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); }
+        try { await ensureReady(env); await loadHolidays(env); const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day}: ${r.done} clients done, ${r.failed} failed, ${r.left} left, ${r.given} claims`); } catch (e) { console.log("5 PM allocation: " + errText(e)); }
       })());
       return;
     }
     ctx.waitUntil((async () => {
-      try { await ensureReady(env); await loadHolidays(env); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) { console.log("Snapshot: " + (e && e.message)); }
+      try { await ensureReady(env); await loadHolidays(env); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) { console.log("Snapshot: " + errText(e)); }
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
-      if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + errText(e)); } }
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off") {
-        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%qa_submission%' OR od_prod_json LIKE '%Denial EOBs%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + (e && e.message)); } } } catch (e) { console.log("Folders: " + (e && e.message)); }
-        try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + (e && e.message)); }
+        try { const tok = await graphAppToken(env); for (const r of await all(env, "SELECT id FROM clients WHERE active = 1 AND (od_production_id IS NULL OR od_production_id = '' OR od_prod_json NOT LIKE '%rejection%' OR od_prod_json NOT LIKE '%qa_ev%' OR od_prod_json NOT LIKE '%qa_posting%' OR od_prod_json NOT LIKE '%qa_submission%' OR od_prod_json LIKE '%Denial EOBs%' OR od_prod_json NOT LIKE '%\"eob\"%' OR (scope_json LIKE '%\"ev\"%' AND od_prod_json NOT LIKE '%\"ev\"%')) ORDER BY COALESCE(CASE WHEN json_valid(od_status_json) THEN json_extract(od_status_json, '$.at') END, 0), name LIMIT 8")) { try { await ensureClientFolders(env, r.id, tok); } catch (e) { console.log("Folders: " + errText(e)); } } } catch (e) { console.log("Folders: " + errText(e)); }
+        try { const r = await monthFilesCron(env); if (r.fresh) console.log(`Month files: ${r.fresh} made`); } catch (e) { console.log("Month files: " + errText(e)); }
       }
       // production rows that could not be written to OneDrive before: written now, once each (retryOutbox)
       if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) {
-        try { const r = await retryOutbox(env); if (r.written || r.failed) console.log(`OneDrive rows: ${r.written} written, ${r.failed} still waiting`); } catch (e) { console.log("OneDrive rows: " + (e && e.message)); }
+        try { const r = await retryOutbox(env); if (r.written || r.failed) console.log(`OneDrive rows: ${r.written} written, ${r.failed} still waiting`); } catch (e) { console.log("OneDrive rows: " + errText(e)); }
       }
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
-      try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + (e && e.message)); }
-      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await headsUpWeekly(env); if (r.sent) console.log(`Heads up: ${r.sent} team leads told`); } catch (e) { console.log("Heads up: " + (e && e.message)); } }
+      try { await run(env, "DELETE FROM once_keys WHERE at < ?", Date.now() - ONCE_KEEP_MS); await run(env, "DELETE FROM op_speed WHERE day < ?", addDays(istISO(Date.now()), -SPEED_KEEP_DAYS)); } catch (e) { console.log("Save keys and speed: " + errText(e)); }
+      try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + errText(e)); }
+      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await headsUpWeekly(env); if (r.sent) console.log(`Heads up: ${r.sent} team leads told`); } catch (e) { console.log("Heads up: " + errText(e)); } }
       // Feedback (2.230.0): the periods to write, the missed ones, the Informed people's weekly summary
-      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await fbCron(env); if (r.missed || r.mails) console.log(`Feedback: ${r.missed} missed, ${r.mails} emails`); } catch (e) { console.log("Feedback: " + (e && e.message)); } }
-      try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + (e && e.message)); }
+      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await fbCron(env); if (r.missed || r.mails) console.log(`Feedback: ${r.missed} missed, ${r.mails} emails`); } catch (e) { console.log("Feedback: " + errText(e)); } }
+      try { await escalationReminders(env); } catch (e) { console.log("Escalation reminders: " + errText(e)); }
       // claims near TFL whose named biller cannot work them in time: the evening bell to the team lead (2.147.0)
-      if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + errText(e)); } }
       // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
-      if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + errText(e)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
-      if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
       // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)
-      if (!isDigestCron(event.cron)) { try { const r = await noNotesAutoReturn(env); if (r.returned) console.log(`Back to AR, no notes / EOB: ${r.returned}`); } catch (e) { console.log("Back to AR, no notes: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await noNotesAutoReturn(env); if (r.returned) console.log(`Back to AR, no notes / EOB: ${r.returned}`); } catch (e) { console.log("Back to AR, no notes: " + errText(e)); } }
       // feedback screenshots and files older than 90 days are deleted (the message stays)
-      try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + (e && e.message)); }
-      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await ledgerMorning(env); if (r.sent) console.log(`Ledger morning bell: ${r.sent} lines`); } catch (e) { console.log("Ledger morning bell: " + (e && e.message)); } }
-      try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + (e && e.message)); }
+      try { const r = await feedbackFilesPurge(env); if (r.purged) console.log(`Feedback files: ${r.purged} older than ${FEEDBACK_FILE_DAYS} days removed`); } catch (e) { console.log("Feedback files: " + errText(e)); }
+      if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await ledgerMorning(env); if (r.sent) console.log(`Ledger morning bell: ${r.sent} lines`); } catch (e) { console.log("Ledger morning bell: " + errText(e)); } }
+      try { await ledgerMonthStart(env); } catch (e) { console.log("Ledgers (month start): " + errText(e)); }
       // the QA trackers: this month's file for every client, and a read of the ones due (hourly, not the Monday digest run)
-      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + (e && e.message)); } try { const r = await pqaTrackerCron(env); if (r.written) console.log(`Posting QA trackers: ${r.written} written`); } catch (e) { console.log("Posting QA trackers: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && String(env.REPORTS_AUTO || "on").toLowerCase() !== "off" && !isDigestCron(event.cron)) { try { const r = await qaCron(env); if (r.made || r.read) console.log(`QA trackers: ${r.made} made, ${r.read} read`); } catch (e) { console.log("QA trackers: " + errText(e)); } try { const r = await pqaTrackerCron(env); if (r.written) console.log(`Posting QA trackers: ${r.written} written`); } catch (e) { console.log("Posting QA trackers: " + errText(e)); } }
       // EV folders (2.131.0): read every hour, the new month's folders looked for, the morning reminder
-      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await evFolderCron(env); if (r.found || r.read || r.reminded) console.log(`EV folders: ${r.found} found, ${r.read} read, ${r.reminded} reminded`); } catch (e) { console.log("EV folders: " + errText(e)); } }
       // appointment sheets made ahead (2.150.0): next month's daily sheets from the plan's make day, next year's yearly sheet in December
-      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await aptCron(env); if (r.made || r.done) console.log(`Appointment sheets: ${r.made} made, ${r.done} plans done`); } catch (e) { console.log("Appointment sheets: " + (e && e.message)); } }
+      if (env.MS_CLIENT_SECRET && !isDigestCron(event.cron)) { try { const r = await aptCron(env); if (r.made || r.done) console.log(`Appointment sheets: ${r.made} made, ${r.done} plans done`); } catch (e) { console.log("Appointment sheets: " + errText(e)); } }
       // the day summary (2.132.0): a few clients' first count (the emails go from the every-minute run), not on the Monday digest run
-      if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started) console.log(`Day summary: ${r.started} first counts`); } catch (e) { console.log("Day summary: " + (e && e.message)); } }
+      if (!isDigestCron(event.cron)) { try { const r = await dayCron(env); if (r.started) console.log(`Day summary: ${r.started} first counts`); } catch (e) { console.log("Day summary: " + errText(e)); } }
       // TAT reminders, Monday to Friday: Posting, Submission and Rejections at 08:30 IST, AR at 18:30 IST (and the hourly runs retry a failed send for 3 hours)
-      try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + (e && e.message)); }
-      try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + (e && e.message)); }
-      if (env.EMAIL_PROVIDER && !env.DEMO) { try { const r = await sendTatReminders(env); if (r.kind && (r.sent || r.failed)) console.log(`TAT reminders ${r.kind} ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("TAT reminders: " + (e && e.message)); } }
+      try { await tatMonthFiles(env); } catch (e) { console.log("TAT report files: " + errText(e)); }
+      try { await escMonthFiles(env); } catch (e) { console.log("Escalation files: " + errText(e)); }
+      if (env.EMAIL_PROVIDER && !env.DEMO) { try { const r = await sendTatReminders(env); if (r.kind && (r.sent || r.failed)) console.log(`TAT reminders ${r.kind} ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("TAT reminders: " + errText(e)); } }
       // the daily task reminder to each supervisor, CC their managers: 10:00 IST on a working day (retried by the hourly runs until 13:00)
-      if (env.EMAIL_PROVIDER && !env.DEMO && !isDigestCron(event.cron)) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + (e && e.message)); } }
-      if (env.SHASTRA_FEED_KEY && !isDigestCron(event.cron)) { try { await syncShastra(env, "hourly"); } catch (e) { console.log("Shastra sync: " + (e && e.message)); } }
+      if (env.EMAIL_PROVIDER && !env.DEMO && !isDigestCron(event.cron)) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + errText(e)); } }
+      if (env.SHASTRA_FEED_KEY && !isDigestCron(event.cron)) { try { await syncShastra(env, "hourly"); } catch (e) { console.log("Shastra sync: " + errText(e)); } }
       // Monday mornings (IST): this week's digest, a few clients per run until every client has had it
       // only the Monday job sends it (the hourly run falls inside the same hours and could send it twice)
       if (env.EMAIL_PROVIDER && isDigestCron(event.cron) && digestDue(Date.now()) && (await getSetting(env, "digest_enabled", true)) !== false) {
-        try { const r = await sendDigests(env, { limit: Math.max(1, Math.min(20, Number(env.DIGEST_BATCH) || 3)) }); if (r.spans) console.log(`Digest ${r.week}: ${r.spans} spans, ${r.sent} sent, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("Digest: " + (e && e.message)); }
+        try { const r = await sendDigests(env, { limit: Math.max(1, Math.min(20, Number(env.DIGEST_BATCH) || 3)) }); if (r.spans) console.log(`Digest ${r.week}: ${r.spans} spans, ${r.sent} sent, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("Digest: " + errText(e)); }
       }
     })());
   },
-  async fetch(request, env, ctx) { return withCors(await handleRequest(request, env, ctx), env, request); },
+  async fetch(request, env, ctx) {
+    const t0 = Date.now(), seen = { op: "" }, res = await handleRequest(request, env, ctx, seen);
+    noteSpeed(env, ctx, seen.op, Date.now() - t0, res.status);
+    return withCors(res, env, request);
+  },
 };
 // every request (fetch above adds the CORS headers to its answer)
-async function handleRequest(request, env, ctx) {
+async function handleRequest(request, env, ctx, seen = {}) {
     let opName = "", who = null;   // for the error handler: which action, by whom
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204 });
@@ -22090,7 +22193,7 @@ async function handleRequest(request, env, ctx) {
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }
         // op is text: JSON can send an object or a list there (one with its own "toString" crashed String(); QA9-04)
         if (body && body.op != null && typeof body.op !== "string") throw bad("Send a JSON body like {op, payload}.");
-        const op = (body && body.op) || ""; opName = op;
+        const op = (body && body.op) || ""; opName = op; seen.op = op;
         const payload = (body && body.payload) || {};
         // Ids are text (or numbers): an object or a list would reach the database and fail there.
         for (const k of Object.keys(payload)) if ((k === "id" || k.endsWith("_id")) && payload[k] !== null && typeof payload[k] === "object") throw bad("Send " + k + " as text.");
@@ -22105,6 +22208,10 @@ async function handleRequest(request, env, ctx) {
         // the session is found by its token's hash; the ops that look at the table (sign out, other sessions) get the hash too
         const tokenKey = token ? await sessionKeyOf(token) : "";
         const user = await userFromToken(env, token, tokenKey); who = user;
+        // who is calling, for the limits: the address Cloudflare gives (CF-Connecting-IP); the demo and the tests have none, and count
+        // as one stand-in caller
+        const caller = String(request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64) || "local";
+        if (!(await underLimit(user ? env.API_LIMIT : env.SIGNIN_LIMIT, user ? "u:" + user.id : "a:" + caller))) throw new ApiError(429, RATE_MSG);
         if (!PUBLIC_OPS.has(op) && !user) throw new ApiError(401, "Please sign in.");
         if (PEPPER_OPS.has(op) && pepperMissing(env)) throw new ApiError(503, PEPPER_MSG);
         if (user && user.must_change && !["auth.changePassword", "auth.me", "auth.logout", "auth.deleteMyAccount", "meta.info"].includes(op)) throw new ApiError(403, "Please set a new password first.");
@@ -22127,12 +22234,9 @@ async function handleRequest(request, env, ctx) {
           // Changing a client's data needs edit access; a view-only share is not enough.
           if (user.scope_view_only && user.scope_view_only.size && payload.client_id && EDIT_OPS.test(op) && user.scope_view_only.has(String(payload.client_id))) throw viewOnly();
         }
-        // who is calling, for the sign-in code limits: the address Cloudflare gives (CF-Connecting-IP); the demo and the tests have
-        // none, and count as one stand-in caller
-        const caller = String(request.headers.get("CF-Connecting-IP") || "").trim().slice(0, 64) || "local";
         // typed text over a box's limit is refused with a message (never cut); a long file name keeps its ending (.pdf)
         typedTooLong(op, payload); fileNamesKept(op, payload);
-        const result = await handler({ env, user, token: tokenKey, payload, ctx, caller });
+        const result = await runOnce(env, ctx, user, op, body.idem, () => handler({ env, user, token: tokenKey, payload, ctx, caller }));
         return json(result || { ok: true });
       }
       throw new ApiError(404, "Not found.");
@@ -22140,9 +22244,9 @@ async function handleRequest(request, env, ctx) {
       const status = e instanceof ApiError ? e.status : 500;
       // A table that vanished (database replaced or emptied) means the schema must be made again on the next request.
       if (/no such table/i.test(String(e && e.message))) { READY = null; try { await env.DB.prepare("DELETE FROM settings WHERE key = 'schema_rev'").run(); } catch (x) { /* no settings table either: a new database */ } }
-      if (status >= 500) { console.error("brahmastra-api", e); noteServerError(env, ctx, opName, e, who); }
+      if (status >= 500) { if (env.DEMO) console.error("brahmastra-api", e); else console.error(JSON.stringify({ at: "error", op: String(opName).slice(0, 60), status, error: errText(e) })); noteServerError(env, ctx, opName, e, who); }
       // Our own errors say what to do; anything unexpected is not shown as is (it can carry internals).
-      return json({ error: (e instanceof ApiError && e.message) || "Server error." }, status);
+      return json({ error: (e instanceof ApiError && e.message) || "Server error.", ...(e && e.once ? { once: e.once } : {}) }, status);
     }
 }
 export default WORKER;

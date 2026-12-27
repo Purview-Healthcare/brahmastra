@@ -1,0 +1,37 @@
+# After every push to main: wait for the new release to be live, then look at it from outside. Red means the live app is not the
+# release in main, or does not answer: GitHub emails it. To go back: Cloudflare > Workers > brahmastra-api > Deployments > Rollback
+# for the server, and Revert on the pull request for the page and the server together. It changes nothing itself.
+name: Live check
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: live-check
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: The live server and page are this release
+        run: |
+          API=$(grep -oE 'API_BASE: "[^"]+"' index.html | cut -d'"' -f2)
+          PAGE=$(grep -oE '^APP_URL = "[^"]+"' wrangler.toml | cut -d'"' -f2)
+          WANT=$(grep -oE '^const VERSION = "[^"]+"' worker.js | cut -d'"' -f2)
+          JS=$(grep -oE 'app/app\.js\?v=[0-9a-f]+' index.html)
+          for i in $(seq 1 40); do
+            S=$(curl -s --max-time 20 "$API/health" || true); P=$(curl -s --max-time 20 "$PAGE?t=$i" || true)
+            A=no; B=no
+            case "$S" in *'"ok":true'*"\"version\":\"$WANT\""*) A=yes;; esac
+            case "$P" in *"$JS"*) B=yes;; esac
+            echo "try $i: server $WANT live: $A, page live: $B"
+            if [ $A = yes ] && [ $B = yes ]; then
+              curl -sf --max-time 60 "$PAGE$JS" -o /dev/null && echo "The page's code loads." && exit 0
+            fi
+            sleep 25
+          done
+          echo "::error::The live app is not this release (server $WANT live: $A, page live: $B). Look at Cloudflare > brahmastra-api > Deployments."
+          exit 1

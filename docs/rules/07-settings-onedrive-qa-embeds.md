@@ -4,7 +4,7 @@ Everyone opens **Settings** from their name (top right): the theme (Light, Navy 
 Shastra, or Match my computer), the text size, their password, signing out on every other device, their roster
 profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
 The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
-**Theme wipe (owner, 27 Dec 2026, page 2.281.0):** the new theme takes over the whole screen slowly, in
+**Theme wipe (owner, 27 Dec 2026, page 2.282.0):** the new theme takes over the whole screen slowly, in
 about 3 seconds, from the clicked card, like smoke or ink spreading in water, with a soft edge (the owner picked "the smoke one" over a paint spill, brush strokes and a clean circle) (`themeWipe`; the
 owner did not want a line of light or a sharp edge). It plays only on the person's own
 click, not at sign in and not when the computer switches by itself. A computer set to less motion, or an old browser, changes at once.
@@ -329,6 +329,7 @@ arrives, sign out and try **Sign in with a code**.
   and the EV folders of this month and the last: the last read, Error (the last read failed, with its words), Not read today (a
   working ledger or folder with no read in 24 hours; a past ledger is never old), rows, rows with a problem, and ledger rows whose
   Emp ID is not in Shastra. Five count cards on top and "Only with a problem". Counts only: no patient names.
+  At the end, Speed: how long the server takes for each action (docs/rules/10, 2.242.0).
 
 ## My note, the sticky note (owner, 25 Dec 2026, server 2.235.0 / page 2.271.0)
 - Owner: "a notepad, a sticky note type for every account ... they should not need save button". Everyone signed in has one: the

@@ -267,6 +267,9 @@ tr.picked td{background:var(--accent-soft,var(--card2))}
 .step.on{color:var(--ink)}.step.on .n{background:var(--ink);color:var(--on-ink)}.step.done .n{background:var(--green);color:var(--ink)}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--line2);border-top-color:var(--teal);border-radius:50%;animation:sp .8s linear infinite;vertical-align:middle}
 @keyframes sp{to{transform:rotate(360deg)}}
+.skel{display:flex;flex-direction:column;gap:12px;min-height:128px;padding:14px 2px;opacity:0;animation:skel-in .2s ease-out .15s forwards}
+.skel-l{display:block;height:14px;border-radius:7px;background:var(--line);animation:skel-pulse 1.4s ease-in-out infinite}
+@keyframes skel-in{to{opacity:1}}@keyframes skel-pulse{50%{opacity:.5}}@media (prefers-reduced-motion:reduce){.skel-l{animation:none}}
 .login{min-height:100vh;display:grid;place-items:center;padding:20px}
 .login .box{width:100%;max-width:460px}
 .menu{position:absolute;right:0;top:42px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);min-width:220px;z-index:30;padding:6px}
@@ -924,7 +927,7 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .sl-tw{animation:slTw .7s ease-in-out infinite alternate}@keyframes slTw{from{opacity:1}to{opacity:.12}}
 .xm-still .xm-hop,.xm-still .xm-tw,.xm-still .xm-snowed{animation:none}
 .xm-scene:not(:empty)~.box .login-ver{align-self:center;background:var(--card);border-radius:8px;padding:2px 10px}
-/* 2.281.0 a new theme takes over the screen like ink spreading (themeWipe in app.jsx): the old page lies still under the new one, which shows through two soft clouds */
+/* 2.282.0 a new theme takes over the screen like ink spreading (themeWipe in app.jsx): the old page lies still under the new one, which shows through two soft clouds */
 .wiping{view-transition-name:page-old}.wiping.wipe-new{view-transition-name:page-new}
 .wiping *,.wiping *::before,.wiping *::after{transition:none!important}
 .wiping::view-transition-old(page-old),.wiping::view-transition-new(page-new),.wiping::view-transition-group(page-old),.wiping::view-transition-group(page-new){animation:none;mix-blend-mode:normal;opacity:1}
@@ -1032,4 +1035,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=ea409af0da"></script></body></html>
+<script src="app/app.js?v=0625638f67"></script></body></html>
