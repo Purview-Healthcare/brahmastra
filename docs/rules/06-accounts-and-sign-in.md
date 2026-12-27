@@ -197,8 +197,9 @@ Save, and deploy if the editor asks.
   sign-in page. The idea: every end is a new start. The four numbers of 2026 are thin sparklers that all burn slowly; their ash falls
   softly and fills 2027 below them. It follows the real time: half on 26 Dec, full at midnight of 31 Dec in India, with the line
   "Every end is a new start" under it (no percent: the owner did not want "2027 is N% ready"). On every visit ash is falling and the last bit of today's level goes up while the person looks. Smooth and easy on the eyes:
-  no flashes, no quick start, a plain countdown (the owner found the pops, confetti and spark countdown too flashy). At midnight 2026
-  fades away, 2027 turns to gold and "Happy New Year" fades in. The box stands on the left on a computer; on a phone the numbers are under it.
+  no flashes, no quick start, a plain countdown (the owner found the pops, confetti and spark countdown too flashy). The countdown numbers roll like an odometer (owner, 27 Dec 2026, page 2.278.0): the old digit slides up, the new one comes from below. At midnight 2026
+  fades away, 2027 turns to gold and moves up, and "Happy New Year" fades in under it, the two in the middle of the page, and both shine (a band of light runs over them, small stars blink on the number); the line
+  "Every end is a new start" goes away then (owner, 27 Dec 2026). The box stands on the left on a computer; on a phone the numbers are under it.
   After sign in, for 8 seconds in place of the snow, fireworks open over the app (the first ones the owner saw and picked) and in the
   middle it says how many days are left: "6 days to go" on 26 Dec down to "1 day to go" on 31 Dec, only that line. On 1 Jan it says "Here is 2027" and "Cheers to the possibilities" (the owner's words).
   No name, no percent. The owner tried an arrow and a calm ash greeting and chose the fireworks.
