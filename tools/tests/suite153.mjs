@@ -114,7 +114,7 @@ S("Fix by (owner, 17 Dec 2026: AR gets Posting's rework time)");
   ok("the biller sees Fix by on the claim", g.claim.returned && g.claim.returned.fix_by === due, g.claim.returned);
   const ql = (await AR("queue.list", { today: todayIso })).rows.find((x) => x.id === id);
   ok("and on My day", ql && ql.returned === 1 && ql.return_fix_by === due, ql && [ql.returned, ql.return_fix_by]);
-  const nt = await rows("SELECT text FROM user_notices WHERE user_id = ? ORDER BY at DESC", U("Arun Agent").id);
+  const nt = await rows("SELECT text FROM user_notices WHERE user_id = ? ORDER BY at DESC, rowid DESC", U("Arun Agent").id);   // rowid: two notices can have the same millisecond
   ok("the notice says fix by", /Fix by /.test(nt[0].text), nt[0]);
   const r2 = await TI("attention.returnToBiller", { kind: "update", id, reason: "Payer said the claim was reprocessed", todo: "Check the new EOB and save an entry", today: todayIso, due_at: Date.now() - 1000 });
   ok("a time already past is left out", r2.fix_by === null, r2);

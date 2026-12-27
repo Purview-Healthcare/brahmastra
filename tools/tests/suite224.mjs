@@ -1,19 +1,47 @@
-/* Suite 224 (server 2.240.0 / page 2.278.0; owner, 27 Dec 2026: "delete any task from todo list"): Delete and Undo on a person's own tasks. Made-up people only. */
-import { makeRig } from "./rig.mjs";
-let n = 0, bad = 0; const ok = (name, c, x) => { n++; if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + name + (c || x === undefined ? "" : "  -> " + JSON.stringify(x).slice(0, 600))); };
-const rig = await makeRig({}), { as, sha, app } = rig, DB = rig.backend.env.DB, row = (i) => DB.prepare("SELECT * FROM user_todos WHERE id = ?").bind(i).first();
+/* Suite 224 (server 2.240.0 / page 2.279.0; the 27 Dec 2026 bug test, after the 26 Dec changes): Ask a doubt calls only a manager "Your manager",
+   an answer's line opens where the answer is, an account number typed whole comes first, what is typed is kept, and a link opened while
+   signed out is kept until after the sign-in. Made-up people only. */
+import fs from "fs";
+import { makeRig, REPO } from "./rig.mjs";
+const results = []; const S = (n) => console.log("\n## " + n);
+const ok = (name, cond, info) => { results.push(!!cond); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 600))); };
+const F = (emp_id, name, reports_to, position = "Agent") => ({ emp_id, name, position, function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2024-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
+const FEED = [F("M1", "Mona Manager", "", "Manager"), F("T1", "Tina Lead", "Mona Manager", "Team Lead"), F("S1", "Esha Expert", "Tina Lead", "SME"), F("A1", "Arun Agent", "Tina Lead")];
+const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => (String(url).includes("brahmastra_roster") ? J({ ok: true, rows: FEED }) : J({ ok: true, rows: [], holidays: [] })) });
+const { as, sha, app } = rig, DB = rig.backend.env.DB, run = (q, ...a) => DB.prepare(q).bind(...a).run();
 await app.seedDemo(() => {});
-const login = async (e) => as((await as(null)("auth.login", { email: e, passHash: await sha("brahmastra-demo") })).token), S = await login("supervisor@purview-healthcare.com"), B = await login("aisha@purview-healthcare.com");
-const mine = async (X) => (await X("notify.list")).items.filter((x) => x.id), err = async (f) => { try { await f(); return ""; } catch (e) { return e.message; } }, done = async (X) => (await X("bell.done")).rows.map((r) => r.id);
-const a = (await B("bell.add", { text: "Ask about leave" })).id, r = (await B("bell.add", { text: "Weekly count", remind: "tomorrow", repeat: "week" })).id, k = (await B("bell.add", { key: "notice:zz", text: "Kept line" })).id;
-await B("bell.set", { id: a, del: true }); ok("deleted: off the list", !(await mine(B)).some((x) => x.id === a) && (await mine(B)).length === 2); ok("and not in Done", !(await done(B)).includes(a));
-ok("Put back and Done do not work on a deleted task", !!(await err(() => B("bell.set", { id: a, back: true }))) && !!(await err(() => B("bell.set", { id: a, done: true }))));
-ok("deleting it twice says so", /no longer on your list/.test(await err(() => B("bell.set", { id: a, del: true }))));
-ok("another person can't bring it back or delete", !!(await err(() => S("bell.set", { id: a, undel: true }))) && !!(await err(() => S("bell.set", { id: r, del: true }))) && (await mine(B)).some((x) => x.id === r));
-await B("bell.set", { id: a, undel: true }); ok("Undo: back on the list", (await mine(B)).some((x) => x.id === a && x.cat === "todo"));
-const was = (await mine(B)).find((x) => x.id === r); await B("bell.set", { id: r, del: true }); ok("a repeating task: no next one", !(await mine(B)).some((x) => x.text === "Weekly count"));
-await B("bell.set", { id: r, undel: true }); const now = (await mine(B)).find((x) => x.id === r); ok("Undo keeps its time and its repeat", now && now.remind_at === was.remind_at && now.repeat === "week", [was, now]);
-await B("bell.set", { id: k, del: true }); await B("bell.add", { key: "notice:zz", text: "Kept line" }); ok("kept again after a delete: Undo does not make two", /already/.test(await err(() => B("bell.set", { id: k, undel: true }))) && (await mine(B)).filter((x) => x.text === "Kept line").length === 1);
-await B("bell.set", { id: a, done: true }); ok("a finished task can't be undeleted, Put back still works", !!(await err(() => B("bell.set", { id: a, undel: true }))) && (await done(B)).includes(a)); await B("bell.set", { id: a, back: true }); ok("put back", (await mine(B)).some((x) => x.id === a));
-await DB.prepare("UPDATE user_todos SET del_at = del_at - 90000000 WHERE id = ?").bind(k).run(); await B("bell.set", { id: r, del: true }); ok("a day later the row is gone for good, the new one stays for Undo", !(await row(k)) && !!(await row(r)));
-console.log(`\n==== suite224: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
+const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users, P = {}, id = (n) => users.find((x) => x.name === n).id;
+for (const f of FEED) { await as(null)("auth.firstPassword", { user_id: id(f.name), passHash: await sha("pw") }); P[f.name.split(" ")[0]] = as((await as(null)("auth.login", { email: f.email, passHash: await sha("pw") })).token); }
+S("Who is called a manager");
+{
+  const s = (await P.Esha("doubts.to")).people[0], t = (await P.Tina("doubts.to")).people[0];
+  ok("an SME under a team lead: the team lead is not called their manager", s.name === "Tina Lead" && s.why === "You report to them", s);
+  ok("a team lead's manager is", t.name === "Mona Manager" && t.why === "Your manager", t);
+}
+S("A line in To do opens where the answer is");
+{
+  const own = await P.Tina("doubts.ask", { kind: "general", text: "Can we appeal two times?", to: id("Mona Manager") }); await P.Mona("doubts.answer", { id: own.id, text: "Yes" });
+  const up = await P.Arun("doubts.ask", { kind: "general", text: "Who sends the EOB request?", to: id("Tina Lead") }); await P.Tina("doubts.up", { id: up.id }); await P.Mona("doubts.answer", { id: up.id, text: "Posting" });
+  const n = (await P.Tina("notify.list")).items.filter((x) => x.view === "doubts"), a = n.find((x) => /answered your doubt/.test(x.text)), b = n.find((x) => /you sent up/.test(x.text));
+  ok("the answer to their own doubt: I asked", a && a.params && a.params.tab === "ask", a); ok("the answer to one they sent up: Answered", b && b.params && b.params.tab === "past", b);
+  ok("the agent: their own page", (await P.Arun("notify.list")).items.filter((x) => x.view === "doubts").every((x) => x.params.tab === "ask"));
+}
+S("An account number typed whole comes first");
+{
+  const cs = (await DB.prepare("SELECT id FROM claims WHERE state NOT IN ('excluded', 'closed') LIMIT 70").all()).results;
+  for (let i = 0; i < cs.length; i++) await run("UPDATE claims SET assigned_to = ?, state = 'assigned', claim_no = ?, account_no = ? WHERE id = ?", id("Arun Agent"), i ? "4455" + String(100 + i) : "ZZ-1", i ? "B" + i : "4455", cs[i].id);
+  const r = await A("doubts.claim", { q: "4455" }); ok("before the claim numbers that only contain it (" + cs.length + " claims)", cs.length > 62 && r.claims[0] && r.claims[0].no === "ZZ-1", r);
+}
+S("The page");
+{
+  const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8");
+  ok("a link opened while signed out is kept until after the sign-in", src.includes("if (!(linkRef.current && navRef.current.view)) go("));
+  ok("after signing out the next person starts on their own page", /setPalCoach\(null\);\s*try \{ history\.replaceState\(null, "", "#\/"\)/.test(src));
+  ok("what is typed in Ask a doubt is kept, by person", ['me.id + ":new"', 'me.id + ":" + d.id', 'me.id + ":about"'].every((x) => src.includes("useDoubtDraft(" + x)));
+  ok("the admin and the Vice President get no form that cannot be sent", src.includes("Nobody is above you to ask."));
+  ok("My note's tab is left out of a feedback screenshot, like the other side tabs", src.includes('el.classList.contains("note-tab")'));
+}
+const bad = results.filter((x) => !x).length; console.log(`\n==== ${results.length - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

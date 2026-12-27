@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.240.0";
+const VERSION = "2.241.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9682,7 +9682,7 @@ async function doubtTo(env, user) {
   const put = (u, why) => { if (u && u.id !== me.id && !out.has(u.id)) out.set(u.id, { id: u.id, name: u.name, why }); }, boss = by.get(me.reports_to || "");
   // an AR backup who is a biller (acting_lead) is a biller here: read from their own row, not from the powers they have today
   if (me.role === "supervisor") {
-    put(boss, isManagerUp(boss) ? "Your manager" : "You report to them");
+    put(boss, isBossUp(boss) ? "Your manager" : "You report to them");
     if (!out.size && !me.is_admin) for (const u of rows) if (u.access_all && !u.is_admin) put(u, u.designation || "Vice President");
   } else {
     if (boss && boss.role === "supervisor" && !isBossUp(boss)) put(boss, "Your team lead");
@@ -12421,7 +12421,7 @@ const OPS = {
     const id = str(payload.id, 60).trim(), q = str(payload.q, 80).trim();
     if (!id && q.length < 2) return { claims: [] };
     const rows = id ? await all(env, "SELECT * FROM claims WHERE id = ?", id)
-      : await all(env, `SELECT * FROM claims WHERE state <> 'excluded' AND (claim_no = ?1 OR account_no = ?1 OR claim_no LIKE ?2${LIKE_ESC})${user.scope ? ` AND client_id IN (SELECT value FROM json_each(?3))` : ""} ORDER BY claim_no = ?1 DESC, claim_no LIMIT 60`, q, likeAny(q), ...(user.scope ? [listArg(user.scope)] : []));
+      : await all(env, `SELECT * FROM claims WHERE state <> 'excluded' AND (claim_no = ?1 OR account_no = ?1 OR claim_no LIKE ?2${LIKE_ESC})${user.scope ? ` AND client_id IN (SELECT value FROM json_each(?3))` : ""} ORDER BY claim_no = ?1 DESC, account_no = ?1 DESC, claim_no LIMIT 60`, q, likeAny(q), ...(user.scope ? [listArg(user.scope)] : []));
     const out = []; for (const c of rows) { if (out.length >= 6) break; if (await doubtSees(env, user, c)) out.push(c); }
     const cl = await doubtClients(env, out);
     return { claims: out.map((c) => doubtClaim(c, cl)) };
@@ -15040,7 +15040,7 @@ const OPS = {
     // (a notice about a client's profile opens that profile: a rejected recheck with nobody set for Rejections or Submission); the 5 PM allocation's line opens Allocate on its client
     for (const n of await all(env, "SELECT id, text, view, client_id, at, kind FROM user_notices WHERE user_id = ? AND at > ? ORDER BY at DESC LIMIT 10", user.id, now - 14 * 86400000))
       items.push({ key: "notice:" + n.id, tone: "info", n: 1, text: n.text, view: n.view, params: n.view === "escalations" && n.client_id ? { client_id: n.client_id } : n.kind === "profile" && n.client_id ? { client_id: n.client_id, focus: "profile" }
-        : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : null, at: n.at });
+        : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : n.kind === "doubt" ? { tab: / your doubt\b/.test(n.text) ? "ask" : "past" } : null, at: n.at });
     if (user.role === "supervisor") items.push(...(await fbTodo(env, user, now)));
     const doubts = await doubtTodo(env, user, now); items.push(...doubts.items);
     const ho = await OPS["handoffs.count"]({ env, user });

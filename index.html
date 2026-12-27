@@ -883,7 +883,7 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .due-pop{position:fixed;right:44px;bottom:90px;z-index:120;display:flex;flex-direction:column;gap:10px;width:340px;max-width:calc(100vw - 60px)}.due-card{display:flex;flex-direction:column;gap:7px;background:var(--card);border:1px solid var(--line2);border-top:4px solid var(--amber);border-radius:12px;padding:13px 15px;box-shadow:0 14px 40px rgba(0,0,0,.28);overflow-wrap:anywhere}.due-card.late{border-top-color:var(--red)}.due-card .bell-act button{padding:2px 0;border:0;background:none;font:inherit;font-weight:600;color:var(--tealink);cursor:pointer}
 .bell-act input{font:inherit;padding:1px 4px;border:1px solid var(--line2);border-radius:6px;background:var(--card);color:var(--ink)}
 .bell-sec.tat .bell-sh{color:var(--red-ink)}.bell-t{display:block}
-/* 2.278.0 Delete on a task: the line turns red, squeezes into its middle (owner: "I want it to squeeze in") and the gap closes; Undo plays it backwards */
+/* 2.280.0 Delete on a task: the line turns red, squeezes into its middle (owner: "I want it to squeeze in") and the gap closes; Undo plays it backwards */
 .bell-line{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr}.bell-line>div{min-height:0}.bell-line.gone,.bell-line.back{overflow:hidden}.bell-line.gone{pointer-events:none;animation:bellRow .46s ease-in-out forwards}.bell-line.gone>div{overflow:hidden;animation:bellOff .46s ease-in-out forwards}.bell-line.back{animation:bellRow .4s ease-in-out reverse}.bell-line.back>div{animation:bellOff .4s ease-out reverse}
 @keyframes bellRow{0%,50%{grid-template-rows:1fr}100%{grid-template-rows:0fr}}
 @keyframes bellOff{0%{transform:none;opacity:1;background:transparent;border-radius:8px}22%{transform:scale(1.015,1.04);opacity:1;background:color-mix(in srgb,var(--sc-r) 22%,var(--card))}60%{transform:scale(.55,.6);opacity:1;border-radius:22px}88%{opacity:.9}100%{transform:scale(.03,.3);opacity:0;background:color-mix(in srgb,var(--sc-r) 45%,var(--card));border-radius:40px}}
@@ -928,11 +928,11 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .ny-l{position:absolute;left:0;top:0}.ny-in{position:absolute;inset:0;animation:nyIn 2s ease-out both}@keyframes nyIn{from{opacity:0}to{opacity:1}}
 .ny-on .wordmark .t2 .b{color:#fff}.ny-on .wordmark .t1{color:#c9d8df}.ny-on .login-card{box-shadow:0 18px 60px rgba(0,4,8,.5)}
 .ny-wide{justify-items:start;padding-left:max(40px,calc(28vw - 230px))}.ny-tall{align-items:start;padding-top:112px}
-.ny-glow{opacity:.34}.ny-old{transition:opacity 3.5s ease}.ny-party .ny-old{opacity:0}.ny-gold{opacity:0;transition:opacity 5s ease}.ny-new .ny-gold{opacity:1}
-.ny-count{position:absolute;width:360px;text-align:center;color:#f3e6cd;transition:opacity 2s ease}.ny-h{font-size:14px;font-weight:500;color:#d9c49c}.ny-t{display:flex;justify-content:center;margin-top:8px}.ny-t div{width:80px}.ny-t b{display:block;font-size:34px;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums}.ny-t span{font-size:12px;color:#a9b4b2}.ny-party .ny-count{opacity:0}
+.ny-glow{opacity:.34}.ny-old{transition:opacity 3.5s ease}.ny-party .ny-old{opacity:0}.ny-gold{opacity:0;transition:opacity 5s ease}.ny-new .ny-gold{opacity:1}.ny-rise{transition:transform 3.2s cubic-bezier(.45,0,.2,1) .6s}.ny-new .ny-rise{transform:translateY(var(--ny-up,0))}.ny-now *{transition:none!important}
+.ny-count{position:absolute;width:360px;text-align:center;color:#f3e6cd;transition:opacity 2s ease}.ny-h{font-size:14px;font-weight:500;color:#d9c49c}.ny-t{display:flex;justify-content:center;margin-top:8px}.ny-t div{width:80px}.ny-t b{display:block;font-size:34px;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums}.ny-t span{font-size:12px;color:#a9b4b2}.ny-d{display:inline-block;height:1.15em;overflow:hidden;vertical-align:top;font-style:normal}.ny-d em{display:block;font-style:normal}.ny-d u{display:block;height:1.15em;text-decoration:none}.ny-roll{animation:nyRoll .55s cubic-bezier(.3,.1,.2,1) both}@keyframes nyRoll{from{transform:translateY(0)}to{transform:translateY(-50%)}}.ny-party .ny-count{opacity:0}
 .ny-tall .ny-t{margin-top:2px}.ny-tall .ny-t b{font-size:26px}
-.ny-pc{position:absolute;width:340px;text-align:center;font-size:14px;color:#d9c49c}
-.ny-hny{position:absolute;text-align:center;color:#ffe2a6;line-height:1.2;opacity:0;transition:opacity 4s ease 2.5s;text-shadow:0 0 26px rgba(255,180,80,.35)}.ny-hny b{font-weight:600}.ny-party .ny-hny{opacity:1}
+.ny-pc{position:absolute;width:340px;text-align:center;font-size:14px;color:#d9c49c;transition:opacity 2s ease}.ny-party .ny-pc{opacity:0}
+.ny-hny{position:absolute;text-align:center;color:#ffe2a6;line-height:1.2;opacity:0;transition:opacity 3s ease 6.5s;filter:drop-shadow(0 0 14px rgba(255,180,80,.35))}.ny-hny b{font-weight:600;background:linear-gradient(105deg,#f3be4c 0%,#ffe2a6 38%,#fffdf0 50%,#ffe2a6 62%,#f3be4c 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:nyShine 3.6s linear infinite}@keyframes nyShine{from{background-position:130% 0}to{background-position:-30% 0}}.ny-party .ny-hny{opacity:1}
 .nyBot .sxPalms{animation:none}.nyArm{transform-box:view-box;transform-origin:38px 148px;animation:nyArm 2.6s ease-in-out infinite alternate}@keyframes nyArm{from{transform:rotate(126deg)}to{transform:rotate(146deg)}}
 .nySp{animation:nySp .32s steps(1) infinite}.nySp1{animation-delay:-.11s}.nySp2{animation-delay:-.21s}@keyframes nySp{0%{transform:none;opacity:1}25%{transform:rotate(24deg) scale(.78);opacity:.7}50%{transform:rotate(61deg) scale(1.12);opacity:1}75%{transform:rotate(97deg) scale(.62);opacity:.5}}
 .nyHat{transform-box:view-box;transform-origin:122px 36px;animation:snHat 2.4s ease-in-out infinite}
@@ -1025,4 +1025,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=766647d267"></script></body></html>
+<script src="app/app.js?v=dda6835709"></script></body></html>

@@ -734,11 +734,11 @@ reminders, and what is new.
   TAT, Flagged by billers ...), only the ones in the scope picked, with their number. **When**: Late (time passed, or a red line with no
   date), Today, Next 7 days, No date. The numbers on the chips and on the tab never change with a filter. Filters are off each time the
   list opens, and after a task is added.
-- **Delete** (owner, 27 Dec 2026, server 2.240.0 / page 2.278.0): "give them option and when it's delete it should give effect like delete collapse".
+- **Delete** (owner, 27 Dec 2026, server 2.241.0 / page 2.280.0): "give them option and when it's delete it should give effect like delete collapse".
   Every task a person has on To do or Reminders has Delete: the line turns red, squeezes into its middle and the gap closes (owner: "I want it to squeeze in"). Undo stays 8 seconds. A deleted
   task is not in Done; a repeating one does not come again. The automatic lines (feedback to send, a doubt waiting) have no Delete: they
   go when the work is done, so nobody can hide missed work. That part is my choice, told, not confirmed.
-(Check: suite214, suite222, suite224, shot-feedback.cjs, shot-todofilters.cjs, shot-tododelete.cjs.)
+(Check: suite214, suite222, suite225, shot-feedback.cjs, shot-todofilters.cjs, shot-tododelete.cjs.)
 
 ## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
 - Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no
@@ -752,4 +752,6 @@ reminders, and what is new.
   Ask again goes back to the team lead, not to the manager who answered. Got it closes it.
 - To do has a line for each doubt waiting (red after 4 working hours, my choice, not the owner's) and one for each answer. The
   doubt's words are not in it. Only the people a doubt was with can read it, not the admin. No emails.
-- Tables doubts, doubt_msgs, doubt_files. Checks: suite223, shot-doubts.cjs.
+- What is typed and not sent stays while the person looks at a claim or another page, until the tab closes (2.279.0). An answer's line in
+  To do opens where the answer is. Only a manager or above is called "Your manager".
+- Tables doubts, doubt_msgs, doubt_files. Checks: suite223, suite224, shot-doubts.cjs.
