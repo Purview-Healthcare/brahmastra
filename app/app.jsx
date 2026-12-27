@@ -1869,51 +1869,58 @@ function applyPrefs(p) {
   if (p.text === "large") el.setAttribute("data-text", "large"); else el.removeAttribute("data-text");
 }
 function storePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) {} applyPrefs(p); try { window.dispatchEvent(new Event("brahmastra:prefs")); } catch (e) {} }
-// 2.279.0 (owner, 27 Dec 2026): picking another theme: the new theme takes over the screen slowly from the card that was clicked, like ink spreading in
-// water. The edge is soft on purpose: a line of light, and a cover with a sharp edge, were shown and not wanted ("lines are very clear, not natural").
-// Only on a person's own click. A browser without view transitions, or a computer set to less motion, changes at once.
+// 2.279.0 (owner, 27 Dec 2026): picking another theme throws it on the screen like paint: a splat on the card that was clicked, more splats around it,
+// drops and drips, then the paint runs together until the whole screen has the new theme. Shown first and not wanted: a line of light, a cover with an
+// outline, soft ink ("okay but like paint"). Only on a person's own click. A browser without view transitions, or a computer set to less motion, changes at once.
 const WIPE_MS = 3000;
-let wipeInks = null;   // two soft clouds, drawn once: { url, core } (core = the part of the half width that is solid all round)
-function wipeInk(seed) {
-  const N = 300, c = document.createElement("canvas"); c.width = c.height = N;
-  const g = c.getContext("2d"), im = g.createImageData(N, N);
-  const rnd = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return v - Math.floor(v); };
-  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
-    return (rnd(i, j) * (1 - a) + rnd(i + 1, j) * a) * (1 - b) + (rnd(i, j + 1) * (1 - a) + rnd(i + 1, j + 1) * a) * b; };
-  const cloud = (x, y) => (noise(x, y) * 8 + noise(x * 2.1 + 9, y * 2.1) * 4 + noise(x * 4.3, y * 4.3 + 5) * 2 + noise(x * 8.7 + 3, y * 8.7)) / 7.5 - 1;   // -1 to 1
-  let core = 1;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, r = Math.hypot(x, y);
-    const wx = x + 0.16 * cloud(x * 2.4 + 20, y * 2.4), wy = y + 0.16 * cloud(x * 2.4, y * 2.4 + 40);   // bent, so it curls like ink
-    const k = Math.max(0, Math.min(1, (0.6 + 0.3 * cloud(wx * 2.6 + 7, wy * 2.6 + 7) - r) / 0.24)), al = k * k * (3 - 2 * k) * Math.max(0, Math.min(1, (0.99 - r) / 0.1));
-    if (al < 0.997 && r < core) core = r;
-    im.data[(j * N + i) * 4 + 3] = Math.round(al * 255);
-  }
-  g.putImageData(im, 0, 0);
-  return { url: c.toDataURL(), core };
+// The outline of all the paint at each step, as one path, for a w by h screen and a click at x0, y0
+function paintFrames(w, h, x0, y0, steps = 60) {
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v) => Math.max(0, Math.min(1, v)), n1 = (v) => v.toFixed(1);
+  const u = Math.max(0.6, Math.min(1.4, Math.sqrt(w * h) / 960)), far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0));
+  const burst = (k) => 1 - Math.pow(1 - clamp(k), 4), flow = (k) => { const c = clamp(k); return c * c * (3 - 2 * c); };
+  const spots = (w > h ? [[0.14, 0.2], [0.5, 0.12], [0.86, 0.22], [0.3, 0.52], [0.7, 0.55], [0.1, 0.82], [0.48, 0.86], [0.9, 0.84]] : [[0.22, 0.12], [0.8, 0.2], [0.3, 0.42], [0.82, 0.55], [0.18, 0.72], [0.62, 0.88]])
+    .map(([fx, fy]) => [(fx + rnd(-0.05, 0.05)) * w, (fy + rnd(-0.05, 0.05)) * h]).filter(([x, y]) => Math.hypot(x - x0, y - y0) > 190 * u)
+    .sort((p, q) => Math.hypot(p[0] - x0, p[1] - y0) - Math.hypot(q[0] - x0, q[1] - y0));
+  const splats = [[x0, y0, 0, 105 * u], ...spots.map(([x, y], i) => [x, y, 0.17 + 0.36 * (i + rnd(0, 0.5)) / spots.length, rnd(58, 98) * u])].map(([x, y, at, size], i) => {
+    const m = Math.round(rnd(9, 13)), turn = rnd(0, 6.28);
+    const arms = Array.from({ length: m }, (_, j) => ({ a: turn + (j + rnd(-0.3, 0.3)) * 2 * Math.PI / m, len: size * (Math.random() < 0.35 ? rnd(0.6, 0.95) : rnd(0.15, 0.5)), wide: rnd(0.075, 0.14) }));
+    const drops = arms.filter((q) => q.len > size * 0.35).flatMap((q) => [{ a: q.a + rnd(-0.05, 0.05), d: size + q.len + size * rnd(0.22, 0.5), r: size * rnd(0.07, 0.15) }, { a: q.a + rnd(-0.16, 0.16), d: size + q.len + size * rnd(0.6, 1.3), r: size * rnd(0.03, 0.08) }]);
+    const drips = Array.from({ length: i ? 2 : 3 }, (_, j) => ({ dx: size * (rnd(-0.75, -0.35) + j * (i ? 1.05 : 0.6)), r: size * rnd(0.07, 0.12), len: size * rnd(1.1, 2.6), wait: rnd(0.06, 0.14) }));
+    return { x, y, at, size, arms, drops, drips, w1: rnd(0, 6), w2: rnd(0, 6), end: i ? Math.hypot(w, h) * 0.24 : far * 1.09 };
+  });
+  const shape = (t) => splats.map((s) => {
+    const k = t - s.at, hit = burst(k / 0.11), run = flow((t - 0.42) / 0.56), core = s.size * hit * (1 + 0.12 * flow(k / 0.4)) + (s.end - s.size) * Math.pow(run, 1.9);
+    let d = "";
+    for (let i = 0; i < 150; i++) {
+      const a = (i / 150) * 2 * Math.PI, wob = 1 + 0.045 * Math.sin(3 * a + s.w1) + 0.03 * Math.sin(5 * a + s.w2 + t * 2);
+      let r = core * wob;
+      for (const q of s.arms) { let g = Math.abs(a - q.a) % (2 * Math.PI); if (g > Math.PI) g = 2 * Math.PI - g; r += q.len * hit * (1 + run * 0.8) * Math.exp(-Math.pow(g / (q.wide * (1 + run * 0.6)), 2)); }
+      d += (i ? "L" : "M") + n1(s.x + Math.cos(a) * r) + " " + n1(s.y + Math.sin(a) * r);
+    }
+    d += "Z";
+    const dot = (x, y, r) => `M${n1(x - r)} ${n1(y)}a${n1(r)} ${n1(r)} 0 1 1 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 1 ${n1(-2 * r)} 0Z`;
+    for (const q of s.drops) { const o = burst(k / 0.16), r = q.r * clamp(k / 0.03) * (1 + run * 1.5); d += dot(s.x + Math.cos(q.a) * q.d * o, s.y + Math.sin(q.a) * q.d * o + 6 * u * flow(k / 0.5), Math.max(0.1, r)); }
+    for (const q of s.drips) {   // a drip: a thin neck with a round drop at its end
+      const g = flow((k - q.wait) / 0.5), r = Math.max(0.1, q.r * hit), x = s.x + q.dx, y1 = s.y + (s.size * 0.6 + q.len * g) * hit, nk = r * 0.72;
+      d += `M${n1(x - nk)} ${n1(s.y)}L${n1(x + nk)} ${n1(s.y)}L${n1(x + nk)} ${n1(y1)}L${n1(x - nk)} ${n1(y1)}Z` + dot(x, y1, r);
+    }
+    return d;
+  }).join("");
+  return Array.from({ length: steps + 1 }, (_, i) => `path("${shape(i / steps)}")`);
 }
-const wipeReady = () => { wipeInks = wipeInks || [wipeInk(1), wipeInk(2)]; };
 // Returns when the new theme is on; until then the old one must stay, the browser is taking its picture.
 function themeWipe(next, at, paint) {
   const el = document.documentElement, now = el.getAttribute("data-theme") || "light";
   if (themeOf(next) === now || !document.startViewTransition || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { paint(); return; }
   let run = null;
-  wipeReady();
-  el.style.setProperty("--wipe-ink", wipeInks.map((k) => `url(${k.url})`).join(", "));
   el.classList.remove("wipe-new"); el.classList.add("wiping");
   const vt = document.startViewTransition(() => { el.classList.add("wipe-new"); ReactDOM.flushSync(paint); });
   vt.ready.then(() => {
-    const w = window.innerWidth, h = window.innerHeight, x = at ? at[0] : w / 2, y = at ? at[1] : h / 2;
-    const full = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 2 / Math.max(wipeInks[0].core, 0.12) * 0.64, frames = [];
-    // the two clouds grow at their own pace, so the edge keeps changing; together they end big enough to fill the screen
-    for (let i = 0; i <= 40; i++) {
-      const t = i / 40, a = full * Math.pow(t, 2.1), b = full * 0.9 * Math.pow(t, 1.75);
-      frames.push({ maskSize: `${a}px ${a}px, ${b}px ${b}px`, maskPosition: `${x - a / 2}px ${y - a / 2}px, ${x - b / 2}px ${y - b / 2}px` });
-    }
-    run = el.animate(frames, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
+    const w = window.innerWidth, h = window.innerHeight;
+    run = el.animate({ clipPath: paintFrames(w, h, at ? at[0] : w / 2, at ? at[1] : h / 2) }, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
   }).catch(() => {});
   // a second click ends the first wipe: only the last one takes the classes away
-  const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) { el.classList.remove("wiping", "wipe-new"); el.style.removeProperty("--wipe-ink"); } };
+  const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) el.classList.remove("wiping", "wipe-new"); };
   themeWipe.last = vt; vt.finished.then(done, done);
   return vt.updateCallbackDone;
 }
@@ -1944,7 +1951,6 @@ function SettingsView({ me, setMe, ctx }) {
     try { const r = await rpc("auth.signOutOthers"); setOthers(0); toast(r.ended ? `Signed out on ${r.ended} other ${r.ended === 1 ? "device" : "devices"}.` : "No other devices were signed in."); } catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
-  useEffect(() => { const t = setTimeout(wipeReady, 400); return () => clearTimeout(t); }, []);   // drawn before the first click, so the click does not wait
   const lead = me.role === "supervisor";
   const projects = (me.projects || []).map((p) => p.name || p).filter(Boolean);
   const myClients = lead ? (me.access_all ? ["Every project"] : (me.scope_projects || [])) : projects;
