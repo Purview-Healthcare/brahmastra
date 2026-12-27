@@ -12,6 +12,31 @@ binding = "DB"
 database_name = "brahmastra"
 database_id = "abd329d7-ed96-4541-b6c4-c4bc7b9642ae"
 
+# The server's log (2.241.0): what the server writes itself (slow or failed actions, the scheduled jobs), kept by Cloudflare for up to
+# 7 days: Workers > brahmastra-api > Logs. No request details: invocation_logs would keep people's network addresses.
+# Tracing stays off: a trace keeps the full address of every OneDrive call, and those carry client and file names.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+# Too many requests in a minute (2.241.0): one signed-in person, and one network address before the sign-in (a whole office is one
+# address). Cloudflare counts them; no database call.
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "24101"
+simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "SIGNIN_LIMIT"
+namespace_id = "24102"
+simple = { limit = 1500, period = 60 }
+
 [vars]
 BOOTSTRAP_EMAIL = "supervisor@purview-healthcare.com"
 # Where the app is, for the "Open Client 360" button in the Monday digest email.
