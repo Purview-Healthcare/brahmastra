@@ -5,7 +5,8 @@ Shastra, or Match my computer), the text size, their password, signing out on ev
 profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
 The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
 **Theme wipe (owner, 27 Dec 2026, page 2.279.0):** the new theme takes over the whole screen slowly, in
-about 3 seconds, like a thick cover flowing down with a living edge and a shadow (`themeWipe`; the owner did not want a straight line of light). It plays only on the person's own
+about 3 seconds, from the clicked card, like ink spreading in water, with a soft edge (`themeWipe`; the
+owner did not want a line of light or a sharp edge). It plays only on the person's own
 click, not at sign in and not when the computer switches by itself. A computer set to less motion, or an old browser, changes at once.
 **Sarthi size (owner, 17 Dec 2026, server 2.178.0 / page 2.193.0):** under Appearance, a slider and a number box set how
 big the Sarthi bot is, 80 to 150 pixels (140 to start). It is saved to the account with the theme (`prefs.bot`), and the

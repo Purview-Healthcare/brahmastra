@@ -1869,44 +1869,51 @@ function applyPrefs(p) {
   if (p.text === "large") el.setAttribute("data-text", "large"); else el.removeAttribute("data-text");
 }
 function storePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) {} applyPrefs(p); try { window.dispatchEvent(new Event("brahmastra:prefs")); } catch (e) {} }
-// 2.279.0 (owner, 27 Dec 2026): picking another theme: the new theme takes over the screen slowly, like a thick cover, with a living edge and a shadow
-// under it ("something is taking over"; a straight line of light was shown first and not wanted). Only on a person's own click. A browser without view
-// transitions, or a computer set to less motion, changes at once.
-const WIPE_MS = 2800, WIPE_FROM = "top";   // "top": flows down the screen; "click": spreads from the card that was clicked
-function wipeShape(k, w, h, x0, y0) {   // the cover's outline at k (0 to 1)
-  const pt = [], e = k * k * (3 - 2 * k), live = Math.sin(Math.PI * Math.min(1, k * 1.02 + 0.04));
-  if (WIPE_FROM === "top") {
-    const deep = Math.min(h * 0.3, 230), wide = Math.max(w, 700);
-    for (let i = 0; i <= 60; i++) {
-      const u = (i / 60) * w / wide, n = 0.5 * Math.sin(u * 7.3 + 0.6 + k * 1.6) + 0.32 * Math.sin(u * 15.1 + 2.1 - k * 2.2) + 0.18 * Math.sin(u * 27.7 + 4 + k * 3);
-      pt.push([(i / 60) * w, e * (h + deep * 1.1) - deep * 0.55 * (1 - live) - deep * 0.5 + deep * n * live * 0.8]);
-    }
-    if (k >= 1) pt.forEach((q) => { q[1] = h + 2; });
-    if (k <= 0) pt.forEach((q) => { q[1] = -2; });
-    pt.push([w, -4], [0, -4]);
-  } else {
-    const far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0)) * 1.3;
-    for (let i = 0; i < 90; i++) {
-      const a = (i / 90) * 2 * Math.PI, n = 0.5 * Math.sin(3 * a + 0.7 + k * 2) + 0.3 * Math.sin(5 * a + 2 - k * 3) + 0.2 * Math.sin(9 * a + 4 + k * 4);
-      const r = far * e * (1 + 0.2 * n); pt.push([x0 + Math.cos(a) * r, y0 + Math.sin(a) * r]);
-    }
+// 2.279.0 (owner, 27 Dec 2026): picking another theme: the new theme takes over the screen slowly from the card that was clicked, like ink spreading in
+// water. The edge is soft on purpose: a line of light, and a cover with a sharp edge, were shown and not wanted ("lines are very clear, not natural").
+// Only on a person's own click. A browser without view transitions, or a computer set to less motion, changes at once.
+const WIPE_MS = 3000;
+let wipeInks = null;   // two soft clouds, drawn once: { url, core } (core = the part of the half width that is solid all round)
+function wipeInk(seed) {
+  const N = 300, c = document.createElement("canvas"); c.width = c.height = N;
+  const g = c.getContext("2d"), im = g.createImageData(N, N);
+  const rnd = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+    return (rnd(i, j) * (1 - a) + rnd(i + 1, j) * a) * (1 - b) + (rnd(i, j + 1) * (1 - a) + rnd(i + 1, j + 1) * a) * b; };
+  const cloud = (x, y) => (noise(x, y) * 8 + noise(x * 2.1 + 9, y * 2.1) * 4 + noise(x * 4.3, y * 4.3 + 5) * 2 + noise(x * 8.7 + 3, y * 8.7)) / 7.5 - 1;   // -1 to 1
+  let core = 1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N * 2 - 1, y = (j + 0.5) / N * 2 - 1, r = Math.hypot(x, y);
+    const wx = x + 0.16 * cloud(x * 2.4 + 20, y * 2.4), wy = y + 0.16 * cloud(x * 2.4, y * 2.4 + 40);   // bent, so it curls like ink
+    const k = Math.max(0, Math.min(1, (0.6 + 0.3 * cloud(wx * 2.6 + 7, wy * 2.6 + 7) - r) / 0.24)), al = k * k * (3 - 2 * k) * Math.max(0, Math.min(1, (0.99 - r) / 0.1));
+    if (al < 0.997 && r < core) core = r;
+    im.data[(j * N + i) * 4 + 3] = Math.round(al * 255);
   }
-  return "polygon(" + pt.map((q) => q[0].toFixed(1) + "px " + q[1].toFixed(1) + "px").join(",") + ")";
+  g.putImageData(im, 0, 0);
+  return { url: c.toDataURL(), core };
 }
+const wipeReady = () => { wipeInks = wipeInks || [wipeInk(1), wipeInk(2)]; };
 // Returns when the new theme is on; until then the old one must stay, the browser is taking its picture.
 function themeWipe(next, at, paint) {
   const el = document.documentElement, now = el.getAttribute("data-theme") || "light";
   if (themeOf(next) === now || !document.startViewTransition || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { paint(); return; }
   let run = null;
+  wipeReady();
+  el.style.setProperty("--wipe-ink", wipeInks.map((k) => `url(${k.url})`).join(", "));
   el.classList.remove("wipe-new"); el.classList.add("wiping");
   const vt = document.startViewTransition(() => { el.classList.add("wipe-new"); ReactDOM.flushSync(paint); });
   vt.ready.then(() => {
-    const w = window.innerWidth, h = window.innerHeight, frames = [];
-    for (let i = 0; i <= 56; i++) frames.push(wipeShape(i / 56, w, h, at ? at[0] : w / 2, at ? at[1] : h / 2));
-    run = el.animate({ clipPath: frames }, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
+    const w = window.innerWidth, h = window.innerHeight, x = at ? at[0] : w / 2, y = at ? at[1] : h / 2;
+    const full = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 2 / Math.max(wipeInks[0].core, 0.12) * 0.64, frames = [];
+    // the two clouds grow at their own pace, so the edge keeps changing; together they end big enough to fill the screen
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40, a = full * Math.pow(t, 2.1), b = full * 0.9 * Math.pow(t, 1.75);
+      frames.push({ maskSize: `${a}px ${a}px, ${b}px ${b}px`, maskPosition: `${x - a / 2}px ${y - a / 2}px, ${x - b / 2}px ${y - b / 2}px` });
+    }
+    run = el.animate(frames, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
   }).catch(() => {});
   // a second click ends the first wipe: only the last one takes the classes away
-  const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) el.classList.remove("wiping", "wipe-new"); };
+  const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) { el.classList.remove("wiping", "wipe-new"); el.style.removeProperty("--wipe-ink"); } };
   themeWipe.last = vt; vt.finished.then(done, done);
   return vt.updateCallbackDone;
 }
@@ -1937,6 +1944,7 @@ function SettingsView({ me, setMe, ctx }) {
     try { const r = await rpc("auth.signOutOthers"); setOthers(0); toast(r.ended ? `Signed out on ${r.ended} other ${r.ended === 1 ? "device" : "devices"}.` : "No other devices were signed in."); } catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
+  useEffect(() => { const t = setTimeout(wipeReady, 400); return () => clearTimeout(t); }, []);   // drawn before the first click, so the click does not wait
   const lead = me.role === "supervisor";
   const projects = (me.projects || []).map((p) => p.name || p).filter(Boolean);
   const myClients = lead ? (me.access_all ? ["Every project"] : (me.scope_projects || [])) : projects;
