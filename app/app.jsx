@@ -1126,12 +1126,11 @@ function getLocalBackend() {
    saving it again. The key is kept, in memory only, until an answer comes or ten minutes passed. */
 const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
   "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add"]);
-const ONCE_KEYS = new Map();
+const ONCE_KEYS = new Map();   // what was sent and got no answer: {at, key}
 function onceKey(what) {
   const now = Date.now(); for (const [k, x] of ONCE_KEYS) if (now - x.at > 600000 || ONCE_KEYS.size > 30) ONCE_KEYS.delete(k);
-  let x = ONCE_KEYS.get(what);
-  if (!x) { x = { at: now, key: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("") }; ONCE_KEYS.set(what, x); }
-  return x.key;
+  const x = ONCE_KEYS.get(what); ONCE_KEYS.delete(what);
+  return x ? x.key : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 /* Only reads (nothing is saved twice): when the connection drops, the page asks once more by itself. */
 const READ_OPS = /\.(list|get|count|meta|me|mine|month|months|status|stats|summary|dashboard|overview|compare|directory|rows|board|global|lookup|suggest|scopes|leads|live)$/;
@@ -1139,8 +1138,8 @@ const READ_OPS = /\.(list|get|count|meta|me|mine|month|months|status|stats|summa
 const READ_WAIT_MS = 60000, SAVE_WAIT_MS = 180000;
 const napMs = (ms) => new Promise((r) => setTimeout(r, ms));
 async function rpc(op, payload = {}, more) {
-  const what = { op, payload: { today: todayISO(), tz_offset_min: 330, ...payload } }, plain = JSON.stringify(what), once = ONCE_OPS.has(op), read = READ_OPS.test(op) && !once;
-  const body = once ? JSON.stringify({ ...what, idem: onceKey(plain) }) : plain;
+  const what = { op, payload: { today: todayISO(), tz_offset_min: 330, ...payload } }, plain = JSON.stringify(what), kept = TOKEN + plain, once = ONCE_OPS.has(op), read = READ_OPS.test(op) && !once, idem = once ? onceKey(kept) : "";
+  const body = once ? JSON.stringify({ ...what, idem }) : plain;
   const send = async () => {
     const init = { method: "POST", headers: { "Content-Type": "application/json", ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) }, body, ...(more || {}) };
     if (DEMO) return (await getLocalBackend()).fetch("https://demo.brahmastra.local/api", init);
@@ -1154,12 +1153,12 @@ async function rpc(op, payload = {}, more) {
       if (DEMO) throw new Error(e.message || "The demo backend could not start.");
       const late = !!(e && (e.name === "TimeoutError" || e.name === "AbortError"));
       if (!late && turn === 1 && (read || once)) { await napMs(800); continue; }
+      if (once) ONCE_KEYS.set(kept, { at: Date.now(), key: idem });
       throw new Error(late ? (read ? "The server took too long to answer. Try again." : "The server took too long to answer. It may still have been saved: refresh and check before you do it again.") : "Could not reach the server. Check your connection and try again.");
     }
     // sent again while the first try is still being saved: its answer is there in a moment
     if (once && turn > 1 && turn < 6 && data && data.once === "busy") { res = null; await napMs(1500); }
   }
-  if (once) ONCE_KEYS.delete(plain);
   if (!res.ok) {
     if (res.status === 401 && TOKEN) signedOut();
     const err = new Error((data && data.error) || `Request failed (${res.status}).`); err.status = res.status; throw err;

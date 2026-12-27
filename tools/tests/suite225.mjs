@@ -41,6 +41,7 @@ S("The page sends a save again with the same key");
   const rpc = app.__live;
   const r = await rpc("bell.add", { text: "x" }); ok("the connection dropped: sent again by itself with the same key", r.n === 2 && sent[0].idem && sent[0].idem === sent[1].idem, sent);
   await rpc("bell.add", { text: "x" }); ok("the same words saved later are a new save", sent[2].idem !== sent[0].idem);
+  sent.length = 0; await Promise.all([rpc("bell.add", { text: "z" }), rpc("bell.add", { text: "z" })]); ok("two of the same at the same moment (two people, two uploads): two saves, no error", sent[0].idem !== sent[1].idem, sent);
   sent.length = 0; mode = "drop"; let e1 = ""; try { await rpc("bell.add", { text: "y" }); } catch (e) { e1 = e.message; }
   mode = "ok"; await rpc("bell.add", { text: "y" }); ok("no answer at all, then pressed again: the same key", /Could not reach/.test(e1) && sent.length === 3 && new Set(sent.map((x) => x.idem)).size === 1, [e1, sent]);
   sent.length = 0; mode = "drop"; try { await rpc("clients.save", {}); } catch (e) { /* expected */ } ok("any other save is never sent again by itself", sent.length === 1 && !sent[0].idem);
