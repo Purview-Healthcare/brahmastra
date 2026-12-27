@@ -4,7 +4,7 @@ Everyone opens **Settings** from their name (top right): the theme (Light, Navy 
 Shastra, or Match my computer), the text size, their password, signing out on every other device, their roster
 profile (Emp ID, designation, department, who they report to, projects, shift, daily target) and the connected apps.
 The theme is saved to the account (`users.prefs_json`), so it follows the person to any computer.
-**Theme wipe (owner, 27 Dec 2026, page 2.280.0):** the new theme takes over the whole screen slowly, in
+**Theme wipe (owner, 27 Dec 2026, page 2.281.0):** the new theme takes over the whole screen slowly, in
 about 3 seconds, from the clicked card, like smoke or ink spreading in water, with a soft edge (the owner picked "the smoke one" over a paint spill, brush strokes and a clean circle) (`themeWipe`; the
 owner did not want a line of light or a sharp edge). It plays only on the person's own
 click, not at sign in and not when the computer switches by itself. A computer set to less motion, or an old browser, changes at once.
