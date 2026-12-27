@@ -103,15 +103,16 @@ const ppl = [{ ...ppl0[0], emp_id: "QA9001" }, { ...ppl0[1], emp_id: "QA9002" }]
 
 S("Everywhere: stack ranking, Drishti, the evening email, the digest");
 {
+  const first = new Date(Date.now() + 330 * 60000).getUTCDate() === 1;   // a stack counts through yesterday: on the 1st this month has nobody yet
   const sm = await A("stack.month", { month: new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7) });
   const me = (sm.rows || []).find((x) => x.id === ppl[0].id);
-  ok("stack ranking: quality from the QA tracker when nobody typed one", !!me && (me.quality === 0.425 && me.quality_from === "qa"), me && [me.quality, me.quality_from]);
+  ok("stack ranking: quality from the QA tracker when nobody typed one", first ? !sm.rows.length : !!me && (me.quality === 0.425 && me.quality_from === "qa"), me && [me.quality, me.quality_from]);
   const mo = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 7);
   const no = await A("stack.save", { month: mo, user_id: ppl[0].id, field: "quality", value: "99" }).then(() => "", (e) => String(e.message || e));
   ok("someone with an audit: quality is not typed (owner, 24 Dec 2026)", /QA audits/.test(no), no);
   await rig.backend.env.DB.prepare("INSERT INTO stack_typed (month, subject_id, field, value, note, by_id, by_name, at) VALUES (?,?,'quality','0.99','','x','Test Lead',1)").bind(mo, ppl[0].id).run();
   const m2 = (await A("stack.month", { month: mo })).rows.find((x) => x.id === ppl[0].id);
-  ok("one typed before the audit no longer counts", m2.quality === 0.425 && m2.quality_from === "qa" && !m2.quality_typed, [m2.quality, m2.quality_from]);
+  ok("one typed before the audit no longer counts", first ? !m2 : m2.quality === 0.425 && m2.quality_from === "qa" && !m2.quality_typed, m2 && [m2.quality, m2.quality_from]);
   ok("Drishti: a month with no AR Quality gets the QA tracker's, a Quality Drishti has is kept", /async function drishtiOverview\(env\) \{ return drWithQa\(env, await drishtiOverview0\(env\)\); \}/.test(W) && /if \(drHasVal\(\{\}, crit\.quality\)\) return p;/.test(W) && /method: "qa"/.test(W));
   ok("Drishti: its source says QA tracker in Brahmastra", /cell\.method === "qa" \? "QA tracker in Brahmastra/.test(W));
   const tp = await A("tat.preview", { kind: "ar" });
