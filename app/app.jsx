@@ -3056,7 +3056,7 @@ function Bell({ me, notify, allowed, onGo, reload, onOpen }) {
   const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(BELL_KEY) || "{}") || {}; } catch (e) { return {}; } });
   const [was, setWas] = useState({}), [filt, setFilt] = useState(BELL_ALL), [own, setOwn] = useState(""), [ownTime, setOwnTime] = useState(false), [when, setWhen] = useState(null), [busy, setBusy] = useState(false);
   const act = async (op, payload, said) => { setBusy(true); let good = false; try { await rpc(op, payload); good = true; setWhen(null); said && toast(said); await reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); return good; };
-  // Delete (owner, 27 Dec 2026): the line slides away and closes up (.bell-line.gone), then Undo stays for 8 seconds
+  // Delete (owner, 27 Dec 2026): the line squeezes in and closes up (.bell-line.gone), then Undo stays for 8 seconds
   const [gone, setGone] = useState({}), [undo, setUndo] = useState(null);
   useEffect(() => { if (!undo) return undefined; const t = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(t); }, [undo]);
   const del = async (x) => {

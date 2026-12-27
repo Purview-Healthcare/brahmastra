@@ -24,7 +24,7 @@ const OUT = process.env.OUT || "/tmp/shots";
   await del("January leave").evaluate((e) => { window.__hold = setInterval(() => document.getAnimations().filter((a) => /^bell/.test(a.animationName) && a.playState === "running").forEach((a) => { a.pause(); window.__held = true; }), 1); e.click(); });
   for (let i = 0; i < 60 && !(await p.evaluate(() => window.__held)); i++) await t(20); const hs = [];
   for (const [i, ms] of [150, 280, 390].entries()) { await seek(ms); hs.push(await H("January leave").catch(() => -1)); await shot("2-effect-" + (i + 1)); }
-  ok("the line slides, then closes up", hs[0] === h0 && hs[2] >= 0 && hs[2] < h0 / 2, [h0, ...hs].join()); await p.evaluate(() => clearInterval(window.__hold)); await p.waitForSelector(".bell-undo"); await t(400);
+  ok("the line squeezes in, then closes up", hs[0] === h0 && hs[2] >= 0 && hs[2] < h0 / 2, [h0, ...hs].join()); await p.evaluate(() => clearInterval(window.__hold)); await p.waitForSelector(".bell-undo"); await t(400);
   ok("gone, with Undo", !(await lines()).includes("Send the January leave plan") && /Deleted: Send the January leave plan/.test(await p.innerText(".bell-undo"))); ok("the number on the tab goes down", (await p.innerText(".bell-tab>button")) !== num); await shot("3-deleted-with-undo");
   await p.click(".bell-undo button"); await t(1500); ok("Undo brings it back, full height", (await lines()).join() === l0.join() && (await H("January leave")) === h0 && !(await p.locator(".bell-undo").count()), (await lines()).join("|"));
   // GIF=1: the frames of a delete and an Undo, with a pointer drawn in; frames.txt says how long each one stays (for ffmpeg's concat)
