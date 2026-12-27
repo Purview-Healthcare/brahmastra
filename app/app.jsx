@@ -1872,22 +1872,25 @@ function storePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)
 // 2.279.0 (owner, 27 Dec 2026, from the owner's own video): picking another theme spills it on the screen like paint: one blob grows from the card that was
 // clicked, with round bumps on its edge; small drops land ahead of it and are swallowed. Shown first and not wanted: a line of light, a cover with an outline,
 // soft ink, many splats. Only on a person's own click. A browser without view transitions, or a computer set to less motion, changes at once.
-const WIPE_MS = 1500;
+const WIPE_STYLE = "blob";   // "blob", "brush" or "circle": three looks, until the owner picks one
+const WIPE_MS = { blob: 1300, brush: 1700, circle: 900 }[WIPE_STYLE];
 // The outline of the paint at each step, as one path, for a w by h screen and a click at x0, y0. The blob, the bumps riding on its edge and the drops each
 // give a soft field; they add up, and the paint is wherever the sum is over a half, so everything runs together the way paint does.
 function paintFrames(w, h, x0, y0, steps = 90) {
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v) => Math.max(0, Math.min(1, v)), n1 = (v) => v.toFixed(1), TAU = 2 * Math.PI, soft = (v) => { const c = clamp(v); return c * c * (3 - 2 * c); };
   const u = Math.max(0.6, Math.min(1.5, Math.sqrt(w * h) / 960)), far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0));
-  const bumps = Array.from({ length: 27 }, (_, i) => ({ a: (i + rnd(-0.4, 0.4)) / 27 * TAU, r: rnd(0.045, 0.135), out: rnd(-0.1, 1.15), w: rnd(0, TAU) }));
-  const many = Math.round(22 * Math.max(1, Math.sqrt(far / 700)));
+  const bumps = Array.from({ length: 38 }, (_, i) => ({ a: (i + rnd(-0.45, 0.45)) / 38 * TAU, r: rnd(0.035, 0.105), out: rnd(0.1, 1.2), w: rnd(0, TAU) }));
+  const front = (t) => far * 1.1 * (0.1 * t + 0.9 * Math.pow(t, 2.6)) + 16 * u * clamp(t * 10);   // slow at first, then it rushes, as paint does
+  const many = Math.round(34 * Math.max(1, Math.sqrt(far / 700)));
   const drops = Array.from({ length: many }, (_, i) => {   // 2.4 = the golden angle, so they never line up
-    const d = far * (0.07 + 0.8 * Math.pow((i + rnd(0, 0.8)) / many, 0.8));
-    let a = i * 2.4 + rnd(-0.5, 0.5);
+    const d = far * (0.03 + 0.9 * Math.pow((i + rnd(0, 0.9)) / many, 0.75));
+    let a = i * 2.4 + rnd(-0.5, 0.5), at = 0;
     for (let k = 0; k < 12 && !(x0 + Math.cos(a) * d > 0 && x0 + Math.cos(a) * d < w && y0 + Math.sin(a) * d > 0 && y0 + Math.sin(a) * d < h); k++) a += 2.4;   // on the screen
-    return { x: x0 + Math.cos(a) * d, y: y0 + Math.sin(a) * d, r: rnd(5, 17) * u * (0.8 + 0.4 * d / far), at: clamp((d / far - 0.2) * 0.62) + rnd(0, 0.05) };
+    while (at < 1 && front(at) < d * 0.6 - 22 * u) at += 0.01;   // a drop lands just ahead of the paint, never far away
+    return { x: x0 + Math.cos(a) * d, y: y0 + Math.sin(a) * d, r: rnd(3.5, 12) * u * (0.7 + 0.9 * d / far), at };
   });
   // a grid over the screen with an empty rim, so every outline closes
-  const g = Math.sqrt(w * h / 15000), nx = Math.ceil(w / g) + 5, ny = Math.ceil(h / g) + 5, f = new Float32Array(nx * ny), px = (i) => (i - 2) * g;
+  const g = Math.sqrt(w * h / 24000), nx = Math.ceil(w / g) + 5, ny = Math.ceil(h / g) + 5, f = new Float32Array(nx * ny), px = (i) => (i - 2) * g;
   const add = (x, y, r, s) => {
     const m = r + s, i0 = Math.max(1, Math.ceil((x - m) / g + 2)), i1 = Math.min(nx - 2, Math.floor((x + m) / g + 2)), j0 = Math.max(1, Math.ceil((y - m) / g + 2)), j1 = Math.min(ny - 2, Math.floor((y + m) / g + 2));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(px(i) - x, px(j) - y); if (d < m) f[j * nx + i] += soft(0.5 + (r - d) / (2 * s)); }
@@ -1906,16 +1909,37 @@ function paintFrames(w, h, x0, y0, steps = 90) {
     return d;
   };
   return Array.from({ length: steps + 1 }, (_, n) => {
-    const t = n / steps, R = far * 1.06 * (0.3 * t + 0.7 * Math.pow(t, 1.8)); f.fill(0);
+    const t = n / steps, R = front(t); f.fill(0);
     if (R > 0) add(x0, y0, R, 5 * u + R * 0.035);
-    for (const b of bumps) { const r = R * b.r * (1 + 0.15 * Math.sin(b.w + t * 6)) + 4 * u * clamp(t * 12), d = R + r * b.out; add(x0 + Math.cos(b.a) * d, y0 + Math.sin(b.a) * d, r, r * 0.38 + 2.5 * u); }
+    for (const b of bumps) { const r = R * b.r * (1 + 0.15 * Math.sin(b.w + t * 6)) + 5 * u * clamp(t * 12), d = R + r * b.out; add(x0 + Math.cos(b.a) * d, y0 + Math.sin(b.a) * d, r, r * 0.38 + 2.5 * u); }
     let dots = "";
     for (const q of drops) {   // small drops are drawn as true circles, the grid is too coarse for them
-      const r = q.r * (1 - Math.pow(1 - clamp((t - q.at) / 0.12), 3)); if (r < 0.5) continue;
-      add(q.x, q.y, r, r * 0.8 + 3 * u); dots += `M${n1(q.x - r)} ${n1(q.y)}a${n1(r)} ${n1(r)} 0 1 1 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 1 ${n1(-2 * r)} 0Z`;
+      const r = q.r * (1 - Math.pow(1 - clamp((t - q.at) / 0.07), 3)); if (r < 0.5) continue;
+      add(q.x, q.y, r, r * 0.8 + 3 * u); dots += `M${n1(q.x - r)} ${n1(q.y)}a${n1(r)} ${n1(r)} 0 1 1 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 1 ${n1(-2 * r)} 0Z`;   // turned the same way as the outline, or the two would cut a hole
     }
     return `path("${outline() + dots || "M0 0Z"}")`;
   });
+}
+// A wide brush paints the screen in a few strokes, one under the other, each the other way, with rough edges and a ragged end
+function brushFrames(w, h, steps = 70) {
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v) => Math.max(0, Math.min(1, v)), n1 = (v) => v.toFixed(1), ease = (v) => { const c = clamp(v); return c * c * (3 - 2 * c); };
+  const u = Math.max(0.6, Math.min(1.5, Math.sqrt(w * h) / 960)), N = w > h ? 4 : 6, tilt = -0.07, co = Math.cos(tilt), si = Math.sin(tilt);
+  const L = (w * co + h * Math.abs(si)) / 2 + 60, T = (w * Math.abs(si) + h * co) / 2 + 20, hh = T / N * 1.24, M = 48, B = 18, D = 0.36;
+  const strokes = Array.from({ length: N }, (_, k) => ({ y: -T + (k + 0.5) * 2 * T / N, dir: k % 2 ? -1 : 1, t0: k * (1 - D) / (N - 1), p1: rnd(0, 6), p2: rnd(0, 6), teeth: Array.from({ length: B + 1 }, () => rnd(-38, 26) * u) }));
+  const pt = (x, y) => n1(w / 2 + x * co - y * si) + " " + n1(h / 2 + x * si + y * co);
+  return Array.from({ length: steps + 1 }, (_, n) => `path("${strokes.map((s) => {
+    const len = ease((n / steps - s.t0) / D) * (2 * L + 90), x = (d) => -s.dir * (L + 45) + s.dir * Math.min(d, len), rough = (d, ph) => (4.5 * Math.sin(d / 37 + ph) + 2.5 * Math.sin(d / 13 + ph * 2)) * u, P = [];
+    for (let i = 0; i <= M; i++) { const d = i * (2 * L + 90) / M; P.push(pt(x(d), s.y - hh - rough(Math.min(d, len), s.p1))); }
+    for (let j = 0; j <= B; j++) P.push(pt(x(len) + s.dir * (len > 0 ? s.teeth[j] : 0), s.y - hh + 2 * hh * j / B));
+    for (let i = M; i >= 0; i--) { const d = i * (2 * L + 90) / M; P.push(pt(x(d), s.y + hh + rough(Math.min(d, len), s.p2))); }
+    if (s.dir < 0) P.reverse();   // every stroke turned the same way, or two strokes would cut a hole where they meet
+    return "M" + P.join("L") + "Z";
+  }).join("")}")`);
+}
+// A clean circle grows from the click
+function circleFrames(w, h, x0, y0, steps = 40) {
+  const far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0)) + 4;
+  return Array.from({ length: steps + 1 }, (_, n) => { const t = n / steps, e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; return `circle(${(far * e).toFixed(1)}px at ${x0.toFixed(1)}px ${y0.toFixed(1)}px)`; });
 }
 // Returns when the new theme is on; until then the old one must stay, the browser is taking its picture.
 function themeWipe(next, at, paint) {
@@ -1925,8 +1949,8 @@ function themeWipe(next, at, paint) {
   el.classList.remove("wipe-new"); el.classList.add("wiping");
   const vt = document.startViewTransition(() => { el.classList.add("wipe-new"); ReactDOM.flushSync(paint); });
   vt.ready.then(() => {
-    const w = window.innerWidth, h = window.innerHeight;
-    run = el.animate({ clipPath: paintFrames(w, h, at ? at[0] : w / 2, at ? at[1] : h / 2) }, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
+    const w = window.innerWidth, h = window.innerHeight, x = at ? at[0] : w / 2, y = at ? at[1] : h / 2;
+    run = el.animate({ clipPath: WIPE_STYLE === "brush" ? brushFrames(w, h) : WIPE_STYLE === "circle" ? circleFrames(w, h, x, y) : paintFrames(w, h, x, y) }, { duration: WIPE_MS, easing: "linear", fill: "both", pseudoElement: "::view-transition-new(page-new)" });
   }).catch(() => {});
   // a second click ends the first wipe: only the last one takes the classes away
   const done = () => { if (run) run.cancel(); if (themeWipe.last === vt) el.classList.remove("wiping", "wipe-new"); };
