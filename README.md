@@ -75,7 +75,8 @@ deploy):
   set; people already signed in keep working.
 - `PASSWORD_PBKDF2` (plain variable, optional): `on` keeps passwords as PBKDF2 of 100,000 rounds (see Security below)
   from each person's next sign-in. Leave it off on the Workers **Free** plan: one PBKDF2 takes about 20 ms of
-  processor time and the Free plan allows 10 ms a request. Turn it on once the Paid plan is confirmed.
+  processor time and the Free plan allows 10 ms a request. On since 28 Dec 2026, in `wrangler.toml` (the owner confirmed the
+  Paid plan); a value set in the dashboard is replaced by that one at each deploy.
 - `BOOTSTRAP_PASSWORD` (secret, optional): the first team lead's first
   password. Without it no team lead account is made on an empty database; the
   admins in `ADMIN_EMAILS` sign in with an emailed code and add people.
