@@ -34,6 +34,7 @@ const OUT = process.env.OUT || "/tmp/shots";
         await row("p" + n, i, { ...d, Paid: cb ? -40 : rv ? 0 : 120 + i, "Payment type": cb ? "Charge back" : "EFT", "Posted date": month + "-10" }, rv ? "Need AR assistance" : "Posted - closed", rv ? "review" : fix ? "problem" : "closed", rv ? "Supervisor review: poster asks AR assistance" : fix ? "Kept open: needs fixing" : "Posted: AR to review and close", fix && !rv ? "Allowed is empty" : "");
       }
     }
+    await sql("UPDATE ledger_rows SET status = 'decided', result = 'Supervisor: sent to AR team lead', sup_dec = 'Send to AR', sup_note = 'Please check the denial', sup_name = 'Asha Supervisor' WHERE ledger_id = 'p0' AND row_no = 5");
     await led("hist", cs[0], "submission", "hist-jan", "Jan-Nov 2026", "would", 1);
     await window.__flush(); return cs.map((c) => c.name);
   });
@@ -66,6 +67,21 @@ const OUT = process.env.OUT || "/tmp/shots";
   await shot("5-posting-ledger");
   await p.click('.ledger-cards .claim-card:has-text("Supervisor review")'); await t(500);
   ok("Supervisor review: each row has its Action box", await p.locator(".ledger-act").count() === await bodyRows() && await bodyRows() > 0);
+  // the Excel's titles, few filters, and "who needs AR assistance" in one pick (owner, 28 Dec 2026)
+  await p.click('button:has-text("Clear all")'); await t(300);
+  const titles = () => p.locator(".ledger-filt .ledger-f > .tiny").allInnerTexts();
+  ok("five boxes, the Excel's titles", JSON.stringify(await titles()) === JSON.stringify(["Search", "Next step", "Supervisor decision", "Brahmastra result", "Payer"]), await titles());
+  const optText = await p.locator('select[aria-label="Next step"] option').allInnerTexts();
+  ok("Next step says how many need AR assistance", optText.includes("Need AR assistance (5)"), optText);
+  await p.selectOption('select[aria-label="Next step"]', "Need AR assistance"); await t(400);
+  ok("one pick: the rows that need AR assistance", await bodyRows() === 5, await bodyRows()); await shot("5b-need-ar-assistance");
+  await p.click('button:has-text("Clear all")'); await t(300);
+  await p.selectOption('select[aria-label="Supervisor decision"]', "Send to AR"); await t(400);
+  ok("Supervisor decision filters by the decision, and the row shows it", await bodyRows() === 1 && /Send to AR/.test(await p.locator("table.t tbody tr").first().innerText()), await bodyRows());
+  await p.selectOption('select[aria-label="Supervisor decision"]', "__none"); await t(400);
+  ok("Not decided yet: every row has its Action box", await p.locator(".ledger-act").count() === await bodyRows() && await bodyRows() > 0, await bodyRows());
+  await p.click('button:has-text("Clear all")'); await t(300); await p.click('button:has-text("More filters")'); await t(400);
+  ok("More filters: a list with one value is not there", !(await titles()).includes("Payment status") && (await titles()).includes("Location"), await titles()); await shot("5c-more-filters");
   await p.setViewportSize({ width: 390, height: 844 }); await t(600);
   ok("phone: the page does not run over", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await shot("6-phone");
   await p.setViewportSize({ width: 1500, height: 950 });
