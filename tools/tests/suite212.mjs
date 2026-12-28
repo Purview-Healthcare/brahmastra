@@ -169,7 +169,7 @@ S("6. Worked rows keep their person; finished on the desk is not to work");
 S("7. Page and rules");
 {
   const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8"), R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
-  ok("the assign box, the Category column, filter and cards", /function LedgerWorkModal/.test(APP) && /sel1\("cat", "Category"/.test(APP) && /\["arsub", "AR submission"/.test(APP));
+  ok("the assign box, the Category column and cards (its filter went, owner 28 Dec 2026: the cards do it)", /function LedgerWorkModal/.test(APP) && /<th>Category<\/th>/.test(APP) && /\["arsub", "AR submission"/.test(APP));
   ok("the rule is written down", /Assigning Submission ledger claims, and Category/.test(R));
 }
 

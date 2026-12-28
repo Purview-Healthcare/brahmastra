@@ -34,7 +34,7 @@ ok("Needs attention: every category (the last date worked)", /const sub = \{ \.\
 ok("Audit: a range of days worked", /day_from: sp \? sp\[0\] : undefined, day_to: sp \? sp\[1\] : undefined/.test(src) && /isoDate\(payload\.day_from\)/.test(W));
 ok("EV rows: the verification day", /dowMatch\(r\.day, dow\.k, dow\.a, dow\.b\)/.test(src));
 ok("Escalation tracker: DOW of the error", /dowMatch\(e\.error_dow, dow\.k, dow\.a, dow\.b\)/.test(src));
-ok("Ledgers: Date worked uses the same control", /Date worked \(DOW\)<\/span><DowFilter/.test(src));
+ok("Ledgers: Date worked uses the same control", /Date worked<\/span><DowFilter/.test(src));
 ok("Entries and My work: Yesterday and Last week added to the date range", /\["yday", "Yesterday"\], \["week", "This week"\], \["lastweek", "Last week"\]/.test(src));
 ok("version 2.141.0 or later", /const VERSION = "2\.(14[1-9]|1[5-9]\d|2\d\d)\.\d+"/.test(W));
 ok("the rules say it", /## DOW filter/.test(rules));
