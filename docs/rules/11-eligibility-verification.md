@@ -18,7 +18,18 @@ to the day, week or month before or after. Audit › Eligibility Verification ha
 - Looked at and not wanted (do not bring back): a table with a column a day, a list of every day, a graph, number cards, Insights and the
   stack rank on this page. Stack rank is in Reports, People - Stack Rank.
 - Fixed with it: the Quality table lost its columns since 26 Dec (Ask a doubt used the same style name, .dq).
-- Test: suite228. Pictures: shot-evdates.cjs.
+- Test: suite229. Pictures: shot-evdates.cjs.
+
+**DOW wise or Appointment date wise (owner, 28 Dec 2026, server 2.246.0 / page 2.292.0: "give filter to see details apt date wise & DOW wise").**
+Next to the Date box; DOW wise to start. Appointment date wise shows the same counted rows by the date of the appointment (a sheet with one date
+column: that date), dates after today too, and how many of those appointments are still pending.
+- Verifier performance then has production, days worked and the DOW days it was done on. Time, target, achieved and quality belong to a working
+  day, where a person also does other dates' appointments, so they are shown DOW wise only. Quality has no such choice: an audit has its own date.
+- An appointment date typed with the wrong year in the sheet is under that wrong year.
+- Counted rows show both dates. Sheets worked up to 4 months before the appointment are found.
+
+**Present days are Shastra's (owner, 28 Dec 2026: "present days from Shastra")**: every day in, a half day 0.5, for the dates picked. **Days worked**
+are the days with work on the sheets, and the average a day uses those, so days on another client do not pull it down. Test: suite230.
 
 **The appointment sheet carries the employee ID**, so the name, the status (Production, OJT, Training) and the
 team come from Purview Shastra, never from how a name was typed. Time on the floor, break and idle come from
@@ -32,7 +43,7 @@ Shastra's floor feed, the same one Team status reads.
     person for the dates picked on top, with a total: where the work was (Brambleton as BM), a column for every form type, present days,
     Total and Avg / day incl. RV, Total and Avg / day excl. RV, Urgent (FYI). **No date rows and no dates in the table titles.** A client whose
     sheets have no form type has a column for each status. A line on top says how many are pending or to fix, with a link to Data issues.
-  - **Present days are the days the person has work on the sheets** (a half day in Shastra is 0.5), never the month's attendance (owner, 28 Dec
+  - **The average a day is over the days worked**, the days with work on the sheets (a half day in Shastra is 0.5), never the month's attendance (owner, 28 Dec
     2026: "these numbers are incorrect"; 51 done on 4 days read 3.1 a day, over 16.5 days present). evPresent in worker.js.
   - The server's dentalev.stack still works (suite202) but no page calls it.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS

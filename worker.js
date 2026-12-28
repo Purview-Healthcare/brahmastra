@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.245.0";
+const VERSION = "2.246.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -6576,6 +6576,15 @@ function evSpan(payload) {
   const x = a || b, y = b || a, from = x <= y ? x : y, to = x <= y ? y : x;
   if (addDays(from, 366) < to) throw bad("Pick at most one year.");
   return { from, to };
+}
+/* By appointment date or by DOW (owner, 28 Dec 2026, 2.246.0). Work counts on its DOW; by: "appt" picks the same counted rows by the date of the
+   appointment instead. A row with no appointment date of its own (one date column) uses its day. Sheets are worked up to months ahead, so the
+   DOW months looked at are 4 before the first date to 2 after the last. */
+const EV_APPT = "CASE WHEN json_extract(row_json, '$.appt') LIKE '20%' THEN substr(json_extract(row_json, '$.appt'), 1, 10) ELSE day END";
+const evByAppt = (payload) => payload.by === "appt";
+function evApptWhere(span, month) {
+  const from = span ? span.from : month + "-01", to = span ? span.to : month + "-31", mon = (m, n) => { const [y, k] = m.split("-").map(Number), t = y * 12 + k - 1 + n; return Math.floor(t / 12) + "-" + String((t % 12) + 1).padStart(2, "0"); };
+  return { sql: "issue = '' AND month >= ? AND month <= ? AND (" + EV_APPT + ") BETWEEN ? AND ?", args: [mon(from.slice(0, 7), -4), mon(to.slice(0, 7), 2), from, to], from, to };
 }
 // a client's EV supervisors (the accountable one and the backups) change it too, whatever their designation (2.211.0)
 const evLeads = async (env, user, clientId) => user.role === "supervisor" || !!user.is_admin || (await evSupervisors(env, str(clientId, 60))).some((u) => u.id === user.id);
@@ -21771,9 +21780,10 @@ const OPS = {
     // with dates picked: the counted rows of those days (they can be in two months), and the month's own data issues and pending rows
     const inSpan = span ? "((issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ?) OR (issue <> '' AND month = ?))" : "month = ?";
     const spanArgs = span ? [span.from.slice(0, 7), month, span.from, span.to, month] : [month];
-    const month_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue, file FROM dentalev_rows WHERE client_id = ? AND " + inSpan, client_id, ...spanArgs);
+    const ap = evByAppt(payload) ? evApptWhere(span, month) : null;   // the counted rows by appointment date; their day stays the DOW
+    const month_rows = await all(env, "SELECT day, emp_id, verifier, user_id, patient, payer, form_type, status, location, mins, urgent, issue, file FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "((" + ap.sql + ") OR (issue <> '' AND month = ?))" : inSpan), client_id, ...(ap ? [...ap.args, month] : spanArgs));
     const all_rows = month_rows.filter((r) => r.issue !== EV_ISSUE.pending);
-    const qa_all = await all(env, "SELECT day, emp_id, verifier, auditor, patient, score, result, error, issue FROM dentalev_qa WHERE client_id = ? AND " + inSpan, client_id, ...spanArgs);
+    const qa_all = await all(env, "SELECT day, emp_id, verifier, auditor, patient, score, result, error, issue FROM dentalev_qa WHERE client_id = ? AND " + (ap ? "issue <> '' AND month = ?" : inSpan), client_id, ...(ap ? [month] : spanArgs));   // an audit has its own date, not the appointment's
     const tg = await all(env, "SELECT verifier_key, verifier, target, why FROM dentalev_targets WHERE client_id = ? AND month = ?", client_id, month);
     const tmap = new Map(tg.map((x) => [x.verifier_key, x]));
     const { byEmp, byName } = await evPeople(env);
@@ -21838,10 +21848,12 @@ const OPS = {
     // time on the floor, break and idle from Shastra (the same feed Team status reads)
     const ids = [...people.values()].map((p) => p.user_id).filter(Boolean);
     if (ids.length) {
-      const fl = new Map((await all(env, `SELECT user_id, day, status, tof_min, break_min, idle_min FROM floor_days WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST}`,
-        span ? span.from : month + "-01", span ? span.to : month + "-31", listArg(ids))).map((x) => [x.user_id + "|" + x.day, x]));
+      const floor = await all(env, `SELECT user_id, day, status, tof_min, break_min, idle_min FROM floor_days WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST}`,
+        ap ? rows.reduce((m, r) => (r.day < m ? r.day : m), "9") : span ? span.from : month + "-01", ap ? rows.reduce((m, r) => (r.day > m ? r.day : m), "") : span ? span.to : month + "-31", listArg(ids)), fl = new Map(floor.map((x) => [x.user_id + "|" + x.day, x]));
       // only the days with work on the sheets, so the time, the production and the target are for the same days (owner, 28 Dec 2026)
       for (const p of people.values()) { const fs = [...p.days].map((d) => fl.get(p.user_id + "|" + d)).filter(Boolean), sum = (k) => { const x = fs.filter((f) => f[k] != null); return x.length ? Math.round(x.reduce((t, f) => t + f[k], 0)) : null; };
+        // present days from Shastra (owner, 28 Dec 2026): every day in, with or without work on the sheets, a half day as 0.5
+        const mine = floor.filter((f) => f.user_id === p.user_id); p.in_days = mine.length ? mine.reduce((t, f) => t + (/half/i.test(f.status) ? 0.5 : num(f.tof_min, 0) > 0 ? 1 : 0), 0) : null;
         p.tof = sum("tof_min"); p.brk = sum("break_min"); p.idle = sum("idle_min"); p.halves = new Set(fs.filter((f) => /half/i.test(f.status)).map((f) => f.day)); }
     }
     for (const p of people.values()) p.present = evPresent(p.days, p.halves || new Set());
@@ -21859,7 +21871,7 @@ const OPS = {
         need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms, sts: p.sts, daily: p.daily,
         /* The month the way the team reads it: the days they were present on this work (evPresent), the work with Recently verified and the work without it, and urgent for information. */
         locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-        present: p.present,
+        present: p.present, in_days: ap || p.in_days == null ? null : p.in_days, first_day: [...p.days].sort()[0] || "", last_day: [...p.days].sort().pop() || "",
         rv: p.rv, urgent: p.urgent, total_rv: p.prod, total_no_rv: p.prod - p.rv,
         avg_rv: round2(p.prod / (p.present || 1)), avg_no_rv: round2((p.prod - p.rv) / (p.present || 1)) };
     }).sort((a, b) => b.prod - a.prod || a.verifier.localeCompare(b.verifier));
@@ -21876,10 +21888,12 @@ const OPS = {
       const g = plines.get(d.file + "|" + d.appt); if (g && keep(d)) g.done++; }
     const pending = { total: pend.length, assigned: pend.filter((r) => r.emp_id || r.verifier).length, overdue: pend.filter((r) => r.day && r.day < isoToday()).length,
       rows: [...plines.values()].sort((a, b) => (a.day || "9").localeCompare(b.day || "9") || a.file.localeCompare(b.file)) };
+    // by appointment date: how many appointments of the dates picked are still waiting
+    if (ap) pending.on_dates = (await all(env, "SELECT day, emp_id, verifier, payer, form_type, status, location FROM dentalev_rows WHERE client_id = ? AND issue = ? AND month >= ? AND month <= ? AND day >= ? AND day <= ?", client_id, EV_ISSUE.pending, ap.from.slice(0, 7), ap.to.slice(0, 7), ap.from, ap.to)).filter(keep).length;
     const ilinks = all_rows.some((r) => r.issue) ? await evFileLinks(env, client_id) : {};
     const near = await all(env, `SELECT read_at, read_error FROM ev_folders WHERE client_id = ? AND item_id <> '' AND kind = 'prod' AND month IN ${IN_LIST}`, client_id, listArg([nowM, nextMonthISO(nowM)]));
     const sync = { folders: near.length, read_at: near.reduce((m, f) => (f.read_at && (!m || f.read_at < m) ? f.read_at : m), 0), error: (near.find((f) => f.read_error) || {}).read_error || "" };
-    return { client_id, month, span, sync, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc, payer: fPay, status: fStat },
+    return { client_id, month, span, by: ap ? "appt" : "dow", sync, pending, default_target: def, filters: { form: fForm, verifier: fWho, team: fTeam, location: fLoc, payer: fPay, status: fStat },
       payer_names: [...new Set(good.map((r) => r.payer).filter(Boolean))].sort(), status_names: [...new Set(good.map((r) => r.status || "(blank)"))].sort(),
       by_status: await evmNoNames(env, client_id),   // the second table counts the appointment status, not the form type (owner, 22 Dec 2026, NAEC)
       verifiers, form_names, locations, teams,
@@ -21943,7 +21957,8 @@ const OPS = {
   "dentalev.rows": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const span = payload.only === "issues" ? null : evSpan(payload), month = evMonth(payload.month), who = str(payload.verifier, 120), form = str(payload.form, 60), loc = str(payload.location, 120);
-    const args = span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND " + (span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
+    const ap = evByAppt(payload) && payload.only === "ok" ? evApptWhere(span, month) : null;
+    const args = ap ? [client_id, ...ap.args] : span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, " + EV_APPT + " AS appt, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "(" + ap.sql + ")" : span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
     if (payload.only === "issues") q += " AND issue <> '' AND issue <> '" + EV_ISSUE.pending + "'"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     if (form) { q += " AND form_type = ?"; args.push(form); }

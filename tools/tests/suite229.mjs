@@ -61,7 +61,7 @@ S("5. The page");
   const prod = src.slice(src.indexOf("function EvProd("), src.indexOf("function evQaOf("));
   ok("the dates box is on both EV pages, once each", (src.match(/<EvWhen /g) || []).length === 2);
   ok("client and date on show, the rest under More filters", /Client<\/b>\s*<Combo value=\{clientId\}/.test(src) && /Date<\/b><EvWhen/.test(src) && /showMore && <>/.test(src));
-  ok("Production is two tables: each verifier, then the breakdown (owner)", (prod.match(/<table /g) || []).length === 2 && prod.indexOf("Verifier performance") < prod.indexOf("Production breakdown"));
+  ok("Production is two tables: each verifier, then the breakdown (owner)", (prod.match(/<table /g) || []).length === 3 && /: appt \?\s*<div className="table-wrap mt"><table/.test(prod) && prod.indexOf("Verifier performance") < prod.indexOf("Production breakdown"));
   ok("day, week and month wise are in the Date box; no date rows or dates in the tables (owner)", /EV_WHEN = \[\["day", "Day wise"\], \["week", "Week wise"\], \["month", "Month wise"\]/.test(src) && !/ev-bd-m|<h3[^\n]*evPeriod/.test(prod));
   ok("time on floor, break, idle, production, target, achieved, quality score, done or not", ["Time on floor", "Break", "Idle time", "Production", "Target", "Achieved", "Quality score"].every((h) => prod.includes('"' + h + '", "r")')) && />Done</.test(prod) && />Not done</.test(prod));
   { const i = src.indexOf("const evDay = "), fn = new Function("todayISO", "addDaysISO", src.slice(i, src.indexOf("// what a page asks the server for", i)) + "return evWhenSpan;")(() => "2026-12-30", (d, k) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10));
