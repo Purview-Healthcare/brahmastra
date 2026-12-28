@@ -9,14 +9,15 @@ a manager also every project of the people below them, the same span as everywhe
 One client and one month at the top, with filters for the location, the team and one verifier, and a button for
 each form type. Picking a form type changes **every card on the page**, not one table.
 
-**Dates (owner, 28 Dec 2026, server 2.243.0 / page 2.285.0: "only month option is getting", then "need filters to see date wise breakdown").** The
+**Dates (owner, 28 Dec 2026, server 2.243.0 / page 2.287.0: "only month option is getting", then "need filters to see date wise breakdown").** The
 box next to the filters says Whole month (as before), Today, Yesterday, This week, Last week, One day, or From and to dates (up to a year, in
 one month or more). Audit › Eligibility Verification has the same box. Two more filters: **insurance** and **appointment status**.
 - Work counts on its DOW, an audit on its **audit date**. So with dates picked nobody is red for "QA not done" and the 5% still to audit is not
   shown: both are a month's.
 - Always the whole month (of the last day picked): the stack rank, data issues, pending appointments, files. The page says so.
-- **By date**: Verifier performance has Totals or By date (a column a day, green / amber / red against the person's daily target, today with no
-  colour; a click on a date shows the whole page for that day). Production breakdown has By month or By date (a block a day).
+- **The same dates box is on Verifier performance and Production breakdown** (owner, 28 Dec 2026: "can't we select a date drop down and get this
+  details", "dashboard is extending"): one choice for the whole page. No table with a column a day and no list of every day: do not bring them
+  back. The Verifier performance download has a sheet with every date.
 - Fixed with it: the Quality table lost its columns since 26 Dec (Ask a doubt used the same style name, .dq).
 - Test: suite227. Pictures: shot-evdates.cjs.
 

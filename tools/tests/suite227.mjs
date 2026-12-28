@@ -1,4 +1,4 @@
-/* Suite 227 (server 2.243.0 / page 2.285.0; owner, 28 Dec 2026): the EV pages by a day or any dates, date by date, and by insurance and
+/* Suite 227 (server 2.243.0 / page 2.287.0; owner, 28 Dec 2026): the EV pages by a day or any dates, date by date, and by insurance and
    appointment status. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
@@ -33,17 +33,15 @@ S("1. The month as before, a day, and dates across two months");
   const e = await Q({ from: "2026-11-15", to: "2026-11-16" }); ok("days with no work: nothing, no crash", e.total === 0 && e.verifiers.length === 0);
   const b = await tryOp(() => Q({ from: "2024-01-01", to: "2026-11-02" })); ok("more than a year is refused in words", !b.ok && /one year/.test(b.error || b.message || JSON.stringify(b)), b);
 }
-S("2. Date by date");
+S("2. Each day, and the breakdown");
 {
   const m = await Q({}); ok("each person's work by day adds up", JSON.stringify(of(m, 0).daily) === '{"2026-11-02":4,"2026-11-03":5}' && m.days.map((d) => d.count).join() === "6,5", of(m, 0).daily);
   const M = (x) => A("dentalev.months", { client_id: one, month, months: 3, ...x }), tot = (b) => b.rows.reduce((t, r) => t + r.total_rv, 0);
   ok("breakdown by month as before", (await M({})).months.map((b) => b.month + ":" + tot(b)).join() === "2026-10:3,2026-11:11");
-  ok("breakdown by date: the month's days only", (await M({ by: "day" })).months.map((b) => b.month + ":" + tot(b)).join() === "2026-11-02:6,2026-11-03:5");
   const sp = { from: "2026-10-30", to: "2026-11-02" }, one1 = await M(sp); ok("dates across two months are one block", one1.months.length === 1 && tot(one1.months[0]) === 9 && one1.months[0].rows.find((r) => r.emp_id === "EV810").present === 2, one1.months);
-  ok("the same dates by date", (await M({ ...sp, by: "day" })).months.map((b) => b.month + ":" + tot(b)).join() === "2026-10-30:3,2026-11-02:6");
   await sql("INSERT INTO floor_days (user_id, day, tof_min, status) VALUES (?, '2026-10-30', 400, 'Present'), (?, '2026-11-02', 200, 'Half day')", pool[0].id, pool[0].id);
-  const f = (await M(sp)).months[0].rows.find((r) => r.emp_id === "EV810"), g = (await M({ ...sp, by: "day" })).months.map((b) => b.rows.find((r) => r.emp_id === "EV810").present);
-  ok("days present from Shastra, the dates only", f.present === 1.5 && f.present_from === "shastra" && g.join() === "1,0.5" && of(await Q(sp), 0).present === 1.5, [f, g]);
+  const f = (await M(sp)).months[0].rows.find((r) => r.emp_id === "EV810"), g = (await M({ from: "2026-11-02", to: "2026-11-02" })).months[0].rows.find((r) => r.emp_id === "EV810").present;
+  ok("days present from Shastra, the dates only", f.present === 1.5 && f.present_from === "shastra" && g === 0.5 && of(await Q(sp), 0).present === 1.5, [f, g]);
 }
 S("3. Insurance and status filters");
 {
@@ -62,7 +60,8 @@ S("4. The rows and the board follow the dates");
 }
 S("5. The page");
 {
-  ok("both EV pages have the dates box, no bare month", (src.match(/<EvWhen /g) || []).length === 2);
+  ok("the dates box is on both EV pages, Verifier performance and Production breakdown", (src.match(/<EvWhen /g) || []).length === 4);
+  ok("no table with a column a day (owner: the dashboard is extending)", !/EvDaily/.test(src));
   ok("with dates picked nobody is red for QA not done", (src.match(/p\.state === "noqa" \? \(d\.span \? "" : "dq-noqa"\)/g) || []).length === 2);
   ok("the stack rank says it is the whole month", /The rank is always the whole month/.test(src));
 }

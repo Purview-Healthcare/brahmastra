@@ -21845,14 +21845,14 @@ const OPS = {
      days and the totals with and without Recently verified. The months end at the one on the page; the page's filters apply. */
   "dentalev.months": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user)), span = evSpan(payload), month = span ? span.to.slice(0, 7) : evMonth(payload.month);
-    // with dates picked there is one block, those dates, even when they are in two months; by "day" there is a block a day of the period
-    const byDay = payload.by === "day", fPay = str(payload.payer, 200), fStat = str(payload.status, 60);
-    const n = Math.min(12, Math.max(1, Math.round(num(payload.months, 3)))), from = span ? span.from.slice(0, 7) : byDay ? month : stackMonthAdd(month, 1 - n);
+    // with dates picked there is one block, those dates, even when they are in two months
+    const fPay = str(payload.payer, 200), fStat = str(payload.status, 60);
+    const n = Math.min(12, Math.max(1, Math.round(num(payload.months, 3)))), from = span ? span.from.slice(0, 7) : stackMonthAdd(month, 1 - n);
     const d1 = span ? span.from : from + "-01", d2 = span ? span.to : month + "-31";
     const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
     const { byEmp, byName } = await evPeople(env), whoOf = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
     const raw = await all(env, "SELECT month, day, emp_id, verifier, form_type, location, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE client_id = ? AND month >= ? AND month <= ? AND day >= ? AND day <= ? AND issue = ''" + (fPay ? " AND payer = ?" : "") + (fStat ? " AND status = ?" : "") + " GROUP BY month, day, emp_id, verifier, form_type, location", client_id, from, month, d1, d2, ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
-    if (span || byDay) for (const r of raw) r.month = byDay ? r.day : month;
+    if (span) for (const r of raw) r.month = month;
     const people = new Map(), names = new Set();
     for (const r of raw) {
       const u = whoOf(r), k = (r.emp_id && String(r.emp_id).toUpperCase()) || evKey(r.verifier), ft = r.form_type || "(blank)"; if (!k) continue;
@@ -21866,8 +21866,8 @@ const OPS = {
     }
     // the days present: Shastra (a half day is 0.5); the days on the sheet when Shastra has nothing
     const ids = [...new Set([...people.values()].map((p) => p.user_id).filter(Boolean))];
-    const fl = new Map((ids.length ? await all(env, `SELECT user_id, ${byDay ? "day" : span ? "MAX(substr(day, 1, 7))" : "substr(day, 1, 7)"} AS month, SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
-      WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST} GROUP BY user_id${byDay ? ", day" : span ? "" : ", substr(day, 1, 7)"}`, d1, d2, listArg(ids)) : []).map((x) => [(span && !byDay ? month : x.month) + "|" + x.user_id, x.present]));
+    const fl = new Map((ids.length ? await all(env, `SELECT user_id, ${span ? "MAX(substr(day, 1, 7))" : "substr(day, 1, 7)"} AS month, SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
+      WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST} GROUP BY user_id${span ? "" : ", substr(day, 1, 7)"}`, d1, d2, listArg(ids)) : []).map((x) => [(span ? month : x.month) + "|" + x.user_id, x.present]));
     const months = new Map();
     for (const p of people.values()) {
       const f = p.user_id ? fl.get(p.month + "|" + p.user_id) : null, present = f ? round2(f) : p.days.size, x = months.get(p.month) || { month: p.month, rows: [] };
@@ -21877,7 +21877,7 @@ const OPS = {
     }
     for (const x of months.values()) x.rows.sort((a, b) => b.total_rv - a.total_rv || a.verifier.localeCompare(b.verifier));
     const at = (f) => { const i = [/full/i, /short/i, EV_RV, /terminat/i].findIndex((re) => re.test(f)); return i < 0 ? 9 : i; };
-    return { client_id, month, span, by: byDay ? "day" : "month", months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), form_names: [...names].sort((a, b) => at(a) - at(b) || a.localeCompare(b)) };
+    return { client_id, month, span, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), form_names: [...names].sort((a, b) => at(a) - at(b) || a.localeCompare(b)) };
   },
 
   /* The EV team's stack rank (owner, 23 Dec 2026, on their April stack sheet): the Stack report's own rows (same scores, same locks,
