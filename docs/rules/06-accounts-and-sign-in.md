@@ -188,8 +188,8 @@ Save, and deploy if the editor asks.
   (cdnjs.cloudflare.com), and sends data only to Brahmastra's server and Microsoft. Anything else is blocked by the browser.
 - **Feedback screenshots and files are deleted after 90 days** (2.135.1) by the hourly job; the message, who sent it and when
   stay, and the Feedback inbox says the files were removed.
-- **Stronger password storage** is the PASSWORD_PBKDF2 dashboard variable (needs the Workers Paid plan). Turned on by the owner
-  in Cloudflare; each password is stored the stronger way at the person's next sign-in.
+- **Stronger password storage** is the PASSWORD_PBKDF2 variable (needs the Workers Paid plan), on in `wrangler.toml` since 28 Dec
+  2026 (owner: "it's a paid one go ahead"); each password is stored the stronger way at the person's next password sign-in.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
   what was typed.
 - **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
