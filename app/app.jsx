@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.287.0";
+const APP_VERSION = "2.288.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2099,6 +2099,21 @@ function snowCrystal(g, r) {
   }
   g.stroke();
 }
+/* The New Year wish (owner, 28 Dec 2026): what was written on the sign-in page (lib/newyear.js keeps it in this tab only) goes to the account of
+   the person who signs in; from 31 December to 7 January a wish of that year comes back once, after the fireworks. */
+const WISH_KEY = "brahmastra:wish";
+function takeWish() { try { const w = JSON.parse(sessionStorage.getItem(WISH_KEY) || "null"); sessionStorage.removeItem(WISH_KEY); return w && w.text && Date.now() - w.at < 12 * 3600e3 ? w.text : ""; } catch (e) { return ""; } }
+function wishDays(d = new Date()) { const i = new Date(d.getTime() + 19800000), m = i.getUTCMonth(), day = i.getUTCDate(); return (m === 11 && day === 31) || (m === 0 && day <= 7); }
+async function newYearWish(live) {
+  const text = takeWish(); if (text) { try { await rpc("wish.save", { text }); } catch (e) { toast("Your wish could not be saved: " + e.message, "err"); } }
+  if (!wishDays()) return;
+  try {
+    const { wish } = await rpc("wish.due"); if (!wish) return;
+    if (!window.BrahmaNewYear) await new Promise((yes, no) => { const el = document.createElement("script"); el.src = "lib/newyear.js?v=" + APP_VERSION; el.onload = yes; el.onerror = no; document.head.appendChild(el); });
+    while (document.getElementById("login-snow")) await new Promise((r) => setTimeout(r, 400));
+    if (live()) window.BrahmaNewYear.wishBack(wish.year, wish.text, (answer) => { rpc("wish.answer", { year: wish.year, answer }).catch(() => {}); });
+  } catch (e) { /* it comes at the next sign in */ }
+}
 function loginSnow(name) {
   try {
     if (!santaSeason() || document.getElementById("login-snow")) return;
@@ -2482,8 +2497,8 @@ const HELP_MORE = [
     s: ["Open Reports, then Sasha's Third Eye.", "It fills by itself from the audits.", "Use it for trends, repeat errors and comparing auditors."], to: [["thirdeye"]] },
   { id: "headsup", t: "Heads up: who is slipping", k: "heads up slipping dipping low week observation pip ojt performance", who: "Team leads and up", f: "l dl",
     s: ["Open Reports, then People - Stack Rank. The Heads up box is on top.", "It names who had low weeks: under 95% of the target or under 95% quality.", "Press Give heads up to send the person a message.", "Every step is kept with its date."], to: [["dashboard"]] },
-  { id: "evprod", t: "EV production and stack rank", k: "ev eligibility verification production verifier form type stack rank", who: "The Eligibility Verification team", f: "l b dl d",
-    s: ["Open Eligibility Verification and pick the client and the month.", "Production shows each verifier: work done, days present, average a day, achieved.", "Press a form type to see the whole page for that form only."], to: [["dentalev"]] },
+  { id: "evprod", t: "EV production", k: "ev eligibility verification production verifier form type date client target", who: "The Eligibility Verification team", f: "l b dl d",
+    s: ["Open Eligibility Verification. Pick the client and the date on top.", "The first table shows each verifier: time on floor, break, idle, production, target, achieved, quality score.", "The second table shows full form, short form and recently verified, with the averages. Press Excel to download it."], to: [["dentalev"]] },
   { id: "evquality", t: "EV quality", k: "ev eligibility verification quality qa score verifier sampling", who: "The Eligibility Verification team", f: "l b dl d",
     s: ["Open Eligibility Verification, then Quality.", "See each verifier's score, the errors and how many audits are still to do. Red means QA is not done.", "Team leads can switch to All EV clients."], to: [["dentalev"]] },
   { id: "evissues", t: "Fix EV rows with a problem", k: "ev data issues row no date emp id twice duplicate problem pending appointments", who: "The Eligibility Verification team", f: "l b dl d",
@@ -2880,7 +2895,7 @@ const GUIDE = [
     ["files", "Monthly files", "Each month's inventory and production"],
   ]],
   ["Eligibility Verification", [
-    ["evprod", "EV production and stack rank", "By month, day or any dates, each verifier against the target", { tag: "EV" }],
+    ["evprod", "EV production", "Each verifier by client and date, against the target", { tag: "EV" }],
     ["evquality", "EV quality", "QA score by verifier and what to audit next", { tag: "EV" }],
     ["evissues", "Fix EV rows with a problem", "No date, no Emp ID, or the same work twice", { tag: "EV" }],
     ["evappt", "Upload the PMS appointments", "The raw report fills the month's sheet", { tag: "EV", to: [["dentalev"]] }],
@@ -15687,7 +15702,7 @@ const devPct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
 const devNum = (x, d = 1) => (x == null ? "–" : Number(x).toFixed(d));
 const devHrs = (mins) => (mins == null ? "–" : !mins ? "0h 00m" : Math.floor(mins / 60) + "h " + String(Math.round(mins % 60)).padStart(2, "0") + "m");
 const devThisMonth = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
-/* The dates of the EV pages (owner, 28 Dec 2026, page 2.287.0: "only month option is getting"): a whole month, or a day, a week or any dates.
+/* The dates of the EV pages (owner, 28 Dec 2026, page 2.288.0: "only month option is getting"): a whole month, or a day, a week or any dates.
    One box says which; the month, the day or the two dates to pick come next to it. */
 const EV_WHEN = [["month", "Whole month"], ["today", "Today"], ["yday", "Yesterday"], ["week", "This week"], ["lastweek", "Last week"], ["day", "One day"], ["custom", "From and to dates"]];
 const evWhen0 = () => ({ k: "month", month: devThisMonth(), day: todayISO(), a: addDaysISO(todayISO(), -6), b: todayISO() });
@@ -15714,46 +15729,9 @@ function EvWhen({ value: w, onChange }) {
 }
 const devTone = (a) => (a == null ? "gray" : a >= 1 ? "green" : a >= 0.9 ? "amber" : "red");
 const devQaTone = (q) => (q == null ? "gray" : q >= 97 ? "green" : q >= 95 ? "amber" : "red");
-/* A row of bars: the label, the number, and the words at the end. */
-const DevBars = ({ rows, max, color }) => {
-  if (!rows.length) return <Empty>Nothing yet.</Empty>;
-  const mx = max || Math.max(...rows.map((r) => r.v)) || 1;
-  return <div>{rows.map((r) => <div key={r.label} className="row" style={{ gap: 8, alignItems: "center", margin: "5px 0" }}>
-    <span className="small" style={{ width: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.label}>{r.label}</span>
-    <div className="dev-tbar" style={{ flex: 1 }}><i style={{ width: Math.min(100, (r.v / mx) * 100) + "%", background: r.color || color || "var(--teal)" }} /></div>
-    <span className="tiny muted" style={{ width: 120, textAlign: "right" }}>{r.txt}</span></div>)}</div>;
-};
-/* The lines Brahmastra writes about the month, the same ones the team used to read in the Excel dashboard. */
-function devInsights(s) {
-  const out = [], v = s.verifiers, tot = s.total;
-  if (!v.length) return [["a", s.span ? "No counted work " + evInPeriod(s) + "." : "Nothing is uploaded for this month yet."]];
-  const under = v.filter((x) => x.achieved != null && x.achieved < 0.9).sort((a, b) => a.achieved - b.achieved);
-  const over = v.filter((x) => x.achieved != null && x.achieved >= 1.2);
-  const days = s.days.length, avg = days ? tot / days : 0;
-  out.push([avg >= s.default_target ? "g" : "a", `${fmtInt(tot)} verifications on ${plural(days, "day")} by ${plural(v.length, "verifier")}: ${devNum(avg)} a day for the team, ${devNum(v.reduce((t, x) => t + x.avg, 0) / v.length)} a person.`]);
-  if (s.days.length > 1) { const best = s.days.reduce((a, b) => (b.count > a.count ? b : a)), worst = s.days.reduce((a, b) => (b.count < a.count ? b : a));
-    out.push(["a", `Best day ${best.day} (${fmtInt(best.count)}), quietest ${worst.day} (${fmtInt(worst.count)}).`]); }
-  under.slice(0, 3).forEach((x) => out.push(["r", `${x.verifier} is at ${devPct(x.achieved)} of target (${devNum(x.avg)} a day against ${x.target})${x.qa != null && x.qa < 95 ? ` and QA ${devNum(x.qa)}%: worth a one-on-one.` : "."}`]));
-  over.slice(0, 2).forEach((x) => out.push(["g", `${x.verifier} is at ${devPct(x.achieved)} of target${x.status === "OJT" ? " while on OJT: ready for the full target." : "."}`]));
-  if (s.forms.length) out.push(["a", `${s.forms[0].name} is the biggest form type: ${fmtInt(s.forms[0].count)} (${devPct(s.forms[0].count / (tot || 1))}).`]);
-  const scored = v.filter((x) => x.qa != null);
-  if (scored.length) { const team = scored.reduce((t, x) => t + x.qa * x.audits, 0) / scored.reduce((t, x) => t + x.audits, 0);
-    out.push([team >= 95 ? "g" : "r", `QA score ${devNum(team)}% over ${plural(s.audited, "audit")}; ${plural(scored.filter((x) => x.qa < 95).length, "verifier")} under 95%.`]); }
-  const need = s.span ? 0 : v.reduce((t, x) => t + x.need, 0);   // the 5% is a month's
-  if (need) out.push(["a", `${plural(need, "audit")} still needed to reach 5% of the work: ${v.filter((x) => x.need).slice(0, 4).map((x) => x.verifier.split(" ")[0] + " " + x.need).join(", ")}.`]);
-  if (s.issues.total) out.push(["r", `${plural(s.issues.total, "row")} could not be read: ${s.issues.no_date} no date, ${s.issues.no_emp} no employee ID, ${s.issues.not_in_shastra} not in Shastra, ${s.issues.dup} the same work twice. They are kept under Data issues.`]);
-  return out;
-}
 const DevInsights = ({ list, title, when }) => (
   <div className="card"><h3 style={{ margin: "0 0 4px" }}>{title || "Insights"} <span className="tiny muted" style={{ fontWeight: 400 }}>written by Brahmastra from {when || "this month"}</span></h3>
     <ul className="dev-ins">{list.map(([c, txt], i) => <li key={i}><span className="dot" style={{ background: c === "g" ? "var(--green)" : c === "r" ? "var(--red)" : "var(--amber)" }} />{txt}</li>)}</ul></div>
-);
-const DevCount = ({ title, rows, total, color, note }) => (
-  <div className="card"><h3 style={{ margin: "0 0 6px" }}>{title}</h3>
-    {!rows.length ? <Empty>Nothing yet.</Empty> : <table className="t"><tbody>{rows.map((r) => <tr key={r.name}><td>{r.name}</td><td style={{ width: 70, textAlign: "right" }}>{fmtInt(r.count)}</td>
-      <td style={{ width: 110 }}><div className="dev-tbar"><i style={{ width: (r.count / (rows[0].count || 1)) * 100 + "%", background: color || "var(--teal)" }} /></div></td>
-      <td style={{ width: 54, textAlign: "right" }} className="muted tiny">{total ? Math.round((r.count / total) * 100) + "%" : ""}</td></tr>)}</tbody></table>}
-    {note && <div className="sub mt">{note}</div>}</div>
 );
 /* The dental EV month for one client: production, quality, the rows behind both, what could not be read, and the files.
    Every card follows the filters at the top, so picking a form type changes the whole page. */
@@ -16122,7 +16100,8 @@ function EvView({ me, params, go }) {
   const [when, setWhen] = useState(evWhen0), wa = evWhenArgs(when), month = wa.month, dates = [month, wa.from, wa.to];
   // four tabs (owner, 24 Dec 2026): Needs attention and the day summary email are on Production, the Dental QA board in Quality, the counted rows and the files in Data issues
   const [tab, setTab] = useState("prod"), [rowsOf, setRowsOf] = useState("issues");
-  const [f, setF] = useState(EV_F0);
+  // the client and the dates are the two filters on show (owner, 28 Dec 2026); the rest open with More filters and stay open while one is on
+  const [f, setF] = useState(EV_F0), [more, setMore] = useState(false), showMore = more || Object.values(f).some(Boolean);
   const meta = useRpc("dentalev.meta", { client_id: clientId || undefined, month }, [clientId, month]);
   useEffect(() => { if (meta.data && !clientId && meta.data.client_id) setClientId(meta.data.client_id); }, [meta.data]);
   const sum = useRpc("dentalev.summary", { client_id: clientId, ...wa, ...f }, [clientId, ...dates, f.form, f.verifier, f.team, f.location, f.payer, f.status], !!clientId);
@@ -16148,28 +16127,29 @@ function EvView({ me, params, go }) {
   return (
     <div className="stack">
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div><h1>Eligibility Verification</h1><div className="sub">Production against target, quality, and the rows behind both, for a month, a day or any dates. The filters and the form type picked change everything on the page.</div></div>
+        <div><h1>Eligibility Verification</h1><div className="sub">Pick the client and the dates. Everything on the page follows them.</div></div>
         <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{TABS.map(([k, l]) => <button key={k} type="button" className={"chip " + (tab === k ? "on" : "")} onClick={() => setTab(k)}>{l}</button>)}</div>
       </div>
       <div className="card" style={{ padding: "10px 14px" }}><div className="dev-filters">
-        <b className="small">Filters</b>
+        <b className="small">Client</b>
         <Combo value={clientId} clearable={false} width={200} sm options={M.clients.map((c) => ({ id: c.id, label: c.name }))} placeholder="Pick a client…" onChange={(v) => { setClientId(v); setF(EV_F0); }} />
-        <EvWhen value={when} onChange={setWhen} />
-        {s && withPick(s.locations, f.location).length > 0 && <Combo value={f.location} sm width={170} options={[{ id: "", label: "Every location" }, ...withPick(s.locations, f.location).map((l) => ({ id: l, label: l }))]} placeholder="Every location" onChange={(v) => setF((x) => ({ ...x, location: v }))} />}
+        <b className="small">Date</b><EvWhen value={when} onChange={setWhen} />
+        <button type="button" className="btn sm link" aria-expanded={showMore} onClick={() => setMore(!showMore)}>{showMore ? "Fewer filters" : "More filters"}</button>
+        {showMore && <>{s && withPick(s.locations, f.location).length > 0 && <Combo value={f.location} sm width={170} options={[{ id: "", label: "Every location" }, ...withPick(s.locations, f.location).map((l) => ({ id: l, label: l }))]} placeholder="Every location" onChange={(v) => setF((x) => ({ ...x, location: v }))} />}
         {s && withPick(teamList, f.team).length > 0 && <Combo value={f.team} sm width={170} options={[{ id: "", label: "Every team" }, ...withPick(teamList, f.team).map((l) => ({ id: l, label: l }))]} placeholder="Every team" onChange={(v) => setF((x) => ({ ...x, team: v }))} />}
         {s && <Combo value={f.verifier} sm width={180} options={[{ id: "", label: "Everyone" }, ...withPick(s.verifiers.map((v) => v.verifier), f.verifier).map((v) => ({ id: v, label: v }))]} placeholder="Everyone" onChange={(v) => setF((x) => ({ ...x, verifier: v }))} />}
         {s && <Combo value={f.payer} sm width={170} options={[{ id: "", label: "Every insurance" }, ...withPick(s.payer_names, f.payer).map((l) => ({ id: l, label: l }))]} placeholder="Every insurance" onChange={(v) => setF((x) => ({ ...x, payer: v }))} />}
         {s && <Combo value={f.status} sm width={170} options={[{ id: "", label: "Every status" }, ...withPick(s.status_names, f.status).map((l) => ({ id: l, label: l === "(blank)" ? "No status" : l }))]} placeholder="Every status" onChange={(v) => setF((x) => ({ ...x, status: v }))} />}
         {s && withPick(s.form_names, f.form).length > 0 && <span className="muted">·</span>}
         {s && withPick(s.form_names, f.form).map((name) => { const n = (s.forms.find((x) => x.name === name) || {}).count || 0;
-          return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}
+          return <button key={name} type="button" className={"ev-pill" + (f.form === name ? " on" : "")} onClick={() => set("form", name)}>{name} <b>{fmtInt(n)}</b></button>; })}</>}
         {Object.values(f).some(Boolean) && <button type="button" className="btn sm link" onClick={() => setF(EV_F0)}>Clear the filters</button>}
       </div></div>
       {tab !== "upload" && s && <EvSyncLine s={s} clientId={clientId} reload={reload} />}
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Loading label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Loading label="Working the month out…" />
-        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <EvNeeds clientId={clientId} readAt={(s.sync || {}).read_at} />}{s.span && <h3 style={{ margin: "6px 0 0" }}>{evPeriod(s)}</h3>}<EvProd s={s} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} when={when} setWhen={setWhen} me={me} /></>
+        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <EvNeeds clientId={clientId} readAt={(s.sync || {}).read_at} />}<EvProd s={s} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} /></>
         : tab === "qa" ? <EvQa s={s} board={canBoard ? board : null} all={everyClient} setAll={setEveryClient} />
         : <div className="stack">
           <EvMiss list={s.issues.by_name || []} qa={s.issues.total - (s.issues.by_name || []).reduce((t, x) => t + x.rows, 0)} />
@@ -16225,180 +16205,54 @@ function EvPending({ p }) {
           <td>{x.link ? <a href={x.link} target="_blank" rel="noopener noreferrer">Open sheet ↗</a> : null}</td></tr>; })}</tbody></table></div>
       {p.rows.length > 8 && <button type="button" className="btn sm mt" onClick={() => setMore(!more)}>{more ? "Show less" : "Show all " + p.rows.length + " dates"}</button>}</div>);
 }
-/* Production breakdown (owner, 23 Dec 2026, on their picture): the months one under another, a line a person. */
-const EV_LOC_SHORT = { brambleton: "BM" };
-const evLoc = (n) => { const w = String(n || "").trim().split(/\s+/); return EV_LOC_SHORT[w.join(" ").toLowerCase()] || (w.length > 1 ? w.map((x) => x[0].toUpperCase()).join("") : n); };
-function EvBreakdown({ s, onForm }) {
-  const [n, setN] = useState(3), f = s.filters;
-  const q = useRpc("dentalev.months", { client_id: s.client_id, month: s.month, ...(s.span || {}), months: n, ...f }, [s, n]);
-  const d = q.data && q.data.client_id === s.client_id && JSON.stringify(q.data.span) === JSON.stringify(s.span) ? q.data : null, block = (m) => (s.span ? evPeriod(s) : monthLabel(m)), R = { textAlign: "right" }, cols = d ? d.form_names : [];
-  const sumOf = (rows, get) => rows.reduce((t, x) => t + get(x), 0);
-  const dl = () => { const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[s.span ? "Dates" : "Month", "User", "Employee ID", "Location", ...cols, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
-      ...d.months.flatMap((m) => m.rows.map((x) => [block(m.month), x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...cols.map((c) => x.forms[c] || 0), x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent]))]), "Production breakdown");
-    XLSX.writeFile(wb, safeName("EV production breakdown - " + evPeriod(s) + ".xlsx")); };
-  return (
-    <div className="card">
-      <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Production breakdown</h3>
-        <div className="sub">{s.span ? "The dates picked" : "Month by month"}: where each person worked, each form type, the days present, and the totals with and without Recently verified (RV). Urgent is for information only. Click a form type to filter the page.</div></div>
-        <div className="row" style={{ gap: 8 }}>
-          {!s.span && <select className="input sm" style={{ width: "auto" }} aria-label="Months shown" value={n} onChange={(e) => setN(Number(e.target.value))}>{[[1, "This month"], [3, "Last 3 months"], [6, "Last 6 months"], [12, "Last 12 months"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
-          <button className="btn sm" disabled={!d || !d.months.length} onClick={dl}>⬇ Download</button></div></div>
-      <ErrorBox error={q.error} />
-      {!d ? (q.error ? null : <Loading />) : !d.months.length ? <Empty>Nothing yet.</Empty> :
-      <div className="table-wrap mt"><table className="t dev-conso ev-bd"><thead><tr><th>User</th><th>Location</th>
-        {cols.map((c) => <th key={c} className="sort" style={R} title="Filter the page to this form type" onClick={() => onForm(c)}>{c}{f.form === c ? " ✓" : ""}</th>)}
-        <th style={R}>Present days</th><th style={R} className="dev-c1">Total incl. RV</th><th style={R} className="dev-c1">Avg / day incl. RV</th>
-        <th style={R} className="dev-c2">Total excl. RV</th><th style={R} className="dev-c2">Avg / day excl. RV</th><th style={R}>Urgent (FYI)</th></tr></thead>
-        <tbody>{d.months.map((m) => <React.Fragment key={m.month}>
-          <tr className="ev-bd-m"><td colSpan={cols.length + 8}><b>{block(m.month)}</b></td></tr>
-          {m.rows.map((x) => <tr key={x.key}><td className="nowrap"><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
-            <td className="nowrap" title={x.locs.map((l) => l.name + " " + l.count).join(" / ")}>{x.locs.length ? x.locs.map((l) => evLoc(l.name) + " " + fmtInt(l.count)).join(" / ") : <span className="muted">–</span>}</td>
-            {cols.map((c) => <td key={c} style={R}>{fmtInt(x.forms[c] || 0)}</td>)}
-            <td style={R}>{devNum(x.present, x.present % 1 ? 1 : 0)}{x.present_from === "sheet" ? <span className="tiny muted" title="Shastra has no attendance for this month: the days on the sheet"> (sheet)</span> : null}</td>
-            <td style={R} className="dev-c1"><b>{fmtInt(x.total_rv)}</b></td><td style={R} className="dev-c1"><b>{devNum(x.avg_rv)}</b></td>
-            <td style={R} className="dev-c2"><b>{fmtInt(x.total_no_rv)}</b></td><td style={R} className="dev-c2"><b>{devNum(x.avg_no_rv)}</b></td><td style={R} className="muted">{fmtInt(x.urgent)}</td></tr>)}
-          <tr className="ev-bd-t"><td><b>Total</b></td><td />{cols.map((c) => <td key={c} style={R}><b>{fmtInt(sumOf(m.rows, (x) => x.forms[c] || 0))}</b></td>)}
-            <td style={R}><b>{devNum(sumOf(m.rows, (x) => x.present), 1)}</b></td><td style={R} className="dev-c1"><b>{fmtInt(sumOf(m.rows, (x) => x.total_rv))}</b></td><td className="dev-c1" />
-            <td style={R} className="dev-c2"><b>{fmtInt(sumOf(m.rows, (x) => x.total_no_rv))}</b></td><td className="dev-c2" /><td style={R}><b>{fmtInt(sumOf(m.rows, (x) => x.urgent))}</b></td></tr>
-        </React.Fragment>)}</tbody></table></div>}
-    </div>);
-}
-/* The EV team's stack rank (owner, 23 Dec 2026): the Stack report's own rows and scores, the verifiers ranked among themselves. */
-function EvStackCard({ s, me }) {
-  const may = !!me.is_admin || canStack(me), [all, setAll] = useState(true), [person, setPerson] = useState(null), [edit, setEdit] = useState(null), [crit, setCrit] = useState(false);
-  const q = useRpc("dentalev.stack", { client_id: s.client_id, month: s.month }, [s.client_id, s.month], may);
-  if (!may) return null;
-  const d = q.data && q.data.client_id === s.client_id && q.data.month === s.month ? q.data : null;
-  const rows = d ? d.rows.filter((r) => all || r.ev_clients.some((c) => c.id === s.client_id)).map((r, i) => ({ ...r, rank: i + 1, title: r.ev_clients.map((c) => c.name).join(", ") })) : [];
-  const cur = person && rows.find((r) => r.id === person);
-  const dl = () => { const wb = XLSX.utils.book_new(), p2 = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Clients", "Achieved", "Expected", "Productivity %", "Score /10", "Quality %", "Score /10", "AL", "LWP", "Attendance /10", "Late logins", "Score /1", "Days break over", "Score /1", "Team player", "PKT %", "Score /2", "Time on system (min a day)", "Score /5", "Total /" + d.lines.of, "%", "Stack"],
-      ...rows.map((r) => [r.rank, r.emp_id, r.name, r.title, r.achieved, r.expected, p2(r.pct), r.s.prod, p2(r.quality), r.s.qual, r.al, r.lwp, r.s.att, r.late, r.s.late, r.brk, r.s.brk, r.tp ? "Yes" : "No", p2(r.pkt), r.s.pkt, r.tos == null ? "" : Math.round(r.tos), r.s.tos, r.s.total, p2(r.s.pct), r.s.stack])]), "Stack rank");
-    XLSX.writeFile(wb, safeName("EV stack rank - " + d.label + ".xlsx")); };
-  return (
-    <div className="card stk-card ev-stack">
-      <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Stack rank</h3>
-        <div className="sub">Best first, on your stack sheet's rules: production, quality, attendance, others and time on system, out of 40. Only PKT is typed, by the team lead; quality comes from the dental QA. Click a person to see how it was worked out.{s.span ? <b> The rank is always the whole month: {monthLabel(s.month)}.</b> : null}</div></div>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div className="seg2" role="radiogroup" aria-label="Who is ranked">{[[true, "Whole EV team"], [false, "This client"]].map(([k, l]) => <button key={l} type="button" role="radio" aria-checked={all === k} className={all === k ? "on" : ""} onClick={() => setAll(k)}>{l}</button>)}</div>
-          <button className="btn sm" disabled={!d} onClick={() => setCrit(true)}>How it is worked out</button><button className="btn sm" disabled={!rows.length} onClick={dl}>⬇ Download</button></div></div>
-      <ErrorBox error={q.error} />
-      {!d ? (q.error ? null : <Loading label="Working out the month…" />) : !rows.length ? <Empty>{d.not_started ? "The rank starts after the first finished day of " + d.label + "." : "Nobody in your team has counted work in " + d.label + " yet."}</Empty> : <>
-        {d.current && <div className="small muted mt8">{d.label} is still under way: worked out up to {stkDay(d.through)}.</div>}
-        {d.floor.state !== "ok" && rows.some((r) => !r.locked) && <div className="alert warn small mt8">Purview Shastra's attendance is not in for these days: leave, late logins, breaks and time on system are empty.</div>}
-        <div className="table-wrap mt"><table className="t stk-t"><thead><tr>
-          <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">Quality</th><th className="r">/10</th>
-          <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
-          <th>Team player</th><th className="r">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of {d.lines.of}</small></th><th className="r">%</th><th>Stack</th></tr></thead>
-          <tbody>{rows.map((r) => <StackAssocRow key={r.id} r={r} onOpen={() => setPerson(r.id)} onEdit={(field) => setEdit({ r, field })} />)}</tbody></table></div></>}
-      {d && d.mixed.length > 0 && <div className="tiny muted mt8">Also working AR, so ranked on the Stack report: {d.mixed.join(", ")}.</div>}
-      {cur && <StackPersonModal r={cur} label={d.label} lines={d.lines} trend={[...(d.history[cur.id] || []), { month: d.month, stack: cur.s.stack, pct: cur.s.pct, draft: !cur.locked }]} onEdit={(field) => setEdit({ r: cur, field })} onClose={() => setPerson(null)} />}
-      {edit && <StackEditModal month={d.month} label={d.label} r={edit.r} field={edit.field} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); q.reload(); }} />}
-      {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={null} onClose={() => setCrit(false)} />}
-    </div>);
-}
-/* Verifications by day in a small chart that never gets wider than its card (owner, 28 Dec 2026: "dashboard is extending"): a bar a day,
-   a week when the dates are longer than two months; a click on a day shows the page for it. */
-const evDayTxt = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
-function EvDays({ s, onDay }) {
-  const days = s.days.filter((d) => d.day), n = new Map(days.map((d) => [d.day, d.count]));
-  const long = days.length > 1 && addDaysISO(days[0].day, 62) < days[days.length - 1].day, rows = [];
-  if (long) for (const w of s.weeks) rows.push({ k: w.week, count: w.total, t: "Week of " + evDayTxt(w.week) });
-  else if (days.length) for (let d = days[0].day; d <= days[days.length - 1].day; d = addDaysISO(d, 1)) rows.push({ k: d, count: n.get(d) || 0, t: evDayTxt(d) });
-  const max = Math.max(1, ...rows.map((x) => x.count)), step = Math.max(1, Math.ceil(rows.length / 8)), few = rows.length <= 14, top = rows.findIndex((x) => x.count === max);
-  return <div className="card ev-days"><h3 style={{ margin: 0 }}>Verifications by {long ? "week" : "day"}</h3><div className="sub">{long ? "Point at a bar for its number." : "Click a day to see the page for that day."}</div>
-    <div className="ev-days-p">{rows.map((x, i) => <button key={x.k} type="button" disabled={long || !x.count} data-tip={x.t + ": " + fmtInt(x.count)} aria-label={x.t + ": " + plural(x.count, "verification")} className={i < rows.length / 4 ? "l" : i > rows.length * 0.75 ? "e" : ""} onClick={() => onDay(x.k)}>
-      {(few || i === top) && x.count > 0 && <b>{fmtInt(x.count)}</b>}<i style={{ height: Math.round((x.count / max) * 104) + "px" }} /><span>{i % step === 0 ? x.k.slice(8) + " " + MONTH_NAME[Number(x.k.slice(5, 7)) - 1].slice(0, 3) : ""}</span></button>)}</div></div>;
-}
-function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
-  const stack = !!me.is_admin || canStack(me), [view, setView] = useState("perf");
-  const { Th, sortRows } = useTableSort("prod", "desc");
-  const v = s.verifiers, days = s.days.length;
-  const audits = v.reduce((t, x) => t + x.audits, 0);
-  const scored = v.filter((x) => x.qa != null);
-  const qa = scored.length ? scored.reduce((t, x) => t + x.qa * x.audits, 0) / scored.reduce((t, x) => t + x.audits, 0) : null;
-  const monthTarget = v.reduce((t, x) => t + x.target * x.days, 0);
-  const dl = () => {
-    const header = ["Employee ID", "Verifier", "Status", "Team", "Time on", "Break", "Idle", "Verifications", "Days", "A day", "Target", "Achieved", "Audited", "QA score"];
-    const body = sortRows(v).map((x) => [x.emp_id, x.verifier, x.status, x.team, devHrs(x.tof), devHrs(x.brk), devHrs(x.idle), x.prod, x.days, x.avg, x.target, x.achieved == null ? "" : x.achieved, x.audits, x.qa == null ? "" : x.qa]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ...body]), "Production");
-    const dd = s.days.filter((d) => d.day).map((d) => d.day);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Employee ID", "Verifier", ...dd, "Total"], ...v.filter((x) => x.prod).map((x) => [x.emp_id, x.verifier, ...dd.map((d) => x.daily[d] || 0), x.prod])]), "By date");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
-    XLSX.writeFile(wb, safeName("EV production - " + evPeriod(s) + ".xlsx"));
-  };
-  const stNames = s.statuses.map((x) => x.name), stLabel = (n) => (n === "(blank)" ? "No status" : n), two = s.by_status ? "Status by verifier" : "Form types";
-  const formSheet = () => (s.by_status ? [["User", "Employee ID", ...stNames.map(stLabel), "Total", "Present days", "Avg / day"],
-    ...v.map((x) => [x.verifier, x.emp_id, ...stNames.map((n) => x.sts[n] || 0), x.prod, x.present, x.avg_rv])] : [["User", "Employee ID", "Location", ...s.form_names, "Present days", "Total incl. RV", "Avg / day incl. RV", "Total excl. RV", "Avg / day excl. RV", "Urgent (FYI)"],
-    ...v.map((x) => [x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...s.form_names.map((n) => x.forms[n] || 0),
-      x.present, x.total_rv, x.avg_rv, x.total_no_rv, x.avg_no_rv, x.urgent])]);
-  const dlForms = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(formSheet()), two);
-    XLSX.writeFile(wb, safeName((s.by_status ? "EV status by verifier - " : "EV form types - ") + evPeriod(s) + ".xlsx")); };
-  const pd = s.pending || { total: 0, rows: [] };
+/* Production (owner, 28 Dec 2026, page 2.288.0: "no need of graph", "why stack rank in eligibility", "only details of their verification"): two
+   tables, both for the client and the dates picked on top. First each verifier, then the appointment sheets' form types. The stack rank is in Reports. */
+const EV_RV_FORM = /recently\s*verified|^rv$/i;
+const evFormRank = (n) => { const i = [/full/i, /short/i, EV_RV_FORM].findIndex((re) => re.test(n)); return i < 0 ? 9 : i; };
+const evNoName = (n, word) => (n === "(blank)" ? word : n);
+function EvProd({ s, onIssues }) {
+  const { Th, sortRows } = useTableSort("prod", "desc"), v = s.verifiers, sum = (get) => v.reduce((t, x) => t + (get(x) || 0), 0), some = (k) => v.some((x) => x[k] != null);
+  // the target of the dates picked: the target a day for each day worked
+  const goal = (x) => Math.round(x.target * x.days), goals = sum(goal), scored = v.filter((x) => x.qa != null), audits = scored.reduce((t, x) => t + x.audits, 0);
+  const qa = audits ? scored.reduce((t, x) => t + x.qa * x.audits, 0) / audits : null, pd = s.pending || { total: 0 }, none = "No counted work " + evInPeriod(s) + ".";
+  const save = (name, rows) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name); XLSX.writeFile(wb, safeName("EV " + name.toLowerCase() + " - " + evPeriod(s) + ".xlsx")); };
+  const dl = () => save("Verifier performance", [["User", "Employee ID", "Time on floor", "Break", "Idle time", "Production", "Target", "Achieved %", "Quality score %", "Audits", "Quality"],
+    ...sortRows(v, getters).map((x) => [x.verifier, x.emp_id, devHrs(x.tof), devHrs(x.brk), devHrs(x.idle), x.prod, goal(x), x.achieved == null ? "" : Math.round(x.achieved * 100), x.qa == null ? "" : x.qa, x.audits, x.audits ? "Done" : "Not done"])]);
+  const getters = { goal, done: (x) => x.audits };
+  // a client whose sheets have no form type is counted on the appointment status (owner, 22 Dec 2026, NAEC)
+  const st = s.by_status, cols = st ? s.statuses.map((x) => x.name) : [...s.form_names].sort((a, b) => evFormRank(a) - evFormRank(b) || a.localeCompare(b)), of = (x, c) => (st ? x.sts : x.forms)[c] || 0, colName = (c) => evNoName(c, st ? "No status" : "No form type");
+  const present = sum((x) => x.present), avg = (n) => devNum(present ? n / present : null);
+  const dlForms = () => save("Appointment sheet status", [["User", "Employee ID", "Location", ...cols.map(colName), "Total", "Days present", "Average a day", ...(st ? [] : ["Total without recently verified", "Average without recently verified"]), "Urgent"],
+    ...v.filter((x) => x.prod).map((x) => [x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...cols.map((c) => of(x, c)), x.prod, x.present, x.avg_rv, ...(st ? [] : [x.total_no_rv, x.avg_no_rv]), x.urgent])]);
+  const who = (x) => <td><b>{x.verifier}</b><div className="tiny muted">{x.emp_id || "no ID"}{x.in_shastra ? "" : " · not in Shastra"}</div></td>;
   return (
     <div className="stack">
-      <div className="grid" style={{ gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-        <Kpi tone="accent" label="Verifications counted" value={fmtInt(s.total)} sub={plural(days, "day") + " · " + plural(v.length, "verifier") + (s.filters.form ? " · " + s.filters.form : "")} />
-        <Kpi tone={pd.overdue ? "bad" : pd.total ? "warn" : "good"} label="Pending appointments" value={fmtInt(pd.total)} onClick={pd.total ? onIssues : undefined} title={pd.total ? "Open Data issues: by appointment date and sheet" : undefined}
-          sub={"no Status and no DOW" + (pd.total ? " · " + fmtInt(pd.total - pd.assigned) + " with no Emp ID" : "") + (pd.overdue ? " · " + fmtInt(pd.overdue) + " past their date" : "") + (pd.total ? " · by date on Data issues" : "")} />
-        <Kpi tone={monthTarget && s.total / monthTarget >= 1 ? "good" : "warn"} label="Average a day" value={devNum(v.length && days ? s.total / v.reduce((t, x) => t + x.days, 0) : 0)}
-          sub={"target " + fmtInt(s.default_target) + " · " + devPct(monthTarget ? s.total / monthTarget : null) + (s.span ? " of the target" : " of the month's target")} />
-        <Kpi tone={qa == null ? undefined : qa >= 95 ? "good" : "bad"} label="QA score" value={qa == null ? "–" : devNum(qa) + "%"} sub={plural(audits, "audit") + " " + (s.span ? "dated " : "") + evInPeriod(s)} />
-        <Kpi label="Sample" value={s.total ? devPct(s.audited / s.total) : "–"} sub={s.span ? "audits by audit date · 5% is for the month" : fmtInt(s.audited) + " of " + fmtInt(s.total) + " · minimum 5%"} />
-        <Kpi tone={s.issues.total ? "bad" : "good"} label={"Rows with data issues" + (s.span ? ", whole month" : "")} value={fmtInt(s.issues.total)} onClick={s.issues.total ? onIssues : undefined} title={s.issues.total ? "Open Data issues" : undefined}
-          sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.no_dow ? " · " + fmtInt(s.issues.no_dow) + " no DOW" : "") + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
+      <div className="card ev-perf">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance · {evPeriod(s)}</h3>
+          <div className="sub">Target: the daily target for each day worked. Quality: the audits dated {evInPeriod(s).replace(/^on /, "")}.</div></div>
+          <button className="btn sm" disabled={!v.length} onClick={dl}>⬇ Excel</button></div>
+        {!v.length ? <Empty>{none}</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr>{Th("verifier", "User")}{Th("tof", "Time on floor", "r")}{Th("brk", "Break", "r")}{Th("idle", "Idle time", "r")}
+          {Th("prod", "Production", "r")}{Th("goal", "Target", "r")}{Th("achieved", "Achieved", "r")}{Th("qa", "Quality score", "r")}{Th("done", "Quality")}</tr></thead>
+          <tbody>{sortRows(v, getters).map((x) => <tr key={x.key}>{who(x)}<td className="r">{devHrs(x.tof)}</td><td className="r">{devHrs(x.brk)}</td><td className="r">{devHrs(x.idle)}</td>
+            <td className="r"><b>{fmtInt(x.prod)}</b></td><td className="r" title={fmtInt(x.target) + " a day, " + plural(x.days, "day") + (x.why ? " · " + x.why : "")}>{x.days ? fmtInt(goal(x)) : "–"}</td>
+            <td className="r">{x.days ? <span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span> : "–"}</td>
+            <td className="r">{x.qa == null ? "–" : <span className={"badge " + devQaTone(x.qa)}>{devNum(x.qa) + "%"}</span>}</td>
+            <td>{x.audits ? <><span className="badge green">Done</span> <span className="tiny muted">{plural(x.audits, "audit")}</span></> : <span className="badge gray">Not done</span>}</td></tr>)}
+          <tr className="ev-tot"><td>Total</td>{["tof", "brk", "idle"].map((k) => <td key={k} className="r">{devHrs(some(k) ? sum((x) => x[k]) : null)}</td>)}<td className="r">{fmtInt(s.total)}</td><td className="r">{fmtInt(goals)}</td>
+            <td className="r">{devPct(goals ? s.total / goals : null)}</td><td className="r">{qa == null ? "–" : devNum(qa) + "%"}</td><td>{fmtInt(v.filter((x) => x.audits).length)} of {fmtInt(v.length)} done</td></tr></tbody></table></div>}
       </div>
-      <div className={s.days.length > 1 ? "grid g2" : "grid"}>
-        {s.days.length > 1 && <EvDays s={s} onDay={(d) => setWhen({ ...when, k: "day", day: d })} />}
-        <DevInsights list={devInsights(s)} when={s.span && evPeriod(s)} /></div>
-      <div className="row between ev-team" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}><div className="seg2" role="group" aria-label="Team table">
-        {[["perf", "Verifier performance"], ["forms", s.by_status ? "Status by verifier" : "Production breakdown"], ...(stack ? [["stack", "Stack rank"]] : [])].map(([k, l]) => <button key={k} type="button" className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
-        <EvWhen value={when} onChange={setWhen} /></div>
-      {view === "perf" && <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance{s.span ? " · " + evPeriod(s) : ""}</h3>
-          <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
-          <button className="btn sm" disabled={!v.length} onClick={dl}>⬇ Download</button></div>
-        {!v.length ? <Empty>{s.span ? "No counted work " + evInPeriod(s) + "." : "Nothing uploaded for this month yet. Data issues › Files has the sheets read."}</Empty> :
-        <div className="table-wrap mt"><table className="t"><thead><tr>{Th("verifier", "Verifier")}{Th("status", "Status")}{Th("team", "Team")}{Th("tof", "Time on")}{Th("brk", "Break")}{Th("idle", "Idle")}
-          {Th("prod", "Prod.")}{Th("days", "Days")}{Th("avg", "A day")}{Th("target", "Target")}{Th("achieved", "Achieved")}{Th("audits", "Audited")}{Th("qa", "QA score")}</tr></thead>
-          <tbody>{sortRows(v).map((x) => <tr key={x.key}>
-            <td><b>{x.verifier}</b><div className="tiny muted">{x.emp_id || "no ID"}{x.in_shastra ? "" : " · not in Shastra"}</div></td>
-            <td>{x.status ? <span className={"badge " + (/ojt|training/i.test(x.status) ? "amber" : "teal")}>{x.status}</span> : <span className="muted">–</span>}</td>
-            <td>{x.team || "–"}</td><td>{devHrs(x.tof)}</td><td>{devHrs(x.brk)}</td><td>{devHrs(x.idle)}</td>
-            <td>{fmtInt(x.prod)}</td><td>{fmtInt(x.days)}</td><td>{devNum(x.avg)}</td>
-            <td>{fmtInt(x.target)}{x.why ? <span className="tiny muted" title={x.why}> ✎</span> : null}</td>
-            <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
-            <td>{fmtInt(x.audits)}</td><td><span className={"badge " + devQaTone(x.qa)}>{x.qa == null ? "–" : devNum(x.qa) + "%"}</span></td></tr>)}</tbody></table></div>}
-      </div>}
-      {view === "forms" && (s.by_status ? <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Appointment status by verifier</h3>
-          <div className="sub">Each person's work by the EV Status in the sheet: Active, Inactive and the rest, the days they were present and the average a day.</div></div>
-          <button className="btn sm" disabled={!v.length} onClick={dlForms}>⬇ Download</button></div>
-        {!v.length ? <Empty>Nothing yet.</Empty> :
-        <div className="table-wrap mt"><table className="t"><thead><tr><th>User</th>{stNames.map((n) => <th key={n} className="r">{stLabel(n)}</th>)}<th className="r">Total</th><th className="r">Present days</th><th className="r">Avg / day</th></tr></thead>
-          <tbody>{v.map((x) => <tr key={x.key}><td><b>{x.verifier}</b> <span className="tiny muted">{x.emp_id}</span></td>
-            {stNames.map((n) => <td key={n} className="r">{fmtInt(x.sts[n] || 0)}</td>)}
-            <td className="r"><b>{fmtInt(x.prod)}</b></td><td className="r">{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td><td className="r"><b>{devNum(x.avg_rv)}</b></td></tr>)}
-          <tr><th>Total</th>{s.statuses.map((x) => <th key={x.name} className="r">{fmtInt(x.count)}</th>)}<th className="r">{fmtInt(s.total)}</th><th className="r">{devNum(v.reduce((n, x) => n + x.present, 0), 1)}</th><th /></tr></tbody></table></div>}
-      </div> :
-        <EvBreakdown s={s} onForm={onForm} />)}
-      {view === "stack" && <EvStackCard s={s} me={me} />}
-      <details className="fold ev-more"><summary><b>More charts</b><span className="small muted">average against target · insurance · weekly production · appointment status</span></summary><div className="stack mt8" style={{ paddingBottom: 12 }}>
-      <div className="grid g2">
-        <div className="card"><h3 style={{ margin: "0 0 6px" }}>Average a day against target</h3>
-          <DevBars rows={v.map((x) => ({ label: x.verifier, v: x.avg, txt: devNum(x.avg) + " / " + x.target, color: x.achieved >= 1 ? "var(--green)" : x.achieved >= 0.9 ? "var(--amber)" : "var(--red)" }))}
-            max={Math.max(s.default_target, ...v.map((x) => x.avg), 1)} /></div>
-        <DevCount title="Insurance mix (the top ones)" rows={s.payers} total={s.total} />
+      <div className="card ev-forms">
+        <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Appointment sheet status · {evPeriod(s)}</h3>
+          <div className="sub">{st ? "Each person's appointments by the status in the sheet. " : ""}Average: a day present.
+            {pd.total > 0 || s.issues.total > 0 ? <> Not counted{s.span ? " (whole month)" : ""}: {pd.total > 0 ? fmtInt(pd.total) + " pending" : ""}{pd.total > 0 && s.issues.total > 0 ? ", " : ""}{s.issues.total > 0 ? plural(s.issues.total, "row") + " to fix" : ""}. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={onIssues}>See Data issues</button></> : null}</div></div>
+          <button className="btn sm" disabled={!s.total} onClick={dlForms}>⬇ Excel</button></div>
+        {!s.total ? <Empty>{none}</Empty> :
+        <div className="table-wrap mt"><table className="t"><thead><tr><th>User</th>{cols.map((c) => <th key={c} className="r">{colName(c)}</th>)}<th className="r">Total</th><th className="r">Average a day</th>{!st && <th className="r">Average without recently verified</th>}</tr></thead>
+          <tbody>{v.filter((x) => x.prod).map((x) => <tr key={x.key}>{who(x)}{cols.map((c) => <td key={c} className="r">{fmtInt(of(x, c))}</td>)}<td className="r"><b>{fmtInt(x.prod)}</b></td>
+            <td className="r" title={devNum(x.present, x.present % 1 ? 1 : 0) + " days present" + (x.present_from === "sheet" ? " (from the sheet)" : "")}><b>{devNum(x.avg_rv)}</b></td>{!st && <td className="r"><b>{devNum(x.avg_no_rv)}</b></td>}</tr>)}
+          <tr className="ev-tot"><td>Total</td>{cols.map((c) => <td key={c} className="r">{fmtInt(sum((x) => of(x, c)))}</td>)}<td className="r">{fmtInt(s.total)}</td><td className="r">{avg(s.total)}</td>{!st && <td className="r">{avg(sum((x) => x.total_no_rv))}</td>}</tr></tbody></table></div>}
       </div>
-      <div className="grid g2">
-        <div className="card"><h3 style={{ margin: "0 0 6px" }}>Weekly production</h3>
-          {!s.weeks.length ? <Empty>Nothing yet.</Empty> : <div className="table-wrap"><table className="t"><thead><tr><th>Week starting</th>
-            {v.map((x) => <th key={x.key} style={{ textAlign: "right" }}>{x.verifier.split(" ")[0]}</th>)}<th style={{ textAlign: "right" }}>Total</th></tr></thead>
-            <tbody>{s.weeks.map((w) => <tr key={w.week}><td>{w.week}</td>{v.map((x) => <td key={x.key} style={{ textAlign: "right" }}>{fmtInt(w.by[x.key] || 0)}</td>)}
-              <td style={{ textAlign: "right" }}><b>{fmtInt(w.total)}</b></td></tr>)}</tbody></table></div>}</div>
-        <DevCount title="Appointment status" rows={s.statuses} total={s.total} note={"Form types: " + (s.forms.map((x) => x.name + " " + fmtInt(x.count)).join(" · ") || "none")} />
-      </div></div></details>
     </div>
   );
 }
@@ -19253,6 +19107,8 @@ function App() {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [me && me.id, ctx.loaded]);
+  const wishFor = me && !me.must_change ? me.id : null;
+  useEffect(() => { if (!wishFor) return undefined; let here = true; newYearWish(() => here); return () => { here = false; const el = document.querySelector(".ny-back"); if (el) el.remove(); }; }, [wishFor]);
   const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null);
     try { history.replaceState(null, "", "#/"); } catch (e) {} setNav({ view: null, params: null }); };   // the next person here starts on their own start page
   const idleLeft = useIdleSignOut(!!me, signOut);

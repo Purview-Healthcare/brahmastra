@@ -1,4 +1,4 @@
-/* Pictures of the EV page's dates and filters (page 2.287.0) (not a check; run by hand). Made-up people only. */
+/* Pictures of the EV page's dates and filters (page 2.288.0) (not a check; run by hand). Made-up people only. */
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots";
@@ -30,16 +30,15 @@ const OUT = process.env.OUT || "/tmp/shots";
       out.push(await window.__rpc("dentalev.qaUpload", { client_id: c.id, month, file: "Dental QA " + month + ".xlsx", sheet: "Audit", rows: qa }));
     }
     await window.__sql("UPDATE dentalev_qa SET row_json = json_object('fatal', (error LIKE '%Form Uploaded%') + (error LIKE '%TAT%'), 'nonfatal', (error LIKE '%Plan%') + (error LIKE '%Frequency%') + (error LIKE '%Notes%'))");
+    const ids = us.slice(0, 5).map((u) => u.id);
+    for (let d = 1; d <= dd; d++) for (const [i, id] of ids.entries()) await window.__sql("INSERT OR REPLACE INTO floor_days (user_id, day, status, tof_min, idle_min, locked_min, logged_min, break_min, open, guard) VALUES (?, ?, 'present', ?, ?, 0, 480, ?, 0, 1)", id, month + "-" + String(d).padStart(2, "0"), 470 - i * 13 - d % 9, 9 + i * 4 + d % 7, 42 + i * 3 + d % 5);
     return out.map((x) => [x.kept, x.flagged]); })));
   await p.evaluate(() => { location.hash = "#/dentalev"; }); await t(9000);
   const shot = (f, full) => p.screenshot({ path: path.join(OUT, f), fullPage: !!full }), tab = async (n) => { await p.locator(`.main button.chip:has-text("${n}")`).first().click(); await t(4000); };
-  const seg = async (n) => { await p.locator(`.main .seg2 button:has-text("${n}")`).first().click(); await t(4000); };
-  const team = p.locator(".ev-team"), pick = async (l) => { await team.locator(`.seg2 button:text-is("${l}")`).click(); await t(2500); };
-  const when = async (l) => { await team.locator(".ev-when .combo-ctl").click(); await team.locator(`.ev-when .combo-list >> text="${l}"`).click(); await t(4000); };
-  await shot("b1-page.png", true); await pick("Production breakdown"); await shot("b2-breakdown.png", true); await pick("Stack rank"); await shot("b3-stack.png", true); await pick("Verifier performance");
-  await team.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 300)); await team.locator(".ev-when .combo-ctl").click(); await t(400); await shot("b4-date-dropdown.png"); await p.keyboard.press("Escape");
-  await when("Yesterday"); await shot("b5-yesterday.png", true); await when("From and to dates"); await shot("b6-any-dates.png", true);
-  await when("Whole month"); await p.locator(".ev-days-p button").nth(4).hover(); await t(300); await shot("b7-hover.png"); await p.locator(".ev-days-p button").nth(4).click(); await t(4000); console.log("bar clicked:", await team.locator('input[aria-label="Day"]').inputValue()); await when("Whole month");
-  await p.setViewportSize({ width: 390, height: 844 }); await t(800); await shot("b8-phone.png", true);
+  const bar = p.locator(".dev-filters"), when = async (l) => { await bar.locator(".ev-when .combo-ctl").click(); await bar.locator(`.ev-when .combo-list >> text="${l}"`).click(); await t(4000); };
+  await shot("c1-page.png", true); await bar.locator(".ev-when .combo-ctl").click(); await t(400); await shot("c2-date-dropdown.png"); await p.keyboard.press("Escape");
+  await when("Yesterday"); await shot("c3-yesterday.png", true); await when("From and to dates"); await shot("c4-any-dates.png", true);
+  await p.click('button:has-text("More filters")'); await t(400); await shot("c5-more-filters.png"); await p.click('button:has-text("Fewer filters")'); await when("Whole month");
+  await p.setViewportSize({ width: 390, height: 844 }); await t(800); await shot("c6-phone.png", true);
   console.log("wide?", await p.evaluate(() => document.documentElement.scrollWidth), "errors:", errs.slice(0, 4)); await b.close(); process.exit(0);
 })();

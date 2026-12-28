@@ -1,72 +1,49 @@
-/* Suite 227 (server 2.243.0 / page 2.287.0; owner, 28 Dec 2026): the EV pages by a day or any dates, date by date, and by insurance and
-   appointment status. Made-up people only. */
-import fs from "fs"; import path from "path";
+/* Suite 227 (server 2.243.0 / page 2.287.0; owner, 28 Dec 2026): the New Year wish. Saved on 1 January, shown back only to its own person from
+   31 December of that year till 7 January, once. Made-up people only. */
+import fs from "fs"; import vm from "vm";
 import { makeRig, REPO } from "./rig.mjs";
-const results = []; let section = "";
-const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
-const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-const rig = await makeRig({}); const { as, tryOp, sha, app } = rig;
-const DB = rig.backend.env.DB, sql = (q, ...a) => DB.prepare(q).bind(...a).run();
+const results = []; const S = (n) => console.log("\n## " + n);
+const ok = (name, cond, info) => { results.push(!!cond); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 600))); };
+const F = (emp_id, name, department, reports_to, position = "Agent") => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2024-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
+const FEED = [F("M1", "Mona Manager", "AR", "", "Manager"), F("T1", "Tina Lead", "AR", "Mona Manager", "Team Lead"), F("A1", "Arun Agent", "AR", "Tina Lead"), F("P1", "Percy Poster", "Posting", "Mona Manager"), F("S1", "Sia Submitter", "Submission", "Mona Manager"), F("E1", "Eli Verifier", "Eligibility Verification", "Mona Manager")];
+const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => (String(url).includes("brahmastra_roster") ? J({ ok: true, rows: FEED }) : J({ ok: true, rows: [], holidays: [] })) });
+const { as, tryOp, sha, app } = rig;
+const DB = rig.backend.env.DB, rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
 await app.seedDemo(() => {});
-const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
-const me = (await A("auth.me")).user, pool = (await A("users.list")).users.filter((u) => u.active && u.role === "user").slice(0, 3);
-for (let i = 0; i < 3; i++) await sql("UPDATE users SET emp_id = ?, department = 'Eligibility Verification', reports_to_name = ? WHERE id = ?", "EV81" + i, i === 2 ? "Other Lead" : "Tara Lead", pool[i].id);
-const mk = async (name, code) => (await A("clients.save", { name, code, profile: { scope: ["ev"], targets: { ev: 25 }, tat: {}, resp: { ev: { lead: me.id } } } })).client.id;
-const one = await mk("Sample Dental One", "SD1"), two = await mk("Sample Dental Two", "SD2"), month = "2026-11"; let n = 0;
-const row = (cid, i, day, form = "Full", payer = "Payer A", status = "Active", issue = "") => sql("INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, patient, payer, form_type, status, location, issue, file, sheet, at, by_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'North', ?, 'f', 's', 1, '')", "r" + ++n, cid, day.slice(0, 7), day, "EV81" + i, pool[i].name, "Test " + n, payer, form, status, issue);
-const audit = (cid, i, day, score) => sql("INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, verifier, auditor, patient, issue, score, error, row_json, file, sheet, at, by_user) VALUES (?, ?, ?, ?, ?, ?, 'Auditor A', 'Test', '', ?, '', '{}', 'q', 's', 1, '')", "q" + ++n, cid, day.slice(0, 7), day, "EV81" + i, pool[i].name, score);
-const many = async (k, ...a) => { for (let i = 0; i < k; i++) await row(...a); };
-await many(3, one, 0, "2026-10-30"); await many(4, one, 0, "2026-11-02"); await many(2, one, 1, "2026-11-02", "Short", "Payer B", "Inactive"); await many(5, one, 0, "2026-11-03"); await many(6, two, 2, "2026-11-03");
-await many(1, one, 1, "2026-11-20", "Full", "Payer A", "Active", "not in Shastra");
-await audit(one, 0, "2026-10-30", 100); await audit(one, 0, "2026-11-03", 90);
-const Q = (x) => A("dentalev.summary", { client_id: one, month, ...x }), of = (s, i) => s.verifiers.find((v) => v.emp_id === "EV81" + i) || { prod: 0 };
-
-S("1. The month as before, a day, and dates across two months");
+const admin = { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") };
+let A = as((await as(null)("auth.login", admin)).token);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users, id = (n) => users.find((x) => x.name === n).id;
+for (const f of FEED) await as(null)("auth.firstPassword", { user_id: id(f.name), passHash: await sha("pw") });
+const real = Date.now, at = (iso) => { Date.now = () => Date.parse(iso) + (real() % 1000); };
+const people = async () => { const P = { admin: as((await as(null)("auth.login", admin)).token) }; for (const f of FEED) P[f.name] = as((await as(null)("auth.login", { email: f.email, passHash: await sha("pw") })).token); return P; };
+try {
+  S("1 January: everyone can make a wish");
+  at("2027-01-01T04:00:00Z"); let P = await people();
+  for (const n of Object.keys(P)) { const r = await tryOp(() => P[n]("wish.save", { text: "  wish of   " + n + " " })); ok(n + ": saved", r.ok, r); }
+  ok("kept clean, for 2027", (await rows("SELECT text, year FROM ny_wishes WHERE user_id = ?", id("Arun Agent")))[0].text === "wish of Arun Agent" && (await rows("SELECT DISTINCT year FROM ny_wishes"))[0].year === 2027);
+  await P["Arun Agent"]("wish.save", { text: "a second wish" });
+  ok("the last wish counts, one row a person", (await rows("SELECT text FROM ny_wishes WHERE user_id = ?", id("Arun Agent"))).map((x) => x.text).join() === "a second wish");
+  ok("empty, too long or not text: refused", !(await tryOp(() => P.admin("wish.save", { text: "  " }))).ok && !(await tryOp(() => P.admin("wish.save", { text: "x".repeat(61) }))).ok && !(await tryOp(() => P.admin("wish.save", { text: 5 }))).ok);
+  ok("signed out: refused", !(await tryOp(() => as(null)("wish.save", { text: "x" }))).ok && !(await tryOp(() => as(null)("wish.due", {}))).ok);
+  ok("it does not come back yet", (await P["Arun Agent"]("wish.due")).wish === null);
+  at("2027-06-10T04:00:00Z"); P = await people(); ok("nor in June, and no new wish then", (await P["Arun Agent"]("wish.due")).wish === null && !(await tryOp(() => P["Arun Agent"]("wish.save", { text: "late" }))).ok);
+  S("31 December: it comes back");
+  at("2027-12-30T18:29:00Z"); P = await people(); ok("not a minute before 31 December in India", (await P["Arun Agent"]("wish.due")).wish === null);
+  at("2027-12-30T18:31:00Z"); P = await people();
+  const w = (await P["Arun Agent"]("wish.due", { user_id: id("Tina Lead") })).wish; ok("only the person's own wish", w && w.text === "a second wish" && w.year === 2027, w);
+  ok("the admin gets their own, not another's", (await P.admin("wish.due", { user_id: id("Arun Agent") })).wish.text === "wish of admin");
+  ok("a wrong answer is refused", !(await tryOp(() => P["Arun Agent"]("wish.answer", { year: 2027, answer: "maybe" }))).ok);
+  await P["Arun Agent"]("wish.answer", { year: 2027, answer: "yes" }); ok("answered: it does not come again; the others still have theirs", (await P["Arun Agent"]("wish.due")).wish === null && (await P["Tina Lead"]("wish.due")).wish.text === "wish of Tina Lead");
+  at("2028-01-05T04:00:00Z"); P = await people(); ok("someone on leave still gets it till 7 January", (await P["Percy Poster"]("wish.due")).wish.text === "wish of Percy Poster");
+  at("2028-01-08T04:00:00Z"); P = await people(); ok("not after that", (await P["Percy Poster"]("wish.due")).wish === null);
+  const d = await tryOp(() => P.admin("users.delete", { id: id("Arun Agent") })); ok("a deleted account's wish goes too", d.ok && !(await rows("SELECT 1 FROM ny_wishes WHERE user_id = ?", id("Arun Agent"))).length, d);
+} finally { Date.now = real; }
+S("The page");
 {
-  const m = await Q({}); ok("no dates: the whole month", m.total === 11 && m.span === null && m.audited === 1, [m.total, m.span]);
-  const d = await Q({ from: "2026-11-02", to: "2026-11-02" }); ok("one day", d.total === 6 && of(d, 0).prod === 4 && of(d, 1).prod === 2 && d.audited === 0 && d.month_total === 6, d.total);
-  ok("the data issues stay the month's", d.issues.total === m.issues.total && d.issues.total === 1, d.issues);
-  const x = await Q({ from: "2026-10-30", to: "2026-11-02" }); ok("two months: work and audits of both, month is the last day's", x.total === 9 && x.audited === 1 && x.month === "2026-11" && of(x, 0).days === 2, [x.total, x.audited]);
-  const r = await Q({ from: "2026-11-02", to: "2026-10-30" }); ok("dates typed the wrong way round are turned", r.total === 9 && r.span.from === "2026-10-30");
-  const h = await Q({ from: "2026-11-03" }); ok("one date only is that day", h.total === 5);
-  const e = await Q({ from: "2026-11-15", to: "2026-11-16" }); ok("days with no work: nothing, no crash", e.total === 0 && e.verifiers.length === 0);
-  const b = await tryOp(() => Q({ from: "2024-01-01", to: "2026-11-02" })); ok("more than a year is refused in words", !b.ok && /one year/.test(b.error || b.message || JSON.stringify(b)), b);
+  const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8"), nyl = fs.readFileSync(REPO + "/lib/newyear.js", "utf8"), days = vm.runInContext("wishDays", app);
+  ok("asks the server only 31 Dec to 7 Jan, India time", !days(new Date("2027-12-30T18:29:00Z")) && days(new Date("2027-12-30T18:31:00Z")) && days(new Date("2028-01-07T18:29:00Z")) && !days(new Date("2028-01-07T18:31:00Z")));
+  ok("the wish waits in this tab only and is taken once", nyl.includes("sessionStorage.setItem(WISH_KEY") && !/localStorage\.setItem\(WISH_KEY/.test(nyl) && src.includes("sessionStorage.removeItem(WISH_KEY)"));
 }
-S("2. Each day, and the breakdown");
-{
-  const m = await Q({}); ok("each person's work by day adds up", JSON.stringify(of(m, 0).daily) === '{"2026-11-02":4,"2026-11-03":5}' && m.days.map((d) => d.count).join() === "6,5", of(m, 0).daily);
-  const M = (x) => A("dentalev.months", { client_id: one, month, months: 3, ...x }), tot = (b) => b.rows.reduce((t, r) => t + r.total_rv, 0);
-  ok("breakdown by month as before", (await M({})).months.map((b) => b.month + ":" + tot(b)).join() === "2026-10:3,2026-11:11");
-  const sp = { from: "2026-10-30", to: "2026-11-02" }, one1 = await M(sp); ok("dates across two months are one block", one1.months.length === 1 && tot(one1.months[0]) === 9 && one1.months[0].rows.find((r) => r.emp_id === "EV810").present === 2, one1.months);
-  await sql("INSERT INTO floor_days (user_id, day, tof_min, status) VALUES (?, '2026-10-30', 400, 'Present'), (?, '2026-11-02', 200, 'Half day')", pool[0].id, pool[0].id);
-  const f = (await M(sp)).months[0].rows.find((r) => r.emp_id === "EV810"), g = (await M({ from: "2026-11-02", to: "2026-11-02" })).months[0].rows.find((r) => r.emp_id === "EV810").present;
-  ok("days present from Shastra, the dates only", f.present === 1.5 && f.present_from === "shastra" && g === 0.5 && of(await Q(sp), 0).present === 1.5, [f, g]);
-}
-S("3. Insurance and status filters");
-{
-  const p = await Q({ payer: "Payer B" }), t = await Q({ status: "Active" }); ok("the summary", p.total === 2 && t.total === 9 && p.payer_names.join() === "Payer A,Payer B" && t.status_names.join() === "Active,Inactive", [p.total, t.total]);
-  ok("the breakdown", (await A("dentalev.months", { client_id: one, month, months: 1, status: "Inactive" })).months[0].rows.length === 1);
-  ok("the board", (await A("dentalev.board", { client_id: one, month, payer: "Payer B" })).kpis.prod === 2);
-  ok("the rows", (await A("dentalev.rows", { client_id: one, month, only: "ok", payer: "Payer B", status: "Inactive" })).rows.length === 2);
-}
-S("4. The rows and the board follow the dates");
-{
-  const sp = { from: "2026-10-30", to: "2026-11-02" };
-  ok("counted rows", (await A("dentalev.rows", { client_id: one, month, only: "ok", ...sp })).rows.length === 9);
-  ok("rows to fix stay the month's", (await A("dentalev.rows", { client_id: one, month, only: "issues", ...sp })).rows.length === 1);
-  ok("QA rows", (await A("dentalev.qaRows", { client_id: one, month, only: "ok", ...sp })).rows.length === 1);
-  const b = await A("dentalev.board", { month, from: "2026-11-03", to: "2026-11-03" }); ok("every client's board on one day", b.kpis.prod === 11 && b.kpis.audits === 1 && b.span.to === "2026-11-03", b.kpis);
-}
-S("5. The page");
-{
-  ok("the dates box is on both EV pages and by the team table", (src.match(/<EvWhen /g) || []).length === 3);
-  ok("one team table at a time, extra charts folded", /view === "perf" && </.test(src) && /view === "forms" && \(/.test(src) && /view === "stack" && <EvStackCard/.test(src) && /ev-more/.test(src));
-  ok("no table with a column a day (owner: the dashboard is extending)", !/EvDaily/.test(src));
-  ok("with dates picked nobody is red for QA not done", (src.match(/p\.state === "noqa" \? \(d\.span \? "" : "dq-noqa"\)/g) || []).length === 2);
-  ok("the stack rank says it is the whole month", /The rank is always the whole month/.test(src));
-}
-const failed = results.filter((r) => !r.pass);
-if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }
-console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
-process.exit(failed.length ? 1 : 0);
+const bad = results.filter((x) => !x).length; console.log(`\n==== ${results.length - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

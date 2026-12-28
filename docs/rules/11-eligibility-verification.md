@@ -6,45 +6,33 @@ has the same bar and reports as every team lead, on EV people and claims sent to
 and anyone on EV reach it from the Work menu. Each person sees the clients their roster projects put them on, and
 a manager also every project of the people below them, the same span as everywhere else in Brahmastra.
 
-One client and one month at the top, with filters for the location, the team and one verifier, and a button for
-each form type. Picking a form type changes **every card on the page**, not one table.
+**Client and date** are the two filters on show; everything on the page follows them. The rest (location, team, verifier, insurance,
+appointment status, form type) are under **More filters**.
 
-**Dates (owner, 28 Dec 2026, server 2.243.0 / page 2.287.0: "only month option is getting", then "need filters to see date wise breakdown").** The
+**Dates (owner, 28 Dec 2026, server 2.244.0 / page 2.288.0: "only month option is getting", then "need filters to see date wise breakdown").** The
 box next to the filters says Whole month (as before), Today, Yesterday, This week, Last week, One day, or From and to dates (up to a year, in
-one month or more). Audit › Eligibility Verification has the same box. Two more filters: **insurance** and **appointment status**.
+one month or more). Audit › Eligibility Verification has the same box.
 - Work counts on its DOW, an audit on its **audit date**. So with dates picked nobody is red for "QA not done" and the 5% still to audit is not
   shown: both are a month's.
-- Always the whole month (of the last day picked): the stack rank, data issues, pending appointments, files. The page says so.
-- **A shorter Production page** (owner, 28 Dec 2026: "can't we select a date drop down and get this details", "dashboard is extending", "make
-  better dashboard"). Top to bottom: Needs attention, the cards, Verifications by day (a small chart; a click on a day shows that day) next to
-  Insights, then **one team table at a time** (Verifier performance, Production breakdown or Status by verifier, Stack rank) with the dates box
-  beside it, then More charts, folded. No table with a column a day and no list of every day: do not bring them back. The Verifier performance
-  download has a sheet with every date.
+- Always the whole month (of the last day picked): data issues, pending appointments, files. The page says so.
+- Looked at and not wanted (do not bring back): a table with a column a day, a list of every day, a graph, number cards, Insights and the
+  stack rank on this page. Stack rank is in Reports, People - Stack Rank.
 - Fixed with it: the Quality table lost its columns since 26 Dec (Ask a doubt used the same style name, .dq).
-- Test: suite227. Pictures: shot-evdates.cjs.
+- Test: suite228. Pictures: shot-evdates.cjs.
 
 **The appointment sheet carries the employee ID**, so the name, the status (Production, OJT, Training) and the
 team come from Purview Shastra, never from how a name was typed. Time on the floor, break and idle come from
 Shastra's floor feed, the same one Team status reads.
 
-- **Production.** Five numbers at the top (verifications counted, average a day against target, QA score, sample,
-  rows with data issues), then:
-  - **Verifier performance**: employee ID, name, status, team, time on, break, idle, production, days, a day,
-    target, achieved, audited and QA score, sortable and downloadable.
-  - **Production breakdown** (owner, 23 Dec 2026, on their picture; it replaced Form types by verifier): the last 3 months one under
-    another (or 1, 6, 12), a line a person: where the work was (each location with its count, Brambleton as BM, Great Falls as GF),
-    a column for every form type, the days present (Shastra, a half day is 0.5), then **Total incl. RV** and **Avg / day incl. RV**,
-    **Total excl. RV** and **Avg / day excl. RV**, and **Urgent (FYI)** last. Recently verified work is counted but kept out of the
-    "excl. RV" pair, because it is not a fresh verification. The page's filters apply; a click on a form type filters the page.
-  - **Stack rank** (owner, 23 Dec 2026, on their April stack sheet; team leads and above, their own people): the Stack report's own
-    rows, scores (out of 40), typed values and locks, for everyone with counted EV work in the month on any EV client, best first
-    ("This client" shows only its people). Achieved is the work counted on the EV sheets, Expected the daily target for the days
-    present (the targets set by day on Manage › Team when the person has one), Quality the month's average dental QA score. **Only PKT is typed** (owner, 23 Dec 2026): Achieved, Expected, Quality
-    and Team player (Yes) are closed on the page and on the server; no audit is an empty quality and scores 0. The Stack report (Reports, People - Stack Rank) shows
-    the same numbers. Someone who also works AR stays ranked on the Stack report only.
-  - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest
-    form type, repeat errors, how many audits are still needed), then average a day against target, the insurance
-    mix, weekly production and the appointment statuses.
+- **Production** (owner, 28 Dec 2026, page 2.288.0: "no need of graph", "dashboard of verification should only have details of their
+  verification"). Two tables for the client and the dates picked, each with an Excel:
+  - **Verifier performance**: user and employee ID, time on floor, break, idle time, production, target (the daily target for each day
+    worked), achieved, quality score, and quality Done or Not done (any audit dated on those dates), with a total.
+  - **Appointment sheet status** (it replaced the Production breakdown of 23 Dec): a line a person, a column for full form, short form,
+    recently verified and any other form type, the total, the average a day present and the **average without recently verified**. The Excel
+    has the location, the days present and urgent too. A client whose sheets have no form type is counted on the status instead.
+    A line on top says how many are pending or to fix, with a link to Data issues.
+  - The server's dentalev.months and dentalev.stack still work (suite202) but no page calls them.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
 - **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.286.0: "remove this
