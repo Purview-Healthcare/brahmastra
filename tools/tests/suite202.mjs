@@ -1,4 +1,4 @@
-/* Suite 202 (owner, 23 Dec 2026; 2.217.0 / page 2.244.0): the EV page's production breakdown month by month, and the dental team's
+/* Suite 202 (owner, 23 Dec 2026; 2.217.0 / page 2.244.0): the EV page's production breakdown, and the dental team's
    stack rank on the owner's April stack sheet (the Stack report's own scores, fed by the EV sheets). Made-up people only. */
 import { makeRig } from "./rig.mjs";
 import { readmeAll } from "./readme.mjs";
@@ -26,20 +26,18 @@ const add = async (c, day, emp, n, form = "Full Form", loc = "Great Falls", urge
   await x("INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, patient, form_type, status, location, urgent, issue, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)", "r" + (++k), c, day.slice(0, 7), day, emp, "", "Test " + k, form, "Eligible", loc, urgent, issue); };
 const qa = async (c, emp, score, month = "2026-11") => x("INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, score, at) VALUES (?,?,?,?,?,?,1)", "q" + (++k), c, month, month + "-10", emp, score);
 
-S("1. The breakdown, month under month");
+S("1. The breakdown");
 await add(c1, "2026-09-10", "EV901", 1); await add(c1, "2026-10-05", "EV901", 6); await add(c1, "2026-10-05", "EV901", 2, "Short Form", "Brambleton", 1); await add(c1, "2026-10-06", "EV901", 4, "Recently Verified");
 await add(c1, "2026-10-06", "EV902", 5, "Terminated"); await add(c1, "2026-10-07", "EV902", 3, "Full Form", "Great Falls", 0, "the same work twice");
 await add(c1, "2026-11-03", "EV901", 200); await add(c1, "2026-11-04", "EV902", 100); await add(c2, "2026-11-05", "EV902", 60); await add(c2, "2026-11-05", "EV903", 50);
 for (const [d, st, m] of [["2026-10-05", "present", 480], ["2026-10-06", "half day", 240]]) await x("INSERT INTO floor_days (user_id, day, status, tof_min) VALUES (?,?,?,?)", id.Vera, d, st, m);
 {
-  const d = await A("dentalev.months", { client_id: c1, month: "2026-12", months: 3 });
-  ok("the last 3 months, oldest first, only the ones with work", d.months.map((m) => m.month).join() === "2026-10,2026-11", d.months.map((m) => m.month));
-  ok("the columns in the owner's order", d.form_names.join() === "Full Form,Short Form,Recently Verified,Terminated", d.form_names);
-  const [v, w] = d.months[0].rows;
-  ok("one line: locations, forms, totals with and without RV, urgent", v.verifier === "Vera Verifier" && v.total_rv === 12 && v.total_no_rv === 8 && v.urgent === 2 && v.forms["Full Form"] === 6 && v.locs.map((l) => l.name + l.count).join() === "Brambleton2,Great Falls10", v);
-  ok("present days from Shastra, a half day is 0.5", v.present === 1.5 && v.present_from === "shastra" && v.avg_rv === 8 && v.avg_no_rv === 5.33, v);
-  ok("no attendance: the days on the sheet; a data issue is not counted", w.total_rv === 5 && w.present === 1 && w.present_from === "sheet", w);
-  ok("the page's filters apply, the columns stay", await A("dentalev.months", { client_id: c1, month: "2026-10", months: 1, form: "Short Form" }).then((r) => r.months.length === 1 && r.months[0].rows.length === 1 && r.months[0].rows[0].total_rv === 2 && r.form_names.length === 4));
+  const d = await A("dentalev.summary", { client_id: c1, month: "2026-10" }), [v, w] = d.verifiers;
+  ok("the form types of the month are the columns", d.form_names.join() === "Full Form,Recently Verified,Short Form,Terminated", d.form_names);
+  ok("one line: locations, forms, totals with and without RV, urgent", v.verifier === "Vera Verifier" && v.total_rv === 12 && v.total_no_rv === 8 && v.urgent === 2 && v.forms["Full Form"] === 6 && v.locs.map((l) => l.name + l.count).join() === "Great Falls10,Brambleton2", v);
+  ok("present days: the days with work, a half day in Shastra is 0.5", v.present === 1.5 && v.avg_rv === 8 && v.avg_no_rv === 5.33, v);
+  ok("no attendance: the days on the sheet; a data issue is not counted", w.total_rv === 5 && w.present === 1, w);
+  ok("the page's filters apply, the columns stay", await A("dentalev.summary", { client_id: c1, month: "2026-10", form: "Short Form" }).then((r) => r.verifiers.length === 1 && r.verifiers[0].total_rv === 2 && r.form_names.length === 4));
 }
 S("2. The stack rank");
 {

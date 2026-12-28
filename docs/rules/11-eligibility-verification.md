@@ -6,31 +6,35 @@ has the same bar and reports as every team lead, on EV people and claims sent to
 and anyone on EV reach it from the Work menu. Each person sees the clients their roster projects put them on, and
 a manager also every project of the people below them, the same span as everywhere else in Brahmastra.
 
-One client and one month at the top, with filters for the location, the team and one verifier, and a button for
-each form type. Picking a form type changes **every card on the page**, not one table.
+**Client and date** are the two filters on show; everything on the page follows them. The rest (location, team, verifier, insurance,
+appointment status, form type) are under **More filters**.
+
+**Dates (owner, 28 Dec 2026, server 2.245.0 / page 2.291.0: "only month option is getting", then "need filters to see date wise breakdown").** The
+Date box on top says **Day wise, Week wise** (Monday to Sunday), **Month wise** (to start) or From and to dates (up to a year). The arrows go
+to the day, week or month before or after. Audit › Eligibility Verification has the same box.
+- Work counts on its DOW, an audit on its **audit date**. So with dates picked nobody is red for "QA not done" and the 5% still to audit is not
+  shown: both are a month's.
+- Always the whole month (of the last day picked): data issues, pending appointments, files. The page says so.
+- Looked at and not wanted (do not bring back): a table with a column a day, a list of every day, a graph, number cards, Insights and the
+  stack rank on this page. Stack rank is in Reports, People - Stack Rank.
+- Fixed with it: the Quality table lost its columns since 26 Dec (Ask a doubt used the same style name, .dq).
+- Test: suite228. Pictures: shot-evdates.cjs.
 
 **The appointment sheet carries the employee ID**, so the name, the status (Production, OJT, Training) and the
 team come from Purview Shastra, never from how a name was typed. Time on the floor, break and idle come from
 Shastra's floor feed, the same one Team status reads.
 
-- **Production.** Five numbers at the top (verifications counted, average a day against target, QA score, sample,
-  rows with data issues), then:
-  - **Verifier performance**: employee ID, name, status, team, time on, break, idle, production, days, a day,
-    target, achieved, audited and QA score, sortable and downloadable.
-  - **Production breakdown** (owner, 23 Dec 2026, on their picture; it replaced Form types by verifier): the last 3 months one under
-    another (or 1, 6, 12), a line a person: where the work was (each location with its count, Brambleton as BM, Great Falls as GF),
-    a column for every form type, the days present (Shastra, a half day is 0.5), then **Total incl. RV** and **Avg / day incl. RV**,
-    **Total excl. RV** and **Avg / day excl. RV**, and **Urgent (FYI)** last. Recently verified work is counted but kept out of the
-    "excl. RV" pair, because it is not a fresh verification. The page's filters apply; a click on a form type filters the page.
-  - **Stack rank** (owner, 23 Dec 2026, on their April stack sheet; team leads and above, their own people): the Stack report's own
-    rows, scores (out of 40), typed values and locks, for everyone with counted EV work in the month on any EV client, best first
-    ("This client" shows only its people). Achieved is the work counted on the EV sheets, Expected the daily target for the days
-    present (the targets set by day on Manage › Team when the person has one), Quality the month's average dental QA score. **Only PKT is typed** (owner, 23 Dec 2026): Achieved, Expected, Quality
-    and Team player (Yes) are closed on the page and on the server; no audit is an empty quality and scores 0. The Stack report (Reports, People - Stack Rank) shows
-    the same numbers. Someone who also works AR stays ranked on the Stack report only.
-  - **Insights** written by Brahmastra from the month (who is under target, best and quietest day, the biggest
-    form type, repeat errors, how many audits are still needed), then average a day against target, the insurance
-    mix, weekly production and the appointment statuses.
+- **Production** (owner, 28 Dec 2026, page 2.291.0: "no need of graph", "dashboard of verification should only have details of their
+  verification"). Two tables for the client and the dates picked, each with an Excel:
+  - **Verifier performance**: user and employee ID, days worked, time on floor, break, idle time (all for the days with work on the sheets), production,
+    target (the daily target for each day worked), achieved, quality score, and quality Done or Not done (any audit dated on those dates), with a total.
+  - **Production breakdown** (owner's picture, 23 Dec; 28 Dec: "i want this format", then "i don't think dates are needed here"): one line a
+    person for the dates picked on top, with a total: where the work was (Brambleton as BM), a column for every form type, present days,
+    Total and Avg / day incl. RV, Total and Avg / day excl. RV, Urgent (FYI). **No date rows and no dates in the table titles.** A client whose
+    sheets have no form type has a column for each status. A line on top says how many are pending or to fix, with a link to Data issues.
+  - **Present days are the days the person has work on the sheets** (a half day in Shastra is 0.5), never the month's attendance (owner, 28 Dec
+    2026: "these numbers are incorrect"; 51 done on 4 days read 3.1 a day, over 16.5 days present). evPresent in worker.js.
+  - The server's dentalev.stack still works (suite202) but no page calls it.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
 - **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.286.0: "remove this
