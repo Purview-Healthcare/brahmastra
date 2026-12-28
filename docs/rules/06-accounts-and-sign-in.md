@@ -214,7 +214,7 @@ Save, and deploy if the editor asks.
   the wish works too, only nothing moves.
   **Fortune on 1 January (owner, 28 Dec 2026):** from midnight in India the button says "Light it for your fortune". The lit cracker sends out a paper slip that floats up and opens with one good
   fortune for the year (FORTUNES, 40 of them, always positive, no promise about pay, posts or health). The browser keeps it, so the person gets the same one all day.
-  Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
+  Sarthi wears a party hat in place of Santa and holds a "Happy New Year 2027" flier open in both hands, with small twinkling lights round it (owner, 28 Dec 2026, page 2.288.0; it took the place of the sparkler). From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
   whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
