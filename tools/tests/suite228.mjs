@@ -1,4 +1,4 @@
-/* Suite 228 (page 2.288.0; owner, 28 Dec 2026): the Ledger board's filters are few and have the Excel's own titles. The titles are
+/* Suite 228 (page 2.289.0; owner, 28 Dec 2026): the Ledger board's filters are few and have the Excel's own titles. The titles are
    checked against the ledger's Excel layout in worker.js, so a renamed column cannot drift from the page. */
 import fs from "fs";
 import path from "path";
