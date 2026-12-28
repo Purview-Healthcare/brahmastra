@@ -207,6 +207,8 @@ Save, and deploy if the editor asks.
   **Firecrackers under the box (owner, 28 Dec 2026, page 2.284.0):** a chakri, an anar, a string of red crackers and a rocket stand under the sign-in box with a "Light it" button. A click on
   one lights it, the button lights the next one; the fuse burns, it goes off, and a fresh one comes back. The sparks stay behind the box. No sound. They hide while there is no room under the box (a long
   list of names, a small phone) and are not shown with reduce motion.
+  **Fortune on 1 January (owner, 28 Dec 2026):** from midnight in India the button says "Light it for your 2027 fortune". The lit cracker sends out a paper slip that floats up and opens with one good
+  fortune for the year (FORTUNES, 40 of them, always positive, no promise about pay, posts or health). The browser keeps it, so the person gets the same one all day.
   Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
