@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.243.0";
+const VERSION = "2.244.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9652,6 +9652,49 @@ const fbShell = (title, sub, body, link, label, foot) => `<div style="font-famil
 const fbTable = (head, rows) => `<table style="width:100%;border-collapse:collapse;margin:10px 0">${"<tr>" + head.map((h, i) => `<th style="text-align:${i ? "right" : "left"};font-size:11px;color:#627079;padding:7px 6px;border-bottom:1px solid #dfe4ea">${htmlEsc(h)}</th>`).join("") + "</tr>"}${rows.map((r) => "<tr>" + r.map((c, i) => `<td style="text-align:${i ? "right" : "left"};padding:8px 6px;border-bottom:1px solid #f0f2f5">${c}</td>`).join("") + "</tr>").join("")}</table>`;
 const fbText = (t) => htmlEsc(t).replace(/\n/g, "<br>");
 const fbFirst = (n) => String(n || "").trim().split(/\s+/)[0] || "";
+/* The stack in the weekly email (owner, 28 Dec 2026: "mention PKT score, if not available mention the same & present days, add score of
+   stack ... I have shared the stack format in Excel, make something like it"): the week, and the month up to that week's Sunday, which is
+   what is scored, by the person's own stack. A week over two months belongs to the month of its Thursday. People with no stack are left out,
+   and a stack that can't be worked out never stops the email. */
+async function fbStacks(env, us, key, today) {
+  const out = new Map(), month = addDays(key, 3).slice(0, 7), sun = fbTo("week", key), end = stackMonthEnd(month), first = month + "-01", last = sun < end ? sun : end;
+  const slim = (r) => Object.fromEntries(["achieved", "expected", "pct", "avr_prod", "avr_target", "quality", "sub", "esc", "working", "present", "al", "lwp", "shrink", "late", "brk", "brk_break_avg", "brk_idle_avg", "tp", "pkt", "tos", "shastra", "s"].map((k) => [k, r[k]]));
+  try {
+    const all1 = (await all(env, "SELECT id FROM users")).map((x) => x.id);
+    for (const post of [false, true]) {
+      const ids = new Set(us.filter((u) => u.role === "user" && tgDeskOf(u) && fbStageOf(u) !== "training" && (tgDeskOf(u) === "posting") === post).map((u) => u.id)); if (!ids.size) continue;
+      const skip = new Set(all1.filter((x) => !ids.has(x))), live = (span) => (post ? pstackLive(env, month, today, skip, { span }) : stackLive(env, month, today, skip, span));
+      const [w, m] = await Promise.all([live({ first: key, last: sun }), live({ first, last })]), wk = new Map(w.rows.map((r) => [r.id, r])), lock = new Map();
+      if (last === end) for (const L of (await (post ? pstackLocks : stackLocks)(env, month)).values()) for (const r of L.data.rows || []) if (ids.has(r.id) && r.s) lock.set(r.id, r);
+      for (const r of m.rows) if (wk.has(r.id)) out.set(r.id, { from: first, to: last, post, week: slim(wk.get(r.id)), month: slim(lock.get(r.id) || r) });
+    }
+  } catch (e) { console.log("Feedback: no stack in the weekly email: " + str((e && e.message) || e, 200)); }
+  return out;
+}
+const FB_NA = "Not available", fbCut = (v) => (v == null ? FB_NA : Math.floor(v * 1e4 + 1e-6) / 100 + "%"), fbNum = (v) => (v == null ? FB_NA : String(Math.round(v * 100) / 100));
+const fbTotal = (k) => { const s = k.month.s; return { of: k.post ? PSTACK_OUT_OF : STACK_OUT_OF, total: fbNum(s.total), pct: fbCut(s.pct), stack: s.stack }; };
+const fbSpanSays = (k) => stackShort(k.from) + " to " + stackShort(k.to);
+function fbStackText(k) {
+  const m = k.month, t = fbTotal(k), days = m.shastra === "ok" ? `${fbNum(m.present)} of ${fbNum(m.working)}` : FB_NA;
+  return `Stack, ${fbSpanSays(k)}: ${t.total} of ${t.of}, ${t.pct}, Stack ${t.stack} of 5\nPresent days: ${days}\nPKT score: ${fbCut(m.pkt)}`;
+}
+function fbStackTable(k, u, qa) {
+  const w = k.week, m = k.month, s = m.s, amt = (v) => (v == null ? FB_NA : k.post ? usd(v) : fbNum(v)), sh = (f) => (x) => (x.shastra === "ok" ? f(x) : FB_NA), t = fbTotal(k);
+  const line = "border-bottom:1px solid #e6eaef;padding:7px 8px", na = (v) => (v === FB_NA ? `<span style="color:#8a5a00">${FB_NA}</span>` : htmlEsc(v));
+  const group = (name, score, of, note) => `<tr><td colspan="3" bgcolor="#002060" style="background:#002060;color:#ffffff;font-weight:700;padding:8px">${name} ${of}${note ? ` <span style="font-weight:400;font-size:12px">(${note})</span>` : ""}</td><td bgcolor="#002060" style="background:#002060;color:#ffffff;font-weight:700;padding:8px;text-align:right;white-space:nowrap">${fbNum(score)} of ${of}</td></tr>`;
+  // the month's PKT and Team player are one value: nothing of their own in the week
+  const row = (name, f, score, of, monthOnly) => `<tr><td style="${line}">${name}</td><td style="${line};text-align:right">${monthOnly ? "" : na(f(w))}</td><td style="${line};text-align:right"><b>${na(f(m))}</b></td><td style="${line};text-align:right;white-space:nowrap">${of ? fbNum(score) + " of " + of : ""}</td></tr>`;
+  const th = (x, a) => `<th style="text-align:${a};font-size:12px;color:#627079;padding:7px 8px">${x}</th>`;
+  return `<p style="margin:10px 0 0"><b>${htmlEsc(u.name)}</b>${u.emp_id ? " · " + htmlEsc(u.emp_id) : ""}</p>
+<table style="width:100%;border-collapse:collapse;margin:10px 0"><tr><td bgcolor="#eaf1fb" style="background:#eaf1fb;padding:12px;text-align:center;border:1px solid #cfdcf0"><span style="font-size:12px;color:#627079">Total score</span><br><b style="font-size:20px">${t.total} of ${t.of}</b></td><td bgcolor="#eaf1fb" style="background:#eaf1fb;padding:12px;text-align:center;border:1px solid #cfdcf0"><span style="font-size:12px;color:#627079">Percentage</span><br><b style="font-size:20px">${t.pct}</b></td><td bgcolor="#eaf1fb" style="background:#eaf1fb;padding:12px;text-align:center;border:1px solid #cfdcf0"><span style="font-size:12px;color:#627079">Stack</span><br><b style="font-size:20px">${t.stack} of 5</b></td></tr></table>
+<table style="width:100%;border-collapse:collapse;margin:10px 0"><tr>${th("", "left")}${th("This week", "right")}${th(fbSpanSays(k), "right")}${th("Score", "right")}</tr>`
+    + group("Productivity", s.prod, 10) + row("Achieved", (x) => amt(x.achieved)) + row("Expected", (x) => amt(x.expected)) + row("Percentage", (x) => fbCut(x.pct)) + row("Average a day", (x) => amt(x.avr_prod))
+    + group("Quality", s.qual, 10) + (m.sub ? row("Escalations", (x) => fbNum(x.esc)) : "") + row(m.sub ? "Audit score (not scored)" : "Quality", (x) => (x === w ? (qa == null ? "No audit" : fbPc(qa)) : fbCut(x.quality)))
+    + group("Attendance", s.att, 10) + row("Total working days", sh((x) => fbNum(x.working))) + row("Total present days", sh((x) => fbNum(x.present))) + row("AL (leave)", sh((x) => fbNum(x.al))) + row("LWP (without pay, absent)", sh((x) => fbNum(x.lwp)))
+    + group("Others", s.others, 5) + row("Late logins", sh((x) => fbNum(x.late)), s.late, 1) + row("Days break and idle over 60 min", sh((x) => fbNum(x.brk)), s.brk, 1) + row("Average break / idle a day", sh((x) => (x.brk_break_avg == null ? FB_NA : Math.round(x.brk_break_avg) + " / " + Math.round(x.brk_idle_avg) + " min"))) + row("Team player", (x) => (x.tp ? "Yes" : "No"), s.tp, 1, true) + row("PKT score", (x) => fbCut(x.pkt), s.pkt, 2, true)
+    + group("TOS", s.tos, 5, k.post ? "not in the total" : "") + row("Average time on the floor", (x) => (x.tos == null ? FB_NA : fbHm(Math.round(x.tos))))
+    + `</table><p style="font-size:12px;color:#627079;margin:0 0 4px">The score is for ${htmlEsc(fbSpanSays(k))}, by the stack sheet's rules. "${FB_NA}" counts as 0 until it is entered.</p>`;
+}
 function fbMailOf(env, u, r, by, fig) {
   const m = fbMarks(r.stage), b = fig.before || {}, col = (v, ok) => `<b style="color:${ok == null ? "#0f1b24" : ok ? "#0E6B5A" : "#B42318"}">${htmlEsc(v)}</b>`, wk = r.kind === "week", rows = [];
   const unit = tgDeskOf(u) === "posting", amt = (v) => (unit ? usd(v) : String(v));
@@ -9662,10 +9705,11 @@ function fbMailOf(env, u, r, by, fig) {
   if (wk) rows.push(["Days break over 60 min", col(String(fig.over || 0), !fig.over), "0", String(b.over || 0)]);
   rows.push([wk ? "Late logins" : "Login", wk ? col(String(fig.late || 0), !fig.late) : fig.days ? col(fig.late ? "Late" : "On time", !fig.late) : "–", wk ? "0" : "On time", wk ? String(b.late || 0) : b.days ? (b.late ? "Late" : "On time") : "–"]);
   const said = [["What went well", r.good], [wk ? "What to improve" : "Feedback from " + by, r.note], ["Goal for next week", r.goal]].filter(([, t]) => t);
+  const stk = wk && fig.stack && r.stage !== "lead" && r.stage !== "training" ? fig.stack : null;
   const errs = fig.errors && fig.errors.length ? "Audit errors: " + fig.errors.map(([n, k]) => n + (k > 1 ? " x " + k : "")).join(", ") + "." : "";
   const title = wk ? "Your weekly review" : "Your daily feedback", sub = fbPeriod(r.kind, r.day);
-  return { subject: `${title} · ${sub}`, text: [`Hi ${fbFirst(u.name)}, this is how ${wk ? "your week" : fbDayWord(r.day, true)} went.`, "", ...said.map(([h, t]) => h + ": " + t), "", errs, "Open Brahmastra to see the numbers and press I have read this.", fbLink(env, "myfeedback")].join("\n"),
-    html: fbShell(title, sub + " · from " + by, `<p style="margin:0">Hi ${htmlEsc(fbFirst(u.name))}, this is how ${wk ? "your week" : htmlEsc(fbDayWord(r.day, true))} went.</p>` + (r.stage === "lead" ? "" : fbTable(["", wk ? "This week" : fbDayWord(r.day).replace(/^\w+, /, ""), "The mark", wk ? "Week before" : "Day before"], rows)) +
+  return { subject: `${title} · ${sub}`, text: [`Hi ${fbFirst(u.name)}, this is how ${wk ? "your week" : fbDayWord(r.day, true)} went.`, "", ...(stk ? [fbStackText(stk), ""] : []), ...said.map(([h, t]) => h + ": " + t), "", errs, "Open Brahmastra to see the numbers and press I have read this.", fbLink(env, "myfeedback")].join("\n"),
+    html: fbShell(title, sub + " · from " + by, `<p style="margin:0">Hi ${htmlEsc(fbFirst(u.name))}, this is how ${wk ? "your week" : htmlEsc(fbDayWord(r.day, true))} went.</p>` + (r.stage === "lead" ? "" : stk ? fbStackTable(stk, u, fig.qa) : fbTable(["", wk ? "This week" : fbDayWord(r.day).replace(/^\w+, /, ""), "The mark", wk ? "Week before" : "Day before"], rows)) +
       `<div style="background:#f3faf8;border-left:4px solid #18b09a;border-radius:8px;padding:12px 16px 4px;margin:14px 0">${said.map(([h, t]) => `<p style="margin:0 0 10px"><b>${htmlEsc(h)}</b><br>${fbText(t)}</p>`).join("")}</div>` + (errs ? `<p style="margin:0">${htmlEsc(errs)}</p>` : ""), fbLink(env, "myfeedback"), "I have read this", "Opens Brahmastra. All your feedback is kept on your My feedback page.") };
 }
 /* CC of what goes to a person: their team lead and that lead's manager, never the person or the sender twice */
@@ -9878,7 +9922,9 @@ async function fbCron(env, now = Date.now()) {
   return out;
 }
 const fbNotes = async (env, ids) => { const m = new Map(); for (const n of await all(env, `SELECT * FROM people_fb_notes WHERE fb_id IN ${IN_LIST} ORDER BY at`, listArg(ids))) { if (!m.has(n.fb_id)) m.set(n.fb_id, []); m.get(n.fb_id).push({ id: n.id, at: n.at, by: n.by_name, text: n.text, mail: n.mail, mail_err: n.mail_err }); } return m; };
-const fbOut = (r, now) => ({ id: r.id, kind: r.kind, day: r.day, to: fbTo(r.kind, r.day), stage: r.stage, state: fbState(r, now), due_at: r.due_at, sent_at: r.sent_at, by: r.by_name, good: r.good, note: r.note, goal: r.goal, fig: jsonObj(r.fig_json), mail: r.mail, mail_err: r.mail_err, read_at: r.read_at });
+// the stack is kept for the email only (Send again)
+const fbFigOut = (r) => { const { stack, ...f } = jsonObj(r.fig_json); return f; };
+const fbOut = (r, now) => ({ id: r.id, kind: r.kind, day: r.day, to: fbTo(r.kind, r.day), stage: r.stage, state: fbState(r, now), due_at: r.due_at, sent_at: r.sent_at, by: r.by_name, good: r.good, note: r.note, goal: r.goal, fig: fbFigOut(r), mail: r.mail, mail_err: r.mail_err, read_at: r.read_at });
 const fbCommentMail = (env, u, r, by, text, map, user) => ({ to: fbMailable(u) ? [u.email] : [], cc: fbCc(map, u, [map.get(user.id)]), subject: `Comment on your ${r.kind === "week" ? "weekly review" : "daily feedback"} · ${fbPeriod(r.kind, r.day)}`, text: `Hi ${fbFirst(u.name)}, ${by} wrote: ${text}\n${fbLink(env, "myfeedback")}`,
   html: fbShell("A comment on your feedback", fbPeriod(r.kind, r.day) + " · from " + by, `<p style="margin:0">Hi ${htmlEsc(fbFirst(u.name))}, ${htmlEsc(by)} wrote:</p><div style="background:#f3faf8;border-left:4px solid #18b09a;border-radius:8px;padding:12px 16px;margin:14px 0">${fbText(text)}</div>`, fbLink(env, "myfeedback"), "I have read this") });
 /* (person, month): is the month's stack locked for them, on AR's or posting's report */
@@ -14280,7 +14326,7 @@ const OPS = {
   },
   "people.fbGet": async ({ env, user, payload }) => {
     const { r, u, may } = await fbRowFor(env, user, payload.id, ""), now = Date.now(), today = istISO(now); if (may === "i") throw denied("Informed: you see the numbers and whether it was sent.");
-    const fig = r.sent_at ? jsonObj(r.fig_json) : r.kind === "one" ? {} : (await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}, er = r.sent_at || r.kind === "one" || !tgDeskOf(u) ? null : await fbErrors(env, u, r.day, fbTo(r.kind, r.day));
+    const fig = r.sent_at ? fbFigOut(r) : r.kind === "one" ? {} : (await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}, er = r.sent_at || r.kind === "one" || !tgDeskOf(u) ? null : await fbErrors(env, u, r.day, fbTo(r.kind, r.day));
     const past = await all(env, `SELECT * FROM people_fb WHERE user_id = ? AND (sent_at IS NOT NULL OR due_at < ?) ORDER BY day DESC, kind LIMIT 40`, u.id, now), notes = await fbNotes(env, [r.id, ...past.map((x) => x.id)]), last = past.find((x) => x.kind === "week" && x.sent_at && x.day < r.day);
     return { person: { id: u.id, name: u.name, desk: tgDeskOf(u) }, may, stage: fbStageOf(u), marks: fbMarks(r.stage), time: (await fbTimes(env, [u], today)).get(u.id) || null, fb: { ...fbOut(r, now), fig: er ? { ...fig, audits: er.audits, errors: er.list } : fig, notes: notes.get(r.id) || [] }, last_goal: r.kind === "week" && last ? last.goal : "", history: past.map((x) => ({ ...fbOut(x, now), notes: notes.get(x.id) || [] })) };
   },
@@ -14290,7 +14336,7 @@ const OPS = {
     if (!commentOk(note)) throw bad(r.kind === "week" ? "Write what to improve, a few words at least." : "Write your feedback, a few words at least.");
     if (r.kind === "week" && !commentOk(good)) throw bad("Write what went well, a few words at least."); if (r.kind === "week" && !commentOk(goal)) throw bad("Write the goal for next week, a few words at least.");
     const er = tgDeskOf(u) ? await fbErrors(env, u, r.day, fbTo(r.kind, r.day)) : { audits: 0, list: [] }, fig = { ...((await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}), audits: er.audits, errors: er.list };
-    const x = await fbDeliver(env, user, { ...r, good: r.kind === "week" ? good : "", note, goal: r.kind === "week" ? goal : "" }, u, fig, pp.by);
+    const x = await fbDeliver(env, user, { ...r, good: r.kind === "week" ? good : "", note, goal: r.kind === "week" ? goal : "" }, u, r.kind === "week" ? { ...fig, stack: (await fbStacks(env, [u], r.day, today)).get(u.id) } : fig, pp.by);
     await audit(env, user, "people.fb", null, `${u.name}: ${FB_KIND[r.kind].toLowerCase()} sent, ${fbPeriod(r.kind, r.day)}`);
     return { ok: true, mail: x.mail, mail_err: x.err };
   },
@@ -14301,7 +14347,7 @@ const OPS = {
     const pp = await fbPeople(env), may = await fbAccess(env, user, pp), today = istISO(Date.now()), rows = await all(env, `SELECT * FROM people_fb WHERE kind = 'week' AND sent_at IS NULL AND id IN ${IN_LIST}`, listArg(ids));
     if (!rows.length || rows.some((r) => may.get(r.user_id) !== "write" || r.day !== rows[0].day)) throw denied("Tick your own people, for one week.");
     const us = rows.map((r) => pp.by.get(r.user_id)), fig = await fbFigures(env, us, "week", rows[0].day, today), low = us.filter((u) => fbUnder(fig.get(u.id), fbMarks(fbStageOf(u)))); if (low.length) throw bad(low.map((u) => u.name).join(", ") + (low.length === 1 ? " is" : " are") + " under a mark: write their own review.");
-    let sent = 0, failed = 0; for (const r of rows) { const u = pp.by.get(r.user_id), x = await fbDeliver(env, user, { ...r, ...text }, u, fig.get(u.id), pp.by); sent++; if (x.mail === "failed") failed++; }
+    const stk = await fbStacks(env, us, rows[0].day, today); let sent = 0, failed = 0; for (const r of rows) { const u = pp.by.get(r.user_id), x = await fbDeliver(env, user, { ...r, ...text }, u, { ...fig.get(u.id), stack: stk.get(u.id) }, pp.by); sent++; if (x.mail === "failed") failed++; }
     await audit(env, user, "people.fb", null, `Weekly review sent to ${us.map((u) => u.name).join(", ")}`);
     return { ok: true, sent, failed };
   },
