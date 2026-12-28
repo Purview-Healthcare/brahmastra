@@ -689,6 +689,9 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   the goal for next week. Managers review their team leads, and their SMEs, also
   one with nobody reporting to them in Shastra (2.238.0). People of a department with no stack here are on the list too, from their
   supervisor. Where no work or quality is counted the row says **Stack not available** (owner, 26 Dec 2026). One review may go to several ticked people only when each met every mark.
+- **It says why it can't send** (owner, 28 Dec 2026, page 2.288.0): each must box needs a few words (at least 2 words, 8 letters or
+  more), and says so under it. Send is never grey for that: pressed too early, it names what is still needed, in red, and goes to the
+  first box. The same on one-on-ones, comments, a stage's time and Heads up.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
