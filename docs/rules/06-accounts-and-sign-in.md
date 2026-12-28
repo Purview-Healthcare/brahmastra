@@ -204,7 +204,7 @@ Save, and deploy if the editor asks.
   After sign in, for 8 seconds in place of the snow, fireworks open over the app (the first ones the owner saw and picked) and in the
   middle it says how many days are left: "6 days to go" on 26 Dec down to "1 day to go" on 31 Dec, only that line. On 1 Jan it says "Here is 2027" and "Cheers to the possibilities" (the owner's words).
   No name, no percent. The owner tried an arrow and a calm ash greeting and chose the fireworks.
-  Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
+  Sarthi wears a party hat in place of Santa and holds a "Happy New Year 2027" flier open in both hands, with small twinkling lights round it (owner, 28 Dec 2026, page 2.287.0; it took the place of the sparkler). From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing
   on snowy ground at the right, a messy pile of gifts (not in neat rows), small gifts on the box, and snow that falls slowly the
   whole time the page is open (page 2.237.0) and piles up where it lands, up to a set height. No garland (owner said no). It is behind the box and clicks pass through. On a phone the tree
