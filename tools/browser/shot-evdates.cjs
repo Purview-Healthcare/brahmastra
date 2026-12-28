@@ -39,6 +39,7 @@ const OUT = process.env.OUT || "/tmp/shots";
   await shot("e1-month-wise.png", true); await bar.locator(".ev-when .combo-ctl").click(); await t(400); await shot("e2-date-box.png"); await p.keyboard.press("Escape");
   await when("Week wise"); await shot("e3-week-wise.png", true); await when("Day wise"); await p.click('button[aria-label="The day before"]'); await t(3000); await shot("e4-day-wise.png", true);
   await when("From and to dates"); await shot("e5-any-dates.png", true); await when("Month wise");
+  await p.locator('.ev-by button:has-text("Appointment")').click(); await t(3000); await shot("e6-appointment-wise.png", true); await p.locator('.ev-by button:has-text("DOW")').click(); await t(3000);
   for (const th of (await p.evaluate(() => [...document.querySelectorAll("style")].map((x) => x.textContent).join("").match(/data-theme="?([a-z]+)/g).map((x) => x.replace(/.*[="]/, "")).filter((x, i, l) => l.indexOf(x) === i)))) { await p.evaluate((k) => document.documentElement.setAttribute("data-theme", k), th); await t(400); await shot("t-" + th + ".png", true); }
   await p.evaluate(() => document.documentElement.removeAttribute("data-theme"));
   await p.setViewportSize({ width: 390, height: 844 }); await t(800); await shot("e8-phone.png", true);
