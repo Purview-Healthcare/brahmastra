@@ -1,4 +1,4 @@
-/* Pictures of the EV page's dates and filters (page 2.289.0) (not a check; run by hand). Made-up people only. */
+/* Pictures of the EV page's dates and filters (page 2.291.0) (not a check; run by hand). Made-up people only. */
 const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots";
@@ -36,12 +36,11 @@ const OUT = process.env.OUT || "/tmp/shots";
   await p.evaluate(() => { location.hash = "#/dentalev"; }); await t(9000);
   const shot = (f, full) => p.screenshot({ path: path.join(OUT, f), fullPage: !!full }), tab = async (n) => { await p.locator(`.main button.chip:has-text("${n}")`).first().click(); await t(4000); };
   const bar = p.locator(".dev-filters"), when = async (l) => { await bar.locator(".ev-when .combo-ctl").click(); await bar.locator(`.ev-when .combo-list >> text="${l}"`).click(); await t(4000); };
-  const wise = async (l) => { await p.click(`.ev-forms button:text-is("${l} wise")`); await t(2500); };
-  await shot("d1-day-wise.png", true); await wise("Week"); await shot("d2-week-wise.png", true); await wise("Month"); await shot("d3-month-wise.png", true); await wise("Day"); await bar.locator(".ev-when .combo-ctl").click(); await t(400); await shot("d4-date-dropdown.png"); await p.keyboard.press("Escape");
-  await when("Yesterday"); await shot("d5-yesterday.png", true); await when("From and to dates"); await shot("d6-any-dates.png", true);
-  await p.click('button:has-text("More filters")'); await t(400); await shot("d7-more-filters.png"); await p.click('button:has-text("Fewer filters")'); await when("Whole month");
+  await shot("e1-month-wise.png", true); await bar.locator(".ev-when .combo-ctl").click(); await t(400); await shot("e2-date-box.png"); await p.keyboard.press("Escape");
+  await when("Week wise"); await shot("e3-week-wise.png", true); await when("Day wise"); await p.click('button[aria-label="The day before"]'); await t(3000); await shot("e4-day-wise.png", true);
+  await when("From and to dates"); await shot("e5-any-dates.png", true); await when("Month wise");
   for (const th of (await p.evaluate(() => [...document.querySelectorAll("style")].map((x) => x.textContent).join("").match(/data-theme="?([a-z]+)/g).map((x) => x.replace(/.*[="]/, "")).filter((x, i, l) => l.indexOf(x) === i)))) { await p.evaluate((k) => document.documentElement.setAttribute("data-theme", k), th); await t(400); await shot("t-" + th + ".png", true); }
   await p.evaluate(() => document.documentElement.removeAttribute("data-theme"));
-  await p.setViewportSize({ width: 390, height: 844 }); await t(800); await shot("d8-phone.png", true);
+  await p.setViewportSize({ width: 390, height: 844 }); await t(800); await shot("e8-phone.png", true);
   console.log("wide?", await p.evaluate(() => document.documentElement.scrollWidth), "errors:", errs.slice(0, 4)); await b.close(); process.exit(0);
 })();

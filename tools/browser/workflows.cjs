@@ -1144,11 +1144,14 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const t2txt = await t2.innerText();
     ok("the second table has the Excel columns", /production breakdown/i.test(t2txt) && /location/i.test(t2txt) && /present days/i.test(t2txt)
       && /total incl\. rv/i.test(t2txt) && /avg \/ day incl\. rv/i.test(t2txt) && /total excl\. rv/i.test(t2txt) && /urgent \(fyi\)/i.test(t2txt), t2txt.slice(0, 400));
-    const tina = async () => { const c = await t2.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts(); return c.slice(2, -1).join(); }, heads = () => t2.locator("tr.ev-bd-m").count();
-    ok("day wise: 4 days, one person's line for the last one", await heads() === 4 && await tina() === "1,1,1,1,3,3.0,2,2.0", [await heads(), await tina()]);
-    await t2.locator('button:has-text("Week wise")').click(); await t(2000); ok("week wise: fewer blocks, more than none", await heads() >= 1 && await heads() <= 2, await heads());
-    await t2.locator('button:has-text("Month wise")').click(); await t(2000);
-    ok("month wise: 4 of each form type on 4 days, 12 in all, with and without Recently verified", await heads() === 1 && await tina() === "4,4,4,4,12,3.0,8,2.0", await tina());
+    const tina = async () => { const c = await t2.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts(); return c.slice(2, -1).join(); };
+    ok("month wise: 4 of each form type on 4 days, 12 in all, with and without Recently verified, no date rows", await tina() === "4,4,4,4,12,3.0,8,2.0" && await t2.locator("tbody tr").count() === 3, await tina());
+    const wise = async (l) => { await p.locator(".main .ev-when .combo-ctl").click(); await p.locator(`.main .ev-when .combo-list >> text="${l}"`).click(); await t(2500); };
+    await wise("Day wise"); await p.locator('.main .ev-when input[aria-label="Day"]').fill(`${mon}-02`); await t(2500); const d2 = await tina();
+    await p.locator('.main .ev-when button[aria-label="The day before"]').click(); await t(2500);
+    ok("day wise: one day's line, and the arrow goes to the day before", d2 === "1,1,1,1,3,3.0,2,2.0" && await tina() === d2 && await p.locator('.main .ev-when input[aria-label="Day"]').inputValue() === `${mon}-01`, d2);
+    await wise("Week wise"); const wk = (await tina()).split(","); ok("week wise: more than a day or the same, never more than the month", Number(wk[4]) >= 3 && Number(wk[4]) <= 12 && / to /.test(await p.locator(".main .ev-when").innerText()), wk.join());
+    await wise("Month wise");
     const perf = p.locator(".main .ev-perf"), line = async () => (await perf.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts()).slice(5, 6).join();
     ok("the first table's production, and quality not done", await line() === "12" && /Not done/.test(await perf.innerText()), await perf.innerText());
     await p.locator('.main button:has-text("More filters")').click(); await p.locator('.main .ev-pill:has-text("Short Form")').click(); await t(2500);
