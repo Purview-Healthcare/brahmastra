@@ -1,4 +1,4 @@
-/* Suite 228 (server 2.244.0 / page 2.288.0; owner, 28 Dec 2026): the EV pages by a day or any dates, date by date, and by insurance and
+/* Suite 228 (server 2.244.0 / page 2.289.0; owner, 28 Dec 2026): the EV pages by a day or any dates, date by date, and by insurance and
    appointment status. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
@@ -37,16 +37,21 @@ S("2. Each day, and the breakdown");
 {
   const m = await Q({}); ok("each person's work by day adds up", JSON.stringify(of(m, 0).daily) === '{"2026-11-02":4,"2026-11-03":5}' && m.days.map((d) => d.count).join() === "6,5", of(m, 0).daily);
   const M = (x) => A("dentalev.months", { client_id: one, month, months: 3, ...x }), tot = (b) => b.rows.reduce((t, r) => t + r.total_rv, 0);
-  ok("breakdown by month as before", (await M({})).months.map((b) => b.month + ":" + tot(b)).join() === "2026-10:3,2026-11:11");
-  const sp = { from: "2026-10-30", to: "2026-11-02" }, one1 = await M(sp); ok("dates across two months are one block", one1.months.length === 1 && tot(one1.months[0]) === 9 && one1.months[0].rows.find((r) => r.emp_id === "EV810").present === 2, one1.months);
-  await sql("INSERT INTO floor_days (user_id, day, tof_min, status) VALUES (?, '2026-10-30', 400, 'Present'), (?, '2026-11-02', 200, 'Half day')", pool[0].id, pool[0].id);
-  const f = (await M(sp)).months[0].rows.find((r) => r.emp_id === "EV810"), g = (await M({ from: "2026-11-02", to: "2026-11-02" })).months[0].rows.find((r) => r.emp_id === "EV810").present;
-  ok("days present from Shastra, the dates only", f.present === 1.5 && f.present_from === "shastra" && g === 0.5 && of(await Q(sp), 0).present === 1.5, [f, g]);
+  const keys = (x) => x.blocks.map((b) => b.key + ":" + tot(b)).join();
+  ok("month wise, the newest first", keys(await M({})) === "2026-11:11,2026-10:3");
+  const sp = { from: "2026-10-30", to: "2026-11-02" }, wk = await M({ ...sp, by: "week" });
+  ok("day wise: a block a day with work", keys(await M({ ...sp, by: "day" })) === "2026-11-02:6,2026-10-30:3" && keys(await M({ by: "day", months: 1 })) === "2026-11-03:5,2026-11-02:6");
+  ok("week wise: Monday to Sunday, cut to the dates picked", keys(wk) === "2026-11-02:6,2026-10-26:3" && wk.blocks[1].from === "2026-10-30" && wk.blocks[1].to === "2026-11-01" && wk.blocks[0].to === "2026-11-02", wk.blocks);
+  ok("the days add up to the weeks and the months", (await Promise.all(["day", "week", "month"].map((by) => M({ by })))).every((x) => x.blocks.reduce((a, b) => a + tot(b), 0) === 14));
+  // attendance on 3 days, work on 2 of them (one a half day): the third day is not in the average
+  await sql("INSERT INTO floor_days (user_id, day, tof_min, status) VALUES (?, '2026-11-03', 400, 'Present'), (?, '2026-11-02', 200, 'Half day'), (?, '2026-11-10', 400, 'Present')", pool[0].id, pool[0].id, pool[0].id);
+  const g = (await M({ months: 1 })).blocks[0].rows.find((r) => r.emp_id === "EV810"), h = of(await Q({}), 0);
+  ok("present days are the days with work, not the month's attendance", g.present === 1.5 && g.avg_rv === 6 && h.present === 1.5 && h.avg_rv === 6 && h.tof === 600, [g, h.present, h.tof]);
 }
 S("3. Insurance and status filters");
 {
   const p = await Q({ payer: "Payer B" }), t = await Q({ status: "Active" }); ok("the summary", p.total === 2 && t.total === 9 && p.payer_names.join() === "Payer A,Payer B" && t.status_names.join() === "Active,Inactive", [p.total, t.total]);
-  ok("the breakdown", (await A("dentalev.months", { client_id: one, month, months: 1, status: "Inactive" })).months[0].rows.length === 1);
+  ok("the breakdown", (await A("dentalev.months", { client_id: one, month, months: 1, status: "Inactive" })).blocks[0].rows.length === 1);
   ok("the board", (await A("dentalev.board", { client_id: one, month, payer: "Payer B" })).kpis.prod === 2);
   ok("the rows", (await A("dentalev.rows", { client_id: one, month, only: "ok", payer: "Payer B", status: "Inactive" })).rows.length === 2);
 }
@@ -63,7 +68,7 @@ S("5. The page");
   const prod = src.slice(src.indexOf("function EvProd("), src.indexOf("function evQaOf("));
   ok("the dates box is on both EV pages, once each", (src.match(/<EvWhen /g) || []).length === 2);
   ok("client and date on show, the rest under More filters", /Client<\/b>\s*<Combo value=\{clientId\}/.test(src) && /Date<\/b><EvWhen/.test(src) && /showMore && <>/.test(src));
-  ok("Production is two tables: each verifier, then the appointment sheet status (owner)", (prod.match(/<table /g) || []).length === 2 && prod.indexOf("Verifier performance") < prod.indexOf("Appointment sheet status"));
+  ok("Production is two tables: each verifier, then the breakdown by day, week or month (owner)", (prod.match(/<table /g) || []).length === 2 && prod.indexOf("Verifier performance") < prod.indexOf("Production breakdown") && /"Day wise".*"Week wise".*"Month wise"/.test(prod));
   ok("time on floor, break, idle, production, target, achieved, quality score, done or not", ["Time on floor", "Break", "Idle time", "Production", "Target", "Achieved", "Quality score"].every((h) => prod.includes('"' + h + '", "r")')) && />Done</.test(prod) && />Not done</.test(prod));
   ok("no graph, cards, insights or stack rank there (owner)", !/EvDays|DevBars|DevInsights|<Kpi|<details/.test(prod) && !/EvStackCard|dentalev\.stack/.test(src));
   ok("with dates picked nobody is red for QA not done", (src.match(/p\.state === "noqa" \? \(d\.span \? "" : "dq-noqa"\)/g) || []).length === 2);

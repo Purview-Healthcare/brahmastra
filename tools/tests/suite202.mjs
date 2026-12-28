@@ -33,13 +33,13 @@ await add(c1, "2026-11-03", "EV901", 200); await add(c1, "2026-11-04", "EV902", 
 for (const [d, st, m] of [["2026-10-05", "present", 480], ["2026-10-06", "half day", 240]]) await x("INSERT INTO floor_days (user_id, day, status, tof_min) VALUES (?,?,?,?)", id.Vera, d, st, m);
 {
   const d = await A("dentalev.months", { client_id: c1, month: "2026-12", months: 3 });
-  ok("the last 3 months, oldest first, only the ones with work", d.months.map((m) => m.month).join() === "2026-10,2026-11", d.months.map((m) => m.month));
+  ok("the last 3 months, the newest first, only the ones with work", d.blocks.map((m) => m.key).join() === "2026-11,2026-10", d.blocks.map((m) => m.key));
   ok("the columns in the owner's order", d.form_names.join() === "Full Form,Short Form,Recently Verified,Terminated", d.form_names);
-  const [v, w] = d.months[0].rows;
+  const [v, w] = d.blocks[1].rows;
   ok("one line: locations, forms, totals with and without RV, urgent", v.verifier === "Vera Verifier" && v.total_rv === 12 && v.total_no_rv === 8 && v.urgent === 2 && v.forms["Full Form"] === 6 && v.locs.map((l) => l.name + l.count).join() === "Brambleton2,Great Falls10", v);
-  ok("present days from Shastra, a half day is 0.5", v.present === 1.5 && v.present_from === "shastra" && v.avg_rv === 8 && v.avg_no_rv === 5.33, v);
-  ok("no attendance: the days on the sheet; a data issue is not counted", w.total_rv === 5 && w.present === 1 && w.present_from === "sheet", w);
-  ok("the page's filters apply, the columns stay", await A("dentalev.months", { client_id: c1, month: "2026-10", months: 1, form: "Short Form" }).then((r) => r.months.length === 1 && r.months[0].rows.length === 1 && r.months[0].rows[0].total_rv === 2 && r.form_names.length === 4));
+  ok("present days: the days with work, a half day in Shastra is 0.5", v.present === 1.5 && v.avg_rv === 8 && v.avg_no_rv === 5.33, v);
+  ok("no attendance: the days on the sheet; a data issue is not counted", w.total_rv === 5 && w.present === 1, w);
+  ok("the page's filters apply, the columns stay", await A("dentalev.months", { client_id: c1, month: "2026-10", months: 1, form: "Short Form" }).then((r) => r.blocks.length === 1 && r.blocks[0].rows.length === 1 && r.blocks[0].rows[0].total_rv === 2 && r.form_names.length === 4));
 }
 S("2. The stack rank");
 {

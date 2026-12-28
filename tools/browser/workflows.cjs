@@ -1142,14 +1142,18 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the first table names the people from Shastra with their employee ID", /Verifier performance/.test(pr) && /Tina Lead/.test(pr) && /T1/.test(pr) && /Arun Agent/.test(pr), pr.slice(0, 300));
     const t2 = p.locator(".main .ev-forms");
     const t2txt = await t2.innerText();
-    ok("the second table: each form type, the count and the two averages", /appointment sheet status/i.test(t2txt) && /full form\s+short form\s+recently verified\s+total\s+average a day\s+average without recently verified/i.test(t2txt), t2txt.slice(0, 400));
-    const cells = await t2.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts();
-    ok("one person's line: 4 of each form type, 12 in all, 3 a day, 2 without recently verified", cells.slice(1).join() === "4,4,4,12,3.0,2.0", cells);
-    const perf = p.locator(".main .ev-perf"), line = async () => (await perf.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts()).slice(4, 5).join();
+    ok("the second table has the Excel columns", /production breakdown/i.test(t2txt) && /location/i.test(t2txt) && /present days/i.test(t2txt)
+      && /total incl\. rv/i.test(t2txt) && /avg \/ day incl\. rv/i.test(t2txt) && /total excl\. rv/i.test(t2txt) && /urgent \(fyi\)/i.test(t2txt), t2txt.slice(0, 400));
+    const tina = async () => { const c = await t2.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts(); return c.slice(2, -1).join(); }, heads = () => t2.locator("tr.ev-bd-m").count();
+    ok("day wise: 4 days, one person's line for the last one", await heads() === 4 && await tina() === "1,1,1,1,3,3.0,2,2.0", [await heads(), await tina()]);
+    await t2.locator('button:has-text("Week wise")').click(); await t(2000); ok("week wise: fewer blocks, more than none", await heads() >= 1 && await heads() <= 2, await heads());
+    await t2.locator('button:has-text("Month wise")').click(); await t(2000);
+    ok("month wise: 4 of each form type on 4 days, 12 in all, with and without Recently verified", await heads() === 1 && await tina() === "4,4,4,4,12,3.0,8,2.0", await tina());
+    const perf = p.locator(".main .ev-perf"), line = async () => (await perf.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts()).slice(5, 6).join();
     ok("the first table's production, and quality not done", await line() === "12" && /Not done/.test(await perf.innerText()), await perf.innerText());
     await p.locator('.main button:has-text("More filters")').click(); await p.locator('.main .ev-pill:has-text("Short Form")').click(); await t(2500);
     const after = await p.innerText(".main");
-    ok("a form type under More filters changes both tables", await line() === "4" && (await t2.locator('tr:has-text("Tina Lead")').first().locator("td").allInnerTexts()).slice(1).join() === "0,4,0,4,1.0,1.0", after.slice(0, 500));
+    ok("a form type under More filters changes both tables", await line() === "4" && await tina() === "0,4,0,4,4,1.0,4,1.0", after.slice(0, 500));
     await p.locator('.main button:has-text("Clear the filters")').first().click(); await t(2000);
     await tab("Data issues").click(); await t(600); await p.locator('.main .seg2 button:has-text("Counted rows")').first().click(); await t(2000);
     ok("the counted rows are there too, with their download", /Madeup Patient 1\b/.test(await p.innerText(".main")) && !/Daily & conso|Files & targets|Dental QA board/.test(await p.innerText(".main")));

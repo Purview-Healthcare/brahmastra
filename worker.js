@@ -6607,6 +6607,9 @@ const evScoped = (user, client_id, cls) => {
 // the Monday of the week a day falls in, so Weekly production lines up with how the team reads the month
 /* "Recently verified" is work the team did not have to verify again, so the month is read both ways: with it and without it. */
 const EV_RV = /recently\s*verified|^rv$/i;
+/* The days present behind an average (owner, 28 Dec 2026: "these numbers are incorrect"): the days the person has work on the sheets, a half
+   day in Shastra as 0.5. Never the whole month's attendance: 51 done on 4 days is 12.8 a day, not 3.1 over the month's 16.5. */
+const evPresent = (days, halves) => [...days].reduce((t, d) => t + (halves.has(d) ? 0.5 : 1), 0);
 const evWeekStart = (iso) => { const d = new Date(iso + "T00:00:00Z"), dow = d.getUTCDay();
   return new Date(d.getTime() - ((dow + 6) % 7) * 86400000).toISOString().slice(0, 10); };
 const EV_ISSUE = { none: "", date: "no date", emp: "no employee ID", shastra: "not in Shastra", dup: "the same work twice", verifier: "no verifier", notWorked: "not worked (no name, no status)", dow: "no DOW", dowAhead: "DOW after today", pending: "pending (no status, no DOW)" };
@@ -21745,7 +21748,7 @@ const OPS = {
       if (!people.has(k)) { const tgt = tmap.get(evKey(r.verifier));
         people.set(k, { key: k, emp_id: r.emp_id || (u && u.emp_id) || "", verifier: (u && u.name) || r.verifier, in_shastra: !!u,
           status: (u && u.roster_status) || "", team: teamOf(u), user_id: u ? u.id : null, on_team: !!u && tgDeskOf(u) === "ev", days: new Set(), daily: {}, prod: 0, mins: 0,
-          forms: {}, sts: {}, locs: {}, rv: 0, urgent: 0, present: null, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
+          forms: {}, sts: {}, locs: {}, rv: 0, urgent: 0, present: 0, target: tgt ? tgt.target : def, why: tgt ? tgt.why : "", audits: 0, score_sum: 0, scored: 0, full100: 0, low95: 0, errors: 0, matched: 0 }); }
       return people.get(k);
     };
     const byDay = new Map(), forms = new Map(), payers = new Map(), statuses = new Map(), weeks = new Map(), seen = new Set();
@@ -21789,14 +21792,13 @@ const OPS = {
     // time on the floor, break and idle from Shastra (the same feed Team status reads)
     const ids = [...people.values()].map((p) => p.user_id).filter(Boolean);
     if (ids.length) {
-      const fl = await all(env, `SELECT user_id, SUM(tof_min) AS tof, SUM(break_min) AS brk, SUM(idle_min) AS idle,
-        SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
-        WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST} GROUP BY user_id`, span ? span.from : month + "-01", span ? span.to : month + "-31", listArg(ids));
-      const byId = new Map(fl.map((x) => [x.user_id, x]));
-      for (const p of people.values()) { const f = p.user_id ? byId.get(p.user_id) : null;
-        p.tof = f && f.tof != null ? Math.round(f.tof) : null; p.brk = f && f.brk != null ? Math.round(f.brk) : null; p.idle = f && f.idle != null ? Math.round(f.idle) : null;
-        p.present = f && f.present != null ? round2(f.present) : null; }
+      const fl = new Map((await all(env, `SELECT user_id, day, status, tof_min, break_min, idle_min FROM floor_days WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST}`,
+        span ? span.from : month + "-01", span ? span.to : month + "-31", listArg(ids))).map((x) => [x.user_id + "|" + x.day, x]));
+      // only the days with work on the sheets, so the time, the production and the target are for the same days (owner, 28 Dec 2026)
+      for (const p of people.values()) { const fs = [...p.days].map((d) => fl.get(p.user_id + "|" + d)).filter(Boolean), sum = (k) => { const x = fs.filter((f) => f[k] != null); return x.length ? Math.round(x.reduce((t, f) => t + f[k], 0)) : null; };
+        p.tof = sum("tof_min"); p.brk = sum("break_min"); p.idle = sum("idle_min"); p.halves = new Set(fs.filter((f) => /half/i.test(f.status)).map((f) => f.day)); }
     }
+    for (const p of people.values()) p.present = evPresent(p.days, p.halves || new Set());
     // targets set by day on Manage › Team win on their days; someone on two clients in a day has the day's target shared by the work
     const mFrom = span ? span.from : month + "-01", mEnd = span ? span.to : stackMonthEnd(month), nowDay = istISO(Date.now()), tplan = await targetPlan(env, "ev", mFrom, mEnd), tWork = tplan.any ? await tgWork(env, "ev", mFrom, mEnd) : new Map();
     const verifiers = [...people.values()].map((p) => {
@@ -21809,12 +21811,11 @@ const OPS = {
         target: p.target, on_team: p.on_team, target_by_day: !!p.by_day, target_today: tr ? tr.prod : null, qa_target: p.user_id ? tplan.qa(p.user_id, at) : null, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
         qa: p.scored ? round2(p.score_sum / p.scored) : null, sample: p.prod ? round2((p.matched || p.audits) / p.prod) : null,
         need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms, sts: p.sts, daily: p.daily,
-        /* The month the way the team reads it: the days they were present (Shastra, half days as 0.5; the days on the sheet
-           when Shastra has nothing), the work with Recently verified and the work without it, and urgent for information. */
+        /* The month the way the team reads it: the days they were present on this work (evPresent), the work with Recently verified and the work without it, and urgent for information. */
         locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-        present: p.present != null ? p.present : days, present_from: p.present != null ? "shastra" : "sheet",
+        present: p.present,
         rv: p.rv, urgent: p.urgent, total_rv: p.prod, total_no_rv: p.prod - p.rv,
-        avg_rv: round2(p.prod / ((p.present != null ? p.present : days) || 1)), avg_no_rv: round2((p.prod - p.rv) / ((p.present != null ? p.present : days) || 1)) };
+        avg_rv: round2(p.prod / (p.present || 1)), avg_no_rv: round2((p.prod - p.rv) / (p.present || 1)) };
     }).sort((a, b) => b.prod - a.prod || a.verifier.localeCompare(b.verifier));
     const issueCount = (c) => all_rows.filter((r) => r.issue === c).length + qa_all.filter((r) => r.issue === c).length;
     /* Pending appointments (owner, 22 Dec 2026): no Status and no DOW in the sheet. This month's page shows everything still pending,
@@ -21860,43 +21861,43 @@ const OPS = {
       total: rows.length, month_total: good.length, audited: qa.length, qa_total: qa_all.filter((q) => !q.issue).length };
   },
 
-  /* Production breakdown (owner, 23 Dec 2026, on their picture): month under month, each person's locations, form types, present
-     days and the totals with and without Recently verified. The months end at the one on the page; the page's filters apply. */
+  /* Production breakdown (owner, 23 Dec 2026, on their picture; by day, week or month since 28 Dec 2026): one block a day, week or month,
+     the newest first, with each person's locations, form types, days present and the totals with and without Recently verified. The dates
+     picked, or the last few months up to the one on the page; the page's filters apply. */
   "dentalev.months": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user)), span = evSpan(payload), month = span ? span.to.slice(0, 7) : evMonth(payload.month);
-    // with dates picked there is one block, those dates, even when they are in two months
-    const fPay = str(payload.payer, 200), fStat = str(payload.status, 60);
-    const n = Math.min(12, Math.max(1, Math.round(num(payload.months, 3)))), from = span ? span.from.slice(0, 7) : stackMonthAdd(month, 1 - n);
-    const d1 = span ? span.from : from + "-01", d2 = span ? span.to : month + "-31";
-    const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120);
+    const by = ["day", "week"].includes(payload.by) ? payload.by : "month", blockOf = (day) => (by === "day" ? day : by === "week" ? evWeekStart(day) : day.slice(0, 7));
+    const n = Math.min(12, Math.max(1, Math.round(num(payload.months, 3))));
+    const d1 = span ? span.from : stackMonthAdd(month, 1 - n) + "-01", d2 = span ? span.to : stackMonthEnd(month);
+    const fForm = str(payload.form, 60), fWho = str(payload.verifier, 120), fTeam = str(payload.team, 120), fLoc = str(payload.location, 120), fPay = str(payload.payer, 200), fStat = str(payload.status, 60);
+    const by_status = await evmNoNames(env, client_id);   // no form type on its sheets: the columns are the appointment status (owner, 22 Dec 2026, NAEC)
     const { byEmp, byName } = await evPeople(env), whoOf = (r) => (r.emp_id && byEmp.get(String(r.emp_id).toUpperCase())) || byName.get(evKey(r.verifier)) || null;
-    const raw = await all(env, "SELECT month, day, emp_id, verifier, form_type, location, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE client_id = ? AND month >= ? AND month <= ? AND day >= ? AND day <= ? AND issue = ''" + (fPay ? " AND payer = ?" : "") + (fStat ? " AND status = ?" : "") + " GROUP BY month, day, emp_id, verifier, form_type, location", client_id, from, month, d1, d2, ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
-    if (span) for (const r of raw) r.month = month;
+    const raw = await all(env, "SELECT day, emp_id, verifier, form_type, status, location, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE client_id = ? AND month >= ? AND month <= ? AND day >= ? AND day <= ? AND issue = ''" + (fPay ? " AND payer = ?" : "") + (fStat ? " AND status = ?" : "") + " GROUP BY day, emp_id, verifier, form_type, status, location",
+      client_id, d1.slice(0, 7), d2.slice(0, 7), d1, d2, ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
     const people = new Map(), names = new Set();
     for (const r of raw) {
-      const u = whoOf(r), k = (r.emp_id && String(r.emp_id).toUpperCase()) || evKey(r.verifier), ft = r.form_type || "(blank)"; if (!k) continue;
-      names.add(ft);
+      const u = whoOf(r), k = (r.emp_id && String(r.emp_id).toUpperCase()) || evKey(r.verifier), ft = r.form_type || "(blank)", col = by_status ? r.status || "(blank)" : ft; if (!k) continue;
+      names.add(col);
       if ((fForm && r.form_type !== fForm) || (fWho && r.verifier !== fWho) || (fLoc && r.location !== fLoc) || (fTeam && ((u && u.reports_to_name) || "") !== fTeam)) continue;
-      const id = r.month + "|" + k, c = num(r.n, 0);
-      const p = people.get(id) || { month: r.month, key: k, user_id: u ? u.id : "", verifier: (u && u.name) || r.verifier, emp_id: r.emp_id || (u && u.emp_id) || "", days: new Set(), forms: {}, locs: {}, total: 0, rv: 0, urgent: 0 };
-      p.total += c; if (EV_RV.test(ft)) p.rv += c; p.urgent += num(r.urgent, 0); p.forms[ft] = (p.forms[ft] || 0) + c;
-      if (r.location) p.locs[r.location] = (p.locs[r.location] || 0) + c; if (r.day) p.days.add(r.day);
+      const block = blockOf(r.day), id = block + "|" + k, c = num(r.n, 0);
+      const p = people.get(id) || { block, key: k, user_id: u ? u.id : "", verifier: (u && u.name) || r.verifier, emp_id: r.emp_id || (u && u.emp_id) || "", days: new Set(), forms: {}, locs: {}, total: 0, rv: 0, urgent: 0 };
+      p.total += c; if (EV_RV.test(ft)) p.rv += c; p.urgent += num(r.urgent, 0); p.forms[col] = (p.forms[col] || 0) + c;
+      if (r.location) p.locs[r.location] = (p.locs[r.location] || 0) + c; p.days.add(r.day);
       people.set(id, p);
     }
-    // the days present: Shastra (a half day is 0.5); the days on the sheet when Shastra has nothing
-    const ids = [...new Set([...people.values()].map((p) => p.user_id).filter(Boolean))];
-    const fl = new Map((ids.length ? await all(env, `SELECT user_id, ${span ? "MAX(substr(day, 1, 7))" : "substr(day, 1, 7)"} AS month, SUM(CASE WHEN status LIKE '%half%' THEN 0.5 WHEN COALESCE(tof_min, 0) > 0 THEN 1 ELSE 0 END) AS present FROM floor_days
-      WHERE day >= ? AND day <= ? AND user_id IN ${IN_LIST} GROUP BY user_id${span ? "" : ", substr(day, 1, 7)"}`, d1, d2, listArg(ids)) : []).map((x) => [(span ? month : x.month) + "|" + x.user_id, x.present]));
-    const months = new Map();
+    const ids = [...new Set([...people.values()].map((p) => p.user_id).filter(Boolean))], halves = new Map();
+    for (const x of ids.length ? await all(env, `SELECT user_id, day FROM floor_days WHERE day >= ? AND day <= ? AND status LIKE '%half%' AND user_id IN ${IN_LIST}`, d1, d2, listArg(ids)) : []) halves.set(x.user_id, (halves.get(x.user_id) || new Set()).add(x.day));
+    const blocks = new Map();
     for (const p of people.values()) {
-      const f = p.user_id ? fl.get(p.month + "|" + p.user_id) : null, present = f ? round2(f) : p.days.size, x = months.get(p.month) || { month: p.month, rows: [] };
+      const present = evPresent(p.days, halves.get(p.user_id) || new Set()), b = p.block, end = by === "day" ? b : by === "week" ? addDays(b, 6) : stackMonthEnd(b), start = by === "month" ? b + "-01" : b;
+      const x = blocks.get(b) || { key: b, from: start < d1 ? d1 : start, to: end > d2 ? d2 : end, rows: [] };
       x.rows.push({ key: p.key, verifier: p.verifier, emp_id: p.emp_id, locs: Object.entries(p.locs).map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)), forms: p.forms,
-        present, present_from: f ? "shastra" : "sheet", total_rv: p.total, avg_rv: round2(p.total / (present || 1)), total_no_rv: p.total - p.rv, avg_no_rv: round2((p.total - p.rv) / (present || 1)), urgent: p.urgent });
-      months.set(p.month, x);
+        present, total_rv: p.total, avg_rv: round2(p.total / present), total_no_rv: p.total - p.rv, avg_no_rv: round2((p.total - p.rv) / present), urgent: p.urgent });
+      blocks.set(b, x);
     }
-    for (const x of months.values()) x.rows.sort((a, b) => b.total_rv - a.total_rv || a.verifier.localeCompare(b.verifier));
+    for (const x of blocks.values()) x.rows.sort((a, b) => b.total_rv - a.total_rv || a.verifier.localeCompare(b.verifier));
     const at = (f) => { const i = [/full/i, /short/i, EV_RV, /terminat/i].findIndex((re) => re.test(f)); return i < 0 ? 9 : i; };
-    return { client_id, month, span, months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)), form_names: [...names].sort((a, b) => at(a) - at(b) || a.localeCompare(b)) };
+    return { client_id, month, span, by, by_status, blocks: [...blocks.values()].sort((a, b) => b.key.localeCompare(a.key)), form_names: [...names].sort((a, b) => at(a) - at(b) || a.localeCompare(b)) };
   },
 
   /* The EV team's stack rank (owner, 23 Dec 2026, on their April stack sheet): the Stack report's own rows (same scores, same locks,

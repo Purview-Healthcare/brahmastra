@@ -9,7 +9,7 @@ a manager also every project of the people below them, the same span as everywhe
 **Client and date** are the two filters on show; everything on the page follows them. The rest (location, team, verifier, insurance,
 appointment status, form type) are under **More filters**.
 
-**Dates (owner, 28 Dec 2026, server 2.244.0 / page 2.288.0: "only month option is getting", then "need filters to see date wise breakdown").** The
+**Dates (owner, 28 Dec 2026, server 2.244.0 / page 2.289.0: "only month option is getting", then "need filters to see date wise breakdown").** The
 box next to the filters says Whole month (as before), Today, Yesterday, This week, Last week, One day, or From and to dates (up to a year, in
 one month or more). Audit › Eligibility Verification has the same box.
 - Work counts on its DOW, an audit on its **audit date**. So with dates picked nobody is red for "QA not done" and the 5% still to audit is not
@@ -24,15 +24,18 @@ one month or more). Audit › Eligibility Verification has the same box.
 team come from Purview Shastra, never from how a name was typed. Time on the floor, break and idle come from
 Shastra's floor feed, the same one Team status reads.
 
-- **Production** (owner, 28 Dec 2026, page 2.288.0: "no need of graph", "dashboard of verification should only have details of their
+- **Production** (owner, 28 Dec 2026, page 2.289.0: "no need of graph", "dashboard of verification should only have details of their
   verification"). Two tables for the client and the dates picked, each with an Excel:
-  - **Verifier performance**: user and employee ID, time on floor, break, idle time, production, target (the daily target for each day
-    worked), achieved, quality score, and quality Done or Not done (any audit dated on those dates), with a total.
-  - **Appointment sheet status** (it replaced the Production breakdown of 23 Dec): a line a person, a column for full form, short form,
-    recently verified and any other form type, the total, the average a day present and the **average without recently verified**. The Excel
-    has the location, the days present and urgent too. A client whose sheets have no form type is counted on the status instead.
-    A line on top says how many are pending or to fix, with a link to Data issues.
-  - The server's dentalev.months and dentalev.stack still work (suite202) but no page calls them.
+  - **Verifier performance**: user and employee ID, days worked, time on floor, break, idle time (all for the days with work on the sheets), production,
+    target (the daily target for each day worked), achieved, quality score, and quality Done or Not done (any audit dated on those dates), with a total.
+  - **Production breakdown** (owner's picture, 23 Dec; 28 Dec: "i want this format", "day wise, week wise, monthwise"): **Day wise** (to
+    start), **Week wise** (Monday to Sunday) or **Month wise**, a block each, the newest first, a line a person: where the work was (Brambleton
+    as BM), a column for every form type, present days, Total and Avg / day incl. RV, Total and Avg / day excl. RV, Urgent (FYI), and All dates
+    at the end. Each block is one line with its total; a click opens its people (up to 5 blocks are all open to start, of more only the newest). With Whole month it can also show the last 3, 6 or 12 months. A client whose sheets have no form type has a
+    column for each status. A line on top says how many are pending or to fix, with a link to Data issues. Op dentalev.months (`by`).
+  - **Present days are the days the person has work on the sheets** (a half day in Shastra is 0.5), never the month's attendance (owner, 28 Dec
+    2026: "these numbers are incorrect"; 51 done on 4 days read 3.1 a day, over 16.5 days present). evPresent in worker.js.
+  - The server's dentalev.stack still works (suite202) but no page calls it.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
 - **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.286.0: "remove this
