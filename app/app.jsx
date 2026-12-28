@@ -15733,7 +15733,8 @@ function evWhenSpan(w) {
   if (w.k === "month") return null;
   const d = evDay(w.day) || todayISO();
   if (w.k === "day") return [d, d];
-  if (w.k === "week") { const mon = addDaysISO(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7)); return [mon, addDaysISO(mon, 6)]; }
+  if (w.k === "week") { const mon = addDaysISO(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7)), sun = addDaysISO(mon, 6), t = todayISO();
+    return [mon, sun > t && mon <= t ? t : sun]; }   // this week ends today, so on 28 December it is not January's page
   const a = evDay(w.a) || evDay(w.b) || todayISO(), b = evDay(w.b) || a; return a <= b ? [a, b] : [b, a];
 }
 // what a page asks the server for: the dates and the month they end in

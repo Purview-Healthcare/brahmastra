@@ -64,6 +64,8 @@ S("5. The page");
   ok("Production is two tables: each verifier, then the breakdown (owner)", (prod.match(/<table /g) || []).length === 2 && prod.indexOf("Verifier performance") < prod.indexOf("Production breakdown"));
   ok("day, week and month wise are in the Date box; no date rows or dates in the tables (owner)", /EV_WHEN = \[\["day", "Day wise"\], \["week", "Week wise"\], \["month", "Month wise"\]/.test(src) && !/ev-bd-m|<h3[^\n]*evPeriod/.test(prod));
   ok("time on floor, break, idle, production, target, achieved, quality score, done or not", ["Time on floor", "Break", "Idle time", "Production", "Target", "Achieved", "Quality score"].every((h) => prod.includes('"' + h + '", "r")')) && />Done</.test(prod) && />Not done</.test(prod));
+  { const i = src.indexOf("const evDay = "), fn = new Function("todayISO", "addDaysISO", src.slice(i, src.indexOf("// what a page asks the server for", i)) + "return evWhenSpan;")(() => "2026-12-30", (d, k) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10));
+    ok("a week is Monday to Sunday, this week ends today", fn({ k: "week", day: "2026-12-30" }).join() === "2026-12-28,2026-12-30" && fn({ k: "week", day: "2026-12-06" }).join() === "2026-11-30,2026-12-06" && fn({ k: "day", day: "2026-12-06" }).join() === "2026-12-06,2026-12-06"); }
   ok("no graph, cards, insights or stack rank there (owner)", !/EvDays|DevBars|DevInsights|<Kpi|<details/.test(prod) && !/EvStackCard|dentalev\.stack/.test(src));
   ok("with dates picked nobody is red for QA not done", (src.match(/p\.state === "noqa" \? \(d\.span \? "" : "dq-noqa"\)/g) || []).length === 2);
 }
