@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.242.0";
+const VERSION = "2.243.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -244,6 +244,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log (at)`,
   `CREATE TABLE IF NOT EXISTS user_notices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL, view TEXT NOT NULL DEFAULT 'clients', client_id TEXT)`,
   `CREATE TABLE IF NOT EXISTS sticky_notes (user_id TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, tab TEXT NOT NULL DEFAULT '')`,
+  // the New Year wish (2.243.0): one for each person and year; answer: yes, way (still on its way), seen (closed)
+  `CREATE TABLE IF NOT EXISTS ny_wishes (user_id TEXT NOT NULL, year INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT NOT NULL DEFAULT '', answered_at INTEGER, PRIMARY KEY (user_id, year))`,
   // Ask a doubt (2.237.0): the doubt, who has it now (to_id) and everyone it was ever with (chain "|id|id|"); each message; the files
   `CREATE TABLE IF NOT EXISTS doubts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, claims_json TEXT NOT NULL DEFAULT '[]',
      first_to TEXT NOT NULL, to_id TEXT NOT NULL, to_name TEXT NOT NULL DEFAULT '', to_at INTEGER NOT NULL, chain TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', done_at INTEGER)`,
@@ -4095,7 +4097,7 @@ const TYPED_MAX = {
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
   "people.coachNote": { text: [2000, "The note"] }, "people.step": { note: [280, "The note"] },
-  "sticky.save": { text: [10000, "Your note"] },
+  "sticky.save": { text: [10000, "Your note"] }, "wish.save": { text: [60, "Your wish"] },
   "doubts.ask": { text: [2000, "Your doubt"] }, "doubts.again": { text: [2000, "Your doubt"] }, "doubts.answer": { text: [2000, "Your answer"] }, "doubts.up": { text: [2000, "Your note"] },
   "bell.add": { text: [300, "The to do"] }, "people.fbSend": { good: [1000, "What went well"], note: [2000, "The feedback"], goal: [1000, "The goal"] }, "people.fbMany": { good: [1000, "What went well"], note: [2000, "What to improve"], goal: [1000, "The goal"] }, "people.fbOne": { note: [2000, "What was agreed"] },
   "people.fbComment": { text: [2000, "The comment"] }, "people.fbTime": { why: [1000, "The reason"], goal: [1000, "What they must reach"], approved: [120, "Who approved it"] },
@@ -8584,6 +8586,8 @@ async function backfillKeys(env) {
   }
 }
 
+// the year whose New Year wish comes back now: from 31 December to 7 January, India time; 0 on other days
+function wishYear(now) { const d = new Date(now + 19800000), m = d.getUTCMonth(), day = d.getUTCDate(); return m === 11 && day === 31 ? d.getUTCFullYear() : m === 0 && day <= 7 ? d.getUTCFullYear() - 1 : 0; }
 /* Delete a person's sign-in. Their open claims go back to the pool (state open,
    no biller), their sessions end, and their notes stay in the claim history
    under the name they wrote with. */
@@ -8596,6 +8600,7 @@ async function removeUser(env, id) {
     env.DB.prepare("UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = CASE WHEN state IN ('assigned','in_progress') THEN 'open' ELSE state END, updated_at = ? WHERE assigned_to = ?").bind(now, id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM sticky_notes WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM ny_wishes WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
 }
@@ -8635,7 +8640,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -12498,6 +12503,20 @@ const OPS = {
     if (r) return { at: r.at };
     const n = await one(env, "SELECT text, at FROM sticky_notes WHERE user_id = ?", user.id);
     return { conflict: true, text: n ? n.text : "", at: n ? n.at : 0 };
+  },
+  /* The New Year wish (2.243.0; owner, 28 Dec 2026): written on the sign-in page on 1 January, saved here right after the sign in, and shown
+     back to its own person from 31 December of that year (India) for 8 days, until they answer or close it. No op reads another's. */
+  "wish.save": async ({ env, user, payload }) => {
+    const text = typeof payload.text === "string" ? payload.text.trim().replace(/\s+/g, " ") : ""; if (!text) throw bad("Write your wish first.");
+    const d = new Date(Date.now() + 19800000); if (d.getUTCMonth() !== 0 || d.getUTCDate() > 2) throw bad("Wishes are for 1 January.");
+    await run(env, "INSERT INTO ny_wishes (user_id, year, text, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (user_id, year) DO UPDATE SET text = ?3, at = ?4, answer = '', answered_at = NULL", user.id, d.getUTCFullYear(), text, Date.now());
+    return { ok: true };
+  },
+  "wish.due": async ({ env, user }) => { const y = wishYear(Date.now()), w = y && await one(env, "SELECT year, text FROM ny_wishes WHERE user_id = ? AND year = ? AND answer = ''", user.id, y); return { wish: w || null }; },
+  "wish.answer": async ({ env, user, payload }) => {
+    if (!["yes", "way", "seen"].includes(payload.answer)) throw bad("Pick an answer.");
+    await run(env, "UPDATE ny_wishes SET answer = ?, answered_at = ? WHERE user_id = ? AND year = ?", payload.answer, Date.now(), user.id, Number(payload.year) || 0);
+    return { ok: true };
   },
   /* ---- Ask a doubt (rules: docs/rules/02 "Ask a doubt") ---- */
   // who this person may ask

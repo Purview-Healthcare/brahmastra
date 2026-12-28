@@ -207,7 +207,12 @@ Save, and deploy if the editor asks.
   **Firecrackers under the box (owner, 28 Dec 2026, page 2.284.0):** a chakri, an anar, a string of red crackers and a rocket stand under the sign-in box with a "Light it" button. A click on
   one lights it, the button lights the next one; the fuse burns, it goes off, and a fresh one comes back. The sparks stay behind the box. No sound. They hide while there is no room under the box (a long
   list of names, a small phone) and are not shown with reduce motion.
-  **Fortune on 1 January (owner, 28 Dec 2026):** from midnight in India the button says "Light it for your 2027 fortune". The lit cracker sends out a paper slip that floats up and opens with one good
+  **Lantern sky (owner, 28 Dec 2026):** behind the page is a lake at night with paper lanterns that rise slowly, 26 Dec to 1 Jan, in every theme. They fade out behind words.
+  **Wish lantern on 1 January (owner, 28 Dec 2026, server 2.243.0):** under the box a lantern stands with "Make a wish for 2027" (60 letters). "Let it go" sends it up to the others. The wish waits in that tab and is saved to
+  the account of the person who signs in (wish.save, table ny_wishes; the last wish counts). Only its own person sees it: no page or op shows it to a lead or the admin. From 31 Dec 2027 to 7 Jan 2028
+  it comes back once after sign in, with "Yes, it did" and "Still on its way" (wish.due, wish.answer). After the wish, or with "Light a cracker", the firecrackers stand there. With reduce motion
+  the wish works too, only nothing moves.
+  **Fortune on 1 January (owner, 28 Dec 2026):** from midnight in India the button says "Light it for your fortune". The lit cracker sends out a paper slip that floats up and opens with one good
   fortune for the year (FORTUNES, 40 of them, always positive, no promise about pay, posts or health). The browser keeps it, so the person gets the same one all day.
   Sarthi wears a party hat in place of Santa. From 2 Jan the Christmas look is back until 6 Jan.
 - **Christmas sign-in page (owner, 22 Dec 2026, page 2.229.0):** from 1 Dec to 6 Jan the sign-in page has a Christmas tree standing

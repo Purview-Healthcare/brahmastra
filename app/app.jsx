@@ -2099,6 +2099,21 @@ function snowCrystal(g, r) {
   }
   g.stroke();
 }
+/* The New Year wish (owner, 28 Dec 2026): what was written on the sign-in page (lib/newyear.js keeps it in this tab only) goes to the account of
+   the person who signs in; from 31 December to 7 January a wish of that year comes back once, after the fireworks. */
+const WISH_KEY = "brahmastra:wish";
+function takeWish() { try { const w = JSON.parse(sessionStorage.getItem(WISH_KEY) || "null"); sessionStorage.removeItem(WISH_KEY); return w && w.text && Date.now() - w.at < 12 * 3600e3 ? w.text : ""; } catch (e) { return ""; } }
+function wishDays(d = new Date()) { const i = new Date(d.getTime() + 19800000), m = i.getUTCMonth(), day = i.getUTCDate(); return (m === 11 && day === 31) || (m === 0 && day <= 7); }
+async function newYearWish(live) {
+  const text = takeWish(); if (text) { try { await rpc("wish.save", { text }); } catch (e) { toast("Your wish could not be saved: " + e.message, "err"); } }
+  if (!wishDays()) return;
+  try {
+    const { wish } = await rpc("wish.due"); if (!wish) return;
+    if (!window.BrahmaNewYear) await new Promise((yes, no) => { const el = document.createElement("script"); el.src = "lib/newyear.js?v=" + APP_VERSION; el.onload = yes; el.onerror = no; document.head.appendChild(el); });
+    while (document.getElementById("login-snow")) await new Promise((r) => setTimeout(r, 400));
+    if (live()) window.BrahmaNewYear.wishBack(wish.year, wish.text, (answer) => { rpc("wish.answer", { year: wish.year, answer }).catch(() => {}); });
+  } catch (e) { /* it comes at the next sign in */ }
+}
 function loginSnow(name) {
   try {
     if (!santaSeason() || document.getElementById("login-snow")) return;
@@ -19218,6 +19233,8 @@ function App() {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [me && me.id, ctx.loaded]);
+  const wishFor = me && !me.must_change ? me.id : null;
+  useEffect(() => { if (!wishFor) return undefined; let here = true; newYearWish(() => here); return () => { here = false; const el = document.querySelector(".ny-back"); if (el) el.remove(); }; }, [wishFor]);
   const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null);
     try { history.replaceState(null, "", "#/"); } catch (e) {} setNav({ view: null, params: null }); };   // the next person here starts on their own start page
   const idleLeft = useIdleSignOut(!!me, signOut);
