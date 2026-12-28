@@ -294,15 +294,14 @@ tr.picked td{background:var(--accent-soft,var(--card2))}
 /* Dental EV quality board (18 Dec 2026): production but no audit is a red row, never 0% */
 .t.dq tr.dq-noqa td{background:var(--red-soft)}.t.dq tr.dq-noqa td:first-child{box-shadow:inset 4px 0 0 var(--red)}.dq-flag{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:3px 10px}.t.dq tr.dq-none td{color:var(--slate)}
 .ev-pill b{font-weight:700}
+.t.ev-bd td.dev-c1{background:var(--green-soft)}.t.ev-bd td.dev-c2{background:var(--amber-soft)}
+.t.ev-bd thead th{background:#1f3a5f;color:#fff;white-space:normal;vertical-align:middle}.t.ev-bd thead th.dev-c1{background:#2b6b4b}.t.ev-bd thead th.dev-c2{background:#8a5a12}.t.ev-bd thead th.sort:hover{text-decoration:underline}
+.t tr.ev-tot td{font-weight:700;background:var(--card2);border-top:2px solid var(--line2)}
 .dev-tbar{height:6px;border-radius:4px;background:var(--soft);overflow:hidden;min-width:70px}
 .dev-tbar>i{display:block;height:100%}
 .dev-ins{margin:6px 0 0;padding-left:2px;list-style:none;line-height:1.85}
 .dev-ins>li{display:flex;gap:8px;align-items:baseline}
 .dev-ins .dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px}
-.dev-conso td.dev-c1,.dev-conso th.dev-c1{background:var(--green-soft)}
-.dev-conso td.dev-c2,.dev-conso th.dev-c2{background:var(--amber-soft)}
-.t.ev-bd thead th{background:#1f3a5f;color:#fff;white-space:normal;vertical-align:middle}.t.ev-bd thead th.dev-c1{background:#2b6b4b}.t.ev-bd thead th.dev-c2{background:#8a5a12}.t.ev-bd thead th.sort:hover{text-decoration:underline}
-.t.ev-bd tr.ev-bd-m td{background:var(--accent-soft,rgba(31,58,95,.12));color:var(--ink)}
 .wordmark{display:flex;align-items:center;gap:11px}
 .wordmark img{display:block;flex-shrink:0}
 .wordmark .t1{font-size:10px;letter-spacing:3px;color:var(--faint);font-weight:600;line-height:1}
@@ -615,7 +614,7 @@ details.fold.ev-needs{margin-top:0;background:var(--red-soft);border:2px solid v
 @keyframes wfIn{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){.hist.wf-panel{animation:none}}
 @media (max-width:760px){.fb-tab.wf-tab{top:auto;bottom:186px}.hist.wf-panel{width:100vw;padding:14px 12px}}
 /* Ask a doubt (owner, 26 Dec 2026) */
-.dq{display:grid;gap:16px;align-items:start}.dq.ask{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.dq.ans{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.dq:not(table){display:grid;gap:16px;align-items:start}.dq.ask{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.dq.ans{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
 .dq-f{margin-bottom:17px}.dq-l{font-size:12.5px;font-weight:600;color:var(--slate);margin-bottom:7px}
 .dq-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--tealink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.dq-x{border:0;background:none;color:inherit;cursor:pointer;padding:0 2px;font:inherit}
 .dq-claim{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:14px}
@@ -1053,4 +1052,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=0b7c955330"></script></body></html>
+<script src="app/app.js?v=14ff62e5f4"></script></body></html>

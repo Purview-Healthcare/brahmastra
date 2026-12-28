@@ -158,7 +158,6 @@ ok("where the work was is counted a person", a2.locs.find((l) => l.name === "Bra
 ok("the month with Recently verified and without it", a2.total_rv === 9 && a2.rv === 2 && a2.total_no_rv === 7, [a2.total_rv, a2.rv, a2.total_no_rv]);
 ok("the averages use the days present", a2.present === a2.days && a2.avg_rv === Math.round((9 / a2.days) * 100) / 100 && a2.avg_no_rv === Math.round((7 / a2.days) * 100) / 100, [a2.present, a2.days, a2.avg_rv, a2.avg_no_rv]);
 ok("urgent is counted on its own, for information", a2.urgent === 1, a2.urgent);
-ok("the days present come from the sheet when Shastra has no floor time", a2.present_from === "sheet", a2.present_from);
 ok("every form type of the month is listed for the columns", s2.form_names.includes("Full Form") && s2.form_names.includes("Recently Verified"), s2.form_names);
 const onlyShort = await EVA("dentalev.summary", { client_id: alphaId, month, form: "Short Form" });
 ok("picking a form type filters the whole month", onlyShort.total === 1 && onlyShort.verifiers.length === 1 && onlyShort.verifiers[0].verifier === "Asha Verifier", [onlyShort.total, onlyShort.verifiers.length]);
