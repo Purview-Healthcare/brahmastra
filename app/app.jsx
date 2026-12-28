@@ -16183,7 +16183,7 @@ function EvView({ me, params, go }) {
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Loading label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Loading label="Working the month out…" />
-        : tab === "prod" ? <>{me && me.role === "supervisor" && month >= devThisMonth() && <EvNeeds clientId={clientId} readAt={(s.sync || {}).read_at} />}<EvProd s={s} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} /></>
+        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <EvNeeds clientId={clientId} readAt={(s.sync || {}).read_at} />}<EvProd s={s} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} /></>
         : tab === "qa" ? <EvQa s={s} board={canBoard ? board : null} all={everyClient} setAll={setEveryClient} />
         : <div className="stack">
           <EvMiss list={s.issues.by_name || []} qa={s.issues.total - (s.issues.by_name || []).reduce((t, x) => t + x.rows, 0)} />
