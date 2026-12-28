@@ -45,8 +45,9 @@ S("3. The page");
   const tabs = (src.match(/const TABS = \[\["prod", "Production"\][^\n]*/) || [""])[0];
   ok("Production, Quality, Data issues, and Upload appointments when the client has it", /"Quality"/.test(tabs) && /"Data issues"/.test(tabs) && /canUpload \? \[\["upload"/.test(tabs) && !/Dental QA board|Day summary|Daily & conso|Files & targets/.test(tabs), tabs);
   ok("Data issues has the rows to fix, the counted rows and the files", /"Rows to fix \("/.test(src) && /"Counted rows \("/.test(src) && /rowsOf === "files" \? <EvFiles /.test(src));
-  ok("Today is for team leads, on this month only", /me\.role === "supervisor" && month === devThisMonth\(\) && <><EvToday/.test(src));
-  ok("the EV page keeps the whole day summary; Needs attention has none (owner, 26 Dec 2026)", !/function DaySummaryView/.test(src) && /<DayAttention s=\{s\} \/>/.test(src) && /<DayMail s=\{s\} clientId=\{clientId\} \/>/.test(src));
+  ok("no Today on the EV page, Live has it (owner, 28 Dec 2026)", !/EvToday|function DayEv\(|No EV rows for today/.test(src));
+  ok("Needs attention in red, for team leads, on this month only", /me\.role === "supervisor" && month === devThisMonth\(\) && <EvNeeds/.test(src) && /className="fold ev-needs"/.test(src));
+  ok("the EV page keeps the day summary email; Needs attention has none (owner, 26 Dec 2026)", !/function DaySummaryView/.test(src) && /<DayAttention s=\{s\} \/>/.test(src) && /<DayMail s=\{s\} clientId=\{clientId\} \/>/.test(src));
 }
 const failed = results.filter((r) => !r.pass);
 if (failed.length) { console.log("\nFAILED:"); for (const f of failed) console.log(`  [${f.section}] ${f.name}`); }

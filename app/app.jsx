@@ -8462,8 +8462,6 @@ function ArAttention(props) {
 /* The day summary (2.132.0): Needs attention at the start of the day (the last summary) and now, each biller's production
    and QA against their own targets, AR claims worked by status, the hand-offs, and for Eligibility Verification each verifier's
    form types with and without Recently verified. The same is emailed by 11 PM US Eastern on working days. */
-const dayPct = (v) => (v == null ? "–" : v + "%");
-const dayTone = (ok) => (ok == null ? "gray" : ok ? "green" : "red");
 function DayChange({ s, e }) { if (s == null) return <span className="muted">–</span>; const d = e - s; return <span className={d > 0 ? "red-ink" : d < 0 ? "green-ink" : "muted"}>{d > 0 ? "▲ " + d : d < 0 ? "▼ " + -d : "0"}</span>; }
 function DayPeople({ p }) {
   const chip = (x) => <span key={x.id} className="day-chip" title={x.no_email ? "No email on their account: left out" : ""}><b>{x.name}</b> · {x.why}{x.no_email ? " (no email)" : ""}</span>;
@@ -8496,36 +8494,17 @@ function DayAttention({ s }) {
         <div className="table-wrap mt8"><table className="t"><thead><tr><th>Category</th><th className="r">Start of day</th><th className="r">Now</th><th className="r">Change</th></tr></thead>
           <tbody>{s.attention.cats.map((x) => <tr key={x.key}><td>{x.label}</td><td className="r">{x.start == null ? "–" : fmtInt(x.start)}</td><td className="r">{fmtInt(x.end)}</td><td className="r"><DayChange s={x.start} e={x.end} /></td></tr>)}</tbody></table></div></div>);
 }
-function DayEv({ s }) {
-  return <>
-        <div className="grid g4"><Kpi label="Appointments today" value={fmtInt(s.ev.appointments)} sub={"on the sheets for " + s.ev.day} /><Kpi label="Verified" value={fmtInt(s.ev.verified)} sub={s.ev.appointments ? Math.round(s.ev.verified / s.ev.appointments * 100) + "% done" : ""} />
-          <Kpi label="Left (not verified)" value={fmtInt(s.ev.left)} tone={s.ev.urgent_left ? "warn" : ""} sub={s.ev.urgent_left ? s.ev.urgent_left + " urgent" : "none urgent"} /><Kpi label="Team QA score" value={s.ev.team.qa_score == null ? "–" : s.ev.team.qa_score + "%"} sub={plural(s.ev.team.qa_audits, "audit") + " this month"} /></div>
-        <div className="card tight"><b>Eligibility Verification: each verifier</b> <span className="tiny muted">form types today, totals and averages with and without Recently verified (RV)</span>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Verifier</th>{s.ev.forms.map((f) => <th key={f} className="r">{f}</th>)}<th className="r">Total incl. RV</th><th className="r">Avg / day incl. RV</th><th className="r">Total excl. RV</th><th className="r">Avg / day excl. RV</th><th className="r">Target</th><th>Achieved incl. RV</th><th>Achieved excl. RV</th><th className="r">QA score</th></tr></thead>
-            <tbody>{s.ev.verifiers.map((v) => <tr key={v.key}><td>{v.name}</td>{s.ev.forms.map((f) => <td key={f} className="r">{fmtInt(v.forms[f] || 0)}</td>)}
-              <td className="r">{v.total_incl}</td><td className="r">{v.avg_incl}</td><td className="r">{v.total_excl}</td><td className="r">{v.avg_excl}</td><td className="r">{v.target}</td>
-              <td><span className={"badge " + (v.achieved_incl >= 100 ? "green" : "amber")}>{dayPct(v.achieved_incl)}</span></td><td><span className={"badge " + (v.achieved_excl == null ? "gray" : v.achieved_excl >= 100 ? "green" : v.achieved_excl >= 80 ? "amber" : "red")}>{dayPct(v.achieved_excl)}</span></td>
-              <td className="r">{v.qa_score == null ? "–" : <span className={"badge " + dayTone(v.qa_met)}>{v.qa_score}%</span>}</td></tr>)}
-              {!s.ev.verifiers.length && <tr><td colSpan={9 + s.ev.forms.length}><Empty>No EV rows for {s.ev.day} yet. Brahmastra reads the appointment sheets every 3 minutes.</Empty></td></tr>}
-              {s.ev.verifiers.length > 0 && <tr className="tot"><td><b>Team</b></td>{s.ev.forms.map((f) => <td key={f} className="r"><b>{fmtInt(s.ev.verifiers.reduce((a, v) => a + (v.forms[f] || 0), 0))}</b></td>)}
-                <td className="r"><b>{s.ev.team.total_incl}</b></td><td></td><td className="r"><b>{s.ev.team.total_excl}</b></td><td></td><td className="r"><b>{s.ev.team.target}</b></td><td><b>{dayPct(s.ev.team.achieved_incl)}</b></td><td><b>{dayPct(s.ev.team.achieved_excl)}</b></td><td className="r"><b>{s.ev.team.qa_score == null ? "–" : s.ev.team.qa_score + "%"}</b></td></tr>}</tbody></table></div>
-          <div className="tiny muted mt8">"Avg / day" is for the month so far.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div></div>
-        {s.ev.statuses.length > 0 && <div className="card tight"><b>Appointment status</b><div className="table-wrap mt8"><table className="t"><tbody>{s.ev.statuses.map((x) => <tr key={x.status}><td>{x.status}</td><td className="r">{fmtInt(x.n)}</td></tr>)}</tbody></table></div></div>}
-      </>;
-}
-/* Today on the EV page's Production tab (owner, 24 Dec 2026: Day summary is no tab of its own there). The whole client, today: the
-   page's filters are the month's. The rest of the summary folds. */
-function EvToday({ clientId, readAt }) {
+/* Needs attention, in red on top of the EV page's Production tab, for the team lead (owner, 28 Dec 2026: "remove this today from EV as we
+   have live & keep need attention tab with red highlighted so supervisor can see it"). Today itself is on Live. The number is what waits on
+   the team lead: escalated, client requests, sent back. It opens to the start of the day and now, and the day summary email. */
+function EvNeeds({ clientId, readAt }) {
   const q = useRpc("daysum.get", { client_id: clientId }, [clientId, readAt], !!clientId), s = q.data && q.data.client.id === clientId ? q.data : null;
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!s) return <Loading label="Working the day out…" />;
-  return <div className="stack ev-today">
-    <div className="row between" style={{ gap: 10, flexWrap: "wrap", alignItems: "baseline" }}><h3 style={{ margin: 0 }}>Today · {s.day_label}</h3><span className="sub">The whole client. The filters above change the month below, not today.</span></div>
-    {!s.ev ? <div className="card tight small muted">No Eligibility Verification on this client's card.</div>
-      : !s.ev.appointments && !s.ev.verifiers.length ? <div className="card tight small muted">No EV rows for today yet. The month is below.{s.ev.issues ? " " + plural(s.ev.issues, "row") + " today wait under Data issues." : ""}</div> : <DayEv s={s} />}
-    <details className="fold"><summary><b>Needs attention today and the day summary email</b><span className="muted small">start of day and now · who gets the email · preview, send me a test</span></summary>
-      <div className="stack mt8"><DayAttention s={s} /><DayMail s={s} clientId={clientId} /></div></details>
-  </div>;
+  if (!s) return <Loading label="Loading Needs attention…" />;
+  const e = s.attention.end, n = (e.esc || 0) + (e.client_send || 0) + (e.sent_back || 0);
+  return <details className="fold ev-needs">
+    <summary><span className="ev-needs-t"><b>Needs attention</b>{n > 0 && <span className="ev-needs-n">{fmtInt(n)} waiting on you</span>}</span><span className="small">start of day and now · the day summary email</span></summary>
+    <div className="stack mt8"><DayAttention s={s} /><DayMail s={s} clientId={clientId} /></div></details>;
 }
 const pct1ui = (x) => (x == null ? "–" : String(Math.round(x * 10) / 10));
 /* The client card › Emails: each email Brahmastra sends about the client, with an On / Off switch (owner, 18 Dec 2026: "daily
@@ -15752,7 +15731,7 @@ function devInsights(s) {
   const over = v.filter((x) => x.achieved != null && x.achieved >= 1.2);
   const days = s.days.length, avg = days ? tot / days : 0;
   out.push([avg >= s.default_target ? "g" : "a", `${fmtInt(tot)} verifications on ${plural(days, "day")} by ${plural(v.length, "verifier")}: ${devNum(avg)} a day for the team, ${devNum(v.reduce((t, x) => t + x.avg, 0) / v.length)} a person.`]);
-  if (s.days.length) { const best = s.days.reduce((a, b) => (b.count > a.count ? b : a)), worst = s.days.reduce((a, b) => (b.count < a.count ? b : a));
+  if (s.days.length > 1) { const best = s.days.reduce((a, b) => (b.count > a.count ? b : a)), worst = s.days.reduce((a, b) => (b.count < a.count ? b : a));
     out.push(["a", `Best day ${best.day} (${fmtInt(best.count)}), quietest ${worst.day} (${fmtInt(worst.count)}).`]); }
   under.slice(0, 3).forEach((x) => out.push(["r", `${x.verifier} is at ${devPct(x.achieved)} of target (${devNum(x.avg)} a day against ${x.target})${x.qa != null && x.qa < 95 ? ` and QA ${devNum(x.qa)}%: worth a one-on-one.` : "."}`]));
   over.slice(0, 2).forEach((x) => out.push(["g", `${x.verifier} is at ${devPct(x.achieved)} of target${x.status === "OJT" ? " while on OJT: ready for the full target." : "."}`]));
@@ -16141,7 +16120,7 @@ const EV_F0 = { form: "", verifier: "", team: "", location: "", payer: "", statu
 function EvView({ me, params, go }) {
   const [clientId, setClientId] = useState((params && params.client_id) || "");
   const [when, setWhen] = useState(evWhen0), wa = evWhenArgs(when), month = wa.month, dates = [month, wa.from, wa.to];
-  // four tabs (owner, 24 Dec 2026): Day summary is on Production, the Dental QA board in Quality, the counted rows and the files in Data issues
+  // four tabs (owner, 24 Dec 2026): Needs attention and the day summary email are on Production, the Dental QA board in Quality, the counted rows and the files in Data issues
   const [tab, setTab] = useState("prod"), [rowsOf, setRowsOf] = useState("issues");
   const [f, setF] = useState(EV_F0);
   const meta = useRpc("dentalev.meta", { client_id: clientId || undefined, month }, [clientId, month]);
@@ -16175,10 +16154,10 @@ function EvView({ me, params, go }) {
       <div className="card" style={{ padding: "10px 14px" }}><div className="dev-filters">
         <b className="small">Filters</b>
         <Combo value={clientId} clearable={false} width={200} sm options={M.clients.map((c) => ({ id: c.id, label: c.name }))} placeholder="Pick a client…" onChange={(v) => { setClientId(v); setF(EV_F0); }} />
+        <EvWhen value={when} onChange={setWhen} />
         {s && withPick(s.locations, f.location).length > 0 && <Combo value={f.location} sm width={170} options={[{ id: "", label: "Every location" }, ...withPick(s.locations, f.location).map((l) => ({ id: l, label: l }))]} placeholder="Every location" onChange={(v) => setF((x) => ({ ...x, location: v }))} />}
         {s && withPick(teamList, f.team).length > 0 && <Combo value={f.team} sm width={170} options={[{ id: "", label: "Every team" }, ...withPick(teamList, f.team).map((l) => ({ id: l, label: l }))]} placeholder="Every team" onChange={(v) => setF((x) => ({ ...x, team: v }))} />}
         {s && <Combo value={f.verifier} sm width={180} options={[{ id: "", label: "Everyone" }, ...withPick(s.verifiers.map((v) => v.verifier), f.verifier).map((v) => ({ id: v, label: v }))]} placeholder="Everyone" onChange={(v) => setF((x) => ({ ...x, verifier: v }))} />}
-        <EvWhen value={when} onChange={setWhen} />
         {s && <Combo value={f.payer} sm width={170} options={[{ id: "", label: "Every insurance" }, ...withPick(s.payer_names, f.payer).map((l) => ({ id: l, label: l }))]} placeholder="Every insurance" onChange={(v) => setF((x) => ({ ...x, payer: v }))} />}
         {s && <Combo value={f.status} sm width={170} options={[{ id: "", label: "Every status" }, ...withPick(s.status_names, f.status).map((l) => ({ id: l, label: l === "(blank)" ? "No status" : l }))]} placeholder="Every status" onChange={(v) => setF((x) => ({ ...x, status: v }))} />}
         {s && withPick(s.form_names, f.form).length > 0 && <span className="muted">·</span>}
@@ -16190,7 +16169,7 @@ function EvView({ me, params, go }) {
       {tab !== "upload" && M.sheets && M.client_id === clientId && <EvSheetCard sheets={M.sheets} month={month} />}
       {tab === "upload" ? (canUpload ? <EvUploadAppts key={clientId} clientId={clientId} client={(M.clients.find((c) => c.id === clientId) || {}).name || "this client"} meta={{ ...upl, reload: () => { upl.reload(); meta.reload(); } }} sheets={M.sheets} /> : <Loading label="Opening…" />)
         : sum.error ? <ErrorBox error={sum.error} /> : !s ? <Loading label="Working the month out…" />
-        : tab === "prod" ? <>{s.span ? <h3 style={{ margin: "6px 0 0" }}>{evPeriod(s)}</h3> : me && me.role === "supervisor" && month === devThisMonth() && <><EvToday clientId={clientId} readAt={(s.sync || {}).read_at} /><h3 style={{ margin: "6px 0 0" }}>The month · {monthLabel(month)}</h3></>}<EvProd s={s} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} when={when} setWhen={setWhen} me={me} /></>
+        : tab === "prod" ? <>{me && me.role === "supervisor" && month === devThisMonth() && <EvNeeds clientId={clientId} readAt={(s.sync || {}).read_at} />}{s.span && <h3 style={{ margin: "6px 0 0" }}>{evPeriod(s)}</h3>}<EvProd s={s} onForm={(x) => set("form", x)} onIssues={() => { setRowsOf("issues"); setTab("issues"); }} when={when} setWhen={setWhen} me={me} /></>
         : tab === "qa" ? <EvQa s={s} board={canBoard ? board : null} all={everyClient} setAll={setEveryClient} />
         : <div className="stack">
           <EvMiss list={s.issues.by_name || []} qa={s.issues.total - (s.issues.by_name || []).reduce((t, x) => t + x.rows, 0)} />
@@ -16249,7 +16228,7 @@ function EvPending({ p }) {
 /* Production breakdown (owner, 23 Dec 2026, on their picture): the months one under another, a line a person. */
 const EV_LOC_SHORT = { brambleton: "BM" };
 const evLoc = (n) => { const w = String(n || "").trim().split(/\s+/); return EV_LOC_SHORT[w.join(" ").toLowerCase()] || (w.length > 1 ? w.map((x) => x[0].toUpperCase()).join("") : n); };
-function EvBreakdown({ s, onForm, when, setWhen }) {
+function EvBreakdown({ s, onForm }) {
   const [n, setN] = useState(3), f = s.filters;
   const q = useRpc("dentalev.months", { client_id: s.client_id, month: s.month, ...(s.span || {}), months: n, ...f }, [s, n]);
   const d = q.data && q.data.client_id === s.client_id && JSON.stringify(q.data.span) === JSON.stringify(s.span) ? q.data : null, block = (m) => (s.span ? evPeriod(s) : monthLabel(m)), R = { textAlign: "right" }, cols = d ? d.form_names : [];
@@ -16262,7 +16241,7 @@ function EvBreakdown({ s, onForm, when, setWhen }) {
     <div className="card">
       <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Production breakdown</h3>
         <div className="sub">{s.span ? "The dates picked" : "Month by month"}: where each person worked, each form type, the days present, and the totals with and without Recently verified (RV). Urgent is for information only. Click a form type to filter the page.</div></div>
-        <div className="row" style={{ gap: 8 }}><EvWhen value={when} onChange={setWhen} />
+        <div className="row" style={{ gap: 8 }}>
           {!s.span && <select className="input sm" style={{ width: "auto" }} aria-label="Months shown" value={n} onChange={(e) => setN(Number(e.target.value))}>{[[1, "This month"], [3, "Last 3 months"], [6, "Last 6 months"], [12, "Last 12 months"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
           <button className="btn sm" disabled={!d || !d.months.length} onClick={dl}>⬇ Download</button></div></div>
       <ErrorBox error={q.error} />
@@ -16318,7 +16297,21 @@ function EvStackCard({ s, me }) {
       {crit && <StackCriteriaModal criteria={d.criteria} label={d.label} files={null} onClose={() => setCrit(false)} />}
     </div>);
 }
+/* Verifications by day in a small chart that never gets wider than its card (owner, 28 Dec 2026: "dashboard is extending"): a bar a day,
+   a week when the dates are longer than two months; a click on a day shows the page for it. */
+const evDayTxt = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+function EvDays({ s, onDay }) {
+  const days = s.days.filter((d) => d.day), n = new Map(days.map((d) => [d.day, d.count]));
+  const long = days.length > 1 && addDaysISO(days[0].day, 62) < days[days.length - 1].day, rows = [];
+  if (long) for (const w of s.weeks) rows.push({ k: w.week, count: w.total, t: "Week of " + evDayTxt(w.week) });
+  else if (days.length) for (let d = days[0].day; d <= days[days.length - 1].day; d = addDaysISO(d, 1)) rows.push({ k: d, count: n.get(d) || 0, t: evDayTxt(d) });
+  const max = Math.max(1, ...rows.map((x) => x.count)), step = Math.max(1, Math.ceil(rows.length / 8)), few = rows.length <= 14, top = rows.findIndex((x) => x.count === max);
+  return <div className="card ev-days"><h3 style={{ margin: 0 }}>Verifications by {long ? "week" : "day"}</h3><div className="sub">{long ? "Point at a bar for its number." : "Click a day to see the page for that day."}</div>
+    <div className="ev-days-p">{rows.map((x, i) => <button key={x.k} type="button" disabled={long || !x.count} data-tip={x.t + ": " + fmtInt(x.count)} aria-label={x.t + ": " + plural(x.count, "verification")} className={i < rows.length / 4 ? "l" : i > rows.length * 0.75 ? "e" : ""} onClick={() => onDay(x.k)}>
+      {(few || i === top) && x.count > 0 && <b>{fmtInt(x.count)}</b>}<i style={{ height: Math.round((x.count / max) * 104) + "px" }} /><span>{i % step === 0 ? x.k.slice(8) + " " + MONTH_NAME[Number(x.k.slice(5, 7)) - 1].slice(0, 3) : ""}</span></button>)}</div></div>;
+}
 function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
+  const stack = !!me.is_admin || canStack(me), [view, setView] = useState("perf");
   const { Th, sortRows } = useTableSort("prod", "desc");
   const v = s.verifiers, days = s.days.length;
   const audits = v.reduce((t, x) => t + x.audits, 0);
@@ -16356,11 +16349,16 @@ function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
         <Kpi tone={s.issues.total ? "bad" : "good"} label={"Rows with data issues" + (s.span ? ", whole month" : "")} value={fmtInt(s.issues.total)} onClick={s.issues.total ? onIssues : undefined} title={s.issues.total ? "Open Data issues" : undefined}
           sub={fmtInt(s.issues.no_emp) + " no employee ID · " + fmtInt(s.issues.dup) + " twice · " + fmtInt(s.issues.no_date) + " no date" + (s.issues.no_dow ? " · " + fmtInt(s.issues.no_dow) + " no DOW" : "") + (s.issues.not_worked ? " · " + fmtInt(s.issues.not_worked) + " not worked" : "")} />
       </div>
-      <div className="card">
+      <div className={s.days.length > 1 ? "grid g2" : "grid"}>
+        {s.days.length > 1 && <EvDays s={s} onDay={(d) => setWhen({ ...when, k: "day", day: d })} />}
+        <DevInsights list={devInsights(s)} when={s.span && evPeriod(s)} /></div>
+      <div className="row between ev-team" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}><div className="seg2" role="group" aria-label="Team table">
+        {[["perf", "Verifier performance"], ["forms", s.by_status ? "Status by verifier" : "Production breakdown"], ...(stack ? [["stack", "Stack rank"]] : [])].map(([k, l]) => <button key={k} type="button" className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
+        <EvWhen value={when} onChange={setWhen} /></div>
+      {view === "perf" && <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Verifier performance{s.span ? " · " + evPeriod(s) : ""}</h3>
           <div className="sub">The employee ID comes from the appointment sheet; the name, the status and the team come from Shastra; time on the floor, break and idle from the Shastra floor feed.</div></div>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><EvWhen value={when} onChange={setWhen} />
-          <button className="btn sm" disabled={!v.length} onClick={dl}>⬇ Download</button></div></div>
+          <button className="btn sm" disabled={!v.length} onClick={dl}>⬇ Download</button></div>
         {!v.length ? <Empty>{s.span ? "No counted work " + evInPeriod(s) + "." : "Nothing uploaded for this month yet. Data issues › Files has the sheets read."}</Empty> :
         <div className="table-wrap mt"><table className="t"><thead><tr>{Th("verifier", "Verifier")}{Th("status", "Status")}{Th("team", "Team")}{Th("tof", "Time on")}{Th("brk", "Break")}{Th("idle", "Idle")}
           {Th("prod", "Prod.")}{Th("days", "Days")}{Th("avg", "A day")}{Th("target", "Target")}{Th("achieved", "Achieved")}{Th("audits", "Audited")}{Th("qa", "QA score")}</tr></thead>
@@ -16372,8 +16370,8 @@ function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
             <td>{fmtInt(x.target)}{x.why ? <span className="tiny muted" title={x.why}> ✎</span> : null}</td>
             <td><span className={"badge " + devTone(x.achieved)}>{devPct(x.achieved)}</span></td>
             <td>{fmtInt(x.audits)}</td><td><span className={"badge " + devQaTone(x.qa)}>{x.qa == null ? "–" : devNum(x.qa) + "%"}</span></td></tr>)}</tbody></table></div>}
-      </div>
-      {s.by_status ? <div className="card">
+      </div>}
+      {view === "forms" && (s.by_status ? <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Appointment status by verifier</h3>
           <div className="sub">Each person's work by the EV Status in the sheet: Active, Inactive and the rest, the days they were present and the average a day.</div></div>
           <button className="btn sm" disabled={!v.length} onClick={dlForms}>⬇ Download</button></div>
@@ -16384,9 +16382,9 @@ function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
             <td className="r"><b>{fmtInt(x.prod)}</b></td><td className="r">{devNum(x.present, x.present % 1 ? 1 : 0)}<span className="tiny muted">{x.present_from === "sheet" ? " (sheet)" : ""}</span></td><td className="r"><b>{devNum(x.avg_rv)}</b></td></tr>)}
           <tr><th>Total</th>{s.statuses.map((x) => <th key={x.name} className="r">{fmtInt(x.count)}</th>)}<th className="r">{fmtInt(s.total)}</th><th className="r">{devNum(v.reduce((n, x) => n + x.present, 0), 1)}</th><th /></tr></tbody></table></div>}
       </div> :
-        <EvBreakdown s={s} onForm={onForm} when={when} setWhen={setWhen} />}
-      <EvStackCard s={s} me={me} />
-      <DevInsights list={devInsights(s)} when={s.span && evPeriod(s)} />
+        <EvBreakdown s={s} onForm={onForm} />)}
+      {view === "stack" && <EvStackCard s={s} me={me} />}
+      <details className="fold ev-more"><summary><b>More charts</b><span className="small muted">average against target · insurance · weekly production · appointment status</span></summary><div className="stack mt8" style={{ paddingBottom: 12 }}>
       <div className="grid g2">
         <div className="card"><h3 style={{ margin: "0 0 6px" }}>Average a day against target</h3>
           <DevBars rows={v.map((x) => ({ label: x.verifier, v: x.avg, txt: devNum(x.avg) + " / " + x.target, color: x.achieved >= 1 ? "var(--green)" : x.achieved >= 0.9 ? "var(--amber)" : "var(--red)" }))}
@@ -16400,7 +16398,7 @@ function EvProd({ s, onForm, onIssues, when, setWhen, me }) {
             <tbody>{s.weeks.map((w) => <tr key={w.week}><td>{w.week}</td>{v.map((x) => <td key={x.key} style={{ textAlign: "right" }}>{fmtInt(w.by[x.key] || 0)}</td>)}
               <td style={{ textAlign: "right" }}><b>{fmtInt(w.total)}</b></td></tr>)}</tbody></table></div>}</div>
         <DevCount title="Appointment status" rows={s.statuses} total={s.total} note={"Form types: " + (s.forms.map((x) => x.name + " " + fmtInt(x.count)).join(" · ") || "none")} />
-      </div>
+      </div></div></details>
     </div>
   );
 }

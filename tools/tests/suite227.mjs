@@ -60,7 +60,8 @@ S("4. The rows and the board follow the dates");
 }
 S("5. The page");
 {
-  ok("the dates box is on both EV pages, Verifier performance and Production breakdown", (src.match(/<EvWhen /g) || []).length === 4);
+  ok("the dates box is on both EV pages and by the team table", (src.match(/<EvWhen /g) || []).length === 3);
+  ok("one team table at a time, extra charts folded", /view === "perf" && </.test(src) && /view === "forms" && \(/.test(src) && /view === "stack" && <EvStackCard/.test(src) && /ev-more/.test(src));
   ok("no table with a column a day (owner: the dashboard is extending)", !/EvDaily/.test(src));
   ok("with dates picked nobody is red for QA not done", (src.match(/p\.state === "noqa" \? \(d\.span \? "" : "dq-noqa"\)/g) || []).length === 2);
   ok("the stack rank says it is the whole month", /The rank is always the whole month/.test(src));

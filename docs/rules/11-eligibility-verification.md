@@ -15,9 +15,11 @@ one month or more). Audit › Eligibility Verification has the same box. Two mor
 - Work counts on its DOW, an audit on its **audit date**. So with dates picked nobody is red for "QA not done" and the 5% still to audit is not
   shown: both are a month's.
 - Always the whole month (of the last day picked): the stack rank, data issues, pending appointments, files. The page says so.
-- **The same dates box is on Verifier performance and Production breakdown** (owner, 28 Dec 2026: "can't we select a date drop down and get this
-  details", "dashboard is extending"): one choice for the whole page. No table with a column a day and no list of every day: do not bring them
-  back. The Verifier performance download has a sheet with every date.
+- **A shorter Production page** (owner, 28 Dec 2026: "can't we select a date drop down and get this details", "dashboard is extending", "make
+  better dashboard"). Top to bottom: Needs attention, the cards, Verifications by day (a small chart; a click on a day shows that day) next to
+  Insights, then **one team table at a time** (Verifier performance, Production breakdown or Status by verifier, Stack rank) with the dates box
+  beside it, then More charts, folded. No table with a column a day and no list of every day: do not bring them back. The Verifier performance
+  download has a sheet with every date.
 - Fixed with it: the Quality table lost its columns since 26 Dec (Ask a doubt used the same style name, .dq).
 - Test: suite227. Pictures: shot-evdates.cjs.
 
@@ -45,10 +47,11 @@ Shastra's floor feed, the same one Team status reads.
     mix, weekly production and the appointment statuses.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
-- **Today, on top of Production** (team leads and up, this month only): appointments on today's sheets, verified, left, each
-  verifier's form types today with and without RV. Folded: Needs attention at the start of the day and now, and the day summary
-  email (who gets it, preview, send me a test). It is the whole client; the page's filters are the month's. Live is another thing:
-  who is working right now.
+- **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.286.0: "remove this
+  today from EV as we have live & keep need attention tab with red highlighted so supervisor can see it"). One red line, always red, with how
+  many wait on the team lead (escalated, client requests, sent back). It opens to the start of the day and now, and the day summary
+  email (who gets it, preview, send me a test). It is the whole client, whatever the page's filters. **No Today block here:** today is on
+  Live. Do not bring it back. The email still has each verifier's day.
 - **Quality.** One table a verifier: production, audited and sample %, needed at 5%, still to audit, QA score, audits at 100%, under
   95%, with an error, fatal / non fatal, top error; "QA not done" in red. Then QA insights, the error-by-verifier grid (a row with
   two errors counts in both) and QA by auditor with the score spread. Team leads and the admin switch between the client and **All EV
