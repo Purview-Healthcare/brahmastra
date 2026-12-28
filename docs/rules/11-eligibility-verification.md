@@ -33,7 +33,7 @@ Shastra's floor feed, the same one Team status reads.
     mix, weekly production and the appointment statuses.
 - **Four tabs** (owner, 24 Dec 2026, server 2.231.0 / page 2.266.0): Production, Quality, Data issues and, for a client on the PMS
   report, Upload appointments. Do not bring back Dental QA board, Day summary, Daily & conso or Files & targets as tabs.
-- **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.284.0: "remove this
+- **Needs attention, in red on top of Production** (team leads and up, this month only; owner, 28 Dec 2026, page 2.286.0: "remove this
   today from EV as we have live & keep need attention tab with red highlighted so supervisor can see it"). One red line, always red, with how
   many wait on the team lead (escalated, client requests, sent back). It opens to the start of the day and now, and the day summary
   email (who gets it, preview, send me a test). It is the whole client, whatever the page's filters. **No Today block here:** today is on
