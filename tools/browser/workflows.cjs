@@ -785,9 +785,10 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the month is locked by the manager, and stays on screen", new RegExp("Locked by Joseph Manager").test(await p.locator(".stk-state").innerText()) && new RegExp(label).test(await p.locator(".stk-bar").innerText()), await p.locator(".stk-bar").innerText());
     const audits = await p.evaluate(async () => (await (await getLocalBackend()).env.DB.prepare("SELECT action, detail FROM audit_log WHERE action LIKE 'stack.%'").all()).results);
     ok("the lock is in the audit trail", audits.some((x) => x.action === "stack.lock" && x.detail.includes(label + " locked")), audits);
-    // the associate: My stack on My day, the locked month only
+    // the associate: My stack on My day: the month so far as a draft (2.300.0), then the locked month
     await as("arun"); await open("#/queue"); await t(1500);
-    const card = p.locator(".stk-mine").first();
+    ok("Arun's My day has the month so far, not final, and no draft of the locked month", !(await p.locator('.stk-mine:has-text("not final"):has-text("' + label.toUpperCase() + '")').count()) && (await p.locator('.stk-mine:has-text("not final")').count()) <= 1);
+    const card = p.locator('.stk-mine:has-text("Locked by")').first();
     ok("Arun's My day has My stack: Stack 5, 40 of 40, locked by Joseph Manager", (await card.count()) === 1 && /MY STACK/.test(await card.innerText()) && /40 of 40/.test(await card.innerText()) && /Locked by Joseph Manager/.test(await card.innerText()), (await card.count()) ? await card.innerText() : "no card");
     await card.click(); await t(900);
     ok("it opens how it was worked out, as locked, with nothing to type", /Locked: this is the month as it was locked/.test(await p.locator(".overlay .modal").first().innerText()) && !(await p.locator(".overlay .modal button.typed").count()));
