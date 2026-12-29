@@ -106,6 +106,17 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
+**Every column is kept as it is** (owner, 29 Dec 2026, every client, server 2.266.0 / page 2.311.0: "just not the amount, I want all the data").
+Every column of the file's row is on the claim (Full claim details > All file columns), with its whole text; a date Excel keeps as a number
+is written as the date. A claim with several rows keeps, under each service line, what that row says that the first one does not. A row over
+200,000 characters gets only its longest cells shortened, never a column dropped. A file loaded again brings its own columns; the patient
+details added by hand ("Details · ...") and what data entry typed in a ledger stay beside them. The same for the patient details file and the
+desk upload. Claims loaded before keep what was kept then: load the file again to get the rest.
+**Data entry's ledgers** (Fax entry, Submission): every filled column goes on the claim the ledger adds, also a column the team added to the
+sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a
+line on the timeline; never a second claim. Only claims the ledger added, Live, not closed or posted. A cell made empty, a DOS that is no
+date and a location that is not the client's change nothing.
+
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
 gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an

@@ -184,6 +184,26 @@ ok("data entry on the team can press Sync now", sD.ok && sD.r.results[0].ok && s
 const fbP = (await U.P1.as("ledger.faxBoard", {})).ledgers;
 ok("a poster does not see the fax ledger", !fbP.some((l) => l.id === LF.id));
 
+S("Every column of data entry is on the claim, and a correction follows (2.266.0)");
+{
+  const one = async (n) => (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = ?", cl.id, n))[0], go = async () => { later(); return (await U.U1.as("ledger.sync", { id: LF.id })).results[0]; };
+  const c0 = await claim(k3.id), n0 = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  put(3, { "Patient Name": "Testpatient Renamed", DOS: serial("2026-11-09"), Insurance: "AETNA", "Auth#": "AU-55", DOB: serial("1950-02-03") }); await go();
+  const c = await claim(k3.id), raw = JSON.parse(c.raw_json);
+  ok("patient, DOS and payer corrected on the same claim", c.patient === "Testpatient Renamed" && c.dos === "2026-11-09" && c.payer === "AETNA" && c.age_days === c0.age_days + 2, c);
+  ok("the other columns too, a DOB before 1955 is a date", raw["Auth#"] === "AU-55" && raw.DOB === "02/03/1950" && raw["Patient Name"] === "Testpatient Renamed" && raw.DOS === "11/09/2026", raw);
+  ok("no second claim", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n0);
+  ok("the made-up BR- number and the keys follow the name and DOS", c.fp_key !== c0.fp_key && c.match_key === "fp:" + c.fp_key && /^BR-/.test(c.claim_no) && c.claim_no !== c0.claim_no, [c0.claim_no, c.claim_no, c.match_key]);
+  const evs = async () => (await rows("SELECT text FROM claim_events WHERE claim_id = ? AND text LIKE 'Corrected in the%'", k3.id)); ok("the timeline says what was corrected, once", (await evs()).length === 1 && /Patient Name/.test((await evs())[0].text), await evs());
+  await go(); ok("read again: nothing more", (await evs()).length === 1);
+  put(3, { "Auth#": "" }); await go(); ok("a cell made empty takes nothing away", JSON.parse((await claim(k3.id)).raw_json)["Auth#"] === "AU-55");
+  put(3, { DOS: "soon" }); await go(); ok("a DOS that is no date changes nothing", (await claim(k3.id)).dos === "2026-11-09"); put(3, { DOS: serial("2026-11-09") }); await go();
+  // a column the team added to the sheet by itself
+  const L0 = bookOf("fax").sheets.Ledger, w = LAYOUT.fax.length + 2; L0[1][w] = "Referring doctor"; L0[2][w] = "Dr Sample"; put(9, fax(6)); L0[8][w] = "Dr New"; await go();
+  ok("a column added by the team reaches the claim", JSON.parse((await claim(k3.id)).raw_json)["Referring doctor"] === "Dr Sample" && JSON.parse((await one("Testpatient Fax6")).raw_json)["Referring doctor"] === "Dr New");
+  await rows("UPDATE claims SET state = 'closed' WHERE id = ?", k3.id); put(3, { Insurance: "CIGNA" }); await go(); ok("a closed claim is left alone", (await claim(k3.id)).payer === "AETNA"); await rows("UPDATE claims SET state = ? WHERE id = ?", c.state, k3.id);
+}
+
 S("Rows deleted after they were sent: kept, the team leads are told");
 const b = bookOf("fax"); b.sheets.Ledger[7] = [];
 later(); const s5 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
