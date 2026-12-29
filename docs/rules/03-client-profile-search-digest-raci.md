@@ -3,8 +3,9 @@
 Every client has a profile: the **scope of work** Purview does (AR follow-up, Payment posting, Submission,
 Rejections), its **locations**, a daily **target** for each part of the scope, the **production file** (Brahmastra
 keeps it, or the client's own workbook), and the **responsible person** for each part, with an optional backup
-(Submission also names who rechecks a submitted claim, and when: 48 working hours after submitting unless the client
-needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything above 48 is saved as 48).
+(the Submission recheck is off the client card, Add client and the setup sheet: owner, 29 Dec 2026, page 2.307.0. The step after
+submitting stays: the biller who sent the claim does it, 48 working hours later. A client that had a person or fewer hours keeps them;
+if that person leaves, the next save gives it to the biller).
 
 - **A new client needs all of it.** Manage › Clients & locations › Add client opens the setup; it cannot be
   created until each part is filled in. Older clients show **Profile incomplete** with what is missing (and
@@ -33,7 +34,7 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   closed) and not waiting on the client. Each listed claim shows its count. It works with every other Claims filter and the CSV.
   The claims stay in allocation as they are. The day summary email keeps its 3+ follow-ups line.
 - **A part of the scope always has a responsible person.** On the client card a part that is in the scope of
-  work can only be given to a person (the 48-hour recheck may also be the biller who sent it); to stop a part,
+  work can only be given to a person; to stop a part,
   take it out of the scope on the profile.
 - **Responsible means access.** Whoever is set on a client as AR, posting, submission, follow-up or rejections
   person, or is on the client's team, gets that client straight away: its profile in **My clients** and its
@@ -64,11 +65,13 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
 - **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
   with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from
-  Purview Shastra until changed), and the Submission recheck. **Accountable** (Must): the team lead and two backups of each desk.
+  Purview Shastra until changed). **Accountable** (Must): the team lead and two backups of each desk.
   **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
 - **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
-  "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. But for AR, an auditor is
-  an SME or above; an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
+  "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. **Submission lists every
+  team member too, its own people included** (owner, 29 Dec 2026, server 2.263.0): a member picked gets an Audit tab with the Submission
+  claims, rebuttals and rework of that client, no dashboard and no PIP column, and can never audit a claim they worked. For Payment
+  posting, Rejections and EV an auditor is an SME or above; (Check: suite245.) an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
   are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit
   before still can. The "also audit" tick boxes are off the page; what a client had saved stays. (Check: suite211.)
 - **Files is one step** (step 7; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
@@ -76,10 +79,12 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   ledger steps). "More for EV" has a location's own folder and next month's links.
 - **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.240.0; replaces the numbered step list of 2.174.0 on Add
   client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
-  target or TAT and its team lead (backups optional); Submission also asks who does the recheck. An empty needed box is red. A bar
+  target or TAT, its team lead and **who does the work (responsible), at least one person for every scope** (owner, 29 Dec 2026, page
+  2.307.0: without them the client cannot be created; the server refuses it too; backups optional). An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
-  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target) and the AR billers are filled before
-  Create client and saved with it; Sharing and Emails need the client to exist and say so. After Create client the card
+  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
+  View only or Can edit) and **Emails** (who gets the day summary, preview, send me a test, each email On or Off) are filled before
+  Create client and saved with it (owner, 29 Dec 2026). After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
 - The step list shows ✓ (the step has what it needs) or ! (still needed). Steps 1, 2, 4 and 5 carry a red **Must** tag (page 2.178.0; Edit profile only since 2.240.0).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
@@ -244,9 +249,9 @@ in the last 30 days.
 ## The new client setup sheet (owner, 15 Dec 2026, page 2.170.0)
 
 - **Add client › Download setup sheet**: one Excel sheet with every setting a new client needs, step by step (Details,
-  Scope of work, Locations, Target and TAT, Appointment sheets for EV, Who is responsible, AR billers), with an Answer
+  Scope of work, Locations, Target and TAT, Appointment sheets for EV, Who is responsible, Who does the work), with an Answer
   column and choices or an example on each row. Send it to the client or the team lead.
-- **People by EMP ID only**, never names (team leads, backups, EV supervisors, the recheck person, AR billers).
+- **People by EMP ID only**, never names (team leads, backups, EV supervisors, who does the work of each scope).
 - **Fill from setup sheet**: the form is filled from the answers. Brahmastra says how many answers it filled, anything
   it could not read (an EMP ID with no active person, a number that is not a number, working days it cannot read), and
   what is **still needed** before **Create client**. Nothing is saved until Create client; every step can still be changed.

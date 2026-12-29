@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.262.0";
+const VERSION = "2.263.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1233,7 +1233,8 @@ async function qaClientsOf(env, user) {
   return cls.filter((c) => jsonList(c.qa_people_json).includes(user.id) || raciOn.has(c.id) || (inScope(user, c.id) && ((lead && c.qa_leads !== 0) || (sme && c.qa_smes !== 0)))).map(out);
 }
 /* The auditors sent from the client card, a list a scope: only the scopes sent change. A new pick is active, does not do that scope's
-   work (owner, 24 Dec 2026), and, but for AR, is an SME or above (the desks' audits are theirs). EV's team audits EV only. */
+   work (owner, 24 Dec 2026), and, but for AR and Submission, is an SME or above (the desks' audits are theirs). Submission takes any
+   team member, the desk's own people too (owner, 29 Dec 2026): sqa.save never lets anyone audit a claim they worked. EV's team audits EV only. */
 async function auditorPicks(env, c, sent) {
   if (!sent || typeof sent !== "object" || Array.isArray(sent)) throw bad("Send the auditors, a list for each scope.");
   const users = await all(env, "SELECT * FROM users"), by = new Map(users.map((u) => [u.id, u])), out = [], saved = jsonObj(c.qa_auditors_json);
@@ -1243,8 +1244,8 @@ async function auditorPicks(env, c, sent) {
     const add = ids.filter((id) => !was.includes(id)), label = SERVICE_NAME[k] || k, does = add.length ? new Set(deskResponsible(c, k, users).ids) : null;
     for (const id of ids) if (!by.has(id) || !by.get(id).active) throw bad("Someone picked is not active. Open the list again.");
     for (const id of add) { const u = by.get(id), pu = publicUser(u);
-      if (does.has(id)) throw bad(`${u.name} does the ${label} work on this client, so they cannot audit it.`);
-      if (k !== "ar" && u.role === "user") throw bad(`${u.name} cannot audit ${label}: pick an SME, a team lead or above.`);
+      if (does.has(id) && !AUDIT_BY_TEAM.includes(k)) throw bad(`${u.name} does the ${label} work on this client, so they cannot audit it.`);
+      if (k !== "ar" && !AUDIT_BY_TEAM.includes(k) && u.role === "user") throw bad(`${u.name} cannot audit ${label}: pick an SME, a team lead or above.`);
       if (k !== "ev" && evOnly(pu)) throw bad(`${u.name} is on Eligibility Verification: they audit EV only.`); }
     out.push({ k, ids, add, gone: was.filter((id) => !ids.includes(id)), names: ids.map((id) => by.get(id).name) });
   }
@@ -6188,18 +6189,32 @@ async function checkProfile(env, p, { isNew, locations }) {
     if (v < 1 || v > 240) miss.push(`the ${SERVICE_NAME[k]} TAT in working hours (1 to 240)`); else cols[k + "_tat_hours"] = v;
   }
   if (scope.includes("submission")) {
+    // off the client card since 2.263.0 (owner, 29 Dec 2026: "remove this submission recheck option"): the recheck stays a step after
+    // submitting. What a client had stays; with nothing set (or the person left) the biller who sent the claim does it.
     // when the recheck opens: 48 working hours after submitting unless the client needs it sooner (never later than 48)
     const sh = p.tat && p.tat.subcheck != null && p.tat.subcheck !== "" ? Math.round(num(p.tat.subcheck, 0)) : SUBCHECK_HOURS;
     if (sh < 1) miss.push("when the recheck opens, in working hours (1 to 48)"); else cols.subcheck_hours = Math.min(SUBCHECK_HOURS, sh);
     const sc = resp.subcheck || {};
-    if (sc.mode === "biller") { cols.submission_check_mode = "biller"; cols.submission_check_person = null; }
-    else if (sc.mode === "person" && sc.lead) { cols.submission_check_mode = "person"; cols.submission_check_person = str(sc.lead, 60); ids.push(cols.submission_check_person); }
-    else miss.push("who rechecks submitted claims after 48 hours");
+    const by = sc.mode === "person" && sc.lead ? await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", str(sc.lead, 60)) : null;
+    cols.submission_check_mode = by ? "person" : "biller"; cols.submission_check_person = by ? by.id : null;
   } else { cols.submission_check_mode = ""; cols.submission_check_person = null; cols.subcheck_hours = null; }
   const want = ids.filter(Boolean);
   if (want.length) { const ok = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN (${want.map(() => "?").join(",")})`, ...want)).map((r) => r.id)); if (want.some((i) => !ok.has(i))) miss.push("only people who are active"); }
   if (miss.length) throw bad(`To ${isNew ? "create" : "save"} this client, add ${andList(miss)}.`);
   return { scope, targets, cols };
+}
+/* Who does the work of each scope on a new client (owner, 29 Dec 2026: "responsible person addition is must for all the scopes, without that card
+   can't be created"). Add client always sends it: a scope with nobody is refused. AR's are the client's billers, the others the desk's list. */
+async function newClientTeam(env, sent, scope) {
+  if (sent === undefined) return { ar: [], desks: {}, said: "" };
+  const t = sent && typeof sent === "object" && !Array.isArray(sent) ? sent : {}, get = (k) => [...new Set((Array.isArray(t[k]) ? t[k] : []).map((x) => str(x, 60)).filter(Boolean))];
+  const none = scope.filter((k) => !get(k).length);
+  if (none.length) throw bad(`To create this client, add who does the work (responsible) for ${andList(none.map((k) => SERVICE_NAME[k]))}.`);
+  const ids = [...new Set(scope.flatMap(get))];
+  if (ids.length > 500) throw bad("Up to 500 people on one client.");
+  const nm = new Map((await all(env, `SELECT id, name FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(ids))).map((u) => [u.id, u.name]));
+  if (ids.some((id) => !nm.has(id))) throw bad("Someone picked as responsible is not active. Open the list again.");
+  return { ar: scope.includes("ar") ? get("ar") : [], desks: Object.fromEntries(scope.filter((k) => k !== "ar").map((k) => [k, get(k)])), said: scope.map((k) => SERVICE_NAME[k] + ": " + get(k).map((id) => nm.get(id)).join(", ")).join("; ") };
 }
 /* "Payment posting: Snail Post (backup Paula PostLead)" for the change history. */
 async function describeProfile(env, c) {
@@ -6273,7 +6288,9 @@ const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_jso
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
-const auditPick = (user, clientId, ...kinds) => !!user && user.role === "supervisor" && kinds.some((k) => !!(user.audit_picks && user.audit_picks[k] && user.audit_picks[k].has(clientId)));
+// but for AR an auditor is an SME or above; Submission can also be a team member (owner, 29 Dec 2026, 2.263.0)
+const AUDIT_BY_TEAM = ["submission"];
+const auditPick = (user, clientId, ...kinds) => !!user && kinds.some((k) => (user.role === "supervisor" || AUDIT_BY_TEAM.includes(k)) && !!(user.audit_picks && user.audit_picks[k] && user.audit_picks[k].has(clientId)));
 const scopePre = async (env) => ({ cls: await all(env, SCOPE_CLIENTS_SQL), grants: await all(env, "SELECT user_id, client_id, level FROM client_access") });
 async function scopeOf(env, user, pre = null, opt = {}) {
   if (user.is_admin || user.access_all) { user.resp_clients = new Set(); return null; }
@@ -7703,8 +7720,8 @@ async function dayPeople(env, c, raciRow) {
   return { to: rc.to.map(strip), cc: rc.cc.map(strip) };
 }
 /* the whole summary of one client: from the last summary (start of day) to now */
-async function daySummary(env, clientId, { now = Date.now(), raciRow } = {}) {
-  const c = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
+async function daySummary(env, clientId, { now = Date.now(), raciRow, client } = {}) {
+  const c = client || await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (!c) throw bad("Unknown client.");
   const sc = jsonList(c.scope_json), hasAr = !sc.length || sc.some((k) => k !== "ev"), hasEv = sc.includes("ev");
   const last = await one(env, "SELECT at, counts_json FROM day_counts WHERE client_id = ? AND at < ? ORDER BY at DESC LIMIT 1", clientId, now - 3600000);
@@ -7869,6 +7886,13 @@ async function dayCron(env, { now = Date.now() } = {}) {
   return { started };
 }
 const dayDue = (now) => { const ny = nyParts(now); return ny.hour >= DAY_SEND_HOUR && !["Sat", "Sun"].includes(ny.weekday) ? ny : null; };
+/* a test of the day summary, to the person who asks only */
+async function daySendMe(env, user, s) {
+  const me = await one(env, "SELECT name, email, email_missing FROM users WHERE id = ?", user.id);
+  if (!me || !me.email || me.email_missing) throw bad("Your account has no email to send it to.");
+  await daySend(env, { ...s, subject: "Test · " + s.subject }, { only: { email: me.email, name: me.name } });
+  return { ok: true, to: me.email };
+}
 async function daySendRun(env, { now = Date.now(), max = DAY_SEND_PER_MIN } = {}) {
   const ny = dayDue(now);
   if (!ny) return { sent: 0, failed: 0, done: 0, due: false };
@@ -8317,7 +8341,6 @@ function profileGaps(c, locCount, activeIds) {
     const [m, l] = RESP_COLS[s];
     if (c[m] !== "person" || !c[l]) g.push(SERVICE_NAME[s] + " responsible person");
     else if (!activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)");
-    if (s === "submission" && !(c.submission_check_mode === "biller" || (c.submission_check_mode === "person" && activeIds.has(c.submission_check_person)))) g.push("Submission follow-up (who rechecks after 48 hours)");
   }
   // without a scope of work yet, still flag a department pointed at someone who has left
   if (!scope.length) for (const s of ["posting", "submission", "rejection"]) { const [m, l] = RESP_COLS[s]; if (c[m] === "person" && c[l] && !activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)"); }
@@ -12988,7 +13011,7 @@ const OPS = {
     // qa_auditor: audits AR on some client (QA person, team lead / SME, or on its RACI but R): the Audit tab for desk people too
     const qaAuditor = env && env.DB && !evOnly(user) ? (await qaClientsOf(env, user)).length > 0 : false;
     const tg = user && env && env.DB && !evOnly(user) && !deskOf(user) ? await myArTarget(env, user) : null;   // today's own target (Manage › Team)
-    return { user: { ...user, ...(tg ? { capacity: tg.n } : {}), scope_view_only: undefined, audit_picks: undefined, audit_scopes: user.role === "supervisor" ? Object.keys(user.audit_picks || {}) : [], resp_clients: [...(user.resp_clients || [])], qa_auditor: qaAuditor }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
+    return { user: { ...user, ...(tg ? { capacity: tg.n } : {}), scope_view_only: undefined, audit_picks: undefined, audit_scopes: Object.keys(user.audit_picks || {}).filter((k) => user.role === "supervisor" || AUDIT_BY_TEAM.includes(k)), resp_clients: [...(user.resp_clients || [])], qa_auditor: qaAuditor }, holidays: [...HOLIDAYS].filter((d) => d >= from).sort().slice(0, 60) }; },
   "auth.deleteMyAccount": async ({ env, user, payload }) => {
     throw denied("Accounts are removed by the admin only.");
     if (str(payload.confirm, 200).trim().toLowerCase() !== String(user.email || "").toLowerCase()) throw bad("Type your email address exactly to confirm.");
@@ -13876,7 +13899,7 @@ const OPS = {
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
   "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
-    id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "" })) }),
+    id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) }),
 
   /* ---- crossover access: share one client with a person outside its span ---- */
   "clients.accessList": async ({ env, user, payload }) => {
@@ -16862,13 +16885,14 @@ const OPS = {
     // A new client needs its whole profile: scope of work, locations, targets, the people responsible.
     const locNames = (Array.isArray(payload.locations) ? payload.locations : []).map((x) => str(x, 160).trim()).filter((x, i, a) => x && a.findIndex((y) => plainName(y) === plainName(x)) === i).slice(0, 50);
     const p = await checkProfile(env, payload.profile, { isNew: true, locations: locNames.length });
+    const team = await newClientTeam(env, payload.profile && payload.profile.team, p.scope);
     if ((await all(env, "SELECT name FROM clients")).some((c) => plainName(c.name) === plainName(name))) throw bad("A client with that name already exists.");
     { const twin = odTwin(await all(env, "SELECT name, od_name FROM clients"), name); if (twin) throw bad(odTwinMsg(twin, name)); }
     const id = uuid(), now = Date.now();
     const sets = Object.keys(p.cols);
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO clients (id, name, code, active, follow_up_days, created_by, created_at, workbook_link, scope_json, targets_json, ${sets.join(", ")}) VALUES (?,?,?,?,?,?,?,?,?,?,${sets.map(() => "?").join(",")})`)
-        .bind(id, name, code, active, fu, user.id, now, link || "", JSON.stringify(p.scope), JSON.stringify(p.targets), ...sets.map((k) => p.cols[k])),
+      env.DB.prepare(`INSERT INTO clients (id, name, code, active, follow_up_days, created_by, created_at, workbook_link, scope_json, targets_json, team_json, resp_team_json, ${sets.join(", ")}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,${sets.map(() => "?").join(",")})`)
+        .bind(id, name, code, active, fu, user.id, now, link || "", JSON.stringify(p.scope), JSON.stringify(p.targets), JSON.stringify(team.ar), JSON.stringify(team.desks), ...sets.map((k) => p.cols[k])),
       ...locNames.map((l) => env.DB.prepare("INSERT INTO locations (id, client_id, name, active, created_at) VALUES (?,?,?,1,?)").bind(uuid(), id, l, now)),
       ...(user.scope ? [env.DB.prepare("INSERT INTO client_access (id, client_id, user_id, level, granted_by, granted_by_name, at) VALUES (?,?,?,'edit',?,?,?)").bind(uuid(), id, user.id, user.id, user.name || "", now)] : []),
     ]);
@@ -16876,7 +16900,7 @@ const OPS = {
     let created = await one(env, "SELECT * FROM clients WHERE id = ?", id);
     try { created = (await ensureClientFolders(env, id)) || created; } catch (e) { /* recorded on the client; the hourly job tries again */ }
     await noticeResponsibility(env, user, created, {}, created);
-    await audit(env, user, "client.save", id, `created with locations ${locNames.join(", ")}; production file ${link ? link : "kept by Brahmastra"}; ` + (await describeProfile(env, created)).join("; "));
+    await audit(env, user, "client.save", id, `created with locations ${locNames.join(", ")}; production file ${link ? link : "kept by Brahmastra"}; ` + (await describeProfile(env, created)).join("; ") + (team.said ? "; who does the work: " + team.said : ""));
     // the EV folders the setup carries (whole client, or a location by its name): a folder that does not open is said, the client stays
     const evWarn = [];
     if (p.scope.includes("ev") && Array.isArray(payload.ev_folders) && payload.ev_folders.length) {
@@ -16905,7 +16929,7 @@ const OPS = {
     // make any that fail.
     const files = clientMonthFiles(env, user, id, p.scope, now).catch((e) => console.log("Month files: " + errText(e)));
     if (ctx && ctx.waitUntil) ctx.waitUntil(files); else await files;
-    return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: [], auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn, ev_make: evMake };
+    return { client: { id, name, code, follow_up_days: fu, active: !!active, created_at: now, team: team.ar, auto_allocate: true, locations: [], workbook_link: link || "" }, ev_warnings: evWarn, ev_make: evMake };
   },
   /* Delete a client with everything under it: locations, uploads, claims, notes, allocation history. Confirmed by name on the screen. */
   "clients.delete": async ({ env, user, payload }) => {
@@ -19821,6 +19845,21 @@ const OPS = {
     return { ...s, people: { to: s.people.to.map(({ email, ...p }) => ({ ...p, no_email: !email })), cc: s.people.cc.map(({ email, ...p }) => ({ ...p, no_email: !email })) },
       sent, send_at: "11:00 PM US Eastern (by the 22:17 run), Monday to Friday", can_edit: leadFor(user, cid), mails: await clientMails(env, cid) };
   },
+  /* Add client › Emails (owner, 29 Dec 2026, 2.263.0: "we should be able see details while creating client"): the same email for a client
+     that is not saved yet, from what is typed so far. what: "" (who gets it), "preview" (the email), "send" (a test to yourself). Saves nothing. */
+  "daysum.draft": async ({ env, user, payload }) => {
+    if (user.scope && (user.role !== "supervisor" || isSME(user))) throw denied("Adding a client is for team leads and above. Ask your team lead.");
+    const p = payload.profile && typeof payload.profile === "object" ? payload.profile : {}, resp = p.resp || {}, scope = SERVICES.map(([k]) => k).filter((k) => Array.isArray(p.scope) && p.scope.includes(k));
+    const name = str(payload.name, 160).trim() || "New client";
+    const c = { id: "new-client", name, code: str(payload.code, 20).trim().toUpperCase(), scope_json: JSON.stringify(scope), targets_json: JSON.stringify(p.targets && typeof p.targets === "object" ? p.targets : {}),
+      team_json: JSON.stringify((Array.isArray(payload.billers) ? payload.billers : []).map((x) => str(x, 60)).filter(Boolean).slice(0, TEAM_MAX)), roster_names_json: JSON.stringify([name]) };
+    for (const s of scope) { const [m, l, b] = RESP_COLS[s], r = resp[s] || {}; c[m] = "person"; c[l] = str(r.lead, 60) || null; c[b] = str(r.backup, 60) || null; c[BACKUP2[s]] = str(r.backup2, 60) || null; }
+    const s = await daySummary(env, c.id, { client: c, raciRow: null });
+    if (payload.what === "preview") return { subject: s.subject, html: dayHtml(s, env.APP_URL) };
+    if (payload.what === "send") return daySendMe(env, user, s);
+    const strip = ({ email, ...x }) => ({ ...x, no_email: !email });
+    return { subject: s.subject, people: { to: s.people.to.map(strip), cc: s.people.cc.map(strip) }, mails: MAIL_KINDS.map(([key, label, when]) => ({ key, label, when })) };
+  },
   /* The client's emails and their on / off switches (client card › Emails). */
   "clients.mails": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
@@ -19854,11 +19893,7 @@ const OPS = {
   "daysum.sendMe": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!inScope(user, cid)) throw outOfScope();
-    const me = await one(env, "SELECT name, email, email_missing FROM users WHERE id = ?", user.id);
-    if (!me || !me.email || me.email_missing) throw bad("Your account has no email to send it to.");
-    const s = await daySummary(env, cid);
-    await daySend(env, { ...s, subject: "Test · " + s.subject }, { only: { email: me.email, name: me.name } });
-    return { ok: true, to: me.email };
+    return daySendMe(env, user, await daySummary(env, cid));
   },
   /* each biller's production and QA targets on a client: their own, else the client's default */
   "daysum.targets": async ({ env, user, payload }) => {
@@ -19956,14 +19991,14 @@ const OPS = {
   },
   /* ---- Submission audit (2.220.0; owner, 23 Dec 2026): see SQA_PARAMS ---- */
   "sqa.me": async ({ env, user }) => {
-    const cls = user.role === "supervisor" ? await sqaClients(env, user) : [], emp = String(user.emp_id || "").toUpperCase(), ids = listArg(cls.map((c) => c.id));
+    const cls = await sqaClients(env, user), emp = String(user.emp_id || "").toUpperCase(), ids = listArg(cls.map((c) => c.id));
     const n = cls.length ? await one(env, `SELECT SUM(CASE WHEN rb_state = 'raised' THEN 1 ELSE 0 END) AS rb, SUM(CASE WHEN score < 1 AND fixed_at IS NULL AND rb_state <> 'raised' THEN 1 ELSE 0 END) AS rw FROM sqa_audits WHERE client_id IN ${IN_LIST}`, ids) : null;
     const mine = await one(env, "SELECT COUNT(*) AS n FROM sqa_audits WHERE submitter_id = ? OR (? <> '' AND submitter_emp = ?)", user.id, emp, emp);
     return { params: SQA_PARAMS, types: SQA_TYPES, pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, auditor: cls.length > 0, clients: cls, mine: (mine && mine.n) || 0, rebuttals: (n && n.rb) || 0, rework: (n && n.rw) || 0 };
   },
   /* the claims to audit: the Submission ledgers' rows with an Emp ID, worked in the dates, newest first, 200 a page */
   "sqa.list": async ({ env, user, payload }) => {
-    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (user.role !== "supervisor" || !cls.length) throw denied("The Submission audit is for the Submission team lead of a client.");
+    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (!cls.length) throw denied("The Submission audit is for the Submission team lead of a client, or who is picked as its auditor.");
     const [from, to] = sqaDates(payload), f = ["todo", "done", "wrong"].includes(payload.f) ? payload.f : "all", emp = str(payload.emp, 30).toUpperCase(), find = str(payload.q, 60).trim().toLowerCase(), page = Math.max(1, Math.min(500, Number(payload.page) || 1));
     const base = `FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id LEFT JOIN sqa_audits a ON a.ledger_id = r.ledger_id AND a.rid = r.rid
       WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.emp_id <> '' AND r.work_day >= ? AND r.work_day <= ? AND l.client_id IN ${IN_LIST}`, args = [from, to, listArg(cls.map((c) => c.id))];
@@ -20054,12 +20089,12 @@ const OPS = {
   /* where it stands for the dates (by Date worked): each person, each day, what was wrong most, every audit for the Excel; and the open
      rework and rebuttals, whatever their date */
   "sqa.deck": async ({ env, user, payload }) => {
-    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (user.role !== "supervisor" || !cls.length) throw denied("The Submission audit is for the Submission team lead of a client.");
+    const cls = await sqaClients(env, user, str(payload.client_id, 60)); if (!cls.length) throw denied("The Submission audit is for the Submission team lead of a client, or who is picked as its auditor.");
     const [from, to] = sqaDates(payload), ids = listArg(cls.map((c) => c.id)), cn = new Map(cls.map((c) => [c.id, c.name])), show = (a) => ({ ...sqaShow(a), client: cn.get(a.client_id) || "" });
     const list = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND work_day >= ? AND work_day <= ? ORDER BY work_day, submitter_name, at`, ids, from, to);
     const open = await all(env, `SELECT * FROM sqa_audits WHERE client_id IN ${IN_LIST} AND (score < 1 OR rb_state <> '') ORDER BY at DESC LIMIT 500`, ids);
     const worked = await all(env, `SELECT upper(r.emp_id) AS emp, MAX(r.emp_name) AS name, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.emp_id <> '' AND r.work_day >= ? AND r.work_day <= ? AND l.client_id IN ${IN_LIST} GROUP BY upper(r.emp_id)`, from, to, ids);
-    const us = await pqaPeople(env, [...worked.map((w) => w.emp), ...list.map((a) => a.submitter_emp)]), today = isoToday(), pip = await sqaPip(env, us, to < today ? new Date(Date.parse(to + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : today), wk = new Map(worked.map((w) => [w.emp, w])), g = (k) => { const m = new Map(); for (const a of list) { const x = k(a); if (!m.has(x)) m.set(x, []); m.get(x).push(a); } return m; };
+    const us = await pqaPeople(env, [...worked.map((w) => w.emp), ...list.map((a) => a.submitter_emp)]), today = isoToday(), pip = user.role !== "supervisor" ? new Map() : await sqaPip(env, us, to < today ? new Date(Date.parse(to + "T00:00:00Z") + 86400000).toISOString().slice(0, 10) : today), wk = new Map(worked.map((w) => [w.emp, w])), g = (k) => { const m = new Map(); for (const a of list) { const x = k(a); if (!m.has(x)) m.set(x, []); m.get(x).push(a); } return m; };
     const byEmp = g((a) => a.submitter_emp), emps = [...new Set([...wk.keys(), ...byEmp.keys()])], tally = new Map(); for (const a of list) for (const w of jsonListAny(a.wrong_json)) tally.set(w.key, (tally.get(w.key) || 0) + 1);
     return { from, to, pass: QA_PASS, total: { ...sqaFig(list), worked: worked.reduce((t, w) => t + w.n, 0) }, wrong: SQA_PARAMS.map((p) => ({ ...p, n: tally.get(p.key) || 0 })),
       people: emps.map((e) => { const l = byEmp.get(e) || [], u = us.get(e); return { emp: e, name: u ? u.name : (l[0] && l[0].submitter_name) || (wk.get(e) || {}).name || e, worked: wk.has(e) ? wk.get(e).n : 0, ...sqaFig(l), rework: l.filter((a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised").length, pip: pip.get(e) || null, own: !!u && u.id === user.id }; }).sort((a, b) => a.name.localeCompare(b.name)),

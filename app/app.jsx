@@ -2226,8 +2226,8 @@ const HELP_TOPICS = [
     s: ["Open Manage, then Clients & locations, then the Billers & today's team tab.", "Each client and location lists the billers mapped to it.", "A location with no billers of its own uses the client's billers.",
       "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
   { id: "addclient", t: "Add a new client", k: "add new client create client setup onboard customer practice", who: "Team leads and up", f: "l",
-    s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill the box on top: client name, the work we do, and for each desk a target or time and a team lead. Red boxes are still needed.",
-      "The bar at the bottom names what is left. When it is all filled, press Create client. The lines below the box are optional."], to: [["clients"]], p: ["Add client"] },
+    s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill the box on top: client name, the work we do, and for each desk a target or time, a team lead and who does the work (responsible). Red boxes are still needed.",
+      "The bar at the bottom names what is left. When it is all filled, press Create client. The lines below the box are optional: there you can also share the client, see who gets its emails and switch an email off."], to: [["clients"]], p: ["Add client"] },
   { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In step 3, Locations, type the name and press Add location.",
       "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]], p: ["Edit profile"] },
@@ -2236,9 +2236,9 @@ const HELP_TOPICS = [
       "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]], p: ["Edit profile"] },
   { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme recheck desk owner set person accountable", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile, then open RACI › Accountable: pick the team lead for each desk, and up to two backups (an SME or anyone) if you want. Press Save RACI.",
-      "RACI › Responsible has who does the work. Submission also names there who does the recheck after a claim is submitted.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
+      "RACI › Responsible has who does the work.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
   { id: "scopeauditor", t: "Pick the auditor for each scope of a client", k: "auditor audit quality scope select qa person posting submission rejection eligibility ar who checks the work", who: "Team leads and up", f: "l dl",
-    s: ["Open Manage, then Clients & locations, find the client and press Edit profile.", "Open step 6, Quality & Audit. Each scope has a line with the people who do its work.", "Press Select the auditor and pick a name. A person who does that scope's work is grey: nobody can audit their own work.",
+    s: ["Open Manage, then Clients & locations, find the client and press Edit profile.", "Open step 6, Quality & Audit. Each scope has a line with the people who do its work.", "Press Select the auditor and pick a name. A person who does that scope's work is grey: nobody can audit their own work. For Submission you can pick any team member: they audit the others' claims, never their own.",
       "Press Save Quality & Audit. The auditor gets a line in the bell and sees that client, view only, to audit it."], to: [["clients"]], p: ["Edit profile"] },
   { id: "share", t: "Share a client with someone (Shared with)", k: "share client crossover access view only can edit give access another team", who: "Team leads, managers and the VP", f: "l",
     s: ["Open Manage, then Clients & locations, and find the client card.", "Under Shared with, press + Share this client and pick the person.", "Pick View only (they can look, not change) or Can edit (they work it like their own client).",
@@ -3052,6 +3052,8 @@ const leadKind = (me) => (evOnlyUi(me) ? "ev" : deskOf(me, null) || "ar");
    team lead and up, and anyone else set on a client card (a backup sees what the lead sees). */
 const wfHas = (me) => me.role === "supervisor" || (me.resp_clients || []).length > 0;
 /* The tabs, with the less-used screens grouped under Work and Manage so the bar stays one row. */
+// a team member picked as a client's Submission auditor (owner, 29 Dec 2026)
+const subAuditor = (me) => (me.audit_scopes || []).includes("submission");
 const navFor = (me, ho, fb, at, tk) => {
   const inbox = fb && fb.reader ? [["feedback", "Feedback inbox"]] : [];
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
@@ -3079,7 +3081,7 @@ const navFor = (me, ho, fb, at, tk) => {
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : [MYPERF_NAV]), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : [MYPERF_NAV]), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor || subAuditor(me) ? [["qaaudit", !subAuditor(me) ? "AR audit" : me.qa_auditor ? "Audit" : "Submission audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
   const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), MYPERF_NAV, ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
   return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
 };
@@ -6203,6 +6205,8 @@ const SERVICES_UI = [["ar", "AR follow-up", "Calling payers and working denials:
   ["submission", "Submission", "Submitting and resubmitting claims"], ["rejection", "Rejections", "Fixing rejected claims, first priority"],
   ["ev", "Eligibility Verification", "Checking a patient's insurance before the appointment (the dental EV team)"]];
 const SERVICE_UI_NAME = Object.fromEntries(SERVICES_UI.map(([k, l]) => [k, l]));
+/* who does the work of a scope on Add client: AR's are the client's billers */
+const newTeamOf = (f, k) => (k === "ar" ? f.billers : (f.team || {})[k]) || [];
 const profileFrom = (c) => {
   const pick = (m, l, b) => (c && c[m] === "person" ? { lead: c[l] || "", backup: (b && c[b]) || "", backup2: (b && c[b + "2"]) || "" } : { lead: "", backup: "", backup2: "" });
   return { scope: (c && c.scope_of_work) || [], targets: (c && c.targets) || {}, tat: { posting: (c && c.posting_tat_hours) || 24, submission: (c && c.submission_tat_hours) || 24, subcheck: (c && c.subcheck_hours) || 48 },
@@ -6220,9 +6224,10 @@ function profileMissing(f, locCount) {
     else if (s === "ar" && Math.round(Number(f.targets[s])) > 5000) m.push(SERVICE_UI_NAME[s] + " target from 1 to 5000");
     if (s === "ev" && !(Number(f.targets.ev) >= 1 && Number(f.targets.ev) <= 5000)) m.push("Eligibility Verification daily target");
     if (!(f.resp[s] && f.resp[s].lead)) m.push(s === "ev" ? "Eligibility Verification supervisor" : SERVICE_UI_NAME[s] + " responsible person");
+    // a new client needs who does the work of every scope (owner, 29 Dec 2026)
+    if (f.isNew && !newTeamOf(f, s).length) m.push(SERVICE_UI_NAME[s] + " responsible (who does the work)");
   }
   for (const k of tatScopes(f.scope)) { const v = Number(f.tat[k]); if (!(v >= 1 && v <= 240)) m.push(SERVICE_UI_NAME[k] + " TAT"); }
-  if (f.scope.includes("submission") && !(f.resp.subcheck.mode === "biller" || (f.resp.subcheck.mode === "person" && f.resp.subcheck.lead))) m.push("who does the recheck after submitting");
   return m;
 }
 const evOnlyScope = (scope) => !!scope && scope.length > 0 && scope.every((k) => k === "ev");
@@ -6233,17 +6238,23 @@ const Step = ({ n, title, sub, note, fold, children }) => fold
   : <div className="group" id={"pstep-" + n}><div className="gt row" style={{ gap: 8 }}><span className="stepn">{n}</span>{title}</div>{sub && <div className="tiny muted" style={{ margin: "-4px 0 8px" }}>{sub}</div>}{children}</div>;
 const Star = () => <span className="need-star" title="Needed" aria-hidden="true">*</span>;
 /* Add client (2.240.0, owner 22 Dec 2026): everything a new client cannot be saved without, in one box on top. An empty needed box is
-   red; each ticked desk opens its row (target or TAT, team lead, backups). The optional steps are closed lines below it. */
-const needBox = (m) => (/client name/.test(m) ? "need-name" : /scope of work/.test(m) ? "need-scope" : /recheck/.test(m) ? "need-lead-subcheck"
-  : (/target|TAT/.test(m) ? "need-num-" : "need-lead-") + ((SERVICES_UI.find(([, l]) => m.startsWith(l)) || [""])[0]));
+   red; each ticked desk opens its row (target or TAT, team lead, who does the work, backups). The optional steps are closed lines below it. */
+const needBox = (m) => (/client name/.test(m) ? "need-name" : /scope of work/.test(m) ? "need-scope"
+  : (/who does the work/.test(m) ? "need-team-" : /target|TAT/.test(m) ? "need-num-" : "need-lead-") + ((SERVICES_UI.find(([, l]) => m.startsWith(l)) || [""])[0]));
 const needWord = (m) => m.charAt(0).toUpperCase() + m.slice(1).replace("responsible person", "team lead");
 function NeedLeft({ missing }) {
   const go = (m) => { const el = document.getElementById(needBox(m)) || document.getElementById("need-num-rejection"); if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "center" });
     const x = el.querySelector("input,button"); if (x) x.focus({ preventScroll: true }); };
   return <div className="need-left" aria-live="polite">{missing.length ? <><b>{missing.length} still needed:</b>{missing.map((m) => <button type="button" key={m} className="need-chip" onClick={() => go(m)}>{needWord(m)}</button>)}</> : <b className="green-ink">✓ Everything needed is filled.</b>}</div>;
 }
-function NewClientNeeded({ f, set, setResp, toggle, opts, missing }) {
-  const sub = f.resp.subcheck, bad = (k) => missing.some((m) => needBox(m) === k);
+function NewClientNeeded({ f, set, setResp, toggle, opts, missing, people, deptRe }) {
+  const setTeam = (k, ids) => set(k === "ar" ? { billers: ids } : { team: { ...f.team, [k]: ids } });
+  const teamCell = (k) => { const ids = newTeamOf(f, k), nm = (id) => (people.find((p) => p.id === id) || {}).name || "someone", mine = (p) => deptRe[k].test(p.department || "");
+    return <div id={"need-team-" + k} className={ids.length ? "" : "need-cb"}>
+      {ids.length > 0 && <div className="pill-list" style={{ gap: 4, marginBottom: 6 }}>{ids.map((id) => <span key={id} className="badge gray">{nm(id)}<button type="button" className="btn link sm" style={{ padding: "0 2px" }} aria-label={"Take off " + nm(id)} onClick={() => setTeam(k, ids.filter((x) => x !== id))}>×</button></span>)}</div>}
+      <Combo width={210} value="" onChange={(id) => { if (id) setTeam(k, [...ids, id]); }} placeholder={ids.length ? "Add one more…" : k === "ev" ? "Pick a verifier…" : k === "ar" ? "Pick a biller…" : "Pick a person…"}
+        options={people.filter((p) => !ids.includes(p.id)).sort((a, b) => (mine(b) - mine(a)) || (!!a.lead - !!b.lead) || a.name.localeCompare(b.name)).map((p) => ({ id: p.id, label: p.name, sub: [p.designation, p.department].filter(Boolean).join(" · ") }))} /></div>; };
+  const bad = (k) => missing.some((m) => needBox(m) === k);
   const numRow = (k) => { const day = k === "ar" || k === "ev", tk = k === "rejection" ? "submission" : k, v = day ? f.targets[k] : f.tat[tk];
     if (k === "rejection" && f.scope.includes("submission")) return <span className="small muted">Same as Submission</span>;
     return <span className="need-num" id={"need-num-" + k}><input className={"input" + (bad("need-num-" + tk) ? " need-in" : "")} type="number" min={1} max={day ? 5000 : 240} value={v || ""} aria-label={SERVICE_UI_NAME[k] + (day ? " target" : " TAT")} aria-required="true"
@@ -6254,16 +6265,13 @@ function NewClientNeeded({ f, set, setResp, toggle, opts, missing }) {
       <Field label={<>Short code <i className="need-opt">optional, shown on badges</i> <TextLimit v={f.code} max={12} /></>}><input className="input" value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase() })} /></Field></div>
     <div className="field" id="need-scope"><span>What do we do for this client? <Star /> <i className="need-opt">tick one or more</i></span>
       <div className={"need-scope" + (f.scope.length ? "" : " unticked")}>{SERVICES_UI.map(([k, l, d]) => <label key={k} title={d} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><b>{l}</b></label>)}</div></div>
-    {!f.scope.length ? <div className="need-wait">Tick the work above. The target and team lead boxes for each one open here.</div>
-      : <table className="need-desks"><thead><tr><th>Desk</th><th>Target or time <Star /></th><th>Team lead <Star /></th><th>Backup <i className="need-opt">optional</i></th></tr></thead><tbody>
+    {!f.scope.length ? <div className="need-wait">Tick the work above. The target, team lead and responsible boxes for each one open here.</div>
+      : <table className="need-desks"><thead><tr><th>Desk</th><th>Target or time <Star /></th><th>Team lead <Star /></th><th>Responsible <Star /> <i className="need-opt">who does the work</i></th><th>Backup <i className="need-opt">optional</i></th></tr></thead><tbody>
         {f.scope.map((k) => { const r = f.resp[k], ev = k === "ev"; return <tr key={k} data-desk={k}><td><b>{SERVICE_UI_NAME[k]}</b></td><td>{numRow(k)}</td>
-          <td><div id={"need-lead-" + k} className={r.lead ? "" : "need-cb"}><Combo width={230} value={r.lead} onChange={(v) => setResp(k, { lead: v })} placeholder={ev ? "Pick a supervisor…" : "Pick a team lead…"} options={opts(k)} /></div></td>
-          <td><div className="need-backs"><Combo width={210} value={r.backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder={ev ? "Supervisor 2…" : "Backup 1…"} options={opts(k).filter((o) => o.id !== r.lead)} />
-            {r.backup && <Combo width={210} value={r.backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder={ev ? "Supervisor 3…" : "Backup 2…"} options={opts(k).filter((o) => o.id !== r.lead && o.id !== r.backup)} />}</div></td></tr>; })}
-        {f.scope.includes("submission") && <tr data-desk="subcheck"><td><b>Submission recheck</b><div className="tiny muted">after submitting</div></td>
-          <td><span className="need-num"><input className="input" type="number" min={1} max={48} value={f.tat.subcheck || ""} placeholder="48" aria-label="Recheck after submitting" onChange={(e) => set({ tat: { ...f.tat, subcheck: e.target.value } })} /><span className="small muted">working hours{Number(f.tat.subcheck) > 48 ? ", saved as 48" : ", 48 at most"}</span></span></td>
-          <td><div id="need-lead-subcheck" className={bad("need-lead-subcheck") ? "need-cb need-backs" : "need-backs"}><Combo width={230} clearable={false} value={sub.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
-            {sub.mode === "person" && <Combo width={230} value={sub.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}</div></td><td></td></tr>}
+          <td><div id={"need-lead-" + k} className={r.lead ? "" : "need-cb"}><Combo width={200} value={r.lead} onChange={(v) => setResp(k, { lead: v })} placeholder={ev ? "Pick a supervisor…" : "Pick a team lead…"} options={opts(k)} /></div></td>
+          <td>{teamCell(k)}</td>
+          <td><div className="need-backs"><Combo width={180} value={r.backup} onChange={(v) => setResp(k, v ? { backup: v } : { backup: "", backup2: "" })} placeholder={ev ? "Supervisor 2…" : "Backup 1…"} options={opts(k).filter((o) => o.id !== r.lead)} />
+            {r.backup && <Combo width={180} value={r.backup2 || ""} onChange={(v) => setResp(k, { backup2: v })} placeholder={ev ? "Supervisor 3…" : "Backup 2…"} options={opts(k).filter((o) => o.id !== r.lead && o.id !== r.backup)} />}</div></td></tr>; })}
       </tbody></table>}
   </div>;
 }
@@ -6281,8 +6289,8 @@ const SETUP_ROWS = [
   ["ev_per_loc", "5. Appointment sheets (EV)", "A sheet per location?", "Yes / No"], ["ev_link", "5. Appointment sheets (EV)", "If No: this month's appointment sheets folder link", "https://…"],
   ...SETUP_SCOPES.flatMap(([k, l]) => [["lead_" + k, "6. Who is responsible (RACI, needed for each scope)", l + ": " + (k === "ev" ? "supervisor" : "accountable team lead") + " EMP ID", "PH1234"],
     ["backup_" + k, "6. Who is responsible (RACI, needed for each scope)", l + ": " + (k === "ev" ? "supervisors 2 and 3" : "backups (up to 2)") + " EMP IDs", "PH2001, PH2002"]]),
-  ["subcheck", "6. Who is responsible (RACI, needed for each scope)", "Submission: who rechecks after submitting", "Biller, or an EMP ID"],
-  ["billers", "9. AR billers", "Biller EMP IDs, a comma between", "PH3001, PH3002"]];
+  ["billers", "7. Who does the work (needed for each scope)", "AR follow-up: billers' EMP IDs, a comma between", "PH3001, PH3002"],
+  ...SETUP_SCOPES.filter(([k]) => k !== "ar").map(([k, l]) => ["team_" + k, "7. Who does the work (needed for each scope)", l + ": EMP IDs of who does it, a comma between", "PH3003, PH3004"])];
 const SETUP_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 function setupDays(v) {
   const t = String(v || "").toLowerCase().replace(/to|–|—/g, "-").replace(/\s+/g, "");
@@ -6297,7 +6305,7 @@ function setupDays(v) {
 }
 function setupSheetBook() {
   const rows = [["Step", "Field", "Answer", "Choices / example", "Key"], ...SETUP_ROWS.map(([k, st, fl, ex]) => [st, fl, "", ex, k]),
-    [], ["", "People by EMP ID only, never names. Quality & Audit, who works each desk and the day summary emails: on the client card once it is made.", "", "", ""]];
+    [], ["", "People by EMP ID only, never names. Quality & Audit, sharing and the emails: on Add client, or on the client card once it is made.", "", "", ""]];
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws["!cols"] = [{ wch: 34 }, { wch: 56 }, { wch: 34 }, { wch: 44 }, { hidden: true, wch: 4 }];
   ws["!autofilter"] = { ref: "A1:D" + (SETUP_ROWS.length + 1) };
@@ -6335,9 +6343,11 @@ function readSetupSheet(rows, users) {
     const lead = a["lead_" + k] ? who(a["lead_" + k], l) : "", backs = list(a["backup_" + k]).slice(0, 2).map((x) => who(x, l + " backup")).filter(Boolean);
     if (lead || backs.length) resp[k] = { lead, backup: backs[0] || "", backup2: backs[1] || "" };
   }
-  if (a.subcheck) resp.subcheck = /^biller/i.test(a.subcheck) ? { mode: "biller", lead: "" } : { mode: "person", lead: who(a.subcheck, "Submission recheck") };
   if (Object.keys(resp).length) patch.resp = resp;
   if (a.billers) patch.billers = list(a.billers).map((x) => who(x, "AR biller")).filter(Boolean);
+  const team = {};
+  for (const [k, l] of SETUP_SCOPES) if (k !== "ar" && a["team_" + k]) { const ids = [...new Set(list(a["team_" + k]).map((x) => who(x, l + ", who does the work")).filter(Boolean))]; if (ids.length) team[k] = ids; }
+  if (Object.keys(team).length) patch.team = team;
   return { patch, issues, filled: Object.keys(a).length };
 }
 /* New client's Workflow line (page 2.270.0): the standard workflow, or the changes this client needs (sent on Create client). */
@@ -6365,7 +6375,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       // 2.156.0: Brahmastra makes the appointment sheets (default), or the team pastes its own folder links
       evMode: "make", evDays: "1111100", evPerLoc: false,
       // 2.174.0: Add client is the same card as Edit profile: Quality & Audit and the AR billers are filled before Create client
-      qa: { auditors: {}, target: "98" }, ...p }; });
+      qa: { auditors: {}, target: "98" }, shares: [], mailsOff: [], billers: [], team: {}, ...p }; });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   // 2.156.0: the new client setup sheet
@@ -6378,7 +6388,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
       const { patch, issues, filled } = readSetupSheet(rows, ctx.users || []);
       if (!filled) { setSetup({ issues: ["Nothing in the Answer column. Use the setup sheet from Download setup sheet."], filled: 0 }); return; }
-      setF((x) => { const n = { ...x, ...patch, targets: { ...x.targets, ...(patch.targets || {}) }, tat: { ...x.tat, ...(patch.tat || {}) }, resp: { ...x.resp } };
+      setF((x) => { const n = { ...x, ...patch, targets: { ...x.targets, ...(patch.targets || {}) }, tat: { ...x.tat, ...(patch.tat || {}) }, resp: { ...x.resp }, team: { ...x.team, ...(patch.team || {}) } };
         for (const [k, v] of Object.entries(patch.resp || {})) n.resp[k] = { ...(x.resp[k] || {}), ...v };
         if (patch.evLink) n.evf = [...x.evf.filter((y) => !(y.location === "" && y.kind === "prod")), { location: "", kind: "prod", link: patch.evLink }];
         delete n.evLink; return n; });
@@ -6390,6 +6400,8 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
   const toggle = (k) => setF((x) => ({ ...x, scope: x.scope.includes(k) ? x.scope.filter((y) => y !== k) : SERVICES_UI.map(([s]) => s).filter((s) => s === k || x.scope.includes(s)) }));
   const people = ctx.users.filter((u) => u.active).sort((a, b) => a.name.localeCompare(b.name));
   const deptRe = { ar: /^(ar|accounts)/i, posting: /posting/i, submission: /submission/i, rejection: /submission|rejection/i, ev: /eligib|^ev$/i };
+  // Add client: every active person, outside the team lead's own span too (who does the work, the auditors, the shares)
+  const dirQ = useRpc("users.directory", {}, [], isNew), everyone = (dirQ.data && dirQ.data.people) || people;
   const setEvf = (location, kind, link) => setF((x) => { const rest = x.evf.filter((y) => !(y.location === location && y.kind === kind)); return { ...x, evf: [...rest, { location, kind, link }] }; });
   const evfOf = (location, kind) => (f.evf.find((y) => y.location === location && y.kind === kind) || {}).link;
   const opts = (k) => people.slice().sort((a, b) => ((deptRe[k] && deptRe[k].test(b.department || "")) - (deptRe[k] && deptRe[k].test(a.department || ""))) || ((b.role === "supervisor") - (a.role === "supervisor")) || a.name.localeCompare(b.name))
@@ -6426,7 +6438,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
     try {
       // seen: the client as this form opened it; if someone saved it since, the server refuses instead of undoing their change
       const r = await rpc("clients.save", { id: client ? client.id : undefined, name: f.name.trim(), code: f.code, follow_up_days: f.follow_up_days, active: f.active, seen: client ? client.stamp : undefined,
-        locations: isNew ? f.locations : undefined, profile: { scope: f.scope, targets: f.targets, tat: f.tat, resp: f.resp, target_why: f.targetWhy || undefined },
+        locations: isNew ? f.locations : undefined, profile: { scope: f.scope, targets: f.targets, tat: f.tat, resp: f.resp, target_why: f.targetWhy || undefined, team: isNew ? Object.fromEntries(f.scope.map((k) => [k, newTeamOf(f, k)])) : undefined },
         ev_make: isNew && f.scope.includes("ev") && f.evMode === "make" ? { days: f.evDays, per_location: !!(f.evPerLoc && f.locations.length) } : undefined,
         ev_folders: isNew && f.scope.includes("ev") && f.evMode !== "make" ? f.evf.filter((x) => String(x.link || "").trim() && (!x.location || f.locations.includes(x.location))).map((x) => ({ ...x, link: x.link.trim() })) : undefined });
       toast(isNew ? f.name.trim() + " created. Everyone set as responsible sees it now." : "Client profile saved.");
@@ -6434,11 +6446,17 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       if (r && r.ev_warnings && r.ev_warnings.length) toast("EV not set: " + r.ev_warnings.join("; ") + ". Add it on the client card.", "err");
       // a workflow change asked while creating (page 2.270.0): to the feedback people, and on the new client card
       if (isNew && r && r.client && f.wfMode === "changes") { try { await rpc("clients.wfAsk", { client_id: r.client.id, text: f.wfText.trim() }); toast("Workflow change sent to the feedback people."); } catch (e) { toast("Workflow change not sent: " + e.message + ". Ask it on the client card (Workflow).", "err"); } }
-      // the setup sheet's AR billers (2.156.0)
-      if (isNew && r && r.client && (f.billers || []).length) { try { await rpc("clients.saveTeam", { client_id: r.client.id, team: f.billers }); } catch (e) { toast("AR billers not set: " + e.message + ". Add them on the client card.", "err"); } }
       // Quality & Audit typed before Create client (2.174.0): saved on the new client
       const picks = Object.fromEntries(f.scope.filter((k) => (f.qa.auditors[k] || []).length).map((k) => [k, f.qa.auditors[k].map((x) => x.id)]));
       if (isNew && r && r.client && (Object.keys(picks).length || Number(f.qa.target) !== 98)) { try { await rpc("clients.saveQa", { client_id: r.client.id, auditors: picks, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + " Set it in Quality & Audit.", "err"); } }
+      // Sharing and the email switches picked before Create client (page 2.307.0)
+      if (isNew && r && r.client) {
+        const own = new Set(f.scope.flatMap((k) => [...newTeamOf(f, k), f.resp[k].lead, f.resp[k].backup, f.resp[k].backup2])), sharesNow = f.shares.filter((s) => !own.has(s.user_id)), bad = [];   // someone set on the client since has it already
+        for (const s of sharesNow) { try { await rpc("clients.accessSave", { client_id: r.client.id, user_id: s.user_id, level: s.level }); } catch (e) { bad.push(e.message); } }
+        if (sharesNow.length > bad.length) toast("Shared with " + plural(sharesNow.length - bad.length, "person", "people") + ".");
+        if (bad.length) toast("Not shared: " + bad.join(" ") + " Share it on the client card.", "err");
+        for (const kind of f.mailsOff) { try { await rpc("clients.setMail", { client_id: r.client.id, kind, on: false }); } catch (e) { toast("An email is still on: " + e.message + " Switch it off on the client card, Emails.", "err"); } }
+      }
       if (stay === true) { set({ targetWhy: "" }); await onSaved(r && r.client, { stay: true }); setBusy(false); return; }
       onSaved(r && r.client, isNew ? { made: true } : undefined);
     } catch (e) { setErr(e.message); }
@@ -6452,7 +6470,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       <div className="stack" style={{ minWidth: 0, flex: 1 }}>
         {err && <div className="alert err">{err}</div>}
         {made && <div className="alert info made-note"><b>{client.name} is created.</b> This is its card: finish any step left here now, or close and come back with Edit profile.</div>}
-        {isNew && <NewClientNeeded f={f} set={set} setResp={setResp} toggle={toggle} opts={opts} missing={missing} />}
+        {isNew && <NewClientNeeded f={f} set={set} setResp={setResp} toggle={toggle} opts={opts} missing={missing} people={everyone} deptRe={deptRe} />}
         {isNew && <div className="setup-res">
           <div className="row wrap-any" style={{ gap: 8, alignItems: "center" }}><span className="small muted" title="People by EMP ID">Setup sheet sent back by the client or team lead?</span>
             <label className="btn sm">Fill from setup sheet<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { fillSetup(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
@@ -6489,11 +6507,9 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
             {f.scope.includes("ar") && <Field label="AR follow-up target" hint="Claims a day for each biller (allocation gives 10 more)"><input className="input" type="number" min={1} max={5000} value={f.targets.ar || ""} onChange={(e) => set({ targets: { ...f.targets, ar: e.target.value } })} placeholder="claims a day" /></Field>}
             {f.scope.includes("ev") && <Field label="Daily EV target" hint="Verifications a day for each verifier (a verifier's own target can be set later, with a reason)"><input className="input" type="number" min={1} max={5000} value={f.targets.ev || ""} onChange={(e) => set({ targets: { ...f.targets, ev: e.target.value } })} placeholder="25" /></Field>}
             {tatScopes(f.scope).map((k) => <Field key={k} label={SERVICE_UI_NAME[k] + " TAT"} hint={k === "submission" && !f.scope.includes("submission") ? "Working hours · Rejections use it" : "Working hours"}><input className="input" type="number" min={1} max={240} value={f.tat[k] || ""} onChange={(e) => set({ tat: { ...f.tat, [k]: e.target.value } })} placeholder="24" /></Field>)}
-            {f.scope.includes("submission") && <Field label="Recheck after submitting" hint={Number(f.tat.subcheck) > 48 ? "Saved as 48: the recheck is never later than 48 working hours" : "Working hours · 48 unless the client needs it sooner (never more than 48)"}>
-              <input className="input" type="number" min={1} max={48} value={f.tat.subcheck || ""} onChange={(e) => set({ tat: { ...f.tat, subcheck: e.target.value } })} placeholder="48" /></Field>}
           </div> : <div className="tiny muted">Pick the scope of work first.</div>}
         </Step>}
-        {isNew ? <NewProfileMore c={draftC} f={f} set={set} ctx={ctx} me={me} files={
+        {isNew ? <NewProfileMore c={draftC} f={f} set={set} ctx={ctx} me={me} everyone={everyone} files={
           <Step n="7" title={f.scope.includes("ev") ? "Files and appointment sheets" : "Files"} fold note={f.scope.includes("ev") && f.evMode === "link" ? "Paste your EV folder links" : "Made by itself"} sub="Made by Brahmastra, nothing to link.">
           <div className="small">In the Purviewautomate OneDrive, <b>Brahmastra Clients › {f.name.trim() || "client"}</b> with <b>Inventory</b> (drop the client's inventory files here; Upload inventory opens it) and <b>Production</b> with a folder per scope (AR, Payment posting, Submission, Rejections), each with a new file every month (e.g. <span className="mono">AR Production - {f.name.trim() || "client"} - Nov 2026.xlsx</span>), one row per entry or desk action. And <b>QA</b> with <b>QA AR</b> and <b>QA EV</b> (Payment posting and Submission QA come later). Everyone at Purview can open them with the link on the client card.</div>
           {f.scope.includes("ev") && <div className="ev-make mt8">
@@ -6543,10 +6559,10 @@ const auditorsOf = (c, k) => (k === "ar" ? c.qa_people : (c.qa_auditors || {})[k
 const auditScopes = (c) => { const s = (c.scope_of_work || []).filter((k) => SERVICE_UI_NAME[k]); return s.length ? s : ["ar"]; };
 function ProfileNav({ f, missing, c, me, extra, filesNeed, raciTab, setRaciTab }) {
   const has = (re) => missing.some((m) => re.test(m)), row = raciRowOf(extra, c);
-  const noLead = !f.scope.length || has(/responsible|supervisor/), noCheck = has(/who does the recheck/);
-  const sub = { r: noCheck || (!!row && row.desks.some((d) => !d.r.length)), a: noLead, c: !!row && !row.c.length, i: !!row && !row.i.length };
-  const steps = [["1", "Details", !f.name.trim()], ["2", "Scope of work", !f.scope.length], ["3", "Locations", has(/location/)], ["4", "Target and TAT", !f.scope.length || has(/target|TAT|recheck opens/)],
-    ["5", "RACI", noLead || noCheck], ...PROFILE_MORE(c, me).map(([n, l]) => [n, l, n === "6" ? auditScopes(c).some((k) => !auditorsOf(c, k).length) : n === "7" ? filesNeed > 0 : false])];
+  const noLead = !f.scope.length || has(/responsible|supervisor/);
+  const sub = { r: !!row && row.desks.some((d) => !d.r.length), a: noLead, c: !!row && !row.c.length, i: !!row && !row.i.length };
+  const steps = [["1", "Details", !f.name.trim()], ["2", "Scope of work", !f.scope.length], ["3", "Locations", has(/location/)], ["4", "Target and TAT", !f.scope.length || has(/target|TAT/)],
+    ["5", "RACI", noLead], ...PROFILE_MORE(c, me).map(([n, l]) => [n, l, n === "6" ? auditScopes(c).some((k) => !auditorsOf(c, k).length) : n === "7" ? filesNeed > 0 : false])];
   const go = (n) => { const el = document.getElementById("pstep-" + n); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const mark = (bad) => <span className={bad ? "amber-ink" : "green-ink"}>{bad ? "!" : "✓"}</span>;
   return <nav className="profile-nav" aria-label="Profile steps">{steps.map(([n, l, bad]) => <React.Fragment key={n}>
@@ -6555,29 +6571,58 @@ function ProfileNav({ f, missing, c, me, extra, filesNeed, raciTab, setRaciTab }
   </React.Fragment>)}</nav>;
 }
 /* Add client (2.174.0, owner; 2.240.0: closed lines under the needed box). Quality & Audit and the AR billers are filled here and
-   saved with Create client; the steps that need the client to exist say so, and the card stays open on the new client to finish them. */
-function NewProfileMore({ c, f, set, ctx, me, files }) {
+   saved with Create client, and so are the shares and the email switches (owner, 29 Dec 2026); the card stays open on the new client to finish them. */
+/* Add client › Sharing (owner, 29 Dec 2026: "should be able to share the client at the same time"): the people picked get the client with Create client. */
+function NewClientShare({ f, set, ctx, me, people }) {
+  const has = new Set([me.id, ...f.shares.map((s) => s.user_id), ...f.scope.flatMap((k) => { const r = f.resp[k] || {}; return [...newTeamOf(f, k), r.lead, r.backup, r.backup2]; })]);
+  const all = new Set((ctx.users || []).filter((u) => u.is_admin || u.access_all).map((u) => u.id));   // they see every client already
+  const nm = (id) => (people.find((p) => p.id === id) || {}).name || "someone";
+  return <div className="new-share">
+    <Combo width={320} value="" onChange={(id) => { if (id) set({ shares: [...f.shares, { user_id: id, level: "view" }] }); }} placeholder="Pick a biller, team lead or manager…"
+      options={people.filter((p) => !has.has(p.id) && !all.has(p.id)).map((p) => ({ id: p.id, label: p.name, sub: [p.designation, p.department].filter(Boolean).join(" · ") }))} />
+    {f.shares.map((s) => <div key={s.user_id} className="row mt8" data-share={s.user_id} style={{ gap: 8, alignItems: "center" }}><b className="small" style={{ minWidth: 180 }}>{nm(s.user_id)}</b>
+      <div className="seg2" role="radiogroup" aria-label={"Access of " + nm(s.user_id)}>{[["view", "View only"], ["edit", "Can edit"]].map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={s.level === v} className={s.level === v ? "on" : ""} onClick={() => set({ shares: f.shares.map((x) => (x.user_id === s.user_id ? { ...x, level: v } : x)) })}>{l}</button>)}</div>
+      <button type="button" className="btn link sm" aria-label={"Take off " + nm(s.user_id)} onClick={() => set({ shares: f.shares.filter((x) => x.user_id !== s.user_id) })}>×</button></div>)}
+    <div className="tiny muted mt8">View only: they see this client's claims, dashboards and reports. Can edit: they can also upload, allocate and answer, like their own client. Shared when you press Create client.</div></div>;
+}
+/* Add client › Emails (owner, 29 Dec 2026: "we should be able see details while creating client"): who gets the day summary from the names picked
+   so far, the email itself, a test, and each email on or off. Nothing is saved before Create client. */
+function NewClientEmails({ f, set }) {
+  const draft = { name: f.name.trim(), code: f.code, billers: f.billers || [], profile: { scope: f.scope, targets: f.targets, resp: f.resp } };
+  const sig = useSettled(JSON.stringify(draft)), lead = f.scope.some((k) => f.resp[k] && f.resp[k].lead);
+  const q = useRpc("daysum.draft", JSON.parse(sig), [sig], lead), s = lead ? q.data : null;
+  const [prev, setPrev] = useState(false), [busy, setBusy] = useState(false), off = f.mailsOff;
+  const test = async () => { setBusy(true); try { const r = await rpc("daysum.draft", { ...draft, what: "send" }); toast("Sent to " + r.to + "."); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  if (!lead) return <div className="tiny muted">Pick a team lead in the top box: who gets the emails shows here.</div>;
+  return <div className="stack" style={{ gap: 8 }}><ErrorBox error={q.error} />{!s ? (q.error ? null : <Loading />) : <>
+    <div className="small"><b>Day summary email</b> <span className="tiny muted">every working day by 11:00 PM US Eastern</span></div>
+    <div className="small"><span className="tiny muted">Subject</span> <b>{s.subject}</b></div>
+    <DayPeople p={s.people} />
+    <div className="tiny muted">Filled from the top box and Purview Shastra. It changes when you change a name.</div>
+    <div className="row" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => setPrev(true)}>Preview the email</button><button type="button" className="btn sm" disabled={busy} onClick={test}>{busy ? "Sending…" : "Send me a test"}</button></div>
+    <div className="small mt8"><b>Emails for this client</b> <span className="tiny muted">On: it goes out as usual. Off: it is not sent for this client. Saved with Create client.</span></div>
+    <MailSwitches can mails={s.mails.map((m) => ({ ...m, on: !off.includes(m.key) }))} onSet={(m, on) => set({ mailsOff: on ? off.filter((k) => k !== m.key) : [...off, m.key] })} /></>}
+    {prev && <DayPreview draft={draft} onClose={() => setPrev(false)} />}</div>;
+}
+function NewProfileMore({ c, f, set, ctx, me, files, everyone }) {
   const more = PROFILE_MORE(c, me), on = (n) => more.some(([k]) => k === n);
-  const people = ((ctx && ctx.users) || []).filter((u) => u.active).sort((a, b) => ((b.role === "user") - (a.role === "user")) || a.name.localeCompare(b.name));
   const after = (t) => <div className="tiny muted after-create">{t}</div>;
   const setQa = (patch) => set({ qa: { ...f.qa, ...patch } });
-  const billers = (f.billers || []).map((id) => ({ id, name: (people.find((u) => u.id === id) || {}).name || "someone" }));
   const picked = f.scope.filter((k) => (f.qa.auditors[k] || []).length).length;
-  const doers = (k) => (k === "ar" ? billers : []);
+  const doers = (k) => newTeamOf(f, k).map((id) => ({ id, name: (everyone.find((u) => u.id === id) || {}).name || "someone" }));
   return <>
-    <Step fold note={billers.length ? plural(billers.length, "AR biller") : "Filled from Purview Shastra"} n="5" title="RACI" sub="Who does the work, and who is Consulted and Informed. The accountable team leads are in the box on top.">
-      {f.scope.includes("ar") ? <PeoplePicker label="AR billers on this client" value={billers} onChange={(v) => set({ billers: v.map((x) => x.id) })} people={people} cap={200} />
-        : <div className="tiny muted">AR billers are for AR follow-up: tick it in the top box to add them.</div>}
-      {after("Billers are saved with Create client. The other desks, Consulted and Informed fill from Purview Shastra by themselves: change them on this card right after Create client.")}</Step>
+    <Step fold note="Filled from Purview Shastra" n="5" title="RACI" sub="The team leads and who does the work are in the box on top.">
+      {after("Consulted and Informed fill from Purview Shastra by themselves: change them on this card right after Create client.")}</Step>
     <Step fold note={picked ? plural(picked, "auditor") + " picked" : "Can be added later"} n="6" title="Quality & Audit" sub="Pick who checks the work of each scope, and the quality target.">
-      {f.scope.length ? <AuditorTable rows={f.scope.map((k) => ({ key: k, label: SERVICE_UI_NAME[k], r: doers(k), lead: f.resp[k] && f.resp[k].lead }))} value={f.qa.auditors} onChange={(auditors) => setQa({ auditors })} people={people} later />
+      {f.scope.length ? <AuditorTable rows={f.scope.map((k) => ({ key: k, label: SERVICE_UI_NAME[k], r: doers(k), lead: f.resp[k] && f.resp[k].lead }))} value={f.qa.auditors} onChange={(auditors) => setQa({ auditors })} people={everyone} later />
         : <div className="tiny muted">Pick the work in the top box first.</div>}
       <div className="row mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={f.qa.target} onChange={(e) => setQa({ target: e.target.value })} /></Field></div>
       {after("Saved with Create client. Each biller's audit stage: on this card right after.")}</Step>
     {files}
-    <Step fold note="Can be added later" n="8" title="Sharing" sub="People outside this client's own team who can open it.">{after("Share it on this card right after Create client.")}</Step>
-    {on("9") && <Step fold note="Starts by itself for the team leads" n="9" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
-      {after("Starts by itself for the team leads in the top box. Preview and send me a test on this card right after Create client.")}</Step>}
+    <Step fold note={f.shares.length ? "Shared with " + plural(f.shares.length, "person", "people") : "Can be added later"} n="8" title="Sharing" sub="People outside this client's own team who can open it.">
+      {evOnlyUi(me) ? after("An AR team lead or the admin shares it on the client card.") : <NewClientShare f={f} set={set} ctx={ctx} me={me} people={everyone} />}</Step>
+    {on("9") && <Step fold note={f.mailsOff.length ? plural(f.mailsOff.length, "email") + " switched off" : "Starts by itself for the team leads"} n="9" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed.">
+      <NewClientEmails f={f} set={set} /></Step>}
   </>;
 }
 function ProfileMore({ c, ctx, me, extra, onNeed }) {
@@ -6779,7 +6824,6 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
             <ClientPeople c={c} ctx={ctx} dir={dir} ro={c.can_edit === false} onSaved={reload} focus={focusPeople} />
             <ResponsibilityRow c={c} dept="posting" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="submission" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
-            <ResponsibilityRow c={c} dept="subcheck" ctx={ctx} onSaved={reload} me={me} readOnly={c.can_edit === false} />
             <ResponsibilityRow c={c} dept="rejection" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <AccessRow c={c} ctx={ctx} me={me} onSaved={reload} dir={dir} /></details>
           {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
@@ -8663,8 +8707,8 @@ function DayPeople({ p }) {
     <div className="row" style={{ gap: 8, alignItems: "flex-start" }}><span className="tiny muted" style={{ width: 28, paddingTop: 4 }}>Cc</span><div className="day-chips">{p.cc.length ? p.cc.map(chip) : <span className="tiny muted">nobody</span>}</div></div>
   </div>;
 }
-function DayPreview({ clientId, onClose }) {
-  const q = useRpc("daysum.preview", { client_id: clientId }, [clientId]);
+function DayPreview({ clientId, draft, onClose }) {
+  const q = useRpc(draft ? "daysum.draft" : "daysum.preview", draft ? { ...draft, what: "preview" } : { client_id: clientId }, [clientId]);
   return <Modal title="The day summary email" sub={q.data ? q.data.subject : ""} wide onClose={onClose}>
     <ErrorBox error={q.error} />{!q.data ? <Loading /> : <iframe title="Email preview" className="day-frame" sandbox="" srcDoc={q.data.html} />}
   </Modal>;
@@ -8703,6 +8747,10 @@ const pct1ui = (x) => (x == null ? "–" : String(Math.round(x * 10) / 10));
 /* The client card › Emails: each email Brahmastra sends about the client, with an On / Off switch (owner, 18 Dec 2026: "daily
    emails which we share, give option to turn on and off emails in the client card"). Team leads and up on the client switch it;
    every change is in the Change history. Off: that email is not sent for this client; the screens stay the same. */
+const MailSwitches = ({ mails, can, busy, onSet }) => <table className="t mt8 mail-switches"><tbody>{mails.map((m) => <tr key={m.key} className={m.on ? "" : "mail-off"}>
+  <td><b>{m.label}</b><div className="tiny muted">{m.when}</div></td>
+  <td className="r">{can ? <div className="seg2">{[[true, "On"], [false, "Off"]].map(([v, l]) => <button type="button" key={l} aria-pressed={m.on === v} className={m.on === v ? "on" : ""} disabled={busy || m.on === v} onClick={() => onSet(m, v)}>{l}</button>)}</div>
+    : <span className={"badge " + (m.on ? "green" : "gray")}>{m.on ? "On" : "Off"}</span>}</td></tr>)}</tbody></table>;
 function ClientMails({ c, onChange }) {
   const q = useRpc("clients.mails", { client_id: c.id }, [c.id]);
   const [busy, setBusy] = useState("");
@@ -8714,10 +8762,7 @@ function ClientMails({ c, onChange }) {
     <div className="od-box mt8 mail-box">
       <div className="small row between" style={{ flexWrap: "wrap", gap: 6 }}><b>Emails for this client</b><span className="tiny muted">On: the email goes out as usual. Off: it is not sent for {c.name}.</span></div>
       <ErrorBox error={q.error} />
-      {d && <table className="t mt8 mail-switches"><tbody>{d.mails.map((m) => <tr key={m.key} className={m.on ? "" : "mail-off"}>
-        <td><b>{m.label}</b><div className="tiny muted">{m.when}</div></td>
-        <td className="r">{d.can_edit ? <div className="seg2">{[[true, "On"], [false, "Off"]].map(([v, l]) => <button key={l} className={m.on === v ? "on" : ""} disabled={!!busy || m.on === v} onClick={() => set(m, v)}>{l}</button>)}</div>
-          : <span className={"badge " + (m.on ? "green" : "gray")}>{m.on ? "On" : "Off"}</span>}</td></tr>)}</tbody></table>}
+      {d && <MailSwitches mails={d.mails} can={d.can_edit} busy={!!busy} onSet={set} />}
     </div>);
 }
 /* The client card: who gets the day summary, and each biller's production and QA targets (changed with a reason, never one's own). */
@@ -14613,6 +14658,11 @@ function AuditPage(props) {
       <React.Fragment key={s.cur}>{s.cur === "ev" ? <EvAudit me={me} go={props.go} /> : s.cur === "posting" ? <DeskQaView {...props} embedded /> : s.cur === "submission" ? <SubAudit {...props} /> : <QualityAuditView {...props} embedded />}</React.Fragment></>}
   </div>;
 }
+/* Audit for a team member who audits Submission (owner, 29 Dec 2026); an AR biller keeps the AR audit (My quality) beside it */
+function MemberAudit(props) {
+  const { me, params } = props, list = [...(me.qa_auditor || !deskOf(me, null) ? ["ar"] : []), "submission"], [cur, setCur] = useState(params && list.includes(params.scope) ? params.scope : "submission");
+  return <div className="stack"><h1>Audit</h1><ScopeSwitch s={{ list, cur, set: setCur }} />{cur === "ar" ? <QualityAuditView {...props} embedded /> : <SubAudit {...props} member />}</div>;
+}
 const AUDIT_SUBS = [["dash", "Dashboard"], ["rebut", "Rebuttals"], ["rework", "Rework"], ["errors", "Error list"]];
 function EvAudit({ me, go }) {
   const [tab, setTab] = useState("dash"), l = AUDIT_SUBS.find(([k]) => k === tab)[1];
@@ -14640,14 +14690,14 @@ function SqaPeriod({ month, setMonth, clientId, setClientId, clients }) {
 function SubAudit(props) {
   const q = useRpc("sqa.me", {}, []), d = q.data, [n, setN] = useState(0), [open, setOpen] = useState(null), [tab, setTab] = useState((props.params && props.params.tab) || "");
   const again = () => { setN((x) => x + 1); q.reload(); };
-  const subs = !d ? [] : [...(d.auditor ? [["todo", "Claims"], ["dash", "Dashboard"], ["rebut", "Rebuttals", d.rebuttals, "red"], ["rework", "Rework", d.rework, "amber"]] : []), ...(d.mine ? [["mine", "My quality"]] : []), ["errors", "Error list"]];
+  const subs = !d ? [] : [...(d.auditor ? [["todo", "Claims"], ...(props.member ? [] : [["dash", "Dashboard"]]), ["rebut", "Rebuttals", d.rebuttals, "red"], ["rework", "Rework", d.rework, "amber"]] : []), ...(d.mine ? [["mine", "My quality"]] : []), ["errors", "Error list"]];
   const cur = subs.some(([k]) => k === tab) ? tab : (subs[0] || [])[0];
   return <div className="stack">
     <div className="row between" style={{ alignItems: "flex-end" }}><div className="sub">Submission quality, claim by claim, on your tracker's 11 points. Score: the right ones out of 11. A wrong Facility, Insurance or Patient / DOS makes it 0%. Pass {d ? Math.round(d.pass * 100) : 98}%.</div>
       <div className="seg2" style={{ flexWrap: "wrap" }}>{subs.map(([k, l, c, tone]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setTab(k)}>{l}{c ? <span className={"badge " + tone} style={{ marginLeft: 6 }}>{c}</span> : null}</button>)}</div></div>
     <ErrorBox error={q.error} />
     {!d ? (q.error ? null : <Loading />) : <>
-      {!d.auditor && <div className="alert info small">The Submission audit is done by the Submission team lead of the client. You audit no Submission client.</div>}
+      {!d.auditor && <div className="alert info small">The Submission audit is done by the Submission team lead of the client, or the auditor picked on the client card. You audit no Submission client.</div>}
       {cur === "todo" ? <SqaClaims meta={d} version={n} onOpen={setOpen} onChanged={again} /> : cur === "dash" ? <SqaDash meta={d} version={n} setTab={setTab} go={props.go} onOpen={setOpen} />
         : cur === "rebut" || cur === "rework" ? <SqaAnswers key={cur} what={cur} version={n} onOpen={setOpen} onChanged={again} /> : cur === "mine" ? <SqaMine onChanged={again} /> : <SqaErrorList params={d.params} />}
       {open && <SqaModal meta={d} r={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); again(); }} />}</>}
@@ -15771,20 +15821,22 @@ function ClientWhoWorks({ c, row }) {
     {row && <div className="tiny muted">RACI: Consulted {names(row.c).join(", ") || "–"} · Informed {names(row.i).join(", ") || "–"}{(c.access || []).length ? " · shared with " + c.access.map((a) => a.name).join(", ") : ""}</div>}</div>;
 }
 /* The auditor of each scope (owner, 24 Dec 2026): one line a scope, its responsible people, then the auditor. Who does the scope's work
-   cannot be picked, and but for AR an auditor is an SME or above. rows: { key, label, r, lead }; value: { scope: [{ id, name }] }. */
+   cannot be picked, and but for AR and Submission an auditor is an SME or above. Submission lists every team member, its own people too (owner, 29 Dec 2026):
+   nobody can audit a claim they worked, the server checks each one. rows: { key, label, r, lead }; value: { scope: [{ id, name }] }. */
 function AuditorTable({ rows, value, onChange, people, ro, later }) {
   const [extra, setExtra] = useState({});
   const pick = (k, i, id) => { const cur = (value[k] || []).slice(), p = id && people.find((x) => x.id === id); if (p) cur[i] = { id: p.id, name: p.name }; else cur.splice(i, 1);
     onChange({ ...value, [k]: cur.filter((x, n, a) => x && a.findIndex((y) => y.id === x.id) === n) }); setExtra({ ...extra, [k]: false }); };
   const optsOf = (d, now) => { const does = new Set(d.r.map((p) => p.id)), have = new Set((value[d.key] || []).map((p) => p.id));
-    const list = people.filter((p) => ((does.has(p.id) || d.key === "ar" || p.lead || p.role === "supervisor") && !have.has(p.id)) || (now && p.id === now.id));
+    const team = d.key === "submission", subm = (p) => team && /submission/i.test(p.department || "");
+    const list = people.filter((p) => ((does.has(p.id) || d.key === "ar" || team || p.lead || p.role === "supervisor") && !have.has(p.id)) || (now && p.id === now.id));
     if (now && !list.some((p) => p.id === now.id)) list.unshift(now);
-    const off = (p) => does.has(p.id) && !(now && now.id === p.id);   // shown grey, with why
-    return list.sort((a, b) => (off(a) - off(b)) || ((b.id === d.lead) - (a.id === d.lead))).map((p) => ({ id: p.id, label: p.name, off: off(p), sub: off(p) ? "Cannot pick: does this work" : p.id === d.lead ? "Suggested: team lead of this scope" : [p.designation, p.department].filter(Boolean).join(" · ") })); };
+    const off = (p) => !team && does.has(p.id) && !(now && now.id === p.id);   // shown grey, with why
+    return list.slice().sort((a, b) => (off(a) - off(b)) || ((b.id === d.lead) - (a.id === d.lead)) || (subm(b) - subm(a))).map((p) => ({ id: p.id, label: p.name, off: off(p), sub: off(p) ? "Cannot pick: does this work" : p.id === d.lead ? "Suggested: team lead of this scope" : team && does.has(p.id) ? "Does this work too: audits the others' claims, not their own" : [p.designation, p.department].filter(Boolean).join(" · ") })); };
   return <div className="table-wrap auditor-wrap"><table className="t auditor-t"><thead><tr><th>Scope</th><th>Responsible (does the work)</th><th>Auditor (checks the work)</th><th></th></tr></thead>
     <tbody>{rows.map((d) => { const v = value[d.key] || [], slots = ro ? [] : [...v, ...(!v.length || extra[d.key] ? [null] : [])];
       return <tr key={d.key} data-scope={d.key}><td><b>{d.label}</b></td>
-        <td><div className="pill-list" style={{ gap: 4 }}>{d.r.slice(0, 8).map((p) => <span key={p.id} className="badge gray">{p.name}</span>)}{d.r.length > 8 && <span className="tiny muted">+{d.r.length - 8} more</span>}{!d.r.length && <span className="tiny muted">{later && d.key !== "ar" ? "from Purview Shastra, after Create client" : "nobody yet: add them in step 5 RACI"}</span>}</div></td>
+        <td><div className="pill-list" style={{ gap: 4 }}>{d.r.slice(0, 8).map((p) => <span key={p.id} className="badge gray">{p.name}</span>)}{d.r.length > 8 && <span className="tiny muted">+{d.r.length - 8} more</span>}{!d.r.length && <span className="tiny muted">{later ? "pick them in the top box" : "nobody yet: add them in step 5 RACI"}</span>}</div></td>
         <td>{ro ? v.map((p) => p.name).join(", ") || "–" : slots.map((p, i) => <div key={p ? p.id : "new"} style={{ marginTop: i ? 4 : 0 }}><Combo value={p ? p.id : ""} onChange={(id) => pick(d.key, i, id)} placeholder="Select the auditor…" options={optsOf(d, p)} /></div>)}
           {!ro && v.length > 0 && !extra[d.key] && <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setExtra({ ...extra, [d.key]: true })}>+ One more auditor</button>}</td>
         <td>{v.length ? <span className="small"><span className="green-ink">✓</span> Set</span> : <span className="badge amber">{later ? "Can wait" : "Needed"}</span>}</td></tr>; })}</tbody></table></div>;
@@ -15810,7 +15862,7 @@ function ProfileQaStep({ c, ctx, me, qaQ, row, extra }) {
     <ErrorBox error={err} />
     <div className="row" style={{ gap: 6, marginBottom: 8 }}>{set > 0 && <span className="badge green">{plural(set, "scope")} {set === 1 ? "has" : "have"} an auditor</span>}{need > 0 && <span className="badge amber">{need} {need === 1 ? "needs" : "need"} an auditor</span>}</div>
     <AuditorTable rows={rows} value={picks} onChange={(v) => { setTouched(true); setPicks(v); }} people={people} ro={!can} />
-    <div className="tiny muted mt8">Nobody can audit their own work. Not only the auditor: {canAuditToo(c)}{rows.some((d) => d.key === "ar") ? ", and for AR who is Consulted or Informed" : ""}.</div>
+    <div className="tiny muted mt8">Nobody can audit their own work; for Submission a team member can audit the others' claims. Not only the auditor: {canAuditToo(c)}{rows.some((d) => d.key === "ar") ? ", and for AR who is Consulted or Informed" : ""}.</div>
     <div className="row between mt8" style={{ gap: 8, alignItems: "flex-end" }}><Field label="Quality target (%)" hint="Green at the target and above"><input className="input" style={{ width: 90 }} type="number" min={50} max={100} step={0.5} value={target} disabled={!can} onChange={(e) => setTarget(e.target.value)} /></Field>
       {can && <button className="btn primary" style={{ marginBottom: 6 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save Quality & Audit"}</button>}</div>
     {team.length > 0 && <div className="mt8"><div className="small"><b>Billers' audit stage</b> <span className="tiny muted">(sets how much of their work is audited; fresher and Outlier are worked out by themselves)</span></div>
@@ -15844,11 +15896,7 @@ function ProfileRaci({ c, f, opts, setResp, ctx, me, extra, tab, setTab, busy, m
     {cur === "r" && <>{desks.map((d) => <div key={d.key} className="raci-line" data-desk={d.key}><b>{d.label}</b>
       {d.key === "ar" ? <div><ClientPeople c={c} ctx={ctx} dir={extra.dir} ro={c.can_edit === false} onSaved={() => { extra.reload && extra.reload(); raciQ.reload && raciQ.reload(); }} /></div>
         : <DeskTeamLine c={c} d={d} people={people} ro={!sup || !row || !row.can_edit} onSaved={() => raciQ.reload && raciQ.reload()} />}</div>)}
-      {f.scope.some((k) => !desks.some((d) => d.key === k)) && <div className="tiny amber-ink mt8">A scope ticked now shows here once you press Save RACI.</div>}
-      {f.scope.includes("submission") && <><div className="raci-line"><b>Submission recheck</b><div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <Combo width={230} clearable={false} value={f.resp.subcheck.mode} onChange={(v) => setResp("subcheck", { mode: v })} placeholder="Who does the recheck…" options={[{ id: "person", label: "A person" }, { id: "biller", label: "The biller who sent it" }]} />
-        {f.resp.subcheck.mode === "person" && <Combo width={230} value={f.resp.subcheck.lead} onChange={(v) => setResp("subcheck", { lead: v })} placeholder="Person…" options={opts("submission")} />}
-        <span className="tiny muted">who checks the claim after it is submitted</span></div></div>{saveBtn}</>}</>}
+      {f.scope.some((k) => !desks.some((d) => d.key === k)) && <div className="tiny amber-ink mt8">A scope ticked now shows here once you press Save profile.</div>}</>}
     {cur === "a" && (f.scope.length ? <><div className="table-wrap raci-lead-wrap"><table className="t raci-leads"><thead><tr><th>Desk</th><th>Team lead</th><th>Backup 1</th><th>Backup 2</th></tr></thead>
       <tbody>{f.scope.map((k) => { const x = f.resp[k], ev = k === "ev", not = (...ids) => opts(k).filter((o) => !ids.includes(o.id)); return <tr key={k} data-desk={k}><td><b>{SERVICE_UI_NAME[k]}</b>{ev && <div className="tiny muted">all three get the month-end reminder</div>}</td>
         <td><Combo value={x.lead} onChange={(v) => setResp(k, { lead: v })} placeholder={ev ? "Supervisor…" : "Team lead…"} options={opts(k)} /></td>
@@ -19609,7 +19657,7 @@ function App() {
     : view === "clients" || view === "locations" ? <ClientsHub {...props} initialTab={view === "locations" ? "billers" : undefined} />
     : view === "saag" ? <SaagView {...props} />
     : (view === "qaaudit" || view === "deskqa") && me.role === "supervisor" ? <AuditPage {...props} params={view === "deskqa" ? { ...(nav.params || {}), scope: "posting" } : nav.params} />
-    : view === "qaaudit" ? <QualityAuditView {...props} />
+    : view === "qaaudit" ? (subAuditor(me) ? <MemberAudit {...props} /> : <QualityAuditView {...props} />)
     : view === "deskqa" ? <DeskQaView {...props} />
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
     : (view === "queue" || view === "mydesk") && me.role === "supervisor" && !me.acting_lead ? <MyDeskView {...props} />

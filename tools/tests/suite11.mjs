@@ -104,7 +104,7 @@ const me = (await A("auth.me")).user.id;
 r = await T(async () => A("clients.save", { name: "Dr. Montella Eye Care", code: "MON" }));
 ok("nothing but a name is refused (scope needed), a location is not asked for (2.153.0)", !r.ok && /scope of work/.test(r.e) && !/location/.test(r.e), r.e);
 r = await T(async () => A("clients.save", { name: "Dr. Montella Eye Care", locations: ["Main"], profile: { scope: ["ar", "posting", "submission"], targets: { ar: 40 }, resp: { ar: { lead: U("Tina Lead").id } } } }));
-ok("each part of the scope needs a target (not Payment posting) and a person", !r.ok && !/daily target for Payment posting/.test(r.e) && /responsible for Payment posting/.test(r.e) && /responsible for Submission/.test(r.e) && /rechecks submitted claims/.test(r.e), r.e);
+ok("each part of the scope needs a target (not Payment posting) and a person", !r.ok && !/daily target for Payment posting/.test(r.e) && /responsible for Payment posting/.test(r.e) && /responsible for Submission/.test(r.e) && !/recheck/.test(r.e), r.e);
 r = await T(async () => A("clients.save", { name: "Dr. Montella Eye Care", locations: ["Main"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: "nobody-like-this" } } } }));
 ok("only active people", !r.ok && /only people who are active/.test(r.e), r.e);
 r = await T(async () => AR("clients.save", { name: "Dr. Montella Eye Care", locations: ["Main"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: U("Tina Lead").id } } } }));
