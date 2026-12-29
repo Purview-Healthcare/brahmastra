@@ -195,6 +195,13 @@ S("7. Two claim numbers of one patient on the same DOS stay two claims (2.253.0)
   const b2 = await cid(31); ok("sent to AR as its own claim", !!b2 && b2 !== a && (await lrow(N(31))).claim_id === b2, [a, b2]);
   const src = W.match(/const ledgerOtherNo = .*\n/)[0]; ok("a made-up number or the account number is not another number", /!isGeneratedNo\(c\)/.test(src) && /c\.account_no/.test(src));
 }
+S("8. The Submission stack counts what was set in Brahmastra (owner, 29 Dec 2026: \"stack of user? like we have for posting & ar\")");
+{
+  const L = (await rows("SELECT next_step FROM ledger_rows WHERE gone = 0 AND emp_id = 'U1' AND work_day = '2026-12-22' AND next_step <> ''")).map((r) => r.next_step), want = L.reduce((n, x) => n + (/^Submitted/.test(x) ? 1 : 0.5), 0);
+  NOW += 24 * 3600000; const q = as((await login(U.Q1.email, "pw-" + U.Q1.email)).token);
+  const uma = (await q("stack.month", { month: "2026-12", scope: "submission" })).rows.find((r) => r.name === "Uma Submitter");
+  ok("a filed claim is 1, any other worked claim is a half", want > 2 && uma.achieved === want, [want, uma.achieved, L]);
+}
 
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);
