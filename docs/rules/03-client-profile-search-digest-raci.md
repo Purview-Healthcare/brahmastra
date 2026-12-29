@@ -69,7 +69,7 @@ if that person leaves, the next save gives it to the biller).
   **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
 - **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
   "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. **Submission lists every
-  team member too, its own people included** (owner, 29 Dec 2026, server 2.261.0): a member picked gets an Audit tab with the Submission
+  team member too, its own people included** (owner, 29 Dec 2026, server 2.263.0): a member picked gets an Audit tab with the Submission
   claims, rebuttals and rework of that client, no dashboard and no PIP column, and can never audit a claim they worked. For Payment
   posting, Rejections and EV an auditor is an SME or above; (Check: suite245.) an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
   are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit

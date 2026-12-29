@@ -1,4 +1,4 @@
-/* Suite 245 (owner, 29 Dec 2026, 2.261.0 / page 2.307.0): Add client shares and shows the emails while creating; who does the work is a must for
+/* Suite 245 (owner, 29 Dec 2026, 2.263.0 / page 2.307.0): Add client shares and shows the emails while creating; who does the work is a must for
    every scope; a team member audits Submission; the Submission recheck is off the client card. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";

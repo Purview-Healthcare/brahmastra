@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.261.0";
+const VERSION = "2.263.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1849,10 +1849,19 @@ async function monthFilesCron(env, max = 12) {
   }
   return { fresh };
 }
-/* A new client's files for this month (2.165.0): one Production file a scope, and the AR QA tracker */
+/* This month's Submission / Posting ledgers a client's scope asks for and that are not there yet (2.262.0); a failed one waits for the hourly job */
+async function clientLedgers(env, user, clientId, scope, at) {
+  if (!env.MS_CLIENT_SECRET) return 0;
+  let made = 0;
+  for (const k of LEDGER_KINDS.filter((k) => (scope || []).includes(k))) { try { if ((await ledgerMake(env, user, clientId, k, istISO(at).slice(0, 7))).made) made++; } catch (e) { console.log("New client's ledger " + k + ": " + errText(e)); } }
+  return made;
+}
+/* A new client's files for this month (2.165.0): one Production file a scope, and the AR QA tracker. 2.262.0 (owner, 29 Dec 2026: "submission
+   ledger should create automatically once the client has been created"): its Submission and Posting ledgers too, by its scope, and first */
 async function clientMonthFiles(env, user, clientId, scope, at) {
   if (!env.MS_CLIENT_SECRET) return { made: 0 };
   const tok = await graphAppToken(env); let made = 0;
+  made += await clientLedgers(env, user, clientId, scope, at);
   for (const k of Object.keys(SCOPE_FOLDER).filter((k) => (scope || []).includes(k))) { try { await clientProductionFile(env, tok, clientId, at, k); made++; } catch (e) { console.log("Production file " + k + ": " + errText(e)); } }
   if ((scope || []).some((k) => k !== "ev")) { try { await qaMake(env, user, clientId, qaMonthOf(at), tok); made++; } catch (e) { console.log("QA tracker: " + errText(e)); } }
   return { made };
@@ -6180,7 +6189,7 @@ async function checkProfile(env, p, { isNew, locations }) {
     if (v < 1 || v > 240) miss.push(`the ${SERVICE_NAME[k]} TAT in working hours (1 to 240)`); else cols[k + "_tat_hours"] = v;
   }
   if (scope.includes("submission")) {
-    // off the client card since 2.261.0 (owner, 29 Dec 2026: "remove this submission recheck option"): the recheck stays a step after
+    // off the client card since 2.263.0 (owner, 29 Dec 2026: "remove this submission recheck option"): the recheck stays a step after
     // submitting. What a client had stays; with nothing set (or the person left) the biller who sent the claim does it.
     // when the recheck opens: 48 working hours after submitting unless the client needs it sooner (never later than 48)
     const sh = p.tat && p.tat.subcheck != null && p.tat.subcheck !== "" ? Math.round(num(p.tat.subcheck, 0)) : SUBCHECK_HOURS;
@@ -6279,7 +6288,7 @@ const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_jso
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
-// but for AR an auditor is an SME or above; Submission can also be a team member (owner, 29 Dec 2026, 2.261.0)
+// but for AR an auditor is an SME or above; Submission can also be a team member (owner, 29 Dec 2026, 2.263.0)
 const AUDIT_BY_TEAM = ["submission"];
 const auditPick = (user, clientId, ...kinds) => !!user && kinds.some((k) => (user.role === "supervisor" || AUDIT_BY_TEAM.includes(k)) && !!(user.audit_picks && user.audit_picks[k] && user.audit_picks[k].has(clientId)));
 const scopePre = async (env) => ({ cls: await all(env, SCOPE_CLIENTS_SQL), grants: await all(env, "SELECT user_id, client_id, level FROM client_access") });
@@ -11166,9 +11175,10 @@ async function ledgerMake(env, user, clientId, kind, month, opt = {}) {
   const path = [CLIENT_ROOT, odClientName(c), "Production", SCOPE_FOLDER[ledgerDeskOf(kind)], it.name].join(" › "), now = Date.now();
   const id = have ? have.id : uuid();
   if (have) await run(env, "UPDATE ledgers SET drive_id = ?, item_id = ?, name = ?, path = ?, web_url = ? WHERE id = ?", drive, it.id, it.name, path, link, id);
-  else await run(env, `INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  // a new client's ledger and the button (or the hourly job) at the same moment: the first one stays, the other takes it
+  else if (!changesOf(await run(env, `INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (client_id, kind, month) DO NOTHING`,
     id, clientId, kind, month, label, drive, it.id, it.name, path, link, opt.history ? "would" : ((await one(env, "SELECT mode FROM ledgers WHERE client_id = ? AND kind = ? AND history = 0 ORDER BY month DESC LIMIT 1", clientId, kind)) || {}).mode || "would",
-    opt.history ? 1 : 0, now, (user && user.name) || "Brahmastra");
+    opt.history ? 1 : 0, now, (user && user.name) || "Brahmastra"))) return { ledger: await one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", clientId, kind, month), made: false };
   if (two) {
     await run(env, "UPDATE ledgers SET layout = 'two' WHERE id = ?", id);
     // its Fax entry ledger of the month, when nobody typed in it: switched off (the OneDrive file stays)
@@ -12810,12 +12820,17 @@ async function ledgerCron(env) {
   // rows given to someone: after the syncs, so a row marked Done is judged on the sheet as it is now
   try { await ledgerAssignCron(env); } catch (e) { console.log("Ledger rows given: " + errText(e)); }
 }
-/* the 1st of a month: this month's two ledgers for every client that has had ledgers */
+/* every hour: this month's ledgers still missing, for every client that has had ledgers (the 1st of a month), and since 2.262.0 for every
+   client with Submission / Payment posting in its scope (a new client whose ledger could not be made at once, or a scope added later).
+   Clients that had ledgers go first; the rest in any order, so one that keeps failing does not hold up the others */
 async function ledgerMonthStart(env) {
   if (!env.MS_CLIENT_SECRET) return;
   const month = isoToday().slice(0, 7);
-  const want = await all(env, `SELECT DISTINCT l.client_id, l.kind FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0
-    AND NOT EXISTS (SELECT 1 FROM ledgers n WHERE n.client_id = l.client_id AND n.kind = l.kind AND n.month = ?) LIMIT 4`, month);
+  const want = await all(env, `SELECT w.client_id, w.kind, MAX(w.had) AS had FROM (
+      SELECT l.client_id, l.kind, 1 AS had FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0
+      ${LEDGER_KINDS.map((k) => `UNION ALL SELECT id, '${k}', 0 FROM clients WHERE active = 1 AND scope_json LIKE '%"${k}"%'`).join(" ")}) w
+    WHERE NOT EXISTS (SELECT 1 FROM ledgers n WHERE n.client_id = w.client_id AND n.kind = w.kind AND n.month = ?)
+    GROUP BY w.client_id, w.kind ORDER BY had DESC, RANDOM() LIMIT 4`, month);
   for (const w of want) { if (w.kind === "fax" && month >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", w.client_id))) continue;
     try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + errText(e)); } }
 }
@@ -16860,6 +16875,8 @@ const OPS = {
         await noticeResponsibility(env, user, { id: ex.id, name }, ex, { ...ex, ...p.cols });
       }
       if (changes.length) await audit(env, user, "client.save", ex.id, changes.join("; "));
+      // 2.262.0 (owner, 29 Dec 2026: "as soon as somebody selects submission as a scope of work"): a ledger the saved scope asks for is made at once, after the answer
+      if (p && active) { const made = clientLedgers(env, user, ex.id, p.scope, Date.now()).catch((e) => console.log("New client's ledger: " + errText(e))); if (ctx && ctx.waitUntil) ctx.waitUntil(made); else await made; }
       return { client: { id: ex.id, name, code, follow_up_days: fu, active: !!active, workbook_link: link } };
     }
     // Team leads and above add clients (SMEs and billers cannot). Someone with a span gets edit access to the client they add, so it opens for them.
@@ -19828,7 +19845,7 @@ const OPS = {
     return { ...s, people: { to: s.people.to.map(({ email, ...p }) => ({ ...p, no_email: !email })), cc: s.people.cc.map(({ email, ...p }) => ({ ...p, no_email: !email })) },
       sent, send_at: "11:00 PM US Eastern (by the 22:17 run), Monday to Friday", can_edit: leadFor(user, cid), mails: await clientMails(env, cid) };
   },
-  /* Add client › Emails (owner, 29 Dec 2026, 2.261.0: "we should be able see details while creating client"): the same email for a client
+  /* Add client › Emails (owner, 29 Dec 2026, 2.263.0: "we should be able see details while creating client"): the same email for a client
      that is not saved yet, from what is typed so far. what: "" (who gets it), "preview" (the email), "send" (a test to yourself). Saves nothing. */
   "daysum.draft": async ({ env, user, payload }) => {
     if (user.scope && (user.role !== "supervisor" || isSME(user))) throw denied("Adding a client is for team leads and above. Ask your team lead.");
