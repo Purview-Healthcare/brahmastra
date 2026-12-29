@@ -16552,18 +16552,23 @@ function wfCharts(c) {
   }
   if (as.submission || as.rejection) {
     const led = c.ledger.submission || c.ledger.fax, checker = c.checker || biller, k = sub ? "submission" : "rejection", page = sub ? P.sub : P.rej, title = [sub && WF_NAME.submission, has("rejection") && WF_NAME.rejection].filter(Boolean).join(" & ");
-    const nodes = [n("ar", 0, 0, sub ? "AR sends a claim" : "Claim is rejected", sub ? "Need to submit or resubmit" : "AR sends it to Rejections", biller, [P.claims]),
+    const nodes = [n("ar", 0, 0, sub ? "AR claim" : "Claim is rejected", sub ? "AR sends it to submit or resubmit" : "AR sends it to Rejections", biller, [P.claims]),
       n("do", 1, 1, sub ? "Claim is worked" : "Rejection is fixed", c.tat.submission + " working hours to finish", sub ? subber : rejecter, [page]),
       n("done", 2, 0, sub ? "Submitted" : "Sent again", led ? "Date, type and mode are filled in" : "Marked Completed, with proof", sub ? subber : rejecter, [page]),
-      n("re", 3, 0, "Recheck", `Within ${c.tat.recheck} working hours: did the payer accept it?`, as.submission === "check" ? "You" : checker, [page], { mine: as.submission === "check" }),
+      n("re", 3, 0, "Recheck", `${sub ? "AR claim: did" : "Did"} the payer accept it? Within ${c.tat.recheck} working hours`, as.submission === "check" ? "You" : checker, [page], { mine: as.submission === "check" }),
       n("ok", 4, 0, "Accepted", "Back to AR, follow-up in 15 days", biller, [P.claims], END),
       n("rej", 3, 1, "Rejected", "The rejection is fixed, then sent again", has("rejection") ? (mine("rejection") ? sup("rejection") : rejecter) : subber, [has("rejection") ? P.rej : page], S("rejection")),
-      n("you", 1, 2, "Supervisor steps in", led ? "Rows with a problem and late claims: fix, assign or close" : "Late claims: assign to someone or put on hold", sup(k), [page], S(k)),
+      n("you", 1, 2, led ? "Late, or has a problem" : "Claim is late", led ? "Supervisor fixes it, gives it to someone or closes it" : "Supervisor gives it to someone else or puts it on hold", sup(k), [page], S(k)),
       n("help", 2, 2, "Help needed", `From AR${ev ? ", EV" : ""} or the client. The answer comes back`, ev ? "AR, EV or client" : "AR or client", [page])];
     const links = [["ar", "do"], ["do", "done"], ["do", "help"], ["do", "you", "", "two"], ["done", "re"], ["re", "ok"], ["re", "rej"], ["rej", "do", "send again"]];
-    if (sub && (c.ledger.fax || c.ledger.two)) nodes.push(n("new", 0, 2, "Fax claim comes in", c.ledger.two ? "Typed on the Fresh Claim Submission sheet" : "Typed in the Fax entry ledger", "Data entry", [page]));
-    else if (sub && c.ledger.submission) nodes.push(n("new", 0, 2, "New claim", "Typed in the Submission ledger", subber, [page]));
-    if (sub && led) links.push(["new", "do"]);
+    // 2.308.0 (owner, 29 Dec 2026: "only AR submission is available, not the fresh submission"): fresh claims are on every client's chart, ledger or
+    // not. They are not AR's: they come from the client, the supervisor gives them out, and once submitted they are added to AR. No recheck.
+    if (sub) {
+      if (c.ledger.fax || c.ledger.two) { nodes.push(n("new", 0, 2, "Fresh claim: fax comes in", c.ledger.two ? "Typed on the Fresh Claim Submission sheet" : "Typed in the Fax entry ledger", "Data entry", [page])); links.push(["new", "do"]); }
+      else { nodes.push(n("new", 0, 2, "Fresh claims come in", subLedClient(c) ? "The client's inventory is uploaded" : "New claims from the client, in the Submission ledger", subLedClient(c) ? sup(k) : subber, [page], subLedClient(c) ? S(k) : {}),
+        n("give", 0, 1, "Fresh claims given out", "Supervisor assigns them, or shares them evenly", sup(k), [page], S(k))); links.push(["new", "give"], ["give", "do"]); }
+      nodes.push(n("fresh", 3, 2, "Fresh claim: added to AR", "Once submitted. Follow-up in 15 days", "Brahmastra", [P.claims], END)); links.push(["done", "fresh"]);
+    }
     out.push({ key: "submission", title, nodes, links });
   }
   if (as.posting) {
@@ -16584,7 +16589,7 @@ function wfCharts(c) {
         n("ar", 0, 0, "AR sends a claim", "Need to post, or a posting correction", ar, [P.claims]),
         n("do", 1, 0, "Payment is posted", `On the Payment posting page, in ${c.tat.posting} working hours`, poster, [P.post]),
         n("full", 2, 0, "Paid in full", "The balance is $0", "Brahmastra", [P.post]), n("cl", 3, 0, "Claim closed", "Open for audit only", "", [P.claims], END),
-        n("you", 1, 1, "Supervisor steps in", "Late claims: assign to someone or put on hold", me_, [P.post], Y),
+        n("you", 1, 1, "Claim is late", "Supervisor gives it to someone else or puts it on hold", me_, [P.post], Y),
         n("bal", 2, 1, "Balance left", "Reason and next action are picked", poster, [P.post]),
         n("toar", 3, 1, "AR supervisor", "Sees it in Needs attention", ask ? arSup : "AR", [P.att, P.claims], S("ar")), n("bk", 4, 1, "Biller works it", "First on the biller's list", ar, [P.claims], END),
         n("aud", 0, 1, "Posting audit", "A sample is checked. Errors go back to the poster", me_, [P.paud], Y)],
@@ -16648,7 +16653,7 @@ function wfStdClient(id, name, p, users) {
 }
 function WfStandardModal({ c, onClose }) {
   const charts = c.scope.length ? wfCharts(c) : [], [tab, setTab] = useState(""), ch = charts.find((x) => x.key === tab) || charts[0];
-  return <Modal wide title={"Standard workflow · " + c.name} sub="Every client follows this. Only the work this client has is shown." onClose={onClose}>
+  return <Modal full title={"Standard workflow · " + c.name} sub="Every client follows this. Only the work this client has is shown." onClose={onClose}>
     <div className="alert warn" style={{ marginBottom: 10 }}>{WF_STD_NOTE}</div>
     {ch ? <WfChart key={ch.key} name={c.name} chart={ch} open={() => null} tabs={charts.map((x) => [x.key, x.title])} onTab={setTab} /> : <Empty>Tick the work we do for this client first.</Empty>}
   </Modal>;
