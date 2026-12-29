@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.254.0";
+const VERSION = "2.256.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8447,6 +8447,10 @@ const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "su
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
+/* A claim the team closed in Brahmastra (the biller's entry, or the team lead's Close) stays closed when a later file still lists it
+   (owner, 29 Dec 2026, 2.256.0: closed accounts came back on the allocations). Two kinds still open again: one Posting closed (a payer
+   take-back, the owner keeps that) and one only an earlier file had closed (that file's word, and the new file says otherwise). */
+const teamClosed = (c) => !!c && c.state === "closed" && !postedClosed(c) && !/^Closed in \w+ file/.test(c.state_reason || "") && !(c.state_reason === "Upload undone" && !c.last_status_code);
 /* A claim Posting closed can be read by anyone on its client (owner, 12 Dec 2026, 2.135.0: before, by anyone signed in, on any client). */
 const postedClosedFor = (user, c) => postedClosed(c) && inScope(user, c.client_id);
 async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (await canSeeClaim(env, user, c)); }
@@ -16844,7 +16848,7 @@ const OPS = {
       const b = await one(env, "SELECT id, client_id FROM batches WHERE id = ?", bid);
       if (!b || b.client_id !== client.id) throw bad("Unknown batch.");
     }
-    const counts = { inserted: 0, updated: 0, reopened: 0, closed: 0, excluded: 0, skipped: 0 };
+    const counts = { inserted: 0, updated: 0, reopened: 0, closed: 0, excluded: 0, skipped: 0, kept_closed: 0 };   // kept_closed: part of updated
     const seen = new Set();
     // a row with neither a claim number nor a patient is no claim (a blank or stray line): skipped, never stored as an empty claim (QA6-Q7)
     // a row that is not an object (null, a number, a list) is no claim either: skipped, never read as one (QA9-05: a null was a 500)
@@ -16858,7 +16862,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -16933,10 +16937,12 @@ const OPS = {
       prevIds.push(ex.id);
       let newState = ex.state, reason = null, clearAssign = 0;
       if (exclude) {
-        if (closedInFile && ex.state !== "in_progress") { newState = "closed"; reason = "Closed in " + rk + " file" + (vals.file_status ? ": " + vals.file_status : ""); counts.closed++; }
+        if (teamClosed(ex)) counts.updated++;   // closed by the team already: it keeps its own reason
+        else if (closedInFile && ex.state !== "in_progress") { newState = "closed"; reason = "Closed in " + rk + " file" + (vals.file_status ? ": " + vals.file_status : ""); counts.closed++; }
         else if (ex.state === "open" || ex.state === "assigned") { newState = "excluded"; reason = exclude; counts.excluded++; }
         else counts.updated++;
-      } else if (ex.state === "closed" || ex.state === "excluded") { newState = "open"; reason = "Reopened by " + rk + " upload"; clearAssign = 1; counts.reopened++; }
+      } else if (teamClosed(ex)) { counts.updated++; counts.kept_closed++; }
+      else if (ex.state === "closed" || ex.state === "excluded") { newState = "open"; reason = "Reopened by " + rk + " upload"; clearAssign = 1; counts.reopened++; }
       else counts.updated++;
       // an unassigned claim the worked file gives a later follow-up leaves the pool until that date (the date as the UPDATE below keeps it)
       if (newState === "open" && followUp) {
@@ -17010,6 +17016,44 @@ const OPS = {
     let named = null;
     if (final && !payload.again) { try { named = await namedGive(env, user, client, today, bid); } catch (e) { console.log("Assign To: " + errText(e)); } }
     return { batch_id: bid, ...counts, ...(named && named.length ? { named } : {}) };
+  },
+  /* Closed claims an upload opened again before 2.256.0, still on a list or in the pool with nothing done on them since: the team lead sees
+     them on Upload inventory and closes them again (close: true, only the ids shown). Never a payer take-back (Posting closed), a claim
+     only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
+  "inventory.cameBack": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (payload.close) editableOr(user, cid);
+    const ids = payload.close ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000) : null;
+    if (ids && !ids.length) throw bad("Pick the claims to close.");
+    const REOPEN = `e.kind = 'refreshed' AND e.data_json LIKE '%"state":["closed",%'`;
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+        c.last_worked_on, e.at AS back_at, e.text AS file_name
+      FROM claims c JOIN claim_events e ON e.claim_id = c.id AND ${REOPEN} LEFT JOIN users u ON u.id = c.assigned_to
+      WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state IN ('open','assigned','completed')${ids ? ` AND c.id IN ${IN_LIST}` : ""}
+        AND e.data_json NOT LIKE '%"posted_closed":true%'
+        AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
+        AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > e.at)
+        AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
+        AND (c.last_bucket = 'Closed' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
+      ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
+    if (!ids) return { rows };
+    const now = Date.now();
+    // off the list, on the name of who closed it; closed_at goes back to that day, so the closing is not counted a second time today
+    const res = await batchAll(env, rows.map((c) => env.DB.prepare(`UPDATE claims SET state = 'closed', state_reason = 'Closed again: an upload had opened it', assigned_to = COALESCE(last_worked_by, assigned_to),
+        started_at = NULL, skipped_at = NULL, first_up = 0, follow_up_on = '', updated_at = ? WHERE id = ? AND state = ? AND COALESCE(assigned_to, '') = ? RETURNING id`).bind(now, c.id, c.state, c.assigned_to || "")), 40);
+    const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
+    if (done.length) {
+      const list = listArg(done.map((c) => c.id));
+      await run(env, `UPDATE claims SET closed_at = completed_at WHERE id IN ${IN_LIST} AND state = 'closed' AND completed_at IS NOT NULL`, list);
+      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "state", "Closed again: an upload had opened it", { changes: { state: [c.state, "closed"] } })), 50);
+      const off = new Map(); for (const c of done) if (c.assigned_to && c.state === "assigned") off.set(c.assigned_to, (off.get(c.assigned_to) || 0) + 1);
+      const cname = ((await one(env, "SELECT name FROM clients WHERE id = ?", cid)) || {}).name || "";
+      if (off.size) await batchAll(env, [...off.entries()].map(([uid, n]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
+        .bind(uuid(), uid, now, `${n} closed claim${n === 1 ? " was" : "s were"} taken off your list: an upload had opened ${n === 1 ? "it" : "them"} again${cname ? " (" + cname + ")" : ""}.`, "queue", cid)), 50);
+      await audit(env, user, "inventory.closeAgain", cid, `${done.length} claim${done.length === 1 ? "" : "s"} an upload had opened again closed again`);
+    }
+    return { closed: done.length, skipped: ids.length - done.length };
   },
   "inventory.batches": async ({ env, user, payload }) => {
     const range = payload.from_ms != null || payload.to_ms != null ? [num(payload.from_ms, 0), num(payload.to_ms, Date.now())] : [];
