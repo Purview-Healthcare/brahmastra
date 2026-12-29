@@ -196,7 +196,7 @@ S("W-05, W-08: Undo after Load the file again, and after the upload's own automa
   app.setToken(TOK["Tina Lead"]);
   await app.uploadClaims({ client_id: sun.id, location_id: downtown.id, kind: "fresh", file_name: "W-08 Nov.xlsx", claims: rows, summary: {}, rows_read: 6 });
   const ids = (await q("SELECT id FROM claims WHERE claim_no IN (?, ?, ?) ORDER BY claim_no", ...rows.slice(0, 3).map((r) => r.claim_no))).map((x) => x.id);
-  await TI("claims.setState", { ids, state: "closed", reason: "Closed in fresh file" });   // as a file closes them (the team's own closing stays: 2.258.0)
+  await TI("claims.setState", { ids, state: "closed", reason: "Closed in fresh file" });   // as a file closes them (the team's own closing stays: 2.259.0)
   app.setToken(TOK["Tina Lead"]);
   const up = await app.uploadClaims({ client_id: sun.id, location_id: downtown.id, kind: "fresh", file_name: "W-08 Dec.xlsx", claims: rows, summary: {}, rows_read: 6 });
   app.setToken(TOK["Tina Lead"]);
@@ -449,7 +449,7 @@ S("W-06: an upload reopening a Posting Closed claim is kept (the owner's decisio
   const up = await app.uploadClaims({ client_id: sun.id, location_id: cl.location_id, kind: "fresh", file_name: "W-06 next month.xlsx", claims: [row], summary: {}, rows_read: 1 });
   const after = await q1("SELECT state, state_reason FROM claims WHERE id = ?", c.id);
   ok("W-06: the next file leaves the Posting Closed claim closed (owner, 29 Dec 2026: audit only)", before.state === "closed" && before.handoff_status === "posted" && up.reopened === 0 && up.kept_closed === 1 && after.state === "closed", [before, up, after]);
-  // as an upload before 2.258.0 left it: opened again (its old entries stay locked)
+  // as an upload before 2.259.0 left it: opened again (its old entries stay locked)
   await sql("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES ('w06old', ?, ?, NULL, 'Tina Lead', 'refreshed', 'old.xlsx', ?)", c.id, Date.now(), JSON.stringify({ changes: { state: ["closed", "open"] }, posted_closed: true }));
   await sql("UPDATE claims SET state = 'open', assigned_to = NULL, assigned_at = NULL, state_reason = 'Reopened by fresh upload' WHERE id = ?", c.id);
   const note = (await q1("SELECT id FROM notes WHERE claim_id = ? AND kind = 'work'", c.id)).id;

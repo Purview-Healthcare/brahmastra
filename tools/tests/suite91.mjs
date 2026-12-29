@@ -114,7 +114,7 @@ later(); await U.P1.as("ledger.sync", { id: LP.id });
 const lrows = async (who = U.S1) => (await who.as("ledger.rows", { id: LP.id }));
 const rowOf = (res, n) => res.rows.find((r) => r.row_no === n);
 
-S("A completed posting closes the claim, for audit only (2.258.0, owner 29 Dec 2026)");
+S("A completed posting closes the claim, for audit only (2.259.0, owner 29 Dec 2026)");
 {
   const k1 = await claim(c1.id);
   ok("a Posted - closed row: the claim is closed as posted, nothing left", k1.state === "closed" && k1.handoff_status === "posted" && k1.balance === 0 && k1.last_effective === "Posting Closed", [k1.state, k1.state_reason]);
@@ -126,7 +126,7 @@ S("A completed posting closes the claim, for audit only (2.258.0, owner 29 Dec 2
   const rv3 = (await rows("SELECT * FROM ledger_reviews WHERE claim_id = ?", c3.id))[0];
   ok("a Denial row: the review kind is denial (pending biller review)", rv3 && rv3.kind === "denial", [rv3, cell("posting", 5, "Brahmastra result"), cell("posting", 5, "Problem")]);
 }
-// as a ledger row posted before 2.258.0 left them: open on the biller's list, waiting for AR to review and close
+// as a ledger row posted before 2.259.0 left them: open on the biller's list, waiting for AR to review and close
 for (const [c, n, by] of [[c1, 3], [c2, 4]]) {
   await DB.prepare("UPDATE claims SET state = 'assigned', assigned_to = ?, handoff_status = 'posted', state_reason = 'Posted: AR to review and close', completed_at = NULL, balance = ? WHERE id = ?").bind(U.B1.id, amt(c), c.id).run();
   await DB.prepare("INSERT OR REPLACE INTO ledger_reviews (claim_id, client_id, kind, ledger_id, ledger_kind, title, rid, row_no, paid, code, reason, note, at, by_name) VALUES (?,?,'posted',?,'posting','Dec 2026',?,?,?,'','','',?,'Paul Poster')").bind(c.id, cl.id, LP.id, cell("posting", n, "Row ID"), n, amt(c), Date.now()).run();

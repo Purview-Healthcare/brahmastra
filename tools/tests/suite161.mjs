@@ -60,6 +60,9 @@ ok("submitted: 1 error of 3 lines, short by 340", sv.state === "submitted" && sv
 ok("a submitted audit is not changed again", !(await tryOp(() => A("pqa.save", { ledger_id: "lg-p", key: "CHK55120", check_amount: 1, lines: [], submit: true }))).ok);
 const cw2 = (await A("pqa.checks", { month })).rows.find((r) => r.key === "chk55120");
 ok("the list now shows Short, the check amount and 1 error", cw2.match === "short" && cw2.diff === -340 && cw2.audit.check_amount === 1960 && cw2.audit.errors === 1, cw2);
+ok("for the CSV (2.258.0): the check's score is the average of its lines, with the auditor's comments", cw2.audit.score === sv.score && ["Fatal", "Major", "Non-fatal"].includes(cw2.audit.types) && /Payment Application: EOB pays 340, posted 0 and closed/.test(cw2.audit.comments) && /note could say the EFT trace/.test(cw2.audit.comments) && /Post the 340\.$/.test(cw2.audit.comments), [cw2.audit, sv.score]);
+const cwP = (await P1("pqa.checks", { month })).rows.concat((await P2("pqa.checks", { month })).rows).filter((r) => r.key === "chk55120");
+ok("a poster's list has no comments on other posters' lines", cwP.length > 0 && cwP.every((r) => r.audit && r.audit.comments === undefined && r.audit.score === undefined), cwP.map((r) => r.audit));
 const tl = (await A("claims.timeline", { id: inv.id })).items.find((x) => x.kind === "pqa_audit");
 ok("the line in inventory gets the audit on its claim's timeline", tl && tl.data.check_no === "chk55120" && tl.data.errors[0].name === "Payment Application", tl);
 const bell = await rows("SELECT text, view FROM user_notices WHERE user_id = ? AND kind = 'pqa'", billers[1].id);
