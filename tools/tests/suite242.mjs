@@ -1,4 +1,4 @@
-/* Suite 242 (owner, 29 Dec 2026; server 2.263.0): the insurance names in the Submission ledger are the allocations file's full names. Made-up people only. */
+/* Suite 242 (owner, 29 Dec 2026; server 2.264.0): the insurance names in the Submission ledger are the allocations file's full names. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
