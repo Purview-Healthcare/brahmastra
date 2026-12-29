@@ -150,7 +150,7 @@ S("5. The new client setup sheet");
   ok("an unknown EMP ID is said, not guessed", P.billers.length === 1 && P.billers[0] === p1.id && r.issues.some((x) => /AR biller: no active person with EMP ID ZZ9999/.test(x)), r.issues);
   ok("working days read many ways", app.setupDays("Mon-Fri") === "1111100" && app.setupDays("Mon, Wed, Fri") === "1010100" && app.setupDays("monday to saturday") === "1111110" && app.setupDays("Fri-Mon") === "1000111" && app.setupDays("someday") === null);
   ok("a folder link means the team keeps its own sheets", app.readSetupSheet([[ "", "", "https://x.example/f", "", "ev_link"]], people).patch.evMode === "link");
-  ok("the page has the buttons", /Download setup sheet<\/button>/.test(src) && /Fill from setup sheet<input type="file"/.test(src) && /Still needed: \{missing\.join/.test(src) && /rpc\("clients\.saveTeam", \{ client_id: r\.client\.id, team: f\.billers \}\)/.test(src));
+  ok("the page has the buttons", /Download setup sheet<\/button>/.test(src) && /Fill from setup sheet<input type="file"/.test(src) && /Still needed: \{missing\.join/.test(src) && /team: isNew \? Object\.fromEntries\(f\.scope\.map\(\(k\) => \[k, newTeamOf\(f, k\)\]\)\)/.test(src));
 }
 
 S("6. The page");

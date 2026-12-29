@@ -50,7 +50,7 @@ ok("saving the same person again sends nothing", (await rows("SELECT text FROM u
 S("Who cannot be picked");
 await sql("UPDATE clients SET resp_team_json = ? WHERE id = ?", JSON.stringify({ posting: [U("Pia Poster"), U("Tina Lead")] }), sun.id);
 ok("a person who does the scope's work", await refused({ posting: [U("Pia Poster")] }, /does the Payment posting work/) && await refused({ posting: [U("Tina Lead")] }, /does the Payment posting work/) && await refused({ ar: [U("Arun Agent")] }, /does the .* work/));
-ok("a biller, for a desk scope", await refused({ submission: [U("Bob Biller")] }, /cannot audit Submission/i));
+ok("a biller, for a desk scope but Submission (owner, 29 Dec 2026)", await refused({ rejection: [U("Bob Biller")] }, /cannot audit Rejections/i));
 ok("an EV-only person, for another scope", await refused({ posting: [U("Eva Evlead")] }, /EV only/));
 ok("someone unknown, or a wrong shape", await refused({ posting: ["nobody"] }, /not active/) && await refused("x", /list for each scope/) && await refused({ posting: "x" }, /list for each scope/));
 c = await card(); ok("a refused save changes nothing", c.qa_auditors.posting.map((p) => p.name).join() === "Olga Other" && c.qa_people.length === 1);
