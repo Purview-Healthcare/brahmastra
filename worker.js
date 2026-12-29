@@ -11615,14 +11615,18 @@ const ledgerTypeOf = (typed, was, comment) => { const t = subledTypeWord(typed);
 /* 2.264.0 (owner, 29 Dec 2026, NAEC: "the ledger does not contain the allocation details and allocation dates", "the Unique IDs are missing"): two columns
    Brahmastra keeps in NAEC's Submission ledger, after the last one. Unique ID = claim number, insurance, client: the inventory's own, else the
    Master Conso's, else made the same way. Allocation date = the day the claim was given to the person on it (Submitted by); given to
-   someone else, the new day. Both are Brahmastra's: a change typed over them is put back. Sets x.uid and x.alloc. */
+   someone else, the new day. One typed in the sheet stays (owner: "if someone is entering data in the excel it should get updated in Brahmastra"),
+   an emptied cell is filled again. Sets x.uid and x.alloc. */
 async function ledgerKeyDates(env, lg, cl, rows, today) {
   const need = [], needD = [], insOf = (x) => xlStr(x.team.Payer).trim(), was = (x) => (x.prev ? jsonObj(x.prev.data_json) : {});
   for (const x of rows) {
     const o = was(x), emp = String(x.f.emp || "").trim().toUpperCase();
     x.uid = x.prev && x.prev.uid && xlStr(o["Claim # / Invoice"]) === xlStr(x.team["Claim # / Invoice"]) && xlStr(o.Payer).trim() === insOf(x) ? x.prev.uid : "";
+    const typedU = subledUid(xlStr(x.oldUid)).slice(0, 200), typedD = xlStr(x.oldAl) === "" ? "" : xlIso(x.oldAl) || "";
+    if (typedU && typedU !== ((x.prev && x.prev.uid) || "")) x.uid = typedU;
     if (!x.uid && x.f.claim_no) need.push(x);
     x.alloc = !emp ? "" : x.prev && x.prev.alloc_day && String(x.prev.emp_id || "").trim().toUpperCase() === emp ? x.prev.alloc_day : null;
+    if (typedD && typedD !== ((x.prev && x.prev.alloc_day) || "") && typedD <= addDays(today, 31)) x.alloc = typedD;
     if (x.alloc === null) needD.push([x, emp]);
   }
   if (need.length) {
@@ -11634,7 +11638,7 @@ async function ledgerKeyDates(env, lg, cl, rows, today) {
   if (needD.length) {
     const ev = new Map(); for (const e of await all(env, "SELECT rid, data_json, MAX(at) AS at FROM ledger_events WHERE ledger_id = ? AND kind = 'work' GROUP BY rid, data_json", lg.id)) { const k = e.rid + "|" + String(jsonObj(e.data_json).emp || "").toUpperCase(); if (!ev.get(k) || ev.get(k) < e.at) ev.set(k, e.at); }
     for (const [x, emp] of needD) {
-      const at = ev.get(x.rid + "|" + emp), other = x.prev && x.prev.emp_id && String(x.prev.emp_id).trim().toUpperCase() !== emp, c = String(x.f.comment || "").match(/^Inventory (\d\d)\/(\d\d)\/(\d{4}) /);
+      const at = ev.get(x.rid + "|" + emp), other = x.prev && (x.prev.emp_id || x.prev.uid) && String(x.prev.emp_id || "").trim().toUpperCase() !== emp, c = String(x.f.comment || "").match(/^Inventory (\d\d)\/(\d\d)\/(\d{4}) /);
       const first = x.prev && x.prev.first_at ? istISO(x.prev.first_at) : today, d = at ? istISO(at) : other ? today : c ? `${c[3]}-${c[1]}-${c[2]}` : first;
       // worked before Brahmastra first read the row: given that day at the latest
       x.alloc = !at && x.f.day && x.f.day < d ? x.f.day : d;
@@ -12027,7 +12031,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
         const first = mine[0].row, lastRow = mine[mine.length - 1].row, byRow = new Map(mine.map((o) => [o.row, o]));
         if (catNew) await writeRange(tok, base + `/range(address='${colLetter(catAt + 1)}${top + hi}:${colLetter(catAt + 1)}${top + hi}')`, [["Category"]]);
         if (typNew) await writeRange(tok, base + `/range(address='${colLetter(typAt + 1)}${top + hi}:${colLetter(typAt + 1)}${top + hi}')`, [["Claim type"]]);
-        for (const [c, on, h] of [[uidAt, uidNew, "Unique ID"], [alAt, alNew, "Allocation date"]]) if (on) await writeRange(tok, base + `/range(address='${colLetter(c + 1)}${top + hi}:${colLetter(c + 1)}${top + hi}')`, [[h]]);
+        for (const [c, on, h] of [[uidAt, uidNew, "Unique ID"], [alAt, alNew, "Allocation date"]]) if (on) { await writeRange(tok, base + `/range(address='${colLetter(c + 1)}${top + hi}:${colLetter(c + 1)}${top + hi}')`, [[h]]);
+          // the sheet is protected: these two can be typed in
+          try { await graphCall(tok, "PATCH", base + `/range(address='${colLetter(c + 1)}:${colLetter(c + 1)}')/format/protection`, { locked: false }); } catch (e) { console.log("Ledger unlock: " + errText(e)); } }
         const cells = [...(catAt == null ? [] : [{ c: catAt, v: (o) => o.cat }]), ...(typAt == null ? [] : [{ c: typAt, v: (o) => o.typ }]), ...(uidAt == null ? [] : [{ c: uidAt, v: (o) => o.uid }]), ...(alAt == null ? [] : [{ c: alAt, v: (o) => o.alloc }]), ...supIdx.map((c, k) => ({ c, v: (o) => o.sup[k] })), ...backIdx.map((c, k) => ({ c, v: (o) => o.v[k] })).filter((x) => x.c != null)].sort((p1, p2) => p1.c - p2.c);
         const runs = []; for (const x of cells) { const r1 = runs[runs.length - 1]; if (r1 && r1[r1.length - 1].c === x.c - 1) r1.push(x); else runs.push([x]); }
         for (const run1 of runs) {
@@ -20549,9 +20555,9 @@ const OPS = {
     const cid = str(payload.client_id, 60);
     const ls = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1${cid ? " AND l.client_id = ?" : ""} ORDER BY c.name, l.kind, l.month DESC`, ...(cid ? [cid] : []));
     const mine = ls.filter((l) => ledgerKindsFor(user, l.client_id).includes(l.kind));
-    // NAEC's submitters work their own claims here: no link to the whole Excel (owner, 29 Dec 2026, 2.264.0), no past ledgers
+    // NAEC's submitters: no past ledgers in Brahmastra (2.264.0). The month's Excel stays open to them: what they type there comes in (owner, 29 Dec 2026)
     const cutIds = await subCountIds(env, user);
-    for (let i = mine.length - 1; i >= 0; i--) if (mine[i].kind === "submission" && cutIds.includes(mine[i].client_id)) { if (mine[i].history) mine.splice(i, 1); else mine[i] = { ...mine[i], web_url: "", path: "" }; }
+    for (let i = mine.length - 1; i >= 0; i--) if (mine[i].history && mine[i].kind === "submission" && cutIds.includes(mine[i].client_id)) mine.splice(i, 1);
     const counts = new Map();
     for (const part of chunks(mine.map((l) => l.id), 80)) {
       if (!part.length) continue;
@@ -20932,7 +20938,7 @@ const OPS = {
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
     return { counts_only: cut, can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
-      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: cut ? "" : lg.web_url, path: cut ? "" : lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
+      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;

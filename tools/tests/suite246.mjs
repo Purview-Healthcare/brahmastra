@@ -105,8 +105,12 @@ S("1. Unique ID and Allocation date in the Excel");
   await sync(LG.id); ok("the next day the date stays", dayOf(val(N(1), "Allocation date")) === "2026-12-22");
   const id = (await lrow(N(4))).rid, id3 = (await lrow(N(3))).rid; await Q("ledger.assign", { id: LG.id, rids: [id, id3], user_id: U.U1.id }); await sync(LG.id);
   ok("given later, or to someone else: the new day", dayOf(val(N(4), "Allocation date")) === "2026-12-23" && dayOf(val(N(3), "Allocation date")) === "2026-12-23", [val(N(4), "Allocation date"), val(N(3), "Allocation date")]);
-  at(N(1))[sheetCol("Unique ID")] = "typed over"; at(N(1))[sheetCol("Allocation date")] = ""; await sync(LG.id);
-  ok("typed over: put back", val(N(1), "Unique ID") === N(1) + "-EYEMED-NAEC" && dayOf(val(N(1), "Allocation date")) === "2026-12-22");
+  at(N(1))[sheetCol("Unique ID")] = ""; at(N(1))[sheetCol("Allocation date")] = ""; await sync(LG.id);
+  ok("emptied: filled again", val(N(1), "Unique ID") === N(1) + "-EYEMED-NAEC" && dayOf(val(N(1), "Allocation date")) === "2026-12-22");
+  const xl = (iso) => Math.round((Date.parse(iso) - Date.UTC(1899, 11, 30)) / 86400000);
+  at(N(5))[sheetCol("Unique ID")] = N(5) + "-VSP-NAEC"; at(N(1))[sheetCol("Allocation date")] = xl("2026-12-20"); await sync(LG.id); await sync(LG.id);
+  ok("typed in the Excel: it stays, and Brahmastra has it", val(N(5), "Unique ID") === N(5) + "-VSP-NAEC" && (await lrow(N(5))).uid === N(5) + "-VSP-NAEC" && dayOf(val(N(1), "Allocation date")) === "2026-12-20" && (await lrow(N(1))).alloc_day === "2026-12-20", await lrow(N(1)));
+  at(N(1))[sheetCol("Allocation date")] = xl("2026-12-22"); await sync(LG.id);
   const n0 = OD.calls.length; await sync(LG.id); ok("nothing changed: nothing is written again", !OD.calls.slice(n0).some((x) => /^PATCH.*Ledger/.test(x)), OD.calls.slice(n0));
   // a ledger from before this version: rows with no saved date
   await DB.prepare("UPDATE ledger_rows SET alloc_day = '', uid = ''").run(); for (const r of ledgerRows()) { r[sheetCol("Allocation date")] = ""; r[sheetCol("Unique ID")] = ""; } await sync(LG.id);
@@ -117,7 +121,7 @@ S("2. The submitter: today's work in detail, earlier days as counts");
   const rid = async (i) => (await lrow(N(i))).rid, work = async (i, step) => T1("ledger.work", { id: LG.id, rids: [await rid(i)], step, comment: "Sent on the portal", mode: "Portal", reason: "Other" });
   await work(1, "submitted"); await work(2, "ar"); await sync(LG.id);
   let b = await board(T1); ok("the same day: done and still to work, only their own", b.counts_only && b.rows.map((r) => r.claim_no).sort().join() === [1, 2, 3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
-  ok("no link to the whole Excel, on both calls", !b.ledger.web_url && !b.ledger.path && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.web_url && !l.history));
+  ok("the month's Excel opens; no past ledgers", !!b.ledger.web_url && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.history));
   NOW += 86400000; await work(3, "submitted"); await sync(LG.id);
   b = await board(T1); ok("the next day yesterday's claims are gone from the list", b.rows.map((r) => r.claim_no).sort().join() === [3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
   const m = await T1("subwork.mine", { from: "2026-12-01", to: "2026-12-24" });
@@ -133,13 +137,25 @@ S("2. The submitter: today's work in detail, earlier days as counts");
   const h = await T1("handoffs.list", { view: "done", client_id: cl.id }); ok("AR claims: Completed has today's only", h.rows.map((r) => r.id).join() === "h2" && h.total === 1, h.rows.map((r) => r.id));
   ok("both are in the counts", (await T1("subwork.mine", { from: "2026-12-23", to: "2026-12-24" })).days.map((d) => d.submitted).join() === "2,2");
 }
-S("3. Everyone else as before");
+S("3. Typed in the Excel: Brahmastra has it");
+{
+  const XL = (iso) => Math.round((Date.parse(iso) - Date.UTC(1899, 11, 30)) / 86400000), a = at(N(4));
+  Object.assign(a, { [col("Next step")]: "Need client assistance", [col("Reason")]: "Other", [col("Comment")]: "Client to send the ID card", [col("Status")]: "Not submitted", [col("Date worked")]: XL("2026-12-24") });
+  const five = at(N(5)); five[col("Submitted by (Emp ID)")] = "U1";
+  const nw = []; Object.assign(nw, { [col("Claim # / Invoice")]: N(8), [col("Patient name")]: "Testpatient Typed", [col("DOS")]: XL("2026-12-12"), [col("Payer")]: "VSP", [col("Location")]: loc, [col("Billed")]: 90, [col("Submitted by (Emp ID)")]: "U1" }); bookOf().sheets.Ledger.push(nw);
+  await sync(LG.id); const b = await board(T1), g = (i) => b.rows.find((r) => r.claim_no === N(i));
+  ok("status, reason, comment and date worked", g(4).next_step === "Need client assistance" && g(4).work_day === "2026-12-24" && g(4).data.Comment === "Client to send the ID card" && g(4).data.Reason === "Other", g(4));
+  ok("the person (Emp ID) typed in the Excel: the claim is on their list, given today", !!g(5) && g(5).alloc_day === "2026-12-24", g(5));
+  ok("a new claim typed in the Excel: on their list, with its unique ID and date", !!g(8) && g(8).uid === N(8) + "-VSP-NAEC" && g(8).alloc_day === "2026-12-24" && val(N(8), "Unique ID") === N(8) + "-VSP-NAEC", g(8));
+  ok("and it is in the counts by date", (await T1("subwork.mine", { from: "2026-12-24", to: "2026-12-24" })).days[0].client === 1);
+}
+S("4. Everyone else as before");
 {
   U.U2.as = as((await login(U.U2.email, "pw-" + U.U2.email)).token);   // two days later: signed in again
-  ok("the team lead sees every row and the Excel", (await board()).rows.length === 5 && !(await board()).counts_only && !!(await board()).ledger.web_url);
-  ok("the client card's backup too", (await board(U.U2.as)).rows.length === 5 && !(await U.U2.as("subwork.mine", { from: "2026-12-01", to: "2026-12-24" })).on);
+  ok("the team lead sees every row and the Excel", (await board()).rows.length === 6 && !(await board()).counts_only && !!(await board()).ledger.web_url);
+  ok("the client card's backup too", (await board(U.U2.as)).rows.length === 6 && !(await U.U2.as("subwork.mine", { from: "2026-12-01", to: "2026-12-24" })).on);
   await DB.prepare("UPDATE clients SET code = 'SUN' WHERE id = ?").bind(cl.id).run();
-  const T1b = as((await login(U.U1.email, "pw-" + U.U1.email)).token), b = await board(T1b); ok("another client's submitter: as before", !b.counts_only && b.rows.length === 5 && !!b.ledger.web_url && !(await T1b("subwork.mine", {})).on);
+  const T1b = as((await login(U.U1.email, "pw-" + U.U1.email)).token), b = await board(T1b); ok("another client's submitter: as before", !b.counts_only && b.rows.length === 6 && !!b.ledger.web_url && !(await T1b("subwork.mine", {})).on);
 }
 
 Date.now = realNow;
