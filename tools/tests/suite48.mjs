@@ -126,12 +126,12 @@ S("K-08: an upload part keeps the state another person set between its read and 
   const st2 = (await q("SELECT state, assigned_to FROM claims WHERE id = ?", d.id))[0];
   const ev2 = (await q("SELECT data_json FROM claim_events WHERE claim_id = ? AND kind = 'refreshed' ORDER BY at DESC LIMIT 1", d.id))[0];
   ok("K-08: allocated during that upload, it stays with the biller and its history line names no state change", st2.state === "assigned" && st2.assigned_to === U("Biller Rk One") && ev2 && !/"changes"/.test(ev2.data_json), { st2, ev2 });
-  // a closed claim the next file lists again is reopened and taken off the biller's name, as before
+  // a claim an earlier file had closed is reopened by the next file that lists it, off the biller's name (one the team closed stays closed: suite239)
   const [e] = await poolOf(1);
-  await sql("UPDATE claims SET state = 'closed', assigned_to = ?, state_reason = 'Closed by supervisor' WHERE id = ?", U("Biller Rk One"), e.id);
+  await sql("UPDATE claims SET state = 'closed', assigned_to = ?, state_reason = 'Closed in fresh file: Paid' WHERE id = ?", U("Biller Rk One"), e.id);
   const r3 = await L2("inventory.upload", { client_id: sun.id, location_id: e.location_id, kind: "fresh", file_name: "rk-reopen.xlsx", rows_read: 1, claims: fileOf([e]), final: true, summary: {} });
   const st3 = (await q("SELECT state, assigned_to, state_reason FROM claims WHERE id = ?", e.id))[0];
-  ok("K-08: a closed claim listed again is still reopened into the pool by the upload", r3.reopened === 1 && st3.state === "open" && st3.assigned_to === null && /Reopened/.test(st3.state_reason), { r3, st3 });
+  ok("K-08: a claim only a file had closed, listed again, is still reopened into the pool by the upload", r3.reopened === 1 && st3.state === "open" && st3.assigned_to === null && /Reopened/.test(st3.state_reason), { r3, st3 });
 }
 
 S("K-10, K-11: an upload stopped half way says so");

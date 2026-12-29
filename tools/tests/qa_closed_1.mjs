@@ -120,7 +120,6 @@ await part("P1: a claim Payment posting closed is read only for everyone (rule 7
   ok("Ctrl+K does not find it for another client's person", sr.ok && !JSON.stringify(sr.r).includes(cno0), sr.ok && JSON.stringify(sr.r).slice(0, 200));
   const sb = await T(() => call(BE, "search.global", { q: cno0 }));
   ok("Ctrl+K finds it for someone on the client, marked posted", sb.ok && JSON.stringify(sb.r).includes(cno0), sb.ok && JSON.stringify(sb.r).slice(0, 200));
-  // an inventory upload that lists it again reopens it (payer take-back), the old entries stay locked
 });
 await part("P2: the same claim read-only for others but the person it is with can still work a claim AR closed itself", async () => {
   setNow(IST(2026, 11, 10, 11, 0));
