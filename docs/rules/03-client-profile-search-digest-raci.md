@@ -95,6 +95,9 @@ needs it sooner; a supervisor sets 1 to 48 under Target and TAT, and anything ab
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
 
+- **Report columns (owner, 29 Dec 2026, page 2.308.0):** Add client and the client card let the leads remove or add columns in each
+  report file of the client. Rules: 07 "Each client's own report columns".
+
 #### Search, the bell, phones, signing out
 
 - **Search** (top right, or **Ctrl+K** / **Cmd+K** anywhere): type part of a page name, a client (opens its

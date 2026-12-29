@@ -90,6 +90,30 @@ sign-in emails). Optional Worker variables: `REPORTS_OWNER` (default `Purviewaut
 Sasha's Third Eye and Drishti still keep their own folders where they were: **Brahmastra Reports / Team lead /
 Client / QA tracker, Quality insights, SLA & KPI** (moving them needs changes in those two apps).
 
+## Each client's own report columns (owner, 29 Dec 2026, server 2.264.0 / page 2.308.0)
+
+Owner: "for every scope of work ... a particular lead wants to add some additional column or wants to remove a column ... something
+like workflow", at client creation and later, for all scopes and all clients; "the moment that change is being done, then accordingly
+the file should be updated".
+
+- **Report columns** is one step a report file: AR Production file; Payment posting ledger and Production file; Submission ledger and
+  Production file; Rejections; the EV appointment sheet (or the month's EV sheet). Each step: the columns to tick off or on, own new
+  columns (Text, Number, Amount, Date, List, Yes / No), and the Excel's header as it will be, with its real letters.
+- **Where:** Add client › Report columns (optional, saved with Create client); Edit profile › Files; the client card (Files, ⋯);
+  the Ledger page's **Columns** button.
+- **Who:** the client's AR team lead (and backups) and admins every file; the lead of Payment posting, Submission (Rejections too) and EV
+  their own files. The rest look only. Each change is in the change history and rings the other leads' bell.
+- **Removed is hidden, never deleted:** ticked on again, the column is back with its data. A column Brahmastra reads or fills itself
+  is locked, with the reason.
+- **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
+  ledger's Update status box. Never a must. Typed in the ledger's Excel, they show on the Ledger page. A List is a dropdown in
+  Brahmastra only, not in Excel.
+- **When:** this month's file changes right after the save, and every new file has them from the start. Older months stay. A file that
+  is busy (open and locked) is tried again by itself.
+- **EV clients whose team keeps its own sheets** change their own blank sheet; Brahmastra copies it.
+- Code: COLS_FILES, colsLayout, colsApply, colsCron in worker.js; ops columns.get / save / added; tables client_columns and
+  client_column_files; page ReportColumns, OwnCols. Tests: suite246, shot-cols.cjs.
+
 ## The QA tracker and quality everywhere (2.128.0)
 
 Every active client gets one **QA tracker** a month (AR), made by Brahmastra in the Purviewautomate OneDrive under the
