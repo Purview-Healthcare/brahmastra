@@ -349,6 +349,15 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
 - After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.
 
+## REC: one Submission ledger with two sheets (owner, 29 Dec 2026, server 2.254.0 / page 2.300.0)
+- From January 2027 REC (client name or code REC) has one Submission ledger with two sheets: *Fresh Claim Submission* and *AR Submission*. It takes the place of the Fax entry ledger ("One ledger, two sheets"). An empty Fax entry ledger from January on is switched off when the new ledger is made; December's stays. No new Fax entry ledger can be made for REC. Every other client keeps the one-sheet ledger.
+- Columns added: Entry Date, Fax Date, Entered By (Emp ID, typed), Type (Vision / Medical), File Name/Location, Page No., Auth#, Primary Ins ID#, DOB. One Submission Mode column. No Responsibility, Claim kind, Submission type or Category column (the sheet says it). Status: Submitted, Not submitted, Need AR assistance, Need client assistance. Submission Comments. Next step fills itself from Status (a locked formula; Brahmastra never writes it).
+- Fresh sheet: data entry types the fax claim. A row with no Status is "New claim: to work", or "Needs fixing" when Entered By, Patient, DOS, Payer, Type or Location is missing. Other missing cells are only named in Problem. Submitted adds the claim to AR with its follow-up. The fax details go on the claim.
+- AR sheet: claims AR sends come by themselves. AR Notes has who sent it and for what, then AR's last 3 notes with date and name. The claim's Type, DOB, file, page, Auth# and Ins ID# fill in when its file had them.
+- A comment is enough for Not submitted, Need AR and Need client in the Excel; Reason may stay empty. A corrected fax detail is saved but nothing is sent to AR twice.
+- Fresh claims are worked from the Ledger tab (Assign to, Update status), not the Desk list. The Submission desk box counts rows entered by Entered By and claims by status.
+- A renamed sheet or header stops the sync and is named; no rows are lost. An older month is still read every half hour for 3 months while a row is not Submitted. (Check: suite237, shot-twosheets.cjs.)
+
 ## Submission inventory into the ledger (owner, 22 Dec 2026, NAEC, server 2.216.0 / page 2.242.0)
 - Only for NAEC (owner, 23 Dec 2026, page 2.249.0): the button shows on the Submission desk only when the desk's client filter is NAEC (name or code), and the box is fixed to that client.
 - The Submission team lead uploads the client's raw submission inventory as it comes (Submission desk > "Upload inventory to the ledger"). Only the admin, the client's Submission person, its backups and the Submission team lead.

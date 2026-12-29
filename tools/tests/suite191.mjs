@@ -79,7 +79,7 @@ const fn = (name) => { const i = src.indexOf("function " + name + "("); const j 
 ok("six cards, in the owner's order", /CLAIM_CARDS = \[\s*\{ k: "", d: "total", l: "Total inventory"[\s\S]*"Assigned today"[\s\S]*"Worked today"[\s\S]*"Unassigned"[\s\S]*"Follow-up due"[\s\S]*l: "Overdue"/.test(src));
 ok("overdue line says assigned, not completed", /assigned, not completed yet/.test(src));
 ok("the Claims page shows them above the filters and reads claims.summary without the card", /<ClaimCards d=\{sumQ\.data\}/.test(fn("ClaimsView")) && /delete o\.card/.test(fn("ClaimsView")) && /useRpc\("claims\.summary"/.test(fn("ClaimsView")));
-ok("page version 2.212.0 or later", /const APP_VERSION = "2\.(21[2-9]|2[2-9]\d)\.\d+"/.test(src));
+ok("page version 2.212.0 or later", /const APP_VERSION = "2\.([3-9]\d\d|21[2-9]|2[2-9]\d)\.\d+"/.test(src));
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("the rules say it", /Claims page cards/.test(rules));
 
