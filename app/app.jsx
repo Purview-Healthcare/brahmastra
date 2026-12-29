@@ -14524,9 +14524,12 @@ function saagLanding(a) { const routed = ROUTED_EFFECTIVE(a.action), eff = route
    Sub tabs by person: auditors (the client's QA people, team leads, SMEs) get Claims (every claim worked, the suggested sample and why, My audit set), Dashboard (billers, their claims under them), Rebuttals, Rework and
    the Error list; a biller gets My quality only (an auditor who also bills gets it too). */
 const QA_CRIT_UI = { F: ["Fatal", "red"], M: ["Major", "amber"], NF: ["Non-fatal", "gray"] };
-/* the scoring and the auditor's words in every Audit download (owner, 29 Dec 2026): the score, the points off for each error, and the
-   error notes + QA note + suggestion in one cell. Empty until the audit is submitted. */
-const audScoreCsv = (score, errs) => ({ Scoring: score == null ? "" : qaPctUi(score), "Points off": (errs || []).map((e) => e.name + " (" + (QA_CRIT_UI[e.crit] || [e.crit])[0] + ", -" + Math.round(e.weight * 1000) / 10 + "%)").join("; ") });
+/* the scoring and the auditor's words in every Audit download (owner, 29 Dec 2026: score achieved and deducted both, the error type
+   Fatal / Major / Non-fatal, the comments). Deducted is 100% less the score, so a fatal error deducts 100%; Errors has each error's own
+   deduction and Error Type their types in the same order. Empty until the audit is submitted. */
+const audScore2 = (score) => ({ "Score Achieved": score == null ? "" : qaPctUi(score), "Score Deducted": score == null ? "" : qaPctUi(1 - score) });
+const audTypes = (errs) => (errs || []).map((e) => (e.mark === "FYI" ? "FYI" : (QA_CRIT_UI[e.crit] || [e.crit || ""])[0])).join("; ");
+const audScoreCsv = (score, errs) => ({ ...audScore2(score), Errors: (errs || []).map((e) => e.name + " (-" + Math.round(e.weight * 1000) / 10 + "%)").join("; "), "Error Type": audTypes(errs) });
 const audSayCsv = (errs, qaNote, suggestion) => ({ "Auditor Comments": [...(errs || []).filter((e) => e.note).map((e) => e.name + ": " + e.note), qaNote, suggestion && "Suggestion: " + suggestion].filter(Boolean).join(" | ") });
 const qaPctUi = (s) => (s == null ? "–" : Math.round(s * 1000) / 10 + "%");
 const auTone = (s) => (s == null ? "gray" : s >= 0.98 ? "green" : s >= 0.95 ? "amber" : "red");
@@ -14565,7 +14568,7 @@ const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"]
 const SqaState = ({ a }) => { const [c, l] = sqaState(a); return <span className={"badge " + c}>{l}</span>; };
 const sqaWrong = (a) => (a.wrong.length ? a.wrong : a.before || []);
 const SqaWrong = ({ a }) => <>{sqaWrong(a).map((w) => <div key={w.key} className="small"><b>{w.name}:</b> {w.note}</div>)}{a.remarks ? <div className="tiny muted">Remarks: {a.remarks}</div> : null}</>;
-const sqaCsv = (a) => ({ Claim: a.claim_no, Patient: a.row.patient || "", Client: a.client || "", "Worked by": a.submitter_name, "Date worked": a.work_day, Wrong: sqaWrong(a).map((w) => w.name).join(", "), "What is wrong": sqaWrong(a).map((w) => w.note).join(" · "), "Error type": a.error_type, Score: stkPct(a.score),
+const sqaCsv = (a) => ({ Claim: a.claim_no, Patient: a.row.patient || "", Client: a.client || "", "Worked by": a.submitter_name, "Date worked": a.work_day, Wrong: sqaWrong(a).map((w) => w.name).join(", "), "What is wrong": sqaWrong(a).map((w) => w.note).join(" · "), "Error Type": a.error_type === "NA" ? "" : a.error_type, ...audScore2(a.score),
   Remarks: a.remarks, RCA: a.rca, "SOP reference": a.sop_ref, Auditor: a.auditor_name, Audited: fmtWhen(a.at), Rebuttal: a.rb_reason, Answer: a.rb_note ? a.rb_by_name + ": " + a.rb_note : "", "Fixed note": a.fixed_note, State: sqaState(a)[1] });
 function SqaPeriod({ month, setMonth, clientId, setClientId, clients }) {
   return <><Field label="Month"><input type="month" className="input sm" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
@@ -14602,7 +14605,7 @@ function SqaClaims({ meta, version, onOpen, onChanged }) {
       <Field label="Find"><input className="input sm" value={find} placeholder="Claim #, patient, payer" onChange={(e) => setFind(e.target.value)} /></Field>
       <div className="seg2">{SQA_FILTERS.map(([k, l]) => <button key={k} className={f === k ? "on" : ""} onClick={() => to1(setF)(k)}>{l}</button>)}</div>
       <CsvBtn rows={rows} name={"Submission audit claims " + month} style={{ marginLeft: "auto" }} title="The claims on this page" make={(r) => ({ Claim: r.claim_no, Patient: r.patient, DOS: r.dos, Client: r.client, Location: r.location, Payer: r.payer, CPT: r.cpt, Billed: r.billed, "Next step": r.next, Status: r.status, Comment: r.comment, "Worked by": r.name, "Date worked": r.work_day,
-        Audit: r.audit ? sqaState(r.audit)[1] : "Not audited", Scoring: r.audit ? stkPct(r.audit.score) : "", "Auditor Comments": r.audit ? [...r.audit.wrong.map((w) => w.name + ": " + w.note), r.audit.remarks].filter(Boolean).join(" | ") : "", Auditor: r.audit ? r.audit.auditor_name || "" : "" })} />
+        Audit: r.audit ? sqaState(r.audit)[1] : "Not audited", ...audScore2(r.audit ? r.audit.score : null), "Error Type": r.audit && r.audit.error_type !== "NA" ? r.audit.error_type || "" : "", "Auditor Comments": r.audit ? [...r.audit.wrong.map((w) => w.name + ": " + w.note), r.audit.remarks].filter(Boolean).join(" | ") : "", Auditor: r.audit ? r.audit.auditor_name || "" : "" })} />
     </div>
     <ErrorBox error={q.error} />
     {!d ? (q.error ? null : <Loading />) : <div className="card tight">
@@ -14861,8 +14864,8 @@ function AuditDash({ meta, me, onAudit }) {
     const rows = pick.map((r) => { const a = isDone(r) ? r.audit : null, es = errsOf(r), o = { Biller: r.biller_name, "Claim #": r.claim_no || "", "Day worked": dd(r.worked_at) };
       if (on("claim")) Object.assign(o, { Client: cl(r.client_id), Payer: r.payer || "", DOS: r.dos || "", Balance: r.balance == null ? "" : r.balance });
       if (on("saag")) Object.assign(o, { "SAAG entered": r.saag || "", "Biller's note": r.comment || "" });
-      if (on("score")) Object.assign(o, { Status: (QA_ST_UI[r.status] || ["", ""])[1], Score: a ? Math.round(a.score * 1000) / 10 + "%" : "", Auditor: a ? a.auditor_name || "" : "", "Audit date": a ? dd(a.submitted_at) : "" });
-      if (on("errors")) Object.assign(o, { "Error count": a ? es.length : "", Errors: es.map((e) => e.name + " (" + e.crit + ")").join("; "), "Error categories": [...new Set(es.map((e) => e.group).filter(Boolean))].join("; ") });
+      if (on("score")) Object.assign(o, { Status: (QA_ST_UI[r.status] || ["", ""])[1], ...audScore2(a ? a.score : null), Auditor: a ? a.auditor_name || "" : "", "Audit date": a ? dd(a.submitted_at) : "" });
+      if (on("errors")) Object.assign(o, { "Error count": a ? es.length : "", Errors: es.map((e) => e.name + " (-" + Math.round(e.weight * 1000) / 10 + "%)").join("; "), "Error Type": audTypes(es), "Error categories": [...new Set(es.map((e) => e.group).filter(Boolean))].join("; ") });
       if (on("notes")) Object.assign(o, { "Error notes": es.map((e) => e.name + ": " + e.note).join(" | "), "QA note": a ? a.qa_note || "" : "", Suggestion: a ? a.suggestion || "" : "" });
       if (on("after")) Object.assign(o, { Rework: a && a.rework ? (a.rework_at ? "Done " + dd(a.rework_at) : "To do") : "", Rebuttal: a && a.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[a.rb_state] || a.rb_state) : "", "Rebuttal reason": a ? a.rb_reason || "" : "", "Verdict note": a ? a.rb_verdict_note || "" : "" });
       return o; });
@@ -15122,8 +15125,7 @@ function AuditSetView({ set, saveSet, me, onAudit, version }) {
   const download = () => {
     const d = (ms) => (ms ? istDay(ms) : "");
     const claims = all.map((r) => ({ "Claim #": r.claim_no || "", Client: r.client_name || "", Biller: r.biller_name, "Day worked": d(r.worked_at), Payer: r.payer || "", DOS: r.dos || "", Balance: r.balance == null ? "" : r.balance,
-      "SAAG entered": r.saag, "Biller's note": r.comment || "", Status: (QA_ST_UI[r.status] || ["", ""])[1], "QA status": r.audit ? r.audit.qa_status : "", Score: r.audit ? Math.round(r.audit.score * 1000) / 10 + "%" : "",
-      Errors: r.audit ? r.audit.errors.map((e) => e.name + " (" + e.crit + ")").join("; ") : "", "Error notes": r.audit ? r.audit.errors.map((e) => e.name + ": " + e.note).join(" | ") : "",
+      "SAAG entered": r.saag, "Biller's note": r.comment || "", Status: (QA_ST_UI[r.status] || ["", ""])[1], "QA status": r.audit ? r.audit.qa_status : "", ...audScoreCsv(r.audit ? r.audit.score : null, r.audit && r.audit.errors), "Error notes": r.audit ? r.audit.errors.map((e) => e.name + ": " + e.note).join(" | ") : "",
       "QA note": r.audit ? r.audit.qa_note || "" : "", Suggestion: r.audit ? r.audit.suggestion || "" : "", Auditor: r.audit ? r.audit.auditor_name : "", "Audit date": r.audit ? d(r.audit.submitted_at) : "",
       "Audit type": r.audit ? r.audit.audit_type : "", "Rework": r.audit && r.audit.rework ? (r.audit.rework_at ? "Done " + d(r.audit.rework_at) : "To do") : "",
       Rebuttal: r.audit && r.audit.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[r.audit.rb_state] || r.audit.rb_state) : "", "Rebuttal reason": r.audit ? r.audit.rb_reason : "", "Verdict note": r.audit ? r.audit.rb_verdict_note : "" }));
@@ -15159,7 +15161,7 @@ function AuditSetView({ set, saveSet, me, onAudit, version }) {
         <div className="row" style={{ gap: 6 }}><button className="btn sm" disabled={!tick.size} onClick={() => remove([...tick])}>Remove {tick.size || ""} ticked</button><button className="btn sm" onClick={() => remove(set)}>Clear set</button>
           <CsvBtn rows={rows} name="Audit set" title="The claims shown (the tile picked), one row a claim, with errors and notes"
             make={(r) => ({ "Claim #": r.claim_no || "", Client: r.client_name || "", Biller: r.biller_name, "Day worked": r.worked_at ? istDay(r.worked_at) : "", Payer: r.payer || "", DOS: r.dos || "", Balance: r.balance == null ? "" : r.balance,
-              "SAAG entered": r.saag || "", Status: (QA_ST_UI[r.status] || ["", ""])[1], Score: r.audit ? qaPctUi(r.audit.score) : "", Errors: r.audit ? r.audit.errors.map((e) => e.name + " (" + e.crit + ")").join("; ") : "",
+              "SAAG entered": r.saag || "", Status: (QA_ST_UI[r.status] || ["", ""])[1], ...audScoreCsv(r.audit ? r.audit.score : null, r.audit && r.audit.errors),
               "Error notes": r.audit ? r.audit.errors.map((e) => e.name + ": " + e.note).join(" | ") : "", "QA note": r.audit ? r.audit.qa_note || "" : "", Auditor: r.audit ? r.audit.auditor_name || "" : "", "Audit date": r.audit && r.audit.submitted_at ? istDay(r.audit.submitted_at) : "",
               Rebuttal: r.audit && r.audit.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[r.audit.rb_state] || r.audit.rb_state) : "" })} />
           <button className="btn sm primary" disabled={!all.length} onClick={download}>Download set (Excel: claims, errors, notes)</button></div></div>
@@ -15290,8 +15292,7 @@ function MyQuality({ onChanged, onOpen }) {
         <Kpi label="Rework to do" value={fmtInt(d.rework_open)} tone={d.rework_open ? "bad" : ""} sub="first on my list" />
       </div>
       <div className="card tight"><div className="row" style={{ gap: 8 }}><b>My audited claims</b>
-        <CsvBtn rows={d.rows} name="My audited claims" style={{ marginLeft: "auto" }} make={(a) => ({ "Claim #": a.claim_no || "", Client: a.client_name || "", Worked: a.worked_at ? istDay(a.worked_at) : "", Score: qaPctUi(a.score),
-          Errors: (a.errors || []).map((e) => e.name + " (" + e.crit + ", -" + Math.round(e.weight * 1000) / 10 + "%)").join("; "), "Error notes": (a.errors || []).map((e) => e.name + ": " + (e.note || "")).join(" | "), "QA note": a.qa_note || "", Suggestion: a.suggestion || "",
+        <CsvBtn rows={d.rows} name="My audited claims" style={{ marginLeft: "auto" }} make={(a) => ({ "Claim #": a.claim_no || "", Client: a.client_name || "", Worked: a.worked_at ? istDay(a.worked_at) : "", ...audScoreCsv(a.score, a.errors), "Error notes": (a.errors || []).map((e) => e.name + ": " + (e.note || "")).join(" | "), "QA note": a.qa_note || "", Suggestion: a.suggestion || "",
           Rework: a.rework_open ? "To do" : "", Rebuttal: a.rb_state ? ({ raised: "With the team lead", reviewed: "With the auditor", agreed: "Agreed", disagreed: "Not agreed" }[a.rb_state] || a.rb_state) : "", Accepted: a.accepted_at ? "Yes" : "" })} /></div>
         <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Client</th><th>Worked</th><th className="num">Score</th><th>Errors (deduction)</th><th>QA note</th><th></th></tr></thead>
           <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.client_name}</td><td className="small">{fmtDate(istDay(a.worked_at))}</td>
@@ -15506,9 +15507,9 @@ function PqaChecks({ meta, onOpen }) {
   // My audit set (owner, 17 Dec 2026: as AR's): tick checks, keep them in a set, audit them in any order
   const toSet = async (list, on) => { try { await rpc("pqa.set", { items: list.map((r) => ({ ledger_id: r.ledger_id, key: r.key })), on }); toast(on ? plural(list.length, "check") + " in your audit set." : plural(list.length, "check") + " out of your audit set."); setTick({}); q.reload(); } catch (e) { toast(e.message, "err"); } };
   const download = () => { try {
-    const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Suggested", "Why suggested", "In my audit set", "Audit", "Scoring", "Auditor Comments", "Auditor"];
+    const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Suggested", "Why suggested", "In my audit set", "Audit", "Score Achieved", "Score Deducted", "Error Type", "Auditor Comments", "Auditor"];
     const body = (f === "all" ? d.rows || [] : rows).map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return [r.client_name, r.check_no, r.check_date, r.payer, r.pay_type, r.lines, r.in_inv, r.not_inv, r.posted, a ? a.check_amount : "", a ? r.diff : "",
-      a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", r.suggested ? "Yes" : "", (r.reasons || []).map((x) => x.text).join(" | "), r.in_set ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", a && a.score != null ? qaPctUi(a.score) : "", a ? a.comments || "" : "", a ? a.auditor_name : ""]; });
+      a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", r.suggested ? "Yes" : "", (r.reasons || []).map((x) => x.text).join(" | "), r.in_set ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", ...Object.values(audScore2(a ? a.score : null)), a ? a.types || "" : "", a ? a.comments || "" : "", a ? a.auditor_name : ""]; });
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Check-wise"); saveBook(wb, safeName("Check-wise " + month) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -15518,7 +15519,7 @@ function PqaChecks({ meta, onOpen }) {
       <span style={{ flex: 1 }} /><CsvBtn rows={rows} name={"Check-wise " + month + (f === "all" ? "" : " - " + ({ sample: "suggested", set: "my audit set", audited: "audited", off: "not matching" }[f]))}
         make={(r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return { Client: r.client_name || "", "Check / EFT #": r.check_no || "", "Check / EFT date": r.check_date || "", Payer: r.payer || "", "Payment type": r.pay_type || "", Lines: r.lines, "In inventory": r.in_inv, "Not in inventory": r.not_inv,
           Posted: r.posted, "Check amount (auditor)": a ? a.check_amount : "", Difference: a ? r.diff : "", Match: a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", "Posted by": (r.posters || []).join(", "), Suggested: r.suggested ? "Yes" : "",
-          "Why suggested": (r.reasons || []).map((x) => x.text).join(" | "), "In my audit set": r.in_set ? "Yes" : "", Audit: a ? (a.errors ? plural(a.errors, "error") : "No error") : r.audit ? "Draft" : "Not audited", Scoring: a && a.score != null ? qaPctUi(a.score) : "", "Auditor Comments": a ? a.comments || "" : "", Auditor: a ? a.auditor_name || "" : "" }; }} />
+          "Why suggested": (r.reasons || []).map((x) => x.text).join(" | "), "In my audit set": r.in_set ? "Yes" : "", Audit: a ? (a.errors ? plural(a.errors, "error") : "No error") : r.audit ? "Draft" : "Not audited", ...audScore2(a ? a.score : null), "Error Type": a ? a.types || "" : "", "Auditor Comments": a ? a.comments || "" : "", Auditor: a ? a.auditor_name || "" : "" }; }} />
       <button className="btn" disabled={!d || !d.rows.length} onClick={download}>Download Excel (check-wise)</button>
     </div>
     <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
@@ -15607,7 +15608,7 @@ function PqaList({ what, onChanged, onOpen }) {
   const rows = (q.data && q.data[what]) || [], reb = what === "rebuttals";
   return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
     <div className="row" style={{ gap: 8 }}><div className="small muted">{reb ? "A poster's rebuttal comes straight to the auditor. Agree takes the error off the line; Disagree keeps it and the rework." : "Every error line goes to its poster. Done once the poster fixes the ledger and clicks Fixed it."}</div>
-      <CsvBtn rows={rows} name={reb ? "Posting audit rebuttals" : "Posting audit rework"} style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Poster: a.poster_name || "", Client: a.client_name || "", Error: pqaErrText(a), Score: a.score == null ? "" : qaPctUi(a.score),
+      <CsvBtn rows={rows} name={reb ? "Posting audit rebuttals" : "Posting audit rework"} style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Poster: a.poster_name || "", Client: a.client_name || "", Error: pqaErrText(a), "Error Type": audTypes((a.cats || []).length ? a.cats : a.before), ...audScore2(a.score),
         [reb ? "Rebuttal" : "What is wrong"]: reb ? a.rb_reason || "" : (a.cats || []).map((c) => c.note).filter(Boolean).join(" · "), Answer: a.rb_note ? (a.rb_by_name || "") + ": " + a.rb_note : "", "Fixed note": a.fixed_note || "", Audited: fmtWhen(a.submitted_at), State: pqaStateText(a) })} /></div>
     <div className="table-wrap mt8"><table className="t"><thead><tr><th>Check / EFT #</th><th>Patient</th><th>Poster</th><th>Client</th><th>Error</th><th className="r">Score</th><th>{reb ? "Rebuttal" : "What is wrong"}</th><th>Audited</th><th>State</th><th></th></tr></thead>
       <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.check_no}</td><td className="small">{a.patient}</td><td>{a.poster_name}</td><td className="small">{a.client_name}</td><td className="small">{pqaErrText(a)}</td><td className="num">{pqaScoreUi(a)}</td>
@@ -15637,7 +15638,7 @@ function PqaMine({ meta, onChanged, onOpen }) {
     {[["posting", P, post], ["submission", S, sub]].filter((x) => x[2] && x[1].clients.length > 1).map(([kind, X]) => <div key={kind} className="card tight"><h3>{kind === "posting" ? "Posting" : "Submission"} by client</h3><div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th className="r">Today</th><th className="r">Target a day</th><th className="r">This month</th></tr></thead>
       <tbody>{X.clients.map((c) => <tr key={c.client_id}><td>{c.client_name}</td><td className="num">{kind === "posting" ? fmtMoney(c.today_amount) : stkN(c.today_lines, 1)}</td><td className="num">{c.target ? (kind === "posting" ? fmtMoney(c.target) : fmtInt(c.target)) : <span className="badge amber">not set</span>}</td><td className="num">{kind === "posting" ? fmtMoney(c.month_amount) : stkN(c.month_lines, 1)}</td></tr>)}</tbody></table></div></div>)}
     {post && <div className="card tight"><div className="row" style={{ gap: 8 }}><h3>My audited lines with an error or an FYI</h3>
-      <CsvBtn rows={d.rows} name="My posting audit lines" style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Error: pqaErrText(a), Score: a.score == null ? "" : qaPctUi(a.score), "What is wrong": ((a.cats || []).length ? a.cats : a.before || []).map((c) => c.note).filter(Boolean).join(" · "),
+      <CsvBtn rows={d.rows} name="My posting audit lines" style={{ marginLeft: "auto" }} make={(a) => ({ "Check / EFT #": a.check_no || "", Patient: a.patient || "", Error: pqaErrText(a), "Error Type": audTypes((a.cats || []).length ? a.cats : a.before), ...audScore2(a.score), "What is wrong": ((a.cats || []).length ? a.cats : a.before || []).map((c) => c.note).filter(Boolean).join(" · "),
         Answer: a.rb_note ? (a.rb_by_name || "") + ": " + a.rb_note : "", Audited: fmtWhen(a.submitted_at), Auditor: a.auditor_name || "", State: pqaStateText(a) })} /></div>
       <div className="table-wrap mt8"><table className="t"><thead><tr><th>Check / EFT #</th><th>Patient</th><th>Error</th><th className="r">Score</th><th>What is wrong</th><th>Audited</th><th>State</th><th></th></tr></thead>
         <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.check_no}</td><td className="small">{a.patient}</td><td className="small">{pqaErrText(a)}</td><td className="num">{pqaScoreUi(a)}</td><td className="small">{(a.cats.length ? a.cats : a.before || []).map((c) => c.note).filter(Boolean).join(" · ")}{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td>

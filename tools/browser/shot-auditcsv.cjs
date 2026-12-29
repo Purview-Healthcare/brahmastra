@@ -1,4 +1,4 @@
-/* Check by hand of 2.256.0 / 2.302.0: Audit > Claims, Download CSV has Scoring, Points off and Auditor Comments. Made-up claims only. */
+/* Check by hand of 2.256.0 / 2.302.0: Audit > Claims, Download CSV has Score Achieved, Score Deducted, Errors, Error Type and Auditor Comments. Made-up claims only. */
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots"; fs.mkdirSync(OUT, { recursive: true });
 let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + n + (c || i === undefined ? "" : " -> " + JSON.stringify(i).slice(0, 900))); };
@@ -21,7 +21,7 @@ let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? "  PASS "
   const row = p.locator(".card", { has: p.locator('button:has-text("Suggested sample")') }).last(); const w = p.waitForEvent("download"); await row.locator('button:has-text("Download CSV")').click(); const f = path.join(OUT, "audit-claims.csv"); await (await w).saveAs(f);
   const lines = fs.readFileSync(f, "utf8").replace(/^\ufeff/, "").split("\r\n"), mine = lines.find((l) => l.includes(d.claim) && l.includes("Appeal was needed"));
   console.log(lines[0]); console.log(mine);
-  ok("the headings", /,Status,Scoring,Points off,Auditor Comments,Auditor,/.test(lines[0]), lines[0]);
+  ok("the headings", /,Status,Score Achieved,Score Deducted,Errors,Error Type,Auditor Comments,Auditor,/.test(lines[0]), lines[0]);
   ok("the audited claim: score, points off, comments", !!mine && /\d%/.test(mine) && mine.includes(d.err) && mine.includes("Read the EOB first | Suggestion: Send the appeal"), mine);
   ok("no page errors", !errs.length, errs); await p.screenshot({ path: path.join(OUT, "audit-claims.png") });
   await b.close(); srv.close(); process.exit(bad ? 1 : 0);
