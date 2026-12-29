@@ -192,7 +192,7 @@ r = await T(() => EVL("team.setTargets", day(TOD, asha, 5))); ok("nor another de
 await EVL("team.setTargets", day(D(11, 10), eva, 10)); await EVL("team.setTargets", day(TOD, eva, 12));
 e0 = await evs(sun); ok("20 + 10 + half of today's 12 (two clients) = 36 of 36", e0.achieved === 1 && e0.target === 12 && e0.target_by_day && e0.target_today === 12, e0);
 ok("the other client has its half", (await evs(c2)).achieved === 1);
-v = rowOf(await EVL("team.targets", {}), eva); ok("the Team page: 30 of 150 up to yesterday (7 days x 20 + the 10 day), 12 of 12 today", v.month_done === 30 && v.month_expected === 150 && v.month_present === 8 && v.done === 12 && v.target === 12, v);
+v = rowOf(await EVL("team.targets", {}), eva); ok("the Team page: 30 of 30 up to yesterday (the DOW days: 20 + the 10 day), 12 of 12 today", v.month_done === 30 && v.month_expected === 30 && v.month_present === 2 && v.done === 12 && v.target === 12, v);
 await EVL("team.setTargets", { kind: "usual", day: TOD, reason: "trained on two forms", rows: [{ user_id: eva, prod: 25, qa: 97 }] });
 await AD("dentalev.setTarget", { client_id: sun.id, month: NOV, verifier: "Eva Testperson", target: 28, why: "changed on the EV page" });
 v = rowOf(await EVL("team.targets", {}), eva); ok("a target set on the EV page is the usual one here too", v.usual === 28 && v.qa === 97 && v.usual_reason === "changed on the EV page", v);

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.247.0";
+const VERSION = "2.248.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8908,7 +8908,7 @@ async function stackQaBy(env, month) {
    the EV sheets for every client, their target a day (their own for the month, else the client's; on two clients, weighted by the
    days on each) and their average dental QA score of the month. By user id. */
 async function evStackWork(env, first, through, month, users) {
-  const rows = await all(env, "SELECT client_id, emp_id, verifier, COUNT(*) AS n, COUNT(DISTINCT day) AS days FROM dentalev_rows WHERE issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ? GROUP BY client_id, emp_id, verifier", first.slice(0, 7), through.slice(0, 7), first, through);
+  const rows = await all(env, "SELECT client_id, emp_id, verifier, day, COUNT(*) AS n FROM dentalev_rows WHERE issue = '' AND month >= ? AND month <= ? AND day >= ? AND day <= ? GROUP BY client_id, emp_id, verifier, day", first.slice(0, 7), through.slice(0, 7), first, through);
   const out = new Map(); if (!rows.length) return out;
   const qa = await all(env, "SELECT emp_id, verifier, COUNT(*) AS n, SUM(score) AS total FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND month = ? GROUP BY emp_id, verifier", month);
   const cls = new Map((await all(env, "SELECT id, name, targets_json FROM clients")).map((c) => [String(c.id), { name: c.name, target: num(jsonObj(c.targets_json).ev, 0) || 25 }]));
@@ -8918,8 +8918,8 @@ async function evStackWork(env, first, through, month, users) {
   const who = (r) => (r.emp_id && byEmp.get(evEmpKey(r.emp_id))) || byName.get(evKey(r.verifier)) || "";
   for (const r of rows) {
     const id = who(r); if (!id) continue;
-    const c = cls.get(String(r.client_id)) || { name: "", target: 25 }, p = out.get(id) || { n: 0, days: 0, sum: 0, clients: [], qa_n: 0, qa_sum: 0 };
-    p.n += r.n; p.days += r.days; p.sum += (own.get(r.client_id + "|" + evKey(r.verifier)) || c.target) * r.days;
+    const c = cls.get(String(r.client_id)) || { name: "", target: 25 }, p = out.get(id) || { n: 0, days: 0, sum: 0, on: new Set(), clients: [], qa_n: 0, qa_sum: 0 };
+    p.n += r.n; p.days++; p.on.add(r.day); p.sum += own.get(r.client_id + "|" + evKey(r.verifier)) || c.target;
     const x = p.clients.find((y) => y.id === r.client_id); if (x) x.n += r.n; else p.clients.push({ id: r.client_id, name: c.name, n: r.n });
     out.set(id, p);
   }
@@ -8959,7 +8959,10 @@ async function stackLive(env, month, today, skip, span, shares) {
   // Someone with rows on the EV sheets: evStackWork gives the work, and here only the Expected
   const deskT = {}; for (const k of ["submission", "ev"]) { const pl = await targetPlan(env, k, first, through); const ps = people.filter((u) => tgDeskOf({ ...u, active: 1 }) === k); if (pl.any || (k === "submission" && ps.length)) {
     deskT[k] = { plan: pl, work: await tgWork(env, k, first, through), base: await tgDeskMonth(env, k, ps, through, through.slice(0, 7), today) }; } }
-  const deskFill = (u, inDays, evBase) => { const x = deskT[tgDeskOf({ ...u, active: 1 })]; if (!x) return null; const d1 = inDays.map(([d]) => d).find((d) => x.plan.at(u.id, d) != null), b = x.base.get(u.id);
+  const deskFill = (u, inDays, evBase) => { const x = deskT[tgDeskOf({ ...u, active: 1 })]; if (!x) return null;
+    // EV with a target and no work on any DOW yet: nothing expected, nothing to type
+    if (!inDays.length && tgDeskOf({ ...u, active: 1 }) === "ev" && x.plan.at(u.id, through) != null) return { achieved: 0, expected: 0 };
+    const d1 = inDays.map(([d]) => d).find((d) => x.plan.at(u.id, d) != null), b = x.base.get(u.id);
     // Submission with no target of their own: their work, against the client's Submission target when it has one (23 Dec 2026)
     if (!d1) { if (tgDeskOf({ ...u, active: 1 }) !== "submission" || !x.work.has(u.id)) return null; let n = 0; for (const w of x.work.get(u.id).values()) n += w.n; return { achieved: n, expected: b && b.base != null ? round2(b.base * inDays.reduce((a, [, sh]) => a + sh, 0)) : null }; }
     const pe = planExpected(x.plan, u.id, inDays, evBase != null ? evBase : b && b.base != null ? b.base : x.plan.at(u.id, d1)); let n = 0; for (const w of (x.work.get(u.id) || new Map()).values()) n += w.n; return { achieved: n, expected: pe.total }; };
@@ -8996,8 +8999,10 @@ async function stackLive(env, month, today, skip, span, shares) {
     const present = working - al - lwp;
     // someone on Eligibility Verification: the EV sheets fill the work and the QA, and only PKT is typed (owner, 23 Dec 2026)
     const ev = tracked ? null : evBy.get(u.id) || null, evQ = ev && ev.quality != null, counted = tracked || ev || subs.has(u.id), aT = counted ? null : T(u.id, "achieved"), eT = counted ? null : T(u.id, "expected");   // Submission too: the ledger and the target, never typed (owner, 24 Dec 2026)
-    const auto = tracked ? null : deskFill(u, inDays, ev ? ev.target : null);
-    const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : auto ? auto.achieved : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : auto ? auto.expected : ev && present > 0 ? round2(ev.target * present) : null;
+    // an EV target counts on the DOW days (owner, 29 Dec 2026), everyone else's on the days present
+    const evDays = !tracked && (ev || tgDeskOf({ ...u, active: 1 }) === "ev") ? evDowDays(ev ? ev.on : [], inDays) : null, evN = evDays ? evDays.reduce((a, [, s]) => a + s, 0) : 0, per = evDays ? evN : present;
+    const auto = tracked ? null : deskFill(u, evDays || inDays, ev ? ev.target : null);
+    const achieved = tracked ? t.count_done : aT ? stackNum(aT.v) : ev ? ev.n : auto ? auto.achieved : null, expected = tracked ? t.target_done : eT ? stackNum(eT.v) : auto ? auto.expected : ev && evN > 0 ? round2(ev.target * evN) : null;
     const pct = expected > 0 && achieved != null ? achieved / expected : null;
     const sub = subs.has(u.id), escs = sub ? escBy.get(u.id) || [] : null, sqa = sub ? sqaBy.get(u.id) : null;
     const qT = ev || sub || (qaP.get(u.id) || {}).n ? null : T(u.id, "quality"), qaU = sub ? (sqa ? { sum: sqa.score * sqa.n, n: sqa.n } : null) : evQ ? { sum: ev.quality * ev.qa_n, n: ev.qa_n } : qaP.get(u.id), quality = qT ? stackNum(qT.v) : qaU && qaU.n ? Math.floor(qaU.sum / qaU.n * 1e4 + 1e-6) / 1e4 : null, pT = T(u.id, "pkt"), pkt = pT ? stackNum(pT.v) : null;
@@ -9008,8 +9013,8 @@ async function stackLive(env, month, today, skip, span, shares) {
     const extra = tracked ? t.extra_done || 0 : 0, extraFiles = tracked ? (t.extra_files || []).filter((x) => x.n_done > 0 || x.edited)
       .map((x) => ({ id: x.id, name: x.name, n: x.n_done, file_n: x.file_done, edited: !!x.edited, edit_by: x.edit_by || "", edit_at: x.edit_at || null })) : [];
     return { id: u.id, name: u.name, emp_id: u.emp_id || "", doj: u.doj || "", left_on: gone, title: titleOf(u), lead_id: l ? l.id : "", lead_name: l ? l.name : "", scope: l ? l.id : "p:" + u.id,
-      tracked, auto: !!auto && !aT && !eT, ev: ev ? { n: ev.n, target: auto && auto.expected != null && present > 0 ? round2(auto.expected / present) : ev.target, by_day: !!auto, clients: ev.clients } : null, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: present > 0 && achieved != null ? achieved / present : null,
-      avr_target: present > 0 && expected != null ? expected / present : null, qa_target: tplan.qa(u.id, through), ...(sub ? { sub: true, esc: escs.length, escs } : {}), quality, quality_from: qT ? "typed" : sub && qaU ? "sqa" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
+      tracked, auto: !!auto && !aT && !eT, ev: ev ? { n: ev.n, days: evN, target: auto && auto.expected != null && evN > 0 ? round2(auto.expected / evN) : ev.target, by_day: !!auto, clients: ev.clients } : null, achieved, expected, pct, extra, extra_files: extraFiles, achieved_typed: aT, expected_typed: eT, present, avr_prod: per > 0 && achieved != null ? achieved / per : null,
+      avr_target: per > 0 && expected != null ? expected / per : null, qa_target: tplan.qa(u.id, through), ...(sub ? { sub: true, esc: escs.length, escs } : {}), quality, quality_from: qT ? "typed" : sub && qaU ? "sqa" : evQ ? "evqa" : qaU && qaU.n ? "qa" : "", quality_audits: !qT && qaU ? qaU.n : 0, quality_typed: qT,
       working, al, lwp, al_days: alDays, lwp_days: lwpDays, shrink: working > 0 ? 1 - present / working : null,
       late: lateDays.length, late_days: lateDays, brk: brkDays.length, brk_days: brkDays, adherence: lateDays.length + brkDays.length,
       brk_avg: biN ? (bkSum + idSum) / biN : null, brk_break_avg: biN ? bkSum / biN : null, brk_idle_avg: biN ? idSum / biN : null, brk_limit: STACK_BREAK_LIMIT_MIN,
@@ -9384,6 +9389,11 @@ async function tgInDays(env, people, first, upto, today) {
   }
   return out;
 }
+/* EV's target counts on the DOW (owner, 29 Dec 2026: "target should be count with DOW"): the days with work on the EV sheets, not the days
+   present. on: those days; inDays: tgInDays' own list, for a half day in Shastra (0.5). Any other day with work is a whole one. */
+function evDowDays(on, inDays, from, to) {
+  const share = new Map(inDays); return [...on].filter((d) => (!from || d >= from) && (!to || d <= to)).sort().map((d) => [d, share.get(d) === 0.5 ? 0.5 : 1]);
+}
 /* What was expected on the days present: each day's own target, else base. null: no target at all for one of the days. */
 function tgExpected(plan, id, inDays, base) {
   const pe = plan.any ? planExpected(plan, id, inDays, base) : null; if (pe) return pe.total;
@@ -9401,8 +9411,8 @@ async function tgDeskMonth(env, desk, people, day, month, today) {
     const days = work.get(u.id) || new Map(), n = new Map(); for (const x of days.values()) for (const [c, k] of x.by) n.set(c, (n.get(c) || 0) + k);
     const main = [...n].sort((a, b) => b[1] - a[1])[0], mine = main ? own.get(main[0] + "|" + evKey(u.name)) : null;
     const base = mine != null ? mine : main ? (cls.get(main[0]) != null ? cls.get(main[0]) : null) : only;
-    // Expected on the days present (Shastra), as the Stack report: a day in with no work still counts (owner, 23 Dec 2026)
-    const past = [...days.keys()].filter((d) => d <= upto), got = past.reduce((a, d) => a + days.get(d).n, 0), inD = present.get(u.id) || [], exp = tgExpected(plan, u.id, inD, base);
+    // Expected on the days present (Shastra), as the Stack report: a day in with no work still counts (owner, 23 Dec 2026). EV: on the DOW days
+    const past = [...days.keys()].filter((d) => d <= upto), got = past.reduce((a, d) => a + days.get(d).n, 0), inD = desk === "ev" ? evDowDays(past, present.get(u.id) || []) : present.get(u.id) || [], exp = tgExpected(plan, u.id, inD, base);
     out.set(u.id, { base, done: day > today ? null : (days.get(day) || { n: 0 }).n, got: past.length || exp != null ? got : null, exp, present: inD.reduce((a, [, s]) => a + (s > 0 ? s : 0), 0) });
   }
   return out;
@@ -9500,7 +9510,7 @@ async function huFigures(env, people, spans, today) {
     const plan = await targetPlan(env, desk, lo, hi), work = await tgWork(env, desk, lo, hi), base = await tgDeskMonth(env, desk, mine, today, today.slice(0, 7), today), inD = await tgInDays(env, mine, lo, hi, today);
     const qa = desk === "ev" ? await all(env, "SELECT emp_id AS emp, verifier AS name, day, score FROM dentalev_qa WHERE issue = '' AND score IS NOT NULL AND day >= ? AND day <= ?", lo, hi) : await all(env, "SELECT submitter_emp AS emp, submitter_name AS name, work_day AS day, score * 100 AS score FROM sqa_audits WHERE work_day >= ? AND work_day <= ?", lo, hi);
     for (const u of mine) { const emp = String(u.emp_id || "").toUpperCase(), days = work.get(u.id) || new Map(), b = (base.get(u.id) || {}).base;
-      for (const s of spans) { const ds = [...days.keys()].filter((x) => x >= s.from && x <= s.to), exp = tgExpected(plan, u.id, (inD.get(u.id) || []).filter(([x]) => x >= s.from && x <= s.to), b);   // the days present, as on Manage > Team
+      for (const s of spans) { const ds = [...days.keys()].filter((x) => x >= s.from && x <= s.to), exp = tgExpected(plan, u.id, desk === "ev" ? evDowDays(ds, inD.get(u.id) || []) : (inD.get(u.id) || []).filter(([x]) => x >= s.from && x <= s.to), b);   // the days present (EV: the DOW days), as on Manage > Team
         put(s.key, u.id, "prod", ds.length && exp > 0 ? pct1(ds.reduce((a, x) => a + days.get(x).n, 0) / exp * 100) : null);
         if (exp > 0) { put(s.key, u.id, "done", ds.reduce((a, x) => a + days.get(x).n, 0)); put(s.key, u.id, "exp", exp); }
         put(s.key, u.id, "qa", mean(qa.filter((x) => x.day >= s.from && x.day <= s.to && (emp && x.emp ? String(x.emp).toUpperCase() === emp : x.name === u.name)).map((x) => x.score))); } } }
@@ -14279,8 +14289,9 @@ const OPS = {
     const plan = await targetPlan(env, desk, from, today), work = (await tgWork(env, desk, from, today)).get(who.id) || new Map();
     const base = ((await tgDeskMonth(env, desk, [who], today, today.slice(0, 7), today)).get(who.id) || {}).base, at = (d) => { const t = plan.at(who.id, d); return t != null ? t : base == null ? null : base; };
     const days = [...work].map(([day, x]) => ({ day, n: x.n, target: at(day) })).sort((a, b) => a.day.localeCompare(b.day));
-    // attainment on the finished days present (Shastra), as the Stack report: a day in with no work counts against the target
-    const inD = ((await tgInDays(env, [who], from, addDays(today, -1), today)).get(who.id) || []).filter(([d, s]) => s > 0 && at(d) > 0);
+    // attainment on the finished days present (Shastra), as the Stack report: a day in with no work counts against the target. EV: the DOW days
+    const inAll = (await tgInDays(env, [who], from, addDays(today, -1), today)).get(who.id) || [];
+    const inD = (desk === "ev" ? evDowDays(work.keys(), inAll, from, addDays(today, -1)) : inAll).filter(([d, s]) => s > 0 && at(d) > 0);
     const got = days.filter((d) => d.day < today).reduce((a, d) => a + d.n, 0), exp = inD.reduce((a, [d, s]) => a + at(d) * s, 0), depts = desk === "ev" ? ["ev"] : DESK_DEPTS.submission, q = depts.map(() => "?").join(",");
     const h = (await one(env, `SELECT SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? THEN 1 ELSE 0 END) AS open_now, SUM(CASE WHEN status IN ('pending','assigned','client') AND assigned_to = ? AND due_at < ? THEN 1 ELSE 0 END) AS past_now,
       SUM(CASE WHEN done_by = ? AND done_at >= ? THEN 1 ELSE 0 END) AS handled, SUM(CASE WHEN done_by = ? AND done_at >= ? AND done_at <= due_at THEN 1 ELSE 0 END) AS met, SUM(CASE WHEN done_by = ? AND done_at >= ? AND status IN ('back','assistance') THEN 1 ELSE 0 END) AS to_ar
@@ -21888,7 +21899,7 @@ const OPS = {
       if (p.by_day) p.why = tr ? tr.reason : p.why;
       return { key: p.key, emp_id: p.emp_id, verifier: p.verifier, in_shastra: p.in_shastra, status: p.status, team: p.team,
         prod: p.prod, days, avg: round2(avgDay), mins: Math.round(p.mins), tof: p.tof == null ? null : p.tof, brk: p.brk == null ? null : p.brk, idle: p.idle == null ? null : p.idle,
-        target: p.target, on_team: p.on_team, target_by_day: !!p.by_day, target_today: tr ? tr.prod : null, qa_target: p.user_id ? tplan.qa(p.user_id, at) : null, why: p.why, achieved: p.target ? round2(avgDay / p.target) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
+        target: p.target, on_team: p.on_team, target_by_day: !!p.by_day, target_today: tr ? tr.prod : null, qa_target: p.user_id ? tplan.qa(p.user_id, at) : null, why: p.why, goal: round2(p.target * p.present), achieved: p.target && p.present ? round2(p.prod / (p.target * p.present)) : null, audits: p.audits, full100: p.full100, low95: p.low95, errors: p.errors,
         qa: p.scored ? round2(p.score_sum / p.scored) : null, sample: p.prod ? round2((p.matched || p.audits) / p.prod) : null,
         need: Math.max(0, Math.ceil(p.prod * 0.05) - p.audits), forms: p.forms, sts: p.sts, daily: p.daily,
         /* The month the way the team reads it: the days they were present on this work (evPresent), the work with Recently verified and the work without it, and urgent for information. */

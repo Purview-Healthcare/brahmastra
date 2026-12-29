@@ -61,7 +61,14 @@ ok("Submission: 6.5 days present x 40 = 260, not the 2 days with work", v.month_
 let en = 0; const evr = async (d, n) => { for (let i = 0; i < n; i++) await sql("INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, form_type, status, at) VALUES (?,?,?,?,'EV-1','Eva Testperson',?,?,'Full Form','Eligible',1)", "ev" + (++en), sun.id, NOV, d, eva, "Test Patient " + en); };
 await evr(D(9), 20); await evr(D(10), 10); await evr(TOD, 6);
 v = rowOf(await EVL("team.targets", {}), eva);
-ok("EV: no Shastra day yet counts as present: 8 days x 20 = 160", v.month_done === 30 && v.month_present === 8 && v.month_expected === 160, v);
+ok("EV: the 2 DOW days x 20 = 40, not the 8 days present (owner, 29 Dec 2026)", v.month_done === 30 && v.month_present === 2 && v.month_expected === 40, v);
+{ const c = await EVL("people.coach", { user_id: eva }), sk = async () => (await AD("stack.month", { month: NOV })).rows.find((x) => x.id === eva), s1 = await sk();
+  ok("the coaching card and the stack count the same days", c.present_days === 2 && c.expected === 40 && c.attain === 75 && s1.achieved === 30 && s1.expected === 40 && s1.ev.days === 2 && s1.present === 8, [c.present_days, c.expected, c.attain, s1.achieved, s1.expected, s1.present]);
+  await EVL("team.setTargets", { kind: "usual", day: D(2), reason: "her own target", rows: [{ user_id: eva, prod: 10, qa: null }] });
+  const s2 = await sk(); ok("with a target set on Manage › Team too", s2.auto === true && s2.expected === 20 && s2.ev.target === 10, [s2.expected, s2.ev]);
+  await sql("UPDATE dentalev_rows SET issue = 'no DOW' WHERE emp_id = 'EV-1'"); const s3 = await sk();
+  ok("no work on any DOW: nothing expected and nothing to type", s3.expected === 0 && s3.pct === null && !s3.to_enter.includes("prod"), [s3.achieved, s3.expected, s3.to_enter]);
+  await sql("UPDATE dentalev_rows SET issue = '' WHERE emp_id = 'EV-1'"); }
 await SU("team.setTargets", { day: D(10), reason: "small inflow that day", rows: [{ user_id: sam, prod: 20, qa: null }] });
 v = rowOf(await SU("team.targets", {}), sam); ok("a day's own target counts on that day: 5.5 x 40 + 20 = 240", v.month_expected === 240, v);
 { const sk = (await AD("stack.month", { month: NOV })).rows.find((x) => x.id === sam); ok("the stack has the same work and days present", sk && sk.auto === true && sk.achieved === 60 && sk.present === 6.5 && sk.expected === 240, sk && [sk.achieved, sk.expected, sk.present]); }
