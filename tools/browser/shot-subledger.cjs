@@ -143,9 +143,9 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator('textarea').fill("Sent on the portal, confirmation 5512"); await t(300); await um.screenshot({ path: path.join(OUT, "10-update-submitted.png") });
   await um.locator('[aria-label="Not submitted"]').check(); await um.locator('[aria-label="Reason"]').selectOption("Authorization missing"); await um.locator('textarea').fill("No authorization on file, asked the office"); await t(300); await um.screenshot({ path: path.join(OUT, "13-not-submitted.png") });
   await um.locator('[aria-label="Submitted"]').check(); await um.locator('textarea').fill("Sent on the portal, confirmation 5512");
-  await sv.click(); await t(3500); ok("saved: one claim fewer to work", /Pending 2[\s\S]*Completed 1/.test(await p.locator('[aria-label="My claims"]').innerText()));
+  await sv.click(); await t(3500); ok("saved: one claim fewer to work", /Pending 2[\s\S]*Done today 1/.test(await p.locator('[aria-label="My claims"]').innerText()));
   await p.locator('button:has-text("Update status")').first().click(); await t(400); await um.locator('[aria-label="Need supervisor assistance"]').check(); await um.locator('textarea').fill("Which member ID do we use?"); await sv.click(); await t(3500);
-  await p.locator('[aria-label="My claims"] .chip:has-text("Completed")').click(); await t(400); await p.screenshot({ path: path.join(OUT, "10b-completed.png") });
+  await p.locator('[aria-label="My claims"] .chip:has-text("Done today")').click(); await t(400); await p.screenshot({ path: path.join(OUT, "10b-completed.png") });
   await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(500); ok("waiting for the supervisor", /Which member ID do we use/.test(await p.innerText(".main"))); await p.screenshot({ path: path.join(OUT, "11-after.png") });
   // the client card's Submission supervisor
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE clients SET submission_lead = (SELECT id FROM users WHERE name = 'Quin Submit') WHERE id = ?", sun); }, [tok.sun]);

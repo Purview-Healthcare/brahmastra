@@ -1,4 +1,4 @@
-/* Suite 248 (owner, 29 Dec 2026: "just not the amount, I want all the data"; server 2.266.0 / page 2.311.0): every column of an uploaded file is
+/* Suite 248 (owner, 29 Dec 2026: "just not the amount, I want all the data"; server 2.267.0 / page 2.312.0): every column of an uploaded file is
    kept as it is, for every client. Made-up people and claims only. */
 import { createRequire } from "module";
 import { S, ok, done, setup, SUN_B } from "./qa_common.mjs";

@@ -184,7 +184,7 @@ ok("data entry on the team can press Sync now", sD.ok && sD.r.results[0].ok && s
 const fbP = (await U.P1.as("ledger.faxBoard", {})).ledgers;
 ok("a poster does not see the fax ledger", !fbP.some((l) => l.id === LF.id));
 
-S("Every column of data entry is on the claim, and a correction follows (2.266.0)");
+S("Every column of data entry is on the claim, and a correction follows (2.267.0)");
 {
   const one = async (n) => (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = ?", cl.id, n))[0], go = async () => { later(); return (await U.U1.as("ledger.sync", { id: LF.id })).results[0]; };
   const c0 = await claim(k3.id), n0 = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;

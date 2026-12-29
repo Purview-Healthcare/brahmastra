@@ -97,7 +97,7 @@ S("5. The page reads a sheet the same way");
   ok("the DOW is sent with the row", r.rows && r.rows[0].has_dow && r.rows[0].dow === "2026-12-21" && r.rows[2].dow === "2026-12-22", r.rows && r.rows.slice(0, 3));
   ok("the rules say so", /Production counts on the DOW/.test(readmeAll()));
 }
-S("Every other column of the sheet is kept (2.266.0)");
+S("Every other column of the sheet is kept (2.267.0)");
 {
   const l = row({ appt: "2027-01-11", p: "Test Cols", emp: "EV902", dow: "2026-12-22", st: "Eligible" }); l[3] = sn("1948-02-03"); l[12] = "Called twice, plan ended"; l[9] = "Mr"; OD.sheet(f2.id).push(l); f2.eTag = "cols"; clock += 3600000; await cron();
   const get = async (o) => (await A("dentalev.rows", { client_id: cl, month: "2026-12", only: "ok", ...o })).rows.find((r) => r.patient === "Test Cols");

@@ -106,7 +106,7 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
-**Every column is kept as it is** (owner, 29 Dec 2026, every client, server 2.266.0 / page 2.311.0: "just not the amount, I want all the data").
+**Every column is kept as it is** (owner, 29 Dec 2026, every client, server 2.267.0 / page 2.312.0: "just not the amount, I want all the data").
 Every column of the file's row is on the claim (Full claim details > All file columns), with its whole text; a date Excel keeps as a number
 is written as the date. A claim with several rows keeps, under each service line, what that row says that the first one does not. A row over
 200,000 characters gets only its longest cells shortened, never a column dropped. A file loaded again brings its own columns; the patient

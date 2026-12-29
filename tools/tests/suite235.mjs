@@ -166,7 +166,7 @@ S("5. Earlier work has the console's comments");
   const row = await lrow(N(5)), h = await U.U1.as("ledger.lineHistory", { id: LG.id, rid: row.rid }), tx = h.earlier.map((x) => x.text).join(" | ");
   ok("the latest and the older one", /Master Conso · Sent on portal/.test(tx) && /First try failed/.test(tx), h.earlier);
 }
-S("6. Every column of the inventory file stays with the claim (2.266.0)");
+S("6. Every column of the inventory file stays with the claim (2.267.0)");
 {
   const f = { ...iv(31, "EYEMED", "Vision"), raw: { "Claim No": N(31), "Frame Total": "88.10", "Ordering Office": "Test Office" } };
   await Q("subledger.add", pay([f], { picks: { [f.row]: { u: U.U1.id, g: "fresh" } } })); await sync(LG.id);

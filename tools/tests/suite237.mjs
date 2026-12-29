@@ -233,7 +233,7 @@ S("8. A claim from a file standing at $0 takes data entry's amount");
   await setAmt(900, 640); await sync(); c = await now0(); ok("one with its own balance keeps it", c.billed === 900 && c.balance === 640, c);
   await setAmt(null, 0); await rows("UPDATE claims SET state = 'closed' WHERE id = ?", z.id); await sync(); ok("a closed one stays at $0", (await now0()).balance === 0);
 }
-S("9. Every column typed is on the claim, and corrections follow (2.266.0)");
+S("9. Every column typed is on the claim, and corrections follow (2.267.0)");
 {
   const r = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U1", Status: "Submitted", "Submission date": serial("2027-01-04"), "Submission Mode": "Fax", "Submission Comments": "Sent by fax", DOB: serial("1941-07-08") })); await sync();
   const get = async () => (await rows("SELECT * FROM claims WHERE client_id = ? AND id = ?", cl.id, (await dbRow(r, "fresh")).claim_id))[0];
