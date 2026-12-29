@@ -90,9 +90,17 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await modal.screenshot({ path: path.join(OUT, "3-old-status.png") });
   await modal.locator('[aria-label="Claim type"]').selectOption("Medical"); await t(300); await modal.screenshot({ path: path.join(OUT, "3b-medical.png") }); await modal.locator('[aria-label="Claim type"]').selectOption("");
   const pickAll = modal.locator('[aria-label="Pick every claim shown"]'), give = async (who) => { await modal.locator('[aria-label="Give to"]').selectOption(typeof who === "string" ? who : { label: await modal.locator('[aria-label="Give to"] option').filter({ hasText: who }).first().innerText() }); await modal.locator('button.primary:has-text("Give")').click(); await t(400); };
+  // many statuses at once: by the Status filter and by the cards, then one press picks them all
+  await modal.locator('[aria-label="Status filter"]').click(); const st = modal.locator('[aria-label="Statuses to show"]');
+  await st.locator('label:has-text("Pending with AR") input').check(); await st.locator('label:has-text("Fresh claims") input').check(); await t(300);
+  await modal.screenshot({ path: path.join(OUT, "4a-status-filter.png") }); await st.locator('button:has-text("Done")').click();
+  ok("two statuses at once", await modal.locator('button:has-text("Pick all 16 shown")').count() === 1 && await modal.locator(".claim-card.on").count() === 2);
+  await card("Unable to submit").click(); await modal.locator('button:has-text("Pick all 19 shown")').click(); await t(200);
+  ok("all of them are picked", /19 picked/.test(await modal.innerText())); await modal.screenshot({ path: path.join(OUT, "4b-many-picked.png") });
+  await card("All claims").click(); ok("All claims clears the statuses and the ticks", await modal.locator(".claim-card.on").count() === 1 && /0 picked/.test(await modal.innerText()));
   await card("Unable to submit").click(); await pickAll.click(); await t(200); await modal.screenshot({ path: path.join(OUT, "4-pick-by-status.png") });
   await give(/Mona/);
-  await card("Fresh claims").click(); await modal.locator('[aria-label="Payer"]').selectOption("VSP"); await t(200); await pickAll.click(); await give(/Sia/);
+  await card("Unable to submit").click(); await card("Fresh claims").click(); await modal.locator('[aria-label="Payer"]').selectOption("VSP"); await t(200); await pickAll.click(); await give(/Sia/);
   await modal.locator('[aria-label="Payer"]').selectOption(""); await modal.locator('[aria-label="Group by"]').selectOption("patient"); await modal.locator('[aria-label^="Pick all of Testpatient"]').first().click(); await give(/Ravi/);
   await modal.locator('[aria-label="Group by"]').selectOption("payer"); await modal.locator('[aria-label="Pick all of UNITED HEALTHCARE"]').click(); await give("__even");
   await card("All claims").click(); await t(300); await modal.screenshot({ path: path.join(OUT, "5-given.png") });

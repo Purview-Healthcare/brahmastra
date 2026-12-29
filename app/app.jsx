@@ -2310,7 +2310,7 @@ const HELP_TOPICS = [
       "Filters have the Excel's own titles: Next step, Supervisor decision, Brahmastra result, Payer. To see what needs AR, pick Next step: Need AR assistance. The number is how many rows. More filters has the rest. Each filter is a chip; × removes it, Clear all removes all. CSV downloads the rows shown."] },
   { id: "subinv", t: "Upload the NAEC submission inventory and assign it", k: "naec submission inventory upload bulk old status payer wise patient wise fresh pending with ar pending with client unable to submit old notes unique id uid master conso console claim type medical vision", who: "The Submission team lead, the client's Submission person and backups", f: "dl",
     s: ["Open Submission, pick NAEC and press Upload inventory and assign. Pick the client's file as it comes.", "Press Upload the Master Conso and pick the team's console file. By the unique ID it fills Medical or Vision, the old status and the old comment of each claim. Upload it again when it has newer work.", "Each claim is matched by claim number and insurance. The cards show how many are fresh, pending with AR, pending with client, unable to submit, not worked yet, submitted or closed. The old notes are on each line.",
-      "Press a card, pick a payer or type a patient, group by payer or patient, and tick the claims. Choose the person (or Share evenly) and press Give. Do this again for the next person.", "Press Assign. The claims go into this month's Submission ledger with the person's Emp ID and the old notes in Comment, and the person gets a notification.",
+      "Tick one or more statuses, on the cards or in the Status filter. You can also pick a payer, Medical or Vision, or type a patient. Press Pick all, or tick the claims. Choose the person (or Share evenly) and press Give. Do this again for the next person.", "Press Assign. The claims go into this month's Submission ledger with the person's Emp ID and the old notes in Comment, and the person gets a notification.",
       "The submitter opens Submission, then Ledger: My claims to work shows only their claims. History, then Earlier work, shows every old note."] },
   { id: "ledgerwork", t: "Assign ledger claims to someone, or share them evenly", k: "assign submission posting ledger claims team lead tl emp id submitted by posted by regular submission ar submission regular posting ar posting category to work give allocate share evenly equally split days waiting late", who: "Submission and Payment posting team leads and backups", f: "d dl",
     s: ["Open your desk page, pick the client and press Ledger. Tick the rows still to work (From AR: to work, New inventory: to work, or no Next step yet).", "Press Assign to. Pick one person, or Share evenly: the same number to everyone in today. Their Emp ID goes into the Excel ledger (Submitted by or Posted by).",
@@ -10598,13 +10598,13 @@ const SUBLED_UI = { fresh: ["Fresh claims", "var(--teal)", "teal"], ar: ["Pendin
 const SUBLED_SHOW = 300;
 function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const [file, setFile] = useState(null), [pv, setPv] = useState(null), [done, setDone] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const [g, setG] = useState(""), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState("");
+  const [g, setG] = useState([]), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState(""), [stOpen, setStOpen] = useState(false);
   const meta = useRpc("subledger.meta", { client_id: clientId }, [clientId]);
   const M = meta.data, inputRef = useRef(null), masterRef = useRef(null), turn = useRef(0), client = ctx.clients.find((c) => c.id === clientId) || {};
   const send = (more) => ({ client_id: clientId, file: file.name, pick: true, ...more, rows: file.rows.map(({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign }) => ({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign })) });
   const check = async () => {
     if (!file || !M || !M.can) return;
-    const my = ++turn.current; setBusy("check"); setErr(""); setPv(null); setSel(new Set()); setG(""); setTyp("");
+    const my = ++turn.current; setBusy("check"); setErr(""); setPv(null); setSel(new Set()); setG([]); setTyp("");
     // a name or Emp ID in the file's own Assign To column is picked to start with, on fresh claims
     try { const r = await rpc("subledger.check", send()); if (my === turn.current) { setPv(r); setTo(new Map(r.every.filter((x) => x.named && x.can && x.g === "fresh").map((x) => [x.row, x.named]))); } } catch (e) { if (my === turn.current) setErr(e.message); }
     if (my === turn.current) setBusy("");
@@ -10633,13 +10633,15 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const all = useMemo(() => ((pv && pv.every) || []).map((x) => ({ ...x, f: src.get(x.row) || {} })), [pv, src]);
   const qn = find.trim().toLowerCase();
   const inFlt = (x) => (!payer || x.f.payer === payer) && (!typ || (x.ctype || "none") === typ) && (!qn || [x.claim_no, x.f.patient, x.f.account_no].some((v) => String(v || "").toLowerCase().includes(qn)));
-  const base = all.filter(inFlt), shown = base.filter((x) => !g || x.g === g), can = shown.filter((x) => x.can);
+  const base = all.filter(inFlt), shown = base.filter((x) => !g.length || g.includes(x.g)), can = shown.filter((x) => x.can);
   const payers = [...new Map(all.map((x) => [x.f.payer, 0]))].map(([p]) => [p, all.filter((x) => x.f.payer === p).length]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const keyOf = (x) => (by === "payer" ? x.f.payer : by === "patient" ? x.f.patient : by === "status" ? SUBLED_UI[x.g][0] : by === "type" ? x.ctype || "Type not known" : "") || "–";
   const groups = []; { const m = new Map(); for (const x of shown) { const k = by ? keyOf(x) : ""; if (!m.has(k)) { m.set(k, []); groups.push([k, m.get(k)]); } m.get(k).push(x); } if (by) groups.sort((a, b) => a[0].localeCompare(b[0])); }
   const tick = (xs) => { const ok = xs.filter((x) => x.can), on = ok.length && ok.every((x) => sel.has(x.row)), s = new Set(sel); ok.forEach((x) => (on ? s.delete(x.row) : s.add(x.row))); setSel(s); };
   // a changed filter clears the ticks, so nothing out of sight is given to anyone
   const flt = (fn) => (v) => { fn(v); setSel(new Set()); setMax(SUBLED_SHOW); };
+  // 2.297.0 (owner, 29 Dec 2026: "supervisor should be able to select multiple status and assign to user"): many statuses at once, by the cards or the Status filter
+  const status = (k) => flt(setG)(!k ? [] : g.includes(k) ? g.filter((x) => x !== k) : [...g, k]), inG = (k) => base.filter((x) => !k || x.g === k).length, groupsOn = Object.keys(SUBLED_UI).filter((k) => pv && pv.groups[k]);
   const give = () => {
     const rows = all.filter((x) => sel.has(x.row)), m = new Map(to);
     if (who === "__none") rows.forEach((x) => m.delete(x.row));
@@ -10694,15 +10696,21 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
       {busy === "check" && <Spinner label="Matching the file with the Master Conso, the ledgers and AR…" />}
       <ErrorBox error={err} />
       {pv && <>
-        <div className="ledger-cards" role="group" aria-label="Claim status">{[["", "All claims", "var(--teal)"], ...Object.keys(SUBLED_UI).filter((k) => pv.groups[k]).map((k) => [k, SUBLED_UI[k][0], SUBLED_UI[k][1]])].map(([k, l, c]) =>
-          <button key={k || "all"} type="button" className={"claim-card" + (g === k ? " on" : "")} style={{ "--cc": c }} aria-pressed={g === k} onClick={() => flt(setG)(g === k ? "" : k)}><span className="cc-l">{l}</span><span className="cc-n">{fmtInt(base.filter((x) => !k || x.g === k).length)}</span></button>)}</div>
+        <div className="small muted">Tick one or more statuses, press Pick all, then choose the person.</div>
+        <div className="ledger-cards" role="group" aria-label="Claim status">{[["", "All claims", "var(--teal)"], ...groupsOn.map((k) => [k, SUBLED_UI[k][0], SUBLED_UI[k][1]])].map(([k, l, c]) => { const on = k ? g.includes(k) : !g.length;
+          return <button key={k || "all"} type="button" className={"claim-card" + (on ? " on" : "")} style={{ "--cc": c }} aria-pressed={on} onClick={() => status(k)}><span className="cc-l">{k ? (on ? "☑ " : "☐ ") : ""}{l}</span><span className="cc-n">{fmtInt(inG(k))}</span></button>; })}</div>
         <div className="ledger-filt">
           <label className="ledger-f"><span className="tiny muted">Search</span><input className="input" type="search" placeholder="Claim # or patient…" value={find} onChange={(e) => flt(setFind)(e.target.value)} aria-label="Search the file" /></label>
+          <div className="ledger-f" style={{ position: "relative" }}><span className="tiny muted">Status</span><button type="button" className={"input" + (g.length ? " on" : "")} style={{ textAlign: "left", width: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} aria-expanded={stOpen} aria-label="Status filter" onClick={() => setStOpen(!stOpen)}>{g.length ? g.map((k) => SUBLED_UI[k][0]).join(", ") : "All"} ▾</button>
+            {stOpen && <><div style={{ position: "fixed", inset: 0, zIndex: 5 }} onClick={() => setStOpen(false)} /><div className="card tight" role="group" aria-label="Statuses to show" style={{ position: "absolute", zIndex: 6, top: "100%", left: 0, marginTop: 4, minWidth: 270, boxShadow: "0 8px 24px rgba(0,0,0,.25)" }}>
+              {groupsOn.map((k) => <label key={k} className="check small" style={{ display: "flex", padding: "5px 0" }}><input type="checkbox" checked={g.includes(k)} onChange={() => status(k)} /> <span>{SUBLED_UI[k][0]} <span className="muted">({fmtInt(inG(k))})</span></span></label>)}
+              <div className="row mt4" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => setStOpen(false)}>Done</button>{g.length > 0 && <button type="button" className="btn sm link" onClick={() => status("")}>Clear</button>}</div></div></>}</div>
           <label className="ledger-f"><span className="tiny muted">Payer</span><select className={"input" + (payer ? " on" : "")} value={payer} onChange={(e) => flt(setPayer)(e.target.value)} aria-label="Payer"><option value="">All</option>{payers.map(([p, n]) => <option key={p} value={p}>{p || "–"} ({n})</option>)}</select></label>
           <label className="ledger-f"><span className="tiny muted">Claim type</span><select className={"input" + (typ ? " on" : "")} value={typ} onChange={(e) => flt(setTyp)(e.target.value)} aria-label="Claim type"><option value="">All</option>{[["Medical", "Medical"], ["Vision", "Vision"], ["none", "Not known"]].map(([k, l]) => [k, l, all.filter((x) => (x.ctype || "none") === k).length]).filter(([, , n]) => n).map(([k, l, n]) => <option key={k} value={k}>{l} ({n})</option>)}</select></label>
           <label className="ledger-f"><span className="tiny muted">Group by</span><select className="input" value={by} onChange={(e) => setBy(e.target.value)} aria-label="Group by"><option value="payer">Payer</option><option value="patient">Patient</option><option value="type">Claim type</option><option value="status">Status</option><option value="">No groups</option></select></label>
         </div>
         <div className={"row " + (sel.size ? "alert info" : "")} style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="btn" disabled={!can.length || can.every((x) => sel.has(x.row))} onClick={() => tick(can)}>Pick all {fmtInt(can.length)} shown</button>
           <span className="small"><b>{fmtInt(sel.size)}</b> picked</span>
           <select className="input" style={{ width: "auto", minWidth: 240 }} value={who} onChange={(e) => setWho(e.target.value)} aria-label="Give to"><option value="">Give to…</option>{team.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.emp_id}){per.get(u.id) ? " · " + per.get(u.id) : ""}</option>)}
             {team.length > 1 && <option value="__even">Share evenly{M && M.people.length ? ": " + M.people.map((u) => u.name.split(" ")[0]).join(", ") : ""}</option>}<option value="__none">Nobody (take back)</option></select>
