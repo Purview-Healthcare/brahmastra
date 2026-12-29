@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.268.0";
+const VERSION = "2.269.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1750,8 +1750,42 @@ function odItemPath(it) {
   const parts = after.split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
   return parts.concat(it.name || "").filter(Boolean).join(" › ");
 }
+/* Whose file is it (owner, 29 Dec 2026, security check): Brahmastra opens OneDrive with its own sign-in, which reaches every client's
+   files. So anyone but the admin may point a client only at what is inside that client's own folder. */
+const odParts = (it) => { const pp = String((it && it.parentReference && it.parentReference.path) || "");
+  if (!it || !it.name || !pp.includes("root:")) return null;
+  return pp.slice(pp.indexOf("root:") + 5).split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } }).concat(it.name).map((x) => x.toLowerCase()); };
+const odGet = (tok, drive, id) => graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,name,folder,file,parentReference,webUrl`);
+async function odInside(tok, c, it) {
+  const drive = it && it.parentReference && it.parentReference.driveId;
+  if (!drive || !c.od_drive_id || !c.od_folder_id || drive !== c.od_drive_id) return false;
+  if (it.id === c.od_folder_id) return true;
+  // the item and the client's folder are both asked for by id: a shared link's own answer can leave the path out
+  const [me, top] = await Promise.all([odGet(tok, drive, it.id), odGet(tok, drive, c.od_folder_id)]), a = odParts(me), b = odParts(top);
+  return !!(a && b && a.length > b.length && b.every((x, i) => x === a[i]));
+}
+/* EV sheets can live outside it (Dental Client › Costa › 2027 › 01. January). The admin adds such a folder once; after that the client's
+   supervisors add the next months: the same place, only the month or the year in the path is different. */
+const OD_MONTH = "jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december";
+const odPlace = (it) => { const a = odParts(it); return a && a.map((x) => x.replace(/_/g, " ").replace(/\b20\d\d\b/g, "#y").replace(new RegExp("(\\b\\d{1,2}[ .-]*)?\\b(" + OD_MONTH + ")\\b", "g"), "#m")
+  .replace(/^(0?[1-9]|1[0-2])$/, "#m").replace(/\s+/g, " ").trim()).join("/"); };
+async function odMine(env, tok, user, clientId, it, { ev = false } = {}) {
+  if (user.is_admin) return it;
+  const c = await one(env, "SELECT id, name, od_drive_id, od_folder_id FROM clients WHERE id = ?", clientId);
+  if (await odInside(tok, c, it)) return it;
+  const drive = it && it.parentReference && it.parentReference.driveId;
+  if (ev && drive) {
+    const place = odPlace(await odGet(tok, drive, it.id));
+    if (place) for (const f of await all(env, "SELECT item_id, MAX(set_at) AS at FROM ev_folders WHERE client_id = ? AND drive_id = ? AND item_id <> '' GROUP BY item_id ORDER BY at DESC LIMIT 12", clientId, drive)) {
+      let old = null; try { old = await odGet(tok, drive, f.item_id); } catch (e) { /* moved or deleted */ }
+      if (old && odPlace(old) === place) return it;
+    }
+  }
+  throw bad(`That is outside ${c.name}'s own OneDrive folder, so only the admin can add it.${ev ? " After that you can add its next months yourself." : ""}`);
+}
 // a typed path (Brahmastra Clients › NAEC › QA, or with /), a pasted OneDrive link, or an item picked in files.browse
-async function odFindItem(tok, drive, { value, itemId }) {
+async function odFindItem(env, tok, user, c, given) { return odMine(env, tok, user, c.id, await odFindAny(tok, c.od_drive_id, given)); }
+async function odFindAny(tok, drive, { value, itemId }) {
   const sel = "?$select=id,name,folder,file,parentReference,webUrl";
   try {
     if (itemId) return await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(itemId)}${sel}`);
@@ -7223,7 +7257,9 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
   link = str(link, 1500).trim();
   if (!/^https:\/\//i.test(link)) throw bad("Paste the whole OneDrive folder link, starting with https://");
   if (location_id && !(await one(env, "SELECT 1 AS x FROM locations WHERE id = ? AND client_id = ?", location_id, c.id))) throw bad("That location is not on this client.");
-  const it = await evResolveFolder(env, tok || await graphAppToken(env), link, str(drive_id, 200), str(item_id, 200));
+  tok = tok || await graphAppToken(env);
+  const it = await evResolveFolder(env, tok, link, str(drive_id, 200), str(item_id, 200));
+  await odMine(env, tok, user, c.id, { id: it.item_id, parentReference: { driveId: it.drive_id } }, { ev: true });
   const ex = await one(env, "SELECT id FROM ev_folders WHERE client_id = ? AND location_id = ? AND month = ? AND kind = ?", c.id, location_id, month, kind);
   const id = ex ? ex.id : uuid(), now = Date.now();
   if (ex) await run(env, "UPDATE ev_folders SET link = ?, drive_id = ?, item_id = ?, name = ?, web_url = ?, found_by = '', set_by_name = ?, set_at = ?, read_at = NULL, read_error = '' WHERE id = ?",
@@ -20362,6 +20398,10 @@ const OPS = {
     const tok = await graphAppToken(env);
     const root = payload.root_link ? await aptResolve(tok, payload.root_link, "folder") : ex ? { drive_id: ex.root_drive_id, item_id: ex.root_item_id, name: ex.root_name, web_url: ex.root_url } : await aptResolve(tok, "", "folder");
     const tpl = payload.tpl_link ? await aptResolve(tok, payload.tpl_link, "file") : ex ? { drive_id: ex.tpl_drive_id, item_id: ex.tpl_item_id, name: ex.tpl_name, web_url: ex.tpl_url } : await aptResolve(tok, "", "file");
+    // 29 Dec 2026: a place or a blank sheet outside the client's own folder is the admin's to pick, and so are the folders under such a place
+    const own = (x) => odMine(env, tok, user, c.id, { id: x.item_id, parentReference: { driveId: x.drive_id } });
+    if (payload.root_link || !ex || pat.folder !== ex.folder_pattern) await own(root);
+    if (payload.tpl_link) await own(tpl);
     if (payload.tpl_link) {
       const ext = (n) => (String(n).match(/\.[a-z]+$/i) || [""])[0].toLowerCase();
       if (ext(tpl.name) !== ext(pat.file)) throw bad(`The blank sheet is ${ext(tpl.name) || "not an Excel file"}; the file name pattern ends with ${ext(pat.file)}.`);
@@ -21283,11 +21323,13 @@ const OPS = {
     const tok = await graphAppToken(env), drive = c.od_drive_id;
     const id = str(payload.item_id, 200) || c.od_folder_id;
     const it = await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,name,folder,parentReference,webUrl`);
-    if (!it || !it.folder) throw bad("That is not a folder.");
+    // only the admin looks above (or beside) the client's own folder
+    if (!it || (!user.is_admin && !(await odInside(tok, c, it)))) throw bad("Only what is inside " + c.name + "'s own OneDrive folder opens here.");
+    if (!it.folder) throw bad("That is not a folder.");
     const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/children?$top=200&$select=id,name,folder,file`)) || {}).value || [];
     // the drive's root has no parent path: nothing above it
     const pr = it.parentReference || {};
-    return { drive, at: { id: it.id, name: it.name || "", path: odItemPath(it) || "OneDrive", web_url: it.webUrl || "" }, up: pr.path && pr.id ? pr.id : "",
+    return { drive, at: { id: it.id, name: it.name || "", path: odItemPath(it) || "OneDrive", web_url: it.webUrl || "" }, up: pr.path && pr.id && (user.is_admin || it.id !== c.od_folder_id) ? pr.id : "",
       kids: kids.filter((k) => k.folder || /\.(xlsx|xlsm)$/i.test(k.name || "")).map((k) => ({ id: k.id, name: k.name, folder: !!k.folder }))
         .sort((a, b) => (b.folder - a.folder) || a.name.localeCompare(b.name)).slice(0, 200) };
   },
@@ -21325,7 +21367,7 @@ const OPS = {
         if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[ledgerDeskOf(lg.kind)] + " folder is missing in OneDrive.");
         it = await odNewFile(tok, c.od_drive_id, folderId, odFileName(LEDGER_HEAD[lg.kind], odClientName(c), "- " + lg.title), LEDGER_TPL_B64[ledgerIsTwo(lg) ? "two" : lg.kind]);
       } else {
-        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        it = await odFindItem(env, tok, user, c, { value, itemId });
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === lg.item_id) return { key, path: lg.path, same: true };
         if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
@@ -21342,7 +21384,7 @@ const OPS = {
       let it;
       if (make) it = await odNewFile(tok, c.od_drive_id, folderId, String(cur.name || "").replace(/\.xlsx$/i, ""), PROD_TEMPLATE_B64);
       else {
-        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        it = await odFindItem(env, tok, user, c, { value, itemId });
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A production file is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === cur.itemId) return { key, path: cur.path, same: true };
       }
@@ -21352,7 +21394,7 @@ const OPS = {
       await audit(env, user, "files.set", c.id, `${SCOPE_FOLDER[prodScope]} production file of ${monthLabel(istISO(now).slice(0, 7))}: ${make ? "new file made" : "changed"}, from ${cur.path} to ${path}. New rows go there.`);
       return { key, path, made: make };
     }
-    const it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+    const it = await odFindItem(env, tok, user, c, { value, itemId });
     const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
     const path = odItemPath(it);
     if (!it.folder) throw bad("This line is a folder: pick the folder, not a file.");
