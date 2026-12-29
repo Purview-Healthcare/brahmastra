@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.267.0";
+const VERSION = "2.268.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -374,7 +374,7 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', old_json TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (client_id, uid))`,
   `CREATE INDEX IF NOT EXISTS idx_subled_master_key ON subled_master (client_id, ckey)`,
   `CREATE TABLE IF NOT EXISTS subled_masters (client_id TEXT PRIMARY KEY, file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
-  // 2.267.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
+  // 2.268.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
   `CREATE TABLE IF NOT EXISTS subled_names (client_id TEXT NOT NULL, carrier TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, carrier, plan))`,
   `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
@@ -562,8 +562,8 @@ const EXTRA_COLUMNS = {
     ["work_json", "TEXT NOT NULL DEFAULT ''"],
     // 2.266.0 (owner, 29 Dec 2026, NAEC): the claim's unique ID, and the day it was given to the person on it
     ["uid", "TEXT NOT NULL DEFAULT ''"], ["alloc_day", "TEXT NOT NULL DEFAULT ''"]],
-  // 2.266.0: the unique ID as the inventory file has it
-  subled_claims: [["uid", "TEXT NOT NULL DEFAULT ''"]],
+  // 2.266.0: the unique ID as the inventory file has it; 2.267.0: the whole row of the file
+  subled_claims: [["uid", "TEXT NOT NULL DEFAULT ''"], ["raw_json", "TEXT NOT NULL DEFAULT '{}'"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
   attachments: [["source_id", "TEXT"]],
@@ -4077,6 +4077,14 @@ function sameHash(a, b) { // constant time
 }
 const mailClean = (e) => String(e || "").trim().toLowerCase();
 const mailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+/* A claim's file row (or its service lines) as text for the database, every column kept (owner, 29 Dec 2026: "just not the amount, I want all the
+   data"). Cutting the text itself broke it, and the whole row was lost: when it is over the size, only the longest cells are shortened. */
+const RAW_MAX = 200000;
+function rawText(v, empty = "{}") {
+  let t = JSON.stringify(v == null ? JSON.parse(empty) : v);
+  for (let max = 8000; t.length > RAW_MAX && max >= 20; max = Math.floor(max / 2)) t = JSON.stringify(v, (k, x) => (typeof x === "string" && x.length > max ? x.slice(0, max) + "…" : x));
+  return t.length > RAW_MAX ? empty : t;
+}
 const str = (v, max = 4000) => (v == null ? "" : String(v)).slice(0, max);
 /* The boxes people type in, and how much each op keeps of them (op: { field: [most characters, the box's name] }). Longer
    text is refused before the op runs, with a message naming the box and its limit (the page counts the characters near
@@ -6805,7 +6813,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
       if (issue) counts.flagged++; else counts.kept++;
       stmts.push(env.DB.prepare(`INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, verifier, auditor, patient, issue, score, result, error, comments, file, sheet, at, by_user, row_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, str(r.auditor, 120), str(r.patient, 200), issue,
-        r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, JSON.stringify(r.extra || {})));
+        r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, rawText(r.extra || {})));
       continue;
     }
     // two appointments of one patient worked on the same DOW are two pieces of work: the row keeps its appointment date
@@ -6816,7 +6824,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     if (issue === EV_ISSUE.pending) { /* waiting for a verifier: not counted, not an issue */ } else if (issue) counts.flagged++; else counts.kept++;
     stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
-      str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
+      str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, rawText(r.extra || {})));
   }
   if (stmts.length) await batchAll(env, stmts);
   return { ok: true, rows: list.length, ...counts, left: counts.flagged };
@@ -6912,6 +6920,9 @@ function evRowsFromValues(values, kind) {
       if (ok && filled) checks.push({ i, name: evCell(h).slice(0, 80) });
     });
   }
+  // every other column of the row, by its name, as the sheet has it (2.267.0, owner: "I want all the data")
+  const heads = (values[hi] || []).map(evCell), taken = new Set(Object.values(map));
+  const colsOf = (r) => { const o = {}; heads.forEach((h, i) => { const v = evCell(r[i]); if (h && v && !taken.has(i)) { const d = typeof r[i] === "number" && /\b(date|dob|dos|birth)\b/i.test(h) ? xlDay(h, r[i]) : ""; o[h.slice(0, 200)] = d ? mdy(d) : v.slice(0, 8000); } }); return Object.keys(o).length ? { cols: o } : {}; };
   for (const r of values.slice(hi + 1)) {
     if (!Array.isArray(r) || r.every((v) => v === "" || v == null)) continue;
     const day = xlIso(map.day != null ? r[map.day] : "") || "", emp_id = t(r, "emp_id", 40), verifier = t(r, "verifier", 120);
@@ -6921,10 +6932,10 @@ function evRowsFromValues(values, kind) {
     rows.push(kind === "qa"
       ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60),
           error: checks.length ? failed.join("; ").slice(0, 300) : t(r, "error", 300), comments: t(r, "comments", 1000), client: t(r, "client", 120),
-          extra: checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : undefined }
+          extra: { ...(checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : {}), ...colsOf(r) } }
       : { day, emp_id, verifier, ...(map.dow != null ? { has_dow: true, dow: xlIso(r[map.dow]) || t(r, "dow", 40) } : {}), patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
           location: t(r, "location", 120), mins: evMinsOf(map.mins != null ? r[map.mins] : ""), urgent: evUrgentOf(map.urgent != null ? r[map.urgent] : "", t(r, "form_type", 60) + " " + t(r, "status", 60)),
-          extra: filled ? { appt: apptOf(r) } : undefined });
+          extra: { ...(filled ? { appt: apptOf(r) } : {}), ...colsOf(r) } });
   }
   return { rows, cols: Object.keys(map).length, waiting };
 }
@@ -6974,7 +6985,7 @@ const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SE
    from the day their link is saved, for every client (owner, 22 Dec 2026, 2.214.0; before: only the PMS upload's). One ? : next month */
 const EV_AHEAD = "month = ?";
 // in each file's stamp: a new number reads every sheet once more after the way of reading changed (2: the DOW, 2.214.0)
-const EV_READER = "2:";
+const EV_READER = "3:";
 async function evFolderRead(env, f, tok, { force = false, budget = null } = {}) {
   f = await evFolderLabel(env, f);
   // one read of a folder at a time: two at once (the timer and Sync now) would write its rows twice
@@ -7400,7 +7411,7 @@ async function evmRead(tok, sh) {
     for (const [no, r] of grid.slice(hi + 1)) {
       if (!r.some((x) => x !== "" && x != null)) continue;
       last = no;
-      if (cell(r, "Patient Name")) rows.push({ row: no, day: xlIso(r[at.DOS]) || "", patient: cell(r, "Patient Name"), dob: xlIso(r[at.DOB]) || "", time: at["Appt Time"] == null ? null : evmTime(r[at["Appt Time"]]), note: cell(r, "Row Note"), pms: cell(r, "PMS Status") });
+      if (cell(r, "Patient Name")) rows.push({ row: no, day: xlIso(r[at.DOS]) || "", patient: cell(r, "Patient Name"), dob: xlDob(r[at.DOB]) || "", time: at["Appt Time"] == null ? null : evmTime(r[at["Appt Time"]]), note: cell(r, "Row Note"), pms: cell(r, "PMS Status") });
     }
     return { base, at, rows, last, headRow: grid[hi][0], newHeads, width: width + newHeads.length };
   }
@@ -7428,7 +7439,9 @@ async function evmWrite(tok, g, plan) {
 const evmSay = (e) => (/\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The month's sheet is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e);
 /* a client whose EV sheet is filled by the PMS upload: no patient name is sent to the page (owner, 22 Dec 2026) */
 const evmNoNames = async (env, clientId) => !!(await one(env, "SELECT 1 AS x FROM ev_appt_uploads WHERE client_id = ? LIMIT 1", clientId));
-const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, ...r }) => r), no_patient: true } : { rows });
+// the sheet's other columns with each row, for the download (a client whose page shows no patient names gets none of them)
+const EV_COLS_SQL = ", json_extract(row_json, '$.cols') AS cols_json", evWithCols = (rows) => rows.map(({ cols_json, ...r }) => (cols_json ? { ...r, cols: jsonObj(cols_json) } : r));
+const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, cols, ...r }) => r), no_patient: true } : { rows });
 /* the monthly EV sheets the PMS upload filled, newest month first: the name, its link and where it is in OneDrive (owner, 22 Dec 2026:
    "give the location of sheet in the dashboard"). null for a client that never used the upload. */
 async function evmSheetList(env, clientId) {
@@ -8491,6 +8504,12 @@ async function canSeeClaim(env, user, c) {
    closed or posted claim, nor where a payment or an earlier file left another balance. */
 const chargeIsBalance = (c) => { const b = Number(c.balance) || 0;
   return c.state !== "closed" && c.handoff_status !== "posted" && (b === 0 || (c.billed != null && Math.abs(b - Number(c.billed)) < 0.005)); };
+/* The columns a claim keeps when a later inventory file refreshes it: the patient details added by hand, and what data entry typed */
+function rawKept(old_json, now) {
+  const old = jsonObj(old_json), typed = old.Source === "Fax entry ledger" || old["Added by"] === "Submission ledger", has = new Set(Object.keys(now || {}).map((k) => normText(k)));
+  const xs = Object.entries(old).filter(([k]) => (typed || /^Details · /.test(k)) && !has.has(normText(k)));
+  return xs.length ? Object.fromEntries(xs) : null;
+}
 const postedClosed = (c) => !!c && c.state === "closed" && c.handoff_status === "posted";
 // posted by a ledger and waiting for the AR biller to review and close (2.133.0): a second posted row does not post it again
 const postedWaiting = (c) => !!c && c.state !== "closed" && c.handoff_status === "posted" && /^Posted: AR to review and close/.test(c.state_reason || "");
@@ -10860,7 +10879,7 @@ function ledgerTwoNew(f, ctx) {
   const by = xlStr(x["Entered By (Emp ID)"]).toUpperCase(); if (by && !ctx.users.has(by)) hard.push(`Entered By ${by} is not in Shastra`);
   if (xlStr(f.dos_raw) && !f.dos) hard.push("DOS is not a date"); if (f.dos && f.dos > ctx.today) hard.push("DOS is in the future");
   if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase())) hard.push(`Location "${f.location}" is not one of the client's`);
-  for (const h of ["Entry Date", "Fax Date", "DOB"]) if (xlStr(x[h]) && !xlIso(x[h])) soft.push(h + " is not a date");
+  for (const h of ["Entry Date", "Fax Date", "DOB"]) if (xlStr(x[h]) && !xlDay(h, x[h])) soft.push(h + " is not a date");
   if (xlIso(x["Fax Date"]) > ctx.today) soft.push("Fax Date is in the future");
   if (Number.isNaN(f.billed)) soft.push("Billed is not a number");
   return { hard, soft };
@@ -10873,7 +10892,7 @@ async function ledgerArNotes(env, claimIds) {
   return out;
 }
 /* the fax details, kept on the claim Brahmastra adds to AR (dates as mm/dd/yyyy) */
-const ledgerTwoRaw = (f) => Object.fromEntries(Object.entries(f.more || {}).filter(([h]) => h !== "AR Notes").map(([h, v]) => [h, ["Entry Date", "Fax Date", "DOB"].includes(h) && xlIso(v) ? mdy(xlIso(v)) : xlStr(v)]));
+const ledgerTwoRaw = (f) => Object.fromEntries(Object.entries(f.more || {}).filter(([h]) => h !== "AR Notes").map(([h, v]) => [h, ["Entry Date", "Fax Date", "DOB"].includes(h) && xlDay(h, v) ? mdy(xlDay(h, v)) : xlStr(v)]));
 const ledgerRowName = (x) => (x.sheet ? x.sheet + " sheet, " : "") + "row " + x.sheetRow;
 const LEDGER_LABEL = { posting: "Posting ledger", submission: "Submission ledger", fax: "Fax entry ledger" };
 const LEDGER_HEAD = { posting: "Posting Ledger -", submission: "Submission Ledger -", fax: "Fax Entry Ledger -" };
@@ -10901,13 +10920,23 @@ const LEDGER_STATUS = { desk: "On the Submission desk", client: "Need Client Ass
   would: "Test mode", problem: "Needs fixing", todo: "From AR: to work", decided: "Supervisor decided", gone: "Row deleted", review: "Supervisor review" };
 /* a cell from the sheet: Excel dates come as serial numbers; a date typed as text (mm/dd/yyyy) is read too */
 const xlIso = (v) => {
-  if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
+  if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(v + 1e-6) * 86400000).toISOString().slice(0, 10);
   const s = String(v == null ? "" : v).trim(); if (!s) return "";
   let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
   if (m) { const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]); return isoDate(`${y}-${String(m[1]).padStart(2, "0")}-${String(m[2]).padStart(2, "0")}`); }
   if ((m = s.match(/^(\d{4}-\d{2}-\d{2})/))) return isoDate(m[1]);
   return "";
 };
+/* a date of birth: from 1900 on (xlIso reads an Excel date from late 1954 on), and a two-digit year is never in the future */
+const xlDob = (v) => { if (typeof v === "number" && v >= 61 && v <= 20000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(v + 1e-6) * 86400000).toISOString().slice(0, 10);
+  const d = xlIso(v); return d && d > isoToday() && /[\/\-.]\d{2}$/.test(String(v).trim()) ? isoDate(String(Number(d.slice(0, 4)) - 100) + d.slice(4)) : d; };
+const xlDay = (h, v) => (/dob|birth/i.test(h) ? xlDob(v) : xlIso(v));
+/* the columns a team added to a ledger sheet by itself: read too, kept on the row and on the claim (owner, 29 Dec 2026: "I want all the data") */
+function ledgerExtra(kind, pos, r, skip) {
+  const own = new Set([...ledgerCols(kind).map((c) => c.h), ...LEDGER_TWO_MORE, ...Object.keys(LEDGER_TWO_AS), "Category", "Claim type", "Sheet", ...(skip || [])]);
+  const xs = [...pos].filter(([h, i]) => h && !own.has(h) && xlStr(r[i]) !== "").map(([h, i]) => [h.slice(0, 200), r[i]]);
+  return xs.length ? Object.fromEntries(xs) : null;
+}
 const xlSerial = (iso) => { const t = Date.parse(iso + "T00:00:00Z"); return isFinite(t) ? Math.round(t / 86400000) + 25569 : ""; };
 const xlNum = (v) => { if (v === "" || v == null) return null; if (typeof v === "number") return v; const n = Number(String(v).replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1")); return Number.isFinite(n) ? n : NaN; };
 const xlStr = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
@@ -11153,7 +11182,7 @@ function ledgerJudgeRow(kind, f, ctx) {
 async function ledgerLists(env, tok, lg) {
   const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
   let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
-  // 2.267.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
+  // 2.268.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
   if (lg.kind === "submission") {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
@@ -11321,7 +11350,7 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
-/* 2.267.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
+/* 2.268.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
    remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
    (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
    could be meant. Never a guess. */
@@ -11396,6 +11425,13 @@ function subledStateOf(xs, ar, payer) {
   const other = xs[xs.length - 1] || (ar && { payer: ar.payer, ledger: "AR" });
   return { g: "fresh", label: "Fresh claim", note: other ? `Other insurance: ${other.payer} is in ${other.ledger}` : "", by: "", day: "", from: "", can: true };
 }
+/* The inventory row each of these ledger lines came from, every column of it: fields -> { column: value } (2.267.0) */
+async function subledRaws(env, clientId, fs) {
+  const keysOf = (f) => { const k = subledKey(f.claim_no, f.patient, f.dos); return k ? [k + (f.payer ? "|ins:" + f.payer.toLowerCase() : ""), k] : []; };
+  const keys = [...new Set(fs.flatMap(keysOf))], by = new Map(); if (!keys.length) return () => ({});
+  for (const x of await all(env, `SELECT ckey, raw_json FROM subled_claims WHERE client_id = ? AND ckey IN ${IN_LIST}`, clientId, listArg(keys))) by.set(x.ckey, jsonObj(x.raw_json));
+  return (f) => { for (const k of keysOf(f)) if (by.has(k)) return by.get(k); return {}; };
+}
 async function subledRun(env, user, payload, write) {
   const cl = await subledClient(env, user, payload.client_id);
   const list = Array.isArray(payload.rows) ? payload.rows : [];
@@ -11443,7 +11479,7 @@ async function subledRun(env, user, payload, write) {
   for (let i = 0; i < list.length; i++) {
     const x = list[i] && typeof list[i] === "object" ? list[i] : {}, row = Math.round(num(x.row, i + 2));
     const r = { row, claim_no: str(x.claim_no, 80).trim(), account_no: str(x.account_no, 80).trim(), patient: str(x.patient, 160).trim(), dos: isoDate(x.dos) || "", payer: str(x.payer, 160).trim(), plan: str(x.plan, 160).trim(),
-      type: (() => { const t = str(x.type, 40).trim(); return /vision/i.test(t) ? "Vision" : /medical/i.test(t) ? "Medical" : t; })(), billed: xlNum(x.balance), location: str(x.location, 160).trim(), office: str(x.office, 160).trim(), assign: str(x.assign, 120).trim(), uid: subledUid(str(x.uid, 200)) };
+      type: (() => { const t = str(x.type, 40).trim(); return /vision/i.test(t) ? "Vision" : /medical/i.test(t) ? "Medical" : t; })(), billed: xlNum(x.balance), location: str(x.location, 160).trim(), office: str(x.office, 160).trim(), assign: str(x.assign, 120).trim(), uid: subledUid(str(x.uid, 200)), raw: x.raw && typeof x.raw === "object" && !Array.isArray(x.raw) ? x.raw : {} };
     const key = subledKey(r.claim_no, r.patient, r.dos);
     if (!key || !r.patient) { n.unread++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "No claim # or no patient name" }); continue; }
     if ((seen.get(key) || []).some((p) => subledSamePayer(p, r.payer))) { n.repeat++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "The same claim twice in the file" }); continue; }
@@ -11507,13 +11543,13 @@ async function subledRun(env, user, payload, write) {
     const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
       "Submission type": r.st && r.st.g === "sent" && r.st.ar ? "Resubmission" : "Fresh claim", "Submitted by (Emp ID)": r.to ? r.to.emp_id : "",
       Comment: own ? subledComment(r, today) : `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}${r.back ? " · " + r.back : ""}: to work`.slice(0, 300) }));
-    // 2.267.0: the file's insurance names are kept, so AR's short ones can be written in full
+    // 2.268.0: the file's insurance names are kept, so AR's short ones can be written in full
     const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
     if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
     try { await ledgerWriteRows(env, tok, lg, recs); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
-    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, uid) VALUES (?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET uid = excluded.uid, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, r.claim_no && r.uid.startsWith(r.claim_no.toUpperCase() + "-") ? r.uid : ""));
+    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, uid, raw_json) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET uid = excluded.uid, raw_json = excluded.raw_json, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, r.claim_no && r.uid.startsWith(r.claim_no.toUpperCase() + "-") ? r.uid : "", rawText(r.raw)));
     st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
     await batchAll(env, st, 40);
@@ -11551,7 +11587,7 @@ async function ledgerWriteRows(env, tok, lg, recs) {
     const rows = part.map((rec, k) => { const out = Array.from({ length: width }, () => ""); for (const c of cols) {
       if (c.kind === "formula") { const r = at + k; out[c.at] = `=IF(${L("Billed")}${r}="","",${L("Billed")}${r}-N(${L("Paid")}${r})-N(${L("Adjustment")}${r})-N(${L("Write-off")}${r})-N(${L("Patient resp")}${r}))`; continue; }
       const v = rec[c.h]; if (v == null || v === "") continue;
-      if (c.kind === "date") { const iso = xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
+      if (c.kind === "date") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
       else if (c.kind === "money" || c.kind === "days") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
       else out[c.at] = String(v);
     } return out; });
@@ -11575,7 +11611,7 @@ async function ledgerTwoWrite(tok, lg, key, recs) {
   try {
     for (const part of chunks(recs, 400)) {
       const rows = part.map((rec) => { const out = Array.from({ length: width }, () => ""); for (const c of has) { const v = rec[c.h]; if (v == null || v === "") continue;
-        if (c.kind === "date" || c.kind === "dob") { const iso = xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
+        if (c.kind === "date" || c.kind === "dob") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
         else if (c.kind === "money") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
         else out[c.at] = String(v); } return out; });
       await writeRange(tok, g.base + `/range(address='A${at}:${colLetter(width)}${at + rows.length - 1}')`, rows);
@@ -11947,13 +11983,14 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") { if (c.opt && (rec[c.h] == null || xlStr(rec[c.h]) === "")) continue; team[c.h] = c.g === "sup" || rec[c.h] == null ? "" : rec[c.h]; }
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
-    const f = ledgerFields(lg.kind, team); f.rid = rid; if (two) { f.two = g.key; f.more = more;
+    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date"] : null); if (two) { f.two = g.key; f.more = more;
       // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
       if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
-    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, Sheet: g.name } : team), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], oldUid: g.uidAt == null ? "" : r[g.uidAt], oldAl: g.alAt == null ? "" : r[g.alAt], prev: old.get(rid) || null });
+    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, ...(f.ex || {}), Sheet: g.name } : { ...team, ...(f.ex || {}) }), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], oldUid: g.uidAt == null ? "" : r[g.uidAt], oldAl: g.alAt == null ? "" : r[g.alAt], prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
+  if (lg.mode === "live" && lg.kind === "submission" && !lg.history && await ledgerFollow(env, lg, rows, today)) Object.assign(ix, await ledgerClaimIndex(env, lg.client_id, lg.kind));
   // 2.197.0: the EOB folder, read each sync (a folder that cannot be read keeps what was found before)
   if (lg.kind === "posting" && !lg.history) {
     for (const x of rows) { const fd = ledgerFind(ix, x.f); x.claim = fd.claim ? fd.claim.id : ""; }
@@ -12023,7 +12060,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     outBack.push({ g: x.g, row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", uid: x.uid || "", alloc: x.alloc ? xlSerial(x.alloc) : "", same });
     counts[x.status] = (counts[x.status] || 0) + 1;
     const acted_hash = x.actedKey || (p ? p.acted_hash : "");
-    const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "") || (withKey && ((p.uid || "") !== (x.uid || "") || (p.alloc_day || "") !== (x.alloc || ""))) || (two && p.data_json !== x.data);
+    const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "") || (withKey && ((p.uid || "") !== (x.uid || "") || (p.alloc_day || "") !== (x.alloc || ""))) || ((two || x.f.ex) && p.data_json !== x.data);
     if (!dirty) continue;
     changed++;
     const loc = x.f.location;
@@ -12115,7 +12152,7 @@ const FAX_HARD = ["Entered By (Emp ID)", "Patient Name", "DOS", "Insurance", "Ty
 const FAX_STATUS_UI = { "": "", Submitted: "Submitted", client: "Need Client Assistance", back: "Need AR Assistance", pending: "Pending" };
 function faxFields(rec) {
   const g = (h) => rec[h];
-  return { entry: xlIso(g("Entry Date")), fax: xlIso(g("Fax Date")), emp: xlStr(g("Entered By (Emp ID)")).toUpperCase(), patient: xlStr(g("Patient Name")), dob: xlIso(g("DOB")),
+  return { entry: xlIso(g("Entry Date")), fax: xlIso(g("Fax Date")), emp: xlStr(g("Entered By (Emp ID)")).toUpperCase(), patient: xlStr(g("Patient Name")), dob: xlDob(g("DOB")),
     payer: xlStr(g("Insurance")), type: xlStr(g("Type")), dos: xlIso(g("DOS")), location: xlStr(g("Location")), billed: xlNum(g("Total Charges")), file: xlStr(g("File Name")),
     page: xlStr(g("Page No.")), auth: xlStr(g("Auth#")), ins_id: xlStr(g("Primary Ins ID#")) };
 }
@@ -12194,10 +12231,11 @@ async function faxSyncOnce(env, lg, opt = {}) {
     if (!rid || seen.has(rid)) rid = "F" + uuid().replace(/-/g, "").slice(0, 9).toUpperCase();
     seen.add(rid);
     const team = {}; for (const c of ledgerTeamCols("fax")) team[c.h] = rec[c.h] == null ? "" : rec[c.h];
-    const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24), f = faxFields(rec);
-    rows.push({ i, sheetRow: top + i, rid, team, hash, f, j: faxJudge(rec, f, ctx), oldBack: backIdx.map((k) => (r[k] == null ? "" : r[k])), prev: old.get(rid) || null });
+    const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24), f = faxFields(rec); f.ex = ledgerExtra("fax", pos, r);
+    rows.push({ i, sheetRow: top + i, rid, team, data: JSON.stringify({ ...team, ...(f.ex || {}) }), hash, f, j: faxJudge(rec, f, ctx), oldBack: backIdx.map((k) => (r[k] == null ? "" : r[k])), prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
+  if (live) await ledgerFollow(env, lg, rows, today);
   // rows to send now (Live): not sent before, nothing hard missing; at most LEDGER_ACT_MAX a run, the rest the next run
   const toAdd = [];
   for (const x of rows) {
@@ -12239,7 +12277,7 @@ async function faxSyncOnce(env, lg, opt = {}) {
     const empName = f.emp ? (users.get(f.emp) || {}).name || "" : "";
     const acted = x.acted || "";
     const dirty = !p || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== problem || p.answer !== inv || p.row_no !== x.sheetRow || p.gone
-      || (p.sup_dec || "") !== d.st || (p.sup_note || "") !== d.note.slice(0, 1000) || (p.sup_emp || "") !== d.emp || (p.claim_id || null) !== (x.claimId || null) || (p.emp_name || "") !== empName;
+      || (p.sup_dec || "") !== d.st || (p.sup_note || "") !== d.note.slice(0, 1000) || (p.sup_emp || "") !== d.emp || (p.claim_id || null) !== (x.claimId || null) || (p.emp_name || "") !== empName || (!!f.ex && p.data_json !== x.data);
     if (!dirty) continue;
     changed++;
     stmts.push(env.DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, location, emp_id, emp_name, next_step, result, problem, status, acted_hash, acted_at,
@@ -12248,7 +12286,7 @@ async function faxSyncOnce(env, lg, opt = {}) {
         location = excluded.location, emp_id = excluded.emp_id, emp_name = excluded.emp_name, next_step = excluded.next_step, result = excluded.result, problem = excluded.problem, status = excluded.status,
         acted_hash = excluded.acted_hash, acted_at = excluded.acted_at, sup_name = excluded.sup_name, answer = excluded.answer, gone = 0, updated_at = excluded.updated_at, work_day = excluded.work_day,
         sup_dec = excluded.sup_dec, sup_note = excluded.sup_note, sup_emp = excluded.sup_emp`)
-      .bind(lg.id, x.rid, x.sheetRow, x.hash, JSON.stringify(x.team), x.claimId || null, (x.claimId && claims.get(x.claimId) ? claims.get(x.claimId).claim_no : "") || "", f.location, f.emp, empName, d.st,
+      .bind(lg.id, x.rid, x.sheetRow, x.hash, x.data, x.claimId || null, (x.claimId && claims.get(x.claimId) ? claims.get(x.claimId).claim_no : "") || "", f.location, f.emp, empName, d.st,
         str(x.result, 300), str(problem, 1000), x.status, acted, x.actedAt || null, str(d.name, 120), str(inv, 200), p ? p.first_at : now, now, f.entry || "", str(d.st, 80), str(d.note, 1000), str(d.emp, 40)));
   }
   const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
@@ -12301,7 +12339,7 @@ async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
     const type = /vision/i.test(f.type) ? "Vision" : "Medical";
     const raw = { "Patient Name": f.patient, DOB: f.dob ? mdy(f.dob) : "", Insurance: f.payer, Type: type, DOS: mdy(f.dos), Location: f.location, "Total Charges": billed == null ? "" : String(billed),
       "Fax Date": f.fax ? mdy(f.fax) : "", "Entry Date": f.entry ? mdy(f.entry) : "", "File Name": f.file, "Page No.": f.page, "Auth#": f.auth, "Primary Ins ID#": f.ins_id,
-      "Entered By (Emp ID)": f.emp, Source: "Fax entry ledger", Ledger: lg.title, "Ledger row": String(x.sheetRow) };
+      "Entered By (Emp ID)": f.emp, Source: "Fax entry ledger", Ledger: lg.title, "Ledger row": String(x.sheetRow), ...(f.ex ? ledgerRowRaw("fax", f.ex) : {}) };
     const cid = uuid(); x.claimId = cid; x.result = "Sent to the Submission desk"; added.set(key, cid);
     st.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, plan, dos, cpt, provider,
         billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
@@ -12338,6 +12376,57 @@ async function ledgerCharge(env, lg, xs) {
   if (st.length) await batchAll(env, st, 40);
   return st.length / 2;
 }
+/* Every column of a data entry row, for the claim's "All file columns" (dates as mm/dd/yyyy); Brahmastra's own and the empty ones left out */
+const ledgerRowRaw = (kind, team, more) => { const dates = new Set(ledgerCols(kind).filter((c) => c.kind === "date").map((c) => c.h));
+  const day = (h, v) => (dates.has(h) || /\bdate\b|\bdob\b|birth/i.test(h) ? xlDay(h, v) : "");
+  return Object.fromEntries(Object.entries({ ...team, ...(more || {}) }).filter(([h, v]) => xlStr(v) !== "" && !["AR Notes", "Row ID", "Sheet"].includes(h) && !/^Supervisor /.test(h)).map(([h, v]) => [h, day(h, v) ? mdy(day(h, v)) : xlStr(v)])); };
+const ledgerMore = (f) => ({ ...(f.more || {}), ...(f.ex || {}) });
+/* A row corrected in the data entry sheet after Brahmastra added the claim from it (2.266.0, owner 29 Dec 2026: "I want all the data"): each column
+   changed since the last read is changed on the claim too. Read before the rows are matched, so a corrected name or DOS is never a second claim.
+   Only claims the ledger itself added, not closed or posted; a cell made empty changes nothing. The amount: ledgerCharge. */
+const LEDGER_TO_CLAIM = { "Patient Name": "patient", "Patient name": "patient", Insurance: "payer", Payer: "payer", "Account # / MRN": "account_no", CPT: "cpt", DOS: "dos", Location: "location_id", "Claim # / Invoice": "claim_no" };
+async function ledgerFollow(env, lg, rows, today) {
+  const xs = rows.filter((x) => x.prev && x.prev.claim_id && !x.prev.gone && x.prev.data_json !== (x.data || JSON.stringify(x.team)));
+  if (!xs.length) return 0;
+  const by = new Map(), who = { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" }, now = Date.now(); let n = 0;
+  for (const c of await all(env, `SELECT id, client_id, match_key, claim_no, account_no, patient, payer, dos, cpt, location_id, state, handoff_status, raw_json, fp_key FROM claims WHERE client_id = ? AND id IN ${IN_LIST}`, lg.client_id, listArg([...new Set(xs.map((x) => x.prev.claim_id))]))) by.set(c.id, c);
+  const locs = await all(env, "SELECT id, name FROM locations WHERE client_id = ?", lg.client_id);
+  for (const x of xs) {
+    const c = by.get(x.prev.claim_id); if (!c || c.state === "closed" || c.handoff_status === "posted") continue;
+    const raw = jsonObj(c.raw_json); if (raw.Ledger !== lg.title || (raw.Source !== "Fax entry ledger" && raw["Added by"] !== "Submission ledger")) continue;
+    const was = ledgerRowRaw(lg.kind, jsonObj(x.prev.data_json)), is = ledgerRowRaw(lg.kind, x.team, ledgerMore(x.f)), diff = Object.keys(is).filter((h) => is[h] !== was[h] && raw[h] !== is[h]);
+    if (!diff.length) continue;
+    const set = {}, changes = {};
+    for (const h of diff) {
+      const k = LEDGER_TO_CLAIM[h]; if (!k) continue;
+      let v = is[h], old = c[k] || "", shown = v;
+      if (k === "dos") { v = x.f.dos; if (!v || v > today) { delete is[h]; continue; } shown = v; }
+      if (k === "location_id") { const l = locs.find((y) => normText(y.name) === normText(v)); if (!l) { delete is[h]; continue; } old = (locs.find((y) => y.id === old) || {}).name || ""; v = l.id; shown = l.name; }
+      v = str(v, k === "cpt" ? 200 : k === "claim_no" || k === "account_no" ? 80 : 160);
+      if (v === (c[k] || "")) continue;
+      set[k] = v; changes[k === "location_id" ? "location" : k] = [old, shown];
+    }
+    const nc = { ...c, ...set };
+    if (set.patient || set.dos || set.claim_no) {
+      const fp = fpKeyOf(nc.patient, nc.dos), made = !set.claim_no && isGeneratedNo(c), real = !made && /\d/.test(nc.claim_no || "");
+      set.fp_key = fp; if (set.claim_no) set.alt_key = altKeyOf(set.claim_no);
+      const key = lg.kind === "fax" || !real ? "fp:" + fp : "claim:" + nc.claim_no.toLowerCase().replace(/\s+/g, "");
+      // its key too, unless another claim has it; a BR- number is made from the name and DOS, so it is made again
+      if (key !== c.match_key && !(await one(env, "SELECT id FROM claims WHERE client_id = ? AND match_key = ?", lg.client_id, key))) { set.match_key = key;
+        if (made) { set.claim_no = generatedClaimNo(fp); changes.claim_no = [c.claim_no, set.claim_no]; } }
+    }
+    if (set.dos) { const age = Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(set.dos + "T00:00:00Z")) / 86400000)); set.age_days = age; set.bucket = alBucketOf(age); }
+    // the corrected columns in "All file columns"
+    for (const h of diff) if (is[h] != null) raw[h] = is[h];
+    set.raw_json = rawText(raw); set.updated_at = now;
+    await run(env, `UPDATE claims SET ${Object.keys(set).map((k) => k + " = ?").join(", ")} WHERE id = ? AND state <> 'closed'`, ...Object.values(set), c.id);
+    // what the desk itself typed (status, comment) is on the ledger's own lines already, the amount is said by ledgerCharge
+    const said = diff.filter((h) => !["Total Charges", "Billed"].includes(h) && (lg.kind === "fax" || LEDGER_TO_CLAIM[h] || LEDGER_TWO_MORE.includes(h) || (x.f.ex && h in x.f.ex)));
+    if (said.length) await batchAll(env, [claimEvent(env, c.id, who, "ledger", `Corrected in the ${LEDGER_LABEL[lg.kind]}: ${said.join(", ")}`.slice(0, 300), { ledger: lg.id, row: x.sheetRow, ...(Object.keys(changes).length ? { changes } : {}) })], 40);
+    n++;
+  }
+  return n;
+}
 /* Live: close, mark submitted, or send to the AR team lead (desk.toAR, as Send claims to AR did) */
 async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
@@ -12350,6 +12439,8 @@ async function ledgerAct(env, lg, cl, todo, today) {
     for (const r of await all(env, "SELECT id, match_key FROM claims WHERE client_id = ? AND match_key IN (SELECT value FROM json_each(?))", lg.client_id, JSON.stringify(newKeys))) newBy.set(r.match_key, r);
     for (const l of await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)) locBy.set(String(l.name || "").toLowerCase(), l.id);
   }
+  // a claim not in AR yet that came by the submission inventory: that file's columns go on the claim too
+  const fileRaw = lg.kind === "submission" ? await subledRaws(env, lg.client_id, todo.filter((a) => !a.claim).map((a) => a.x.f)) : () => ({});
   for (const a of todo) {
     const { x, act } = a, who = a.actor || sys, line = `${LEDGER_LABEL[lg.kind]} ${lg.title}, ${ledgerRowName(x)}: `;
     let c = a.claim;
@@ -12373,14 +12464,14 @@ async function ledgerAct(env, lg, cl, todo, today) {
       // its follow-up is due, as "AR follow-up after submission"
       const f = x.f, fu = workingDayOnOrAfter(addDays(today, act.days)), key = ledgerNewKey(f), cid = uuid(), fp = fpKeyOf(f.patient, f.dos);
       const age = f.dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(f.dos + "T00:00:00Z")) / 86400000)) : null;
-      const raw = { "Added by": "Submission ledger", "Ledger": lg.title, "Row": x.sheetRow, "Location": f.location, "Submission date": f.sub_date ? mdy(f.sub_date) : "", "Submission type": f.sub_type, "Mode": f.mode,
-        "Status": f.status, "Payer ID": f.payer_id, "Payer claim # (ICN)": f.icn, "Clearinghouse batch #": f.batch, ...ledgerTwoRaw(f) };
+      const raw = { ...fileRaw(f), "Added by": "Submission ledger", "Ledger": lg.title, "Row": x.sheetRow, "Location": f.location, "Submission date": f.sub_date ? mdy(f.sub_date) : "", "Submission type": f.sub_type, "Mode": f.mode,
+        "Status": f.status, "Payer ID": f.payer_id, "Payer claim # (ICN)": f.icn, "Clearinghouse batch #": f.batch, ...ledgerTwoRaw(f), ...(x.team ? ledgerRowRaw("submission", x.team, ledgerMore(f)) : {}) };
       for (const k of Object.keys(raw)) if (raw[k] == null || raw[k] === "") delete raw[k];
       stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, billed, balance, age_days, bucket, tier, status_class,
           inventory_kind, worked_before, follow_up_on, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, last_effective, last_bucket)
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
         cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
-        f.billed, f.billed || 0, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
+        f.billed, f.billed || 0, age, alBucketOf(age), fu, rawText(raw), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
       newBy.set(key, { id: cid }); nAdded++;
@@ -12417,7 +12508,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       const loc = c ? c.location_id : null;
       return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
         billed: c ? c.billed : f.billed, balance: c ? c.balance : (a.act.left != null ? a.act.left : f.billed), account_no: f.account_no, cpt: f.cpt, location_id: loc,
-        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, 1990), reopen: !!a.act.sup, raw: { "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f) } }; });
+        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, 1990), reopen: !!a.act.sup, raw: { ...(c ? {} : fileRaw(f)), "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
     // a new claim needs its location: the ledger's Location by name
     for (const c of claims) if (!c.location_id && c.raw.Location) { const l = await one(env, "SELECT id FROM locations WHERE client_id = ? AND lower(name) = lower(?) AND active = 1", lg.client_id, c.raw.Location); if (l) c.location_id = l.id; }
     let res;
@@ -17212,7 +17303,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -17249,11 +17340,11 @@ const OPS = {
         location_id: location_id || (ex ? undefined : null),
         claim_no: str(c.claim_no, 80), account_no: str(c.account_no, 80), patient: str(c.patient, 160), payer: str(c.payer, 160), carrier: str(c.carrier, 200).trim(), plan: str(c.plan, 200).trim(),
         dos: isoDate(c.dos), cpt: str(c.cpt, 200), provider: str(c.provider, 160), billed: c.billed == null ? null : num(c.billed, 0),
-        balance: num(c.balance, 0), lines: Math.max(1, Math.round(num(c.lines, 1))), lines_json: str(JSON.stringify(c.lines_json || []), 20000),
+        balance: num(c.balance, 0), lines: Math.max(1, Math.round(num(c.lines, 1))), lines_json: rawText(c.lines_json || [], "[]"),
         age_days: c.age_days == null ? null : Math.round(num(c.age_days, 0)), bucket: str(c.bucket, 20), tier: str(c.tier, 10),
         status_class: str(c.status_class, 20) || "unknown", file_status: str(c.file_status, 200), file_sub_status: str(c.file_sub_status, 200),
         file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
-        priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: str(JSON.stringify(c.raw || {}), 20000),
+        priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: rawText(c.raw || {}),
       };
       const lastWorked = rk === "worked" ? isoDate(c.last_worked_on) : "";
       const followUp = rk === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
@@ -17285,6 +17376,8 @@ const OPS = {
       }
       // existing claim: refresh the file facts, then decide what happens to its state
       prevIds.push(ex.id);
+      // what the patient's details and the data entry sheet put on the claim stays beside the new file's columns
+      { const kept = rawKept(ex.raw_json, c.raw); if (kept) vals.raw_json = rawText({ ...(c.raw || {}), ...kept }); }
       // the file has no balance (2.265.0): the charge is the balance, but never over a balance Brahmastra knows better
       if (c.balance_from === "charge" && !chargeIsBalance(ex)) vals.balance = Number(ex.balance) || 0;
       let newState = ex.state, reason = null, clearAssign = 0;
@@ -19562,7 +19655,7 @@ const OPS = {
       // not read) never fills or replaces a claim's DOB, and the row is counted as "DOB not read"
       const dob = o.patient_dob; o.patient_dob = isoDate(dob) && isoDate(dob) <= istISO(Date.now()) ? isoDate(dob) : "";
       o._dobUnread = (!!dob && !o.patient_dob) || !!r.dob_unread;
-      o.extra = {}; if (r.extra && typeof r.extra === "object") for (const [k, v] of Object.entries(r.extra).slice(0, 40)) { const t = str(v, 200).trim(); if (t) o.extra[str(k, 80)] = t; }
+      o.extra = {}; if (r.extra && typeof r.extra === "object") for (const [k, v] of Object.entries(r.extra).slice(0, 500)) { const t = str(v, 8000).trim(); if (t) o.extra[str(k, 200)] = t; }
       o._alt = altKeyOf(o.claim_no);
       return o;
     }).filter((o) => o._alt || o.account_no);
@@ -19608,7 +19701,7 @@ const OPS = {
       for (const k of keys) fieldCounts[k] = (fieldCounts[k] || 0) + 1;
       if (c._raw) fieldCounts.other = (fieldCounts.other || 0) + 1;
       const sets = keys.map((k) => k + " = ?"), args = keys.map((k) => c._set[k]);
-      if (c._raw) { sets.push("raw_json = ?"); args.push(str(JSON.stringify(c._raw), 20000)); }
+      if (c._raw) { sets.push("raw_json = ?"); args.push(rawText(c._raw)); }
       stmts.push(env.DB.prepare(`UPDATE claims SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).bind(...args, now, c.id));
       stmts.push(claimEvent(env, c.id, user, "enriched", str(payload.file_name, 200), { purpose, fields: keys, other: !!c._raw }));
     }
@@ -20519,7 +20612,8 @@ const OPS = {
       const c = await one(env, "SELECT file_comments, last_worked_on, created_at FROM claims WHERE id = ?", r.claim_id);
       if (c && c.file_comments) ev(earlier, c.created_at, "ar", "Before Brahmastra (from the inventory)", str(c.file_comments, 1500), "");
     }
-    return { earlier: sort(earlier), line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
+    const cols = { ...(lg.kind === "submission" ? (await subledRaws(env, lg.client_id, [ledgerFields("submission", d)]))(ledgerFields("submission", d)) : {}), ...ledgerRowRaw(lg.kind, d) };
+    return { earlier: sort(earlier), cols, line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
         paid: xlNum(d.Paid), status: r.status, result: r.result, emp: r.emp_name || r.emp_id, gone: !!r.gone },
       ledger: { id: lg.id, kind: lg.kind, title: lg.title, client_name: lg.client_name }, ops: sort(ops), audit: sort(aud) };
   },
@@ -21026,11 +21120,11 @@ const OPS = {
     const eobF = lg.kind === "posting" ? jsonObj((await one(env, "SELECT od_prod_json FROM clients WHERE id = ?", lg.client_id) || {}).od_prod_json).eob : null;
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
-    const twoOf = (d) => { const o = {}; for (const h of LEDGER_TWO_MORE) if (xlStr(d[h])) o[h] = ["Entry Date", "Fax Date", "DOB"].includes(h) && xlIso(d[h]) ? mdy(xlIso(d[h])) : xlStr(d[h]); return o; };
+    const twoOf = (d) => { const o = {}; for (const h of LEDGER_TWO_MORE) if (xlStr(d[h])) o[h] = ["Entry Date", "Fax Date", "DOB"].includes(h) && xlDay(h, d[h]) ? mdy(xlDay(h, d[h])) : xlStr(d[h]); return o; };
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const before = await ledgerBefore(env, lg, rs);
-    // 2.267.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
+    // 2.268.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
     const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
@@ -21102,7 +21196,7 @@ const OPS = {
         out.skipped.push({ rid: r.rid, row: r.row_no, why: "the claim is not in Brahmastra" }); continue;
       }
       const dec = act.type === "close" ? "Close - with comment" : act.reason && /client/i.test(act.reason) ? "Send to client" : "Send to AR";
-      todo.push({ x: { f, rid: r.rid, sheet: team.Sheet || "", sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r, dec, comment });
+      todo.push({ x: { f, team, rid: r.rid, sheet: team.Sheet || "", sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r, dec, comment });
     }
     if (quiet.length) {
       const now = Date.now();
@@ -21366,7 +21460,7 @@ const OPS = {
         const billed = x.balance == null || x.balance === "" ? null : Number(String(x.balance).replace(/[$,\s]/g, ""));
         const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
         const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
-        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
+        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 500).map(([k, v]) => [String(k).slice(0, 200), String(v == null ? "" : v).slice(0, 8000)])) : {}),
           Type: type, Source: "Submission file", "Uploaded by": user.name || "", "Uploaded on": today };
         const cid = uuid();
         add.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), str(x.account_no, 80).trim(), patient, payer, plan, dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
@@ -21500,7 +21594,7 @@ const OPS = {
         const billed = x.balance == null || x.balance === "" ? NaN : Number(String(x.balance).replace(/[$,\s]/g, ""));
         const bal = Number.isFinite(billed) ? Math.round(billed * 100) / 100 : 0;
         const age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
-        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 60).map(([k, v]) => [String(k).slice(0, 60), String(v == null ? "" : v).slice(0, 300)])) : {}),
+        const raw = { ...(x.raw && typeof x.raw === "object" ? Object.fromEntries(Object.entries(x.raw).slice(0, 500).map(([k, v]) => [String(k).slice(0, 200), String(v == null ? "" : v).slice(0, 8000)])) : {}),
           Source: "Review file", "Added by": user.name || "", "Added on": today };
         const cid = uuid();
         adds.push({ cid, bind: [cid, cl.id, locOf(x.location), key, claim_no || generatedClaimNo(fp), patient, str(x.payer, 160).trim(), dos || "", Number.isFinite(billed) ? bal : null, bal, age, JSON.stringify(raw), now, now, claim_no ? alt : "", fp] });
@@ -21743,9 +21837,9 @@ const OPS = {
             inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
           VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','','','','','fresh',0,'','',?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
           cid, cl.id, str(c.location_id, 60) || null, key, no, str(c.account_no, 80), patient, str(c.payer, 160), dos, str(c.cpt, 200), str(c.provider, 160),
-          billed, bal, Math.max(1, Math.round(num(c.lines, 1))), str(JSON.stringify(Array.isArray(c.lines_json) ? c.lines_json : []), 20000), age, str(c.bucket, 20), str(c.tier, 10) || "Medium",
+          billed, bal, Math.max(1, Math.round(num(c.lines, 1))), rawText(Array.isArray(c.lines_json) ? c.lines_json : [], "[]"), age, str(c.bucket, 20), str(c.tier, 10) || "Medium",
           str(c.status_class, 20) || "unknown", num(c.priority, 0), str(c.priority_reason, 300), IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`,
-          str(JSON.stringify(c.raw && typeof c.raw === "object" ? c.raw : {}), 20000), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
+          rawText(c.raw && typeof c.raw === "object" ? c.raw : {}), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
         out.added++; out.to_lead++;
       }
       // the request itself: a hand-off the desk closed as "needs assistance from AR", so it shows in Needs attention (Sent back) and
@@ -22909,7 +23003,7 @@ const OPS = {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const span = payload.only === "issues" ? null : evSpan(payload), month = evMonth(payload.month), who = str(payload.verifier, 120), form = str(payload.form, 60), loc = str(payload.location, 120);
     const ap = evByAppt(payload) && payload.only === "ok" ? evApptWhere(span, month) : null;
-    const args = ap ? [client_id, ...ap.args] : span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, " + EV_APPT + " AS appt, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "(" + ap.sql + ")" : span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
+    const args = ap ? [client_id, ...ap.args] : span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, " + EV_APPT + " AS appt, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet" + (payload.cols === true ? EV_COLS_SQL : "") + " FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "(" + ap.sql + ")" : span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
     if (payload.only === "issues") q += " AND issue <> '' AND issue <> '" + EV_ISSUE.pending + "'"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     if (form) { q += " AND form_type = ?"; args.push(form); }
@@ -22917,7 +23011,7 @@ const OPS = {
     if (payload.payer) { q += " AND payer = ?"; args.push(str(payload.payer, 200)); }
     if (payload.status) { q += " AND status = ?"; args.push(payload.status === "(blank)" ? "" : str(payload.status, 60)); }
     q += " ORDER BY day, verifier, patient LIMIT 5000";
-    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, evWithCols(await all(env, q, ...args)))), links: await evFileLinks(env, client_id) };
   },
 
   /* Audit › Dental EV (owner, 18 Dec 2026): every dental verifier on one screen, across the dental clients (or one), with their
@@ -22938,7 +23032,7 @@ const OPS = {
     const out = { month, span, clients: dental, client_id: pick, people: [], teams: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0, errors: 0, low95: 0, full100: 0, need: 0 }, errors: [], auditors: [], buckets: { full: 0, ok: 0, mid: 0, low: 0 } };
     if (!ids.length) return out;
     const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}${fForm ? " AND form_type = ?" : ""}${fLoc ? " AND location = ?" : ""}${fPay ? " AND payer = ?" : ""}${fStat ? " AND status = ?" : ""} GROUP BY client_id, emp_id, verifier`, ...whenArgs, listArg(ids), ...(fForm ? [fForm] : []), ...(fLoc ? [fLoc] : []), ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
-    const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, row_json FROM dentalev_qa WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}`, ...whenArgs, listArg(ids));
+    const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, json_remove(row_json, '$.cols') AS row_json FROM dentalev_qa WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}`, ...whenArgs, listArg(ids));
     const us = await all(env, "SELECT id, emp_id, name, role, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
     const byEmp = new Map(), byName = new Map();
     for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
@@ -22988,11 +23082,11 @@ const OPS = {
   "dentalev.qaRows": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const span = payload.only === "issues" ? null : evSpan(payload), month = evMonth(payload.month), who = str(payload.verifier, 120);
-    const args = span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, emp_id, verifier, auditor, patient, score, result, error, comments, issue, file, sheet FROM dentalev_qa WHERE client_id = ? AND " + (span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
+    const args = span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, emp_id, verifier, auditor, patient, score, result, error, comments, issue, file, sheet" + (payload.cols === true ? EV_COLS_SQL : "") + " FROM dentalev_qa WHERE client_id = ? AND " + (span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
     if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     q += " ORDER BY day, verifier LIMIT 5000";
-    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, evWithCols(await all(env, q, ...args)))), links: await evFileLinks(env, client_id) };
   },
 
   /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts
