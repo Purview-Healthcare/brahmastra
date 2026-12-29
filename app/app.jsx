@@ -1248,11 +1248,11 @@ function ClosedCameBack({ clientId }) {
   return (
     <div className="alert warn">
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span><b>{plural(rows.length, "closed claim")} came back.</b> An upload opened {rows.length === 1 ? "it" : "them"} again after your team closed {rows.length === 1 ? "it" : "them"}. Nobody has worked {rows.length === 1 ? "it" : "them"} since.</span>
+        <span><b>{plural(rows.length, "closed claim")} came back.</b> Your team closed {rows.length === 1 ? "it" : "them"} or posting completed {rows.length === 1 ? "it" : "them"}, but {rows.length === 1 ? "it is" : "they are"} open again. Nobody has worked {rows.length === 1 ? "it" : "them"} since.</span>
         <span className="row" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "See them"}</button><button type="button" className="btn sm primary" disabled={busy} onClick={close}>{busy ? "Closing…" : "Close " + (rows.length === 1 ? "it" : "them") + " again"}</button></span>
       </div>
       {open && <div className="table-wrap" style={{ maxHeight: 320, marginTop: 8, color: "var(--ink)" }}><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Closed as</th><th>On the list of</th><th>Came back</th></tr></thead>
-        <tbody>{rows.map((c) => <tr key={c.id}><td className="mono small">{c.claim_no}</td><td className="small">{c.patient}</td><td className="small">{fmtDate(c.dos)}</td><td className="small">{[c.last_status_code, c.last_sub_status, c.last_action_code].filter(Boolean).join(" › ") || "Closed by the team lead"}</td><td className="small">{c.assigned_name || "Nobody yet"}</td><td className="small">{fmtWhen(c.back_at)}<div className="tiny muted">{c.file_name}</div></td></tr>)}</tbody></table></div>}
+        <tbody>{rows.map((c) => <tr key={c.id}><td className="mono small">{c.claim_no}</td><td className="small">{c.patient}</td><td className="small">{fmtDate(c.dos)}</td><td className="small">{c.posted ? <b>Posting completed</b> : [c.last_status_code, c.last_sub_status, c.last_action_code].filter(Boolean).join(" › ") || "Closed by the team lead"}</td><td className="small">{c.assigned_name || "Nobody yet"}</td><td className="small">{fmtWhen(c.back_at)}<div className="tiny muted">{c.file_name}</div></td></tr>)}</tbody></table></div>}
     </div>
   );
 }
@@ -2247,7 +2247,7 @@ const HELP_TOPICS = [
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Change history on the client card.", "It lists every change with who made it and when."], to: [["clients"]] },
   { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation. Part 1 is Upload your claims. No need to map your inventory.", "Pick the client, and the location.", "Drop the file in the box that fits: Fresh claims, Previously worked claims, or Upload everything (two sheets, or one mixed sheet). Brahmastra sorts each claim by itself.", "If a column is not found, the column check asks you to point at the right one.",
-      "The claims load and go to the location's billers, unless you untick Allocate after loading.", "A claim your team closed stays closed, even if the file still lists it (Reopen on Claims to work it). If you see closed claims came back, press Close them again."], to: [["inventory"]] },
+      "The claims load and go to the location's billers, unless you untick Allocate after loading.", "A claim your team closed stays closed, even if the file still lists it (Reopen on Claims to work it; a posted one is for audit only). If you see closed claims came back, press Close them again."], to: [["inventory"]] },
   { id: "freshworked", t: "Fresh and previously worked claims (sorted by themselves)", k: "fresh previously worked mixed inventory kind type date worked comments follow up un touch untouched", who: "Team leads and up", f: "l",
     s: ["Fresh: a claim with no Date worked, no follow-up date and no comment (or marked Un touch). It goes to the pool now.", "Worked: a claim with a Date worked, a follow-up date or a comment.",
       "Map the Date worked and Comments columns so worked claims are found.", "A worked claim gets a follow-up date and comes back to the pool when it is due, also when Assign To names a biller."], to: [["inventory"]] },
@@ -2300,10 +2300,10 @@ const HELP_TOPICS = [
   { id: "ledger", t: "The monthly ledger (Posting and Submission)", k: "ledger excel onedrive sync posting submission monthly emp id supervisor kept open would do live type a claim send claims to ar", who: "Payment posting and Submission people, supervisors", f: "d dl",
     s: ["Open your desk page and press Ledger, then Open ledger in OneDrive. The path is also on the client's card (Clients & locations).", "Type each claim in the Ledger sheet. Pick from the dropdowns; pick your own Emp ID (your name comes from Shastra).",
       "Brahmastra reads the ledger every 2 minutes, or press Sync now. The purple columns show what it did and the AR / team lead's answer. Purple, Supervisor and Balance left columns are locked.",
-      "Posted - closed or Submitted - AR follow up: when every check passes, the claim waits for the AR biller to review and close it (posting never closes it) or is marked submitted. A problem keeps it open with the problem written in the row. Submission, a new claim: a Fresh claim that is not in Brahmastra yet is added to AR by itself, as submitted, with its follow-up; any other Submission type: pick Need AR assistance to add it.",
+      "Posted - closed or Submitted - AR follow up: when every check passes, the claim closes as posted (open for audit only, never on a biller's list) or is marked submitted. A problem keeps it open with the problem written in the row. Submission, a new claim: a Fresh claim that is not in Brahmastra yet is added to AR by itself, as submitted, with its follow-up; any other Submission type: pick Need AR assistance to add it.",
       "Need AR / client assistance, Denial, a balance left, a credit: on the Posting ledger the row waits in Supervisor review; the supervisor sends it to AR or the client, or closes it.", "Supervisor: on the Ledger board pick each row's Supervisor decision and a comment, or tick rows and press one button for all."], to: [["handoffs"]] },
-  { id: "ledgerar", t: "A claim the ledger posted: review and close it (AR)", k: "ledger posted pending ar review close all cpts paid keep open split claim denial pending biller review from ledger", who: "Billers, AR team leads", f: "b",
-    s: ["A claim the Posting ledger posted shows the tag Posted · pending AR review to close on your list and in AR inventory. Posting never closes it.", "Open the claim. The card From the ledger shows each billed CPT and the ledger rows that paid it (a claim can be split).",
+  { id: "ledgerar", t: "Ledger claims that come back to AR (balance left, denial, credit)", k: "ledger posted posting completed closed audit only not in allocation pending ar review close all cpts paid keep open split claim denial pending biller review from ledger", who: "Billers, AR team leads", f: "b",
+    s: ["A claim Payment posting completed is closed. It is open for audit only and never goes in allocation.", "A balance left or a credit comes to AR with a tag. Open the claim: the card From the ledger shows each billed CPT and the ledger rows that paid it.",
       "Every CPT paid: press Close claim: all CPTs paid.", "Not all paid: press Not all paid: keep open, pick why and a follow-up date.", "A denial shows Denial · pending biller review: work the claim as usual.",
       "Team leads: Needs attention › From ledger shows the counts and the claims, red after 2 days."] },
   /* 2.177.0: owner asked (16 Dec 2026) how to send a ledger claim to AR or the client; the tick boxes show only on some rows */
@@ -2312,7 +2312,7 @@ const HELP_TOPICS = [
     s: ["Poster: in the Excel ledger set Next step (Need AR assistance, Need client assistance, Denial, Posted - balance left, Credit / overpayment), a Reason and a Comment. Sync now or wait 2 minutes.",
       "Posting ledger: the row waits in the Ledger board's Supervisor review tab. Nothing reaches AR yet.",
       "Posting supervisor: each row has an Action box (As the poster said, Send to AR, Send to client, Close: no help needed) and a comment. Tick rows and press Do each row's action, or one button for all ticked rows.",
-      "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the AR biller confirms every CPT and closes. A claim not in AR is added when it is sent.",
+      "Send to AR or client: the AR team lead gets it (Needs attention › Sent back to AR › By Payment posting). Close: the claim closes as posted, open for audit only. A claim not in AR is added when it is sent.",
       "Every step shows on the claim's history (timeline). The supervisor decides only here: Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns.",
       "The badge says Test mode? Nothing goes to AR until the admin turns the ledger Live (Manage › Clients & locations › the client › Ledgers › Turn Live)."], to: [["handoffs"]] },
   { id: "workflow", t: "See how the work runs for a client (Workflow)", k: "workflow flow chart flowchart process steps diagram how work runs client scope who does what next box",
@@ -7766,7 +7766,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               {result.some(isUndone) && <div className="alert warn"><b>Undone.</b> {result.length > 1 ? "Part of this upload (" + result.filter(isUndone).map((r) => r.location).join(", ") + ")" : "This upload"} was undone in Upload history: the claims it added that nobody had opened or worked are gone, so its numbers are no longer shown here.</div>}
               {result.some((r) => !isUndone(r)) && <div className="alert info"><b>Done.</b> {result.filter((r) => !isUndone(r)).map((r) => `${r.location}${r.note ? " (" + r.note + ")" : ""}: ${fmtInt(r.inserted)} new, ${fmtInt(r.updated)} refreshed, ${fmtInt(r.reopened)} reopened, ${fmtInt(r.closed)} closed, ${fmtInt(r.excluded)} excluded`).join(" · ")}</div>}
               {built && result.some((r) => !isUndone(r)) && <div className="small muted">From {file ? file.name : "the file"}: {plural(built.summary.rowsRead, "row")} = {plural(built.summary.claims, "claim")} saved (rows with the same Claim # joined) · {fmtInt(built.summary.included)} to work · {fmtInt(built.summary.claims - built.summary.included)} closed or left out.</div>}
-              {sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0) > 0 && <div className="alert info"><b>{plural(sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0), "claim")} your team already closed stayed closed.</b> The file still lists them. They are not on any list. To work one again, open it on Claims and use Reopen.</div>}
+              {sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0) > 0 && <div className="alert info"><b>{plural(sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0), "claim")} your team already closed stayed closed.</b> The file still lists them. They are not on any list. To work one again, a team lead opens it on Claims: Reopen, or Return to biller when posting completed it.</div>}
               {leftOut.map((x) => <div key={x.location} className="alert warn"><b>{x.location}: {plural(x.rows, "row")} left out.</b> {x.location} is switched off because the team stopped working it, so nothing was loaded into it. If the work starts again, switch it on in Clients &amp; locations, then upload the file again. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => go("clients", { client_id: clientId })}>Open Clients &amp; locations</button></div>)}
               {built && built.summary.saag_mapped > 0 && <div className="alert">{plural(built.summary.saag_mapped, "claim")}: the file's status and action words read as SAAG (Manage › SAAG reference › File labels).{built.summary.saag_tl ? ` ${plural(built.summary.saag_tl, "claim")} for the team lead (write-off, bill patient, portal access): Needs attention › From the file.` : ""}</div>}
               {built && built.summary.datesUnread > 0 && <div className="alert warn">{plural(built.summary.datesUnread, "date")} in the file could not be read (no year or no day, as in 26-Oct, or not a date) and {built.summary.datesUnread === 1 ? "was" : "were"} left empty. Check the date columns in the file.</div>}
@@ -10673,7 +10673,14 @@ function subMasterRead(sheets, client) {
   });
   const idle = (w) => !w.status || /untouch|created/i.test(w.status);
   const claims = [...by.values()].map(({ ws, ...g }) => { const o = ws.sort((a, b) => idle(a) - idle(b) || (a.day < b.day ? 1 : a.day > b.day ? -1 : b.i - a.i)), cut = ({ status, note, by, day }) => ({ status, note, by, day }); return { ...g, ...cut(o[0]), old: o.slice(1, 6).map(cut) }; });
-  return { sheet: sh.name, rows: body.length, claims };
+  // 2.301.0: every row too, for Conso Jan-Nov and Conso Dec (as an inventory upload, these go to the ledger with the patient name)
+  const head = sh.rows[hi].map(norm), ix = Object.fromEntries(["patient", "dos", "balance", "location", "account_no"].map((k) => [k, SUB_COLS[k].map((n) => head.indexOf(n)).find((i) => i >= 0)])), seen = new Map();
+  const lines = body.map((r) => {
+    const at = (i) => (i == null || r[i] == null ? "" : r[i]), t = (i) => String(at(i)).trim();
+    const x = { claim_no: subClaimNo(t(col.claim_no == null ? col.uid : col.claim_no)), account_no: t(ix.account_no), patient: t(ix.patient), dos: parseDateAny(at(ix.dos)), payer: t(col.payer), balance: t(ix.balance), location: t(ix.location), status: t(col.status), note: t(col.note), by: t(col.by), day: parseDateAny(at(col.day)) };
+    const k = [x.claim_no, x.payer, x.day, x.status, x.note, x.by].join("|").toLowerCase().replace(/\s+/g, " "); seen.set(k, (seen.get(k) || 0) + 1); return { ...x, nth: seen.get(k) };
+  }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { sheet: sh.name, rows: body.length, claims, lines };
 }
 // the console picked with the inventory's button: it has Inventory Status and a unique ID or Worked by
 const subIsMaster = (sheets) => sheets.some((sh) => sh.rows.slice(0, 20).some((r) => { const h = r.map((x) => String(x == null ? "" : x).toLowerCase().trim()); return h.includes("inventory status") && (h.includes("uid") || h.includes("worked by")); }));
@@ -10712,7 +10719,7 @@ const SUBLED_UI = { fresh: ["Fresh claims", "var(--teal)", "teal"], ar: ["Pendin
 const SUBLED_SHOW = 300;
 function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const [file, setFile] = useState(null), [pv, setPv] = useState(null), [done, setDone] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const [g, setG] = useState([]), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState(""), [stOpen, setStOpen] = useState(false), [dw, setDw] = useState({ k: "", a: "", b: "" });
+  const [g, setG] = useState([]), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState(""), [stOpen, setStOpen] = useState(false), [dw, setDw] = useState({ k: "", a: "", b: "" }), [conso, setConso] = useState(null);
   const meta = useRpc("subledger.meta", { client_id: clientId }, [clientId]);
   const M = meta.data, inputRef = useRef(null), masterRef = useRef(null), turn = useRef(0), client = ctx.clients.find((c) => c.id === clientId) || {};
   const send = (more) => ({ client_id: clientId, file: file.name, pick: true, ...more, rows: file.rows.map(({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign }) => ({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign })) });
@@ -10731,16 +10738,20 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
     catch (e) { setErr("Could not read the file: " + e.message); }
   };
   const onMaster = async (f, sheets0) => {
-    if (!f) return; setErr("");
+    if (!f) return; setErr(""); setConso(null);
     try {
       const got = subMasterRead(sheets0 || readWorkbook(await f.arrayBuffer(), f.name), client);
       if (!got || !got.claims.length) { setErr("This is not the Master Conso: it needs the columns UID (or Claim No), Insurance and Inventory Status."); return; }
       setBusy("master");
       for (let i = 0; i < got.claims.length; i += 500) await rpc("subledger.master", { client_id: clientId, file: f.name, rows_n: got.rows, claims: got.claims.slice(i, i + 500), last: i + 500 >= got.claims.length });
+      // Conso Jan-Nov and Conso Dec: the rows in OneDrive, two past ledgers (owner, 29 Dec 2026)
+      setBusy("conso"); const put = new Map(); let unread = 0;
+      for (let i = 0; i < got.lines.length; i += 500) { const r = await rpc("subledger.consoRows", { client_id: clientId, file: f.name, rows: got.lines.slice(i, i + 500) }); unread += r.unread; for (const l of r.ledgers) { const o = put.get(l.key) || { ...l, added: 0, already: 0 }; o.added += l.added; o.already += l.already; put.set(l.key, o); } }
+      setConso({ ledgers: [...put.values()], unread });
       toast("Master Conso read: " + plural(got.claims.length, "claim") + "."); meta.reload(); setBusy("");
       // the picked inventory is matched again; claims given out so far start over
       if (file) check();
-    } catch (e) { setErr("Could not read the Master Conso: " + e.message); setBusy(""); }
+    } catch (e) { setErr("The Master Conso is not fully in: " + e.message); meta.reload(); setBusy(""); }
   };
   const src = useMemo(() => new Map(((file && file.rows) || []).map((r) => [r.row, r])), [file]);
   const team = (pv && pv.team) || (M && M.team) || [], nameOf = new Map(team.map((u) => [u.id, u]));
@@ -10804,9 +10815,11 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
       {M && M.can && <div className="row small" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}><button className="btn sm" disabled={!!busy} onClick={() => masterRef.current && masterRef.current.click()}>{M.master ? "Upload a newer Master Conso" : "Upload the Master Conso"}</button>
         <input ref={masterRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" aria-label="Master Conso file" style={{ display: "none" }} onChange={(e) => { onMaster(e.target.files[0]); e.target.value = ""; }} />
         <span className="muted">{M.master ? <>Master Conso: {M.master.file_name} · {plural(M.master.claims, "claim")} · {fmtWhen(M.master.at)}{M.master.by_name ? " by " + M.master.by_name : ""}</> : "It fills Medical or Vision, the old status and the old comment of each claim, by the unique ID."}</span></div>}
+      {conso && <div className="small" role="status">{conso.ledgers.map((l) => <div key={l.key}>{l.url ? <a href={l.url} target="_blank" rel="noreferrer">{l.title} ↗</a> : l.title}: {plural(l.added, "row")} added{l.already ? ", " + fmtInt(l.already) + " there already" : ""}</div>)}{conso.unread > 0 && <div className="muted">{plural(conso.unread, "row")} left out: no claim number, patient name or DOW.</div>}</div>}
       {meta.loading && !M && <Loading label="Loading the team…" />}
       {M && !M.can && <div className="alert warn">Only the client's Submission person, its backups, the Submission team lead and the admin upload its inventory.</div>}
       {M && M.can && !team.length && <div className="alert warn">Nobody on Submission works {M.client} with an Emp ID. Set them on the client card (People and desks), then upload.</div>}
+      {busy === "conso" && <Spinner label="Writing Conso Jan-Nov and Conso Dec in OneDrive…" />}
       {busy === "master" && <Spinner label="Reading the Master Conso…" />}
       {busy === "check" && <Spinner label="Matching the file with the Master Conso, the ledgers and AR…" />}
       <ErrorBox error={err} />
@@ -11971,7 +11984,7 @@ function LedgerDecideModal({ lg, decision, rids, n, rows, onClose, onDone }) {
   const [comment, setComment] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
   const needC = !rows || rows.some((x) => x.comment.length < 8);
   const go = async () => { setBusy(true); try { const r = await rpc("ledger.decide", rows ? { id: lg.id, rows: rows.map(({ rid, decision: d, comment: c }) => ({ rid, decision: d, comment: c })), comment } : { id: lg.id, rids, decision, comment }); setRes(r); if (!r.skipped.length) { toast(plural(r.done, "row") + " done."); onDone(); } } catch (e) { toast(e.message, "err"); } setBusy(false); };
-  const label = (d, poster) => (d === "As the poster said" ? label(poster) : d === "Close - with comment" ? "Close: no help needed (AR biller confirms and closes)" : d === "Send to AR" ? "Send to the AR team lead" : "Send to the client (through the AR team lead)");
+  const label = (d, poster) => (d === "As the poster said" ? label(poster) : d === "Close - with comment" ? "Close: no help needed (the claim closes as posted)" : d === "Send to AR" ? "Send to the AR team lead" : "Send to the client (through the AR team lead)");
   const what = rows ? "Do each row's action" : label(decision);
   const count = rows ? rows.length : n;
   return <Modal title={what + ": " + plural(count, "row")} sub={rows ? "Each row goes where its Action box says. A row without its own comment takes the comment below." : "A comment is always needed. It goes on each claim and into the ledger."} onClose={busy ? undefined : (res ? onDone : onClose)} narrow
@@ -12250,7 +12263,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     </div>
   );
 }
-/* 2.133.0: a claim a ledger acted on. Posting never closes it: the biller checks every billed CPT against the ledger rows (a claim
+/* 2.133.0: a claim a ledger sent to AR (a completed posting closes its claim since 2.256.0): the biller checks every billed CPT against the ledger rows (a claim
    can be paid over several rows) and closes it, or keeps it open with a reason and a follow-up date. */
 const LEDGER_REVIEW_TONE = { posted: "ara", balance: "ara", credit: "ara", denial: "arr", ar: "arb" };
 function LedgerReviewTag({ rv, compact }) {
@@ -12283,8 +12296,8 @@ function LedgerReviewCard({ data, c, me, ro, onChanged }) {
     {rv && ["denial", "ar"].includes(rv.kind) && <div className="tiny muted mt8">{rv.kind === "denial" ? "Work the denial as usual (Work this claim): the tag clears when you save your work." : "The AR team lead decides this one."}</div>}
   </div>;
 }
-/* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (posting never closes a claim) */
-const LEDGER_REVIEW_KINDS = [["posted", "Posted · pending AR review"], ["balance", "Balance left · AR review"], ["denial", "Denial · pending biller review"], ["credit", "Credit · AR review"], ["ar", "With team lead"]];
+/* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (a completed posting closes its claim: 2.256.0) */
+const LEDGER_REVIEW_KINDS = [["posted", "Posted · to close"], ["balance", "Balance left · AR review"], ["denial", "Denial · pending biller review"], ["credit", "Credit · AR review"], ["ar", "With team lead"]];
 function LedgerReviewsView({ ctx, me, clientId }) {
   const [kind, setKind] = useState("any"), [openId, setOpenId] = useState("");
   const base = clientId ? { client_id: clientId } : {};
@@ -12295,9 +12308,9 @@ function LedgerReviewsView({ ctx, me, clientId }) {
   return <div className="stack">
     <div className="card tight"><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
       <button className={"chip-btn " + (kind === "any" ? "on" : "")} onClick={() => setKind("any")}>All: <b>{fmtInt(cn.any || 0)}</b></button>
-      {LEDGER_REVIEW_KINDS.map(([k, l]) => <button key={k} className={"chip-btn " + (LEDGER_REVIEW_TONE[k] || "") + (kind === k ? " on" : "")} onClick={() => setKind(k)}>{l}: <b>{fmtInt(cn[k] || 0)}</b></button>)}
+      {LEDGER_REVIEW_KINDS.filter(([k]) => k !== "posted" || cn.posted || kind === "posted").map(([k, l]) => <button key={k} className={"chip-btn " + (LEDGER_REVIEW_TONE[k] || "") + (kind === k ? " on" : "")} onClick={() => setKind(k)}>{l}: <b>{fmtInt(cn[k] || 0)}</b></button>)}
       {(cn.late || 0) > 0 && <span className="chip-btn arr">Over 2 working days: <b>{fmtInt(cn.late)}</b></span>}</div>
-      <div className="tiny muted mt8">Posting never closes a claim in AR: the biller checks every CPT and closes it. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
+      <div className="tiny muted mt8">A claim Payment posting completed is closed and not here. These still need AR. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
     <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
       <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Payer</th><th>DOS</th><th>Balance</th><th>From the ledger</th><th>Biller</th><th>Waiting</th></tr></thead><tbody>
         {rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
@@ -14346,7 +14359,7 @@ const AUDIT_LABEL = { "inventory.closeAgain": "Closed claims again that an uploa
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
-  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "subledger.add": "Uploaded submission inventory to the ledger", "subledger.master": "Uploaded the Master Conso", "ledger.work": "Set the status of ledger claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ev.apptUpload": "Uploaded a PMS appointment report", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
+  "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "subledger.consoRows": "Put the Master Conso in the past ledgers", "subledger.add": "Uploaded submission inventory to the ledger", "subledger.master": "Uploaded the Master Conso", "ledger.work": "Set the status of ledger claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ev.apptUpload": "Uploaded a PMS appointment report", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
@@ -16350,18 +16363,17 @@ function wfCharts(c) {
       n("eob", 0, 2, "Payment arrives", "Check, EFT or EOB from the payer", poster, [P.post]),
       n("do", 1, 1, "Payment is posted", "In the Posting ledger", poster, [P.post]),
       n("full", 2, 0, "Posted, nothing left", "Checks pass and the balance is $0", "Brahmastra", [P.post]),
-      n("conf", 3, 0, "AR confirms", "Every CPT is paid", ar, [P.claims]),
-      n("cl", 4, 0, "Claim closed", "Nothing more to do", "", [P.claims], END),
+      n("cl", 3, 0, "Claim closed", "Open for audit only", "", [P.claims], END),
       n("bal", 2, 1, "Not finished", "Balance left, denial, credit or help needed", poster, [P.post]),
       n("rev", 3, 1, "Supervisor review", "Pick: send to AR, send to client, or close", me_, [P.post], Y),
       n("toar", 4, 1, "AR works it", "Goes to the biller who has it, or the AR supervisor", ask ? arSup : "AR", [P.att, P.claims], END),
       n("tocl", 4, 2, "Client answers", "Waits on the client", "Client", [P.post], END),
       n("aud", 2, 2, "Posting audit", "A sample is checked. Errors go back to the poster", me_, [P.paud], Y)],
-      links: [["ar", "do"], ["eob", "do"], ["do", "full"], ["do", "bal"], ["do", "aud"], ["full", "conf"], ["conf", "cl"], ["bal", "rev"], ["rev", "toar"], ["rev", "tocl"]] }
+      links: [["ar", "do"], ["eob", "do"], ["do", "full"], ["do", "bal"], ["do", "aud"], ["full", "cl"], ["bal", "rev"], ["rev", "toar"], ["rev", "tocl"]] }
       : { key: "posting", title: WF_NAME.posting, nodes: [
         n("ar", 0, 0, "AR sends a claim", "Need to post, or a posting correction", ar, [P.claims]),
         n("do", 1, 0, "Payment is posted", `On the Payment posting page, in ${c.tat.posting} working hours`, poster, [P.post]),
-        n("full", 2, 0, "Paid in full", "The balance is $0", "Brahmastra", [P.post]), n("cl", 3, 0, "Claim closed", "Nothing more to do", "", [P.claims], END),
+        n("full", 2, 0, "Paid in full", "The balance is $0", "Brahmastra", [P.post]), n("cl", 3, 0, "Claim closed", "Open for audit only", "", [P.claims], END),
         n("you", 1, 1, "Supervisor steps in", "Late claims: assign to someone or put on hold", me_, [P.post], Y),
         n("bal", 2, 1, "Balance left", "Reason and next action are picked", poster, [P.post]),
         n("toar", 3, 1, "AR supervisor", "Sees it in Needs attention", ask ? arSup : "AR", [P.att, P.claims], S("ar")), n("bk", 4, 1, "Biller works it", "First on the biller's list", ar, [P.claims], END),

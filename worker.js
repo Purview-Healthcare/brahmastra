@@ -5032,7 +5032,8 @@ function alPlan({ claims, users, strategy }) {
 /* The pool (claims.eligible's rule): unassigned claims ('open'), and worked claims whose follow-up date has come (India's date):
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
-const POOL_SQL = (p = "") => `((${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
+// (a claim a ledger posted before 2.256.0 and AR had not closed yet is posted: never given out)
+const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND (${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
 async function eligibleClaims(env, clientId, locationId, today) {
@@ -8447,14 +8448,15 @@ const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "su
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
-/* A claim the team closed in Brahmastra (the biller's entry, or the team lead's Close) stays closed when a later file still lists it
-   (owner, 29 Dec 2026, 2.256.0: closed accounts came back on the allocations). Two kinds still open again: one Posting closed (a payer
-   take-back, the owner keeps that) and one only an earlier file had closed (that file's word, and the new file says otherwise). */
-const teamClosed = (c) => !!c && c.state === "closed" && !postedClosed(c) && !/^Closed in \w+ file/.test(c.state_reason || "") && !(c.state_reason === "Upload undone" && !c.last_status_code);
+/* A claim the team closed in Brahmastra (the biller's entry, the team lead's Close, or Payment posting completing it) stays closed when a
+   later file still lists it (owner, 29 Dec 2026, 2.256.0: closed accounts came back on the allocations; a posted claim is open for audit
+   only). A payer take-back is opened by a person: Return to biller, or the Posting ledger. One only an earlier file had closed still opens
+   again (that file's word, and the new file says otherwise). */
+const teamClosed = (c) => !!c && c.state === "closed" && (postedClosed(c) || (!/^Closed in \w+ file/.test(c.state_reason || "") && !(c.state_reason === "Upload undone" && !c.last_status_code)));
 /* A claim Posting closed can be read by anyone on its client (owner, 12 Dec 2026, 2.135.0: before, by anyone signed in, on any client). */
 const postedClosedFor = (user, c) => postedClosed(c) && inScope(user, c.client_id);
 async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (await canSeeClaim(env, user, c)); }
-/* An upload that lists a Posting Closed claim as open again reopens it (a payer take-back: the owner keeps that). The entries and
+/* Until 2.256.0 an upload that listed a Posting Closed claim opened it again; a return to the biller still does. The entries and
    files it had were locked when Posting closed it, and stay locked: the time of the claim's latest such reopening, or 0. */
 async function postedLockAt(env, c) {
   if (!c || !c.id) return 0;
@@ -10962,8 +10964,8 @@ function ledgerJudgeRow(kind, f, ctx) {
       billedOk();
       if (c && f.check && ctx.seenChecks) { const k = c.id + "|" + normText(f.check); if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push(`Check / EFT # ${f.check} is already on this claim in another row`); else ctx.seenChecks.set(k, f.rid); }
       if (c && postedClosed(c) && !P.length) return { status: "closed", result: "Already closed (posted)", problems: [], act: null, claim: c, emp };
-      if (c && postedWaiting(c) && !P.length) return { status: "closed", result: "Already with AR to close", problems: [], act: null, claim: c, emp };
-      return done("closed", "Posted: AR to review and close", { type: "close", paid: f.paid, note: `Posted ${f.paid == null ? "" : money(f.paid)}${f.check ? ", check / EFT " + f.check : ""}${f.comment ? ": " + f.comment : ""}` });
+      if (c && postedWaiting(c) && !P.length) return { status: "closed", result: "Already posted", problems: [], act: null, claim: c, emp };
+      return done("closed", "Posted and closed", { type: "close", paid: f.paid, note: `Posted ${f.paid == null ? "" : money(f.paid)}${f.check ? ", check / EFT " + f.check : ""}${f.comment ? ": " + f.comment : ""}` });
     }
     if (f.next === "Posted - balance left") {
       needReason("why a balance is left");
@@ -11179,6 +11181,18 @@ function subledType(r, m, usual) {
   const t = subledTypeWord(r.type); if (t) return [t, "Inventory file"];
   const u = usual.get(normText(r.payer)); return u ? [u, "This payer is " + u + " in the Master Conso"] : ["", ""];
 }
+/* 2.255.0 (owner, 29 Dec 2026: "add this conso, divide it Jan to Nov & then Dec"): the Master Conso's rows, kept in two past ledgers of their year.
+   A past ledger is in Test mode, so nothing in AR, the counts or the stacks comes from them; the check of a new inventory reads every Submission
+   ledger of the client, so a claim worked in any month is found. A row nobody worked ("Untouched") is there, but says nothing about the claim. */
+const SUBLED_IDLE = /^Untouched\b/;
+const consoPart = (day) => (/^\d{4}-\d\d-\d\d$/.test(day) ? (day.slice(5, 7) === "12" ? { key: `conso-${day.slice(0, 4)}-dec`, title: "Conso Dec " + day.slice(0, 4) } : { key: `conso-${day.slice(0, 4)}-jan-nov`, title: "Conso Jan-Nov " + day.slice(0, 4) }) : null);
+function consoRec(x, day) {
+  const st = str(x.status, 80).replace(/\s+/g, " ").trim(), g = subledMasterGroup(st), idle = g === "fresh", sent = g === "sent", next = sent ? "Submitted - AR follow up" : g === "client" ? "Need client assistance" : g === "ar" ? "Need AR assistance" : "Submission to check";
+  return { "Claim # / Invoice": str(x.claim_no, 80).trim(), "Account # / MRN": str(x.account_no, 80).trim(), "Patient name": str(x.patient, 160).trim(), DOS: isoDate(x.dos) || "", Location: str(x.location, 160).trim(), Payer: str(x.payer, 160).trim(),
+    Billed: (() => { const n = xlNum(x.balance); return n == null || Number.isNaN(n) ? "" : n; })(), "Submission date": sent ? day : "", Status: sent ? "Submitted" : "Not submitted", "Next step": next, Reason: g === "client" || g === "ar" ? "Other" : "",
+    Comment: [idle ? "Untouched" : st, str(x.note, 400).replace(/\s+/g, " ").trim(), str(x.by, 80).trim() && "Worked by " + str(x.by, 80).trim()].filter(Boolean).join(" | ").slice(0, 480), "Date worked": day };
+}
+const consoRowKey = (claimNo, payer, day, comment) => [claimNo, payer, day, comment].map((v) => xlStr(v).toLowerCase().replace(/\s+/g, " ")).join("|");
 /* xs: the claim's rows in the Submission ledgers (oldest first), ar: AR's claim or null, m: its row in the Master Conso or null */
 function subledState(xs, ar, payer, m) {
   const s = subledStateOf(xs, ar, payer); if (!m) return s;
@@ -11186,12 +11200,12 @@ function subledState(xs, ar, payer, m) {
   if (s.g === "given" || s.g === "closed") return s.note ? s : { ...s, note };
   if (g === "fresh") return s.g === "fresh" ? { ...s, note: [note, s.note].filter(Boolean).join(" · ") } : s;
   // the one worked last says it; the same day, or no day in the console: the ledger or AR
-  if (s.g !== "fresh" && !(m.day && m.day > (s.day || ""))) return s.note ? s : { ...s, note };
+  if (s.g !== "fresh" && !(m.day && (m.day > (s.day || "") || (s.past && m.day === s.day)))) return s.note ? s : { ...s, note };
   return { g, label: m.status, note: note || s.note, by: m.by_name, day: m.day, from: "Master Conso", can: true, ar: !!s.ar };
 }
 function subledStateOf(xs, ar, payer) {
   const same = xs.filter((x) => subledSamePayer(x.payer, payer)), x = same.filter((y) => y.towork).pop() || same[same.length - 1] || null, a = ar && subledSamePayer(ar.payer, payer) ? subledArState(ar) : null;
-  const L = x && { g: x.added ? "given" : x.deleted ? "unable" : subledRowGroup(x), label: x.towork ? (x.emp_id ? "Not worked yet" : "In the ledger, with nobody") : x.status, note: x.note || "", by: x.emp_id || "", day: x.day || "", from: (x.past ? "Past ledger " : "Submission ledger ") + x.ledger, url: x.url };
+  const L = x && { g: x.added ? "given" : x.deleted ? "unable" : subledRowGroup(x), label: x.towork ? (x.emp_id ? "Not worked yet" : "In the ledger, with nobody") : x.status, note: x.note || "", by: x.emp_id || "", day: x.day || "", past: x.past, from: (x.past ? "Past ledger " : "Submission ledger ") + x.ledger, url: x.url };
   if (L && L.g === "given") return { ...L, can: !!x.rid, lid: x.lid, rid: x.rid, emp: x.emp_id || "" };
   // sent by AR to the desk and not a ledger row yet: the next sync adds its row, a second one here would double it
   if (a && a.g === "desk") return { ...a, g: "given", can: false };
@@ -11222,11 +11236,14 @@ async function subledRun(env, user, payload, write) {
     const x = { status: str(r.next_step || r.st || r.result || LEDGER_STATUS[r.status] || "No status yet", 120), lid: r.ledger_id, rid: r.rid, next: r.next_step || "", sup: r.sup_dec || "", towork: !r.history && ledgerToWork({ next_step: r.next_step, status: r.status }, "submission"),
       note: subledOldNote(r.why, r.code, r.cmt) + (r.sup_note ? " · Supervisor: " + str(r.sup_note, 200) : ""), emp_id: (!r.next_step && r.emp_set) || r.emp_id, day: r.work_day || "", ledger: r.title || "", past: !!r.history, payer: str(r.payer == null ? "" : String(r.payer), 160),
       url: httpsLink(r.web_url, 1000) || "", sent: /^Submitted/i.test(r.next_step || r.st || "") };
+    if (r.history && SUBLED_IDLE.test(xlStr(r.cmt))) continue;
     for (const k of new Set([r.claim_no, r.sheet_no == null ? "" : String(r.sheet_no)].filter(Boolean).map((c) => subledKey(c)))) put(k, x);
   }
   // uploaded this way before, and not (yet) a row that was read: the key has the insurance after "|" (none on uploads before 2.228.0)
   for (const u of await all(env, `SELECT s.ckey, s.at, s.emp_id, l.title, l.last_sync_at, l.web_url FROM subled_claims s LEFT JOIN ledgers l ON l.id = s.ledger_id WHERE s.client_id = ?`, cl.id)) {
     const [k, payer = ""] = subledSplitKey(u.ckey); if ((led.get(k) || []).some((x) => !x.past && subledSamePayer(x.payer, payer))) continue;
+    // 2.255.0: its row was taken out of the ledger: it says nothing about the claim, so its earlier work (or Fresh) shows
+    if (own && u.last_sync_at && u.last_sync_at > u.at) continue;
     put(k, { status: k.startsWith("fp:") ? "Uploaded before" : u.last_sync_at && u.last_sync_at > u.at ? "Not in the ledger any more" : "Just added, ledger not read yet", added: !(u.last_sync_at && u.last_sync_at > u.at), deleted: !!(u.last_sync_at && u.last_sync_at > u.at), emp_id: u.emp_id, day: "", ledger: u.title || "", past: false, payer, url: httpsLink(u.web_url, 1000) || "", sent: false });
   }
   /* { inled }: left out, and where it is. { back }: it is in a ledger but comes in, and why: for another insurance, or only in a
@@ -11832,7 +11849,7 @@ function faxInvOf(c, h) {
   if (!c) return "";
   if (c.state === "excluded") return "Excluded";
   if (c.state === "closed") return c.handoff_status === "posted" ? "Paid - Posted (closed)" : "Closed";
-  if (c.handoff_status === "posted") return "Posted: AR to review and close";
+  if (c.handoff_status === "posted") return "Paid - Posted";
   if (c.handoff_status === "with_submission" || (h && ["pending", "assigned"].includes(h.status))) return h && h.desk_state === "pending" ? "Pending - on the Submission desk" : "On the Submission desk";
   if (h && h.status === "client") return "Pending - Need Client Assistance";
   if (c.handoff_status === "submitted" || c.handoff_status === "submission_accepted") return "Submitted - AR follow up" + (c.follow_up_on ? " " + mdy(c.follow_up_on) : "");
@@ -12003,6 +12020,9 @@ async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
   for (const g of byWho.values()) await sendToDesk(env, g.who, cl.id, { action: "Need to submit", status: "", sub_status: "" }, g.ids, now, null, null, { noBiller: true, noLedger: true });
   if (add.length) await audit(env, { id: null, name: "Brahmastra" }, "ledger.fax", cl.id, `Fax entry ledger ${lg.title}: ${add.length} new claim${add.length === 1 ? "" : "s"} sent to the Submission desk`);
 }
+// a claim a Posting ledger row completed: closed as posted, on nobody's list, nothing left on it (binds: completed_at when it has none, note, updated_at, id)
+const LEDGER_POSTED_CLOSE = `UPDATE claims SET handoff_status = 'posted', state_reason = CASE WHEN state = 'excluded' THEN state_reason ELSE 'Payment posted (ledger)' END, balance = 0, last_effective = 'Posting Closed', last_bucket = 'Closed',
+    completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL, follow_up_on = '', last_note = ?, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`;
 /* Live: close, mark submitted, or send to the AR team lead (desk.toAR, as Send claims to AR did) */
 async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
@@ -12020,19 +12040,17 @@ async function ledgerAct(env, lg, cl, todo, today) {
     let c = a.claim;
     x.actedKey = a.key; x.actedAt = now; x.claimId = c ? c.id : null;
     if (act.type === "close") {
-      // Posting never closes an AR claim (2.133.0): the AR biller checks every billed CPT was paid (a claim can be split over
-      // payments) and closes it. Whatever its AR state, the claim waits for that review; the ledger row is done.
-      if (c.state === "closed" && postedClosed(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already closed (posted)"; continue; }
-      if (postedWaiting(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already with AR to close"; continue; }
-      stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posted', state = CASE WHEN state IN ('in_process','closed') THEN 'open' ELSE state END,
-          state_reason = 'Posted: AR to review and close', follow_up_on = CASE WHEN state = 'completed' THEN ? ELSE follow_up_on END, last_note = ?, updated_at = ? WHERE id = ?`)
-        .bind(today, (line + act.note).slice(0, 600), now, c.id));
+      // The claim closes as posted, open for audit only (owner, 29 Dec 2026, 2.256.0: "can't go in allocation"; from 2.133.0 it waited
+      // for the AR biller to close it). The row's own checks passed (balance left $0), or the posting supervisor closed it.
+      if (postedClosed(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already closed (posted)"; continue; }
+      if (postedWaiting(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already posted"; continue; }
+      stmts.push(env.DB.prepare(LEDGER_POSTED_CLOSE).bind(now, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " AR to review every CPT and close.").slice(0, 2000), now));
-      stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted (supervisor, ledger): AR to review and close" : "Posted in the ledger: AR to review and close", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
-      a.rv = { kind: "posted", paid: act.paid, note: act.note, who };
-      x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted, AR to review and close" : "Posted: AR to review and close";
+      stmts.push(env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'posted', cleared_note = ? WHERE claim_id = ? AND cleared_at IS NULL").bind(now, who.id, who.name, act.note.slice(0, 600), c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " Posted and closed.").slice(0, 2000), now));
+      stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted and closed (supervisor, ledger)" : "Posted in the ledger: closed", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, changes: { state: [c.state, "closed"] } }));
+      x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted and closed" : "Posted and closed";
     } else if (act.type === "submitted" && !c && !(act.add && lg.kind === "submission")) {
       x.status = "problem"; x.result = "Kept open"; x.problem = "Claim not in Brahmastra: pick Need AR assistance to add it"; x.actedKey = "";
     } else if (act.type === "submitted" && !c && !newBy.has(ledgerNewKey(x.f))) {
@@ -12118,7 +12136,7 @@ function ledgerDetails(kind, f, left) {
   return t ? ` | ${kind === "posting" ? "Posting" : "Submission"} details: ${t}` : "";
 }
 /* ---- 2.133.0: the AR review tag, and flagged rows given to someone ---- */
-const LEDGER_REVIEW_UI = { posted: "Posted · pending AR review to close", balance: "Posted · balance left · pending AR review", denial: "Denial · pending biller review",
+const LEDGER_REVIEW_UI = { posted: "Posted · to close", balance: "Posted · balance left · pending AR review", denial: "Denial · pending biller review",
   credit: "Credit / overpayment · pending AR review", ar: "With AR team lead · pending review" };
 const LEDGER_KEEP_REASONS = ["A CPT is not paid", "Claim split: the rest is still to come", "Underpaid", "A line is denied", "Patient balance left", "Other"];
 function ledgerReviewStmt(env, lg, x, rv, now) {
@@ -12194,7 +12212,7 @@ function ledgerArView(r, lg) {
   if (!r.claim_id) return { key: "none", label: "Not in AR inventory", text: r.status === "recorded" ? "Recorded only: paid, never in AR" : "Claim # not found for this client" };
   const who = r.claim_biller ? "with " + r.claim_biller : "not given to a biller yet";
   if (lg.mode !== "live") return { key: "would", label: "Test mode: AR not changed", text: `Today in AR: ${r.claim_state}, ${who}` };
-  if (r.claim_state === "closed") return { key: "closed", label: r.rv_how === "closed" ? "Closed in AR (biller reviewed)" : "Closed in AR", text: r.rv_by ? "by " + r.rv_by : "" };
+  if (r.claim_state === "closed") return { key: "closed", label: r.rv_how === "closed" ? "Closed in AR (biller reviewed)" : r.status === "closed" ? "Posted and closed: audit only" : "Closed in AR", text: r.rv_by ? "by " + r.rv_by : "" };
   const live = r.rv_kind && r.rv_cleared == null && !(r.claim_done_at && r.claim_done_at > r.rv_at);
   if (live) {
     const key = r.rv_kind === "denial" ? "biller" : r.rv_kind === "ar" ? "tl" : "review";
@@ -12224,7 +12242,7 @@ async function ledgerBefore(env, lg, rs) {
   for (const part of chunks([...new Set([...typed.values(), ...xs.map((r) => r.claim_no)])], 1000)) for (const o of await all(env, `SELECT r.ledger_id, r.rid, r.row_no, r.claim_no, r.next_step, r.status, r.work_day, r.first_at, r.emp_id, r.emp_name, r.sup_note, l.history, json_extract(r.data_json, '$.Payer') AS payer, json_extract(r.data_json, '$.Status') AS st,
       json_extract(r.data_json, '$.Reason') AS why, json_extract(r.data_json, '$."Rejection code"') AS code, json_extract(r.data_json, '$.Comment') AS cmt, json_extract(r.data_json, '$."Claim # / Invoice"') AS sheet_no FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
       WHERE l.client_id = ? AND l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.claim_no IN (SELECT value FROM json_each(?))`, lg.client_id, JSON.stringify(part)))
-    if (o.next_step || (o.history && o.st)) { const k = subledKey(xlStr(o.sheet_no) || o.claim_no); others.set(k, [...(others.get(k) || []), o]); }
+    if ((o.next_step || (o.history && o.st)) && !(o.history && SUBLED_IDLE.test(xlStr(o.cmt)))) { const k = subledKey(xlStr(o.sheet_no) || o.claim_no); others.set(k, [...(others.get(k) || []), o]); }
   for (const r of xs) {
     const d = jsonObj(r.data_json), payer = xlStr(d.Payer), cmt = xlStr(d.Comment), c = [];
     const led = (others.get(subledKey(typed.get(r.rid))) || []).filter((o) => !(o.ledger_id === lg.id && o.rid === r.rid) && subledSamePayer(xlStr(o.payer), payer) && (!r.next_step || o.history || o.first_at < r.first_at || (o.ledger_id === lg.id && o.row_no < r.row_no)));
@@ -17018,8 +17036,8 @@ const OPS = {
     return { batch_id: bid, ...counts, ...(named && named.length ? { named } : {}) };
   },
   /* Closed claims an upload opened again before 2.256.0, still on a list or in the pool with nothing done on them since: the team lead sees
-     them on Upload inventory and closes them again (close: true, only the ids shown). Never a payer take-back (Posting closed), a claim
-     only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
+     them on Upload inventory and closes them again (close: true, only the ids shown). Also the claims Posting completed: opened by an upload, or left
+     open for AR by a ledger. Never a claim only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
   "inventory.cameBack": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");
@@ -17028,30 +17046,40 @@ const OPS = {
     if (ids && !ids.length) throw bad("Pick the claims to close.");
     const REOPEN = `e.kind = 'refreshed' AND e.data_json LIKE '%"state":["closed",%'`;
     const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
-        c.last_worked_on, e.at AS back_at, e.text AS file_name
+        c.last_worked_on, e.at AS back_at, e.text AS file_name, CASE WHEN c.handoff_status = 'posted' OR e.data_json LIKE '%"posted_closed":true%' THEN 1 ELSE 0 END AS posted
       FROM claims c JOIN claim_events e ON e.claim_id = c.id AND ${REOPEN} LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state IN ('open','assigned','completed')${ids ? ` AND c.id IN ${IN_LIST}` : ""}
-        AND e.data_json NOT LIKE '%"posted_closed":true%'
         AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > e.at)
         AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
-        AND (c.last_bucket = 'Closed' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
+        AND (c.last_bucket = 'Closed' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
+    // posted in a ledger before 2.256.0 and still open for AR to close, with nothing done on it since
+    const seen = new Set(rows.map((c) => c.id));
+    for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+        c.last_worked_on, r.at AS back_at, r.title AS file_name, 1 AS posted, 1 AS ledger
+      FROM ledger_reviews r JOIN claims c ON c.id = r.claim_id LEFT JOIN users u ON u.id = c.assigned_to
+      WHERE r.client_id = ? AND r.kind = 'posted' AND r.cleared_at IS NULL AND c.handoff_status = 'posted' AND c.state IN ('open','assigned','completed')${editScopeSql(user, "c.client_id")}${ids ? ` AND c.id IN ${IN_LIST}` : ""}
+        AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > r.at)
+        AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > r.at AND x.kind IN ('returned_to_biller','qa_rework','review_to_biller','handoff_back','handoff'))
+        AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
+      ORDER BY r.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []))) if (!seen.has(c.id)) rows.push(c);
     if (!ids) return { rows };
     const now = Date.now();
     // off the list, on the name of who closed it; closed_at goes back to that day, so the closing is not counted a second time today
-    const res = await batchAll(env, rows.map((c) => env.DB.prepare(`UPDATE claims SET state = 'closed', state_reason = 'Closed again: an upload had opened it', assigned_to = COALESCE(last_worked_by, assigned_to),
+    const res = await batchAll(env, rows.map((c) => env.DB.prepare(`UPDATE claims SET state = 'closed', state_reason = ${c.posted ? "'Payment posted'" : "'Closed again: an upload had opened it'"},${c.posted ? " handoff_status = 'posted', last_effective = 'Posting Closed', last_bucket = 'Closed', completed_at = COALESCE(completed_at, updated_at)," : ""}${c.ledger ? " balance = 0," : ""} assigned_to = COALESCE(last_worked_by, assigned_to),
         started_at = NULL, skipped_at = NULL, first_up = 0, follow_up_on = '', updated_at = ? WHERE id = ? AND state = ? AND COALESCE(assigned_to, '') = ? RETURNING id`).bind(now, c.id, c.state, c.assigned_to || "")), 40);
     const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
     if (done.length) {
       const list = listArg(done.map((c) => c.id));
       await run(env, `UPDATE claims SET closed_at = completed_at WHERE id IN ${IN_LIST} AND state = 'closed' AND completed_at IS NOT NULL`, list);
-      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "state", "Closed again: an upload had opened it", { changes: { state: [c.state, "closed"] } })), 50);
+      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "state", c.posted ? "Closed: payment posted" : "Closed again: an upload had opened it", { changes: { state: [c.state, "closed"] } })), 50);
+      await run(env, `UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'posted' WHERE cleared_at IS NULL AND claim_id IN ${IN_LIST}`, now, user.id, user.name, list);
       const off = new Map(); for (const c of done) if (c.assigned_to && c.state === "assigned") off.set(c.assigned_to, (off.get(c.assigned_to) || 0) + 1);
       const cname = ((await one(env, "SELECT name FROM clients WHERE id = ?", cid)) || {}).name || "";
       if (off.size) await batchAll(env, [...off.entries()].map(([uid, n]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
-        .bind(uuid(), uid, now, `${n} closed claim${n === 1 ? " was" : "s were"} taken off your list: an upload had opened ${n === 1 ? "it" : "them"} again${cname ? " (" + cname + ")" : ""}.`, "queue", cid)), 50);
-      await audit(env, user, "inventory.closeAgain", cid, `${done.length} claim${done.length === 1 ? "" : "s"} an upload had opened again closed again`);
+        .bind(uuid(), uid, now, `${n} closed claim${n === 1 ? " was" : "s were"} taken off your list${cname ? " (" + cname + ")" : ""}.`, "queue", cid)), 50);
+      await audit(env, user, "inventory.closeAgain", cid, `${done.length} closed or posted claim${done.length === 1 ? "" : "s"} that were open again closed again`);
     }
     return { closed: done.length, skipped: ids.length - done.length };
   },
@@ -18953,7 +18981,10 @@ const OPS = {
             stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", h.client_id));
         } else
         // Payment posted: the work is done, so the claim closes for AR (posting QA audits it later).
-        stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = 'posted', last_effective = CASE WHEN state IN ('in_process','closed') THEN 'Posting Closed' ELSE last_effective END, last_bucket = CASE WHEN state IN ('in_process','closed') THEN 'Closed' ELSE last_bucket END, state = CASE WHEN state = 'in_process' THEN 'closed' ELSE state END, state_reason = CASE WHEN state = 'in_process' THEN 'Payment posted' ELSE state_reason END, updated_at = ? WHERE id = ?").bind(now, c.id));
+        // (2.256.0, owner: a posted claim is open for audit only, so it closes whatever list it was on meanwhile)
+        stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posted', last_effective = CASE WHEN state = 'excluded' THEN last_effective ELSE 'Posting Closed' END, last_bucket = CASE WHEN state = 'excluded' THEN last_bucket ELSE 'Closed' END,
+            state_reason = CASE WHEN state IN ('closed','excluded') THEN state_reason ELSE 'Payment posted' END, completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL,
+            follow_up_on = CASE WHEN state IN ('closed','excluded') THEN follow_up_on ELSE '' END, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`).bind(now, now, c.id));
       } else if (h.dept === "submission" || h.dept === "rejection") {
         // Submitted: back to the biller with a 15-day follow-up, and always a check after 48 working hours (accepted, or rejected?):
         // the follow-up person set on the client, the biller when the client says so, otherwise whoever submitted it.
@@ -20959,6 +20990,46 @@ const OPS = {
       await audit(env, user, "subledger.master", cl.id, `Master Conso ${str(payload.file, 200)}: ${plural5(n, "row", "rows")}`);
     }
     return { ok: true, saved: st.length, unread: bad1 };
+  },
+  /* 2.255.0: the Master Conso's rows into Conso Jan-Nov and Conso Dec of their year (Date worked says which). Sent in parts. x.nth: the how many-th
+     same line of the file it is, so the same file again (or a newer one) adds only the lines that are not in the sheet yet. */
+  "subledger.consoRows": async ({ env, user, payload }) => {
+    const cl = await subledClient(env, user, payload.client_id), list = (Array.isArray(payload.rows) ? payload.rows : []).slice(0, 1000), parts = new Map(); let unread = 0;
+    if (!list.length) throw bad("The file has no rows.");
+    for (const x of list) {
+      const day = x && typeof x === "object" ? isoDate(x.day) || "" : "", part = day <= isoToday() ? consoPart(day) : null, rec = part && consoRec(x, day);
+      if (!rec || !subledKey(rec["Claim # / Invoice"]) || !rec["Patient name"]) { unread++; continue; }
+      if (!parts.has(part.key)) parts.set(part.key, { ...part, rows: [] });
+      parts.get(part.key).rows.push({ rec, nth: Math.max(1, Math.round(num(x.nth, 1))) });
+    }
+    if (!parts.size) return { ok: true, unread, ledgers: [] };
+    if (!env.MS_CLIENT_SECRET) throw new ApiError(503, "Microsoft 365 is not set up on the server, so Brahmastra cannot open the Submission ledger.");
+    const now = Date.now(), l = await run(env, "INSERT INTO subled_locks (client_id, at) VALUES (?,?) ON CONFLICT(client_id) DO UPDATE SET at = excluded.at WHERE at < ?", cl.id, now, now - SUBLED_LOCK_MS);
+    if (!(l && l.meta && l.meta.changes)) throw new ApiError(409, "Someone is uploading this client's submission inventory right now. Try again in a minute.");
+    const out = [];
+    try {
+      const tok = await graphAppToken(env);
+      for (const p of parts.values()) {
+        const was = await one(env, "SELECT history, active FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = ?", cl.id, p.key);
+        if (was && (!was.history || !was.active)) throw bad(`${p.title} is not a past ledger that is on.`);
+        const { ledger: lg } = await ledgerMake(env, user, cl.id, "submission", p.key, { history: true, title: p.title });
+        const used = await graphCall(tok, "GET", ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}/usedRange(valuesOnly=true)?$select=address,values`), vals = (used && used.values) || [];
+        const hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v)))), heads = hi < 0 ? [] : vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, "")), at = ["Claim # / Invoice", "Payer", "Date worked", "Comment"].map((h) => heads.indexOf(h));
+        if (at.some((i) => i < 0)) throw new ApiError(409, `The Ledger sheet of ${lg.name} has no Claim #, Payer, Date worked or Comment column.`);
+        const have = new Map(); let n0 = 0;
+        for (const r of vals.slice(hi + 1)) { if (!xlStr(r[at[0]])) continue; n0++; const k = consoRowKey(r[at[0]], r[at[1]], xlIso(r[at[2]]) || "", r[at[3]]); have.set(k, (have.get(k) || 0) + 1); }
+        const add = p.rows.filter(({ rec, nth }) => (have.get(consoRowKey(rec["Claim # / Invoice"], rec.Payer, rec["Date worked"], rec.Comment)) || 0) < nth).map((x) => x.rec);
+        if (n0 + add.length > LEDGER_ROWS_MAX) throw bad(`${p.title} would have more than ${LEDGER_ROWS_MAX.toLocaleString("en-US")} rows.`);
+        if (add.length) {
+          try { await ledgerWriteRows(env, tok, lg, add); }
+          catch (e) { throw /\((423|409)\)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, `${lg.name} is open in the Excel app on someone's computer. Close it there and upload the Master Conso again. Nothing is doubled.`) : e; }
+          await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+          await audit(env, user, "subledger.consoRows", cl.id, `${LEDGER_LABEL.submission} ${lg.title}: ${plural5(add.length, "row", "rows")} from the Master Conso ${str(payload.file, 200)} (Test mode)`);
+        }
+        out.push({ key: p.key, title: lg.title, added: add.length, already: p.rows.length - add.length, url: httpsLink(lg.web_url, 1000) || "" });
+      }
+    } finally { await run(env, "DELETE FROM subled_locks WHERE client_id = ?", cl.id); }
+    return { ok: true, unread, ledgers: out };
   },
   /* Apply a review file (owner, 18 Dec 2026, REC TL review): a team lead's answered sheet. Each row says what to do: "exclude"
      (closed by the client or an earlier supervisor, not in the inventory: the claim is excluded with the reason) or "add" (in the

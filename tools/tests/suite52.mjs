@@ -443,12 +443,15 @@ S("W-06: an upload reopening a Posting Closed claim is kept (the owner's decisio
   await sql("UPDATE claims SET balance = 180 WHERE id = ?", c.id);
   await R["Paula Post"]("handoffs.close", { id: h.id, outcome: "complete", seen: "pending", proof: { date: todayIST(), ref: "CHK-77", allowed: "150", paid: "150", adjustment: "30" } });
   const before = await q1("SELECT state, handoff_status FROM claims WHERE id = ?", c.id);
-  // the client's next file lists it again (a payer take-back)
+  // the client's next file lists it again again
   app.setToken(TOK["Tina Lead"]);
   const row = { match_key: cl.match_key, claim_no: cl.claim_no, patient: cl.patient, payer: cl.payer, dos: cl.dos, balance: 30, status_class: "denied", tier: "Low", priority: 20, file_status: "Denied", cpt: cl.cpt };
   const up = await app.uploadClaims({ client_id: sun.id, location_id: cl.location_id, kind: "fresh", file_name: "W-06 next month.xlsx", claims: [row], summary: {}, rows_read: 1 });
   const after = await q1("SELECT state, state_reason FROM claims WHERE id = ?", c.id);
-  ok("W-06 (not a bug: the owner keeps it): the next file reopens the Posting Closed claim", before.state === "closed" && before.handoff_status === "posted" && up.reopened === 1 && after.state === "open" && /Reopened by fresh upload/.test(after.state_reason), [before, up.reopened, after]);
+  ok("W-06: the next file leaves the Posting Closed claim closed (owner, 29 Dec 2026: audit only)", before.state === "closed" && before.handoff_status === "posted" && up.reopened === 0 && up.kept_closed === 1 && after.state === "closed", [before, up, after]);
+  // as an upload before 2.256.0 left it: opened again (its old entries stay locked)
+  await sql("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES ('w06old', ?, ?, NULL, 'Tina Lead', 'refreshed', 'old.xlsx', ?)", c.id, Date.now(), JSON.stringify({ changes: { state: ["closed", "open"] }, posted_closed: true }));
+  await sql("UPDATE claims SET state = 'open', assigned_to = NULL, assigned_at = NULL, state_reason = 'Reopened by fresh upload' WHERE id = ?", c.id);
   const note = (await q1("SELECT id FROM notes WHERE claim_id = ? AND kind = 'work'", c.id)).id;
   const byBiller = await T(() => AR("notes.update", { id: note, ...FOLLOW })), byLead = await T(() => TI("notes.update", { id: note, ...FOLLOW }));
   ok("W-06: the entry written before Posting closed it stays locked for its biller and the team lead", !byBiller.ok && !byLead.ok && /before an upload reopened it/.test(byBiller.e), [byBiller.e, byLead.e]);

@@ -53,7 +53,7 @@ S("2. What a file still opens");
 await sql("UPDATE claims SET state = 'closed', state_reason = 'Closed in fresh file: Paid' WHERE id = ?", c.id);
 r = await upload([c]); ok("a claim only a file had closed", r.reopened === 1 && (await claim(c.id)).state === "open", r);
 await sql("UPDATE claims SET state = 'closed', handoff_status = 'posted', state_reason = 'Posted', last_bucket = 'Closed', last_status_code = 'Claim Paid' WHERE id = ?", d.id);
-r = await upload([d]); ok("one Posting closed (a payer take-back)", r.reopened === 1 && (await claim(d.id)).state === "open", r);
+r = await upload([d]); ok("not one Posting completed: audit only, it stays closed", r.reopened === 0 && r.kept_closed === 1 && (await claim(d.id)).state === "closed", r);
 
 S("3. The ones already back are closed again");
 // as an upload before 2.256.0 left them: open, given out, the history says closed to open
@@ -67,16 +67,41 @@ ok("they are on the biller's list", !!(await onList(e.id)) && !!(await onList(g.
 await B("queue.open", { id: g.id });
 await B("queue.complete", { id: g.id, saag: { status: "Claim In Process", sub_status: "Recently Billed", action: "Need to allow some time", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: "Claim is in process per the payer portal, check again later", action: "follow up" } });
 let ids = (await back()).map((y) => y.id);
-ok("the team lead sees the two nobody worked since; not the one worked again, the file-closed one or the take-back", ids.length === 2 && ids.includes(e.id) && ids.includes(f.id), ids.length);
+ok("the team lead sees the two nobody worked since; not the one worked again, the file-closed one or the posted one still closed", ids.length === 2 && ids.includes(e.id) && ids.includes(f.id), ids.length);
 let t = await T(() => B("inventory.cameBack", { client_id: sun.id, close: true, ids })); ok("a biller cannot", !t.ok, t);
 await L("inventory.cameBack", { client_id: sun.id, close: true, ids: [e.id, g.id, d.id] });
 x = await claim(e.id);
 ok("closed again, off the list, on the closer's name, on its first closing day", x.state === "closed" && !(await onList(e.id)) && x.assigned_to === U("Biller Cs") && x.closed_at === eDay, { s: x.state, c: x.closed_at, eDay });
-ok("claims not on the list of the ones that came back are left alone", (await claim(g.id)).state === "completed" && (await claim(d.id)).state === "open");
+ok("claims not on the list of the ones that came back are left alone", (await claim(g.id)).state === "completed" && (await claim(d.id)).state === "closed");
 ok("one is left", (await back()).map((y) => y.id).join() === f.id);
 ok("the biller is told", (await q("SELECT text FROM user_notices WHERE user_id = ? AND text LIKE '%closed claim%'", U("Biller Cs"))).length === 1);
 r = await upload([e]); ok("and the next file leaves it closed", r.kept_closed === 1 && (await claim(e.id)).state === "closed", r);
 await closeIt(h); await reopenOld(h); await L("claims.setState", { ids: [h.id], state: "closed" }); await L("claims.setState", { ids: [h.id], state: "open" });
 ok("one a team lead opened by hand is not listed", !(await back()).some((y) => y.id === h.id));
+
+S("4. A claim Payment posting completed is for audit only");
+const inPool = async (id) => (await L("claims.eligible", { client_id: sun.id })).claims.some((y) => y.id === id);
+const [m, n, o] = pool.slice(8);
+const old = async (cl, ev) => { await sql("UPDATE claims SET state = 'open', assigned_to = NULL, handoff_status = 'posted', state_reason = ? WHERE id = ?", ev, cl.id); };
+// left open for AR by a ledger row before 2.256.0
+await old(m, "Posted: AR to review and close");
+await sql("INSERT INTO ledger_reviews (claim_id, client_id, kind, ledger_id, ledger_kind, title, rid, row_no, code, reason, note, at, by_name) VALUES (?,?,'posted','x','posting','Dec 2026','R1',3,'','','',?,'Poster')", m.id, sun.id, Date.now());
+ok("one a ledger had left open for AR is not in the pool", !(await inPool(m.id)));
+// opened by an upload before 2.256.0, then given out
+await sql("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES ('ev-n', ?, ?, NULL, 'Lead Cs', 'refreshed', 'old-upload.xlsx', ?)", n.id, Date.now(), JSON.stringify({ changes: { state: ["closed", "open"] }, posted_closed: true }));
+await old(n, "Reopened by fresh upload"); await give(n);
+let bk = await back();
+ok("the team lead sees both, marked posted", [m, n].every((y) => bk.some((w) => w.id === y.id && w.posted === 1)), bk.map((w) => [w.id, w.posted]));
+await L("inventory.cameBack", { client_id: sun.id, close: true, ids: [m.id, n.id] });
+for (const y of [m, n]) { x = await claim(y.id); ok("closed as posted, on nobody's list", x.state === "closed" && x.handoff_status === "posted" && x.last_bucket === "Closed" && !(await onList(y.id)), [x.state, x.handoff_status]); }
+// the desk completes a posting while the claim is back on a biller's list
+await give(o);
+await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id) VALUES ('ho-o', ?, ?, 'posting', 'pending', ?, NULL, 'Biller Cs', 'Need to Post', ?, ?)", o.id, sun.id, Date.now(), Date.now() + 86400000, U("Lead Cs"));
+await sql("UPDATE claims SET balance = 180 WHERE id = ?", o.id);
+t = await T(() => A("handoffs.close", { id: "ho-o", outcome: "complete", seen: "pending", proof: { date: "2026-11-25", ref: "CHK-9", allowed: "150", paid: "150", adjustment: "30" } }));
+x = await claim(o.id);
+ok("posting completed: closed there too, off the biller's list, not in the pool", t.ok && x.state === "closed" && x.handoff_status === "posted" && !(await onList(o.id)) && !(await inPool(o.id)), [t.e, x.state]);
+r = await upload([o]); ok("the next file does not bring it back", r.kept_closed === 1 && (await claim(o.id)).state === "closed", r);
+t = await T(() => L("claims.setState", { ids: [o.id], state: "open" })); ok("Reopen is refused: audit only", !t.ok, t);
 
 const p = results.filter((y) => y.pass).length; console.log("\n==== " + p + " passed, " + (results.length - p) + " failed of " + results.length); process.exit(0);

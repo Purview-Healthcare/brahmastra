@@ -114,26 +114,29 @@ later(); await U.P1.as("ledger.sync", { id: LP.id });
 const lrows = async (who = U.S1) => (await who.as("ledger.rows", { id: LP.id }));
 const rowOf = (res, n) => res.rows.find((r) => r.row_no === n);
 
-S("Posting never closes an AR claim");
+S("A completed posting closes the claim, for audit only (2.256.0, owner 29 Dec 2026)");
 {
   const k1 = await claim(c1.id);
-  ok("a Posted - closed row: the claim stays open in AR, Posted: AR to review and close", k1.state !== "closed" && k1.handoff_status === "posted" && k1.state_reason === "Posted: AR to review and close", [k1.state, k1.state_reason]);
-  ok("the row says Posted: AR to review and close", cell("posting", 3, "Brahmastra result") === "Posted: AR to review and close", cell("posting", 3, "Brahmastra result"));
-  const rv = await rows("SELECT * FROM ledger_reviews WHERE claim_id = ?", c1.id);
-  ok("a review waits for AR (kind posted, the paid amount, the row)", rv.length === 1 && rv[0].kind === "posted" && rv[0].row_no === 3 && rv[0].cleared_at == null && Math.abs(rv[0].paid - amt(c1)) < 0.01, rv);
+  ok("a Posted - closed row: the claim is closed as posted, nothing left", k1.state === "closed" && k1.handoff_status === "posted" && k1.balance === 0 && k1.last_effective === "Posting Closed", [k1.state, k1.state_reason]);
+  ok("the row says Posted and closed", cell("posting", 3, "Brahmastra result") === "Posted and closed", cell("posting", 3, "Brahmastra result"));
+  ok("no review waits for AR", !(await rows("SELECT * FROM ledger_reviews WHERE claim_id = ? AND cleared_at IS NULL", c1.id)).length);
+  ok("not on the biller's list to work", !(await U.B1.as("queue.list", {})).rows.some((r) => r.id === c1.id && r.state !== "closed"));
+  ok("not in the pool", !(await U.T1.as("claims.eligible", { client_id: cl.id })).claims.some((r) => r.id === c1.id));
+  ok("In AR inventory: Posted and closed: audit only", rowOf(await lrows(), 3).ar.label === "Posted and closed: audit only", rowOf(await lrows(), 3).ar);
   const rv3 = (await rows("SELECT * FROM ledger_reviews WHERE claim_id = ?", c3.id))[0];
   ok("a Denial row: the review kind is denial (pending biller review)", rv3 && rv3.kind === "denial", [rv3, cell("posting", 5, "Brahmastra result"), cell("posting", 5, "Problem")]);
-  const note = await rows("SELECT * FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 1", c1.id);
-  ok("the claim's note asks AR to review every CPT and close", /AR to review every CPT and close/.test(note[0].comment), note[0] && note[0].comment);
-  const W2 = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-  ok("the ledger never writes state = 'closed' when it posts", !/act\.type === "close"[\s\S]{0,1400}SET handoff_status = 'posted', state = 'closed'/.test(W2));
+}
+// as a ledger row posted before 2.256.0 left them: open on the biller's list, waiting for AR to review and close
+for (const [c, n, by] of [[c1, 3], [c2, 4]]) {
+  await DB.prepare("UPDATE claims SET state = 'assigned', assigned_to = ?, handoff_status = 'posted', state_reason = 'Posted: AR to review and close', completed_at = NULL, balance = ? WHERE id = ?").bind(U.B1.id, amt(c), c.id).run();
+  await DB.prepare("INSERT OR REPLACE INTO ledger_reviews (claim_id, client_id, kind, ledger_id, ledger_kind, title, rid, row_no, paid, code, reason, note, at, by_name) VALUES (?,?,'posted',?,'posting','Dec 2026',?,?,?,'','','',?,'Paul Poster')").bind(c.id, cl.id, LP.id, cell("posting", n, "Row ID"), n, amt(c), Date.now()).run();
 }
 
 S("AR sees it: the biller's worklist, the inventory, the claim page");
 {
   const l1 = await U.T1.as("claims.list", { ledger_review: "posted", page_size: 50 });
   const r1 = l1.rows.find((r) => r.id === c1.id);
-  ok("claims.list ledger_review=posted: the claim with its tag", r1 && r1.ledger_review && r1.ledger_review.label === "Posted · pending AR review to close", r1 && r1.ledger_review);
+  ok("claims.list ledger_review=posted: the claim with its tag", r1 && r1.ledger_review && r1.ledger_review.label === "Posted · to close", r1 && r1.ledger_review);
   const l2 = await U.T1.as("claims.list", { ledger_review: "denial", page_size: 50 });
   ok("ledger_review=denial: Denial · pending biller review", l2.rows.some((r) => r.id === c3.id && r.ledger_review.label === "Denial · pending biller review") && !l2.rows.some((r) => r.id === c1.id), l2.total);
   const l3 = await U.T1.as("claims.list", { page_size: 500 });
@@ -163,7 +166,7 @@ S("Team lead: Needs attention › From ledger");
 S("The ledger page: In AR inventory");
 {
   const res = await lrows();
-  ok("row 3: In AR inventory = Posted · pending AR review to close (review)", rowOf(res, 3).ar.key === "review" && rowOf(res, 3).ar.label === "Posted · pending AR review to close", rowOf(res, 3).ar);
+  ok("row 3 (older): In AR inventory = Posted · to close (review)", rowOf(res, 3).ar.key === "review" && rowOf(res, 3).ar.label === "Posted · to close", rowOf(res, 3).ar);
   ok("the denial row: pending biller review", rowOf(res, 5).ar.key === "biller" && /Denial · pending biller review/.test(rowOf(res, 5).ar.label), rowOf(res, 5).ar);
   ok("a to-check row: open in AR with who has it", rowOf(res, 6).ar.key === "open", rowOf(res, 6).ar);
   ok("the supervisor gets the team list (who rows can be given to)", Array.isArray(res.team) && res.team.some((u) => u.emp_id === "P1"), res.team && res.team.length);
@@ -197,7 +200,7 @@ S("The AR biller closes it, or keeps it open");
   ok("ledger page: row 3 Closed in AR (biller reviewed)", rowOf(res, 3).ar.key === "closed" && rowOf(res, 3).ar.label === "Closed in AR (biller reviewed)", rowOf(res, 3).ar);
   ok("ledger page: row 4 Open in AR (biller kept it open)", rowOf(res, 4).ar.key === "open" && /kept it open/.test(rowOf(res, 4).ar.label), rowOf(res, 4).ar);
   const ev = await rows("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'ledger' ORDER BY at", c1.id);
-  ok("the claim's history: posted by the ledger, then closed after AR review", ev.length === 2 && /AR to review and close/.test(ev[0].text) && /Closed after AR review/.test(ev[1].text), ev.map((e) => e.text));
+  ok("the claim's history: posted by the ledger, then closed after AR review", ev.length === 2 && /Posted in the ledger/.test(ev[0].text) && /Closed after AR review/.test(ev[1].text), ev.map((e) => e.text));
   later(); await U.P1.as("ledger.sync", { id: LP.id });
   ok("the next sync does not post the closed claim again", cell("posting", 3, "Brahmastra result") !== "Posted: AR to review and close" || (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 2);
 }
@@ -253,7 +256,7 @@ S("The page, the docs, the version");
   ok("team lead Needs attention › From ledger", /function LedgerReviewsView\(/.test(src) && /"From ledger"/.test(src) && /useRpc\("ledger\.reviewCounts"/.test(src));
   ok("the tag in the worklist and the inventory", (src.match(/<LedgerReviewTag /g) || []).length >= 2);
   ok("the styles", /\.ar-tag/.test(css) && /\.chip-x/.test(css) && /\.ledger-review/.test(css));
-  ok("docs: posting never closes an AR claim; the review; rows given", /Posting never closes an AR claim/.test(readme) && /Close claim: all CPTs paid/.test(readme) && /comes back/.test(readme) && /In AR inventory/.test(readme));
+  ok("docs: a completed posting closes the claim; the review; rows given", /A completed posting closes the claim, for audit only/.test(readme) && /Close claim: all CPTs paid/.test(readme) && /comes back/.test(readme) && /In AR inventory/.test(readme));
   ok("versions", /const VERSION = "2\.(?:(?:[2-9]\d\d|1(?:3[3-9]|[4-9]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:[2-9]\d\d|1(?:4[8-9]|[5-9]\d))\.\d+"/.test(src));
 }
 
