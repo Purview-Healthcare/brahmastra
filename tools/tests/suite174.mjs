@@ -28,7 +28,7 @@ ok("Rework, Error list, My quality", has("AuditRework", /<CsvBtn rows=\{rows\}/)
 ok("Posting audit: each poster, check-wise (filter picked), rework / rebuttals, my lines", has("PqaDeck", /<CsvBtn rows=\{d\.posters\}/) && has("PqaChecks", /<CsvBtn rows=\{rows\}/) && has("PqaList", /<CsvBtn rows=\{rows\}/) && has("PqaMine", /<CsvBtn rows=\{d\.rows\}/));
 ok("Audit trail", has("AuditView", /<CsvBtn rows=\{rows\} name="Audit trail"/));
 ok("the Excel downloads stay", /Download shown \(Excel\)|Download \{tick\.size/.test(src) && /Download set \(Excel: claims, errors, notes\)/.test(src) && /Download Excel \(check-wise\)/.test(src));
-ok("page version 2.202.0 or later", /const APP_VERSION = "2\.(20[2-9]|2[1-9]\d)\.\d+"/.test(src));
+ok("page version 2.202.0 or later", /const APP_VERSION = "2\.(20[2-9]|2[1-9]\d|[3-9]\d\d)\.\d+"/.test(src));
 const rules = fs.readdirSync(path.join(REPO, "docs/rules")).map((f) => fs.readFileSync(path.join(REPO, "docs/rules", f), "utf8")).join("\n");
 ok("the rules say it", /Audit: Download CSV on every list/.test(rules));
 
