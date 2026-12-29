@@ -1251,7 +1251,7 @@ function ClosedCameBack({ clientId }) {
         <span><b>{plural(rows.length, "closed claim")} came back.</b> An upload opened {rows.length === 1 ? "it" : "them"} again after your team closed {rows.length === 1 ? "it" : "them"}. Nobody has worked {rows.length === 1 ? "it" : "them"} since.</span>
         <span className="row" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "See them"}</button><button type="button" className="btn sm primary" disabled={busy} onClick={close}>{busy ? "Closing…" : "Close " + (rows.length === 1 ? "it" : "them") + " again"}</button></span>
       </div>
-      {open && <div className="table-wrap" style={{ maxHeight: 320, marginTop: 8 }}><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Closed as</th><th>On the list of</th><th>Came back</th></tr></thead>
+      {open && <div className="table-wrap" style={{ maxHeight: 320, marginTop: 8, color: "var(--ink)" }}><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Closed as</th><th>On the list of</th><th>Came back</th></tr></thead>
         <tbody>{rows.map((c) => <tr key={c.id}><td className="mono small">{c.claim_no}</td><td className="small">{c.patient}</td><td className="small">{fmtDate(c.dos)}</td><td className="small">{[c.last_status_code, c.last_sub_status, c.last_action_code].filter(Boolean).join(" › ") || "Closed by the team lead"}</td><td className="small">{c.assigned_name || "Nobody yet"}</td><td className="small">{fmtWhen(c.back_at)}<div className="tiny muted">{c.file_name}</div></td></tr>)}</tbody></table></div>}
     </div>
   );
