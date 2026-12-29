@@ -176,9 +176,9 @@ S("Live: Brahmastra acts");
   const s = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
   ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 2, s);
   const k1 = await claim(c1.id);
-  // 2.133.0 owner rule: posting never closes an AR claim; it waits for the AR biller to check every CPT and close
-  ok("row 3's claim is NOT closed: posted, waiting for AR to review and close", k1.state !== "closed" && k1.handoff_status === "posted" && k1.state_reason === "Posted: AR to review and close", k1);
-  ok("row 3: Posted: AR to review and close", cell("posting", 3, "Brahmastra result") === "Posted: AR to review and close", cell("posting", 3, "Brahmastra result"));
+  // 2.260.0 owner rule: a completed posting closes the claim, open for audit only
+  ok("row 3's claim is closed as posted", k1.state === "closed" && k1.handoff_status === "posted" && k1.state_reason === "Payment posted (ledger)", k1);
+  ok("row 3: Posted and closed", cell("posting", 3, "Brahmastra result") === "Posted and closed", cell("posting", 3, "Brahmastra result"));
   ok("row 5's claim is not sent yet: nothing in AR changed", !/_back$/.test((await claim(c3.id)).handoff_status || ""));
   const rid5 = cell("posting", 5, "Row ID");
   const d5 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: rid5, decision: "As the poster said", comment: "Client must send the EOB, made-up" }] });
@@ -192,11 +192,11 @@ S("Live: Brahmastra acts");
   const k2 = await claim(c2.id);
   ok("row 4 (kept open) did not close its claim", k2.state !== "closed", k2.state);
   const ev = await rows("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id);
-  ok("the claim's history says the ledger posted it for AR to close", ev.length === 1 && /AR to review and close/.test(ev[0].text), ev);
+  ok("the claim's history says the ledger posted and closed it", ev.length === 1 && /Posted in the ledger: closed/.test(ev[0].text), ev);
   // a change to an acted row: judged again; the claim is not closed twice
   put("posting", 3, { Comment: "Paid in full, ERA attached, made-up" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
-  ok("an edited row whose claim already waits for AR: Already with AR to close, no second history line", cell("posting", 3, "Brahmastra result") === "Already with AR to close" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
+  ok("an edited row whose claim is posted already: Already closed (posted), no second history line", cell("posting", 3, "Brahmastra result") === "Already closed (posted)" && (await rows("SELECT 1 FROM claim_events WHERE claim_id = ? AND kind = 'ledger'", c1.id)).length === 1);
 }
 
 S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Supervisor columns are locked, 2.171.0)");
@@ -205,12 +205,12 @@ S("The supervisor decides kept-open rows (in Brahmastra only; the sheet's Superv
   ok("the older file's Supervisor and Balance left columns were locked once at a sync", LPrec.locked_v === 1 && [...(bookOf("posting").locked || [])].length === 4, [LPrec, [...(bookOf("posting").locked || [])]]);
   put("posting", 4, { "Supervisor decision": "Close - with comment", "Supervisor comment": "Small balance written off by the client, made-up", "Supervisor Emp ID": "S1" }); later();
   await U.P1.as("ledger.sync", { id: LP.id });
-  ok("a decision typed in the sheet is not read: the claim is not posted, and Brahmastra blanks the Supervisor columns", (await claim(c2.id)).state_reason !== "Posted: AR to review and close" && /^(Kept open|Supervisor review)/.test(cell("posting", 4, "Brahmastra result"))
+  ok("a decision typed in the sheet is not read: the claim is not posted, and Brahmastra blanks the Supervisor columns", (await claim(c2.id)).handoff_status !== "posted" && /^(Kept open|Supervisor review)/.test(cell("posting", 4, "Brahmastra result"))
     && cell("posting", 4, "Supervisor decision") === "" && cell("posting", 4, "Supervisor Emp ID") === "", [cell("posting", 4, "Brahmastra result"), cell("posting", 4, "Supervisor decision")]);
   const d4 = await U.S1.as("ledger.decide", { id: LP.id, rows: [{ rid: cell("posting", 4, "Row ID"), decision: "Close - with comment", comment: "Small balance written off by the client, made-up" }] });
   later(); await U.P1.as("ledger.sync", { id: LP.id });
   const k2 = await claim(c2.id);
-  ok("the client's Posting supervisor posts it in Brahmastra with the comment; AR still closes it", d4.done === 1 && k2.state !== "closed" && k2.state_reason === "Posted: AR to review and close" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted, AR to review and close" && cell("posting", 4, "Supervisor (name)") === "", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
+  ok("the client's Posting supervisor posts it in Brahmastra with the comment; the claim closes", d4.done === 1 && k2.state === "closed" && k2.handoff_status === "posted" && cell("posting", 4, "Brahmastra result") === "Supervisor: posted and closed" && cell("posting", 4, "Supervisor (name)") === "", [d4, k2.state, cell("posting", 4, "Brahmastra result")]);
   ok("Brahmastra writes the decision, comment and Emp ID into the locked Supervisor columns", cell("posting", 4, "Supervisor decision") === "Close - with comment" && /written off/.test(cell("posting", 4, "Supervisor comment")) && cell("posting", 4, "Supervisor Emp ID") === "S1",
     [cell("posting", 4, "Supervisor decision"), cell("posting", 4, "Supervisor comment"), cell("posting", 4, "Supervisor Emp ID")]);
   ok("row 5 (As the poster said, client): the sheet says Send to client", cell("posting", 5, "Supervisor decision") === "Send to client" && cell("posting", 5, "Supervisor Emp ID") === "S1", cell("posting", 5, "Supervisor decision"));
