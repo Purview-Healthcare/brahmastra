@@ -1,5 +1,5 @@
-/* Pictures + checks of "Upload inventory to the ledger" on the Submission desk (owner, 22 Dec 2026, NAEC; run by hand).
-   Made-up people and patients only. OneDrive is a fake (the same as tests/suite201). Fails if a patient name shows on the page. */
+/* Pictures + checks of "Upload inventory and assign" on the Submission desk (owner, 22 and 29 Dec 2026, NAEC; run by hand).
+   Made-up people and patients only. OneDrive is a fake (the same as tests/suite201). Patient names are made up. */
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const XLSX = require("../node_modules/xlsx");
@@ -56,7 +56,7 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
   }, FEED);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate(() => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs"; }); await t(3000);
-  const btn = p.locator('button:has-text("Upload inventory to the ledger")');
+  const btn = p.locator('button:has-text("Upload inventory and assign")');
   ok("no client picked: no inventory button", await btn.count() === 0);
   await p.screenshot({ path: path.join(OUT, "0-desk-no-client.png"), clip: { x: 0, y: 0, width: 1440, height: 330 } });
   await p.evaluate((id) => { location.hash = "#/clients"; setTimeout(() => { location.hash = "#/handoffs?client_id=" + id; }, 300); }, tok.sun); await t(3500);
@@ -65,30 +65,40 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
   await btn.click(); await t(2500);
   const modal = p.locator(".modal").last();
   ok("the box is fixed to the client", (await modal.innerText()).includes(SUN) && await modal.locator(".combo-ctl").count() === 0);
-  ok("no biller picker: the client card's people are named", await modal.locator('input[type="checkbox"]').count() === 0 && /Goes to:/.test(await modal.innerText()));
-  await modal.screenshot({ path: path.join(OUT, "1b-box-open.png") });
+  // where some claims stand before the upload: with AR, with the client, rejected, submitted (made up)
+  await p.evaluate(async ([sun]) => { const q = window.__sql, now = Date.now();
+    const ar = (n, payer, bucket, note) => q("INSERT INTO claims (id, client_id, match_key, claim_no, patient, payer, dos, billed, balance, state, last_bucket, last_note, last_worked_on, created_at, updated_at) VALUES (?,?,?,?,?,?,'2026-12-05',100,100,'open',?,?,'2026-12-18',1,1)", "arx" + n, sun, "claim:" + n, String(n), "Testpatient Inv", payer, bucket, note);
+    await ar(47100005, "EYEMED", "Payer", "Called EyeMed, claim not on file. Asked AR to check the member ID."); await ar(47100010, "EYEMED", "Payer", "Waiting for the EOB from the portal."); await ar(47100001, "AETNA", "Client", "Client to send the referral.");
+    await q("INSERT INTO ledgers (id, client_id, kind, month, title, drive_id, item_id, name, path, web_url, mode, history, created_at, created_by_name) VALUES ('past1', ?, 'submission', '2026-01~x', 'Jan-Dec 2026', 'd1', '', 'past.xlsx', '', 'https://od.example/past', 'would', 1, ?, 'x')", sun, now);
+    const old = (i, n, payer, next, why, c) => q("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_no, next_step, status, result, work_day, emp_id, emp_name, first_at, updated_at) VALUES ('past1',?,?,?,?,?,'kept','Kept','2026-12-10','PHC303','Mona Submitter',?,?)", "P" + i, i, JSON.stringify({ Payer: payer, Reason: why, Comment: c }), String(n), next, now, now);
+    await old(1, 47100002, "DAVIS VISION", "Rejected - fix and resubmit", "Subscriber / member ID invalid", "Portal rejected it, member ID not found"); await old(2, 47100007, "DAVIS VISION", "On hold", "Authorization missing", "No auth on file"); await old(3, 47100003, "VSP", "Submitted - AR follow up", "", "Sent on the VSP portal"); await old(4, 47100006, "AETNA", "Need client assistance", "Need signature or documents", "Asked the office for the signed form"); await window.__flush(); }, [tok.sun]);
+  await modal.screenshot({ path: path.join(OUT, "2-box-open.png") });
   await modal.locator('input[type="file"]').setInputFiles(FILE); await t(4000);
-  const txt = await modal.innerText();
-  ok("24 new claims to add, 1 listed twice", /24 new claims to add/.test(txt) && /1 listed twice/.test(txt));
-  ok("no patient names on the page", !/Testpatient/.test(txt));
-  await modal.screenshot({ path: path.join(OUT, "2-preview-split.png") });
-  await modal.locator('button:has-text("Add 24 claims to the ledger")').click(); await t(6000);
-  const txt2 = await modal.innerText();
-  ok("done message", /Claims added to this sheet\. Please start working\./.test(txt2));
-  ok("the ledger's place", /OneDrive › /.test(txt2));
-  ok("no patient names after", !/Testpatient/.test(txt2));
-  await modal.screenshot({ path: path.join(OUT, "3-added.png") });
-  const book = [...OD.books.values()].find((x) => x.kind === "submission" && x.sheets);
-  const rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
-  ok("24 rows in the fake OneDrive ledger", rows.length === 24);
-  fs.writeFileSync(path.join(OUT, "ledger-rows.json"), JSON.stringify({ head: book && book.sheets.Ledger[1], rows }, null, 1));
-  // the same file again after the ledger was read, one claim worked: its ledger status shows
-  if (book) { const H = book.sheets.Ledger[1].map((h) => String(h).replace(/ \*$/, "")), at = book.sheets.Ledger.findIndex((r) => r && String(r[0]) === "47100001");
-    for (const [h, v] of [["Submission date", 46377], ["Mode", "Electronic"], ["Status", "Submitted"], ["Next step", "Submitted - AR follow up"], ["Date worked", 46377]]) book.sheets.Ledger[at][H.indexOf(h)] = v; }
-  await p.evaluate(async ([tk, sun, back]) => { window.__setToken(tk); await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission"); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); window.__setToken(back); }, [tok.sia, tok.sun, tok.quin]).catch((e) => console.log("sync: " + e.message)); await t(3000);
-  await p.reload(); await t(3500); await btn.click(); await t(2500); await modal.locator('input[type="file"]').setInputFiles(FILE); await t(4000);
-  const txt3 = await modal.innerText();
-  ok("left out claims show their ledger status", /by ledger status/.test(txt3) && /Submitted - AR follow up/.test(txt3) && /New inventory: to work/.test(txt3) && !/Testpatient/.test(txt3));
-  await modal.screenshot({ path: path.join(OUT, "4-ledger-status.png") });
+  const card = (l) => modal.locator(".claim-card", { hasText: l }), n = async (l) => Number((await card(l).locator(".cc-n").innerText()));
+  ok("cards by status", await n("All claims") === 24 && await n("Pending with AR") === 2 && await n("Pending with client") === 2 && await n("Unable to submit") === 2 && await n("Submitted already") === 1 && await n("Fresh claims") === 17);
+  ok("nothing given by itself", /Put 17 claims in the ledger/.test(await modal.innerText()));
+  await modal.screenshot({ path: path.join(OUT, "3-old-status.png") });
+  const pickAll = modal.locator('[aria-label="Pick every claim shown"]'), give = async (who) => { await modal.locator('[aria-label="Give to"]').selectOption(typeof who === "string" ? who : { label: await modal.locator('[aria-label="Give to"] option').filter({ hasText: who }).first().innerText() }); await modal.locator('button.primary:has-text("Give")').click(); await t(400); };
+  await card("Unable to submit").click(); await pickAll.click(); await t(200); await modal.screenshot({ path: path.join(OUT, "4-pick-by-status.png") });
+  await give(/Mona/);
+  await card("Fresh claims").click(); await modal.locator('[aria-label="Payer"]').selectOption("VSP"); await t(200); await pickAll.click(); await give(/Sia/);
+  await modal.locator('[aria-label="Payer"]').selectOption(""); await modal.locator('[aria-label="Group by"]').selectOption("patient"); await modal.locator('[aria-label^="Pick all of Testpatient"]').first().click(); await give(/Ravi/);
+  await modal.locator('[aria-label="Group by"]').selectOption("payer"); await modal.locator('[aria-label="Pick all of UNITED HEALTHCARE"]').click(); await give("__even");
+  await card("All claims").click(); await t(300); await modal.screenshot({ path: path.join(OUT, "5-given.png") });
+  const go = modal.locator('.modal-foot button.primary, button.primary:has-text("Assign ")').last(), m = Number((await go.innerText()).match(/\d+/)[0]);
+  await go.click(); await t(6000);
+  ok("done message", /Claims assigned\. Please start working\./.test(await modal.innerText()));
+  await modal.screenshot({ path: path.join(OUT, "6-assigned.png") });
+  const book = [...OD.books.values()].find((x) => x.kind === "submission" && x.sheets), rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
+  ok("the given and the other fresh ones are in the ledger", rows.length > m && rows.length === 19); console.log("     rows", rows.length, "given", m);
+  // the submitter: only their own claims first, with the earlier work
+  await p.evaluate(async ([sun]) => { await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission" && !x.history); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); }, [tok.sun]).catch((e) => console.log("sync: " + e.message)); await t(1500);
+  await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.mona); await p.reload(); await t(3500);
+  await p.evaluate((id) => { location.hash = "#/queue"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
+  const mt = await p.innerText(".main"); ok("My claims to work is picked and holds only their own", await p.locator('.claim-card.on:has-text("My claims to work")').count() === 1 && /47100002/.test(mt) && !/47100003/.test(mt));
+  await p.screenshot({ path: path.join(OUT, "7-submitter.png") });
+  await p.locator('button:has-text("History")').first().click(); await t(1500);
+  ok("Earlier work shows the old note", /Portal rejected it|No auth on file/.test(await p.locator(".modal").last().innerText()));
+  await p.locator(".modal").last().screenshot({ path: path.join(OUT, "8-earlier-work.png") });
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);
 })();
