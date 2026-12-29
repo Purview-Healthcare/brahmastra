@@ -712,7 +712,7 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   by the Stack Rank rules of the person's desk. What is not there says **Not available** (PKT too) and counts 0. So a person sees their
   month so far in this email before the month is locked. A week over two months counts in the month of its Thursday. Training, team
   leads and people with no stack keep the short email; the daily email is unchanged.
-- **The stack is on the feedback window** (owner, 29 Dec 2026, server 2.255.0 / page 2.301.0: "for all the supervisor stack this details should
+- **The stack is on the feedback window** (owner, 29 Dec 2026, server 2.257.0 / page 2.303.0: "for all the supervisor stack this details should
   come in the feedback screen so that it would be easy to see share the feedback on the call"): Daily, Weekly and One-on-ones, for AR, EV,
   Payment posting and Submission. The titles of People - Stack Rank, that person only, so the window can be shared on a call. Weekly: a line
   for the week and one for the month up to its Sunday (the email's score). Daily: the month up to that day. One-on-one: up to yesterday. A
