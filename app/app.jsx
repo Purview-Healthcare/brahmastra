@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.312.0";
+const APP_VERSION = "2.313.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2283,7 +2283,7 @@ const HELP_TOPICS = [
       "Allocate automatically switches the upload allocation and the 5 PM allocation on or off for that place.", "Allocate open claims now hands every open claim of that place to its billers at once."], to: [["locations"]] },
   { id: "addclient", t: "Add a new client", k: "add new client create client setup onboard customer practice", who: "Team leads and up", f: "l",
     s: ["Open Manage, then Clients & locations.", "Press Add client. The setup opens.", "Fill the box on top: client name, the work we do, and for each desk a target or time, a team lead and who does the work (responsible). Red boxes are still needed.",
-      "The bar at the bottom names what is left. When it is all filled, press Create client. The lines below the box are optional: there you can also share the client, see who gets its emails and switch an email off."], to: [["clients"]], p: ["Add client"] },
+      "The bar at the bottom names what is left. Open Report columns: say yes to each file, or change its columns. Then Workflow: standard, or write the change.", "When it is all filled, press Create client. The other lines are optional: there you can also share the client, see who gets its emails and switch an email off."], to: [["clients"]], p: ["Add client"] },
   { id: "addlocation", t: "Add a location from the client profile", k: "add location new location site branch office place profile", who: "Team leads who may edit the client", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile.", "In step 3, Locations, type the name and press Add location.",
       "It is saved at once and shows as a chip. The form stays open.", "To rename a location or switch it off, use the client card."], to: [["clients"]], p: ["Edit profile"] },
@@ -2350,6 +2350,13 @@ const HELP_TOPICS = [
     s: ["Enter the amounts. Brahmastra shows the balance left at once.", "Paid in full ($0 left): nothing more to pick.", "Money left: pick the reason, then the next action (AR assistance, client assistance, both, or Other).",
       "No action needed is only for Claim already posted. Tick to confirm it.", "Other needs a comment. Paid more than the balance? Tick This is a credit / overpayment and write a few words. It goes to the team lead for review.",
       "A balance left goes to the client's AR team lead (Needs attention, Sent back). It does not close."], to: [["handoffs"]] },
+  { id: "reportcols", t: "Change the columns of a client's reports", k: "report columns column add remove hide excel format production file ledger appointment sheet header custom own client workflow", who: "Team leads and up", f: "l dl", to: [["clients"]],
+    s: ["On Add client: open Report columns. On a client you have: Clients & locations, open Files on the client's card, then Report columns. On a ledger: the Columns button.",
+      "Go file by file. Take the tick off a column to remove it. A column with a lock stays: Brahmastra needs it.",
+      "To add one: type its name, pick what goes in it, press Add column. It goes after the last column.",
+      "Press Save. This month's Excel changes at once, and every new month follows. Old months stay as they were.",
+      "A removed column is hidden, not deleted. Tick it again and it is back with what was in it.",
+      "The AR team lead changes every report. The lead of Payment posting, Submission or EV changes their own."] },
   { id: "files", t: "Files: monthly inventory and production files", k: "files folder month monthly production file inventory download excel source manual brahmastra ledger", who: "Everyone", f: "b l d dl",
     s: ["Open Files.", "Pick the client, then the month, then Inventory or Production.", "Production has one file per team. Press Download for one file, or Download the whole month for all, a tab per team.",
       "The first column, Source, says Brahmastra (work done here) or Manual (typed by hand).", "Inventory lists the files uploaded that month, with the date and who uploaded them."], to: [["files"]] },
@@ -3012,7 +3019,8 @@ const GUIDE = [
     ["evappt", "Upload the PMS appointments", "The raw report fills the month's sheet", { tag: "EV", to: [["dentalev"]] }],
   ]],
   ["Clients and setup", [
-    ["addclient", "Add a client", "Name, work, targets and team leads in one box"],
+    ["addclient", "Add a client", "Name, work, targets, team leads, report columns and workflow"],
+    ["reportcols", "Change report columns", "Add or remove columns in each client's Excel reports"],
     ["profile", "Edit a client's card", "Locations, targets, people, files, emails"],
     ["responsible", "Set who does each desk", "The team lead and up to two backups"],
     ["locations", "Which billers work a client", "By location, with automatic allocation", { ar: 1 }],
@@ -6289,18 +6297,19 @@ function profileMissing(f, locCount) {
 const evOnlyScope = (scope) => !!scope && scope.length > 0 && scope.every((k) => k === "ev");
 // Payment posting and Submission have a TAT (Rejections resubmit to the Submission TAT); only AR has a daily target.
 const tatScopes = (scope) => ["posting", "submission"].filter((k) => scope.includes(k) || (k === "submission" && scope.includes("rejection")));
-const Step = ({ n, title, sub, note, fold, children }) => fold
-  ? <details className="fold opt-fold" id={"pstep-" + n}><summary><b>{title}</b><span className="tiny muted">{note}</span></summary>{sub && <div className="tiny muted mb">{sub}</div>}{children}</details>
+// must: a closed line that is needed (Add client): red till it is done, then green
+const Step = ({ n, title, sub, note, fold, must, children }) => fold
+  ? <details className={"fold opt-fold" + (must ? " must " + must : "")} id={"pstep-" + n}><summary><b>{title}{must && <Star />}</b><span className={"tiny " + (must === "need" ? "red-ink b" : must ? "green-ink b" : "muted")}>{note}</span></summary>{sub && <div className="tiny muted mb">{sub}</div>}{children}</details>
   : <div className="group" id={"pstep-" + n}><div className="gt row" style={{ gap: 8 }}><span className="stepn">{n}</span>{title}</div>{sub && <div className="tiny muted" style={{ margin: "-4px 0 8px" }}>{sub}</div>}{children}</div>;
 const Star = () => <span className="need-star" title="Needed" aria-hidden="true">*</span>;
 /* Add client (2.240.0, owner 22 Dec 2026): everything a new client cannot be saved without, in one box on top. An empty needed box is
    red; each ticked desk opens its row (target or TAT, team lead, who does the work, backups). The optional steps are closed lines below it. */
-const needBox = (m) => (/client name/.test(m) ? "need-name" : /scope of work/.test(m) ? "need-scope"
+const needBox = (m) => (/^Report columns/.test(m) ? "pstep-cols" : /^Workflow/.test(m) ? "pstep-wf" : /client name/.test(m) ? "need-name" : /scope of work/.test(m) ? "need-scope"
   : (/who does the work/.test(m) ? "need-team-" : /target|TAT/.test(m) ? "need-num-" : "need-lead-") + ((SERVICES_UI.find(([, l]) => m.startsWith(l)) || [""])[0]));
 const needWord = (m) => m.charAt(0).toUpperCase() + m.slice(1).replace("responsible person", "team lead");
 function NeedLeft({ missing }) {
-  const go = (m) => { const el = document.getElementById(needBox(m)) || document.getElementById("need-num-rejection"); if (!el) return; el.scrollIntoView({ behavior: "smooth", block: "center" });
-    const x = el.querySelector("input,button"); if (x) x.focus({ preventScroll: true }); };
+  const go = (m) => { const el = document.getElementById(needBox(m)) || document.getElementById("need-num-rejection"); if (!el) return; const fold = el.tagName === "DETAILS"; if (fold) el.open = true; el.scrollIntoView({ behavior: "smooth", block: fold ? "start" : "center" });
+    const x = el.querySelector(fold ? "summary" : "input,button"); if (x) x.focus({ preventScroll: true }); };
   return <div className="need-left" aria-live="polite">{missing.length ? <><b>{missing.length} still needed:</b>{missing.map((m) => <button type="button" key={m} className="need-chip" onClick={() => go(m)}>{needWord(m)}</button>)}</> : <b className="green-ink">✓ Everything needed is filled.</b>}</div>;
 }
 function NewClientNeeded({ f, set, setResp, toggle, opts, missing, people, deptRe }) {
@@ -6412,12 +6421,111 @@ function NewClientWorkflow({ f, set, users }) {
           <div className="alert warn" style={{ margin: "4px 0 8px" }}><b>This is the standard workflow.</b> If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).</div>
           <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 6 }}><button type="button" className="btn sm" disabled={!f.scope.length} onClick={() => set({ wfShow: true })}>See the standard workflow</button>
             <span className="tiny muted">{f.scope.length ? "for the work ticked above" : "tick the work we do above first"}</span></div>
-          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode !== "changes"} onChange={() => set({ wfMode: "standard" })} /> Standard workflow, no changes</label>
+          <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode === "standard"} onChange={() => set({ wfMode: "standard" })} /> Standard workflow, no changes</label>
           <label className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name="wf-mode" checked={f.wfMode === "changes"} onChange={() => set({ wfMode: "changes" })} /> <b>Changes needed</b></label>
           {f.wfMode === "changes" && <><textarea className="input" rows={3} style={{ width: "100%", marginTop: 4 }} value={f.wfText || ""} onChange={(e) => set({ wfText: e.target.value })} placeholder="What this client needs differently from the standard workflow" aria-label="The workflow change this client needs" />
             <div className="tiny muted">A few words at least. Sent when you press Create client.</div></>}
           {f.wfShow && <WfStandardModal c={wfStdClient("", f.name.trim(), f, users)} onClose={() => set({ wfShow: false })} />}
   </>;
+}
+/* ------------------------------------------------------------ Report columns (page 2.313.0)
+   Owner, 29 Dec 2026: each scope's lead takes columns off a client's report, or adds some, like a workflow: at Add client and any time after.
+   One step a report file (server: COLS_FILES): what the file is, its columns to tick off or on, new columns, and the Excel's header as it will be. */
+const COLS_KIND_UI = [["text", "Text"], ["number", "Number"], ["money", "Amount ($)"], ["date", "Date"], ["list", "List"], ["yesno", "Yes / No"]];
+const colsKindName = (k) => (COLS_KIND_UI.find(([x]) => x === k) || ["", "Text"])[1];
+const colsNote = (x) => (x.hide.length || x.add.length ? [x.hide.length && x.hide.length + " off", x.add.length && x.add.length + " added"].filter(Boolean).join(", ") : "Standard");
+const colsSame = (a, b) => JSON.stringify([[...a.hide].sort(), a.add]) === JSON.stringify([[...b.hide].sort(), b.add]);
+const colLetterUI = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+/* the boxes for the added columns, where the person works the claim; val: { name: value } */
+function OwnCols({ add, val, onChange, title, hint }) {
+  if (!add || !add.length) return null;
+  const v = val || {}, set = (h, x) => onChange({ ...v, [h]: x });
+  return <div className="own-cols"><div className="b small">{title || "This client's own columns"} <span className="tiny muted" style={{ fontWeight: 400 }}>{hint}</span></div>
+    <div className="grid g4 mt8">{add.map((a) => <Field key={a.h} label={a.h}>{a.k === "list" || a.k === "yesno"
+      ? <select className="select" value={v[a.h] || ""} onChange={(e) => set(a.h, e.target.value)} aria-label={a.h}><option value="">Pick…</option>{(a.k === "yesno" ? ["Yes", "No"] : a.o || []).map((o) => <option key={o}>{o}</option>)}</select>
+      : <input className="input" type={a.k === "date" ? "date" : "text"} inputMode={a.k === "money" || a.k === "number" ? "decimal" : undefined} maxLength={500} value={v[a.h] || ""} onChange={(e) => set(a.h, e.target.value)} aria-label={a.h} placeholder={a.k === "money" ? "0.00" : ""} />}</Field>)}</div></div>;
+}
+const useOwnCols = (clientId, file, on = true) => { const q = useRpc("columns.added", { client_id: clientId, file }, [clientId, file], !!clientId && !!file && on); return (q.data && q.data.add) || []; };
+/* one file: its columns, the added ones, the header as Excel will show it */
+function ColumnsFile({ x, val, onChange, max }) {
+  const [nw, setNw] = useState({ h: "", k: "text", o: "" }), [msg, setMsg] = useState("");
+  const off = new Set(val.hide), ro = !x.can_edit;
+  const toggle = (c) => onChange({ ...val, hide: off.has(c.k) ? val.hide.filter((k) => k !== c.k) : [...val.hide, c.k] });
+  // two columns can have the same title (AR: Status, Bucket): the Excel's letter tells them apart
+  const twice = new Set(x.columns.filter((c, i) => x.columns.findIndex((y) => y.h === c.h) !== i).map((c) => c.h));
+  const groups = []; for (const c of x.columns) { const g = groups.find((y) => y.g === c.g); if (g) g.l.push(c); else groups.push({ g: c.g, l: [c] }); }
+  // in the file's own order; a removed column is hidden, so the others keep the letter they have in Excel
+  const shown = [...x.columns.map((c, i) => ({ k: c.k, h: c.h, l: colLetterUI(c.at || i + 1), at: c.at || i + 1 })).filter((c) => !off.has(c.k)).sort((a, b) => a.at - b.at), ...val.add.map((a, i) => ({ h: a.h, nw: true, l: colLetterUI(x.columns.length + i + 1) }))];
+  const add = () => {
+    const h = nw.h.replace(/\s+/g, " ").trim(), o = nw.o.split(",").map((s) => s.trim()).filter(Boolean), n = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!h) { setMsg("Type the column's name first."); return; }
+    const was = x.columns.find((c) => n(c.h) === n(h));
+    if (was) { setMsg(was.h + " is already in this file" + (off.has(was.k) ? ": tick it above to put it back." : ".")); return; }
+    if (val.add.some((a) => n(a.h) === n(h))) { setMsg(h + " is already added."); return; }
+    if (nw.k === "list" && o.length < 2) { setMsg("Write at least two choices, with a comma between them."); return; }
+    setMsg(""); onChange({ ...val, add: [...val.add, { h, k: nw.k, ...(nw.k === "list" ? { o } : {}) }] }); setNw({ h: "", k: "text", o: "" });
+  };
+  if (x.own) return <div className="alert info small">{x.own}</div>;
+  return <div className="stack" style={{ gap: 14 }}>
+    <div><div className="b small"><span className="stepn">1</span> Columns in the file <span className="tiny muted" style={{ fontWeight: 400 }}>{ro ? "" : "Take the tick off to remove one: it is hidden in the Excel, nothing in it is lost. 🔒 cannot be removed: hold the mouse on it to see why."}</span></div>
+      {groups.map((g) => <div key={g.g} className="mt8">{g.g && <div className="tiny muted" style={{ marginBottom: 4 }}>{g.g}</div>}<div className="cols-grid">{g.l.map((c) => <label key={c.k} className={"col-chip" + (off.has(c.k) ? " off" : "") + (c.lock ? " lock" : "")} title={c.lock || (off.has(c.k) ? "Not in the file. Tick to put it back." : "Take the tick off to remove it")}>
+        <input type="checkbox" checked={!off.has(c.k)} disabled={ro || (!!c.lock && !off.has(c.k))} onChange={() => toggle(c)} /><span>{c.h}</span>{twice.has(c.h) && <span className="tiny muted">column {colLetterUI(x.columns.indexOf(c) + 1)}</span>}{c.lock && <span aria-label="Cannot be removed">🔒</span>}</label>)}</div></div>)}</div>
+    <div><div className="b small"><span className="stepn">2</span> Your own columns <span className="tiny muted" style={{ fontWeight: 400 }}>They go after the last column.</span></div>
+      {val.add.length > 0 && <div className="cols-grid mt8">{val.add.map((a) => <span key={a.h} className="col-chip new"><b>{a.h}</b><span className="tiny muted">{colsKindName(a.k)}{a.o ? ": " + a.o.join(", ") : ""}</span>{!ro && <button type="button" className="btn link sm" style={{ padding: 0 }} aria-label={"Remove " + a.h} onClick={() => onChange({ ...val, add: val.add.filter((b) => b.h !== a.h) })}>×</button>}</span>)}</div>}
+      {ro ? !val.add.length && <div className="tiny muted mt8">None.</div> : val.add.length >= max ? <div className="tiny muted mt8">{max} is the most.</div> : <div className="row wrap-any mt8" style={{ gap: 8, alignItems: "flex-end" }}>
+        <Field label="New column's name"><input className="input" style={{ width: 230 }} maxLength={40} value={nw.h} placeholder="e.g. Referring doctor" onChange={(e) => { setNw({ ...nw, h: e.target.value }); setMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></Field>
+        <Field label="What goes in it"><select className="select" style={{ width: 130 }} value={nw.k} onChange={(e) => setNw({ ...nw, k: e.target.value })}>{COLS_KIND_UI.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        {nw.k === "list" && <Field label="Choices, with a comma between them"><input className="input" style={{ width: 260 }} value={nw.o} placeholder="High, Medium, Low" onChange={(e) => setNw({ ...nw, o: e.target.value })} /></Field>}
+        <button type="button" className="btn" onClick={add}>+ Add column</button></div>}
+      {msg && <div className="tiny red-ink mt8" role="alert">{msg}</div>}</div>
+    <div><div className="b small"><span className="stepn">3</span> How the Excel will look <span className="tiny muted" style={{ fontWeight: 400 }}>{plural(shown.length, "column")}. Slide to the right to see all.</span></div>
+      <div className="xl-head mt8" tabIndex={0} aria-label="The Excel's header row"><table><thead><tr><td />{shown.map((c, i) => <td key={i}>{c.l}</td>)}</tr></thead><tbody><tr><td>1</td>{shown.map((c, i) => <th key={i} className={c.nw ? "nw" : ""}>{c.h}</th>)}</tr><tr><td>2</td>{shown.map((c, i) => <td key={i} />)}</tr></tbody></table></div></div>
+  </div>;
+}
+/* Add client: every file of the ticked work is gone through before Create client (owner, 29 Dec 2026: "this workflow & report column is must") */
+const COLS_OF = { ar: ["ar"], posting: ["posting", "posting_prod"], submission: ["submission", "submission_prod"], rejection: ["rejection"], ev: ["ev"] };
+const colsLeft = (f) => f.scope.flatMap((k) => COLS_OF[k] || []).filter((x) => !(f.colsSeen || {})[x]);
+const wfLeftOf = (f) => !f.wfMode || (f.wfMode === "changes" && !wfTextOk(f.wfText));
+const newClientMust = (f) => (!f.scope.length ? [] : [...(colsLeft(f).length ? ["Report columns: " + plural(colsLeft(f).length, "file") + " to go through"] : []),
+  ...(wfLeftOf(f) ? [f.wfMode ? "Workflow: write the change" : "Workflow: standard or changes"] : [])]);
+/* the steps. seen / onSeen: Add client, the files gone through; onDone: the last one is. draft / onDraft: Add client (nothing is saved here, Create client saves it); clientId: an existing client, each step saves on its own */
+function ReportColumns({ clientId, scope, draft, onDraft, evOwn, start, seen, onSeen, onDone }) {
+  const isNew = !clientId, q0 = useRpc("columns.get", clientId ? { client_id: clientId } : {}, [clientId || ""]), [now, setNow] = useState(null), q = now ? { data: now } : q0;
+  const again = async () => setNow(await rpc("columns.get", { client_id: clientId }));
+  // the Excel files change right after a save: look again until they have it
+  const waits = !!q.data && q.data.files.some((f) => f.waiting && !f.error);
+  useEffect(() => { if (!waits) return undefined; const t = setTimeout(() => again().catch(() => {}), 5000); return () => clearTimeout(t); }, [waits, now]);
+  const [cur, setCur] = useState(start || ""), [edits, setEdits] = useState({}), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!q.data) return <Loading label="Reading the columns…" />;
+  const files = q.data.files.filter((x) => !scope || scope.includes(x.scope)).map((x) => (x.file === "ev" && evOwn ? { ...x, own: "This client's team keeps its own appointment sheets. Add or remove the column in your own blank sheet.", columns: [] } : x));
+  if (!files.length) return <div className="tiny muted">Pick the work first.</div>;
+  const x = files.find((f) => f.file === cur) || files[0], i = files.indexOf(x), saved = (f) => ({ hide: f.hide, add: f.add });
+  const valOf = (f) => (isNew ? (draft || {})[f.file] : edits[f.file]) || saved(f), val = valOf(x), dirty = !isNew && !colsSame(val, saved(x));
+  const set = (v) => { setErr(""); if (isNew) onDraft({ ...(draft || {}), [x.file]: v }); else setEdits({ ...edits, [x.file]: v }); };
+  const go = (j) => { setErr(""); setCur(files[j].file); };
+  // Add client: this file is done; on to the next one not gone through
+  const pass = () => { const s = { ...(seen || {}), [x.file]: true }, left = [...files.slice(i + 1), ...files.slice(0, i)].find((y) => !s[y.file]); onSeen(s); if (left) { setErr(""); setCur(left.file); const c = document.getElementById("pstep-cols"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); } else onDone(); };
+  const save = async (next) => { setBusy(true); setErr("");
+    try { await rpc("columns.save", { client_id: clientId, file: x.file, hide: val.hide, add: val.add, seen: x.seen }); toast(x.label + ": columns saved. The Excel files change now."); await again(); setEdits((e) => { const n = { ...e }; delete n[x.file]; return n; }); if (next && files[i + 1]) setCur(files[i + 1].file); }
+    catch (e) { setErr(e.message); if (e.status === 409) { try { await again(); } catch (e2) { /* the message above says it */ } } } setBusy(false); };
+  return <div className="rep-cols">
+    <div className="tiny muted mb">Every scope of work has a standard report. Go through each file: keep it as it is, remove a column, or add your own. {isNew ? "Every file needs your yes. Saved with Create client. You can change it any time later." : "This month's file changes when you save, and every new month follows. Old months stay as they were."}</div>
+    <div className="cols-steps" role="tablist" aria-label="Report files">{files.map((f, j) => { const v = valOf(f), ch = v.hide.length || v.add.length; return <button key={f.file} type="button" role="tab" aria-selected={f === x} className={f === x ? "on" : ""} onClick={() => go(j)}>
+      <span className={"stepn" + (isNew && seen[f.file] ? " ok" : "")}>{isNew && seen[f.file] ? "✓" : j + 1}</span><span><b>{f.scope_name}</b><span className="tiny muted">{f.label.replace(/^Payment posting |^Submission |^Rejections |^AR |^Posting /, "").replace(/^./, (c) => c.toUpperCase())}</span><span className={"tiny " + (ch ? "teal-ink b" : "muted")}>{f.own ? "Own sheet" : isNew && !seen[f.file] && !ch ? "To go through" : colsNote(v)}{!isNew && !colsSame(v, saved(f)) ? " · not saved" : ""}</span></span></button>; })}</div>
+    <div className="card tight cols-body"><div className="row between top" style={{ gap: 8 }}><div><b>{x.label}</b><div className="tiny muted">{x.what}</div></div>
+      {!isNew && x.at && <div className="tiny muted" style={{ textAlign: "right" }}>Last changed by {x.by}, {fmtWhen(x.at)}<div className={x.error ? "amber-ink" : x.waiting ? "" : "green-ink"} title={x.error || undefined}>{x.error ? "An Excel file is busy: Brahmastra tries again by itself" : x.waiting ? "Going into the Excel files…" : x.done_at ? "✓ In the Excel files" : ""}</div></div>}</div>
+      {!isNew && !x.can_edit && !x.own && <div className="alert info small mt8">You can look. The client's team lead, or the lead of {x.scope_name}, changes these columns.</div>}
+      <div className="mt8"><ColumnsFile key={x.file} x={x} val={val} onChange={set} max={q.data.max} /></div>
+      {err && <div className="mt8"><ErrorBox error={err} /></div>}
+      <div className="row between mt16" style={{ gap: 8 }}><button type="button" className="btn" disabled={!i || busy} onClick={() => go(i - 1)}>← Back</button><span className="row" style={{ gap: 8 }}>
+        {(val.hide.length > 0 || val.add.length > 0) && x.can_edit && !x.own && <button type="button" className="btn link sm" disabled={busy} onClick={() => set({ hide: [], add: [] })}>Put the standard columns back</button>}
+        {dirty ? <button type="button" className="btn primary" disabled={busy} onClick={() => save(true)}>{busy ? "Saving…" : files[i + 1] ? "Save and next" : "Save"}</button>
+          : isNew ? <button type="button" className="btn primary" onClick={pass}>{(val.hide.length || val.add.length ? "Use these columns" : "Keep it as it is") + (files.some((y) => y !== x && !seen[y.file]) ? ", next →" : " ✓")}</button>
+          : files[i + 1] ? <button type="button" className="btn primary" onClick={() => go(i + 1)}>{val.hide.length || val.add.length ? "Next →" : "Keep it, next →"}</button> : <span className="small green-ink b">✓ Last file</span>}</span></div></div></div>;
+}
+function ReportColumnsModal({ clientId, name, start, onClose }) {
+  return <Modal title={"Report columns · " + name} sub="What each Excel report of this client has." wide onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}><ReportColumns clientId={clientId} start={start} /></Modal>;
 }
 function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, extra, made }) {
   const isNew = !client;
@@ -6469,7 +6577,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
   const locCount = isNew ? f.locations.length : locs.filter((l) => l.active).length;
   // a target that was there and is changed needs a comment (owner, 23 Dec 2026)
   const whyAsk = !isNew && ["ar", "ev"].some((k) => f.scope.includes(k) && Number((client.targets || {})[k]) > 0 && Number(f.targets[k]) > 0 && Number(f.targets[k]) !== Number(client.targets[k]));
-  const missing = [...profileMissing(f, locCount), ...(whyAsk && !commentOkUI(f.targetWhy) ? ["a comment why the target changes (step 4)"] : [])];
+  const boxMissing = profileMissing(f, locCount), missing = [...boxMissing, ...(isNew ? newClientMust(f) : []), ...(whyAsk && !commentOkUI(f.targetWhy) ? ["a comment why the target changes (step 4)"] : [])];
   // a new client's card (2.174.0): the same steps as Edit profile, read from what is typed so far
   const draftC = { scope_of_work: f.scope };
   // Edit profile: the client as it is now (a step that saves on its own shows its change), the RACI sub tab open, the files that need someone
@@ -6502,6 +6610,10 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
       if (r && r.ev_warnings && r.ev_warnings.length) toast("EV not set: " + r.ev_warnings.join("; ") + ". Add it on the client card.", "err");
       // a workflow change asked while creating (page 2.270.0): to the feedback people, and on the new client card
       if (isNew && r && r.client && f.wfMode === "changes") { try { await rpc("clients.wfAsk", { client_id: r.client.id, text: f.wfText.trim() }); toast("Workflow change sent to the feedback people."); } catch (e) { toast("Workflow change not sent: " + e.message + ". Ask it on the client card (Workflow).", "err"); } }
+      // the report columns picked while creating (page 2.313.0): each changed file, on the new client
+      if (isNew && r && r.client) { const bad = []; const own = f.evMode === "link" ? ["ev"] : [], scopeOf = (k) => k.replace(/_prod$/, "");
+        for (const [file, x] of Object.entries(f.cols || {})) if ((x.hide.length || x.add.length) && f.scope.includes(scopeOf(file)) && !own.includes(file)) { try { await rpc("columns.save", { client_id: r.client.id, file, hide: x.hide, add: x.add, seen: 0, created: true }); } catch (e) { bad.push(e.message); } }
+        if (bad.length) toast("Report columns not saved: " + bad[0] + " Set them on the client card (Report columns).", "err"); }
       // Quality & Audit typed before Create client (2.174.0): saved on the new client
       const picks = Object.fromEntries(f.scope.filter((k) => (f.qa.auditors[k] || []).length).map((k) => [k, f.qa.auditors[k].map((x) => x.id)]));
       if (isNew && r && r.client && (Object.keys(picks).length || Number(f.qa.target) !== 98)) { try { await rpc("clients.saveQa", { client_id: r.client.id, auditors: picks, target: Number(f.qa.target) / 100 }); } catch (e) { toast("Quality & Audit not set: " + e.message + " Set it in Quality & Audit.", "err"); } }
@@ -6519,14 +6631,14 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
     setBusy(false);
   };
   return (
-    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "Fill the top box and press Create client. Everything below it is optional." : "Every setting of the client. Save profile below saves steps 1 to 5. The other steps save on their own."} wide stickFoot={isNew} onClose={onClose}
+    <Modal title={isNew ? "New client" : "Edit profile · " + client.name} sub={isNew ? "Fill the top box, go through Report columns and Workflow, then press Create client. The rest is optional." : "Every setting of the client. Save profile below saves steps 1 to 5. The other steps save on their own."} wide stickFoot={isNew} onClose={onClose}
       footer={<>{isNew ? <NeedLeft missing={missing} /> : missing.length > 0 && <span className="tiny amber-ink" style={{ marginRight: "auto", maxWidth: 520 }}>Still needed: {missing.join(", ")}.</span>}<button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || missing.length > 0} onClick={() => save()}>{busy ? "Saving…" : isNew ? "Create client" : "Save profile"}</button></>}>
       <div className={isNew ? "" : "profile-lay"}>
       {!isNew && <ProfileNav f={f} missing={missing} c={liveC} me={me} extra={extra} filesNeed={filesNeed} raciTab={raciTab} setRaciTab={setRaciTab} />}
       <div className="stack" style={{ minWidth: 0, flex: 1 }}>
         {err && <div className="alert err">{err}</div>}
         {made && <div className="alert info made-note"><b>{client.name} is created.</b> This is its card: finish any step left here now, or close and come back with Edit profile.</div>}
-        {isNew && <NewClientNeeded f={f} set={set} setResp={setResp} toggle={toggle} opts={opts} missing={missing} people={everyone} deptRe={deptRe} />}
+        {isNew && <NewClientNeeded f={f} set={set} setResp={setResp} toggle={toggle} opts={opts} missing={boxMissing} people={everyone} deptRe={deptRe} />}
         {isNew && <div className="setup-res">
           <div className="row wrap-any" style={{ gap: 8, alignItems: "center" }}><span className="small muted" title="People by EMP ID">Setup sheet sent back by the client or team lead?</span>
             <label className="btn sm">Fill from setup sheet<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={(e) => { fillSetup(e.target.files && e.target.files[0]); e.target.value = ""; }} /></label>
@@ -6534,6 +6646,12 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
           {setup && <div className="tiny mt8">{setup.filled ? <span className="green-ink">Filled {plural(setup.filled, "answer")}{setup.file ? " from " + setup.file : ""}. Check the box above, then Create client.</span> : null}
             {setup.issues.map((x, i) => <div key={i} className="amber-ink">{x}</div>)}</div>}
         </div>}
+        {isNew && <div className="opt-h"><b>Report columns and workflow</b> <span className="small muted">Needed too. First the columns of each report, then the workflow.</span></div>}
+        {isNew && (() => { const n = Object.values(f.cols || {}).filter((x) => x.hide.length || x.add.length).length, left = colsLeft(f).length, wfLeft = wfLeftOf(f);
+          return <><Step n="cols" title="1. Report columns" fold must={!f.scope.length || left ? "need" : "done"} note={!f.scope.length ? "Tick the work above first" : left ? plural(left, "file") + " to go through" : "✓ " + (n ? plural(n, "report") + " changed" : "Standard columns")}>
+              <ReportColumns scope={f.scope} draft={f.cols} onDraft={(cols) => set({ cols })} evOwn={f.evMode === "link"} seen={f.colsSeen || {}} onSeen={(colsSeen) => set({ colsSeen })}
+                onDone={() => { const c = document.getElementById("pstep-cols"), w = document.getElementById("pstep-wf"); if (c) c.open = false; if (w) { w.open = true; setTimeout(() => w.scrollIntoView({ behavior: "smooth", block: "center" }), 60); } }} /></Step>
+            <Step n="wf" title="2. Workflow" fold must={wfLeft ? "need" : "done"} note={!f.wfMode ? "Pick one: standard, or changes needed" : wfLeft ? "Write the change" : f.wfMode === "changes" ? "✓ Changes needed: they go by email to the feedback people" : "✓ Standard workflow"}><NewClientWorkflow f={f} set={set} users={ctx.users} /></Step></>; })()}
         {isNew && <div className="opt-h"><b>Optional</b> <span className="small muted">Fill now, or later with Edit profile. Click a line to open it.</span></div>}
         {!isNew && <Step n="1" title="Client">
           <div className="grid g3">
@@ -6547,7 +6665,6 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
         {!isNew && <Step n="2" title="Scope of work" sub="What Purview does for this client. Anything not ticked is done by the client.">
           <div className="scope-grid">{SERVICES_UI.map(([k, l, d]) => <label key={k} className={"scope-opt" + (f.scope.includes(k) ? " on" : "")}><input type="checkbox" checked={f.scope.includes(k)} onChange={() => toggle(k)} /><span><b>{l}</b><span className="tiny muted">{d}</span></span></label>)}</div>
         </Step>}
-        {isNew && <Step n="wf" title="Workflow" fold note={f.wfMode === "changes" ? "Changes needed: they go by email to the feedback people" : "Standard. Changes? Write them here"}><NewClientWorkflow f={f} set={set} users={ctx.users} /></Step>}
         <Step n="3" title="Locations" fold={isNew} note={f.locations.length ? plural(f.locations.length, "location") : "Only one place? Leave it empty"} sub={isNew ? "Optional. Only one place? Leave it empty: the client itself is the one place. Add locations when inventory is uploaded and reported per location." : canEditLocs ? "Add a location here (saved at once). Rename or switch off locations on the client card." : "Add, rename or switch off locations on the client card."}>
           {isNew ? <><div className="row" style={{ gap: 6 }}><input className="input" style={{ maxWidth: 320 }} value={f.locDraft} placeholder="Location name, then Add" onChange={(e) => { set({ locDraft: e.target.value }); setLocMsg(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLoc(); } }} /><button className="btn" onClick={addLoc} disabled={!f.locDraft.trim()}>Add</button></div>
             {locMsg && <div className="tiny red-ink mt8">{locMsg}</div>}
@@ -6687,13 +6804,14 @@ function ProfileMore({ c, ctx, me, extra, onNeed }) {
     <Step n="6" title="Quality & Audit" sub="Pick who checks the work of each scope. The responsible people come from step 5 RACI."><ProfileQaStep c={c} ctx={ctx} me={me} qaQ={extra.qaQ} row={row} extra={extra} /></Step>
     <Step n="7" title="Files" sub="Every file of this client in OneDrive, by team. Brahmastra makes the monthly ones by itself.">
       <ClientFiles c={c} lq={extra.ledgerQ} qq={extra.qaQ} me={me} wb={extra.wb} busyFolders={extra.busyFolders} makeFolders={extra.makeFolders} simple onNeed={onNeed} />
+      <details className="fold" id="pstep-cols"><summary><b>Report columns</b><span className="muted small">remove or add columns in each Excel report</span></summary><ReportColumns clientId={c.id} /></details>
       {(c.scope_of_work || []).includes("ev") && <details className="fold"><summary><b>More for EV</b><span className="muted small">a location's own folder, next month's links, sheets made ahead</span></summary><ClientEvFolders c={c} me={me} /></details>}</Step>
     <Step n="8" title="Sharing" sub="People outside this client's own team who can open it."><AccessRow c={c} ctx={ctx} me={me} onSaved={extra.reload} dir={extra.dir} /></Step>
     {on("9") && <Step n="9" title="Emails" sub="The day summary email: who gets it, preview, send me a test. The reminders go To the desk team lead, Cc backups, Consulted and Informed."><ClientDaySummary c={c} me={me} /></Step>}
   </>;
 }
 const CLIENT_ACTION = { "client.save": "Profile", "client.responsibility": "Responsibility", "client.deskTeam": "Who works a desk", "client.qa": "Quality & Audit", "client.team": "Team", "client.location": "Location", "access.share": "Shared", "access.remove": "Share removed",
-  "raci.save": "RACI", "client.log": "Call log", "client.logRemove": "Call log", "digest.sendNow": "Digest" };
+  "raci.save": "RACI", "columns.save": "Report columns", "client.log": "Call log", "client.logRemove": "Call log", "digest.sendNow": "Digest" };
 function ClientHistory({ c, onClose }) {
   const q = useRpc("clients.history", { client_id: c.id }, [c.id]);
   const rows = (q.data && q.data.rows) || [];
@@ -6820,6 +6938,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
   const [del, setDel] = useState(null);
   const [delTyped, setDelTyped] = useState("");
   // Start fresh (the admin): the client's inventory and the work on it are cleared, its setup kept
+  const [colsFor, setColsFor] = useState(null);
   const [fresh, setFresh] = useState(null);
   const [freshTyped, setFreshTyped] = useState("");
   const doFresh = async () => {
@@ -6836,6 +6955,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
   };
   return (
     <div className="stack">
+      {colsFor && <ReportColumnsModal clientId={colsFor.id} name={colsFor.name} onClose={() => setColsFor(null)} />}
       {fresh && (
         <Modal title={"Start " + fresh.name + " fresh?"} sub="This clears the client's inventory and the work on it: every claim with its notes and comments, files and history, its hand-offs and escalations, and its upload and allocation history. Work counted from those claims leaves Team status and the Stack report (a locked month keeps what it locked). The client's setup stays: locations, team, responsible people, targets, TATs, shares and RACI. Files already in OneDrive are not touched. It cannot be undone: to keep a copy, download the claims from Claims first." onClose={() => setFresh(null)} narrow footer={<><button className="btn" onClick={() => setFresh(null)} disabled={busy}>Cancel</button><button className="btn danger" onClick={doFresh} disabled={busy || freshTyped.trim().toLowerCase() !== fresh.name.trim().toLowerCase()}>{busy ? "Clearing…" : "Clear and start fresh"}</button></>}>
           <Field label={"Type " + fresh.name + " to confirm"}><input className="input" value={freshTyped} onChange={(e) => setFreshTyped(e.target.value)} autoFocus /></Field>
@@ -6864,9 +6984,9 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           <div className="row between top">
             <div><h2>{c.name} {c.code && <span className="badge ink">{c.code}</span>} {!c.active && <span className="badge red">inactive</span>} {c.can_edit === false && !ro && <span className="badge amber" title="This client was shared with you view-only.">shared · view only</span>} {c.responsible_me && <span className="badge teal">you are responsible here</span>}</h2>
               <div className="sub">Scope: {(c.scope_of_work || []).length ? (c.scope_of_work || []).map((k) => <span key={k} className="badge teal" style={{ marginRight: 4 }}>{SERVICE_UI_NAME[k]}{c.targets && c.targets[k] ? " · " + c.targets[k] + " a day" : ""}</span>) : <span className="amber-ink">not set</span>} · {plural(c.locations.filter((l) => l.active).length, "location")}{evOnlyScope(c.scope_of_work) ? "" : " · follow-up 15 days after worked"} · added {fmtDate(istISOOf(c.created_at))}</div></div>
-            {c.can_edit === false && <div className="row" style={{ gap: 6 }}>{!ro && <button className="btn sm" onClick={() => setHist(c)}>Change history</button>}</div>}
+            {c.can_edit === false && <div className="row" style={{ gap: 6 }}>{!ro && <button className="btn sm" onClick={() => setHist(c)}>Change history</button>}{!ro && <button className="btn sm" onClick={() => setColsFor(c)}>Report columns</button>}</div>}
             {c.can_edit !== false && <div className="row" style={{ gap: 6 }}><button className="btn sm primary" onClick={() => setProf({ client: c })}>Edit profile</button>{go && <button className="btn sm" onClick={() => go("client", { client_id: c.id })}>Open Client 360</button>}
-              <details className="more-menu"><summary className="btn sm" aria-label="More">⋯</summary><div className="more-list"><button className="btn sm" onClick={() => setHist(c)}>Change history</button>
+              <details className="more-menu"><summary className="btn sm" aria-label="More">⋯</summary><div className="more-list"><button className="btn sm" onClick={() => setHist(c)}>Change history</button><button className="btn sm" onClick={() => setColsFor(c)}>Report columns</button>
                 {me && me.is_admin && <button className="btn sm link" style={{ color: "var(--red-ink)" }} onClick={() => { setFreshTyped(""); setFresh(c); }} title="Clear this client's inventory and the work on it; keep its setup">Start fresh</button>}
                 {!isSmeUI(me) && <button className="btn sm link" style={{ color: "var(--red-ink)" }} onClick={() => { setDelTyped(""); setDel(c); }}>Delete</button>}</div></details></div>}
           </div>
@@ -6883,6 +7003,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
             <ResponsibilityRow c={c} dept="rejection" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
             <AccessRow c={c} ctx={ctx} me={me} onSaved={reload} dir={dir} /></details>
           {!ro && <details className="fold"><summary><b>Files: OneDrive, ledgers, QA</b><span className="muted small">{c.od && c.od.link ? "folders made" : "folders not made yet"} · {plural(lg.length, "ledger")} · {qa && qa.path ? "QA tracker made" : "QA tracker not made yet"}</span></summary>
+          <div className="row mb"><button className="btn sm" onClick={() => setColsFor(c)}>Report columns</button><span className="tiny muted">Remove or add columns in this client's Excel reports</span></div>
           <ClientFiles c={c} lq={ledgerQ} qq={qaQ} me={me} wb={wbStatus} busyFolders={busy} makeFolders={makeFolders} />
           {me.role !== "user" && !evOnlyScope(c.scope_of_work) && <ClientQa c={c} qq={qaQ} me={me} noFile />}
           </details>}
@@ -10614,6 +10735,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const [files, setFiles] = useState([]);
   const posting = h.dept === "posting", check = h.dept === "subcheck";
+  const ownC = useOwnCols(h.client_id, { posting: "posting_prod", submission: "submission_prod", subcheck: "submission_prod", rejection: "rejection" }[h.dept], outcome === "complete" && !(many && many.some((x) => x.client_id !== h.client_id)));
   // Payment posting from a Without EOB entry: the amounts, the check / EFT number, date and type come from the lines the AR biller
   // typed (the entry that sent the claim here); the poster checks and changes them as needed (owner, 15 Dec 2026)
   const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete" && !many);
@@ -10631,7 +10753,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   }, [arq.data]);
   // sent by the poster for supervisor review (the amounts did not add up): the supervisor sees what they typed (owner, 16 Dec 2026)
   const rv = useMemo(() => { try { return h.sup_review ? JSON.parse(h.sup_review) : null; } catch (e) { return null; } }, [h.sup_review]);
-  useEffect(() => { if (rv && rv.proof && posting && outcome === "complete") setP((p0) => { const q = { ...p0 }; for (const [k, v] of Object.entries(rv.proof)) if (v != null && v !== "" && k !== "files" && (q[k] === "" || q[k] == null)) q[k] = String(v); return q; }); }, [rv]);
+  useEffect(() => { if (rv && rv.proof && posting && outcome === "complete") setP((p0) => { const q = { ...p0 }; for (const [k, v] of Object.entries(rv.proof)) if (v != null && v !== "" && k !== "files" && k !== "x" && (q[k] === "" || q[k] == null)) q[k] = String(v); return q; }); }, [rv]);
   const calcOff = posting && outcome === "complete" && postingCheck(p).used && !postingCheck(p).missing && !postingCheck(p).ok;
   const ok = outcome === "complete" ? p.date && (check || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok ? postRuleUI(h, p).ok : !postingCheck(p).missing && note.trim().length >= 5 && (h.can_assign ? p.sup_ok === true && postRuleUI(h, p).ok : true))) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" || outcome === "ev" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
   const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
@@ -10736,6 +10858,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           {posting && !(calcOff && !h.can_assign) && <PostingBalanceRule h={h} p={p} setP={setP} />}
           {posting && err && /already posted with/.test(err) && <label className="check small"><input type="checkbox" checked={p.dup_ok === true} onChange={(e) => setP({ ...p, dup_ok: e.target.checked })} /> Post it again (this is a second payment)</label>}
           {h.dept === "submission" && <SubmissionFileFields p={p} setP={setP} />}
+          <OwnCols add={ownC} val={p.x} onChange={(x) => setP({ ...p, x })} hint="Optional. Left empty, the client's own file fills it when it has the column." />
           <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY[h.dept] || PROOF_WHY.submission} />
           <div className="tiny muted">{posting && calcOff && !h.can_assign ? "The claim does not close: it goes to the posting supervisor with your amounts and comment. They post it, or send it on." : posting ? "The claim shows Payment posted and closes for AR; posting QA audits it later." : "The claim goes back to the biller with a 15-day follow-up, and a recheck (accepted or rejected?) opens " + (h.recheck_hours || 48) + " working hours from now (the client's recheck time)."}</div>
@@ -11833,12 +11956,13 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   const allOn = rows.filter(canPick).length > 0 && rows.filter(canPick).every((r) => sel.has(r.rid));
   const pickAll = () => setSel(allOn ? new Set() : new Set(rows.filter(canPick).map((r) => r.rid)));
   const picked = rows0.filter((r) => sel.has(r.rid));
-  const [ret, setRet] = useState(null), [hist, setHist] = useState(null);
+  const [ret, setRet] = useState(null), [hist, setHist] = useState(null), [colsOpen, setColsOpen] = useState(false);
+  const ownC = (rq.data && rq.data.own_cols) || [], ownV = (r, h) => ((r.own || []).find(([x]) => x === h) || ["", ""])[1];
   const byWord = isSub ? "Submitted by" : "Posted by", amtWord = isSub ? "Billed" : "Paid", codeWord = isSub ? "Rejection code" : "Denial code (CARC / RARC)";
   // the CSV's headings are the Excel's own; the ones only Brahmastra has come last
-  const csv = () => { downloadText(arrayCSV(["Row", "Claim # / Invoice", "Patient name", "DOS", "Location", "Payer", amtWord, "Next step", "Reason", posting ? "Payment type" : "Status", codeWord, "Supervisor decision", "Supervisor comment", "Brahmastra result", "Problem", byWord + " (name)", "Supervisor (name)", "AR / TL answer", ...(hasCat ? [byWord + " (Emp ID)", "Category", ...(isSub ? ["Claim type", "Worked before", "Old DOW", "Old notes"] : [])] : []), ...(rows.some((r) => r.uid) ? ["Unique ID", "Allocation date"] : []), "In AR inventory", "Assigned to", ...(hasCat ? ["Working days waiting", "Late"] : []), ...(rows.some((r) => r.more) ? ["Sheet", ...LEDGER_FAX_COLS] : [])],
+  const csv = () => { downloadText(arrayCSV(["Row", "Claim # / Invoice", "Patient name", "DOS", "Location", "Payer", amtWord, "Next step", "Reason", posting ? "Payment type" : "Status", codeWord, "Supervisor decision", "Supervisor comment", "Brahmastra result", "Problem", byWord + " (name)", "Supervisor (name)", "AR / TL answer", ...(hasCat ? [byWord + " (Emp ID)", "Category", ...(isSub ? ["Claim type", "Worked before", "Old DOW", "Old notes"] : [])] : []), ...(rows.some((r) => r.uid) ? ["Unique ID", "Allocation date"] : []), "In AR inventory", "Assigned to", ...(hasCat ? ["Working days waiting", "Late"] : []), ...(rows.some((r) => r.more) ? ["Sheet", ...LEDGER_FAX_COLS] : []), ...ownC.map((a) => a.h)],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, amtWord), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.sup_dec, r.sup_note, r.result, r.problem,
-      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category, ...(isSub ? [r.ctype || "", ...(r.before ? [r.before.label, r.before.day, r.before.note] : ["", "", ""])] : [])] : []), ...(rows.some((x) => x.uid) ? [r.uid || "", r.alloc_day || ""] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : []), ...(rows.some((x) => x.more) ? [r.sheet_key === "ar" ? "AR Submission" : "Fresh Claim Submission", ...LEDGER_FAX_COLS.map((h) => (r.more || {})[h] || "")] : [])])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`, { client_id: lg.client_id }); };
+      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category, ...(isSub ? [r.ctype || "", ...(r.before ? [r.before.label, r.before.day, r.before.note] : ["", "", ""])] : [])] : []), ...(rows.some((x) => x.uid) ? [r.uid || "", r.alloc_day || ""] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : []), ...(rows.some((x) => x.more) ? [r.sheet_key === "ar" ? "AR Submission" : "Fresh Claim Submission", ...LEDGER_FAX_COLS.map((h) => (r.more || {})[h] || "")] : []), ...ownC.map((a) => ownV(r, a.h))])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`, { client_id: lg.client_id }); };
   const eobF = rq.data && rq.data.eob_folder;
   /* 2.289.0 (owner, 28 Dec 2026: "so many filters... make it compact", "the same title as we have in Excel"): search and the Excel columns a
      supervisor looks by always show; the rest are under More filters, and one with nothing to choose between is not shown. */
@@ -11878,6 +12002,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
             {lg.path && <button className="btn" onClick={() => copyPath(lg.path)}>Copy path</button>}
             {posting && eobF && safeHref(eobF.link) && <a className="btn" href={safeHref(eobF.link)} target="_blank" rel="noopener" title={"Save denial EOBs here, with the Claim # in the file name: " + eobF.path}>EOB folder ↗</a>}
             {posting && eobF && <button className="btn" onClick={() => copyPath(eobF.path)} title={eobF.path}>Copy EOB path</button>}
+            {rq.data && rq.data.can_cols && <button className="btn" onClick={() => setColsOpen(true)} title="Remove or add columns in this client's ledger">Columns</button>}
             <button className="btn" disabled={busy} onClick={sync} title="Brahmastra reads the ledger every 2 minutes; this reads it now">⟳ Sync now</button></div>}
         </div>
         {lg && <div className="tiny muted mt4" title={lg.path}>{ledgerSyncLine(lg)}</div>}
@@ -11940,7 +12065,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}{r.uid && <div className="tiny muted" title="Unique ID">{r.uid}</div>}</td>
               {showCat && <td className="small">{r.category ? <span className={"badge " + (/^AR /.test(r.category) ? "purple" : "gray")}>{r.category}</span> : "–"}</td>}
               {hasCat && <td className="small nowrap">{r.wait ? <span className={r.wait.late ? "badge red" : ""} title={"In since " + fmtWhen(r.wait.from) + (r.wait.late ? ": past the client's TAT" : "") + ". Weekends and holidays are not counted."}>{r.wait.days < 1 ? "Today" : plural(r.wait.days, "day")}{r.wait.late ? " · late" : ""}</span> : "–"}</td>}
-              <td className="small">{r.patient}<LedgerFaxLines m={r.more} /></td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
+              <td className="small">{r.patient}<LedgerFaxLines m={r.more} />{(r.own || []).map(([h, v]) => <div key={h} className="tiny muted">{h}: {v}</div>)}</td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
               <td className="small">{r.payer}{r.ctype && <div className="tiny"><span className={"badge " + (r.ctype === "Vision" ? "blue" : "purple")}>{r.ctype}</span></div>}</td><td className="small">{ledgerNum(ledgerD(r, amtWord)) != null ? fmtMoney(ledgerNum(ledgerD(r, amtWord)), 2) : "–"}</td><td className="small" style={r.before ? { minWidth: 190 } : r.can_set ? { minWidth: 130 } : undefined}>{r.next_step}<WorkedBefore b={r.before} note={!/ · Before: /.test(ledgerD(r, "Comment"))} />{r.can_set && <div className={r.next_step || r.before ? "mt4" : ""}><button type="button" className={"btn sm" + (r.mine ? " primary" : "")} onClick={() => setUpd([r])}>{r.next_step ? "Change status" : "Update status"}</button></div>}</td><td className="small" style={ledgerD(r, "Comment").length > 60 ? { minWidth: 260, maxWidth: 320 } : { maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}{r.more && r.more["AR Notes"] && <div className="tiny" style={{ minWidth: 200 }} title={r.more["AR Notes"]}><b>AR notes:</b> {r.more["AR Notes"].length > 160 ? r.more["AR Notes"].slice(0, 160) + "…" : r.more["AR Notes"]}</div>}</td>
               {showDec && <td className="small" style={{ maxWidth: 240 }}>{!(sup && pickable(r)) ? r.sup_dec ? <>{r.sup_dec}{r.sup_note && <div className="tiny muted">"{r.sup_note}"</div>}</> : <span className="tiny muted">{pickable(r) ? "Not decided yet" : "–"}</span> : <div className="ledger-act">
                 <select className="input sm" value={actOf(r)} onChange={(e) => setAct(r, "d", e.target.value)} aria-label={"Action for row " + r.row_no}>
@@ -11968,8 +12093,9 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
       {many && <LedgerDecideModal lg={lg} rows={picked.filter((r) => actOf(r)).map((r) => ({ rid: r.rid, row: r.row_no, claim: r.claim_no, decision: actOf(r), poster: ledgerPosterSays(r), comment: ((acts[r.rid] && acts[r.rid].c) || "").trim() }))}
         onClose={() => setMany(false)} onDone={() => { setMany(false); setSel(new Set()); setActs({}); rq.reload(); lq.reload(); }} />}
       {ret && <PostReturnModal lg={lg} r={ret} onClose={() => setRet(null)} onDone={() => { setRet(null); rq.reload(); }} />}
+      {colsOpen && lg && <ReportColumnsModal clientId={lg.client_id} name={lg.client_name} start={lg.kind} onClose={() => { setColsOpen(false); rq.reload(); }} />}
       {hist && <LedgerLineHistory lg={lg} r={hist} onClose={() => setHist(null)} onClaim={(id) => { setHist(null); setOpenId(id); }} />}
-      {upd && <LedgerUpdateModal lg={lg} rows={upd} onHist={setHist} onClose={() => setUpd(null)} onDone={() => { setUpd(null); setSel(new Set()); rq.reload(); onWorked && onWorked(); }} />}
+      {upd && <LedgerUpdateModal ownCols={ownC} lg={lg} rows={upd} onHist={setHist} onClose={() => setUpd(null)} onDone={() => { setUpd(null); setSel(new Set()); rq.reload(); onWorked && onWorked(); }} />}
       {asg && <LedgerAssignModal lg={lg} rows={picked.filter((r) => r.status !== "review")} team={team} workTeam={(rq.data && rq.data.work_team) || []} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
       {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
       {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
@@ -12041,11 +12167,12 @@ function WorkedBefore({ b, note = true }) {
     <div className="tiny" style={{ marginTop: 2 }}><b>{b.label}</b>{b.day || b.by ? <span className="muted"> · {[b.day && "DOW " + fmtDate(b.day), b.by].filter(Boolean).join(" · ")}</span> : null}</div>
     {note && b.note && <div className="tiny muted wrap-any" title={b.note}>{b.note.length > 140 ? b.note.slice(0, 140) + "…" : b.note}</div>}</div>;
 }
-function LedgerUpdateModal({ lg, rows, onClose, onDone, onHist }) {
+function LedgerUpdateModal({ lg, rows, ownCols, onClose, onDone, onHist }) {
+  const [own, setOwn] = useState(() => (rows.length === 1 ? Object.fromEntries((rows[0].own || []).map(([h, v]) => { const a = (ownCols || []).find((y) => y.h === h), m = a && a.k === "date" && /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(v); return [h, m ? m[3] + "-" + m[1] + "-" + m[2] : v]; })) : {}));
   const [step, setStep] = useState(""), [reason, setReason] = useState(""), [mode, setMode] = useState(""), [day, setDay] = useState(todayISO()), [cm, setCm] = useState(""), [busy, setBusy] = useState(false), [res, setRes] = useState(null);
   const one = rows.length === 1 ? rows[0] : null, help = ["ar", "client", "notsub"].includes(step), note = one ? ledgerD(one, "Comment").replace(/: to work$/, "") : "";
   const ready = step && cm.trim().length >= 8 && /\S\s+\S/.test(cm.trim()) && (!help || reason) && (step !== "submitted" || (mode && day));
-  const go = async () => { setBusy(true); try { const r = await rpc("ledger.work", { id: lg.id, rids: rows.map((x) => x.rid), step, reason: help ? reason : "", mode, sub_date: day, comment: cm });
+  const go = async () => { setBusy(true); try { const r = await rpc("ledger.work", { id: lg.id, rids: rows.map((x) => x.rid), step, reason: help ? reason : "", mode, sub_date: day, comment: cm, x: own });
     if (r.fix.length) { setRes(r); setBusy(false); return; } toast(plural(r.done, "claim") + " saved: " + LEDGER_STEPS_UI.find(([k]) => k === step)[1] + "." + (r.waiting ? " The Excel ledger is busy: it gets this in a few minutes." : "")); onDone(); } catch (e) { toast(e.message, "err"); setBusy(false); } };
   const fact = (l, v) => v && <div key={l}><div className="tiny muted">{l}</div><div className="small b">{v}</div></div>;
   return <Modal title={one ? "Claim " + (one.claim_no || "row " + one.row_no) : "Update " + plural(rows.length, "claim")} sub={`${lg.client_name} · Submission ledger ${lg.title}`} onClose={busy ? undefined : res ? onDone : onClose}
@@ -12064,6 +12191,7 @@ function LedgerUpdateModal({ lg, rows, onClose, onDone, onHist }) {
         <Field label="Submission date"><input className="input" type="date" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value)} aria-label="Submission date" /></Field></div>}
       {help && <Field label="Reason"><select className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason"><option value="">Pick the reason…</option>{LEDGER_SUB_REASONS.map((x) => <option key={x}>{x}</option>)}</select></Field>}
       <Field label="Comment (needed)"><textarea className="input" rows={3} maxLength={600} value={cm} onChange={(e) => setCm(e.target.value)} placeholder={{ submitted: "What you did, for example the batch or confirmation number", notsub: "Why it could not be submitted", ar: "What AR should do", client: "What the client should send", supervisor: "What you need from your supervisor" }[step] || "What you did or need"} aria-label="Comment" /></Field>
+      <OwnCols add={ownCols} val={own} onChange={setOwn} hint="Added by your lead. Optional." />
       <div className="tiny muted">This goes into the Excel ledger too. You do not have to open it.</div></div>}
   </Modal>;
 }
@@ -12758,6 +12886,10 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const [escalate, setEscalate] = useState(!!init.escalate);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
+  // the columns this client's lead added to its AR report (page 2.313.0): the client's own inventory column of the same name fills its box
+  const ownC = useOwnCols(claim.client_id, "ar", !compact);
+  useEffect(() => { if (!ownC.length) return; const n = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ""), raw = Object.entries(claim.raw || {});
+    setNote((o) => { const x = { ...(o.x || {}) }; for (const a of ownC) if (x[a.h] === undefined) { const hit = raw.find(([k, v]) => n(k) === n(a.h) && v !== "" && v != null); if (hit) { const v = a.k === "date" ? (parseDateAny(hit[1]) || "") : String(hit[1]).trim(); if (v && (a.k !== "list" || (a.o || []).includes(v)) && (a.k !== "yesno" || ["Yes", "No"].includes(v)) && (!["money", "number"].includes(a.k) || /^-?\$?-?[\d,]*\.?\d+$/.test(v))) x[a.h] = v; } } return { ...o, x }; }); }, [ownC.length, claim.id]);
   const subs = saagSubs(saag.status);
   const acts = saagActions(saag.status, saag.sub_status);
   const closed = isClosedSaag(saag);
@@ -12828,6 +12960,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="gt row" style={{ gap: 8 }}><span className="stepn">2</span>Note · saved as one cell in the standard format</div>
         <NoteFieldsRow note={note} setN={setN} />
         <LimitsRow note={note} setN={setN} claim={claim} />
+        <OwnCols add={ownC} val={note.x} onChange={(x) => setNote((n) => ({ ...n, x }))} hint="They go into the client's AR report. Optional." />
         <PreCheck note={note} togglePre={togglePre} setN={setN} />
         <div className="wf-grid" style={{ display: "grid", gridTemplateColumns: attachments ? "minmax(0,2fr) minmax(0,1fr)" : "1fr", gap: 14, marginTop: 10 }}>
           <Field label={<span className="row between" style={{ gap: 8 }}><span>RCA / findings</span>{tpl.data && tpl.data.rows.length > 0 && <span style={{ minWidth: 220, textTransform: "none", letterSpacing: 0 }}><Combo sm value="" onChange={(v) => v && insertTpl(v)} placeholder="Insert a template…" options={tpl.data.rows.map((x) => ({ id: x.id, label: x.title, sub: x.client_name || "" }))} /></span>}</span>}><textarea className="textarea" value={note.findings} onChange={(e) => setN("findings")(e.target.value)} placeholder="What the payer or portal said, the root cause, and what happens next." />
@@ -14506,7 +14639,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
 }
 const AUDIT_LABEL = { "inventory.closeAgain": "Closed claims again that an upload had opened", "inventory.zeroBalance": "Charge used as the balance", "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
-  "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
+  "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "columns.save": "Changed a client's report columns", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Downloaded a production file", "export.page": "Downloaded a file", "file.remove": "Removed a claim file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
