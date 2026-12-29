@@ -1,4 +1,4 @@
-/* Suite 246 (owner, 29 Dec 2026; server 2.264.0 / page 2.309.0): NAEC: a submitter sees earlier work only as counts by date; Unique ID and Allocation date in the Excel ledger. Made-up people only. */
+/* Suite 246 (owner, 29 Dec 2026; server 2.266.0 / page 2.311.0): NAEC: a submitter sees earlier work only as counts by date; Unique ID and Allocation date in the Excel ledger. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
