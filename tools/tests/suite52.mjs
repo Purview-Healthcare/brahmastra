@@ -196,7 +196,7 @@ S("W-05, W-08: Undo after Load the file again, and after the upload's own automa
   app.setToken(TOK["Tina Lead"]);
   await app.uploadClaims({ client_id: sun.id, location_id: downtown.id, kind: "fresh", file_name: "W-08 Nov.xlsx", claims: rows, summary: {}, rows_read: 6 });
   const ids = (await q("SELECT id FROM claims WHERE claim_no IN (?, ?, ?) ORDER BY claim_no", ...rows.slice(0, 3).map((r) => r.claim_no))).map((x) => x.id);
-  await TI("claims.setState", { ids, state: "closed" });
+  await TI("claims.setState", { ids, state: "closed", reason: "Closed in fresh file" });   // as a file closes them (the team's own closing stays: 2.256.0)
   app.setToken(TOK["Tina Lead"]);
   const up = await app.uploadClaims({ client_id: sun.id, location_id: downtown.id, kind: "fresh", file_name: "W-08 Dec.xlsx", claims: rows, summary: {}, rows_read: 6 });
   app.setToken(TOK["Tina Lead"]);
