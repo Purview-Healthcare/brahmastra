@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.256.0";
+const VERSION = "2.258.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5032,7 +5032,7 @@ function alPlan({ claims, users, strategy }) {
 /* The pool (claims.eligible's rule): unassigned claims ('open'), and worked claims whose follow-up date has come (India's date):
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
-// (a claim a ledger posted before 2.256.0 and AR had not closed yet is posted: never given out)
+// (a claim a ledger posted before 2.258.0 and AR had not closed yet is posted: never given out)
 const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND (${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
@@ -8449,14 +8449,14 @@ const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|re
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
 const POSTED_CLOSED_SQL = "(c.state = 'closed' AND c.handoff_status = 'posted')";
 /* A claim the team closed in Brahmastra (the biller's entry, the team lead's Close, or Payment posting completing it) stays closed when a
-   later file still lists it (owner, 29 Dec 2026, 2.256.0: closed accounts came back on the allocations; a posted claim is open for audit
+   later file still lists it (owner, 29 Dec 2026, 2.258.0: closed accounts came back on the allocations; a posted claim is open for audit
    only). A payer take-back is opened by a person: Return to biller, or the Posting ledger. One only an earlier file had closed still opens
    again (that file's word, and the new file says otherwise). */
 const teamClosed = (c) => !!c && c.state === "closed" && (postedClosed(c) || (!/^Closed in \w+ file/.test(c.state_reason || "") && !(c.state_reason === "Upload undone" && !c.last_status_code)));
 /* A claim Posting closed can be read by anyone on its client (owner, 12 Dec 2026, 2.135.0: before, by anyone signed in, on any client). */
 const postedClosedFor = (user, c) => postedClosed(c) && inScope(user, c.client_id);
 async function canViewClaim(env, user, c) { return postedClosedFor(user, c) || (await canSeeClaim(env, user, c)); }
-/* Until 2.256.0 an upload that listed a Posting Closed claim opened it again; a return to the biller still does. The entries and
+/* Until 2.258.0 an upload that listed a Posting Closed claim opened it again; a return to the biller still does. The entries and
    files it had were locked when Posting closed it, and stay locked: the time of the claim's latest such reopening, or 0. */
 async function postedLockAt(env, c) {
   if (!c || !c.id) return 0;
@@ -9742,6 +9742,26 @@ async function fbStacks(env, us, key, today) {
     }
   } catch (e) { console.log("Feedback: no stack in the weekly email: " + str((e && e.message) || e, 200)); }
   return out;
+}
+/* The stack on the feedback window (owner, 29 Dec 2026: "for all the supervisor stack this details should come in the feedback screen so that
+   it would be easy to see share the feedback on the call"): the person's own row of the Stack report, worked out the same way, and nobody
+   else's. A weekly review: that week, and the month up to its Sunday (what the email scores). Daily: the month up to that day. A one-on-one:
+   the month up to yesterday, or up to the day before it was held. A team lead under review gets the team lead's row. A month that is
+   locked shows as locked. */
+async function fbStackRows(env, u, r, today) {
+  const week = r.kind === "week", one1 = r.kind === "one", lead = u.role !== "user", held = one1 && r.sent_at ? istISO(r.sent_at) : today;
+  const to = week ? fbTo("week", r.day) : one1 ? addDays(held, -1) : r.day, month = (week ? addDays(r.day, 3) : to).slice(0, 7), end = stackMonthEnd(month), last = to < end ? to : end;
+  const users = await all(env, "SELECT * FROM users"), team = lead ? users.filter((x) => x.role === "user" && x.reports_to === u.id && tgDeskOf(x)) : [], none = (why) => ({ rows: [], why });
+  if (lead && !team.length) return none("Nobody with a stack reports to them in Shastra.");
+  if (!lead && !tgDeskOf(u)) return none("Their department has no stack here.");
+  if (!lead && fbStageOf(u) === "training") return none("No stack while in Training.");
+  const post = lead ? team.every((x) => tgDeskOf(x) === "posting") : tgDeskOf(u) === "posting", ids = new Set(lead ? team.filter((x) => (tgDeskOf(x) === "posting") === post).map((x) => x.id) : [u.id]), skip = new Set(users.filter((x) => !ids.has(x.id)).map((x) => x.id));
+  const row = async (span, name) => { const v = await (post ? pstackLive(env, month, today, skip, { span }) : stackLive(env, month, today, skip, span)), x = (lead ? v.tls : v.rows).find((y) => y.id === u.id); if (!x || (!lead && !(x.working > 0))) return null;
+    if (!lead && x.sub) ledgerCatPut([x], await ledgerCatCounts(env, "submission", v.first, v.through)); return { name, from: span.first, to: v.through, floor: v.floor.state, locked: false, row: x }; };
+  const list = await Promise.all([week ? row({ first: r.day, last: to }, "Week") : null, row({ first: month + "-01", last }, "Month so far")]), m = list[1];
+  if (last === end) for (const L of (await (post ? pstackLocks : stackLocks)(env, month)).values()) { const x = lead ? (L.data.lead && L.data.lead.id === u.id ? L.data.lead : null) : (L.data.rows || []).find((y) => y.id === u.id); if (x && x.s && !(m && m.locked)) { const f = { name: "Month", from: month + "-01", to: end, floor: "ok", locked: true, row: x }; list[1] = m ? Object.assign(m, f) : f; } }
+  const rows = list.filter(Boolean).map((x) => ({ ...x, row: { ...x.row, locked: x.locked, can_edit: false, can_tick: false, ...(x.row.extra_files ? { extra_files: [] } : {}) } }));
+  return rows.length ? { rows, lead, post, sub: !!rows[0].row.sub, lines: post ? pstackLines() : stackLines(), ticks: lead ? STACK_TICKS : [] } : none("No finished working day of theirs in these dates.");
 }
 const FB_NA = "Not available", fbCut = (v) => (v == null ? FB_NA : Math.floor(v * 1e4 + 1e-6) / 100 + "%"), fbNum = (v) => (v == null ? FB_NA : String(Math.round(v * 100) / 100));
 const fbTotal = (k) => { const s = k.month.s; return { of: k.post ? PSTACK_OUT_OF : STACK_OUT_OF, total: fbNum(s.total), pct: fbCut(s.pct), stack: s.stack }; };
@@ -12040,7 +12060,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
     let c = a.claim;
     x.actedKey = a.key; x.actedAt = now; x.claimId = c ? c.id : null;
     if (act.type === "close") {
-      // The claim closes as posted, open for audit only (owner, 29 Dec 2026, 2.256.0: "can't go in allocation"; from 2.133.0 it waited
+      // The claim closes as posted, open for audit only (owner, 29 Dec 2026, 2.258.0: "can't go in allocation"; from 2.133.0 it waited
       // for the AR biller to close it). The row's own checks passed (balance left $0), or the posting supervisor closed it.
       if (postedClosed(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already closed (posted)"; continue; }
       if (postedWaiting(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already posted"; continue; }
@@ -14666,6 +14686,10 @@ const OPS = {
     const past = await all(env, `SELECT * FROM people_fb WHERE user_id = ? AND (sent_at IS NOT NULL OR due_at < ?) ORDER BY day DESC, kind LIMIT 40`, u.id, now), notes = await fbNotes(env, [r.id, ...past.map((x) => x.id)]), last = past.find((x) => x.kind === "week" && x.sent_at && x.day < r.day);
     return { person: { id: u.id, name: u.name, desk: tgDeskOf(u) }, may, stage: fbStageOf(u), marks: fbMarks(r.stage), time: (await fbTimes(env, [u], today)).get(u.id) || null, fb: { ...fbOut(r, now), fig: er ? { ...fig, audits: er.audits, errors: er.list } : fig, notes: notes.get(r.id) || [] }, last_goal: r.kind === "week" && last ? last.goal : "", history: past.map((x) => ({ ...fbOut(x, now), notes: notes.get(x.id) || [] })) };
   },
+  "people.fbStack": async ({ env, user, payload }) => {
+    const { r, u, may } = await fbRowFor(env, user, payload.id, ""); if (may === "i") throw denied("Informed: you see the numbers and whether it was sent.");
+    return fbStackRows(env, u, r, istISO(Date.now()));
+  },
   "people.fbSend": async ({ env, user, payload }) => {
     const { r, u, pp } = await fbRowFor(env, user, payload.id, "write"), today = istISO(Date.now()), good = str(payload.good, 1000).trim(), note = str(payload.note, 2000).trim(), goal = str(payload.goal, 1000).trim();
     if (r.kind === "one") throw bad("Write a one-on-one as a one-on-one."); if (r.sent_at) throw bad("This one was sent already.");
@@ -17035,7 +17059,7 @@ const OPS = {
     if (final && !payload.again) { try { named = await namedGive(env, user, client, today, bid); } catch (e) { console.log("Assign To: " + errText(e)); } }
     return { batch_id: bid, ...counts, ...(named && named.length ? { named } : {}) };
   },
-  /* Closed claims an upload opened again before 2.256.0, still on a list or in the pool with nothing done on them since: the team lead sees
+  /* Closed claims an upload opened again before 2.258.0, still on a list or in the pool with nothing done on them since: the team lead sees
      them on Upload inventory and closes them again (close: true, only the ids shown). Also the claims Posting completed: opened by an upload, or left
      open for AR by a ledger. Never a claim only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
   "inventory.cameBack": async ({ env, user, payload }) => {
@@ -17054,7 +17078,7 @@ const OPS = {
         AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
         AND (c.last_bucket = 'Closed' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
-    // posted in a ledger before 2.256.0 and still open for AR to close, with nothing done on it since
+    // posted in a ledger before 2.258.0 and still open for AR to close, with nothing done on it since
     const seen = new Set(rows.map((c) => c.id));
     for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
         c.last_worked_on, r.at AS back_at, r.title AS file_name, 1 AS posted, 1 AS ledger
@@ -18981,7 +19005,7 @@ const OPS = {
             stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), id, now, line.slice(0, 300), "attention", h.client_id));
         } else
         // Payment posted: the work is done, so the claim closes for AR (posting QA audits it later).
-        // (2.256.0, owner: a posted claim is open for audit only, so it closes whatever list it was on meanwhile)
+        // (2.258.0, owner: a posted claim is open for audit only, so it closes whatever list it was on meanwhile)
         stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posted', last_effective = CASE WHEN state = 'excluded' THEN last_effective ELSE 'Posting Closed' END, last_bucket = CASE WHEN state = 'excluded' THEN last_bucket ELSE 'Closed' END,
             state_reason = CASE WHEN state IN ('closed','excluded') THEN state_reason ELSE 'Payment posted' END, completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL,
             follow_up_on = CASE WHEN state IN ('closed','excluded') THEN follow_up_on ELSE '' END, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`).bind(now, now, c.id));
