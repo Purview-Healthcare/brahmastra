@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.248.0";
+const VERSION = "2.249.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -10749,12 +10749,17 @@ const nameKey = (s) => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").sp
 const ledgerMonthLabel = (month) => (/^\d{4}-\d{2}$/.test(month) ? MONTHS_LONG[Number(month.slice(5, 7)) - 1] + " " + month.slice(0, 4) : month);
 const ledgerStamp = (ms) => { const d = istDate(ms); return `${String(d.getUTCDate()).padStart(2, "0")} ${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} IST`; };
 const ledgerBase = (lg) => `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}/workbook`;
-/* who may see a client's ledgers of a kind: the admin, the desk people of that kind on the client, AR people in scope (to read) */
+/* who may see a client's ledgers of a kind: the admin, the desk people of that kind who work the client, AR people in scope (to read) */
 function ledgerKindsFor(user, clientId) {
   if (user.is_admin) return LEDGER_KINDS_ALL;
   if (evOnly(user)) return [];
   const desk = deskOf(user);
-  if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return []; return desk === "both" ? LEDGER_KINDS_ALL : desk === "submission" ? ["submission", "fax"] : [desk]; }
+  if (desk) {
+    if (user.resp_clients && user.resp_clients.has(clientId)) return desk === "both" ? LEDGER_KINDS_ALL : desk === "submission" ? ["submission", "fax"] : [desk];
+    // 2.249.0 (owner, 29 Dec 2026: "ledger is available still it's not showing"): everyone on the desk who works the client opens its ledger
+    // too, the people its claims can be given to (onDeskFor), not only its lead and backups. The Fax entry ledger: faxTeamClients.
+    return canEditClient(user, clientId) ? (desk === "both" ? ["posting", "submission"] : [desk]) : [];
+  }
   return inScope(user, clientId) ? LEDGER_KINDS_ALL : [];
 }
 /* the client's Posting / Submission supervisor, or a team lead of the client, or the admin: decides kept-open rows */
