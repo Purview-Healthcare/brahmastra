@@ -61,7 +61,7 @@ if that person leaves, the next save gives it to the biller).
   production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
   itself when a link points to it.
 - **Edit profile has every setting**, 9 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
-  owner, 24 Dec 2026, page 2.261.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
+  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
   8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
 - **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
   with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from

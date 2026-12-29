@@ -1,0 +1,229 @@
+/* Suite 237 (owner, 29 Dec 2026, REC; server 2.259.0 / page 2.305.0): one Submission ledger with two sheets, Fresh Claim Submission and
+   AR Submission (AR's claims come with AR's notes), in place of the Fax entry ledger from January 2027. Made-up people and patients
+   only (Testpatient; the fake Microsoft Graph of suite212). */
+import XLSX from "xlsx"; import fs from "fs"; import path from "path";
+import { makeRig, REPO } from "./rig.mjs";
+const results = []; let section = "";
+const S = (n) => { section = n; console.log("\n## " + n); };
+const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 900))); };
+const IST = 330 * 60000, atIST = (iso, hm) => Date.parse(iso + "T" + hm + ":00Z") - IST;
+let NOW = atIST("2027-01-04", "10:00");
+const realNow = Date.now; Date.now = () => ++NOW;
+const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
+const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]);
+const REASONS = JSON.parse(W.match(/const LEDGER_LISTS = (\{.*?\});\n/)[1]).submission.reasons;
+const TWO = JSON.parse(W.match(/const LEDGER_TWO = (\{.*?\});\n/)[1]), TPL2 = W.match(/two: "([^"]{40})/)[1];
+// ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
+const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
+const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
+  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : /^Fax Entry Ledger/.test(name) ? "fax" : "";
+    OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
+  return it; };
+const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
+const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
+const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
+const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const graph = async (url, init) => {
+  const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
+  OD.calls.push(m + " " + pth);
+  if (OD.busy && m === "PATCH") return J({ error: { message: "The file is locked" } }, 423);
+  let r;
+  if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
+  if (m === "GET" && (r = pth.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child("root", r[1]); return it ? J(out(it)) : J({}, 404); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
+  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
+  if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); const bk = OD.books.get(it.id); bk.bytes = init.body;
+    // the two-sheet template, known by its bytes: the two sheets, their headers in row 2
+    if (Buffer.from(init.body).toString("base64").startsWith(TPL2) && bk.kind === "submission") { bk.two = true; bk.sheets = { [TWO.fresh.name]: [["group"], TWO.fresh.cols.map((c) => c.h + (c.need ? " *" : ""))], [TWO.ar.name]: [["group"], TWO.ar.cols.map((c) => c.h + (c.need ? " *" : ""))], Lists: [] }; } return J(out(it), 201); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
+  const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (b.two && !b.sheets[nm]) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
+  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
+    const rows = sheetOf(r[1], r[2]); if (!rows) return J({ error: { code: "ItemNotFound" } }, 404); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
+    const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
+    return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
+    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
+  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
+    const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
+    // the Next step formula cells are never written; locked columns only while the sheet is unprotected
+    if (b.two && r[2] !== "Lists") { const S0 = r[2] === TWO.ar.name ? TWO.ar : TWO.fresh, w = (body.values || body.formulas)[0].length, hit = S0.cols.slice(c0, c0 + w); if (hit.some((c) => c.kind === "next")) { OD.formulaHit = (OD.formulaHit || 0) + 1; }
+      if (b.protected && hit.some((c) => c.g === "back" || c.g === "sup")) return J({ error: { message: "protected" } }, 400); }
+    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+  return J({ error: "fake graph: no route " + m + " " + pth }, 404);
+};
+const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
+const feed = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: "Sunrise Eye Care", email: "tina@purview-healthcare.com" }),
+  P({ emp_id: "B1", name: "Bea Biller", project: "Sunrise Eye Care", reports_to: "Tina Lead", email: "bea@purview-healthcare.com" }),
+  P({ emp_id: "U1", name: "Uma Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "uma@purview-healthcare.com" }),
+  P({ emp_id: "U2", name: "Udit Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "udit@purview-healthcare.com" }),
+  P({ emp_id: "Q1", name: "Quin Submitlead", position: "Team Lead", department: "Submission", project: "Sunrise Eye Care", email: "quin@purview-healthcare.com" }),
+  P({ emp_id: "U3", name: "Usha Submitter", department: "Submission", project: "Sunrise Eye Care", reports_to: "Quin Submitlead", email: "usha@purview-healthcare.com" })];
+const fetchMock = async (url, init) => {
+  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
+  if (url.includes("graph.microsoft.com")) return graph(url, init);
+  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
+  return J({ ok: false }, 404);
+};
+const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger)/.test(String(a[0]))) return; _log(...a); };
+const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
+const { as, tryOp, sha, app } = rig; const T = (fn) => tryOp(fn);
+const DB = rig.backend.env.DB;
+const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
+await app.seedDemo(() => {});
+const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
+const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
+await A("roster.syncShastra");
+const users = (await A("users.list")).users, U = {};
+for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
+const cl = (await A("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
+await DB.prepare("UPDATE clients SET submission_mode = 'person', submission_lead = ?, submission_backup = ? WHERE id = ?").bind(U.Q1.id, U.U2.id, cl.id).run();
+const setTeam = (ids) => A("clients.saveDeskTeam", { client_id: cl.id, dept: "submission", team: ids });
+await setTeam([U.U1.id, U.U2.id, U.U3.id]);
+await DB.prepare("UPDATE clients SET code = 'REC' WHERE id = ?").bind(cl.id).run(); cl.code = "REC";
+const other = (await A("clients.list")).clients.find((c) => c.id !== cl.id && c.active !== 0 && c.active !== false);
+const loc = (await rows("SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name LIMIT 1", cl.id))[0].name;
+const book = () => [...OD.books.values()].find((b) => b.two), sheet = (k) => book().sheets[TWO[k].name], at = (k, h) => TWO[k].cols.findIndex((c) => c.h === h);
+const serial = (iso) => Math.round(Date.parse(iso + "T00:00:00Z") / 86400000) + 25569;
+const put = (k, o) => { const S1 = sheet(k), r = []; for (const [h, v] of Object.entries(o)) { if (at(k, h) < 0) throw new Error("no column " + h); r[at(k, h)] = v; } S1.push(r); return r; };
+const cell = (r, k, h) => (r[at(k, h)] == null ? "" : r[at(k, h)]);
+let LG; const sync = async () => { NOW += 130000; return (await A("ledger.sync", { id: LG.id })).results[0]; };
+const dbRow = async (r, k) => (await rows("SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, cell(r, k, "Row ID")))[0];
+const fresh = (n, o = {}) => ({ "Entry Date": serial("2027-01-04"), "Fax Date": serial("2027-01-03"), "Entered By (Emp ID)": "U3", Type: "Vision", "File Name/Location": "Fax folder / fax" + n + ".pdf", "Page No.": "2", "Auth#": "AU" + n, "Primary Ins ID#": "INS" + n,
+  "Patient name": "Testpatient Fax" + n, DOB: serial("1980-05-06"), DOS: serial("2026-12-2" + n), Location: loc, Payer: "VSP", Billed: 100 + n, ...o });
+const pool = (await A("claims.list", { client_id: cl.id, state: "open", page_size: 300 })).rows.filter((c) => !c.assigned_to && c.claim_no).slice(0, 5);
+await A("alloc.apply", { client_id: cl.id, assignments: pool.map((c) => ({ id: c.id, user_id: U.B1.id })) });
+const RESUB = { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" };
+const send = async (c, findings) => { await U.B1.as("queue.open", { id: c.id }); return U.B1.as("queue.complete", { id: c.id, saag: RESUB, note: { source: "Portal", findings }, desk: true }); };
+
+S("0. The template is what the sync reads");
+{
+  const wb = XLSX.read(Buffer.from(W.match(/two: "([A-Za-z0-9+/=]+)"/)[1], "base64"), { type: "buffer" });
+  for (const k of ["fresh", "ar"]) { const head = XLSX.utils.sheet_to_json(wb.Sheets[TWO[k].name], { header: 1 })[1].map((h) => String(h).replace(/ \*$/, "")); ok(TWO[k].name + ": the same headers", JSON.stringify(head) === JSON.stringify(TWO[k].cols.map((c) => c.h)), head);
+    const asked = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Type", "File Name/Location", "Page No.", "Auth#", "Primary Ins ID#", "DOB", "Submission Mode", "Status", "Submission Comments"];
+    ok(TWO[k].name + ": the owner's columns, no Responsibility, Claim kind or Submission type", asked.every((h) => head.filter((x) => x === h).length === 1) && !["Responsibility", "Claim kind", "Submission type", "Mode"].some((h) => head.includes(h)), head); }
+  ok("AR Notes only on AR Submission", TWO.ar.cols.some((c) => c.h === "AR Notes") && !TWO.fresh.cols.some((c) => c.h === "AR Notes"));
+}
+
+S("1. The ledger is made with the two sheets, the empty Fax entry ledger goes");
+{
+  // a January Fax entry ledger made in December, nobody typed in it
+  await DB.prepare("INSERT INTO ledgers (id, client_id, kind, month, title, name, path, item_id, drive_id, web_url, mode, history, active, created_at) VALUES ('fx1', ?, 'fax', '2027-01', 'Jan 2027', 'f.xlsx', 'p', 'nofile', 'd1', '', 'live', 0, 1, ?)").bind(cl.id, NOW).run();
+  const m = await A("ledger.create", { client_id: cl.id, kind: "submission" });
+  LG = (await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2027-01'", cl.id))[0];
+  ok("made, with the two-sheet template", m.ledgers[0].made && LG.layout === "two" && book() && sheet("fresh").length === 2, LG);
+  ok("the empty Fax entry ledger is off", (await rows("SELECT active FROM ledgers WHERE id = 'fx1'"))[0].active === 0);
+  const f = await T(() => A("ledger.create", { client_id: cl.id, kind: "fax" }));
+  ok("a new Fax entry ledger is refused, and it says why", !f.ok && /Fresh Claim Submission/.test(f.err || f.error || JSON.stringify(f)), f);
+  const l = await A("ledger.list", { client_id: cl.id }); ok("the page knows: no fax button", l.no_fax === true && l.ledgers.find((x) => x.id === LG.id).two === true);
+  if (other) { await A("ledger.create", { client_id: other.id, kind: "submission" }); ok("another client keeps the one-sheet ledger", (await rows("SELECT layout FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2027-01'", other.id))[0].layout === "" && (await A("ledger.list", { client_id: other.id })).no_fax === false); }
+  await A("ledger.setMode", { id: LG.id, mode: "live", note: "go live for the test" });
+}
+
+S("2. Fresh claims typed, nobody worked them yet");
+const r1 = put("fresh", fresh(1)), r2 = put("fresh", fresh(2, { "Entered By (Emp ID)": "", Type: "" })), r3 = put("fresh", fresh(3, { "Page No.": "" }));
+{
+  const s = await sync(); ok("read", s.ok && s.rows === 3, s);
+  ok("a good row: new claim, to work", cell(r1, "fresh", "Brahmastra result") === "New claim: to work" && cell(r1, "fresh", "Problem") === "" && cell(r1, "fresh", "Row ID"), r1);
+  ok("the hard ones missing: Needs fixing, named", cell(r2, "fresh", "Brahmastra result") === "Needs fixing" && /Entered By \(Emp ID\) missing; Type missing/.test(cell(r2, "fresh", "Problem")), cell(r2, "fresh", "Problem"));
+  ok("page missing: still to work, said in Problem", cell(r3, "fresh", "Brahmastra result") === "New claim: to work" && /Page No\. missing/.test(cell(r3, "fresh", "Problem")));
+  const b = (await U.Q1.as("ledger.rows", { id: LG.id })).rows.find((x) => x.patient === "Testpatient Fax1");
+  ok("on the board: the fax details, Regular submission, Vision", b.more["Primary Ins ID#"] === "INS1" && b.more.DOB === "05/06/1980" && b.more["Entered By (Emp ID)"] === "U3" && b.sheet_key === "fresh" && b.category === "Regular submission" && b.ctype === "Vision", b);
+  await sync(); /* the submitter's Emp ID goes in */ const w = r1.slice(); const s2 = await sync(); ok("a second read changes nothing", s2.wrote === 0 && s2.changed === 0, s2);
+  ok("the row stays as typed", JSON.stringify(w) === JSON.stringify(r1));
+  // a fax detail corrected later is kept
+  r1[at("fresh", "Auth#")] = "AU-NEW"; await sync(); ok("a corrected Auth# is read", JSON.parse((await dbRow(r1, "fresh")).data_json)["Auth#"] === "AU-NEW");
+  const cnt = async (who) => (await who("ledger.faxBoard", { client_id: cl.id })).ledgers[0];
+  const x = await cnt(U.Q1.as); ok("counts by Entered By on the Submission desk", x.two && x.rows === 3 && x.by_emp.find((p) => p.emp === "U3").entered === 2 && x.fix_n === 1, x);
+}
+
+S("3. The submitter picks the Status in the Excel");
+{
+  r1[at("fresh", "Submission date")] = serial("2027-01-04"); r1[at("fresh", "Submission Mode")] = "Electronic"; r1[at("fresh", "Status")] = "Submitted"; r1[at("fresh", "Submitted by (Emp ID)")] = "U1"; r1[at("fresh", "Submission Comments")] = "Sent in the morning batch";
+  r3[at("fresh", "Status")] = "Not submitted"; r3[at("fresh", "Submitted by (Emp ID)")] = "U1";
+  const s = await sync();
+  const c = (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax1'", cl.id));
+  ok("Submitted: added to AR as submitted, with its follow-up", c.length === 1 && c[0].handoff_status === "submitted" && c[0].follow_up_on, [s, c, cell(r1, "fresh", "Problem")]);
+  const raw = JSON.parse((c[0] || {}).raw_json || "{}"); ok("the fax details are on the claim", raw["Primary Ins ID#"] === "INS1" && raw["File Name/Location"] === "Fax folder / fax1.pdf" && raw.DOB === "05/06/1980" && raw["Auth#"] === "AU-NEW", raw);
+  ok("the sheet says it", /^Submitted/.test(cell(r1, "fresh", "Brahmastra result")), cell(r1, "fresh", "Brahmastra result"));
+  ok("Not submitted without why: Needs fixing", /Submission Comments/.test(cell(r3, "fresh", "Problem")), cell(r3, "fresh", "Problem"));
+  r3[at("fresh", "Submission Comments")] = "Page 2 of the fax cannot be read"; await sync(); ok("with a comment: Not submitted, kept", cell(r3, "fresh", "Brahmastra result") === "Not submitted" && cell(r3, "fresh", "Problem") === "", cell(r3, "fresh", "Problem"));
+  const n = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  r1[at("fresh", "Page No.")] = "3"; await sync(); ok("a page corrected after that adds nothing twice", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n && /^Submitted/.test(cell(r1, "fresh", "Brahmastra result")));
+}
+
+S("4. Need AR assistance from the Fresh sheet");
+{
+  r3[at("fresh", "Status")] = "Need AR assistance"; r3[at("fresh", "Submission Comments")] = "Ask the office for a clear page"; await sync();
+  const c = (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax3'", cl.id))[0];
+  ok("the claim goes to AR, no Reason needed", !!c && /Sent to AR team lead/.test(cell(r3, "fresh", "Brahmastra result")), [cell(r3, "fresh", "Brahmastra result"), cell(r3, "fresh", "Problem")]);
+  ok("AR reads the submitter's comment and the sheet's name", c && (await rows("SELECT comment FROM notes WHERE claim_id = ?", c.id)).some((x) => /Ask the office for a clear page/.test(x.comment) && /Fresh Claim Submission sheet, row 5/.test(x.comment)), await rows("SELECT comment FROM notes WHERE claim_id = ?", c && c.id));
+}
+
+S("5. AR's claims come to AR Submission with AR's notes");
+let a1;
+{
+  await DB.prepare("UPDATE claims SET raw_json = ? WHERE id = ?").bind(JSON.stringify({ DOB: "02/03/1975", "Auth#": "AUTH77", Type: "Medical" }), pool[0].id).run();
+  await send(pool[0], "Payer says the modifier is wrong, resubmit with 25"); await sync();
+  const list = sheet("ar").slice(2).filter((r) => r && cell(r, "ar", "Claim # / Invoice")); a1 = list[0];
+  ok("one row on AR Submission, none on Fresh", list.length === 1 && String(cell(a1, "ar", "Claim # / Invoice")) === String(pool[0].claim_no) && sheet("fresh").length === 5, list);
+  ok("with what AR wrote", /Need to Resubmit/.test(cell(a1, "ar", "AR Notes")) && /Bea Biller: .*modifier is wrong, resubmit with 25/.test(cell(a1, "ar", "AR Notes")), cell(a1, "ar", "AR Notes"));
+  ok("the claim's own DOB, Auth# and Type", cell(a1, "ar", "DOB") === serial("1975-02-03") && cell(a1, "ar", "Auth#") === "AUTH77" && cell(a1, "ar", "Type") === "Medical", a1);
+  ok("Submission Comments is left for the submitter", cell(a1, "ar", "Submission Comments") === "" && cell(a1, "ar", "Brahmastra result") === "From AR: to work");
+  const b = (await U.Q1.as("ledger.rows", { id: LG.id })).rows.find((x) => x.sheet_key === "ar"); ok("on the board: AR submission with the notes", b.category === "AR submission" && /modifier is wrong/.test(b.more["AR Notes"]), b);
+  const s2 = await sync(); ok("not twice", s2.from_ar === 0 && s2.rows === 4, s2);
+}
+
+S("6. Assigned and worked in Brahmastra");
+{
+  const rid = cell(a1, "ar", "Row ID");
+  await U.Q1.as("ledger.assign", { id: LG.id, rids: [rid], user_id: U.U1.id }); await sync();
+  ok("the Emp ID goes on the AR sheet", cell(a1, "ar", "Submitted by (Emp ID)") === "U1", a1);
+  const r = await U.U1.as("ledger.work", { id: LG.id, rids: [rid], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Resubmitted with modifier 25" });
+  ok("saved with nothing to fix", r.done === 1 && r.waiting === 0 && !r.fix.length, r);
+  ok("Status, Submission Mode and Submission Comments are in the sheet", cell(a1, "ar", "Status") === "Submitted" && cell(a1, "ar", "Submission Mode") === "Portal" && cell(a1, "ar", "Submission Comments") === "Resubmitted with modifier 25" && /^Submitted/.test(cell(a1, "ar", "Brahmastra result")), a1);
+  ok("AR has it back as submitted", (await rows("SELECT handoff_status FROM claims WHERE id = ?", pool[0].id))[0].handoff_status === "submitted");
+  put("fresh", fresh(5)); await sync(); const r5 = sheet("fresh")[5];
+  const h = await U.Q1.as("ledger.work", { id: LG.id, rids: [cell(r5, "fresh", "Row ID")], step: "client", reason: REASONS[0], comment: "Need the front of the card" }).catch((e) => ({ err: e.message }));
+  ok("Need client assistance on a fresh claim", !h.err && cell(r5, "fresh", "Status") === "Need client assistance", h);
+  ok("the Next step formula was never written over", !OD.formulaHit, OD.formulaHit);
+}
+
+S("6b. Claims go to the client card's Submission person by themselves; what they did counts");
+{
+  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.U1.id, cl.id).run();
+  const n0 = (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n;
+  const a = put("fresh", fresh(6)), b = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U3" })), c = put("fresh", fresh(8, { Payer: "" })); await sync();
+  const mine = async (who, r) => (await who("ledger.rows", { id: LG.id })).rows.find((x) => x.rid === cell(r, "fresh", "Row ID"));
+  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 1);
+  await sync(); ok("then the Emp ID is in the sheet", cell(a, "fresh", "Submitted by (Emp ID)") === "U1");
+  ok("a name typed in the sheet stays", cell(b, "fresh", "Submitted by (Emp ID)") === "U3" && (await mine(U.U3.as, b)).mine === true);
+  ok("a row not typed fully is nobody's yet", cell(c, "fresh", "Submitted by (Emp ID)") === "");
+  c[at("fresh", "Payer")] = "VSP"; await sync(); await sync(); ok("typed fully: it goes to the submitter", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  a[at("fresh", "Submission Comments")] = "Called the office"; await sync(); let x = await mine(U.U1.as, a);
+  ok("a comment and no Status: still theirs, and it says pick the Status", !x.next_step && x.mine && /Pick the Status/.test(x.problem), x);
+  a[at("fresh", "Status")] = "Not submitted"; a[at("fresh", "Date worked")] = ""; await sync(); x = await mine(U.U1.as, a);
+  ok("Status and comment: done, with today as the day worked", x.next_step === "Not submitted" && !x.mine && x.status === "hold" && x.work_day === "2027-01-04", x);
+  NOW += 86400000; await sync(); ok("the day worked does not move the next day", (await mine(U.U1.as, a)).work_day === "2027-01-04");
+  // AR's claim given to someone on the desk goes to them, any other to the submitter
+  await send(pool[1], "Resubmit, wrong member ID"); await sync(); await sync(); const r2 = sheet("ar").find((r) => r && String(cell(r, "ar", "Claim # / Invoice")) === String(pool[1].claim_no));
+  ok("AR's claim: the submitter's too", cell(r2, "ar", "Submitted by (Emp ID)") === "U1", r2);
+  const au = await A("sqa.list", { client_id: cl.id, from: "2027-01-01", to: "2027-01-31" }); ok("both sheets' worked claims are in the Submission audit", au.rows.some((r) => r.rid === cell(a, "fresh", "Row ID")) && au.rows.some((r) => r.rid === cell(a1, "ar", "Row ID")), au.rows.map((r) => [r.claim_no, r.emp, r.work_day]));
+  // the stack's number: Submitted 1, any other 0.5
+  const w = (await rows("SELECT next_step, emp_id, work_day FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND next_step <> ''", LG.id)); ok("every worked row has an Emp ID and a day for the stack", w.length >= 4 && w.every((r) => r.emp_id && r.work_day), w);
+}
+
+S("7. When something is wrong with the file");
+{
+  const keep = book().sheets[TWO.ar.name]; delete book().sheets[TWO.ar.name];
+  const s = await sync(); ok("a sheet renamed or deleted: said by name, rows kept", s.ok === false && /AR Submission sheet is missing/.test(s.error) && (await rows("SELECT COUNT(*) AS n FROM ledger_rows WHERE ledger_id = ? AND gone = 1", LG.id))[0].n === 0, s);
+  book().sheets[TWO.ar.name] = keep;
+  const h = sheet("fresh")[1], was = h[at("fresh", "Auth#")]; h[at("fresh", "Auth#")] = "Authorization"; const s2 = await sync(); ok("a header renamed: said by name", s2.ok === false && /Fresh Claim Submission sheet is missing columns: Auth#/.test(s2.error), s2);
+  h[at("fresh", "Auth#")] = was; const s3 = await sync(); ok("put back: reads again", s3.ok && s3.gone === 0, s3);
+  const f = await T(() => A("ledger.fillEmp", { id: LG.id })); ok("Fill Emp IDs is refused", !f.ok);
+}
+Date.now = realNow;
+const bad = results.filter((r) => !r.pass); console.log(`\n==== ${results.length - bad.length} passed, ${bad.length} failed of ${results.length}`); for (const b of bad) console.log("FAILED: " + b.section + " / " + b.name);
+process.exit(bad.length ? 1 : 0);

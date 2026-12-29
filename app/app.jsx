@@ -2509,6 +2509,8 @@ const HELP_FRESH = [
 const HELP_MORE = [
   { id: "deskbulk", t: "Finish many claims at once", k: "bulk many claims at once tick all complete together mass select", who: "Payment posting and Submission people", f: "d dl",
     s: ["Open your desk tab. Filter by payer, provider or patient if you want.", "Tick the claims, or the box on top for every claim shown.", "Press the choice for all of them, for example Completed or Pending, and write the comment.", "Payment posting Completed stays one claim at a time, because each claim has its own amounts."], to: [["handoffs"]] },
+  { id: "twosheets", t: "Submission ledger with two sheets", k: "rec submission ledger fresh claim submission ar submission fax entry date file name page auth ins id ar notes status submission comments", who: "REC Submission and data entry people", f: "d dl",
+    s: ["Open the Submission tab and press Open ledger in OneDrive.", "Fresh Claim Submission: type each fax claim, with Entered By, Type, file name, page and Ins ID.", "AR Submission: claims AR sent come here by themselves, with the AR notes.", "Pick the Status (Submitted, Not submitted, Need AR assistance or Need client assistance) and write Submission Comments. You can set the same status in Brahmastra."], to: [["handoffs"]] },
   { id: "returnbiller", t: "Return a claim to a biller or a desk", k: "return claim biller desk send back give back again error no error", who: "AR team leads and managers", f: "l",
     s: ["Open Claims and open the claim. Under Team lead actions press Return to biller.", "Say where the error is: AR, Payment posting or Submission.", "Pick Error (it counts in the quality score) or No error (a new update came).", "Write why, and what they must do now. It goes first on their list.", "For many claims at once, tick them on Claims and press Return to biller."], to: [["claims"]] },
   { id: "limits", t: "TFL / AFL list", k: "tfl afl limit days timely filing appeal limits", who: "AR team leads and up", f: "l",
@@ -6522,7 +6524,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
     </Modal>
   );
 }
-/* Edit profile: the steps on the left, ✓ done or ! to fill; a click goes to the step. Owner, 24 Dec 2026 (2.261.0): everyone in one RACI
+/* Edit profile: the steps on the left, ✓ done or ! to fill; a click goes to the step. Owner, 24 Dec 2026 (2.260.0): everyone in one RACI
    step (sub tabs R, A, C, I), then the auditor of each scope, then every file in one Files step. */
 const PROFILE_MORE = (c, me) => [["6", "Quality & Audit"], ["7", "Files"], ["8", "Sharing"], ...(me.role === "supervisor" ? [["9", "Emails"]] : [])];
 // the steps a client cannot be saved without (owner rule 15 Dec 2026): name, scope, target or TAT, accountable team lead (2.178.0: tagged Must)
@@ -6827,7 +6829,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           : `${locOff.l.name} is taken off uploads and allocation: an upload leaves its rows out. Its claims stay as they are.`) + " Switch it on again here if the work starts again."} />}
       {prof && <ClientProfileForm ctx={ctx} me={me} key={prof.client ? prof.client.id : "new"} client={prof.client} made={prof.made} extra={{ dir, ledgerQ, qaQ, reload, raciQ, wb: wbStatus, busyFolders: busy, makeFolders }} onClose={() => { setProf(null); reload(); }}
         onSaved={async (cl, how) => { // Add client (2.174.0): the card stays open on the new client, as Edit profile, to finish the other steps
-          // Save RACI (2.261.0): saved, and the card stays open on the client as it is now
+          // Save RACI (2.260.0): saved, and the card stays open on the client as it is now
           if (how && how.stay && cl) { try { const r = await rpc("clients.list"); const nc = (r.clients || []).find((x) => x.id === cl.id); if (nc) setProf((x) => ({ ...x, client: nc })); } catch (e) { setProf(null); } reload(); raciQ.reload && raciQ.reload(); return; }
           if (how && how.made && cl) { try { const r = await rpc("clients.list"); const nc = (r.clients || []).find((x) => x.id === cl.id); setProf(nc ? { client: nc, made: true } : null); } catch (e) { setProf(null); } reload(); raciQ.reload && raciQ.reload(); qaQ.reload && qaQ.reload(); return; }
           setProf(null); reload(); }} />}
@@ -11416,7 +11418,7 @@ function ClientLedgers({ c, lq, me }) {
     <div className="od-box mt8">
       <div className="small row between"><b>Ledgers</b><span className="row" style={{ gap: 6 }}>{me.is_admin && <button className="btn sm" disabled={busy} onClick={() => setImp(true)} title="Bring a past Posting or Submission ledger (Excel) into its own ledger, in Test mode">Import past ledger</button>}
         {canMake && <button className="btn sm" disabled={busy} onClick={make} title="One Posting and one Submission ledger a month, covering every location">Make this month's ledgers</button>}
-        {canMake && !list.some((l) => l.kind === "fax" && !l.history) && <button className="btn sm" disabled={busy} onClick={makeFax} title="Data entry types each fax claim here; Brahmastra puts it on the Submission desk and writes the status back">Make Fax entry ledger</button>}</span></div>
+        {canMake && !(lq.data && lq.data.no_fax) && !list.some((l) => l.two || (l.kind === "fax" && !l.history)) && <button className="btn sm" disabled={busy} onClick={makeFax} title="Data entry types each fax claim here; Brahmastra puts it on the Submission desk and writes the status back">Make Fax entry ledger</button>}</span></div>
       {!list.length ? <div className="tiny muted mt8">No ledgers yet.{canMake ? " Make this month's: one Posting and one Submission ledger in OneDrive, covering every location." : ""}</div>
         : <table className="od-files"><tbody>{list.map((l) => <tr key={l.id}>
           <td className="b">{LEDGER_KIND_UI[l.kind]}<div className="tiny muted">{l.title}</div>
@@ -11688,10 +11690,13 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   // the claims AR sent, they are on the AR claims tab; one of their own that needs fixing in the sheet stays, it shows nowhere else
   const own = (r) => r.as_user === me.id || (!!me.emp_id && String(r.emp_id || "").toUpperCase() === String(me.emp_id).toUpperCase());
   const isAr = (r) => /^AR /.test(r.category || ""), allRows = (rq.data && rq.data.rows) || [];
-  const rows0 = useMemo(() => (noAr ? allRows.filter((r) => !isAr(r) || (ledgerTabOf(r) === "fix" && own(r))) : allRows), [rq.data, noAr]);
+  const rowsU = useMemo(() => (noAr ? allRows.filter((r) => !isAr(r) || (ledgerTabOf(r) === "fix" && own(r))) : allRows), [rq.data, noAr]);
+  // 2.305.0 (owner, 29 Dec 2026): a submitter's claims are Pending until a Status and a comment are on them, then Completed; Everyone's rows has the whole ledger
+  const [mv, setMv] = useState("pending"), isDone = (r) => !!r.work_wait || r.status === "recorded" || (!!r.next_step && r.status !== "problem"), inMv = (r, k) => k === "all" || (!r.gone && own(r) && isDone(r) === (k === "done"));
+  const rows0 = useMemo(() => (noAr ? rowsU.filter((r) => inMv(r, mv)) : rowsU), [rowsU, noAr, mv]);
   // a submitter or poster starts on their own claims to work (owner, 29 Dec 2026); once for each ledger
   const mineSeen = useRef("");
-  useEffect(() => { if (!rq.data || !lg || rq.data.ledger.id !== lg.id || mineSeen.current === lg.id) return; mineSeen.current = lg.id; if (me.role !== "supervisor" && rq.data.rows.some((r) => r.mine && !(noAr && isAr(r)))) setF0((x) => (x.tab ? x : { ...x, tab: "mine" })); }, [rq.data, lg && lg.id]);
+  useEffect(() => { if (!rq.data || !lg || rq.data.ledger.id !== lg.id || mineSeen.current === lg.id) return; mineSeen.current = lg.id; if (me.role !== "supervisor" && !noAr && rq.data.rows.some((r) => r.mine)) setF0((x) => (x.tab ? x : { ...x, tab: "mine" })); }, [rq.data, lg && lg.id]);
   const posting = lg ? lg.kind === "posting" : true;
   const qn = f.q.trim().toLowerCase();
   const inRange = (d, a, b) => (!a || (d && d >= a)) && (!b || (d && d <= b));
@@ -11712,7 +11717,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   const [oldest, setOldest] = useState(true);
   const rowsT = f.tab ? base.filter((r) => ledgerOn(r, f.tab)) : base;
   const rows = oldest && rowsT.some((r) => r.wait) ? [...rowsT].sort((a, b) => (a.wait ? a.wait.from : Infinity) - (b.wait ? b.wait.from : Infinity) || a.row_no - b.row_no) : rowsT;
-  const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && !(noAr && ["arsub", "regsub"].includes(k)) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
+  const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && !(noAr && (["arsub", "regsub"].includes(k) || (mv !== "all" && ["mine", "submitted", "pending"].includes(k) && !(mv === "done" && k === "submitted")))) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
     .map(([k, l, c]) => { const xs = base.filter((r) => ledgerOn(r, k)); return { k, l, c, n: xs.length, amt: xs.reduce((a, r) => a + ledgerAmt(r, posting), 0) }; });
   const eobMissing = rows0.filter(ledgerEobMissing).length;
   const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
@@ -11738,9 +11743,9 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   const [ret, setRet] = useState(null), [hist, setHist] = useState(null);
   const byWord = isSub ? "Submitted by" : "Posted by", amtWord = isSub ? "Billed" : "Paid", codeWord = isSub ? "Rejection code" : "Denial code (CARC / RARC)";
   // the CSV's headings are the Excel's own; the ones only Brahmastra has come last
-  const csv = () => { downloadText(arrayCSV(["Row", "Claim # / Invoice", "Patient name", "DOS", "Location", "Payer", amtWord, "Next step", "Reason", posting ? "Payment type" : "Status", codeWord, "Supervisor decision", "Supervisor comment", "Brahmastra result", "Problem", byWord + " (name)", "Supervisor (name)", "AR / TL answer", ...(hasCat ? [byWord + " (Emp ID)", "Category", ...(isSub ? ["Claim type", "Worked before", "Old DOW", "Old notes"] : [])] : []), "In AR inventory", "Assigned to", ...(hasCat ? ["Working days waiting", "Late"] : [])],
+  const csv = () => { downloadText(arrayCSV(["Row", "Claim # / Invoice", "Patient name", "DOS", "Location", "Payer", amtWord, "Next step", "Reason", posting ? "Payment type" : "Status", codeWord, "Supervisor decision", "Supervisor comment", "Brahmastra result", "Problem", byWord + " (name)", "Supervisor (name)", "AR / TL answer", ...(hasCat ? [byWord + " (Emp ID)", "Category", ...(isSub ? ["Claim type", "Worked before", "Old DOW", "Old notes"] : [])] : []), "In AR inventory", "Assigned to", ...(hasCat ? ["Working days waiting", "Late"] : []), ...(rows.some((r) => r.more) ? ["Sheet", ...LEDGER_FAX_COLS] : [])],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, amtWord), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.sup_dec, r.sup_note, r.result, r.problem,
-      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category, ...(isSub ? [r.ctype || "", ...(r.before ? [r.before.label, r.before.day, r.before.note] : ["", "", ""])] : [])] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : [])])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`, { client_id: lg.client_id }); };
+      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category, ...(isSub ? [r.ctype || "", ...(r.before ? [r.before.label, r.before.day, r.before.note] : ["", "", ""])] : [])] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : []), ...(rows.some((x) => x.more) ? [r.sheet_key === "ar" ? "AR Submission" : "Fresh Claim Submission", ...LEDGER_FAX_COLS.map((h) => (r.more || {})[h] || "")] : [])])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`, { client_id: lg.client_id }); };
   const eobF = rq.data && rq.data.eob_folder;
   /* 2.289.0 (owner, 28 Dec 2026: "so many filters... make it compact", "the same title as we have in Excel"): search and the Excel columns a
      supervisor looks by always show; the rest are under More filters, and one with nothing to choose between is not shown. */
@@ -11785,6 +11790,8 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
         {lg && <div className="tiny muted mt4" title={lg.path}>{ledgerSyncLine(lg)}</div>}
         {!lg && <LedgerClients all={allK} month={lq.data && lq.data.month} kind={kind} onOpen={onClient} />}
       </div>
+      {lg && noAr && <div className="row" style={{ gap: 5 }} role="group" aria-label="My claims">{[["pending", "Pending"], ["done", "Completed"], ["all", "Everyone's rows"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (mv === k ? "on" : "")} aria-pressed={mv === k} onClick={() => { setMv(k); setF(LEDGER_F0); }}
+        title={k === "pending" ? "Your claims with no Status yet, and the ones to fix" : k === "done" ? "Your claims with a Status and a comment" : "Everyone's rows in this ledger"}>{l} {fmtInt(rowsU.filter((r) => !r.gone && inMv(r, k)).length)}</button>)}</div>}
       {lg && <div className="ledger-cards" role="group" aria-label="Ledger cards">{cards.map((x) => <button key={x.k || "all"} type="button" className={"claim-card" + (f.tab === x.k ? " on" : "")} style={{ "--cc": x.c }} aria-pressed={f.tab === x.k}
         onClick={() => setF({ ...f, tab: f.tab === x.k ? "" : x.k, res: "" })}><span className="cc-l">{x.l}</span><span className="cc-n">{fmtInt(x.n)}</span><span className="cc-a">{fmtUsd0(x.amt)}{x.k ? "" : posting ? " net" : " billed"}</span></button>)}</div>}
       {lg && <div className="row top" style={{ gap: 12, alignItems: "flex-start" }}>
@@ -11836,12 +11843,12 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
             <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{canPick(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
-              <td className="small mono">{r.row_no}<div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setHist(r)} title="Everything that happened to this line, also with no AR claim">History</button></div></td>
+              <td className="small mono">{r.row_no}{r.more && <div className="tiny muted" style={{ fontFamily: "inherit" }}>{r.sheet_key === "ar" ? "AR sheet" : "Fresh sheet"}</div>}<div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setHist(r)} title="Everything that happened to this line, also with no AR claim">History</button></div></td>
               <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}</td>
               {showCat && <td className="small">{r.category ? <span className={"badge " + (/^AR /.test(r.category) ? "purple" : "gray")}>{r.category}</span> : "–"}</td>}
               {hasCat && <td className="small nowrap">{r.wait ? <span className={r.wait.late ? "badge red" : ""} title={"In since " + fmtWhen(r.wait.from) + (r.wait.late ? ": past the client's TAT" : "") + ". Weekends and holidays are not counted."}>{r.wait.days < 1 ? "Today" : plural(r.wait.days, "day")}{r.wait.late ? " · late" : ""}</span> : "–"}</td>}
-              <td className="small">{r.patient}</td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
-              <td className="small">{r.payer}{r.ctype && <div className="tiny"><span className={"badge " + (r.ctype === "Vision" ? "blue" : "purple")}>{r.ctype}</span></div>}</td><td className="small">{ledgerNum(ledgerD(r, amtWord)) != null ? fmtMoney(ledgerNum(ledgerD(r, amtWord)), 2) : "–"}</td><td className="small" style={r.before ? { minWidth: 190 } : r.can_set ? { minWidth: 130 } : undefined}>{r.next_step}<WorkedBefore b={r.before} note={!/ · Before: /.test(ledgerD(r, "Comment"))} />{r.can_set && <div className={r.next_step || r.before ? "mt4" : ""}><button type="button" className={"btn sm" + (r.mine ? " primary" : "")} onClick={() => setUpd([r])}>{r.next_step ? "Change status" : "Update status"}</button></div>}</td><td className="small" style={ledgerD(r, "Comment").length > 60 ? { minWidth: 260, maxWidth: 320 } : { maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}</td>
+              <td className="small">{r.patient}<LedgerFaxLines m={r.more} /></td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
+              <td className="small">{r.payer}{r.ctype && <div className="tiny"><span className={"badge " + (r.ctype === "Vision" ? "blue" : "purple")}>{r.ctype}</span></div>}</td><td className="small">{ledgerNum(ledgerD(r, amtWord)) != null ? fmtMoney(ledgerNum(ledgerD(r, amtWord)), 2) : "–"}</td><td className="small" style={r.before ? { minWidth: 190 } : r.can_set ? { minWidth: 130 } : undefined}>{r.next_step}<WorkedBefore b={r.before} note={!/ · Before: /.test(ledgerD(r, "Comment"))} />{r.can_set && <div className={r.next_step || r.before ? "mt4" : ""}><button type="button" className={"btn sm" + (r.mine ? " primary" : "")} onClick={() => setUpd([r])}>{r.next_step ? "Change status" : "Update status"}</button></div>}</td><td className="small" style={ledgerD(r, "Comment").length > 60 ? { minWidth: 260, maxWidth: 320 } : { maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}{r.more && r.more["AR Notes"] && <div className="tiny" style={{ minWidth: 200 }} title={r.more["AR Notes"]}><b>AR notes:</b> {r.more["AR Notes"].length > 160 ? r.more["AR Notes"].slice(0, 160) + "…" : r.more["AR Notes"]}</div>}</td>
               {showDec && <td className="small" style={{ maxWidth: 240 }}>{!(sup && pickable(r)) ? r.sup_dec ? <>{r.sup_dec}{r.sup_note && <div className="tiny muted">"{r.sup_note}"</div>}</> : <span className="tiny muted">{pickable(r) ? "Not decided yet" : "–"}</span> : <div className="ledger-act">
                 <select className="input sm" value={actOf(r)} onChange={(e) => setAct(r, "d", e.target.value)} aria-label={"Action for row " + r.row_no}>
                   {r.status !== "review" && <option value="">Pick an action…</option>}
@@ -11857,7 +11864,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
                 <div className="tiny muted">{r.as_done ? `"${r.as_done_note}" · ${fmtWhen(r.as_done)}` : r.as_note}</div>
                 {!r.as_done && (r.as_user === me.id || sup) && <button className="btn sm mt4" onClick={() => setDoneRow(r)}>Done…</button>}</> : r.can_work && r.emp_id ? <>{r.emp_name || r.emp_id} <span className="badge amber">To work</span></> : <span className="tiny muted">{r.can_work ? "Nobody yet" : "–"}</span>}</td>
               <td className="tiny" style={{ maxWidth: 220 }}>{r.answer}</td></tr>; })}
-              {rq.data && !rows.length && <tr><td colSpan={18}><Empty>{rows0.length ? "No row matches the filters." : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
+              {rq.data && !rows.length && <tr><td colSpan={18}><Empty>{rows0.length ? "No row matches the filters." : noAr && mv !== "all" && rowsU.length ? (mv === "done" ? "Nothing completed yet." : "Nothing pending. New claims given to you show here.") : "No rows yet. Type them in the ledger; Brahmastra reads it every 2 minutes."}</Empty></td></tr>}</tbody></table></div>
           {lg && !rows.some(canPick) && rows.length > 0 && <div className="tiny muted mt8" role="note">{lg.mode !== "live" ? "Test mode: no tick boxes and nothing goes to AR until the admin turns this ledger Live." : hasCat && canAssign ? "No tick boxes here: they show only on rows still to work, Kept open, To check and On hold rows." : "No tick boxes here: they show only on Supervisor review, Kept open, To check and On hold rows."} To send any claim to AR or the client, set its Next step in the sheet to Need AR assistance or Need client assistance, then press Sync now.</div>}
           {rows.length > 1000 && <div className="tiny muted mt8">The first 1,000 rows are shown; filter or download the CSV for the rest.</div>}
         </div>
@@ -11950,6 +11957,8 @@ function LedgerUpdateModal({ lg, rows, onClose, onDone, onHist }) {
     footer={res ? <button className="btn primary" onClick={onDone}>Close</button> : <><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>{busy ? "Saving…" : "Save"}</button></>}>
     {res ? <div className="alert warn"><b>Saved, but {plural(res.fix.length, "claim")} {res.fix.length === 1 ? "needs" : "need"} fixing:</b><ul>{res.fix.slice(0, 50).map((x) => <li key={x.row}>{x.claim_no || "Row " + x.row}: {x.why}</li>)}</ul></div> : <div className="stack" style={{ gap: 12 }}>
       {one ? <div className="card tight"><div className="row top" style={{ gap: 20, flexWrap: "wrap" }}>{fact("Patient", one.patient)}{fact("DOS", one.dos && fmtDate(one.dos))}{fact("Payer", one.payer)}{fact("Claim type", one.ctype)}{fact("Billed", ledgerNum(ledgerD(one, "Billed")) != null && fmtMoney(ledgerNum(ledgerD(one, "Billed")), 2))}{fact("Location", one.location)}</div>
+        {one.more && <div className="row top mt8" style={{ gap: 20, flexWrap: "wrap" }}>{LEDGER_FAX_COLS.filter((h) => !["AR Notes", "Type"].includes(h)).map((h) => fact(h, one.more[h]))}</div>}
+        {one.more && one.more["AR Notes"] && <div className="mt8"><div className="tiny muted">AR notes</div><div className="small wrap-any">{one.more["AR Notes"]}</div></div>}
         {one.before && <div className="mt8"><WorkedBefore b={one.before} note={!note} /></div>}
         {note && <div className="mt8"><div className="tiny muted">Old status and notes</div><div className="small wrap-any">{note}</div></div>}
         <button type="button" className="btn link sm" style={{ padding: 0, marginTop: 6 }} onClick={() => onHist(one)}>See all earlier work</button></div>
@@ -12035,36 +12044,44 @@ function LedgerDecideModal({ lg, decision, rids, n, rows, onClose, onDone }) {
       : <div className="small"><b>{plural(res.done, "row")} done.</b>{res.skipped.length > 0 && <ul>{res.skipped.map((s) => <li key={s.rid}>Row {s.row}: {s.why}</li>)}</ul>}</div>}
   </Modal>;
 }
+/* 2.305.0 (owner, 29 Dec 2026, REC): the fax details of a two-sheet Submission ledger's row, under the patient */
+const LEDGER_FAX_COLS = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Type", "DOB", "File Name/Location", "Page No.", "Auth#", "Primary Ins ID#", "AR Notes"];
+function LedgerFaxLines({ m }) {
+  if (!m) return null;
+  const f = [["DOB", m.DOB], ["Ins ID", m["Primary Ins ID#"]], ["Auth#", m["Auth#"]], ["File", [m["File Name/Location"], m["Page No."] && "page " + m["Page No."]].filter(Boolean).join(", ")], ["Fax", m["Fax Date"]], ["Entered by", m["Entered By (Emp ID)"]]].filter(([, v]) => v);
+  return f.length ? <div className="tiny muted" style={{ minWidth: 230 }}>{f.map(([k, v]) => k + ": " + v).join(" · ")}</div> : null;
+}
 /* 2.215.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page. Data entry opens the ledger here and types the
    fax claims; Brahmastra puts each row on the Submission desk and writes the status back. Counts by Emp ID: rows entered (Entered By)
    and claims worked by the submitter; rows to fix. A Submission supervisor sees everyone's, anyone else their own. */
 /* On All clients only a small button per client with a Fax entry ledger (owner, 24 Dec 2026: with two clients, REC's box on top of
    everyone's numbers was confusing); the box itself opens once that client is picked, or when it is their only client. */
-function FaxLedgerStrip({ clientId, only, onPick }) {
+function FaxLedgerStrip({ clientId, only, onPick, old }) {
   const q = useRpc("ledger.faxBoard", { client_id: clientId || undefined }, [clientId]);
   const [open, setOpen] = useState({});
   const [busy, setBusy] = useState(false);
-  const ls = (q.data && q.data.ledgers) || [];
+  // a submitter works a two-sheet ledger on Regular submissions, as every client's; only who typed rows keeps their counts here (2.305.0)
+  const ls = ((q.data && q.data.ledgers) || []).filter((l) => !(old && l.two) || l.by_emp.some((x) => x.emp === q.data.me && x.entered > 0));
   if (!ls.length) return null;
-  if (!clientId && !only) return <div className="row fax-pick" style={{ gap: 6, flexWrap: "wrap" }}><span className="small muted">Fax entry ledger:</span>{ls.map((l) => <button key={l.id} type="button" className="btn sm" onClick={() => onPick(l.client_id)} title={"Pick " + l.client_name + " and open its Fax entry ledger"}>📠 {l.client_name}</button>)}</div>;
+  if (!clientId && !only) return <div className="row fax-pick" style={{ gap: 6, flexWrap: "wrap" }}><span className="small muted">Fax claims:</span>{ls.map((l) => <button key={l.id} type="button" className="btn sm" onClick={() => onPick(l.client_id)} title={"Pick " + l.client_name + " and open its " + (l.two ? "Submission ledger" : "Fax entry ledger")}>📠 {l.client_name}</button>)}</div>;
   const sync = async (l) => { setBusy(true); try { const r = await rpc("ledger.sync", { id: l.id }); const x = r.results[0] || {}; toast(x.ok === false ? "Sync failed: " + x.error : x.recent ? "Synced a moment ago." : "Synced: " + plural(x.rows || 0, "row") + ".", x.ok === false ? "err" : "ok"); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const n = (l, k) => (l.counts && l.counts[k]) || 0;
   return <>{ls.map((l) => {
     const mine = !l.all ? (l.by_emp.find((x) => x.emp === q.data.me) || { entered: 0, submitted: 0 }) : null;
-    const shut = !open[l.id];
+    const shut = !open[l.id], word = l.two ? "Submission ledger" : "Fax entry ledger";   // two: the Submission ledger with its two sheets (2.305.0)
     return <div key={l.id} className="card fax-strip" id={"fax-" + l.id}>
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
-        <div><b>📠 {l.client_name} · Fax entry ledger · {l.title}</b>
-          <div className="tiny muted">{l.all ? ledgerSyncLine(l) : "Type each fax claim here. Brahmastra reads it every 2 minutes and puts it on the Submission desk."}
-            {" "}<span className={"badge " + (l.mode === "live" ? "green" : "amber")} title={l.mode === "live" ? "Brahmastra sends the rows to the Submission desk" : "Brahmastra shows what it would do; nothing is sent yet"}>{l.mode === "live" ? "Live" : "Test mode"}</span></div></div>
+        <div><b>📠 {l.client_name} · {word} · {l.title}</b>
+          <div className="tiny muted">{l.all ? ledgerSyncLine(l) : l.two ? "Type each fax claim on the Fresh Claim Submission sheet. Claims from AR are on the AR Submission sheet." : "Type each fax claim here. Brahmastra reads it every 2 minutes and puts it on the Submission desk."}
+            {" "}<span className={"badge " + (l.mode === "live" ? "green" : "amber")} title={l.mode === "live" ? l.two ? "Submitted claims go to AR by themselves" : "Brahmastra sends the rows to the Submission desk" : "Brahmastra shows what it would do; nothing is sent yet"}>{l.mode === "live" ? "Live" : "Test mode"}</span></div></div>
         <span className="row" style={{ gap: 6 }}>
           {safeHref(l.web_url) && <a className="btn sm primary" href={safeHref(l.web_url)} target="_blank" rel="noopener">Open ledger in OneDrive ↗</a>}
           <button className="btn sm" disabled={busy} onClick={() => sync(l)}>Sync now</button>
           <button className="btn sm" onClick={() => setOpen((o) => ({ ...o, [l.id]: !o[l.id] }))}>{shut ? "Show counts ▾" : "Hide ▴"}</button></span></div>
       <div className={"grid mt8 " + (l.all ? "g5" : "g3")}>
         {l.all ? <>
-          <Kpi label="Rows entered" value={fmtInt(l.rows)} sub="this month's ledger" />
-          <Kpi label="On the desk" value={fmtInt(n(l, "desk") + n(l, "pending"))} sub={n(l, "pending") ? n(l, "pending") + " pending" : "to submit"} />
+          <Kpi label="Rows entered" value={fmtInt(l.rows)} sub={l.two ? "Fresh Claim Submission sheet" : "this month's ledger"} />
+          <Kpi label={l.two ? "To submit" : "On the desk"} value={fmtInt(n(l, "desk") + n(l, "pending"))} sub={n(l, "pending") ? n(l, "pending") + (l.two ? " not submitted" : " pending") : l.two ? "no Status yet" : "to submit"} />
           <Kpi label="Submitted" value={fmtInt(n(l, "submitted"))} tone="good" sub="to AR for follow up" />
           <Kpi label="Need client / AR" value={fmtInt(n(l, "client") + n(l, "back"))} sub={n(l, "client") + " client · " + n(l, "back") + " AR"} />
           <Kpi label="Rows to fix" value={fmtInt(l.fix_n)} tone={l.fix_n ? "bad" : ""} sub={n(l, "would") ? n(l, "would") + " waiting (Test mode)" : "not sent until fixed"} onClick={() => setOpen((o) => ({ ...o, [l.id]: true }))} />
@@ -12076,12 +12093,12 @@ function FaxLedgerStrip({ clientId, only, onPick }) {
       </div>
       {!shut && <>
         {l.all && <><div className="row between mt8"><b className="small">By Emp ID (this month)</b>
-          <CsvBtn rows={l.by_emp} name={"Fax entry ledger by Emp ID - " + l.client_name + " - " + l.title} make={(x) => ({ "Emp ID": x.emp, Name: x.name, "Rows entered": x.entered, Submitted: x.submitted, "Need Client Assistance": x.client, "Need AR Assistance": x.back, Pending: x.pending })} /></div>
+          <CsvBtn rows={l.by_emp} name={word + " by Emp ID - " + l.client_name + " - " + l.title} make={(x) => ({ "Emp ID": x.emp, Name: x.name, "Rows entered": x.entered, Submitted: x.submitted, "Need Client Assistance": x.client, "Need AR Assistance": x.back, [l.two ? "Not submitted" : "Pending"]: x.pending })} /></div>
           {!l.by_emp.length ? <div className="tiny muted mt8">No rows yet.</div> :
-          <div className="mt8" style={{ overflowX: "auto" }}><table className="t"><thead><tr><th>Emp ID</th><th>Name</th><th>Rows entered</th><th>Submitted</th><th>Need Client</th><th>Need AR</th><th>Pending</th></tr></thead>
+          <div className="mt8" style={{ overflowX: "auto" }}><table className="t"><thead><tr><th>Emp ID</th><th>Name</th><th>Rows entered</th><th>Submitted</th><th>Need Client</th><th>Need AR</th><th>{l.two ? "Not submitted" : "Pending"}</th></tr></thead>
             <tbody>{l.by_emp.map((x) => <tr key={x.emp}><td className="mono">{x.emp}</td><td>{x.name || <span className="muted">not in Shastra</span>}</td><td>{x.entered}</td><td>{x.submitted}</td><td>{x.client}</td><td>{x.back}</td><td>{x.pending}</td></tr>)}</tbody></table></div>}</>}
         <div className="row between mt8"><b className="small">{l.all ? "Rows to fix (all)" : "My rows to fix"}</b>
-          <CsvBtn rows={l.fix} name={"Fax entry ledger rows to fix - " + l.client_name + " - " + l.title} make={(x) => ({ Row: x.row, "Entered by": x.emp, Patient: x.patient, "What to fix": x.problem })} /></div>
+          <CsvBtn rows={l.fix} name={word + " rows to fix - " + l.client_name + " - " + l.title} make={(x) => ({ Row: x.row, "Entered by": x.emp, Patient: x.patient, "What to fix": x.problem })} /></div>
         {!l.fix.length ? <div className="tiny muted mt8">Nothing to fix.</div> :
         <div className="mt8" style={{ overflowX: "auto" }}><table className="t"><thead><tr><th>Row</th>{l.all && <th>Entered by</th>}<th>Patient</th><th>What to fix</th></tr></thead>
           <tbody>{l.fix.map((x) => <tr key={x.row}><td>{x.row}</td>{l.all && <td className="mono">{x.emp || "–"}</td>}<td>{x.patient || "–"}</td><td className="small">{x.problem}</td></tr>)}</tbody></table></div>}
@@ -12209,7 +12226,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       <div className="row desk-client" style={{ gap: 10, alignItems: "flex-end" }}><div style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div></div>
       {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} client={clientId} onClient={setClientId} noAr={split} onWorked={lq.reload} /> : <>
       {desk && me.role !== "supervisor" && (["posting", "both"].includes(desk) ? <MyPostStackCard /> : <MyStackCard />)}
-      {desk !== "posting" && <FaxLedgerStrip clientId={clientId} only={ctx.clients.filter((c) => c.active).length < 2} onPick={setClientId} />}
+      {desk !== "posting" && <FaxLedgerStrip old={split} clientId={clientId} only={ctx.clients.filter((c) => c.active).length < 2} onPick={setClientId} />}
       <div className="grid g6">
         <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
         <Kpi label="Past TAT" value={fmtInt(st.overdue || 0)} tone={st.overdue ? "bad" : ""} sub={st.overdue ? "at the top of Open: answer these first" : "none"} onClick={() => pickCard("late")} on={pick === "late"} title="Show only the claims past their TAT" />
@@ -16400,7 +16417,7 @@ function wfCharts(c) {
       n("you", 1, 2, "Supervisor steps in", led ? "Rows with a problem and late claims: fix, assign or close" : "Late claims: assign to someone or put on hold", sup(k), [page], S(k)),
       n("help", 2, 2, "Help needed", `From AR${ev ? ", EV" : ""} or the client. The answer comes back`, ev ? "AR, EV or client" : "AR or client", [page])];
     const links = [["ar", "do"], ["do", "done"], ["do", "help"], ["do", "you", "", "two"], ["done", "re"], ["re", "ok"], ["re", "rej"], ["rej", "do", "send again"]];
-    if (sub && c.ledger.fax) nodes.push(n("new", 0, 2, "Fax claim comes in", "Typed in the Fax entry ledger", "Data entry", [page]));
+    if (sub && (c.ledger.fax || c.ledger.two)) nodes.push(n("new", 0, 2, "Fax claim comes in", c.ledger.two ? "Typed on the Fresh Claim Submission sheet" : "Typed in the Fax entry ledger", "Data entry", [page]));
     else if (sub && c.ledger.submission) nodes.push(n("new", 0, 2, "New claim", "Typed in the Submission ledger", subber, [page]));
     if (sub && led) links.push(["new", "do"]);
     out.push({ key: "submission", title, nodes, links });
