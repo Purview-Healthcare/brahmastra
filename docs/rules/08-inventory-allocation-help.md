@@ -106,6 +106,32 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
+**Every column is kept as it is** (owner, 29 Dec 2026, every client, server 2.267.0 / page 2.312.0: "just not the amount, I want all the data").
+Every column of the file's row is on the claim (Full claim details > All file columns), with its whole text; a date Excel keeps as a number
+is written as the date. A claim with several rows keeps, under each service line, what that row says that the first one does not. A row over
+200,000 characters gets only its longest cells shortened, never a column dropped. A file loaded again brings its own columns; the patient
+details added by hand ("Details · ...") and what data entry typed in a ledger stay beside them. The same for the patient details file and the
+desk upload. Claims loaded before keep what was kept then: load the file again to get the rest.
+**Data entry's ledgers** (Fax entry, Submission): every filled column goes on the claim the ledger adds, also a column the team added to the
+sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a
+line on the timeline; never a second claim. Only claims the ledger added, Live, not closed or posted. A cell made empty, a DOS that is no
+date and a location that is not the client's change nothing.
+**Every scope the same** (owner, 29 Dec 2026: "for all the client, all the scopes"). Posting and Submission: a ledger line's **History >
+All columns** shows every column of the sheet, and of the submission inventory file it came from; that file's columns also go on the AR claim. EV:
+the sheet's other columns (birth date, notes...) are kept with each row and are in the download of the counted rows and the data issues, not
+for a client whose page shows no patient names. Kept by their format, so not every column: the PMS report into the EV sheet and the
+Master Conso into the past ledgers (fixed Excel columns).
+
+**The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
+charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
+gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an
+earlier file). A file with a Balance column is read as before: $0 there is $0. Amounts are read as written, for every
+client (owner, 29 Dec 2026: "while uploading any files as well, data should be read as it is"): the upload says how many amounts could not be
+read, and how many claims have a charge but an empty Balance cell (read as $0.00, not to work). Claims loaded at $0.00 before this: Upload inventory, with the
+client picked, shows **N claims show a $0.00 balance** with See them and Use the charge as balance (op inventory.zeroBalance). A charge typed or
+corrected later in the Fax entry or Submission ledger changes the claim that ledger added, and a claim from a file that stands at $0 takes the
+amount data entry typed (ledgerCharge; every client, owner 29 Dec 2026: "want the same numbers which are available in data entry"). (Check: suite247.)
+
 **Closed stays closed** (owner, 29 Dec 2026, server 2.260.0 / page 2.306.0: "accounts that have already been closed are appearing
 again in the allocation list"). A claim the team closed in Brahmastra (the biller's entry or a team lead's Close) stays closed when a
 later file still lists it; its file details are refreshed and the upload says how many stayed closed. To work one again a team lead

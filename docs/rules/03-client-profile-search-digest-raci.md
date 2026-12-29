@@ -82,7 +82,7 @@ if that person leaves, the next save gives it to the biller).
   target or TAT, its team lead and **who does the work (responsible), at least one person for every scope** (owner, 29 Dec 2026, page
   2.307.0: without them the client cannot be created; the server refuses it too; backups optional). An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
-  left. Under the box, **1. Report columns** and then **2. Workflow** are needed too (owner, 29 Dec 2026, page 2.310.0: "this workflow &
+  left. Under the box, **1. Report columns** and then **2. Workflow** are needed too (owner, 29 Dec 2026, page 2.313.0: "this workflow &
   report column is must & first report column should come"): red till done. Every report file of the ticked work needs a yes (Keep it as it
   is, or Use these columns); Workflow needs a pick, nothing is picked to start with. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
   View only or Can edit) and **Emails** (who gets the day summary, preview, send me a test, each email On or Off) are filled before
@@ -102,7 +102,7 @@ if that person leaves, the next save gives it to the biller).
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
 
-- **Report columns (owner, 29 Dec 2026, page 2.309.0):** Add client and the client card let the leads remove or add columns in each
+- **Report columns (owner, 29 Dec 2026, page 2.313.0):** Add client and the client card let the leads remove or add columns in each
   report file of the client. Rules: 07 "Each client's own report columns".
 
 #### Search, the bell, phones, signing out

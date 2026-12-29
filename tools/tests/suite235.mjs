@@ -166,6 +166,29 @@ S("5. Earlier work has the console's comments");
   const row = await lrow(N(5)), h = await U.U1.as("ledger.lineHistory", { id: LG.id, rid: row.rid }), tx = h.earlier.map((x) => x.text).join(" | ");
   ok("the latest and the older one", /Master Conso · Sent on portal/.test(tx) && /First try failed/.test(tx), h.earlier);
 }
+S("6. Every column of the inventory file stays with the claim (2.267.0)");
+{
+  const f = { ...iv(31, "EYEMED", "Vision"), raw: { "Claim No": N(31), "Frame Total": "88.10", "Ordering Office": "Test Office" } };
+  await Q("subledger.add", pay([f], { picks: { [f.row]: { u: U.U1.id, g: "fresh" } } })); await sync(LG.id);
+  let r = await lrow(N(31)), h = await U.U1.as("ledger.lineHistory", { id: LG.id, rid: r.rid });
+  ok("on the ledger line: the file's columns and the sheet's own", h.cols["Frame Total"] === "88.10" && h.cols["Ordering Office"] === "Test Office" && h.cols.Payer === "EYEMED" && h.cols.DOS === "12/11/2026", h.cols);
+  // a one-sheet ledger with a column the team added
+  const L = bookOf().sheets.Ledger, w = L[1].length + 1; L[1][w] = "Team remark"; at(N(31))[w] = "Ask twice"; await sync(LG.id);
+  h = await U.U1.as("ledger.lineHistory", { id: LG.id, rid: r.rid }); ok("a column the team added to the sheet is read", h.cols["Team remark"] === "Ask twice", h.cols);
+  await A("ledger.setMode", { id: LG.id, mode: "live", note: "Checked, made-up rows only" });
+  for (const [k, v] of Object.entries({ "Submission date": 46378, "Submission type": "Fresh claim", Mode: "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up", "Submitted by (Emp ID)": "U1", "Date worked": 46378, Comment: "Sent today, made-up" })) at(N(31))[L[1].findIndex((x) => String(x || "").replace(/ \*$/, "") === k)] = v;
+  const s1 = await sync(LG.id), c = (await rows("SELECT raw_json FROM claims WHERE client_id = ? AND claim_no = ?", cl.id, N(31)))[0], raw = JSON.parse((c || {}).raw_json || "{}");
+  ok("submitted: the AR claim has all of them", raw["Frame Total"] === "88.10" && raw["Team remark"] === "Ask twice" && raw.Mode === "Electronic" && raw["Added by"] === "Submission ledger", [raw, s1, cell(N(31), "Problem")]);
+}
+S("7. Payment posting: every column of the sheet too");
+{
+  await A("ledger.create", { client_id: cl.id, kind: "posting" }); const PL = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "posting" && !l.history), P = [...OD.books.values()].find((b) => b.kind === "posting" && b.sheets).sheets.Ledger;
+  const h = P[1].map((x) => String(x || "").replace(/ \*$/, "")), r = [], w = h.length + 1; P[1][w] = "Bank note";
+  for (const [k, v] of Object.entries({ "Claim # / Invoice": N(31), "Patient name": "Testpatient Inv31", Payer: "EYEMED", DOS: 46367, Billed: 131, Paid: 90, "Check / EFT #": "EFT-9", "Next step": "Need AR assistance" })) { if (h.indexOf(k) < 0) throw new Error("no column " + k); r[h.indexOf(k)] = v; }
+  r[w] = "Two deposits"; P[2] = r; await sync(PL.id);
+  const row = (await rows("SELECT rid FROM ledger_rows WHERE ledger_id = ?", PL.id))[0], H = await A("ledger.lineHistory", { id: PL.id, rid: row.rid });
+  ok("on the Posting line: the sheet's columns and the one the team added", H.cols["Bank note"] === "Two deposits" && H.cols.Paid === "90" && H.cols["Check / EFT #"] === "EFT-9" && H.cols.DOS === "12/11/2026", H.cols);
+}
 
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);

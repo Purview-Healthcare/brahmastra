@@ -180,7 +180,7 @@ its own default format.
 - Microsoft 365 not set up on the server: the client is still made, and the page says the sheets were not made.
 
 
-- **Own columns (owner, 29 Dec 2026, server 2.264.0):** 07 "Each client's own report columns".
+- **Own columns (owner, 29 Dec 2026, server 2.268.0):** 07 "Each client's own report columns".
 
 ## Dental EV quality board and one QA sheet (server 2.191.0, page 2.207.0)
 

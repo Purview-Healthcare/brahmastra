@@ -1,11 +1,11 @@
 /* Pictures + checks of each client's own report columns: Add client, a lead changing them later, the boxes where the team works, and
-   the Excel files as they come out (page 2.309.0; owner, 29 Dec 2026; run by hand). Made-up people and patients only. OneDrive is the
-   fake of tests/suite246, which opens the real blank files. */
+   the Excel files as they come out (page 2.313.0; owner, 29 Dec 2026; run by hand). Made-up people and patients only. OneDrive is the
+   fake of tests/suite249, which opens the real blank files. */
 const { chromium } = require("playwright"); const XLSX = require("xlsx");
 const fs = require("fs"), path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots", REPO = path.resolve(__dirname, "..", ".."); fs.mkdirSync(OUT, { recursive: true });
-const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite246.mjs"), "utf8").match(/\/\* ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
+const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite249.mjs"), "utf8").match(/\/\* ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
 const { graph, OD } = new Function("XLSX", "Response", fake.replace("st === 204 ? null : JSON.stringify(o), { status: st", "JSON.stringify(o), { status: st === 204 ? 200 : st") + "\nreturn { graph, OD };")(XLSX, Response);
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
 const SUN = "Sunrise Eye Care", mail = (n) => n.toLowerCase().replace(" ", ".") + "@purview-healthcare.com";

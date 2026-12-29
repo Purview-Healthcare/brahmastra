@@ -151,6 +151,7 @@ S("3. The submitter picks the Status in the Excel");
   ok("Not submitted without why: Needs fixing", /Submission Comments/.test(cell(r3, "fresh", "Problem")), cell(r3, "fresh", "Problem"));
   r3[at("fresh", "Submission Comments")] = "Page 2 of the fax cannot be read"; await sync(); ok("with a comment: Not submitted, kept", cell(r3, "fresh", "Brahmastra result") === "Not submitted" && cell(r3, "fresh", "Problem") === "", cell(r3, "fresh", "Problem"));
   const n = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  r1[at("fresh", "Billed")] = 555; await sync(); const c5 = (await rows("SELECT billed, balance FROM claims WHERE id = ?", c[0].id))[0]; ok("Billed corrected after that: the claim's charge and balance follow (2.265.0)", c[0].balance > 0 && c5.billed === 555 && c5.balance === 555, c5);
   r1[at("fresh", "Page No.")] = "3"; await sync(); ok("a page corrected after that adds nothing twice", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n && /^Submitted/.test(cell(r1, "fresh", "Brahmastra result")));
 }
 
@@ -223,6 +224,25 @@ S("7. When something is wrong with the file");
   const h = sheet("fresh")[1], was = h[at("fresh", "Auth#")]; h[at("fresh", "Auth#")] = "Authorization"; const s2 = await sync(); ok("a header renamed: said by name", s2.ok === false && /Fresh Claim Submission sheet is missing columns: Auth#/.test(s2.error), s2);
   h[at("fresh", "Auth#")] = was; const s3 = await sync(); ok("put back: reads again", s3.ok && s3.gone === 0, s3);
   const f = await T(() => A("ledger.fillEmp", { id: LG.id })); ok("Fill Emp IDs is refused", !f.ok);
+}
+S("8. A claim from a file standing at $0 takes data entry's amount");
+{
+  const z = pool[2], setAmt = (b, bal) => rows("UPDATE claims SET billed = ?, balance = ? WHERE id = ?", b, bal, z.id), now0 = async () => (await rows("SELECT billed, balance FROM claims WHERE id = ?", z.id))[0];
+  await setAmt(null, 0); put("fresh", fresh(8, { "Patient name": z.patient, DOS: serial(z.dos), Billed: 321 })); const s = await sync();
+  let c = await now0(); ok("it takes the amount typed", c.billed === 321 && c.balance === 321, [s, c]);
+  await setAmt(900, 640); await sync(); c = await now0(); ok("one with its own balance keeps it", c.billed === 900 && c.balance === 640, c);
+  await setAmt(null, 0); await rows("UPDATE claims SET state = 'closed' WHERE id = ?", z.id); await sync(); ok("a closed one stays at $0", (await now0()).balance === 0);
+}
+S("9. Every column typed is on the claim, and corrections follow (2.267.0)");
+{
+  const r = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U1", Status: "Submitted", "Submission date": serial("2027-01-04"), "Submission Mode": "Fax", "Submission Comments": "Sent by fax", DOB: serial("1941-07-08") })); await sync();
+  const get = async () => (await rows("SELECT * FROM claims WHERE client_id = ? AND id = ?", cl.id, (await dbRow(r, "fresh")).claim_id))[0];
+  let c = await get(), raw = JSON.parse(c.raw_json); ok("all the typed columns, dates as dates", raw["Page No."] === "2" && raw.DOB === "07/08/1941" && raw.Payer === "VSP" && raw["Patient name"] === "Testpatient Fax7" && raw.Comment === "Sent by fax" && raw["Submitted by (Emp ID)"] === "U1", raw);
+  const n = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  r[at("fresh", "Patient name")] = "Testpatient Right"; r[at("fresh", "DOS")] = serial("2026-12-15"); r[at("fresh", "Page No.")] = "9"; r[at("fresh", "Payer")] = "EyeMed"; await sync();
+  const c2 = await get(); raw = JSON.parse(c2.raw_json);
+  ok("name, DOS, payer and page corrected on the same claim, none added", c2.id === c.id && c2.patient === "Testpatient Right" && c2.dos === "2026-12-15" && c2.payer === "EyeMed" && raw["Page No."] === "9" && (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n, c2);
+  const pos = TWO.fresh.cols.length + 1; sheet("fresh")[1][pos] = "Office note"; r[pos] = "Call before noon"; await sync(); ok("a column the team added is on the claim", JSON.parse((await get()).raw_json)["Office note"] === "Call before noon");
 }
 Date.now = realNow;
 const bad = results.filter((r) => !r.pass); console.log(`\n==== ${results.length - bad.length} passed, ${bad.length} failed of ${results.length}`); for (const b of bad) console.log("FAILED: " + b.section + " / " + b.name);
