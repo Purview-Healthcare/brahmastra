@@ -227,9 +227,9 @@ S("7. Page");
   const APP = fs.readFileSync(path.join(REPO, "app", "app.jsx"), "utf8");
   ok("the button on the Submission desk page", /Upload inventory to the ledger/.test(APP) && /function SubLedgerUploadBox/.test(APP));
   ok("only for NAEC: the button shows when the desk's client is NAEC, the box fixed to it", /const subLedClient = \(c\) => !!c && \/\\bNAEC\\b\/i/.test(APP) && /subLedClient\(ctx\.clients\.find\(\(c\) => c\.id === clientId\)\) && <button/.test(APP) && /<SubLedgerUploadBox ctx=\{ctx\} clientId=\{clientId\}/.test(APP));
-  ok("no biller picker on the upload", !/Ticked to start/.test(APP) && !/const \[clientId, setClientId\][^\n]*\[pick, setPick\] = useState\(null\), \[pv/.test(APP) && /<b>Goes to:<\/b>/.test(APP));
+  ok("the supervisor picks who gets which claims (owner, 29 Dec 2026), nothing is ticked to start", !/Ticked to start/.test(APP) && /aria-label="Give to"/.test(APP));
   ok("the page reads Office and Assign To", /assign: \["assign to"/.test(APP) && /office: \["office"/.test(APP));
-  ok("the done message and the ledger's place", /Claims added to this sheet\. Please start working\./.test(APP) && /OneDrive › \{done\.ledger\.path\}/.test(APP));
+  ok("the done message and the ledger's place", /Claims assigned\. Please start working\./.test(APP) && /OneDrive › \{done\.ledger\.path\}/.test(APP));
   const R = fs.readFileSync(path.join(REPO, "docs", "rules", "04-desks-posting-submission-rejections.md"), "utf8");
   ok("the rule is written down", /Submission inventory into the ledger/.test(R));
 }
