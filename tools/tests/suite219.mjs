@@ -40,7 +40,7 @@ S("1. A verifier and their team lead's task");
   const u = await tryOp(() => ver("tasks.update", { person_id: row.person_id, done: 2, status: "in_progress", comment: "two done" })); ok("it can be updated", u.ok, u);
   for (const op of ["tasks.create", "tasks.list", "tasks.people", "tasks.remind", "tasks.hold", "tasks.edit"]) { const r = await tryOp(() => ver(op, { id, client_id: "" })); ok(op + " stays with team leads", !r.ok); }
   const other = await tryOp(() => ver2("tasks.get", { id })); ok("nobody else opens it", !other.ok);
-  ok("the page gives the verifier the My tasks tab", /evOnlyUi\(me\) && me\.role !== "supervisor"\) return \[\["dentalev", "Eligibility Verification"\], \.\.\.mt/.test(src));
+  ok("the page gives the verifier the My tasks tab", /evOnlyUi\(me\) && me\.role !== "supervisor"\) return \[\["dentalev", "Eligibility Verification"\], MYPERF_NAV, \.\.\.mt/.test(src));
 }
 S("2. What an EV team lead is told is late");
 {
