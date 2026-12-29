@@ -91,6 +91,18 @@ for (const sc of [["rejection"], ["submission"], ["posting"], ["ev"], ["ar", "su
   await set({ scope_json: JSON.stringify(sc) }); const a = charts((await mineOf(A)).find((x) => x.id === sun.id));
   ok("scope " + sc.join(" + ") + ": drawn, arrows whole", a.length === sc.length && a.every((ch) => { const ids = new Set(ch.nodes.map((x) => x.id)); return ch.links.every(([x, y]) => ids.has(x) && ids.has(y)); }), a.map((x) => x.key)); }
 
+// owner, 29 Dec 2026 (page 2.306.0): "only AR submission is available, not the fresh submission"
+{ const std = (name, ledger, as) => charts({ id: "x", name, scope: ["ar", "submission"], mine: [{ key: "submission", as: as || "std" }], people: { submission: { lead: "Sue Submitter", workers: [] } }, checker: "", tat: { submission: 48, recheck: 24, posting: 24 }, ledger: ledger || {}, pms: false })[0];
+  const has = (ch, x, y) => ch.links.some((l) => l[0] === x && l[1] === y), clean = (ch) => new Set(ch.nodes.map((x) => x.col + ":" + x.row)).size === ch.nodes.length;
+  const a = std("Hagion");
+  ok("the standard chart has fresh claims next to AR claims, with no ledger too", box(a, "ar").t === "AR claim" && /^Fresh/.test(box(a, "new").t) && has(a, "new", "give") && has(a, "give", "do") && has(a, "ar", "do") && clean(a), a.nodes.map((x) => x.t));
+  ok("a submitted fresh claim goes to AR, not to the recheck", has(a, "done", "fresh") && !has(a, "re", "fresh") && box(a, "fresh").end && /AR claim/.test(box(a, "re").d), a.links);
+  ok("the late box says what is late and who acts", /Claim is late/.test(box(a, "you").t) && /^Supervisor/.test(box(a, "you").d) && box(a, "you").who === "Sue Submitter", box(a, "you"));
+  const me = std("Hagion", { submission: true }, "lead"); ok("giving out fresh claims is the supervisor's own step", box(me, "give").mine && box(me, "give").who === "You" && !box(me, "new").mine, box(me, "give"));
+  const na = std("NAEC", { submission: true }, "lead"); ok("NAEC: the supervisor uploads the inventory", /inventory is uploaded/.test(box(na, "new").d) && box(na, "new").mine, box(na, "new"));
+  const fx = std("REC", { fax: true }); ok("a fax ledger: the fax goes straight to the submitter", has(fx, "new", "do") && !box(fx, "give") && has(fx, "done", "fresh") && clean(fx), fx.nodes.map((x) => x.id));
+  const rj = charts({ id: "x", name: "R", scope: ["rejection"], mine: [{ key: "rejection", as: "std" }], people: {}, checker: "", tat: { submission: 48, recheck: 24 }, ledger: {}, pms: false })[0]; ok("rejections only: no fresh claims", !box(rj, "new") && !box(rj, "fresh")); }
+
 S("3. The tab, and a team lead only on Eligibility Verification");
 await set({ scope_json: '["ar","ev"]', ev_mode: "person", ev_lead: id("Eva Verify") });
 const navFor = vm.runInContext("navFor", app), items = vm.runInContext("navItems", app), wfHas = vm.runInContext("wfHas", app), pagesOf = vm.runInContext("cmdkPages", app), stepsTo = vm.runInContext("helpNavSteps", app);
