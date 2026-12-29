@@ -1,4 +1,4 @@
-/* Suite 236 (owner, 29 Dec 2026; server 2.252.0): the submitter sets a ledger claim's status in Brahmastra (Submitted, Need AR, Need client, Need supervisor), with a comment; it goes into the sheet. Made-up people only. */
+/* Suite 236 (owner, 29 Dec 2026; server 2.252.0): the submitter sets a ledger claim's status in Brahmastra (Submitted, Not submitted, Need AR, Need client, Need supervisor), with a comment; it goes into the sheet. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
@@ -133,6 +133,13 @@ S("3. Each status goes into the sheet, and the ledger's checks act on it");
   const m = await W1(U.U1.as, [4, 5], { step: "supervisor", comment: "Which payer ID do we use" });
   const s4 = await lrow(N(4)); ok("many at once: need supervisor, waiting for the supervisor", m.done === 2 && s4.status === "check" && s4.result === "Waiting for the supervisor" && s4.next_step === "Need supervisor assistance" && (await lrow(N(5))).status === "check", s4);
   const n = (await Q("notify.list")).items.find((x) => /needs your help on 2 claims/.test(x.text)); ok("the supervisor is told, with the comment", n && /Which payer ID/.test(n.text), n);
+}
+{
+  ok("not submitted without a reason: refused", (await T(() => W1(U.U1.as, 6, { step: "notsub", comment: "Portal is not opening" }))).ok === false);
+  await W1(U.U1.as, 6, { step: "notsub", reason: "Authorization missing", comment: "No auth on file yet" });
+  const x = await lrow(N(6)), e = (await Q("subledger.check", pay([inv(6, "EYEMED")]))).every[0];
+  ok("not submitted: on hold with reason and comment, still theirs to change", x.status === "hold" && x.result === "Not submitted" && !x.problem && cell(N(6), "Status") === "Not submitted" && cell(N(6), "Reason") === "Authorization missing" && (await board(U.U1.as)).rows.find((r) => r.rid === x.rid).can_set, x);
+  ok("in the next inventory: Unable to submit, with why", e.g === "unable" && /No auth on file/.test(e.note), e);
 }
 S("4. The supervisor answers; the submitter can change until then");
 {

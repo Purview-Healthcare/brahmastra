@@ -10860,7 +10860,7 @@ const LEDGER_EOB_MISSING = "Supervisor review: EOB missing (save it in the EOB f
 const LEDGER_EOB_DENIAL = "Supervisor review: denial, EOB in the folder";
 const ledgerEobMissing = (kind, f, ctx) => kind === "posting" && f.next === "Denial" && !!(ctx && ctx.eobs) && !ctx.eobs.has(f.rid);
 const LEDGER_CALC = /^(Paid \$[\d.,-]+ is more than Allowed|Patient resp \$|Balance left is )/;
-const LEDGER_ASK_SUP = "Need supervisor assistance";
+const LEDGER_ASK_SUP = "Need supervisor assistance", LEDGER_NOT_SUB = "Not submitted";
 function ledgerJudge(kind, f, ctx) {
   const j = ledgerJudgeRow(kind, f, ctx);
   if (kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR")
@@ -10903,6 +10903,8 @@ function ledgerJudgeRow(kind, f, ctx) {
   const L = LEDGER_LISTS[kind];
   // 2.252.0 (owner, 29 Dec 2026): the submitter asks the supervisor in Brahmastra; it waits with the kept-open rows until decided
   if (kind === "submission" && f.next === LEDGER_ASK_SUP) { if (!f.comment) P.push("Write in Comment what the supervisor should do"); return { status: P.length ? "problem" : "check", result: P.length ? "Needs fixing" : "Waiting for the supervisor", problems: P, act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp }; }
+  // "need status of not submitted as well" (owner, 29 Dec 2026): tried and not submitted, with why; it stays with the submitter, on hold, until they change it
+  if (kind === "submission" && f.next === LEDGER_NOT_SUB) { if (!f.reason) P.push("Pick the Reason (why it is not submitted)"); else if (!L.reasons.includes(f.reason)) P.push(`Reason "${f.reason}" is not in the list`); return { status: P.length ? "problem" : "hold", result: P.length ? "Needs fixing" : "Not submitted", problems: P, act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp }; }
   if (!L.next.includes(f.next)) return { status: "problem", result: "Needs fixing", problems: [...P, `Next step "${f.next}" is not in the list`], act: null };
   if (f.reason && !L.reasons.includes(f.reason)) P.push(`Reason "${f.reason}" is not in the list`);
   // 2.173.0 (NAEC): Payment status, Responsibility, Claim kind come from their dropdowns
@@ -12180,7 +12182,7 @@ const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo
 /* who assigns them: the desk's supervisor, a team lead, the admin, and the client card's person and backups of the desk (a backup has the lead's access) */
 /* 2.252.0 (owner, 29 Dec 2026: "they need to add status, submitted, need AR or client assistance or supervisor assistance with comment"): a Submission
    ledger row the person may set the status of in Brahmastra: their own (or any, for who assigns), until Brahmastra has acted on it. */
-const LEDGER_WORK_STEPS = { submitted: "Submitted - AR follow up", ar: "Need AR assistance", client: "Need client assistance", supervisor: LEDGER_ASK_SUP };
+const LEDGER_WORK_STEPS = { submitted: "Submitted - AR follow up", notsub: LEDGER_NOT_SUB, ar: "Need AR assistance", client: "Need client assistance", supervisor: LEDGER_ASK_SUP };
 const ledgerCanSet = (r, user, lg, lead) => lg.kind === "submission" && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold"].includes(r.status)
   && (lead || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
 const ledgerWorkOk = async (env, user, lg) => !!LEDGER_DESK[lg.kind] && !lg.history && !jsonObj(lg.sync_json).read_only && (ledgerSupervisorOk(user, lg.client_id, lg.kind) || (!!user && !evOnly(user)
@@ -20601,12 +20603,12 @@ const OPS = {
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
     writableOr(user, lg.client_id);
     const kind = str(payload.step, 20), step = ownKey(LEDGER_WORK_STEPS, kind) ? LEDGER_WORK_STEPS[kind] : "", L = LEDGER_LISTS.submission, today = isoToday();
-    if (!step) throw bad("Pick a status: Submitted, Need AR, Need client or Need supervisor assistance.");
+    if (!step) throw bad("Pick a status: Submitted, Not submitted, Need AR, Need client or Need supervisor assistance.");
     // a first sign that Excel reads as a formula is left out
     const comment = str(payload.comment, 600).replace(/\s+/g, " ").trim().replace(/^[=+\-@\s]+/, "");
     if (!commentOk(comment)) throw bad("Write a comment, a few words at least.");
-    const reason = str(payload.reason, 80), mode = str(payload.mode, 40), day = kind === "submitted" ? isoDate(payload.sub_date || today) : "";
-    if ((kind === "ar" || kind === "client") && !L.reasons.includes(reason)) throw bad("Pick the reason.");
+    const why = ["ar", "client", "notsub"].includes(kind), reason = str(payload.reason, 80), mode = str(payload.mode, 40), day = kind === "submitted" ? isoDate(payload.sub_date || today) : "";
+    if (why && !L.reasons.includes(reason)) throw bad("Pick the reason.");
     if (kind === "submitted" && !L.modes.includes(mode)) throw bad("Pick how it was submitted (Mode).");
     if (kind === "submitted" && (!day || day > today)) throw bad("The submission date must be today or before.");
     const rids = [...new Set((Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)).filter(Boolean))];
@@ -20617,7 +20619,7 @@ const OPS = {
     if (no.length || rows.length !== rids.length) throw denied(no.length ? `Row ${no[0].row_no} is not yours to update, or Brahmastra has acted on it already.` : "One of these claims is not in the ledger any more. Refresh the page.");
     const now = Date.now(), stmts = [];
     for (const r of rows) {
-      const d = jsonObj(r.data_json), set = { "Next step": step, Reason: kind === "ar" || kind === "client" ? reason : "", Comment: comment, Status: kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(today) };
+      const d = jsonObj(r.data_json), set = { "Next step": step, Reason: why ? reason : "", Comment: comment, Status: kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(today) };
       if (kind === "submitted") Object.assign(set, { "Submission date": xlSerial(day), Mode: mode, "Submission type": xlStr(d["Submission type"]) || "Fresh claim" });
       if (!r.emp_id && !r.emp_set && user.emp_id) set["Submitted by (Emp ID)"] = String(user.emp_id).trim().toUpperCase();
       stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: r.next_step || "", step, set, at: now }), lg.id, r.rid));
