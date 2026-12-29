@@ -1,4 +1,4 @@
-/* Suite 246 (owner, 29 Dec 2026; server 2.264.0 / page 2.308.0): each client's own report columns. A lead takes a column off a scope's
+/* Suite 246 (owner, 29 Dec 2026; server 2.264.0 / page 2.309.0): each client's own report columns. A lead takes a column off a scope's
    Excel report or adds one; this month's file changes at once, every new file follows, past months stay. Every scope: AR, Payment
    posting, Submission (REC's two sheets too), Rejections, Eligibility Verification. Made-up people and patients only. DUMP=file keeps
    the Excel files as they came out (for the pictures). */

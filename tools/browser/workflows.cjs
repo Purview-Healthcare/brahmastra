@@ -547,12 +547,21 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const tat = m.locator('.need-num input[aria-label$=" TAT"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
     const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
     await pick(row("AR follow-up"), "Tina Lead");
+    const doer = async (k, name) => { await m.locator("#need-team-" + k + " .combo-ctl").click(); await t(200); await p.keyboard.type(name); await t(250); await p.locator('.combo-item:has-text("' + name + '")').first().click(); await t(250); };
+    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^3 still needed: AR follow-up responsible \(who does the work\) Payment posting team lead Payment posting responsible \(who does the work\)$/.test(await left()), await left());
+    await doer("ar", "Arun Agent"); await doer("posting", "Cara Agent");
     ok("a name in the bar goes to its box", /^1 still needed: Payment posting team lead$/.test(await left()) && (await m.locator(".need-chip").click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
     await pick(row("Payment posting"), "Snail Post");
     ok("all filled: the bar and the box say so", /Everything needed is filled/.test(await left()) && (await m.locator(".need-box.ok").count()) === 1);
-    for (const n of ["5", "6"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
-    ok("steps 5 and 6 can be filled before Create client (AR billers, auditors)", (await m.locator('#pstep-6 .auditor-t tbody tr').count()) === 2 && (await m.locator('#pstep-5 .field:has-text("AR billers on this client")').count()) === 1);
-    await m.locator("#pstep-5 .combo-ctl").first().click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
+    for (const n of ["6", "8", "9"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
+    ok("the auditors can be picked before Create client", (await m.locator('#pstep-6 .auditor-t tbody tr').count()) === 2);
+    // owner, 29 Dec 2026: Sharing and Emails while creating the client
+    await m.locator("#pstep-8 .combo-ctl").first().click(); await t(200); if (await p.locator(".combo-q").count()) await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
+    await m.locator('#pstep-8 [data-share] button:has-text("Can edit")').click(); await t(700);
+    ok("Emails shows who gets the day summary, before the client exists", /Tina Lead/.test(await m.locator("#pstep-9 .day-chips").first().innerText()) && /Dr\. Montella Eye Care/.test(await m.locator("#pstep-9").innerText()), await m.locator("#pstep-9").innerText());
+    await m.locator('#pstep-9 .mail-switches tr:has-text("Monday digest") button:has-text("Off")').click(); await t(200);
+    await m.locator('#pstep-9 button:has-text("Preview the email")').click(); await t(1200);
+    ok("the email opens as a preview", (await p.locator("iframe.day-frame").count()) === 1); await p.locator(".overlay .modal").last().locator('button:text-is("Close")').first().click(); await t(300);
     await m.locator('#pstep-6 input[type=number]').fill("97");
     await m.locator('button:has-text("Create client")').click(); await t(2500);
     ok("the client is created", /Dr\. Montella Eye Care/.test(await p.innerText(".main")));
@@ -560,6 +569,8 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1 && (await after.locator(".profile-nav .must-tag").count()) === 4 && (await after.locator(".need-box").count()) === 0, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
     const made = (await rpc("clients.list")).clients.find((c) => c.name === "Dr. Montella Eye Care") || {};
     ok("the AR biller and the quality target typed before Create client are saved", (made.team || []).length === 1 && Math.abs((made.qa_target || 0) - 0.97) < 0.001, { team: made.team, qa_target: made.qa_target });
+    ok("shared with Leo (can edit), the digest off, and who does the posting saved, all with Create client", (made.access || []).some((a) => a.name === "Leo Lead" && a.level === "edit") && (made.mails_off || []).join() === "digest"
+      && ((await rpc("raci.list")).rows.find((r) => r.client_id === made.id).desks.find((d) => d.key === "posting").r || []).map((x) => x.name).join() === "Cara Agent", { access: made.access, off: made.mails_off });
     await after.locator('button:has-text("Cancel")').click(); await t(400);
     await as("snail");
     ok("the posting person sees it straight away", (await rpc("clients.list")).clients.some((c) => c.name === "Dr. Montella Eye Care"));
@@ -579,8 +590,10 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("a daily EV target, 25 to start", (await m.locator("#need-num-ev input").inputValue()) === "25");
     const row = () => m.locator('.need-desks tr[data-desk="ev"]');
     await pick(row(), "Tina Lead");
+    ok("a verifier is a must (owner, 29 Dec 2026)", await m.locator('button:has-text("Create client")').isDisabled());
+    await m.locator("#need-team-ev .combo-ctl").click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
-    await row().locator(".combo-ctl").nth(1).click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
+    await row().locator(".need-backs .combo-ctl").first().click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
     await m.locator("#pstep-7 > summary").click(); await t(200);
     // 2.156.0: Brahmastra makes the sheets is the default; the setup sheet buttons are there
     ok("step 7: Brahmastra makes the sheets is picked, with the working days", await m.locator('.apt-opt.on:has-text("Brahmastra makes the sheets")').count() === 1 && await m.locator('.apt-make-box .apt-day.on').count() === 5);

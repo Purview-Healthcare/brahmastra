@@ -342,7 +342,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Add to AR: a row not in Brahmastra is added as a fresh open claim (Source "Review file"), to the pool, given out by allocation. A claim already in is left as it is.
 (Check: suite170.)
 
-## Own columns in a ledger (owner, 29 Dec 2026, server 2.264.0 / page 2.308.0)
+## Own columns in a ledger (owner, 29 Dec 2026, server 2.264.0 / page 2.309.0)
 
 - The **Columns** button on the Ledger page. Rules: 07 "Each client's own report columns". An added column is never part of what makes
   a row new: filling it changes nothing in AR. The Fax entry ledger has no own columns.

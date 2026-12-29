@@ -90,7 +90,7 @@ sign-in emails). Optional Worker variables: `REPORTS_OWNER` (default `Purviewaut
 Sasha's Third Eye and Drishti still keep their own folders where they were: **Brahmastra Reports / Team lead /
 Client / QA tracker, Quality insights, SLA & KPI** (moving them needs changes in those two apps).
 
-## Each client's own report columns (owner, 29 Dec 2026, server 2.264.0 / page 2.308.0)
+## Each client's own report columns (owner, 29 Dec 2026, server 2.264.0 / page 2.309.0)
 
 Owner: "for every scope of work ... a particular lead wants to add some additional column or wants to remove a column ... something
 like workflow", at client creation and later, for all scopes and all clients; "the moment that change is being done, then accordingly
