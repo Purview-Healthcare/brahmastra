@@ -131,7 +131,7 @@ const r1 = put("fresh", fresh(1)), r2 = put("fresh", fresh(2, { "Entered By (Emp
   ok("page missing: still to work, said in Problem", cell(r3, "fresh", "Brahmastra result") === "New claim: to work" && /Page No\. missing/.test(cell(r3, "fresh", "Problem")));
   const b = (await U.Q1.as("ledger.rows", { id: LG.id })).rows.find((x) => x.patient === "Testpatient Fax1");
   ok("on the board: the fax details, Regular submission, Vision", b.more["Primary Ins ID#"] === "INS1" && b.more.DOB === "05/06/1980" && b.more["Entered By (Emp ID)"] === "U3" && b.sheet_key === "fresh" && b.category === "Regular submission" && b.ctype === "Vision", b);
-  const w = r1.slice(); const s2 = await sync(); ok("a second read changes nothing", s2.wrote === 0 && s2.changed === 0, s2);
+  await sync(); /* the submitter's Emp ID goes in */ const w = r1.slice(); const s2 = await sync(); ok("a second read changes nothing", s2.wrote === 0 && s2.changed === 0, s2);
   ok("the row stays as typed", JSON.stringify(w) === JSON.stringify(r1));
   // a fax detail corrected later is kept
   r1[at("fresh", "Auth#")] = "AU-NEW"; await sync(); ok("a corrected Auth# is read", JSON.parse((await dbRow(r1, "fresh")).data_json)["Auth#"] === "AU-NEW");
@@ -189,6 +189,30 @@ S("6. Assigned and worked in Brahmastra");
   const h = await U.Q1.as("ledger.work", { id: LG.id, rids: [cell(r5, "fresh", "Row ID")], step: "client", reason: REASONS[0], comment: "Need the front of the card" }).catch((e) => ({ err: e.message }));
   ok("Need client assistance on a fresh claim", !h.err && cell(r5, "fresh", "Status") === "Need client assistance", h);
   ok("the Next step formula was never written over", !OD.formulaHit, OD.formulaHit);
+}
+
+S("6b. Claims go to the client card's Submission person by themselves; what they did counts");
+{
+  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.U1.id, cl.id).run();
+  const n0 = (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n;
+  const a = put("fresh", fresh(6)), b = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U3" })), c = put("fresh", fresh(8, { Payer: "" })); await sync();
+  const mine = async (who, r) => (await who("ledger.rows", { id: LG.id })).rows.find((x) => x.rid === cell(r, "fresh", "Row ID"));
+  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 1);
+  await sync(); ok("then the Emp ID is in the sheet", cell(a, "fresh", "Submitted by (Emp ID)") === "U1");
+  ok("a name typed in the sheet stays", cell(b, "fresh", "Submitted by (Emp ID)") === "U3" && (await mine(U.U3.as, b)).mine === true);
+  ok("a row not typed fully is nobody's yet", cell(c, "fresh", "Submitted by (Emp ID)") === "");
+  c[at("fresh", "Payer")] = "VSP"; await sync(); await sync(); ok("typed fully: it goes to the submitter", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  a[at("fresh", "Submission Comments")] = "Called the office"; await sync(); let x = await mine(U.U1.as, a);
+  ok("a comment and no Status: still theirs, and it says pick the Status", !x.next_step && x.mine && /Pick the Status/.test(x.problem), x);
+  a[at("fresh", "Status")] = "Not submitted"; a[at("fresh", "Date worked")] = ""; await sync(); x = await mine(U.U1.as, a);
+  ok("Status and comment: done, with today as the day worked", x.next_step === "Not submitted" && !x.mine && x.status === "hold" && x.work_day === "2027-01-04", x);
+  NOW += 86400000; await sync(); ok("the day worked does not move the next day", (await mine(U.U1.as, a)).work_day === "2027-01-04");
+  // AR's claim given to someone on the desk goes to them, any other to the submitter
+  await send(pool[1], "Resubmit, wrong member ID"); await sync(); await sync(); const r2 = sheet("ar").find((r) => r && String(cell(r, "ar", "Claim # / Invoice")) === String(pool[1].claim_no));
+  ok("AR's claim: the submitter's too", cell(r2, "ar", "Submitted by (Emp ID)") === "U1", r2);
+  const au = await A("sqa.list", { client_id: cl.id, from: "2027-01-01", to: "2027-01-31" }); ok("both sheets' worked claims are in the Submission audit", au.rows.some((r) => r.rid === cell(a, "fresh", "Row ID")) && au.rows.some((r) => r.rid === cell(a1, "ar", "Row ID")), au.rows.map((r) => [r.claim_no, r.emp, r.work_day]));
+  // the stack's number: Submitted 1, any other 0.5
+  const w = (await rows("SELECT next_step, emp_id, work_day FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND next_step <> ''", LG.id)); ok("every worked row has an Emp ID and a day for the stack", w.length >= 4 && w.every((r) => r.emp_id && r.work_day), w);
 }
 
 S("7. When something is wrong with the file");

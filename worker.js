@@ -10971,6 +10971,8 @@ function ledgerJudgeRow(kind, f, ctx) {
   const P = [], today = ctx.today, money = (x) => "$" + Number(x).toFixed(2);
   const emp = f.emp ? ctx.users.get(f.emp) : null;
   if (!ctx.history) { if (!f.emp) P.push("Emp ID missing: pick your Emp ID"); else if (!emp) P.push(`Emp ID ${f.emp} is not in Shastra`); }
+  // two sheets: a comment written and no Status: it stays with the submitter until the Status says what happened
+  if (!f.next && f.two && f.comment) return { status: "problem", result: "Needs fixing", problems: ["Pick the Status (Submission Comments is written)", ...P], act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
   if (!f.next && f.two === "fresh") {
     const n = ledgerTwoNew(f, ctx), c = ledgerFind(ctx.ix, f).claim || null, E = P.filter((x) => /is not in Shastra$/.test(x));
     return { status: n.hard.length ? "problem" : "todo", result: n.hard.length ? "Needs fixing" : "New claim: to work", problems: [...n.hard, ...n.soft, ...E], act: null, claim: c, emp };
@@ -11566,14 +11568,15 @@ async function ledgerWriteWork(tok, base, vals, hi, top, pos, old, two = false) 
   } finally { await ledgerProtect(tok, base, true); }
   return out;
 }
-async function ledgerWriteEmps(tok, base, vals, hi, top, pos, old, kind) {
+async function ledgerWriteEmps(tok, base, vals, hi, top, pos, old, kind, two = false) {
   const ei = pos.get(LEDGER_DESK[kind].emp), ri = pos.get("Row ID"), ni = pos.get("Next step"), out = [], cells = [], seen = new Set();
   if (ei == null || ri == null) return out;
   for (let i = hi + 1; i < vals.length; i++) {
     const rid = xlStr(vals[i][ri]), p = rid && !seen.has(rid) ? old.get(rid) : null; if (rid) seen.add(rid);
     if (!p || !p.emp_set) continue;
     out.push([rid, p.emp_set]);
-    if (xlStr(vals[i][ni]) === "" && xlStr(vals[i][ei]).toUpperCase() !== p.emp_set) cells.push({ i, v: p.emp_set });
+    // (two sheets: a Status picked before the Emp ID was in the sheet still gets it, when the cell is empty)
+    if ((xlStr(vals[i][ni]) === "" && xlStr(vals[i][ei]).toUpperCase() !== p.emp_set) || (two && xlStr(vals[i][ei]) === "")) cells.push({ i, v: p.emp_set });
   }
   const runs = []; for (const c of cells) { const r = runs[runs.length - 1]; if (r && r[r.length - 1].i === c.i - 1) r.push(c); else runs.push([c]); }
   if (runs.length) {
@@ -11756,7 +11759,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const withTyp = withCat && lg.kind === "submission"; if (withTyp && !ro && !two) parts[0].typAt = parts[0].pos.get("Claim type");
   const workDone = [];
   for (const { base, vals, hi, top, pos } of withCat && !ro ? parts : []) {
-    try { empDone.push(...await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind)); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); }
+    try { empDone.push(...await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind, two)); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); }
     if (lg.kind === "submission") { try { workDone.push(...await ledgerWriteWork(tok, base, vals, hi, top, pos, old, two)); } catch (e) { console.log("Ledger statuses: " + errText(e)); } }
   }
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro, arDone: ar ? ar.done : null };
@@ -11777,7 +11780,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") { if (c.opt && (rec[c.h] == null || xlStr(rec[c.h]) === "")) continue; team[c.h] = c.g === "sup" || rec[c.h] == null ? "" : rec[c.h]; }
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
-    const f = ledgerFields(lg.kind, team); f.rid = rid; if (two) { f.two = g.key; f.more = more; }
+    const f = ledgerFields(lg.kind, team); f.rid = rid; if (two) { f.two = g.key; f.more = more;
+      // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
+      if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
     rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, Sheet: g.name } : team), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], prev: old.get(rid) || null });
   }
@@ -11860,6 +11865,16 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   for (const w of workDone) { stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = '' WHERE ledger_id = ? AND rid = ? AND work_json = ?").bind(lg.id, w.rid, w.json));
     if (w.typed) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: the Next step was changed in the Excel sheet meanwhile (${w.typed})`, "Brahmastra", {}, now)); }
   for (const [rid, emp] of empDone) stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = '' WHERE ledger_id = ? AND rid = ? AND emp_set = ?").bind(lg.id, rid, emp));
+  // 2.255.0 (owner, 29 Dec 2026, REC: "those claims should be reflected to the person who is assigned as a submitter"): a claim to work with
+  // nobody on it goes to the client card's Submission person (a claim AR sent and the desk gave to someone: to them). The Emp ID goes
+  // into the sheet at the next read; a name typed there or given by the supervisor stays
+  const free = two && !ro ? rows.filter((x) => x.status === "todo" && !x.f.next && !x.f.emp && !(x.prev && (x.prev.emp_set || x.prev.work_json))) : [];
+  if (free.length) {
+    const ppl = await deskPeople(env, await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id), "submission"), lead = ppl && [...users.values()].find((u) => u.id === ppl.lead && u.active);
+    const list = JSON.stringify(free.map((x) => x.rid));
+    stmts.push(env.DB.prepare(`UPDATE ledger_rows SET emp_set = COALESCE((SELECT UPPER(TRIM(u.emp_id)) FROM handoffs h JOIN users u ON u.id = h.assigned_to WHERE h.claim_id = ledger_rows.claim_id AND h.dept IN ${ledgerDeptsIn("submission")}
+        AND h.status IN ('pending','assigned') AND u.active = 1 AND u.emp_id <> '' ORDER BY h.created_at DESC LIMIT 1), ?) WHERE ledger_id = ? AND emp_set = '' AND rid IN (SELECT value FROM json_each(?))`).bind(lead ? lead.emp_id.trim().toUpperCase() : "", lg.id, list));
+  }
   // rows gone from the sheet: kept (marked deleted); one bell line to the team leads for rows Brahmastra had acted on
   const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
   if (goneRows.length) {
@@ -20303,8 +20318,8 @@ const OPS = {
     }
     // 2.253.0: the reader's own regular claims to work (the number on their Regular submissions tab)
     const mineN = new Map(), emp = String(user.emp_id || "").trim().toUpperCase(), subs = emp ? mine.filter((l) => l.kind === "submission" && !l.history).map((l) => l.id) : [];
-    for (const part of chunks(subs, 80)) if (part.length) for (const r of await all(env, `SELECT ledger_id, status, next_step, category, gone, work_json FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND next_step = '' AND UPPER(TRIM(COALESCE(NULLIF(emp_set, ''), emp_id))) = ?`, ...part, emp))
-      if (!r.work_json && !/^AR /.test(r.category || "") && ledgerToWork(r, "submission")) mineN.set(r.ledger_id, (mineN.get(r.ledger_id) || 0) + 1);
+    for (const part of chunks(subs, 80)) if (part.length) for (const r of await all(env, `SELECT ledger_id, status, next_step, category, gone, work_json FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND (next_step = '' OR status = 'problem') AND UPPER(TRIM(COALESCE(NULLIF(emp_set, ''), emp_id))) = ?`, ...part, emp))
+      if (!r.work_json && (r.next_step ? r.status === "problem" : !/^AR /.test(r.category || "") && ledgerToWork(r, "submission"))) mineN.set(r.ledger_id, (mineN.get(r.ledger_id) || 0) + 1);
     // no Fax entry ledger to make for a client whose Submission ledger has the two sheets (REC, from January 2027)
     const noFax = !!cid && isoToday().slice(0, 7) >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", cid));
     return { no_fax: noFax, month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,

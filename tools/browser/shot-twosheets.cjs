@@ -47,8 +47,8 @@ const JAN = Date.parse("2027-01-05T05:30:00Z"), OFF = JAN - Date.now(), realNow 
       await rpc("auth.firstPassword", { user_id: m.id, passHash: await sha("pw") }).catch(() => {}); out[f.email.split("@")[0]] = (await rpc("auth.login", { email: f.email, passHash: await sha("pw") })).token; }
     const us = (await rpc("users.list")).users; const U = (n) => us.find((u) => u.name === n).id;
     const sun = (await rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
-    await rpc("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Quin Submit") });
-    await sql("UPDATE clients SET submission_backup = ? WHERE id = ?", U("Ravi Submitter"), sun.id);
+    await rpc("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Sia Submitter") });
+    await sql("UPDATE clients SET submission_backup = ? WHERE id = ?", U("Quin Submit"), sun.id);
     await sql("UPDATE clients SET code = 'REC' WHERE id = ?", sun.id);
     await rpc("ledger.create", { client_id: sun.id, kind: "submission" });
     const lg = (await rpc("ledger.list")).ledgers.find((l) => l.client_id === sun.id && l.kind === "submission");
@@ -77,6 +77,18 @@ const JAN = Date.parse("2027-01-05T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   const pick = p.locator('.fax-pick button'); if (await pick.count()) { await pick.first().click(); await t(2500); }
   if (await p.locator('.seg2 button:has-text("Desk")').count()) { await p.locator('.seg2 button:has-text("Desk")').first().click(); await t(2500); }
   if (await p.locator(".fax-strip").count()) { await p.click('.fax-strip button:has-text("Show counts")'); await t(900); const F = await p.locator(".fax-strip").first().innerText(); ok("counts by Entered By", /Submission ledger/.test(F) && /PHC303/.test(F) && /Rows entered/i.test(F), F); await p.locator(".fax-strip").first().screenshot({ path: path.join(OUT, "5-counts.png") }); } else ok("the counts box is there", false, await bodyT());
+  // the submitter's own screen, as NAEC's: AR claims | Regular submissions, then Pending and Completed
+  await p.evaluate(async ([sun, id]) => { const q = window.__sql; await q("UPDATE handoffs SET lead_id = (SELECT id FROM users WHERE name = 'Sia Submitter') WHERE client_id = ? AND dept = 'submission'", sun);
+    for (let i = 0; i < 2; i++) { await q("UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", id); await window.__rpc("ledger.sync", { id }); } }, [tok.sun, tok.lg]);
+  await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.sia); await p.reload(); await t(3500);
+  await p.evaluate((id) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/queue"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
+  const tabs = p.locator('[aria-label="Desk board"] button'), nm = (await tabs.allInnerTexts()).join("|"), seg = () => p.locator('[aria-label="My claims"]').innerText(); console.log("     tabs", nm, JSON.stringify(await seg()));
+  ok("two tabs with counts, as NAEC's", /^AR claims 3\|Regular submissions 3$/.test(nm), nm); ok("Pending: the new claims, given by themselves; Completed: the two with a Status", /Pending 3[\s\S]*Completed 2/.test(await seg()));
+  await shot("6-submitter-pending");
+  await p.locator('tr:has-text("Testpatient Fax3") button:has-text("Update status")').click(); await t(500); const um = p.locator(".modal").last(); await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator("textarea").fill("Sent on the payer portal"); await um.locator('button:has-text("Save")').click(); await t(4000);
+  ok("a claim with a Status and a comment moves to Completed", /Pending 2[\s\S]*Completed 3/.test(await seg()), await seg());
+  await p.locator('[aria-label="My claims"] .chip:has-text("Completed")').click(); await t(500); ok("it is there with the comment", /Testpatient Fax3[\s\S]*Sent on the payer portal/.test(await bodyT())); await shot("7-submitter-completed");
+  await tabs.nth(0).click(); await t(2500); ok("AR claims: the claims AR sent", await p.locator("table.t tbody tr").count() >= 3); await p.screenshot({ path: path.join(OUT, "8-submitter-ar-claims.png"), fullPage: true });
   await p.setViewportSize({ width: 390, height: 844 }); await t(700); ok("phone: the page does not run over", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

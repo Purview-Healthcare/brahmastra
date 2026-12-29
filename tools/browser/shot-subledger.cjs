@@ -124,7 +124,7 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission" && !x.history); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); }, [tok.sun]).catch((e) => console.log("sync: " + e.message)); await t(1500);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.mona); await p.reload(); await t(3500);
   await p.evaluate((id) => { location.hash = "#/queue"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
-  const mt = await p.innerText(".main"); ok("My claims to work is picked and holds only their own", await p.locator('.claim-card.on:has-text("My claims to work")').count() === 1 && /47100002/.test(mt) && !/47100003/.test(mt));
+  const mt = await p.innerText(".main"); ok("Pending is picked and holds only their own", await p.locator('[aria-label="My claims"] .chip.on:text-matches("^Pending 3$")').count() === 1 && /47100002/.test(mt) && !/47100003/.test(mt));
   await p.screenshot({ path: path.join(OUT, "7-submitter.png") });
   const tabs = p.locator('[aria-label="Desk board"] button'), names = (await tabs.allInnerTexts()).join("|"); ok("the user's two tabs with counts", /^AR claims \d+\|Regular submissions 3$/.test(names)); console.log("     tabs", names);
   ok("no AR claim in Regular submissions", await p.locator('table.t tbody .badge:text-is("AR submission")').count() === 0);
@@ -142,8 +142,9 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator('textarea').fill("Sent on the portal, confirmation 5512"); await t(300); await um.screenshot({ path: path.join(OUT, "10-update-submitted.png") });
   await um.locator('[aria-label="Not submitted"]').check(); await um.locator('[aria-label="Reason"]').selectOption("Authorization missing"); await um.locator('textarea').fill("No authorization on file, asked the office"); await t(300); await um.screenshot({ path: path.join(OUT, "13-not-submitted.png") });
   await um.locator('[aria-label="Submitted"]').check(); await um.locator('textarea').fill("Sent on the portal, confirmation 5512");
-  await sv.click(); await t(3500); ok("saved: one claim fewer to work", Number(await p.locator('.claim-card:has-text("My claims to work") .cc-n').innerText()) === 2);
+  await sv.click(); await t(3500); ok("saved: one claim fewer to work", /Pending 2[\s\S]*Completed 1/.test(await p.locator('[aria-label="My claims"]').innerText()));
   await p.locator('button:has-text("Update status")').first().click(); await t(400); await um.locator('[aria-label="Need supervisor assistance"]').check(); await um.locator('textarea').fill("Which member ID do we use?"); await sv.click(); await t(3500);
+  await p.locator('[aria-label="My claims"] .chip:has-text("Completed")').click(); await t(400); await p.screenshot({ path: path.join(OUT, "10b-completed.png") });
   await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(500); ok("waiting for the supervisor", /Which member ID do we use/.test(await p.innerText(".main"))); await p.screenshot({ path: path.join(OUT, "11-after.png") });
   // the client card's Submission supervisor
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE clients SET submission_lead = (SELECT id FROM users WHERE name = 'Quin Submit') WHERE id = ?", sun); }, [tok.sun]);
