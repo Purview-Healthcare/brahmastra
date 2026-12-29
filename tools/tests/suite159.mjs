@@ -65,6 +65,11 @@ ok("same SAAG as the error: up to 3 more of Ravi's that day, with the reason", r
 ok("the rest keep it as a hint, not suggested", rv2.some((r) => !r.suggested && r.risk));
 ok("a target pick that is also like the error says both", rv2.some((r) => r.reasons.length === 2));
 ok("the biller line shows the errors found in 30 days", cl.billers.find((b) => b.name === "Ravi Newbie").errors_30 === 1 && cl.billers.find((b) => b.name === "Ravi Newbie").top_errors[0].name === "Insurance_Billing");
+const fa = cl.rows.find((r) => r.note_id === first.note_id).audit;
+ok("for the CSV (2.258.0): the score, each error with its points off and note, the QA note, the auditor", fa.score < 1 && fa.errs.length === 1 && fa.errs[0].weight > 0 && fa.errs[0].note === "Old member ID sent again." && fa.qa_note === "Old ID went out again." && fa.auditor_name === "Quinn Quality", fa);
+await QU("qaa.save", { note_id: rv2.find((r) => !r.audit).note_id, errors: [{ key: "insurance_billing", note: "Draft words." }], qa_note: "Draft words.", submit: false });
+ok("a draft's comments are not sent", !JSON.stringify((await QU("qaa.claims", { client_id: sun.id })).rows).includes("Draft words."));
+await sql("DELETE FROM qa_audits WHERE state = 'draft'");
 ok("status: error, rework to do", cl.rows.find((r) => r.note_id === first.note_id).status === "rework" && cl.kpis.rework === 1);
 
 S("My audit set: counts, categories, one status to the end");
