@@ -2413,6 +2413,8 @@ const HELP_TOPICS = [
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
+  { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points week weekly custom dates", who: "Users", f: "b d",
+    s: ["Open My performance. Payment posting: then My stack.", "Two cards show where you stand: This week counts only this week's days, This month counts every day so far. Each says how many points the next stack needs and what to improve first.", "To see one week, pick the Month, then tap a week. Whole month and Custom dates are next to the weeks.", "Under the cards is your row, the same as on your supervisor's Stack Rank. Click it to see how each point was worked out.", "Your supervisor's feedback is at the bottom."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -2852,6 +2854,7 @@ const GUIDE = [
     ["mistake", "Fix a mistake in your entry", "Change what you saved on a claim"],
     ["mytasks", "Update a task from your team lead", "Say how many are done, with a comment"],
     ["mywork", "See what you worked", "Your claims and your entries"],
+    ["myperf", "See your stack and performance", "Production, quality, breaks, time on floor, each day", { f: "b d" }],
   ]],
   ["Posting and Submission desks", [
     ["postingdesk", "Post a payment", "Open the claim, enter the amounts, complete it"],
@@ -2966,6 +2969,7 @@ function guideFor(me, nav, allowed, grp) {
 // a team lead's pages that are inside another tab since 23 Dec 2026: the Posting audit on Audit, Team tasks on Needs attention
 const LEAD_ALIAS = { deskqa: "qaaudit", teamtasks: "attention" };
 const NAV_ALIAS = { allocate: "inventory", locations: "clients", queue: "mydesk", teamtoday: "live", portfolio: "live", reports: "claims" };
+const MYPERF_NAV = ["mystack", "My performance"];
 const USER_NAV = [["queue", "My day"], ["history", "My work"]];
 /* A person deletes their own sign-in. Typing the email is the confirmation. */
 function DeleteMyAccount({ me, onClose, onDeleted }) {
@@ -3028,7 +3032,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and their own tasks (the server allows them nothing else)
-  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], ...mt, ...inbox];
+  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], MYPERF_NAV, ...mt, ...inbox];
   const desk = deskOf(me, ho);
   // One bar for every team lead and up (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the
   // team leads"): AR, Payment posting, Submission and EV get the same tabs in the same order, filled with their own people and work.
@@ -3050,8 +3054,8 @@ const navFor = (me, ho, fb, at, tk) => {
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
-  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : [MYPERF_NAV]), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
+  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), MYPERF_NAV, ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
   return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
@@ -4930,9 +4934,22 @@ function stackWorkbook(d, rows, tls) {
   }
   return wb;
 }
-/* My day: an associate's own stack, locked months only (stack.mine): the last one's Stack, total and percentage, opening how it was
+/* My day, the desk page, My quality and the EV page: an associate's own stack: this month so far (MyStackDraft) and the locked months (stack.mine): the last one's Stack, total and percentage, opening how it was
    worked out, with their earlier locked months as a small trend. */
-function MyStackCard() {
+function MyStackCard() { return <><MyStackDraft /><MyStackLocked /></>; }
+/* The month still running (owner, 29 Dec 2026: "Show it to all users"): their own draft, the same numbers their team lead sees */
+function MyStackDraft({ post }) {
+  const q = useRpc("stack.mineLive", post ? { kind: "posting" } : {}, []), [open, setOpen] = useState(null), ds = (q.data && q.data.drafts) || [];
+  if (!ds.length) return null;
+  const o = ds.find((d) => d.month === open), M = post ? PostStackPersonModal : StackPersonModal;
+  return <>
+    {ds.map((d) => { const s = d.row.s, show = () => setOpen(d.month); return <div key={d.month} className="card tight stk-mine" role="button" tabIndex={0} onClick={show} onKeyDown={(e) => { if (e.key === "Enter") show(); }} title="See how it was worked out">
+      <div className="row between"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">{post ? "MY POSTING STACK" : "MY STACK"} · {d.label.toUpperCase()} <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span></div>
+        <div className="stk-total">{stkN(s.total)} <span className="muted">of {q.data.lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">Work up to {stkDay(d.through)}. It changes until your team lead locks the month · see how it was worked out</div></div></div></div></div>; })}
+    {o && <M r={o.row} label={o.label + ", so far"} lines={q.data.lines} trend={[]} onClose={() => setOpen(null)} />}
+  </>;
+}
+function MyStackLocked() {
   const q = useRpc("stack.mine", {}, []);
   const [open, setOpen] = useState(false);
   const ms = (q.data && q.data.months) || [];
@@ -5145,7 +5162,8 @@ function postStackWorkbook(d) {
 }
 /* A poster's own posting stack, locked months only (pstack.mine): the last one's Stack, total and percentage, opening how it
    was worked out. Nothing shows until a month of theirs is locked. */
-function MyPostStackCard() {
+function MyPostStackCard() { return <><MyStackDraft post /><MyPostStackLocked /></>; }
+function MyPostStackLocked() {
   const q = useRpc("pstack.mine", {}, []), [open, setOpen] = useState(false);
   const ms = (q.data && q.data.months) || [];
   if (!ms.length) return null;
@@ -5162,6 +5180,69 @@ function MyPostStackCard() {
       {open && <PostStackPersonModal r={m.row} label={m.label} lines={q.data.lines} trend={trend} onClose={() => setOpen(false)} />}
     </>
   );
+}
+/* ---------- My performance (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break
+   ... do not add this in quality ... a separate tab"): every user's own stack for a month, a week or any dates, as their own row in the
+   supervisor's table (owner, same day: "same format as supervisor ... custom dates, weekly ... day wise breakdown is not needed").
+   Posting: inside their My performance tab. AR, Submission, EV: a tab of its own (view mystack). Only their own numbers. ---------- */
+// where the points went, the biggest loss first: [what, points lost, out of, the figure]
+const stkLost = (r, post) => { const s = r.s; return [["Production", s.prod, 10, r.pct == null ? "no target or no work yet" : stkPct(r.pct)], r.sub ? ["Escalations", s.qual, 10, fmtInt(r.esc)] : ["Quality", s.qual, 10, r.quality == null ? "nothing audited yet" : stkPct(r.quality)],
+  ["Attendance", s.att, 10, stkN((r.al || 0) + (r.lwp || 0), 1) + " off"], ["Late login", s.late, 1, plural(r.late || 0, "day")], ["Breaks over " + (r.brk_limit || 60) + " min", s.brk, 1, plural(r.brk || 0, "day")], ["Team player", s.tp, 1, "No"], ["PKT %", s.pkt, 2, r.pkt == null ? "not typed yet" : stkPct(r.pkt)],
+  ...(post ? [] : [["Time on floor", s.tos, 5, r.tos == null ? "no time yet" : stkHM(r.tos) + " a day"]])].map(([l, v, max, f]) => [l, Math.round((max - (v || 0)) * 100) / 100, max, f]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+/* One of the two cards on top (owner, 29 Dec 2026: "for this week where they stand and for this month where they stand"): the stack, the
+   points, against the period before, how far the next stack is, and what to improve first. */
+function StandCard({ title, dates, row, was, wasLabel, lines, post, on, onClick, empty }) {
+  if (!row) return <div className="card stand"><div className="stand-t">{title}</div><div className="small muted">{dates}</div><div className="mt">{empty}</div></div>;
+  const s = row.s, next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, short = next == null ? 0 : Math.round((stkNeed(next, lines.of, true) - s.total) * 100) / 100, lost = stkLost(row, post).slice(0, 3), d = was ? s.stack - was.s.stack : null, dp = was ? s.total - was.s.total : 0;
+  return <button type="button" className={"card stand" + (on ? " on" : "")} aria-pressed={on} onClick={onClick}>
+    <div className="stand-t">{title}</div><div className="small muted">{dates}</div>
+    <div className="row mt8" style={{ gap: 14 }}><StkChip n={s.stack} lg /><div><div className="stand-n">Stack {s.stack}</div><div>{stkN(s.total)} of {lines.of} points · {stkPct(s.pct)}</div></div></div>
+    {was && <div className="small mt8"><b className={d > 0 || (!d && dp > 0) ? "green-ink" : d < 0 || dp < 0 ? "red-ink" : ""}>{d > 0 ? "▲ Up" : d < 0 ? "▼ Down" : dp > 0 ? "▲ Better" : dp < 0 ? "▼ Lower" : "Same"}</b> {d ? "from Stack " + was.s.stack + " " + wasLabel : dp ? "than " + wasLabel + ", by " + stkN(Math.abs(dp)) + " points" : "as " + wasLabel}</div>}
+    <div className="small mt8">{next == null ? <b className="green-ink">Stack 5 is the top. Keep it up.</b> : <><b>{stkN(short)} more {short === 1 ? "point" : "points"}</b> for Stack {s.stack + 1}</>}</div>
+    {lost.length > 0 && <div className="stand-l"><div className="tiny muted b">IMPROVE THIS FIRST</div>{lost.map(([l, n, max, f]) => <div key={l} className="row between small"><span>{l} <span className="muted">· {f}</span></span><span className="nowrap red-ink">lost {stkN(n)} of {max}</span></div>)}</div>}
+  </button>;
+}
+function MyPerformance({ me, embedded }) {
+  const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState(""), [sel, setSel] = useState(""), [cd, setCd] = useState({}), [open, setOpen] = useState(false);
+  const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), thisM = todayISO().slice(0, 7), month = pick || thisM, mon = ms.find((m) => m.month === month), nowM = ms.find((m) => m.month === thisM), prevM = ms.find((m) => m.month === stkMonthAdd(thisM, -1));
+  // the two cards: this week and the one before; the box under them: the weeks of the month picked
+  const wq = useRpc("stack.mineWeeks", {}, []), mq = useRpc("stack.mineWeeks", { month }, [month]), [W, LW] = (wq.data && wq.data.weeks) || [], weeks = (mq.data && mq.data.month === month && mq.data.weeks) || null, y = addDaysISO(todayISO(), -1);
+  // opens on this week; on the week's first day, with nothing finished yet, on the month
+  const per = sel || (W && !W.row ? "month" : "week"), top = (k) => { setSel(k); setPick(""); }, cus = { from: cd.from || y.slice(0, 7) + "-01", to: cd.to || y }, { from, to } = cus;
+  const rq = useRpc("stack.mineRange", { from, to }, [from, to], !!D && per === "dates"), R = rq.data && rq.data.from === from && rq.data.to === to ? rq.data : null, wkOf = (w) => w && w.row && { label: w.label, row: w.row, first: w.from, upto: w.through };
+  const wk = per === "week" ? W : (weeks || []).find((w) => w.from === per), cur = per === "month" ? mon && { ...mon, first: month + "-01", upto: mon.through || stkMonthEnd(month) } : per === "dates" ? R && wkOf(R) : wkOf(wk);
+  const wait = per === "month" ? false : per === "dates" ? !R && !rq.error : per === "week" ? !wq.data && !wq.error : !weeks && !mq.error, isW = (w) => !!W && w.from === W.from, isLW = (w) => !!LW && w.from === LW.from;
+  const tq = useRpc("pteam.status", { from: cur && cur.first, to: cur && cur.upto }, [cur && cur.first, cur && cur.upto], post && !!cur), tr = post && tq.data && ((tq.data.rows || []).find((x) => x.id === me.id) || tq.data.rows[0]);
+  const r = cur && cur.row, s = r && r.s, lines = D && D.lines, desk = (D && D.desk) || "ar", M = post ? PostStackPersonModal : StackPersonModal;
+  const trend = per === "month" ? ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })) : [], show = () => setOpen(true), wd = W && W.row ? W.row.s.stack : null, md = nowM ? nowM.row.s.stack : null;
+  const name = per === "dates" ? "Custom dates" : per === "month" ? (month === thisM ? "This month" : "Month") : wk && isW(wk) ? "This week" : wk && isLW(wk) ? "Last week" : "Week";
+  return <div className="stack mperf">
+    <div>{embedded ? null : <h1>My performance</h1>}<div className="sub">Where you stand this week and this month. Only you and your leads see it.</div></div>
+    <ErrorBox error={q.error || lk.error || wq.error || mq.error} />
+    {!D ? (q.error ? null : <Loading />) : <>
+      <div className="grid g2 stand-g">
+        {!wq.data && !wq.error ? <div className="card stand"><div className="stand-t">This week</div><Loading label="Working out your week…" /></div> : <StandCard title="This week" dates={W ? W.label + (W.row ? " · " + plural(W.row.working, "working day") + " finished" : "") : ""} row={W && W.row} was={LW && LW.row} wasLabel="last week" lines={lines} post={post} on={per === "week"} onClick={() => top("week")} empty="No finished day this week yet. Today counts from tomorrow." />}
+        <StandCard title="This month" dates={nowM ? nowM.label + " · " + (nowM.locked_by ? "locked" : "up to " + stkDay(nowM.through) + ", not final") : ""} row={nowM && nowM.row} was={prevM && prevM.row} wasLabel="last month" lines={lines} post={post} on={per === "month" && month === thisM} onClick={() => top("month")} empty="No stack yet. It starts the day after your first working day of the month." />
+      </div>
+      {wd != null && md != null && <div className="small stand-why"><b>{wd > md ? "This week is better than your month. Keep it and the month goes up." : wd < md ? "This week is lower than your month. If it stays, the month goes down." : "Your week and your month are on the same stack."}</b> <span className="muted">This week counts only this week's days. This month counts every day of the month so far.</span></div>}
+      <div className="card tight"><div className="stk-l"><Field label="Month"><select className="input" aria-label="Month" value={month} onChange={(e) => { setPick(e.target.value); setSel("month"); }}>{(ms.some((m) => m.month === thisM) ? ms : [{ month: thisM, label: STK_MON[Number(thisM.slice(5, 7)) - 1] + " " + thisM.slice(0, 4) }, ...ms]).map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>
+        <Field label="Pick a week, the whole month or your own dates"><div className="row stand-w" role="group" aria-label="Weeks of the month">
+          {!weeks && !mq.error ? <Loading label="Working out the weeks…" /> : (weeks || []).filter((w) => w.row).map((w) => { const on = !!wk && wk.from === w.from && per !== "month" && per !== "dates"; return <button key={w.from} type="button" className={"stand-wk" + (on ? " on" : "")} aria-pressed={on} onClick={() => setSel(w.from)}><StkChip n={w.row.s.stack} /><span className="tiny">{w.label.replace(/ \d{4}$/, "")}{isW(w) ? " · this week" : isLW(w) ? " · last week" : ""}<br /><span className="muted">{stkPct(w.row.s.pct)}</span></span></button>; })}
+          <button type="button" className={"stand-wk" + (per === "month" ? " on" : "")} aria-pressed={per === "month"} onClick={() => setSel("month")}>{mon ? <StkChip n={mon.row.s.stack} /> : null}<span className="tiny">Whole month<br /><span className="muted">{mon ? stkPct(mon.row.s.pct) : "–"}</span></span></button>
+          <button type="button" className={"stand-wk" + (per === "dates" ? " on" : "")} aria-pressed={per === "dates"} onClick={() => setSel("dates")}><span className="tiny">Custom dates<br /><span className="muted">from, to</span></span></button></div></Field>
+        {per === "dates" && <><Field label="From"><input className="input" type="date" value={cus.from} max={todayISO()} onChange={(e) => setCd({ ...cus, from: e.target.value })} /></Field>
+          <Field label="To"><input className="input" type="date" value={cus.to} max={todayISO()} onChange={(e) => setCd({ ...cus, to: e.target.value })} /></Field></>}</div></div>
+      <ErrorBox error={per === "dates" ? rq.error : null} />
+      {!cur ? (wait ? <Loading label="Working out your stack…" /> : per === "dates" && rq.error ? null : <div className="card"><Empty>{per === "month" ? "No stack yet. It starts the day after your first working day of the month." : per === "week" ? "No finished day this week yet. Today counts from tomorrow." : "No finished working day of yours in these dates."}</Empty></div>) : <>
+      <div className="card stack stk-card"><div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><h3>{name} · {cur.label}</h3><div className="small muted">{stkN(s.total)} of {lines.of} · {stkPct(s.pct)}. {cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) + "." : "Work from " + stkDay(cur.first) + " to " + stkDay(cur.upto) + "." + (per === "month" ? "" : " " + (desk === "ar" || post ? "Quality, PKT % and Team player are" : "PKT % and Team player are") + " the whole month's.")}</div></div></div><button type="button" className="btn sm" onClick={show}>How it was worked out</button></div>
+        {post ? <><ErrorBox error={tq.error} />{!tr ? (tq.error ? null : <Loading />) : <div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead mine sd={{ lines, label: cur.label }} word={cur.label} />
+          <tbody><PostBoardRow mine r={tr} x={r} act={{ onOpen: show }} goal={tq.data.quality_goal} basisTxt={(x) => fmtMoney(x.posted_done) + " of " + fmtMoney(x.expected_done)} /></tbody></table></div>}</>
+          : <div className="table-wrap"><table className="t stk-t"><StackAssocHead mine sub={r.sub} /><tbody><StackAssocRow mine r={r} onOpen={show} /></tbody></table></div>}</div>
+      </>}
+      <MyFeedback box perf />
+      {open && cur && <M r={r} label={cur.label + (per === "month" && !cur.locked_by ? ", so far" : "")} lines={lines} trend={trend} onClose={() => setOpen(false)} />}
+    </>}
+  </div>;
 }
 /* Expand and collapse (owner, 23 Dec 2026: "expand & collaps options in Stack table"): a click on a team lead's row opens or closes
    their people, and FoldAll does it for every team. One rule for the stack tables, their compare and Live. */
@@ -5402,14 +5483,15 @@ function FbTime({ r, onClose, onDone }) {
   </Modal>;
 }
 /* What a person was sent (owner: by email, on the bell and here). box: on top of My quality and the EV page, hidden while there is nothing. */
-function MyFeedback({ box, go }) {
+/* perf: on My performance (owner, 29 Dec 2026: "can also see the feedback received from their supervisor"), always there, also with none yet */
+function MyFeedback({ box, perf }) {
   const q = useRpc("people.fbMine", {}, []), d = q.data, [all, setAll] = useState(!box), [busy, setBusy] = useState("");
   const read = async (id) => { setBusy(id); try { await rpc("people.fbRead", { id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
   if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
-  if (box && !d.rows.length) return null;
+  if (box && !perf && !d.rows.length) return null;
   const rows = all ? d.rows : d.rows.slice(0, Math.max(1, Math.min(3, d.unread)));
   return <div className="stack my-fb">{!box && <div><h1>My feedback</h1><div className="sub">Your daily feedback and weekly reviews, newest first.</div></div>}
-    <div className="card tight"><div className="row between"><h3>{box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
+    <div className="card tight"><div className="row between"><h3>{perf ? "Feedback from my supervisor" : box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
       {d.time && <div className="small muted">{FB_STAGE_UI[d.time.stage][0]}{d.time.end ? ": " + fbShort(d.time.start) + " to " + fbShort(d.time.end) : ""}{d.time.extended ? ". Extended: " + d.time.why : ""}</div>}
       {!rows.length && <Empty>No feedback yet. It comes here, to your email and to the bell.</Empty>}
       {rows.map((r) => <div key={r.id} className="mt" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="row between mb"><b>{r.kind === "week" ? "Weekly" : "Daily"} · {fbPer(r.kind, r.day, r.to)}</b><span className={"badge " + (r.read_at ? "green" : "teal")}>{r.read_at ? "Read " + fbShort(istDay(r.read_at)) : "New"}</span></div>
@@ -5585,9 +5667,9 @@ function PosterDashboard(props) {
   const [tab, setTab] = useState("me");
   return (
     <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["stack", "My stack"], ["desk", "Desk dashboard"]].map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : <DeskDashboard {...props} />}
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : tab === "stack" ? <MyPerformance {...props} embedded /> : <DeskDashboard {...props} />}
     </div>
   );
 }
@@ -5596,13 +5678,20 @@ const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
 const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
 /* board: the team lead's and the admin's one dashboard, with the posting stack of the month the dates end in on each row. */
 /* One poster on the one dashboard: r their work for the dates picked (pteam.status), x their month in points (pstack.month). */
-function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
-  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 };
+/* mine: the poster's own row on My stack: no rank, and the name opens how the stack was worked out */
+const PostBoardHead = ({ sd, word, mine }) => <thead>
+      <tr className="pb-grp"><th colSpan={mine ? 1 : 2} /><th colSpan={2} className="pb-s">Stack{sd && !mine ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
+      <tr>{!mine && <th title="Rank in the month's stack">#</th>}<th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
+        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
+        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
+        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>;
+function PostBoardRow({ r, x, act, mine, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
+  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 }, inM = mine ? "" : " in the month";
   const pt = (v, max, cls, tip) => <td className={"num" + (cls || "") + (openIt ? " click" : "")} onClick={openIt} title={tip}>{s ? <StkSc v={v} max={max} /> : <span className="muted">–</span>}</td>;
   const att = [r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ");
   return <tr>
-    <td className="muted">{x ? x.rank : "–"}</td>
-    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={onDays} title={"Day by day for " + r.name}>{r.name}</button>
+    {!mine && <td className="muted">{x ? x.rank : "–"}</td>}
+    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={mine ? openIt : onDays} title={mine ? "How it was worked out" : "Day by day for " + r.name}>{r.name}</button>
       <div className="tiny muted">{[r.emp_id, r.doj ? "joined " + fmtDate(r.doj) : "", r.left_on ? "left " + fmtDate(r.left_on) : "", x && x.locked ? "locked" : ""].filter(Boolean).join(" · ")}{!r.emp_id && <span className="red-ink">No Emp ID</span>}</div>
       {!["Production", "Working"].includes(r.status) && <span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span>}
       {r.can_act && <button type="button" className="btn link tiny" style={link} onClick={onCoach} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
@@ -5618,9 +5707,9 @@ function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, on
     <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div>{r.break_min != null && <div className={"tiny " + (r.brk_over ? "amber-ink" : "muted")} title={r.brk_over ? plural(r.brk_over, "day") + " over 1 h" : "Breaks + idle"}>{fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? " · " + r.brk_over + " over" : ""}</div>}</td>
     <td className="num">{att || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} in</div></td>
     <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
-    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + " in the month · " + stkPct(x.pct) : "Not on this month's stack")}
-    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + " in the month" : "")}
-    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP in the month" : "")}
+    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + inM + " · " + stkPct(x.pct) : "Not on this month's stack")}
+    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + inM : "")}
+    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP" + inM : "")}
     <td>{x ? <StkTyped can={can} typed={x.tp_typed} text={x.tp ? "Yes" : "No"} hint="Team player: Yes unless the team lead changes it" onEdit={typed("tp")} /> : null}
       {x && <div className="pb-pkt"><StkTyped can={can} empty={x.pkt == null} typed={x.pkt_typed} text={stkPct(x.pkt)} hint="PKT score" onEdit={typed("pkt")} /></div>}</td>
     {pt(s && s.others, 5, "", x ? x.late + " late · " + plural(x.brk, "day") + " breaks over" : "")}
@@ -5669,12 +5758,7 @@ function PostTeamStatus({ board, go }) {
     return { posted: sum(gr, (r) => r.posted), attain: x > 0 ? Math.round(p / x * 1000) / 10 : null, completed: sum(gr, (r) => r.completed), past: sum(gr, (r) => r.past_now), quality: n ? (n - sum(gr, (r) => r.errors)) / n : null,
       floor: gr.some((r) => r.on_floor_min != null) ? sum(gr, (r) => r.on_floor_min) : null }; };
   const boardTable = (sd, act) => { const by = new Map(((sd && sd.rows) || []).map((x) => [x.id, x])), rankOf = (r) => (by.has(r.id) ? by.get(r.id).rank : 9999);
-    return <><div className="table-wrap"><table className="t stk-t pboard"><thead>
-      <tr className="pb-grp"><th colSpan={2} /><th colSpan={2} className="pb-s">Stack{sd ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
-      <tr><th title="Rank in the month's stack">#</th><th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
-        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
-        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
-        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>
+    return <><div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead sd={sd} word={word} />
       <tbody>{groups.map((g) => { const key = g.key || "none", isOpen = !closed[key], gs = groupSum(g.rows), st = g.rows.map((r) => by.get(r.id)).filter(Boolean), av = (f) => (st.length ? st.reduce((a, x) => a + f(x), 0) / st.length : null);
         return <React.Fragment key={key}>
           <tr className="lead-grp click" onClick={() => setClosed((c) => ({ ...c, [key]: isOpen }))}><td>{isOpen ? "▾" : "▸"}</td><td><b>{g.name}</b><div className="tiny muted">{plural(g.rows.length, "poster")}</div></td>
@@ -14481,7 +14565,7 @@ function EvAudit({ me, go }) {
    0%. The auditors are the Submission team leads of the client and the admin. Ops: sqa.*; the Excel has her tracker's sheets. ---------- */
 const SQA_FILTERS = [["todo", "To audit"], ["done", "Audited"], ["wrong", "With an error"], ["all", "All"]], SQA_TYPE_TONE = { Critical: "red", Major: "amber", Minor: "gray" };
 const sqaScoreUi = (a) => <span className={"badge " + (a.score >= 0.98 ? "green" : a.score >= 0.8 ? "amber" : "red")}>{stkPct(a.score)}</span>;
-const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"] : a.rb_state === "agreed" ? ["green", "Rebuttal agreed"] : a.score >= 1 ? ["green", "No error"] : a.fixed_at ? ["green", "Fixed " + fmtWhen(a.fixed_at)] : ["red", a.rb_state === "disagreed" ? "To fix (rebuttal not agreed)" : "To fix"]);
+const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"] : a.rb_state === "agreed" ? ["green", "Rebuttal agreed"] : a.score >= 1 ? ["green", "No error"] : a.fixed_at ? ["green", "Fixed " + fmtWhen(a.fixed_at)] : ["red", a.rb_state === "disagreed" ? "Rework to do (rebuttal not agreed)" : "Rework to do"]);
 const SqaState = ({ a }) => { const [c, l] = sqaState(a); return <span className={"badge " + c}>{l}</span>; };
 const sqaWrong = (a) => (a.wrong.length ? a.wrong : a.before || []);
 const SqaWrong = ({ a }) => <>{sqaWrong(a).map((w) => <div key={w.key} className="small"><b>{w.name}:</b> {w.note}</div>)}{a.remarks ? <div className="tiny muted">Remarks: {a.remarks}</div> : null}</>;
@@ -14617,19 +14701,27 @@ function SqaAnswers({ what, version, onOpen, onChanged }) {
     {say && <PqaSayModal title={"Rebuttal · claim " + say.claim_no} sub={say.submitter_name + ": " + say.rb_reason} label="Your answer: why" extra={[["disagree", "Disagree", ""], ["agree", "Agree (take the error off)", "primary"]]} onClose={() => setSay(null)}
       onSay={async (note, verdict) => { await rpc("sqa.verdict", { id: say.id, verdict, note }); toast("Answer saved."); onChanged(); }} />}</div>;
 }
-/* a submitter's own audits: the month's score, and their errors to fix or rebut */
+/* a submitter's own audits, the same boxes and words as AR's and Posting's My quality (owner, 29 Dec 2026): the score, the rework to do,
+   the rebuttals, and every audited claim */
 function SqaMine({ onChanged }) {
-  const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
+  const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null), [pick, setPick] = useState("");
   if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   const act = async (op, a, extra) => { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); }, todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", m = d.month;
+  const work = d.rows.filter(todo), reb = d.rows.filter((a) => a.rb_state), wait = reb.filter((a) => a.rb_state === "raised"), cur = pick || (work.length ? "rework" : "all"), rows = cur === "rework" ? work : cur === "rebut" ? reb : d.rows;
   return <div className="stack">
-    <div className="grid g4"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
-      <Kpi label="To fix" value={fmtInt(d.rows.filter(todo).length)} sub="fix the claim, then Fixed it" tone={d.rows.some(todo) ? "bad" : undefined} /><Kpi label="My rebuttals waiting" value={fmtInt(d.rows.filter((a) => a.rb_state === "raised").length)} sub={"within " + d.rebut_hours + " working hours of the audit"} /></div>
-    <div className="card tight"><div className="row" style={{ gap: 8 }}><h3>My audited claims with an error</h3><CsvBtn rows={d.rows} name="My submission audit" style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
+    <div className="grid g3"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
+      <Kpi label="Last 7 days" value={stkPct(d.week.score)} sub={plural(d.week.audited, "claim") + " audited"} /><Kpi label="Critical / Major / Minor" value={m.types.join(" / ")} sub="this month" />
+      <Kpi label="My top error" value={m.top_error ? m.top_error.name : "–"} sub={m.top_error ? plural(m.top_error.n, "time") : ""} />
+      <Kpi label="Rework to do" value={fmtInt(work.length)} sub="fix the claim, then Fixed it" tone={work.length ? "bad" : undefined} onClick={() => setPick("rework")} /><Kpi label="My rebuttals waiting" value={fmtInt(wait.length)} sub={"within " + d.rebut_hours + " working hours of the audit"} onClick={() => setPick("rebut")} /></div>
+    <div className="card tight"><div className="row" style={{ gap: 8, flexWrap: "wrap" }}><h3>My audited claims</h3>
+      <div className="seg2">{[["rework", "Rework to do", work.length], ["rebut", "Rebuttals", reb.length], ["all", "All audited", d.total]].map(([k, l, n]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setPick(k)}>{l} <b>{fmtInt(n)}</b></button>)}</div>
+      <CsvBtn rows={rows} name="My submission audit" style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
       <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Client</th><th>What is wrong</th><th className="r">Score</th><th>Audited</th><th>State</th><th></th></tr></thead>
-        <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.row.patient}</td><td className="small">{a.client}</td><td><SqaWrong a={a} />{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td className="num">{sqaScoreUi(a)}</td>
+        <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.row.patient}</td><td className="small">{a.client}</td><td>{sqaWrong(a).length || a.remarks ? <SqaWrong a={a} /> : <span className="muted">–</span>}{a.rb_reason ? <div className="tiny muted">My rebuttal: {a.rb_reason}</div> : null}{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td className="num">{sqaScoreUi(a)}</td>
           <td className="small">{fmtWhen(a.at)} · {a.auditor_name}</td><td><SqaState a={a} /></td><td className="nw">{todo(a) && <button className="btn sm" onClick={() => setSay({ how: "fixed", a })}>Fixed it</button>} {a.can_rebut && <button className="btn sm" onClick={() => setSay({ how: "rebut", a })}>Rebut</button>}</td></tr>)}
-          {!d.rows.length && <tr><td colSpan={8}><Empty>No error found on your claims.</Empty></td></tr>}</tbody></table></div></div>
+          {!rows.length && <tr><td colSpan={8}><Empty>{cur === "rework" ? "No rework to do." : cur === "rebut" ? "No rebuttal." : "No audit of your work yet."}</Empty></td></tr>}</tbody></table></div>
+      {d.total > d.rows.length && <div className="tiny muted mt8">The first {fmtInt(d.rows.length)} of {fmtInt(d.total)} are listed.</div>}
+      <div className="tiny muted mt8">An error: Fixed it once the claim is right, or Rebut with your reason. A rebuttal goes to the auditor. If they agree, the error comes off and your score is revised at once.</div></div>
     {say && (say.how === "fixed" ? <PqaSayModal title={"Fixed · claim " + say.a.claim_no} sub="Fix the claim first." label="What you fixed" onClose={() => setSay(null)} onSay={async (note) => { await act("sqa.fixed", say.a, { note }); toast("Marked fixed."); }} />
       : <PqaSayModal title={"Rebut · claim " + say.a.claim_no} sub="Your rebuttal goes straight to the auditor." label="Why the claim is right" onClose={() => setSay(null)} onSay={async (reason) => { await act("sqa.rebut", say.a, { reason }); toast("Rebuttal sent."); }} />)}
   </div>;
@@ -15537,7 +15629,6 @@ function PqaMine({ meta, onChanged, onOpen }) {
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
-    {post && <MyPostStackCard />}{sub && !post && <MyStackCard />}
     <div className="grid g4">
       {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target != null ? fmtMoney(P.target) : "Not set"} sub={P.own_target ? P.why + " · " + P.why_by : P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
         <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
@@ -19459,6 +19550,7 @@ function App() {
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
     : (view === "queue" || view === "mydesk") && me.role === "supervisor" && !me.acting_lead ? <MyDeskView {...props} />
     : view === "history" ? <HistoryView {...props} />
+    : view === "mystack" ? <MyPerformance {...props} />
     : view === "roster" ? <RosterView {...props} />
     : view === "health" && me.is_admin ? <DataHealthView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
