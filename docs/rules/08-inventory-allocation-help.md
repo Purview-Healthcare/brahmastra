@@ -116,6 +116,11 @@ desk upload. Claims loaded before keep what was kept then: load the file again t
 sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a
 line on the timeline; never a second claim. Only claims the ledger added, Live, not closed or posted. A cell made empty, a DOS that is no
 date and a location that is not the client's change nothing.
+**Every scope the same** (owner, 29 Dec 2026: "for all the client, all the scopes"). Posting and Submission: a ledger line's **History >
+All columns** shows every column of the sheet, and of the submission inventory file it came from; that file's columns also go on the AR claim. EV:
+the sheet's other columns (birth date, notes...) are kept with each row and are in the download of the counted rows and the data issues, not
+for a client whose page shows no patient names. Kept by their format, so not every column: the PMS report into the EV sheet and the
+Master Conso into the past ledgers (fixed Excel columns).
 
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)

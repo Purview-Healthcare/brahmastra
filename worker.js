@@ -550,6 +550,7 @@ const EXTRA_COLUMNS = {
   ledgers: [["sync_lock", "INTEGER"], ["locked_v", "INTEGER NOT NULL DEFAULT 0"], ["layout", "TEXT NOT NULL DEFAULT ''"]],
   // a Without EOB row for the Posting ledger: the typed line's amounts, check / EFT and the biller (owner, 16 Dec 2026)
   ledger_out: [["rec_json", "TEXT NOT NULL DEFAULT ''"]],
+  subled_claims: [["raw_json", "TEXT NOT NULL DEFAULT '{}'"]],   // the whole row of the submission inventory (2.266.0)
   // 2.171.0 (owner): the supervisor decides in Brahmastra only; Brahmastra writes the decision, comment and Emp ID into the sheet's locked Supervisor columns
   ledger_rows: [["sup_dec", "TEXT NOT NULL DEFAULT ''"], ["sup_note", "TEXT NOT NULL DEFAULT ''"], ["sup_emp", "TEXT NOT NULL DEFAULT ''"],
     // 2.229.0 (owner, 24 Dec 2026): AR submission / Regular submission, and the Emp ID the team lead assigned, until the sync writes it in the sheet
@@ -6796,7 +6797,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
       if (issue) counts.flagged++; else counts.kept++;
       stmts.push(env.DB.prepare(`INSERT INTO dentalev_qa (id, client_id, month, day, emp_id, verifier, auditor, patient, issue, score, result, error, comments, file, sheet, at, by_user, row_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, str(r.auditor, 120), str(r.patient, 200), issue,
-        r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, JSON.stringify(r.extra || {})));
+        r.score == null || r.score === "" ? null : num(r.score, 0), str(r.result, 60), str(r.error, 300), str(r.comments, 1000), file, sheet, now, by, rawText(r.extra || {})));
       continue;
     }
     // two appointments of one patient worked on the same DOW are two pieces of work: the row keeps its appointment date
@@ -6807,7 +6808,7 @@ async function evSaveRowsFor(env, client_id, payload, kind, savedBy) {
     if (issue === EV_ISSUE.pending) { /* waiting for a verifier: not counted, not an issue */ } else if (issue) counts.flagged++; else counts.kept++;
     stmts.push(env.DB.prepare(`INSERT INTO dentalev_rows (id, client_id, month, day, emp_id, verifier, user_id, patient, payer, form_type, status, pat_type, location, mins, urgent, issue, file, sheet, at, by_user, row_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(uuid(), client_id, month, day, emp, verifier, hit ? hit.id : null, str(r.patient, 200), str(r.payer, 200),
-      str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, JSON.stringify(r.extra || {})));
+      str(r.form_type, 60), str(r.status, 60), str(r.pat_type, 60), str(r.location, 120), num(r.mins, 0), r.urgent ? 1 : 0, issue, file, sheet, now, by, rawText(r.extra || {})));
   }
   if (stmts.length) await batchAll(env, stmts);
   return { ok: true, rows: list.length, ...counts, left: counts.flagged };
@@ -6903,6 +6904,9 @@ function evRowsFromValues(values, kind) {
       if (ok && filled) checks.push({ i, name: evCell(h).slice(0, 80) });
     });
   }
+  // every other column of the row, by its name, as the sheet has it (2.266.0, owner: "I want all the data")
+  const heads = (values[hi] || []).map(evCell), taken = new Set(Object.values(map));
+  const colsOf = (r) => { const o = {}; heads.forEach((h, i) => { const v = evCell(r[i]); if (h && v && !taken.has(i)) { const d = typeof r[i] === "number" && /\b(date|dob|dos|birth)\b/i.test(h) ? xlDay(h, r[i]) : ""; o[h.slice(0, 200)] = d ? mdy(d) : v.slice(0, 8000); } }); return Object.keys(o).length ? { cols: o } : {}; };
   for (const r of values.slice(hi + 1)) {
     if (!Array.isArray(r) || r.every((v) => v === "" || v == null)) continue;
     const day = xlIso(map.day != null ? r[map.day] : "") || "", emp_id = t(r, "emp_id", 40), verifier = t(r, "verifier", 120);
@@ -6912,10 +6916,10 @@ function evRowsFromValues(values, kind) {
     rows.push(kind === "qa"
       ? { day, emp_id, verifier, auditor: t(r, "auditor", 120), patient: t(r, "patient", 200), score: evScoreOf(map.score != null ? r[map.score] : ""), result: t(r, "result", 60),
           error: checks.length ? failed.join("; ").slice(0, 300) : t(r, "error", 300), comments: t(r, "comments", 1000), client: t(r, "client", 120),
-          extra: checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : undefined }
+          extra: { ...(checks.length || map.fatal != null ? { fatal: cnt("fatal"), nonfatal: cnt("nonfatal"), errors: failed } : {}), ...colsOf(r) } }
       : { day, emp_id, verifier, ...(map.dow != null ? { has_dow: true, dow: xlIso(r[map.dow]) || t(r, "dow", 40) } : {}), patient: t(r, "patient", 200), payer: t(r, "payer", 200), form_type: t(r, "form_type", 60), status: t(r, "status", 60), pat_type: t(r, "pat_type", 60),
           location: t(r, "location", 120), mins: evMinsOf(map.mins != null ? r[map.mins] : ""), urgent: evUrgentOf(map.urgent != null ? r[map.urgent] : "", t(r, "form_type", 60) + " " + t(r, "status", 60)),
-          extra: filled ? { appt: apptOf(r) } : undefined });
+          extra: { ...(filled ? { appt: apptOf(r) } : {}), ...colsOf(r) } });
   }
   return { rows, cols: Object.keys(map).length, waiting };
 }
@@ -6965,7 +6969,7 @@ const evReadAgain = (env, clientId, kind) => run(env, "UPDATE ev_folder_files SE
    from the day their link is saved, for every client (owner, 22 Dec 2026, 2.214.0; before: only the PMS upload's). One ? : next month */
 const EV_AHEAD = "month = ?";
 // in each file's stamp: a new number reads every sheet once more after the way of reading changed (2: the DOW, 2.214.0)
-const EV_READER = "2:";
+const EV_READER = "3:";
 async function evFolderRead(env, f, tok, { force = false, budget = null } = {}) {
   f = await evFolderLabel(env, f);
   // one read of a folder at a time: two at once (the timer and Sync now) would write its rows twice
@@ -7419,7 +7423,9 @@ async function evmWrite(tok, g, plan) {
 const evmSay = (e) => (/\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The month's sheet is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e);
 /* a client whose EV sheet is filled by the PMS upload: no patient name is sent to the page (owner, 22 Dec 2026) */
 const evmNoNames = async (env, clientId) => !!(await one(env, "SELECT 1 AS x FROM ev_appt_uploads WHERE client_id = ? LIMIT 1", clientId));
-const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, ...r }) => r), no_patient: true } : { rows });
+// the sheet's other columns with each row, for the download (a client whose page shows no patient names gets none of them)
+const EV_COLS_SQL = ", json_extract(row_json, '$.cols') AS cols_json", evWithCols = (rows) => rows.map(({ cols_json, ...r }) => (cols_json ? { ...r, cols: jsonObj(cols_json) } : r));
+const evmHide = async (env, clientId, rows) => ((await evmNoNames(env, clientId)) ? { rows: rows.map(({ patient, cols, ...r }) => r), no_patient: true } : { rows });
 /* the monthly EV sheets the PMS upload filled, newest month first: the name, its link and where it is in OneDrive (owner, 22 Dec 2026:
    "give the location of sheet in the dashboard"). null for a client that never used the upload. */
 async function evmSheetList(env, clientId) {
@@ -11371,6 +11377,13 @@ function subledStateOf(xs, ar, payer) {
   const other = xs[xs.length - 1] || (ar && { payer: ar.payer, ledger: "AR" });
   return { g: "fresh", label: "Fresh claim", note: other ? `Other insurance: ${other.payer} is in ${other.ledger}` : "", by: "", day: "", from: "", can: true };
 }
+/* The inventory row each of these ledger lines came from, every column of it: fields -> { column: value } (2.266.0) */
+async function subledRaws(env, clientId, fs) {
+  const keysOf = (f) => { const k = subledKey(f.claim_no, f.patient, f.dos); return k ? [k + (f.payer ? "|ins:" + f.payer.toLowerCase() : ""), k] : []; };
+  const keys = [...new Set(fs.flatMap(keysOf))], by = new Map(); if (!keys.length) return () => ({});
+  for (const x of await all(env, `SELECT ckey, raw_json FROM subled_claims WHERE client_id = ? AND ckey IN ${IN_LIST}`, clientId, listArg(keys))) by.set(x.ckey, jsonObj(x.raw_json));
+  return (f) => { for (const k of keysOf(f)) if (by.has(k)) return by.get(k); return {}; };
+}
 async function subledRun(env, user, payload, write) {
   const cl = await subledClient(env, user, payload.client_id);
   const list = Array.isArray(payload.rows) ? payload.rows : [];
@@ -11418,7 +11431,7 @@ async function subledRun(env, user, payload, write) {
   for (let i = 0; i < list.length; i++) {
     const x = list[i] && typeof list[i] === "object" ? list[i] : {}, row = Math.round(num(x.row, i + 2));
     const r = { row, claim_no: str(x.claim_no, 80).trim(), account_no: str(x.account_no, 80).trim(), patient: str(x.patient, 160).trim(), dos: isoDate(x.dos) || "", payer: str(x.payer, 160).trim(), plan: str(x.plan, 160).trim(),
-      type: (() => { const t = str(x.type, 40).trim(); return /vision/i.test(t) ? "Vision" : /medical/i.test(t) ? "Medical" : t; })(), billed: xlNum(x.balance), location: str(x.location, 160).trim(), office: str(x.office, 160).trim(), assign: str(x.assign, 120).trim(), uid: subledUid(str(x.uid, 200)) };
+      type: (() => { const t = str(x.type, 40).trim(); return /vision/i.test(t) ? "Vision" : /medical/i.test(t) ? "Medical" : t; })(), billed: xlNum(x.balance), location: str(x.location, 160).trim(), office: str(x.office, 160).trim(), assign: str(x.assign, 120).trim(), uid: subledUid(str(x.uid, 200)), raw: x.raw && typeof x.raw === "object" && !Array.isArray(x.raw) ? x.raw : {} };
     const key = subledKey(r.claim_no, r.patient, r.dos);
     if (!key || !r.patient) { n.unread++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "No claim # or no patient name" }); continue; }
     if ((seen.get(key) || []).some((p) => subledSamePayer(p, r.payer))) { n.repeat++; lines.push({ row, claim_no: r.claim_no, result: "skip", why: "The same claim twice in the file" }); continue; }
@@ -11485,7 +11498,7 @@ async function subledRun(env, user, payload, write) {
     try { await ledgerWriteRows(env, tok, lg, recs); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
-    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at) VALUES (?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now));
+    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, raw_json) VALUES (?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET raw_json = excluded.raw_json, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, rawText(r.raw)));
     st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
     await batchAll(env, st, 40);
@@ -12329,6 +12342,8 @@ async function ledgerAct(env, lg, cl, todo, today) {
     for (const r of await all(env, "SELECT id, match_key FROM claims WHERE client_id = ? AND match_key IN (SELECT value FROM json_each(?))", lg.client_id, JSON.stringify(newKeys))) newBy.set(r.match_key, r);
     for (const l of await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)) locBy.set(String(l.name || "").toLowerCase(), l.id);
   }
+  // a claim not in AR yet that came by the submission inventory: that file's columns go on the claim too
+  const fileRaw = lg.kind === "submission" ? await subledRaws(env, lg.client_id, todo.filter((a) => !a.claim).map((a) => a.x.f)) : () => ({});
   for (const a of todo) {
     const { x, act } = a, who = a.actor || sys, line = `${LEDGER_LABEL[lg.kind]} ${lg.title}, ${ledgerRowName(x)}: `;
     let c = a.claim;
@@ -12352,7 +12367,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       // its follow-up is due, as "AR follow-up after submission"
       const f = x.f, fu = workingDayOnOrAfter(addDays(today, act.days)), key = ledgerNewKey(f), cid = uuid(), fp = fpKeyOf(f.patient, f.dos);
       const age = f.dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(f.dos + "T00:00:00Z")) / 86400000)) : null;
-      const raw = { "Added by": "Submission ledger", "Ledger": lg.title, "Row": x.sheetRow, "Location": f.location, "Submission date": f.sub_date ? mdy(f.sub_date) : "", "Submission type": f.sub_type, "Mode": f.mode,
+      const raw = { ...fileRaw(f), "Added by": "Submission ledger", "Ledger": lg.title, "Row": x.sheetRow, "Location": f.location, "Submission date": f.sub_date ? mdy(f.sub_date) : "", "Submission type": f.sub_type, "Mode": f.mode,
         "Status": f.status, "Payer ID": f.payer_id, "Payer claim # (ICN)": f.icn, "Clearinghouse batch #": f.batch, ...ledgerTwoRaw(f), ...(x.team ? ledgerRowRaw("submission", x.team, ledgerMore(f)) : {}) };
       for (const k of Object.keys(raw)) if (raw[k] == null || raw[k] === "") delete raw[k];
       stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, billed, balance, age_days, bucket, tier, status_class,
@@ -12396,7 +12411,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       const loc = c ? c.location_id : null;
       return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
         billed: c ? c.billed : f.billed, balance: c ? c.balance : (a.act.left != null ? a.act.left : f.billed), account_no: f.account_no, cpt: f.cpt, location_id: loc,
-        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, 1990), reopen: !!a.act.sup, raw: { "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
+        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, 1990), reopen: !!a.act.sup, raw: { ...(c ? {} : fileRaw(f)), "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
     // a new claim needs its location: the ledger's Location by name
     for (const c of claims) if (!c.location_id && c.raw.Location) { const l = await one(env, "SELECT id FROM locations WHERE client_id = ? AND lower(name) = lower(?) AND active = 1", lg.client_id, c.raw.Location); if (l) c.location_id = l.id; }
     let res;
@@ -20478,7 +20493,8 @@ const OPS = {
       const c = await one(env, "SELECT file_comments, last_worked_on, created_at FROM claims WHERE id = ?", r.claim_id);
       if (c && c.file_comments) ev(earlier, c.created_at, "ar", "Before Brahmastra (from the inventory)", str(c.file_comments, 1500), "");
     }
-    return { earlier: sort(earlier), line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
+    const cols = { ...(lg.kind === "submission" ? (await subledRaws(env, lg.client_id, [ledgerFields("submission", d)]))(ledgerFields("submission", d)) : {}), ...ledgerRowRaw(lg.kind, d) };
+    return { earlier: sort(earlier), cols, line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
         paid: xlNum(d.Paid), status: r.status, result: r.result, emp: r.emp_name || r.emp_id, gone: !!r.gone },
       ledger: { id: lg.id, kind: lg.kind, title: lg.title, client_name: lg.client_name }, ops: sort(ops), audit: sort(aud) };
   },
@@ -21052,7 +21068,7 @@ const OPS = {
         out.skipped.push({ rid: r.rid, row: r.row_no, why: "the claim is not in Brahmastra" }); continue;
       }
       const dec = act.type === "close" ? "Close - with comment" : act.reason && /client/i.test(act.reason) ? "Send to client" : "Send to AR";
-      todo.push({ x: { f, rid: r.rid, sheet: team.Sheet || "", sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r, dec, comment });
+      todo.push({ x: { f, team, rid: r.rid, sheet: team.Sheet || "", sheetRow: r.row_no, status: r.status, result: r.result, problem: r.problem }, act, key: "app:" + uuid().slice(0, 8), actor: user, claim, row: r, dec, comment });
     }
     if (quiet.length) {
       const now = Date.now();
@@ -21695,7 +21711,7 @@ const OPS = {
           cid, cl.id, str(c.location_id, 60) || null, key, no, str(c.account_no, 80), patient, str(c.payer, 160), dos, str(c.cpt, 200), str(c.provider, 160),
           billed, bal, Math.max(1, Math.round(num(c.lines, 1))), rawText(Array.isArray(c.lines_json) ? c.lines_json : [], "[]"), age, str(c.bucket, 20), str(c.tier, 10) || "Medium",
           str(c.status_class, 20) || "unknown", num(c.priority, 0), str(c.priority_reason, 300), IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`,
-          str(JSON.stringify(c.raw && typeof c.raw === "object" ? c.raw : {}), 20000), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
+          rawText(c.raw && typeof c.raw === "object" ? c.raw : {}), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
         out.added++; out.to_lead++;
       }
       // the request itself: a hand-off the desk closed as "needs assistance from AR", so it shows in Needs attention (Sent back) and
@@ -22859,7 +22875,7 @@ const OPS = {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const span = payload.only === "issues" ? null : evSpan(payload), month = evMonth(payload.month), who = str(payload.verifier, 120), form = str(payload.form, 60), loc = str(payload.location, 120);
     const ap = evByAppt(payload) && payload.only === "ok" ? evApptWhere(span, month) : null;
-    const args = ap ? [client_id, ...ap.args] : span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, " + EV_APPT + " AS appt, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "(" + ap.sql + ")" : span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
+    const args = ap ? [client_id, ...ap.args] : span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, " + EV_APPT + " AS appt, emp_id, verifier, patient, payer, form_type, status, pat_type, location, mins, issue, file, sheet" + (payload.cols === true ? EV_COLS_SQL : "") + " FROM dentalev_rows WHERE client_id = ? AND " + (ap ? "(" + ap.sql + ")" : span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
     if (payload.only === "issues") q += " AND issue <> '' AND issue <> '" + EV_ISSUE.pending + "'"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     if (form) { q += " AND form_type = ?"; args.push(form); }
@@ -22867,7 +22883,7 @@ const OPS = {
     if (payload.payer) { q += " AND payer = ?"; args.push(str(payload.payer, 200)); }
     if (payload.status) { q += " AND status = ?"; args.push(payload.status === "(blank)" ? "" : str(payload.status, 60)); }
     q += " ORDER BY day, verifier, patient LIMIT 5000";
-    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, evWithCols(await all(env, q, ...args)))), links: await evFileLinks(env, client_id) };
   },
 
   /* Audit › Dental EV (owner, 18 Dec 2026): every dental verifier on one screen, across the dental clients (or one), with their
@@ -22888,7 +22904,7 @@ const OPS = {
     const out = { month, span, clients: dental, client_id: pick, people: [], teams: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0, errors: 0, low95: 0, full100: 0, need: 0 }, errors: [], auditors: [], buckets: { full: 0, ok: 0, mid: 0, low: 0 } };
     if (!ids.length) return out;
     const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}${fForm ? " AND form_type = ?" : ""}${fLoc ? " AND location = ?" : ""}${fPay ? " AND payer = ?" : ""}${fStat ? " AND status = ?" : ""} GROUP BY client_id, emp_id, verifier`, ...whenArgs, listArg(ids), ...(fForm ? [fForm] : []), ...(fLoc ? [fLoc] : []), ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
-    const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, row_json FROM dentalev_qa WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}`, ...whenArgs, listArg(ids));
+    const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, json_remove(row_json, '$.cols') AS row_json FROM dentalev_qa WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}`, ...whenArgs, listArg(ids));
     const us = await all(env, "SELECT id, emp_id, name, role, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
     const byEmp = new Map(), byName = new Map();
     for (const u of us) { if (u.emp_id) byEmp.set(String(u.emp_id).trim().toUpperCase(), u); const k = evKey(u.name); if (k && !byName.has(k)) byName.set(k, u); }
@@ -22938,11 +22954,11 @@ const OPS = {
   "dentalev.qaRows": async ({ env, user, payload }) => {
     const client_id = evScoped(user, payload.client_id, await evClients(env, user));
     const span = payload.only === "issues" ? null : evSpan(payload), month = evMonth(payload.month), who = str(payload.verifier, 120);
-    const args = span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, emp_id, verifier, auditor, patient, score, result, error, comments, issue, file, sheet FROM dentalev_qa WHERE client_id = ? AND " + (span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
+    const args = span ? [client_id, span.from.slice(0, 7), span.to.slice(0, 7), span.from, span.to] : [client_id, month]; let q = "SELECT day, emp_id, verifier, auditor, patient, score, result, error, comments, issue, file, sheet" + (payload.cols === true ? EV_COLS_SQL : "") + " FROM dentalev_qa WHERE client_id = ? AND " + (span ? "month >= ? AND month <= ? AND day >= ? AND day <= ?" : "month = ?");
     if (payload.only === "issues") q += " AND issue <> ''"; else if (payload.only === "ok") q += " AND issue = ''";
     if (who) { q += " AND verifier = ?"; args.push(who); }
     q += " ORDER BY day, verifier LIMIT 5000";
-    return { ...(await evmHide(env, client_id, await all(env, q, ...args))), links: await evFileLinks(env, client_id) };
+    return { ...(await evmHide(env, client_id, evWithCols(await all(env, q, ...args)))), links: await evFileLinks(env, client_id) };
   },
 
   /* A verifier's target is only ever changed with the reason for it, and every change is kept. Sending no target puts

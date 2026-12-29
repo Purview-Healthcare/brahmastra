@@ -10831,7 +10831,7 @@ function subFileRows(sheets) {
       for (let ri = hi + 1; ri < sh.rows.length; ri++) {
         const r = sh.rows[ri], v = (k) => (col[k] == null ? "" : r[col[k]]);
         if (!r.some((x) => String(x).trim() !== "")) continue;
-        const raw = {}; sh.rows[hi].forEach((h, i) => { if (String(h).trim() && r[i] !== "" && r[i] != null) raw[String(h).trim()] = r[i] instanceof Date ? isoOf(r[i]) : String(r[i]); });
+        const raw = {}; sh.rows[hi].forEach((h, i) => { if (String(h).trim() && r[i] !== "" && r[i] != null) raw[String(h).trim()] = rawCell(r, i); });
         rows.push({ row: ri + 1, uid: String(v("uid")).trim(), claim_no: subClaimNo(v("claim_no")), patient: String(v("patient")).trim(), dos: parseDateAny(v("dos")), payer: String(v("payer")).trim(), plan: String(v("plan")).trim(),
           type: String(v("type")).trim(), balance: v("balance") === "" ? "" : String(v("balance")), location: String(v("location")).trim(), account_no: String(v("account_no")).trim(),
           office: String(v("office")).trim(), assign: String(v("assign")).trim(), raw });
@@ -10858,7 +10858,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const [g, setG] = useState([]), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState(""), [stOpen, setStOpen] = useState(false), [dw, setDw] = useState({ k: "", a: "", b: "" }), [conso, setConso] = useState(null);
   const meta = useRpc("subledger.meta", { client_id: clientId }, [clientId]);
   const M = meta.data, inputRef = useRef(null), masterRef = useRef(null), turn = useRef(0), client = ctx.clients.find((c) => c.id === clientId) || {};
-  const send = (more) => ({ client_id: clientId, file: file.name, pick: true, ...more, rows: file.rows.map(({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign }) => ({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign })) });
+  const send = (more) => ({ client_id: clientId, file: file.name, pick: true, ...more, rows: file.rows.map(({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign, raw }) => ({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign, ...(more && more.picks ? { raw } : {}) })) });
   const check = async () => {
     if (!file || !M || !M.can) return;
     const my = ++turn.current; setBusy("check"); setErr(""); setPv(null); setSel(new Set()); setG([]); setTyp(""); setDw({ k: "", a: "", b: "" });
@@ -11026,7 +11026,7 @@ function ReviewFileBox({ ctx, onClose, onDone }) {
   const [pv, setPv] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const val = (x, k) => (file.col[k] == null ? "" : x.r[file.col[k]]);
-  const rowsOut = () => file.body.map((x) => { const a = String(x.r[by] == null ? "" : x.r[by]).trim(); const raw = {}; file.head.forEach((h, i) => { if (String(h).trim() && x.r[i] !== "" && x.r[i] != null) raw[String(h).trim()] = x.r[i] instanceof Date ? isoOf(x.r[i]) : String(x.r[i]); });
+  const rowsOut = () => file.body.map((x) => { const a = String(x.r[by] == null ? "" : x.r[by]).trim(); const raw = {}; file.head.forEach((h, i) => { if (String(h).trim() && x.r[i] !== "" && x.r[i] != null) raw[String(h).trim()] = rawCell(x.r, i); });
     return { row: x.n, do: pick[a] || "", claim_no: String(val(x, "claim_no")).trim(), patient: String(val(x, "patient")).trim(), dos: parseDateAny(val(x, "dos")), payer: String(val(x, "payer")).trim(), balance: val(x, "balance") === "" ? "" : String(val(x, "balance")), location: String(val(x, "location")).trim(), raw }; });
   const run = async (apply) => {
     setBusy(true);
@@ -11567,7 +11567,7 @@ function ledgerImportRead(sheets) {
   const kind = head.includes("Check / EFT #") ? "posting" : head.includes("Submission date") ? "submission" : "";
   if (!kind) return { error: "Can't tell Posting from Submission: a Posting ledger has \"Check / EFT #\", a Submission ledger \"Submission date\"." };
   const isDate = (h) => /date|^DOS$|Date worked/i.test(h);
-  const iso = (v) => (typeof v === "number" && v > 20000 && v < 80000 ? new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10) : v);
+  const iso = (v) => (typeof v === "number" && v > 20000 && v < 80000 ? new Date(Date.UTC(1899, 11, 30) + Math.floor(v + 1e-6) * 864e5).toISOString().slice(0, 10) : v);
   const rows = [];
   for (const r of sh.rows.slice(hi + 1)) {
     const o = {};
@@ -11983,16 +11983,18 @@ const LLH_TONE = { work: "blue", eob: "blue", read: "gray", decide: "blue", assi
 function LedgerLineHistory({ lg, r, onClose, onClaim }) {
   const q = useRpc("ledger.lineHistory", { id: lg.id, rid: r.rid }, [lg.id, r.rid]);
   const [tab, setTab] = useState(r.mine ? "old" : "ops");
-  const d = q.data || {}, ln = d.line || {}, list = (tab === "old" ? d.earlier : tab === "ops" ? d.ops : d.audit) || [];
+  const d = q.data || {}, ln = d.line || {}, list = (tab === "old" ? d.earlier : tab === "ops" ? d.ops : tab === "audit" ? d.audit : []) || [];
   return <Modal title={"Line history · row " + r.row_no} sub={[ln.patient || r.patient, ln.payer || r.payer, ln.check_no ? "check " + ln.check_no : "", ln.emp ? "by " + ln.emp : ""].filter(Boolean).join(" · ")} onClose={onClose}
     footer={<>{ln.claim_id ? <button className="btn" onClick={() => onClaim(ln.claim_id)}>Open the claim in AR</button> : <span className="tiny muted" style={{ marginRight: "auto" }}>No AR claim for this line: this is its only history.</span>}<button className="btn primary" onClick={onClose}>Close</button></>}>
     <ErrorBox error={q.error} />
     <div className="ledger-tabs" role="tablist" aria-label="History">
       <button type="button" role="tab" aria-selected={tab === "old"} className={"ledger-tab" + (tab === "old" ? " on" : "")} onClick={() => setTab("old")}>Earlier work<b>{(d.earlier || []).length}</b></button>
       <button type="button" role="tab" aria-selected={tab === "ops"} className={"ledger-tab" + (tab === "ops" ? " on" : "")} onClick={() => setTab("ops")}>Operations<b>{(d.ops || []).length}</b></button>
-      <button type="button" role="tab" aria-selected={tab === "audit"} className={"ledger-tab" + (tab === "audit" ? " on" : "")} onClick={() => setTab("audit")}>Audit<b>{(d.audit || []).length}</b></button></div>
+      <button type="button" role="tab" aria-selected={tab === "audit"} className={"ledger-tab" + (tab === "audit" ? " on" : "")} onClick={() => setTab("audit")}>Audit<b>{(d.audit || []).length}</b></button>
+      <button type="button" role="tab" aria-selected={tab === "cols"} className={"ledger-tab" + (tab === "cols" ? " on" : "")} onClick={() => setTab("cols")}>All columns<b>{Object.keys(d.cols || {}).length}</b></button></div>
+    {tab === "cols" && d.cols && <FileColumns raw={d.cols} />}
     {q.loading && !q.data && <Loading />}
-    {q.data && !list.length && <Empty>{tab === "old" ? "Nobody worked this claim before, in a ledger or in AR." : tab === "ops" ? "Nothing yet." : "This line was not audited yet."}</Empty>}
+    {q.data && tab !== "cols" && !list.length && <Empty>{tab === "old" ? "Nobody worked this claim before, in a ledger or in AR." : tab === "ops" ? "Nothing yet." : "This line was not audited yet."}</Empty>}
     <div className="stack mt8" style={{ gap: 8 }}>{list.map((e, i) => <div key={i} className="row top" style={{ gap: 10, alignItems: "flex-start", borderBottom: "1px solid var(--line)", paddingBottom: 6 }}>
       <span className="tiny muted" style={{ minWidth: 120 }}>{fmtWhen(e.at)}</span>
       <div style={{ flex: 1, minWidth: 0 }}><span className={"badge " + (LLH_TONE[e.kind] || "gray")}>{e.title}</span>{e.by && <span className="tiny muted"> · {e.by}</span>}
@@ -16218,16 +16220,18 @@ function devRead(bytes, name, kind) {
   const dayOf = dateReader(t.rows.map((x) => (map.day ? x[map.day] : "")));
   // a sheet with a DOW column counts on its DOW (owner, 22 Dec 2026); the server decides, as for a sheet read from OneDrive
   const dowOf = map.dow ? dateReader(t.rows.map((x) => x[map.dow])) : null;
-  const rows = []; let flagged = 0;
+  const rows = [], taken = new Set(Object.values(map)); let flagged = 0;
+  // every other column of the row, as the sheet has it (page 2.311.0; the server keeps the same for a sheet read from OneDrive)
+  const colsOf = (x) => { const o = {}; for (const h in x) if (!taken.has(h)) { const v = rawCell(x, h).trim(); if (v) o[h.slice(0, 200)] = v.slice(0, 8000); } return Object.keys(o).length ? { extra: { cols: o } } : {}; };
   for (const x of t.rows) {
     const day = (map.day && dayOf(x[map.day])) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
     const dow = dowOf ? { has_dow: true, dow: dowOf(x[map.dow]) || txt(x, "dow", 40) } : {};
     if (!(dowOf ? dowOf(x[map.dow]) : day) || (!emp_id && !verifier)) flagged++;
     rows.push(kind === "qa"
-      ? { day, emp_id, verifier, auditor: txt(x, "auditor", 120), patient: txt(x, "patient", 200), score: devScore(map.score ? x[map.score] : ""), result: txt(x, "result", 60), error: txt(x, "error", 300), comments: txt(x, "comments", 1000) }
+      ? { day, emp_id, verifier, auditor: txt(x, "auditor", 120), patient: txt(x, "patient", 200), score: devScore(map.score ? x[map.score] : ""), result: txt(x, "result", 60), error: txt(x, "error", 300), comments: txt(x, "comments", 1000), ...colsOf(x) }
       : { day, emp_id, verifier, ...dow, patient: txt(x, "patient", 200), payer: txt(x, "payer", 200), form_type: txt(x, "form_type", 60), status: txt(x, "status", 60),
           pat_type: txt(x, "pat_type", 60), location: txt(x, "location", 120), mins: devMins(map.mins ? x[map.mins] : ""),
-          urgent: devUrgent(map.urgent ? x[map.urgent] : "", txt(x, "form_type", 60) + " " + txt(x, "status", 60)) });
+          urgent: devUrgent(map.urgent ? x[map.urgent] : "", txt(x, "form_type", 60) + " " + txt(x, "status", 60)), ...colsOf(x) });
   }
   const dated = rows.map((r) => (r.has_dow ? (/^\d{4}-\d{2}-\d{2}$/.test(r.dow) ? r.dow : "") : r.day)).filter(Boolean).sort();
   return { file: name, sheet, rows, n: rows.length, flagged, from: dated[0] || "", to: dated[dated.length - 1] || "", found };
@@ -16946,15 +16950,19 @@ function EvSheetLink({ r, links }) {
 /* The rows behind the month: the counted ones (the conso) and, on the other tab, the ones that could not be read. */
 function EvRows({ s, clientId, wa, f, only }) {
   const [kind, setKind] = useState("prod");
-  const q = useRpc(kind === "qa" ? "dentalev.qaRows" : "dentalev.rows", { client_id: clientId, ...wa, only, verifier: f.verifier || undefined, form: kind === "prod" ? (f.form || undefined) : undefined, location: kind === "prod" ? (f.location || undefined) : undefined, payer: kind === "prod" ? (f.payer || undefined) : undefined, status: kind === "prod" ? (f.status || undefined) : undefined },
+  const op = kind === "qa" ? "dentalev.qaRows" : "dentalev.rows", args = { client_id: clientId, ...wa, only, verifier: f.verifier || undefined, form: kind === "prod" ? (f.form || undefined) : undefined, location: kind === "prod" ? (f.location || undefined) : undefined, payer: kind === "prod" ? (f.payer || undefined) : undefined, status: kind === "prod" ? (f.status || undefined) : undefined };
+  const q = useRpc(op, args,
     [clientId, wa.month, wa.from, wa.to, wa.by, only, kind, f.verifier, f.form, f.location, f.payer, f.status]);
   const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the verification day (2.141.0)
   const evRows = q.data ? q.data.rows.filter((r) => !dow.k || dowMatch(r.day, dow.k, dow.a, dow.b)) : [];
   const names = !(q.data && q.data.no_patient);   // no patient name for a client on the PMS upload
-  const dl = () => {
-    const r = evRows; if (!r.length) return;
-    const head = Object.keys(r[0]);
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...r.map((x) => head.map((h) => x[h]))]), only === "issues" ? "Data issues" : "Conso");
+  // the download has every column of the sheet too (page 2.311.0)
+  const dl = async () => {
+    if (!evRows.length) return;
+    let r; try { r = (await rpc(op, { ...args, cols: true })).rows.filter((x) => !dow.k || dowMatch(x.day, dow.k, dow.a, dow.b)); } catch (e) { toast(e.message, "err"); return; }
+    if (!r.length) return;
+    const own = Object.keys(r[0]).filter((h) => h !== "cols"), more = [...new Set(r.flatMap((x) => Object.keys(x.cols || {})))];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[...own, ...more], ...r.map((x) => [...own.map((h) => x[h]), ...more.map((h) => (x.cols || {})[h] || "")])]), only === "issues" ? "Data issues" : "Conso");
     saveBook(wb, safeName("EV " + (only === "issues" ? "data issues" : "conso") + " - " + (only === "issues" ? monthLabel(s.month) : evPeriod(s)) + ".xlsx"), { client_id: clientId, n: r.length });
   };
   return (
