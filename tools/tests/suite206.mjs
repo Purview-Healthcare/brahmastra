@@ -126,6 +126,10 @@ console.log("\n## 5a. The person's own stack before the lock (2.254.0; owner, 29
   ok("and the month under way, counted to yesterday", d.drafts[0].month === "2026-11" && d.drafts[0].through < "2026-11-22", d.drafts.map((q) => [q.month, q.through]));
   ok("only her own row, nobody else's name", d.drafts.every((q) => q.row.id === U("Sue Submitter").id) && !JSON.stringify(d).includes("Sam Submitter"));
   const s = await S2n("stack.mineLive"); ok("Sam sees his own, from the kept working", s.drafts.length === 2 && s.drafts.every((q) => q.row.name === "Sam Submitter"), s.drafts.length);
+  const dd = await S1b("stack.mineDays", { month: M }), sd = await S2n("stack.mineDays", { month: M });
+  ok("day by day: her work adds up to the month's 220, each day with Shastra's time on floor and break", dd.desk === "submission" && dd.days.reduce((t, q) => t + q.n, 0) === x.row.achieved && dd.days.filter((q) => q.tof > 0).length >= 20 && dd.days.every((q) => q.day.startsWith(M)), [dd.days.reduce((t, q) => t + q.n, 0), dd.days[0]]);
+  ok("a leave day counts 0 in, a half day 0.5", sd.days.filter((q) => q.in === 0).length === 3 && sd.days.filter((q) => q.in === 0.5).length === 1, sd.days.map((q) => q.in));
+  r = await T(() => S1b("stack.mineDays", { month: "2027-01" })); ok("no month that has not started", !r.ok, r); r = await T(() => SUn("stack.mineDays", { month: M })); ok("a team lead has no days of their own here", !r.ok && r.status === 403, r);
   ok("a team lead has none", (await SUn("stack.mineLive")).drafts.length === 0); ok("a submitter has no posting stack", (await S1b("stack.mineLive", { kind: "posting" })).drafts.length === 0);
   ok("an AR biller sees their own too", (await ARn("stack.mineLive")).drafts.every((q) => q.row.name === "Arun Agent"));
   r = await T(() => as(null)("stack.mineLive")); ok("nobody signed out", !r.ok && r.status === 401, r); }

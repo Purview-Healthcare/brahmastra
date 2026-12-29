@@ -421,7 +421,7 @@ switch). A Payment posting team lead sees their own desk's people on **Reports �
 since 23 Dec 2026, page 2.243.0, see rules 04), and
 types PKT, Team player and the quality fallback for the people who report to them. A posting manager (or the admin)
 **locks** the month once it is over, one snapshot a person; the admin alone unlocks; both are in the audit trail. A
-poster sees only their own row (**My posting stack**, on My quality and the desk page): the month so far, and the locked months. AR people
+poster sees only their own row (**My posting stack**, on the desk page and in My performance › My stack): the month so far, and the locked months. AR people
 cannot open the posting stack, and its typed values and locks are kept apart from the AR Stack report's.
 **How it is worked out** and **Download Excel** (the sheet's column order, then the bands) work as on the AR report.
 
@@ -584,9 +584,12 @@ rules 01, 03 and 04 that say where a page sits.
   whose people are in more than one scope (people.scopes); a team lead of one scope never sees it. A manager sees everyone below them in every
   scope; a team lead only the people who report to them.
 - **Stack Rank**: one stack for AR and EV, one for Payment posting, one for Submission. *All my people* ranks everyone by percentage (the totals differ).
-- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, EV on the EV page, Posting and
-  Submission on the desk page and My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
+- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, Posting and
+  Submission on the desk page. Never on My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
   (op stack.mineLive, stackDraft), so a typed value can take that long to show.
+- **My performance, a tab for every user (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break ... do not add this in quality ... a separate tab", page 2.300.0).** AR, Submission
+  and EV: a tab of its own (view mystack); Payment posting: *My stack* inside their My performance. The stack, boxes for production, quality, attendance, time on floor and breaks, how each point was worked out, and each
+  day (status, work, target, time on floor, break, idle; op stack.mineDays). A month so far, or a locked one. Only the person's own numbers.
 - **The Submission stack (owner, 23 Dec 2026, server 2.220.0 / page 2.251.0: "submission stack report", her Nov stack file)**, out of 40. Bands as AR's, except:
   - **Productivity**: the Submission ledger by Emp ID and Date worked. A claim filed (Next step Submitted) counts **1**, any other row worked **0.5**. The same
     count is used on Manage › Team, Live and the production tables. Expected: the person's own target by day, else the client's Submission target. Never typed (owner,

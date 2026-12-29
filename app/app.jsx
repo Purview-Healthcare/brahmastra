@@ -2413,6 +2413,8 @@ const HELP_TOPICS = [
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
+  { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points day by day", who: "Users", f: "b d",
+    s: ["Open My performance. Payment posting: then My stack.", "The boxes show production, quality, attendance, time on floor and breaks for the month so far.", "How it was worked out shows each point and why. Day by day shows every day's work, target, time on floor, break and idle.", "Pick another month on the right. A month marked so far can still change until it is locked."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -2852,6 +2854,7 @@ const GUIDE = [
     ["mistake", "Fix a mistake in your entry", "Change what you saved on a claim"],
     ["mytasks", "Update a task from your team lead", "Say how many are done, with a comment"],
     ["mywork", "See what you worked", "Your claims and your entries"],
+    ["myperf", "See your stack and performance", "Production, quality, breaks, time on floor, each day", { f: "b d" }],
   ]],
   ["Posting and Submission desks", [
     ["postingdesk", "Post a payment", "Open the claim, enter the amounts, complete it"],
@@ -2966,6 +2969,7 @@ function guideFor(me, nav, allowed, grp) {
 // a team lead's pages that are inside another tab since 23 Dec 2026: the Posting audit on Audit, Team tasks on Needs attention
 const LEAD_ALIAS = { deskqa: "qaaudit", teamtasks: "attention" };
 const NAV_ALIAS = { allocate: "inventory", locations: "clients", queue: "mydesk", teamtoday: "live", portfolio: "live", reports: "claims" };
+const MYPERF_NAV = ["mystack", "My performance"];
 const USER_NAV = [["queue", "My day"], ["history", "My work"]];
 /* A person deletes their own sign-in. Typing the email is the confirmation. */
 function DeleteMyAccount({ me, onClose, onDeleted }) {
@@ -3028,7 +3032,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and their own tasks (the server allows them nothing else)
-  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], ...mt, ...inbox];
+  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], MYPERF_NAV, ...mt, ...inbox];
   const desk = deskOf(me, ho);
   // One bar for every team lead and up (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the
   // team leads"): AR, Payment posting, Submission and EV get the same tabs in the same order, filled with their own people and work.
@@ -3050,8 +3054,8 @@ const navFor = (me, ho, fb, at, tk) => {
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
-  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : [MYPERF_NAV]), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
+  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), MYPERF_NAV, ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
   return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
@@ -4707,7 +4711,9 @@ function StackTlRow({ t, ticks, onOpen, onTick }) {
 }
 /* How one person's month was worked out (drawing 2): each parameter, what Brahmastra found, the band that applied, the score
    and where it came from; their last months. Also the associate's own My stack card opens it. */
-function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
+/* The same breakdown on a page (My performance) or in a pop-up */
+const StkBox = ({ inline, title, sub, children, ...rest }) => (inline ? <div className="card"><h3>{title}</h3>{sub ? <div className="small muted">{sub}</div> : null}<div className="mt8">{children}</div></div> : <Modal wide title={title} sub={sub} {...rest}>{children}</Modal>);
+function StackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
   const s = r.s, can = !!(r.can_edit && onEdit), open = can && !r.ev;
   const SRC = { b: <span className="src b">Brahmastra</span>, s: <span className="src s">Shastra</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
@@ -4720,8 +4726,8 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
     : r.sub ? <><StkSubProd r={r} words /><ByCat r={r} w="submission" /><div className="tiny muted">against their target on Manage › Team, or the client's Submission target, for the days present</div>{subWork}</>
     : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.ev.days == null ? r.present : r.ev.days, 1) + (r.ev.days == null ? " days present" : " days worked (DOW)") + (r.ev.by_day ? ", from the targets on Manage › Team" : "") : r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
   return (
-    <Modal wide title={r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
-      <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
+    <StkBox inline={inline} title={inline ? "How it was worked out · " + label : r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
+      <div className="row between stk-head" style={inline ? { display: "none" } : undefined}><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || r.auto || r.sub || (r.ev && !r.achieved_typed && !r.expected_typed) ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
@@ -4738,7 +4744,7 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
         <div><div className="tiny muted b stk-cap">{trend.length > 1 ? "LAST " + trend.length + " MONTHS" : "THIS MONTH"}</div><div className="stk-trend">{trend.map((m) => <div key={m.month}><StkChip n={m.stack} /><div className="tiny muted">{STK_MON[Number(m.month.slice(5, 7)) - 1]} · {stkPct(m.pct)}{m.draft ? " (draft)" : ""}</div></div>)}</div></div>
         <div className="small muted stk-why">{next != null ? <>{stkPct(s.pct)} is {stkN(short)} {short === 1 ? "point" : "points"} short of Stack {s.stack + 1}, which starts at {stkN(need)} of {lines.of} ({stkPct(next)}).</> : <>Stack 5: the top of the stack.</>}<br />Every typed value keeps who typed it and when. After the month is locked, nothing changes unless the admin unlocks it.</div>
       </div>
-    </Modal>
+    </StkBox>
   );
 }
 const STK_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -5074,15 +5080,15 @@ function PostStackStrip({ rows, label, of, toEnter, parts }) {
 const pstkProd = (r) => (r.no_emp ? "No Emp ID, so no ledger rows are theirs" : r.target_missing && r.target_missing.length ? "No posting target on " + r.target_missing.join(", ") : !r.clients.length ? "Nothing posted on the days counted" : "");
 /* How one poster's month was worked out: each parameter, what Brahmastra found, the band that applied, the score and where it
    came from. Also opened from the poster's own My posting stack card. */
-function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
+function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
   const s = r.s, can = !!(r.can_edit && onEdit), note = pstkProd(r);
   const SRC = { b: <span className="src b">Posting ledger</span>, a: <span className="src b">Posting audit</span>, s: r.shastra === "ok" ? <span className="src s">Shastra</span> : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
   const L = (name, found, applied, sc, max, from, off) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap">{off ? <span className="muted">{stkN(sc)}</span> : <StkSc v={sc} max={max} />} <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
   const next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, need = next != null ? stkNeed(next, lines.of, true) : 0, short = Math.round((need - s.total) * 100) / 100;
   return (
-    <Modal wide title={r.name + " · Payment posting · " + label} sub={[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
-      <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the ledgers, the audit, Shastra's attendance and the typed values change."}</div>
+    <StkBox inline={inline} title={inline ? "How it was worked out · " + label : r.name + " · Payment posting · " + label} sub={[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
+      <div className="row between stk-head" style={inline ? { display: "none" } : undefined}><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the ledgers, the audit, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", <>{fmtMoney(r.achieved, 2)} Paid posted ({plural(r.lines, "line")}) against {r.expected == null ? <span className="amber-ink">no Expected</span> : <>{fmtMoney(r.expected, 2)} expected ({fmtMoney(r.target, 2)} a day × {stkN(r.present, 1)} days present)</>} = <b>{stkPct(r.pct)}</b>
@@ -5100,7 +5106,7 @@ function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
         <div><div className="tiny muted b stk-cap">{trend.length > 1 ? "LAST " + trend.length + " MONTHS" : "THIS MONTH"}</div><div className="stk-trend">{trend.map((m) => <div key={m.month}><StkChip n={m.stack} /><div className="tiny muted">{STK_MON[Number(m.month.slice(5, 7)) - 1]} · {stkPct(m.pct)}{m.draft ? " (draft)" : ""}</div></div>)}</div></div>
         <div className="small muted stk-why">{next != null ? <>{stkPct(s.pct)} is {stkN(short)} {short === 1 ? "point" : "points"} short of Stack {s.stack + 1}, which starts at {stkN(need)} of {lines.of} ({stkPct(next)}).</> : <>Stack 5: the top of the stack.</>}<br />Every typed value keeps who typed it and when. After the month is locked, nothing changes unless the admin unlocks it.</div>
       </div>
-    </Modal>
+    </StkBox>
   );
 }
 /* The posting stack in the owner's Excel layout: "Stack Sheet" (her Team Member Stack columns, in her order, with the Team line
@@ -5172,6 +5178,46 @@ function MyPostStackLocked() {
       {open && <PostStackPersonModal r={m.row} label={m.label} lines={q.data.lines} trend={trend} onClose={() => setOpen(false)} />}
     </>
   );
+}
+/* ---------- My performance (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break
+   ... do not add this in quality ... a separate tab"): every user's own month: the stack, how each point was worked out, and each day.
+   Posting: inside their My performance tab. AR, Submission, EV: a tab of its own (view mystack). Only their own numbers. ---------- */
+const MPERF_UNIT = { ar: "Claims + tasks", submission: "Submitted", posting: "Posted", ev: "Verified" }, MPERF_SUB = { ar: "claims and task items", submission: "a claim filed counts 1, any other row worked 0.5", posting: "Paid posted", ev: "from the EV sheets" };
+const mperfStatus = (x) => { const w = String(x.status || "").replace(/[_-]+/g, " "); return w ? w[0].toUpperCase() + w.slice(1) : ""; };
+function MyPerformance({ me, go, embedded }) {
+  const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState("");
+  const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), cur = ms.find((m) => m.month === pick) || ms[0], month = cur ? cur.month : todayISO().slice(0, 7);
+  const dq = useRpc("stack.mineDays", { month }, [month], !!D && !q.loading), days = (dq.data && dq.data.month === month && dq.data.days) || [], r = cur && cur.row, lines = D && D.lines, desk = (D && D.desk) || "ar";
+  const val = (v) => (v == null ? "–" : post ? fmtMoney(v) : stkN(v, 1)), per = r && r.present > 0 && r.expected != null ? r.expected / r.present : null;
+  const tgt = (x) => (x.in > 0 ? (x.target != null ? x.target : desk === "ev" && !x.n ? null : per == null ? null : per) : null), tgtDay = (x) => { const t = tgt(x); return t == null ? null : t * x.in; };
+  const brkOf = (x) => (x.brk == null && x.idle == null ? null : (x.brk || 0) + (x.idle || 0)), lim = (dq.data && dq.data.limit) || 60, avg = (f) => { const l = days.filter((x) => !x.open).map(f).filter((v) => v != null && v > 0); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
+  const trend = ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })), Box = post ? PostStackPersonModal : StackPersonModal;
+  const tof = avg((x) => x.tof), bk = avg((x) => x.brk), idl = avg((x) => x.idle), s = r && r.s, csv = (x) => ({ Date: x.day, Status: mperfStatus(x), [MPERF_UNIT[desk]]: x.n, Target: tgtDay(x) == null ? "" : Math.round(tgtDay(x) * 100) / 100, "Time on floor (min)": x.tof == null ? "" : x.tof, "Break (min)": x.brk == null ? "" : x.brk, "Idle (min)": x.idle == null ? "" : x.idle });
+  return <div className="stack mperf">
+    <div className="row between" style={{ flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
+      {embedded ? <div className="sub">Your stack for the month and how each point was worked out. Only you and your leads see it.</div> : <div><h1>My performance</h1><div className="sub">Your stack, production, quality, attendance, breaks and time on floor. Only you and your leads see it.</div></div>}
+      {ms.length > 1 && <Field label="Month"><select className="input sm" aria-label="Month" value={month} onChange={(e) => setPick(e.target.value)}>{ms.map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>}</div>
+    <ErrorBox error={q.error || lk.error} />
+    {!D ? (q.error ? null : <Loading />) : !cur ? <div className="card"><Empty>No stack yet. It starts the day after your first working day of the month.</Empty></div> : <>
+      <div className="card tight stk-mine"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">MY STACK · {cur.label.toUpperCase()} {!cur.locked_by && <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span>}</div>
+        <div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">{cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) : "Work up to " + stkDay(cur.through) + ". It changes until the month is locked."}</div></div></div></div>
+      <div className="grid g3">
+        <Kpi label="Production" value={stkPct(r.pct)} sub={val(r.achieved) + " of " + val(r.expected) + (r.expected == null ? " (no target set)" : " expected")} tone={r.pct == null ? undefined : r.pct >= 1 ? "good" : "warn"} />
+        <Kpi label="Quality" value={stkPct(r.quality)} sub={(r.quality_audits ? plural(r.quality_audits, "audit") : r.quality == null ? "nothing audited yet" : "typed by your team lead") + (r.sub ? " · " + (r.esc ? stkEsc(r.esc) : "no escalation") : "")} tone={r.quality == null ? undefined : r.quality >= 0.98 ? "good" : "bad"} onClick={go && desk !== "ev" ? () => go(desk === "ar" ? "qaaudit" : "deskqa") : undefined} title={go && desk !== "ev" ? "Open My quality" : undefined} />
+        <Kpi label="Attendance" value={stkN(r.present, 1) + " of " + r.working} sub={"days in · " + (r.al || r.lwp ? stkN((r.al || 0) + (r.lwp || 0), 1) + " off" : "no leave") + " · " + (r.late ? "late on " + plural(r.late, "day") : "no late login")} tone={r.lwp || r.late ? "warn" : undefined} />
+        <Kpi label="Time on floor a day" value={stkHM(tof)} sub={tof == null ? "no time in Shastra yet" : "average of the finished days"} />
+        <Kpi label="Break a day" value={bk == null && idl == null ? "–" : Math.round(bk || 0) + " min"} sub={idl == null ? "average" : "and " + Math.round(idl) + " min idle"} />
+        <Kpi label="Days over the break limit" value={fmtInt(r.brk || 0)} sub={"break + idle over " + (r.brk_limit || lim) + " min"} tone={r.brk ? "warn" : undefined} /></div>
+      <Box inline r={r} label={cur.label} lines={lines} trend={trend} />
+      <div className="card"><div className="row" style={{ gap: 8 }}><div><h3>Day by day</h3><div className="small muted">{MPERF_UNIT[desk]}: {MPERF_SUB[desk]}. Status, time on floor, break and idle come from Purview Shastra.</div></div><CsvBtn rows={days} name={"My days " + month} style={{ marginLeft: "auto" }} make={csv} /></div>
+        <ErrorBox error={dq.error} />{!dq.data && !dq.error && <Loading />}
+        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Date</th><th>Status</th><th className="r">{MPERF_UNIT[desk]}</th><th className="r">Target</th><th className="r">Done</th><th className="r">Time on floor</th><th className="r">Break</th><th className="r">Idle</th><th className="r">Break + idle</th></tr></thead>
+          <tbody>{[...days].reverse().map((x) => { const t = tgtDay(x), b = brkOf(x), over = b != null && b > lim; return <tr key={x.day}><td className="nw">{fmtDate(x.day)}{x.open ? <span className="badge blue" style={{ marginLeft: 6 }}>still open</span> : null}</td><td>{x.status ? <span className={"badge " + (x.late ? "amber" : x.in < 1 && !/week|holi/i.test(x.status) ? "red" : "gray")}>{mperfStatus(x)}</span> : <span className="muted">–</span>}</td>
+            <td className="num b">{val(x.n)}</td><td className="num">{val(t)}</td><td className="num">{t > 0 && !x.open ? <span className={x.n >= t ? "green-ink" : "amber-ink"}>{Math.round(x.n / t * 100)}%</span> : "–"}</td>
+            <td className="num">{x.tof == null ? "–" : stkHM(x.tof)}</td><td className="num">{x.brk == null ? "–" : x.brk + " min"}</td><td className="num">{x.idle == null ? "–" : x.idle + " min"}</td><td className={"num" + (over ? " b red-ink" : "")}>{b == null ? "–" : b + " min"}</td></tr>; })}
+            {dq.data && !days.length && <tr><td colSpan={9}><Empty>No day yet.</Empty></td></tr>}</tbody></table></div></div>
+    </>}
+  </div>;
 }
 /* Expand and collapse (owner, 23 Dec 2026: "expand & collaps options in Stack table"): a click on a team lead's row opens or closes
    their people, and FoldAll does it for every team. One rule for the stack tables, their compare and Live. */
@@ -5576,9 +5622,9 @@ function PosterDashboard(props) {
   const [tab, setTab] = useState("me");
   return (
     <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["stack", "My stack"], ["desk", "Desk dashboard"]].map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : <DeskDashboard {...props} />}
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : tab === "stack" ? <MyPerformance {...props} embedded /> : <DeskDashboard {...props} />}
     </div>
   );
 }
@@ -15536,7 +15582,6 @@ function PqaMine({ meta, onChanged, onOpen }) {
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
-    {post && <MyPostStackCard />}{sub && !post && <MyStackCard />}
     <div className="grid g4">
       {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target != null ? fmtMoney(P.target) : "Not set"} sub={P.own_target ? P.why + " · " + P.why_by : P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
         <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
@@ -19443,7 +19488,7 @@ function App() {
     : view === "mytasks" ? <MyTasksView {...props} />
     : view === "teamtasks" && me.role === "supervisor" ? <AttentionView {...props} params={{ ...(nav.params || {}), tab: "tasks" }} />
     : view === "files" ? <FilesView {...props} />
-    : view === "dentalev" ? <div className="stack"><MyFeedback {...props} box />{props.me.role === "user" && <MyStackCard />}<EvClaimChecks {...props} /><EvView {...props} /></div>
+    : view === "dentalev" ? <div className="stack"><MyFeedback {...props} box /><EvClaimChecks {...props} /><EvView {...props} /></div>
     : view === "digest" ? <DigestDashboard {...props} />
     : view === "escalations" && me.role === "supervisor" ? <EscalationTrackerView {...props} />
     : view === "inventory" || view === "allocate" ? <InventoryView {...props} initialTab={view === "allocate" ? "allocate" : undefined} />
@@ -19458,6 +19503,7 @@ function App() {
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
     : (view === "queue" || view === "mydesk") && me.role === "supervisor" && !me.acting_lead ? <MyDeskView {...props} />
     : view === "history" ? <HistoryView {...props} />
+    : view === "mystack" ? <MyPerformance {...props} />
     : view === "roster" ? <RosterView {...props} />
     : view === "health" && me.is_admin ? <DataHealthView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />

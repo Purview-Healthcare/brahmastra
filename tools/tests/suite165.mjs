@@ -174,6 +174,8 @@ r = await T(() => PIA("pstack.month", { month: "2027-01" })); ok("a month that h
 
 { const d = await ASHA("stack.mineLive", { kind: "posting" }), x = d.drafts.find((q) => q.month === OCT);
   ok("but she sees the month so far, the same row her team lead sees (2.254.0)", x && x.row.s.total === row("Asha Testperson").s.total && x.row.achieved === row("Asha Testperson").achieved && d.lines.of === 35 && !JSON.stringify(d).includes("Bina"), x && x.row.s);
+  const dd = await ASHA("stack.mineDays", { month: OCT }); ok("her days: Paid posted a day adds up to her month, with break and time on floor", dd.desk === "posting" && Math.round(dd.days.reduce((t, q) => t + q.n, 0)) === Math.round(x.row.achieved) && dd.days.some((q) => q.tof > 0) && dd.limit === 60, [dd.days.reduce((t, q) => t + q.n, 0), x.row.achieved]);
+  ok("kind auto finds the posting stack by itself", (await ASHA("stack.mineLive", { kind: "auto" })).post === true && (await ARUN("stack.mineLive", { kind: "auto" })).post === false);
   ok("not on the AR card, and an AR biller has no posting one", (await ASHA("stack.mineLive")).drafts.length === 0 && (await ARUN("stack.mineLive", { kind: "posting" })).drafts.length === 0); }
 
 S("Lock and unlock");
@@ -322,7 +324,7 @@ S("The page and the rules text");
 const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), doc = fs.readFileSync(path.join(REPO, "docs/rules/02-dashboard-and-sla.md"), "utf8");
 ok("the Stack report has the scope switch: All my people, AR & EV, Payment posting, Submission (owner, 23 Dec 2026)", /s\.cur === "all" \? <StackAll/.test(src) && /s\.cur === "posting" \? <PostTeamStatus \{\.\.\.props\} board \/>/.test(src) && /s\.cur === "submission" \? <StackReportTab \{\.\.\.props\} scope="submission"/.test(src) && /arev: "AR & EV"/.test(src));
 ok("Payment posting's Team status & Stack Rank is one page (owner, 23 Dec 2026), the same one for its team lead and the admin", (src.match(/<PostTeamStatus \{\.\.\.props\} board \/>/g) || []).length === 1 && !/PostingLeadDashboard|StackDeskSwitch/.test(src));
-ok("a poster's own card is on My quality and on the desk page, in place of the AR card", /\{post && <MyPostStackCard \/>\}/.test(src) && /\["posting", "both"\]\.includes\(desk\) \? <MyPostStackCard \/> : <MyStackCard \/>/.test(src));
+ok("a poster's own card is on the desk page, in place of the AR card, and the details in My performance, not on My quality (2.300.0)", !/\{post && <MyPostStackCard \/>\}/.test(src) && /tab === "stack" \? <MyPerformance/.test(src) && /\["posting", "both"\]\.includes\(desk\) \? <MyPostStackCard \/> : <MyStackCard \/>/.test(src));
 ok("the typed cells save to the posting stack's own op", /<StackEditModal op="pstack\.save"/.test(src) && /rpc\(op \|\| "stack\.save"/.test(src));
 ok("the Excel download is there", /postStackWorkbook\(d\)/.test(src) && /"Payment posting stack - "/.test(src));
 ok("the audit trail names the three actions", /"pstack\.save": "Typed a Payment posting stack value"/.test(src) && /"pstack\.lock"/.test(src) && /"pstack\.unlock"/.test(src));

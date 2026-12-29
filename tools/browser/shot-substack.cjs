@@ -6,10 +6,10 @@ const fs = require("fs"), path = require("path"), XLSX = (() => { try { return r
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots", SUN = "Sunrise Eye Care";
 const P = (emp_id, name, position, department, reports_to) => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: SUN, also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2026-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
-const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("S1", "Quin Submit", "Team Lead", "Submission", "Joseph Manager"), P("S2", "Sia Submitter", "Agent", "Submission", "Quin Submit"), P("S3", "Ravi Submitter", "Agent", "Submission", "Quin Submit"), P("S4", "Meera Submitter", "Agent", "Submission", "Quin Submit"), P("A1", "Arun Lead", "Team Lead", "AR", "Joseph Manager"), P("A2", "Asha Biller", "Agent", "AR", "Arun Lead")];
+const FEED = [P("V1", "Vera Verifier", "Agent", "Eligibility Verification", "Joseph Manager"), P("M1", "Joseph Manager", "Manager", "AR", ""), P("S1", "Quin Submit", "Team Lead", "Submission", "Joseph Manager"), P("S2", "Sia Submitter", "Agent", "Submission", "Quin Submit"), P("S3", "Ravi Submitter", "Agent", "Submission", "Quin Submit"), P("S4", "Meera Submitter", "Agent", "Submission", "Quin Submit"), P("A1", "Arun Lead", "Team Lead", "AR", "Joseph Manager"), P("A2", "Asha Biller", "Agent", "AR", "Arun Lead")];
 const iso = (d) => d.toISOString().slice(0, 10), now = new Date(Date.now() + 5.5 * 3600000), M = iso(now).slice(0, 7), LM = iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))).slice(0, 7);
 const wd = (m) => Array.from({ length: 31 }, (_, i) => new Date(m + "-01T12:00:00Z").getTime() + i * 86400000).map((t) => new Date(t)).filter((d) => iso(d).startsWith(m) && ![0, 6].includes(d.getUTCDay()) && iso(d) < iso(now)).map(iso);
-const FLOOR = ["S2", "S3", "S4", "A2"].flatMap((emp, k) => [...wd(LM), ...wd(M)].map((date, i) => { const st = k === 1 && i % 9 === 4 ? "approved_leave" : k === 2 && i % 8 === 5 ? "late" : "present", on = st !== "approved_leave"; return { emp_id: emp, email: "", date, status: st, open: false, tof_min: on ? 486 - k * 14 : 0, logged_min: on ? 530 : 0, break_min: on ? 40 + (i % 11 === 3 ? 30 : 0) : 0, guard: false, idle_min: 3, locked_min: 0 }; }));
+const FLOOR = ["S2", "S3", "S4", "A2", "V1"].flatMap((emp, k) => [...wd(LM), ...wd(M)].map((date, i) => { const st = k === 1 && i % 9 === 4 ? "approved_leave" : k === 2 && i % 8 === 5 ? "late" : "present", on = st !== "approved_leave"; return { emp_id: emp, email: "", date, status: st, open: false, tof_min: on ? 486 - k * 14 : 0, logged_min: on ? 530 : 0, break_min: on ? 40 + (i % 11 === 3 ? 30 : 0) : 0, guard: false, idle_min: 3, locked_min: 0 }; }));
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const PORT = 8783; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
@@ -27,7 +27,7 @@ const FLOOR = ["S2", "S3", "S4", "A2"].flatMap((emp, k) => [...wd(LM), ...wd(M)]
   const tok = await p.evaluate(async ({ FEED, D, L }) => {
     const rpc = window.__rpc, sha = window.__sha, sql = window.__sql; await rpc("roster.syncShastra");
     const out = {}, us = (await rpc("users.list")).users, U = (n) => us.find((u) => u.name === n).id;
-    for (const f of FEED.filter((x) => ["S1", "S2", "M1"].includes(x.emp_id))) { await rpc("auth.firstPassword", { user_id: U(f.name), passHash: await sha("pw") }); out[f.emp_id] = (await rpc("auth.login", { email: f.email, passHash: await sha("pw") })).token; }
+    for (const f of FEED.filter((x) => ["S1", "S2", "M1", "A2", "V1"].includes(x.emp_id))) { await rpc("auth.firstPassword", { user_id: U(f.name), passHash: await sha("pw") }); out[f.emp_id] = (await rpc("auth.login", { email: f.email, passHash: await sha("pw") })).token; }
     const sun = (await rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
     await rpc("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Quin Submit") });
     await rpc("clients.setDeskTarget", { client_id: sun.id, kind: "submission", target: 6, reason: "agreed with the client" });
@@ -73,6 +73,12 @@ const FLOOR = ["S2", "S3", "S4", "A2"].flatMap((emp, k) => [...wd(LM), ...wd(M)]
   await p.locator('.main button:has-text("Rework")').first().click(); await t(1200); ok("the errors to fix", /Rework to do/.test(await main())); await p.locator('.main button:has-text("Error list")').first().click(); await t(500); ok("the 11 points", /PDF in Teams/.test(await main()));
   await as("S2", "#/deskqa"); tx = await main(); ok("the submitter's My quality: their score and error, Fixed it", /My submission quality this month/i.test(tx) && /Modifier 25/.test(tx) && /Fixed it/.test(tx), tx.slice(0, 900)); await shot("9-my-quality");
   await p.locator('button:has-text("Fixed it")').first().click(); await t(400); await p.locator(".modal textarea").fill("Added the modifier and sent it again"); await p.locator('.modal button:has-text("Save")').click(); await t(1500); ok("marked fixed", /Fixed /.test(await main()));
+  ok("no stack card in My quality (owner, 29 Dec 2026)", !(await p.locator(".main .stk-mine").count()));
+  // My performance, a tab of its own for every user (page 2.300.0)
+  for (const [k, who, unit] of [["S2", "submitter", /Submitted/i], ["A2", "AR biller", /Claims \+ tasks/i], ["V1", "verifier", /Verified/i]]) {
+    await as(k, "#/mystack"); tx = await main(); ok("the " + who + "'s My performance: stack, production, quality, breaks, time on floor, day by day", /MY STACK/i.test(tx) && /Production/i.test(tx) && /Quality/i.test(tx) && /Attendance/i.test(tx) && /Time on floor a day/i.test(tx) && /Break a day/i.test(tx) && /How it was worked out/i.test(tx) && /Day by day/i.test(tx) && unit.test(tx) && /\d+ min/.test(tx), tx.slice(0, 1200));
+    ok("the tab is on their bar", /My performance/.test(await p.innerText("header, nav, .topbar").catch(() => p.innerText("body"))));
+    await p.screenshot({ path: path.join(OUT, "10-my-performance-" + k + ".png"), fullPage: true }); }
   ok("no page error", !errs.length, errs.join(" | "));
   await b.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })();

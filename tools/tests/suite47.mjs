@@ -328,6 +328,7 @@ mo = await MO("stack.month", {});
 ok("with October locked, the manager's page opens on November", mo.month === "2026-11", mo.month);
 
 S("An associate's own stack: locked months only");
+{ const x = byName(await MO("stack.month", { month: OCT }), "Asha Able"), dd = await ASHA("stack.mineDays", { month: OCT }), n = dd.days.reduce((t, q) => t + q.n, 0); ok("Asha's days (My performance): claims a day add up to what the stack counted", dd.desk === "ar" && n === x.achieved && dd.days.every((q) => q.target > 0), [n, x.achieved]); }
 let mine = await ASHA("stack.mine", {});
 ok("Asha sees her October: Stack 5, 37.5 of 40, locked by Mona Manager", mine.months.length === 1 && mine.months[0].month === OCT && mine.months[0].row.s.stack === 5 && mine.months[0].row.s.total === 37.5 && mine.months[0].locked_by === "Mona Manager" && mine.months[0].row.locked === true && !mine.months[0].row.can_edit, mine.months.map((m) => [m.month, m.row.name]));
 ok("only her own row: nobody else's name or numbers", JSON.stringify(mine).indexOf("Bilal") < 0 && JSON.stringify(mine).indexOf("Chen Calm") < 0 && mine.months[0].row.id === tid("Asha Able"), JSON.stringify(mine).length);
