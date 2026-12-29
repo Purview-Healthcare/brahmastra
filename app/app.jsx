@@ -2413,8 +2413,8 @@ const HELP_TOPICS = [
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
-  { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points day by day", who: "Users", f: "b d",
-    s: ["Open My performance. Payment posting: then My stack.", "The boxes show production, quality, attendance, time on floor and breaks. Your supervisor's feedback is under them.", "How it was worked out shows each point and why. Day by day shows every day's work, target, time on floor, break and idle.", "Pick another month on the right. A month marked so far can still change until it is locked."], to: [["mystack"], ["dashboard"]] },
+  { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points week weekly custom dates", who: "Users", f: "b d",
+    s: ["Open My performance. Payment posting: then My stack.", "The boxes show production, quality, attendance, time on floor and breaks. Your supervisor's feedback is under them.", "My stack is your row, the same as on your supervisor's Stack Rank. Click it to see how each point was worked out.", "Under Dates pick Month, This week, Last week or Custom dates. A month marked so far can still change until it is locked."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -4616,10 +4616,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
         {!isTl ? <>
           <div className="small muted">{sub ? "Yellow cells are typed by the team lead (PKT %, Team player). Everything else fills itself: work from the Submission ledger (a claim filed counts 1, any other row worked 0.5); escalations from the Escalation tracker, with the audit score under them; attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out." : null}{sub ? null : <>Yellow cells are typed by the team lead (PKT %, Team player, quality when the person has no audit in the month, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</>}</div>
           {rows.length > 0 && <FoldAll f={folds} groups={groups} />}
-          {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
-            <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>audit score</small></> : "Quality"}</th><th className="r">/10</th>
-            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
-            <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
+          {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><StackAssocHead sub={sub} />
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
               return <React.Fragment key={g.key || "none"}>
                 <FoldRow f={folds} g={g} span={21}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></FoldRow>
@@ -4660,11 +4657,16 @@ const ByCat = ({ r, w }) => (r.by_cat && (r.by_cat.ar || r.by_cat.reg) ? <div cl
 const StkSubProd = ({ r, words }) => (r.achieved == null ? <span className="amber-ink" title="No row of theirs in the Submission ledger for this month (matched by Emp ID and Date worked)">no ledger work</span>
   : r.expected == null ? <><span>{stkN(r.achieved, 1)}{words ? " done, " : " / "}</span><span className="amber-ink" title="Set it on Manage › Team, or on the client card (Submission target)">no target</span></>
     : words ? <>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</> : <span title="From the Submission ledger, against their target for the days present">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></span>);
-function StackAssocRow({ r, tag, onOpen, onEdit }) {
+/* The stack table's titles: the team lead's table, and the person's own row on My performance (mine: no rank) */
+const StackAssocHead = ({ sub, mine }) => <thead><tr>
+            {!mine && <th>#</th>}<th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>audit score</small></> : "Quality"}</th><th className="r">/10</th>
+            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
+            <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>;
+function StackAssocRow({ r, tag, mine, onOpen, onEdit }) {
   const can = !!r.can_edit, open = can && !r.ev, s = r.s;   // on EV only PKT is typed (owner, 23 Dec 2026)
   return (
     <tr className="click" onClick={onOpen}>
-      <td className="muted">{r.rank}</td>
+      {!mine && <td className="muted">{r.rank}</td>}
       <td className="who"><b>{r.name}</b>{tag && <> <DeskTag d={r.desk} /></>}<div className="tiny muted">{[r.emp_id, r.title, r.left_on ? "left " + fmtDate(r.left_on) : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
       <td className="num">{r.tracked ? <>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}{r.extra ? <div className="tiny muted" title={stkExtraFiles(r) || undefined}>incl. {fmtInt(r.extra)} extra</div> : null}<div className="b">{stkPct(r.pct)}</div></>
         : r.sub ? <><StkSubProd r={r} /><ByCat r={r} w="submission" /></> : <StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
@@ -4711,9 +4713,7 @@ function StackTlRow({ t, ticks, onOpen, onTick }) {
 }
 /* How one person's month was worked out (drawing 2): each parameter, what Brahmastra found, the band that applied, the score
    and where it came from; their last months. Also the associate's own My stack card opens it. */
-/* The same breakdown on a page (My performance) or in a pop-up */
-const StkBox = ({ inline, title, sub, children, ...rest }) => (inline ? <div className="card"><h3>{title}</h3>{sub ? <div className="small muted">{sub}</div> : null}<div className="mt8">{children}</div></div> : <Modal wide title={title} sub={sub} {...rest}>{children}</Modal>);
-function StackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
+function StackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
   const s = r.s, can = !!(r.can_edit && onEdit), open = can && !r.ev;
   const SRC = { b: <span className="src b">Brahmastra</span>, s: <span className="src s">Shastra</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
@@ -4726,8 +4726,8 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
     : r.sub ? <><StkSubProd r={r} words /><ByCat r={r} w="submission" /><div className="tiny muted">against their target on Manage › Team, or the client's Submission target, for the days present</div>{subWork}</>
     : <><StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</>} onEdit={() => onEdit("prod")} /><div className="tiny muted">{r.ev ? "Counted from the EV sheets (" + r.ev.clients.map((c) => c.name + " " + fmtInt(c.n)).join(", ") + "); expected is " + stkN(r.ev.target, 1) + " a day for the " + stkN(r.ev.days == null ? r.present : r.ev.days, 1) + (r.ev.days == null ? " days present" : " days worked (DOW)") + (r.ev.by_day ? ", from the targets on Manage › Team" : "") : r.auto ? "their work in Brahmastra against their targets on Manage › Team, for the days present; a typed one wins" : "Brahmastra has no work numbers for this role: typed by the team lead"}</div></>;
   return (
-    <StkBox inline={inline} title={inline ? "How it was worked out · " + label : r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
-      <div className="row between stk-head" style={inline ? { display: "none" } : undefined}><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
+    <Modal wide title={r.name + " · " + label} sub={[r.emp_id, r.title, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
+      <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the work, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", prodFound, r.why.prod, s.prod, 10, r.tracked || r.auto || r.sub || (r.ev && !r.achieved_typed && !r.expected_typed) ? SRC.b : typedSrc(r.achieved_typed || r.expected_typed))}
@@ -4744,7 +4744,7 @@ function StackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
         <div><div className="tiny muted b stk-cap">{trend.length > 1 ? "LAST " + trend.length + " MONTHS" : "THIS MONTH"}</div><div className="stk-trend">{trend.map((m) => <div key={m.month}><StkChip n={m.stack} /><div className="tiny muted">{STK_MON[Number(m.month.slice(5, 7)) - 1]} · {stkPct(m.pct)}{m.draft ? " (draft)" : ""}</div></div>)}</div></div>
         <div className="small muted stk-why">{next != null ? <>{stkPct(s.pct)} is {stkN(short)} {short === 1 ? "point" : "points"} short of Stack {s.stack + 1}, which starts at {stkN(need)} of {lines.of} ({stkPct(next)}).</> : <>Stack 5: the top of the stack.</>}<br />Every typed value keeps who typed it and when. After the month is locked, nothing changes unless the admin unlocks it.</div>
       </div>
-    </StkBox>
+    </Modal>
   );
 }
 const STK_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -5080,15 +5080,15 @@ function PostStackStrip({ rows, label, of, toEnter, parts }) {
 const pstkProd = (r) => (r.no_emp ? "No Emp ID, so no ledger rows are theirs" : r.target_missing && r.target_missing.length ? "No posting target on " + r.target_missing.join(", ") : !r.clients.length ? "Nothing posted on the days counted" : "");
 /* How one poster's month was worked out: each parameter, what Brahmastra found, the band that applied, the score and where it
    came from. Also opened from the poster's own My posting stack card. */
-function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose, inline }) {
+function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose }) {
   const s = r.s, can = !!(r.can_edit && onEdit), note = pstkProd(r);
   const SRC = { b: <span className="src b">Posting ledger</span>, a: <span className="src b">Posting audit</span>, s: r.shastra === "ok" ? <span className="src s">Shastra</span> : <span className="src s" title="No attendance in Purview Shastra for this month">Shastra · none</span> };
   const typedSrc = (t) => <span className="src m">{t ? "Typed · " + stkTyped(t) : "Typed"}</span>;
   const L = (name, found, applied, sc, max, from, off) => <tr><td><b>{name}</b></td><td>{found}</td><td>{applied}</td><td className="num nowrap">{off ? <span className="muted">{stkN(sc)}</span> : <StkSc v={sc} max={max} />} <span className="muted">/ {max}</span></td><td>{from}</td></tr>;
   const next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, need = next != null ? stkNeed(next, lines.of, true) : 0, short = Math.round((need - s.total) * 100) / 100;
   return (
-    <StkBox inline={inline} title={inline ? "How it was worked out · " + label : r.name + " · Payment posting · " + label} sub={[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
-      <div className="row between stk-head" style={inline ? { display: "none" } : undefined}><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the ledgers, the audit, Shastra's attendance and the typed values change."}</div>
+    <Modal wide title={r.name + " · Payment posting · " + label} sub={[r.emp_id, r.lead_name ? "team lead " + r.lead_name : "", stkN(r.present, 1) + " of " + plural(r.working, "working day") + " present"].filter(Boolean).join(" · ")} onClose={onClose}>
+      <div className="row between stk-head"><div className="small muted">{r.locked ? "Locked: this is the month as it was locked." : "Draft: it changes as the ledgers, the audit, Shastra's attendance and the typed values change."}</div>
         <div className="row" style={{ gap: 12 }}><div style={{ textAlign: "right" }}><div className="tiny muted b">TOTAL</div><div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div></div><StkChip n={s.stack} lg /></div></div>
       <div className="table-wrap"><table className="t stk-bk"><thead><tr><th>Parameter</th><th>What Brahmastra found</th><th>Criteria that applied</th><th className="r">Score</th><th>From</th></tr></thead><tbody>
         {L("Productivity", <>{fmtMoney(r.achieved, 2)} Paid posted ({plural(r.lines, "line")}) against {r.expected == null ? <span className="amber-ink">no Expected</span> : <>{fmtMoney(r.expected, 2)} expected ({fmtMoney(r.target, 2)} a day × {stkN(r.present, 1)} days present)</>} = <b>{stkPct(r.pct)}</b>
@@ -5106,7 +5106,7 @@ function PostStackPersonModal({ r, label, lines, trend, onEdit, onClose, inline 
         <div><div className="tiny muted b stk-cap">{trend.length > 1 ? "LAST " + trend.length + " MONTHS" : "THIS MONTH"}</div><div className="stk-trend">{trend.map((m) => <div key={m.month}><StkChip n={m.stack} /><div className="tiny muted">{STK_MON[Number(m.month.slice(5, 7)) - 1]} · {stkPct(m.pct)}{m.draft ? " (draft)" : ""}</div></div>)}</div></div>
         <div className="small muted stk-why">{next != null ? <>{stkPct(s.pct)} is {stkN(short)} {short === 1 ? "point" : "points"} short of Stack {s.stack + 1}, which starts at {stkN(need)} of {lines.of} ({stkPct(next)}).</> : <>Stack 5: the top of the stack.</>}<br />Every typed value keeps who typed it and when. After the month is locked, nothing changes unless the admin unlocks it.</div>
       </div>
-    </StkBox>
+    </Modal>
   );
 }
 /* The posting stack in the owner's Excel layout: "Stack Sheet" (her Team Member Stack columns, in her order, with the Team line
@@ -5180,43 +5180,47 @@ function MyPostStackLocked() {
   );
 }
 /* ---------- My performance (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break
-   ... do not add this in quality ... a separate tab"): every user's own month: the stack, how each point was worked out, and each day.
+   ... do not add this in quality ... a separate tab"): every user's own stack for a month, a week or any dates, as their own row in the
+   supervisor's table (owner, same day: "same format as supervisor ... custom dates, weekly ... day wise breakdown is not needed").
    Posting: inside their My performance tab. AR, Submission, EV: a tab of its own (view mystack). Only their own numbers. ---------- */
-const MPERF_UNIT = { ar: "Claims + tasks", submission: "Submitted", posting: "Posted", ev: "Verified" }, MPERF_SUB = { ar: "claims and task items", submission: "a claim filed counts 1, any other row worked 0.5", posting: "Paid posted", ev: "from the EV sheets" };
-const mperfStatus = (x) => { const w = String(x.status || "").replace(/[_-]+/g, " "); return w ? w[0].toUpperCase() + w.slice(1) : ""; };
+const MPERF_PER = [["month", "Month"], ["week", "This week"], ["lastweek", "Last week"], ["dates", "Custom dates"]];
 function MyPerformance({ me, go, embedded }) {
-  const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState("");
-  const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), cur = ms.find((m) => m.month === pick) || ms[0], month = cur ? cur.month : todayISO().slice(0, 7);
-  const dq = useRpc("stack.mineDays", { month }, [month], !!D && !q.loading), days = (dq.data && dq.data.month === month && dq.data.days) || [], r = cur && cur.row, lines = D && D.lines, desk = (D && D.desk) || "ar";
-  const val = (v) => (v == null ? "–" : post ? fmtMoney(v) : stkN(v, 1)), per = r && r.present > 0 && r.expected != null ? r.expected / r.present : null;
-  const tgt = (x) => (x.in > 0 ? (x.target != null ? x.target : desk === "ev" && !x.n ? null : per == null ? null : per) : null), tgtDay = (x) => { const t = tgt(x); return t == null ? null : t * x.in; };
-  const brkOf = (x) => (x.brk == null && x.idle == null ? null : (x.brk || 0) + (x.idle || 0)), lim = (dq.data && dq.data.limit) || 60, avg = (f) => { const l = days.filter((x) => !x.open).map(f).filter((v) => v != null && v > 0); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
-  const trend = ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })), Box = post ? PostStackPersonModal : StackPersonModal;
-  const tof = avg((x) => x.tof), bk = avg((x) => x.brk), idl = avg((x) => x.idle), s = r && r.s, csv = (x) => ({ Date: x.day, Status: mperfStatus(x), [MPERF_UNIT[desk]]: x.n, Target: tgtDay(x) == null ? "" : Math.round(tgtDay(x) * 100) / 100, "Time on floor (min)": x.tof == null ? "" : x.tof, "Break (min)": x.brk == null ? "" : x.brk, "Idle (min)": x.idle == null ? "" : x.idle });
+  const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState(""), [per, setPer] = useState("month"), [cd, setCd] = useState({}), [open, setOpen] = useState(false);
+  const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), mon = ms.find((m) => m.month === pick) || ms[0], month = mon ? mon.month : todayISO().slice(0, 7);
+  // the dates: this week and last week start on Monday; custom dates open on this month up to yesterday
+  const wk = cmpSpans("week", "lastweek", {}).a[0], y = addDaysISO(todayISO(), -1), cus = { from: cd.from || y.slice(0, 7) + "-01", to: cd.to || y }, [from, to] = per === "week" ? [wk, todayISO()] : per === "lastweek" ? [addDaysISO(wk, -7), addDaysISO(wk, -1)] : [cus.from, cus.to];
+  const rq = useRpc("stack.mineRange", { from, to }, [from, to], !!D && per !== "month"), R = rq.data && rq.data.from === from && rq.data.to === to ? rq.data : null;
+  const cur = per === "month" ? mon && { ...mon, first: month + "-01", upto: mon.through || stkMonthEnd(month) } : R && R.row ? { label: R.label, row: R.row, first: R.from, upto: R.through } : null;
+  const tq = useRpc("pteam.status", { from: cur && cur.first, to: cur && cur.upto }, [cur && cur.first, cur && cur.upto], post && !!cur), tr = post && tq.data && ((tq.data.rows || []).find((x) => x.id === me.id) || tq.data.rows[0]);
+  const r = cur && cur.row, s = r && r.s, lines = D && D.lines, desk = (D && D.desk) || "ar", val = (v) => (v == null ? "–" : post ? fmtMoney(v) : stkN(v, 1)), M = post ? PostStackPersonModal : StackPersonModal;
+  const trend = per === "month" ? ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })) : [], show = () => setOpen(true);
   return <div className="stack mperf">
-    <div className="row between" style={{ flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
-      {embedded ? <div className="sub">Your stack for the month and how each point was worked out. Only you and your leads see it.</div> : <div><h1>My performance</h1><div className="sub">Your stack, production, quality, attendance, breaks and time on floor. Only you and your leads see it.</div></div>}
-      {ms.length > 1 && <Field label="Month"><select className="input sm" aria-label="Month" value={month} onChange={(e) => setPick(e.target.value)}>{ms.map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>}</div>
+    <div>{embedded ? <div className="sub">Your stack, the same way your supervisor sees it. Only you and your leads see it.</div> : <><h1>My performance</h1><div className="sub">Your stack, the same way your supervisor sees it, and your supervisor's feedback. Only you and your leads see it.</div></>}</div>
     <ErrorBox error={q.error || lk.error} />
-    {!D ? (q.error ? null : <Loading />) : !cur ? <><div className="card"><Empty>No stack yet. It starts the day after your first working day of the month.</Empty></div><MyFeedback box perf /></> : <>
-      <div className="card tight stk-mine"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">MY STACK · {cur.label.toUpperCase()} {!cur.locked_by && <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span>}</div>
-        <div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">{cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) : "Work up to " + stkDay(cur.through) + ". It changes until the month is locked."}</div></div></div></div>
+    {!D ? (q.error ? null : <Loading />) : <>
+      <div className="stk-l">
+        <Field label="Dates"><div className="seg2 stk-cmp-seg" role="radiogroup" aria-label="Dates">{MPERF_PER.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={per === k} className={per === k ? "on" : ""} onClick={() => setPer(k)}>{l}</button>)}</div></Field>
+        {per === "month" && ms.length > 0 && <Field label="Month"><select className="input" aria-label="Month" value={month} onChange={(e) => setPick(e.target.value)}>{ms.map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>}
+        {per === "dates" && <><Field label="From"><input className="input" type="date" value={cus.from} max={todayISO()} onChange={(e) => setCd({ ...cus, from: e.target.value })} /></Field>
+          <Field label="To"><input className="input" type="date" value={cus.to} max={todayISO()} onChange={(e) => setCd({ ...cus, to: e.target.value })} /></Field></>}</div>
+      <ErrorBox error={rq.error} />
+      {!cur ? (per !== "month" && !R ? (rq.error ? null : <Loading label="Working out your stack…" />) : <div className="card"><Empty>{per === "month" ? "No stack yet. It starts the day after your first working day of the month." : per === "week" ? "No finished day this week yet. Today counts from tomorrow." : "No finished working day of yours in these dates."}</Empty></div>) : <>
+      <div className="card tight stk-mine" role="button" tabIndex={0} onClick={show} onKeyDown={(e) => { if (e.key === "Enter") show(); }} title="See how it was worked out"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">MY STACK · {cur.label.toUpperCase()} {per === "month" && !cur.locked_by && <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span>}</div>
+        <div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">{cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) : per === "month" ? "Work up to " + stkDay(cur.upto) + ". It changes until the month is locked." : "Work from " + stkDay(cur.first) + " to " + stkDay(cur.upto) + ". " + (desk === "ar" || post ? "Quality, PKT % and Team player are" : "PKT % and Team player are") + " the whole month's. The stack that counts is the month's."}</div></div></div></div>
       <div className="grid g3">
         <Kpi label="Production" value={stkPct(r.pct)} sub={val(r.achieved) + " of " + val(r.expected) + (r.expected == null ? " (no target set)" : " expected")} tone={r.pct == null ? undefined : r.pct >= 1 ? "good" : "warn"} />
         <Kpi label="Quality" value={stkPct(r.quality)} sub={(r.quality_audits ? plural(r.quality_audits, "audit") : r.quality == null ? "nothing audited yet" : "typed by your team lead") + (r.sub ? " · " + (r.esc ? stkEsc(r.esc) : "no escalation") : "")} tone={r.quality == null ? undefined : r.quality >= 0.98 ? "good" : "bad"} onClick={go && desk !== "ev" ? () => go(desk === "ar" ? "qaaudit" : "deskqa") : undefined} title={go && desk !== "ev" ? "Open My quality" : undefined} />
         <Kpi label="Attendance" value={stkN(r.present, 1) + " of " + r.working} sub={"days in · " + (r.al || r.lwp ? stkN((r.al || 0) + (r.lwp || 0), 1) + " off" : "no leave") + " · " + (r.late ? "late on " + plural(r.late, "day") : "no late login")} tone={r.lwp || r.late ? "warn" : undefined} />
-        <Kpi label="Time on floor a day" value={stkHM(tof)} sub={tof == null ? "no time in Shastra yet" : "average of the finished days"} />
-        <Kpi label="Break a day" value={bk == null && idl == null ? "–" : Math.round(bk || 0) + " min"} sub={idl == null ? "average" : "and " + Math.round(idl) + " min idle"} />
-        <Kpi label="Days over the break limit" value={fmtInt(r.brk || 0)} sub={"break + idle over " + (r.brk_limit || lim) + " min"} tone={r.brk ? "warn" : undefined} /></div>
+        <Kpi label="Time on floor a day" value={stkHM(r.tos)} sub={r.tos == null ? "no time in Shastra yet" : "average of " + plural(r.tos_days, "day")} />
+        <Kpi label="Break a day" value={r.brk_break_avg == null ? "–" : Math.round(r.brk_break_avg) + " min"} sub={r.brk_idle_avg == null ? "average" : "and " + Math.round(r.brk_idle_avg) + " min idle"} />
+        <Kpi label="Days over the break limit" value={fmtInt(r.brk || 0)} sub={"break + idle over " + (r.brk_limit || 60) + " min"} tone={r.brk ? "warn" : undefined} /></div>
+      <div className="card stack stk-card"><div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div><h3>My stack</h3><div className="small muted">Your row, as on your supervisor's Stack Rank. Click it to see how each point was worked out.</div></div><button type="button" className="btn sm" onClick={show}>How it was worked out</button></div>
+        {post ? <><ErrorBox error={tq.error} />{!tr ? (tq.error ? null : <Loading />) : <div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead mine sd={{ lines, label: cur.label }} word={cur.label} />
+          <tbody><PostBoardRow mine r={tr} x={r} act={{ onOpen: show }} goal={tq.data.quality_goal} basisTxt={(x) => fmtMoney(x.posted_done) + " of " + fmtMoney(x.expected_done)} /></tbody></table></div>}</>
+          : <div className="table-wrap"><table className="t stk-t"><StackAssocHead mine sub={r.sub} /><tbody><StackAssocRow mine r={r} onOpen={show} /></tbody></table></div>}</div>
+      </>}
       <MyFeedback box perf />
-      <Box inline r={r} label={cur.label} lines={lines} trend={trend} />
-      <div className="card"><div className="row" style={{ gap: 8 }}><div><h3>Day by day</h3><div className="small muted">{MPERF_UNIT[desk]}: {MPERF_SUB[desk]}. Status, time on floor, break and idle come from Purview Shastra.</div></div><CsvBtn rows={days} name={"My days " + month} style={{ marginLeft: "auto" }} make={csv} /></div>
-        <ErrorBox error={dq.error} />{!dq.data && !dq.error && <Loading />}
-        <div className="table-wrap mt8"><table className="t"><thead><tr><th>Date</th><th>Status</th><th className="r">{MPERF_UNIT[desk]}</th><th className="r">Target</th><th className="r">Done</th><th className="r">Time on floor</th><th className="r">Break</th><th className="r">Idle</th><th className="r">Break + idle</th></tr></thead>
-          <tbody>{[...days].reverse().map((x) => { const t = tgtDay(x), b = brkOf(x), over = b != null && b > lim; return <tr key={x.day}><td className="nw">{fmtDate(x.day)}{x.open ? <span className="badge blue" style={{ marginLeft: 6 }}>still open</span> : null}</td><td>{x.status ? <span className={"badge " + (x.late ? "amber" : x.in < 1 && !/week|holi/i.test(x.status) ? "red" : "gray")}>{mperfStatus(x)}</span> : <span className="muted">–</span>}</td>
-            <td className="num b">{val(x.n)}</td><td className="num">{val(t)}</td><td className="num">{t > 0 && !x.open ? <span className={x.n >= t ? "green-ink" : "amber-ink"}>{Math.round(x.n / t * 100)}%</span> : "–"}</td>
-            <td className="num">{x.tof == null ? "–" : stkHM(x.tof)}</td><td className="num">{x.brk == null ? "–" : x.brk + " min"}</td><td className="num">{x.idle == null ? "–" : x.idle + " min"}</td><td className={"num" + (over ? " b red-ink" : "")}>{b == null ? "–" : b + " min"}</td></tr>; })}
-            {dq.data && !days.length && <tr><td colSpan={9}><Empty>No day yet.</Empty></td></tr>}</tbody></table></div></div>
+      {open && cur && <M r={r} label={cur.label + (per === "month" && !cur.locked_by ? ", so far" : "")} lines={lines} trend={trend} onClose={() => setOpen(false)} />}
     </>}
   </div>;
 }
@@ -5635,13 +5639,20 @@ const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
 const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
 /* board: the team lead's and the admin's one dashboard, with the posting stack of the month the dates end in on each row. */
 /* One poster on the one dashboard: r their work for the dates picked (pteam.status), x their month in points (pstack.month). */
-function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
-  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 };
+/* mine: the poster's own row on My stack: no rank, and the name opens how the stack was worked out */
+const PostBoardHead = ({ sd, word, mine }) => <thead>
+      <tr className="pb-grp"><th colSpan={mine ? 1 : 2} /><th colSpan={2} className="pb-s">Stack{sd && !mine ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
+      <tr>{!mine && <th title="Rank in the month's stack">#</th>}<th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
+        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
+        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
+        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>;
+function PostBoardRow({ r, x, act, mine, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
+  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 }, inM = mine ? "" : " in the month";
   const pt = (v, max, cls, tip) => <td className={"num" + (cls || "") + (openIt ? " click" : "")} onClick={openIt} title={tip}>{s ? <StkSc v={v} max={max} /> : <span className="muted">–</span>}</td>;
   const att = [r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ");
   return <tr>
-    <td className="muted">{x ? x.rank : "–"}</td>
-    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={onDays} title={"Day by day for " + r.name}>{r.name}</button>
+    {!mine && <td className="muted">{x ? x.rank : "–"}</td>}
+    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={mine ? openIt : onDays} title={mine ? "How it was worked out" : "Day by day for " + r.name}>{r.name}</button>
       <div className="tiny muted">{[r.emp_id, r.doj ? "joined " + fmtDate(r.doj) : "", r.left_on ? "left " + fmtDate(r.left_on) : "", x && x.locked ? "locked" : ""].filter(Boolean).join(" · ")}{!r.emp_id && <span className="red-ink">No Emp ID</span>}</div>
       {!["Production", "Working"].includes(r.status) && <span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span>}
       {r.can_act && <button type="button" className="btn link tiny" style={link} onClick={onCoach} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
@@ -5657,9 +5668,9 @@ function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, on
     <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div>{r.break_min != null && <div className={"tiny " + (r.brk_over ? "amber-ink" : "muted")} title={r.brk_over ? plural(r.brk_over, "day") + " over 1 h" : "Breaks + idle"}>{fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? " · " + r.brk_over + " over" : ""}</div>}</td>
     <td className="num">{att || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} in</div></td>
     <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
-    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + " in the month · " + stkPct(x.pct) : "Not on this month's stack")}
-    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + " in the month" : "")}
-    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP in the month" : "")}
+    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + inM + " · " + stkPct(x.pct) : "Not on this month's stack")}
+    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + inM : "")}
+    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP" + inM : "")}
     <td>{x ? <StkTyped can={can} typed={x.tp_typed} text={x.tp ? "Yes" : "No"} hint="Team player: Yes unless the team lead changes it" onEdit={typed("tp")} /> : null}
       {x && <div className="pb-pkt"><StkTyped can={can} empty={x.pkt == null} typed={x.pkt_typed} text={stkPct(x.pkt)} hint="PKT score" onEdit={typed("pkt")} /></div>}</td>
     {pt(s && s.others, 5, "", x ? x.late + " late · " + plural(x.brk, "day") + " breaks over" : "")}
@@ -5708,12 +5719,7 @@ function PostTeamStatus({ board, go }) {
     return { posted: sum(gr, (r) => r.posted), attain: x > 0 ? Math.round(p / x * 1000) / 10 : null, completed: sum(gr, (r) => r.completed), past: sum(gr, (r) => r.past_now), quality: n ? (n - sum(gr, (r) => r.errors)) / n : null,
       floor: gr.some((r) => r.on_floor_min != null) ? sum(gr, (r) => r.on_floor_min) : null }; };
   const boardTable = (sd, act) => { const by = new Map(((sd && sd.rows) || []).map((x) => [x.id, x])), rankOf = (r) => (by.has(r.id) ? by.get(r.id).rank : 9999);
-    return <><div className="table-wrap"><table className="t stk-t pboard"><thead>
-      <tr className="pb-grp"><th colSpan={2} /><th colSpan={2} className="pb-s">Stack{sd ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
-      <tr><th title="Rank in the month's stack">#</th><th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
-        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
-        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
-        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>
+    return <><div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead sd={sd} word={word} />
       <tbody>{groups.map((g) => { const key = g.key || "none", isOpen = !closed[key], gs = groupSum(g.rows), st = g.rows.map((r) => by.get(r.id)).filter(Boolean), av = (f) => (st.length ? st.reduce((a, x) => a + f(x), 0) / st.length : null);
         return <React.Fragment key={key}>
           <tr className="lead-grp click" onClick={() => setClosed((c) => ({ ...c, [key]: isOpen }))}><td>{isOpen ? "▾" : "▸"}</td><td><b>{g.name}</b><div className="tiny muted">{plural(g.rows.length, "poster")}</div></td>

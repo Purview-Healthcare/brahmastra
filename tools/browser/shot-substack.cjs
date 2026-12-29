@@ -77,11 +77,17 @@ const FLOOR = ["S2", "S3", "S4", "A2", "V1"].flatMap((emp, k) => [...wd(LM), ...
   await p.locator('button:has-text("Fixed it")').first().click(); await t(400); await p.locator(".modal textarea").fill("Added the modifier and sent it again"); await p.locator('.modal button:has-text("Save")').click(); await t(1500); ok("marked fixed", /Fixed /.test(await main()));
   ok("no stack card in My quality (owner, 29 Dec 2026)", !(await p.locator(".main .stk-mine").count()));
   // My performance, a tab of its own for every user (page 2.300.0)
-  for (const [k, who, unit] of [["S2", "submitter", /Submitted/i], ["A2", "AR biller", /Claims \+ tasks/i], ["V1", "verifier", /Verified/i]]) {
-    await as(k, "#/mystack"); tx = await main(); ok("the " + who + "'s My performance: stack, production, quality, breaks, time on floor, day by day", /MY STACK/i.test(tx) && /Production/i.test(tx) && /Quality/i.test(tx) && /Attendance/i.test(tx) && /Time on floor a day/i.test(tx) && /Break a day/i.test(tx) && /How it was worked out/i.test(tx) && /Day by day/i.test(tx) && unit.test(tx) && /\d+ min/.test(tx), tx.slice(0, 1200));
+  for (const [k, who] of [["S2", "submitter"], ["A2", "AR biller"], ["V1", "verifier"]]) {
+    await as(k, "#/mystack"); tx = await main(); ok("the " + who + "'s My performance: stack, production, quality, breaks, time on floor, in the supervisor's table, no day by day", /MY STACK/i.test(tx) && /Production/i.test(tx) && /Quality/i.test(tx) && /Attendance/i.test(tx) && /Time on floor a day/i.test(tx) && /Break a day/i.test(tx) && /How it was worked out/i.test(tx) && !/Day by day/i.test(tx) && (await p.locator(".main .stk-t tbody tr").count()) === 1 && /Late login/i.test(tx) && /Team player/i.test(tx) && /PKT %/i.test(tx) && /\d+ min/.test(tx), tx.slice(0, 1200));
     ok("the supervisor's feedback is on it" + (k === "S2" ? ", with what was said" : ", none yet"), /Feedback from my supervisor/i.test(tx) && (k === "S2" ? /modifier check before you submit/.test(tx) && /I have read this/.test(tx) : /No feedback yet/.test(tx)), tok.fb + " " + tx.slice(0, 1500));
     ok("the tab is on their bar", /My performance/.test(await p.innerText("header, nav, .topbar").catch(() => p.innerText("body"))));
-    await p.screenshot({ path: path.join(OUT, "10-my-performance-" + k + ".png"), fullPage: true }); }
+    await p.screenshot({ path: path.join(OUT, "10-my-performance-" + k + ".png"), fullPage: true });
+    if (k !== "S2") continue;
+    const full = await p.locator(".main .stk-total").first().innerText();
+    await p.locator('[aria-label="Dates"] button:has-text("Last week")').click(); await t(3000); tx = await main(); ok("last week: 5 working days, its own total", /of 5\b/.test(tx) && /The stack that counts is the month's/.test(tx), full + " " + tx.slice(0, 900)); await p.screenshot({ path: path.join(OUT, "11-my-performance-week.png"), fullPage: true });
+    await p.locator('[aria-label="Dates"] button:has-text("Custom dates")').click(); await t(2500); await p.locator('.main input[type="date"]').first().fill("2026-12-07"); await p.locator('.main input[type="date"]').nth(1).fill("2026-12-16"); await t(3000); tx = await main(); ok("custom dates: 8 working days", /of 8\b/.test(tx), tx.slice(0, 900)); await p.screenshot({ path: path.join(OUT, "12-my-performance-dates.png"), fullPage: true });
+    await p.locator(".main .stk-t tbody tr").click(); await t(600); ok("a click on the row shows how each point was worked out", /Criteria that applied/i.test(await p.locator(".modal").innerText())); await p.keyboard.press("Escape"); await t(300);
+    const over = await p.evaluate(() => { const w = document.querySelector(".main .stk-t").parentElement; return w.scrollWidth - w.clientWidth; }); ok("the table fits, no sideways scroll", over <= 1, over); }
   ok("no page error", !errs.length, errs.join(" | "));
   await b.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })();

@@ -8679,7 +8679,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive|mineDays)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive|mineRange)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -9067,13 +9067,17 @@ const stackLockedIds = (locks) => { const ids = new Set(); for (const L of locks
    so 500 people opening their page do not each work out the month. */
 const STACK_DRAFT_MS = 10 * 60000;
 let STACK_DRAFTS = new Map(), STACK_DRAFTS_DB = null;
-async function stackDraft(env, month, today, locked, post) {
+// span: any dates in place of the month (My performance: a week, custom dates); at most 40 workings are kept
+async function stackDraft(env, month, today, locked, post, span) {
   if (env.DEMO && STACK_DRAFTS_DB !== env.DB) { STACK_DRAFTS = new Map(); STACK_DRAFTS_DB = env.DB; }   // "Reset demo data" swaps the database
   const by = STACK_DRAFTS;
-  const k = (post ? "p|" : "a|") + month + "|" + today + "|" + locked.size, x = by.get(k), now = Date.now();
+  const k = (post ? "p|" : "a|") + month + "|" + today + "|" + (span ? span.first + ">" + span.last : locked.size), x = by.get(k), now = Date.now();
   if (x && now - x.at >= 0 && now - x.at < STACK_DRAFT_MS) return x.v;
-  const live = post ? await pstackLive(env, month, today, locked) : await stackLive(env, month, today, locked), v = { rows: live.rows, through: live.through };
+  const live = post ? await pstackLive(env, month, today, locked, span ? { span } : undefined) : await stackLive(env, month, today, locked, span), v = { rows: live.rows, through: live.through };
+  // Submission's AR and Regular counts, as on the team lead's table
+  if (!post && v.rows.some((r) => r.sub)) ledgerCatPut(v.rows.filter((r) => r.sub), await ledgerCatCounts(env, "submission", live.first, live.through));
   for (const [q, y] of by) if (now - y.at >= STACK_DRAFT_MS) by.delete(q);
+  while (by.size >= 40) by.delete(by.keys().next().value);
   by.set(k, { at: now, v }); return v;
 }
 /* What a lock by this viewer saves: each draft team of their span (its team lead's row and its people's rows), and on their own
@@ -14418,32 +14422,18 @@ const OPS = {
     }
     return out;
   },
-  /* My performance, day by day (owner, 29 Dec 2026: "details of their stack, like production, quality ... time on floor, break"): the
-     person's own days of a month: Shastra's status, time on floor, break and idle, their work and that day's own target. Nobody else's. */
-  "stack.mineDays": async ({ env, user, payload }) => {
-    if (user.role !== "user") throw denied("This page is a person's own days.");
-    const today = istISO(Date.now()), month = payload.month ? str(payload.month, 10) : today.slice(0, 7);
-    if (!stackMonthOk(month) || month > today.slice(0, 7) || month < stackMonthAdd(today.slice(0, 7), -12)) throw bad("Pick a month in the last 12.");
-    const first = month + "-01", end = stackMonthEnd(month), last = end < today ? end : today, desk = stackDeskOf(user), work = new Map(), plan = await targetPlan(env, desk, first, last);
-    const add = (d, n) => { if (n) work.set(d, (work.get(d) || 0) + n); };
-    if (desk === "posting") {
-      const emp = String(user.emp_id || "").trim().toUpperCase();
-      if (emp) for (const r of await all(env, "SELECT r.work_day AS day, r.data_json FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE r.gone = 0 AND l.kind = 'posting' AND l.active = 1 AND UPPER(r.emp_id) = ? AND r.work_day BETWEEN ? AND ?", emp, first, last)) {
-        const v = xlNum(jsonObj(r.data_json).Paid); add(r.day, v == null || Number.isNaN(v) ? 0 : v); }
-    } else if (desk === "ar") {
-      // as Team status counts it: the entries, the team task items and the extra production; a night shift's after midnight go to the day it began
-      const roll = dayRollMin(user.shift) * 60, off = IST_MIN * 60, a = istDayStart(first), b = istDayEnd(last) + roll * 1000;
-      for (const x of await all(env, `SELECT date(created_at / 1000 + ?, 'unixepoch') AS day, COUNT(*) AS n FROM notes WHERE kind = 'work' AND user_id = ? AND created_at BETWEEN ? AND ? GROUP BY 1
-          UNION ALL SELECT date(at / 1000 + ?, 'unixepoch'), SUM(delta) FROM team_task_updates WHERE kind = 'update' AND user_id = ? AND at BETWEEN ? AND ? GROUP BY 1
-          UNION ALL SELECT day, SUM(n) FROM extra_lines WHERE user_id = ? AND day BETWEEN ? AND ? GROUP BY day`, off - roll, user.id, a, b, off - roll, user.id, a, b, user.id, first, last)) if (x.day >= first && x.day <= last) add(x.day, x.n);
-    } else for (const [d, x] of (await tgWork(env, desk, first, last)).get(user.id) || []) add(d, x.n);
-    const floor = new Map((await all(env, "SELECT day, status, tof_min, idle_min, break_min, open FROM floor_days WHERE user_id = ? AND day BETWEEN ? AND ?", user.id, first, last)).map((x) => [x.day, x])), days = [];
-    for (let d = first; d <= last; d = addDays(d, 1)) {
-      const x = floor.get(d), wd = isWorkDay(d), n = work.get(d) || 0, k = x ? stackDay(x.status) : {}; if (!wd && !n && !(x && x.tof_min)) continue;
-      const t = desk === "ar" ? arTargetOn(plan, user, d) : plan.at(user.id, d);
-      days.push({ day: d, status: x ? x.status : "", late: !!k.late, in: wd ? 1 - (k.al || 0) - (k.lwp || 0) : 0, n: round2(n), target: t, tof: x ? x.tof_min : null, brk: x ? x.break_min : null, idle: x ? x.idle_min : null, open: d === today || !!(x && x.open) });
-    }
-    return { month, desk, limit: STACK_BREAK_LIMIT_MIN, days };
+  /* My performance for any dates (owner, 29 Dec 2026: "same format as supervisor and should be able to see in custom dates, weekly"): the
+     person's own row worked out for those days, as the team lead's Compare with does (stack.compare). Nobody else's. */
+  "stack.mineRange": async ({ env, user, payload }) => {
+    if (user.role !== "user") throw denied("This page is a person's own stack.");
+    const today = istISO(Date.now()), from = isoDate(payload.from), to = isoDate(payload.to);
+    if (!from || !to) throw bad("Pick both dates.");
+    if (from > to) throw bad("The first date comes after the second.");
+    if (to > today) throw bad("Pick dates up to today.");
+    if (from < stackMonthAdd(today.slice(0, 7), -12) + "-01") throw bad("Pick dates in the last 12 months.");
+    if (addDays(from, 92) <= to) throw bad("Pick at most 92 days.");
+    const post = stackDeskOf(user) === "posting", live = await stackDraft(env, to.slice(0, 7), today, null, post, { first: from, last: to }), r = live.rows.find((x) => x.id === user.id);
+    return { from, to, through: live.through, label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), row: r ? { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } : null };
   },
   /* An associate's own stack (My day's My stack card): their rows of the locked months only, newest first. */
   "stack.mine": async ({ env, user }) => {
