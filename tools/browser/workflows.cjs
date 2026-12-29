@@ -542,7 +542,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('label.scope-opt:has-text("AR follow-up")').click(); await m.locator('label.scope-opt:has-text("Payment posting")').click();
     ok("the optional steps are closed lines", (await m.locator("details.opt-fold").count()) >= 6 && (await m.locator("details.opt-fold[open]").count()) === 0);
     await m.locator("#pstep-3 > summary").click(); await t(150);
-    await m.locator('input[placeholder^="Location name"]').fill("Main Office"); await m.locator('button:has-text("Add")').first().click();
+    await m.locator('input[placeholder^="Location name"]').fill("Main Office"); await m.locator('#pstep-3 button:has-text("Add")').first().click();
     const tg = m.locator('.need-num input[aria-label$=" target"]'); ok("no target box for Payment posting (AR only)", (await tg.count()) === 1, await tg.count()); await tg.nth(0).fill("45");
     const tat = m.locator('.need-num input[aria-label$=" TAT"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
     const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
