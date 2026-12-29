@@ -287,6 +287,10 @@ production against it on *My quality*.
   A click on a box opens that page, when the person may open it.
 - The chart uses the client's own settings: names, TAT hours, monthly ledgers, the fax ledger, the PMS report upload.
 - Names of the team only. No claims and no patients.
+- **Submission has two starts (owner, 29 Dec 2026, page 2.308.0: "only AR submission is available, not the fresh submission").** *AR claim*
+  (AR sends it) and *Fresh claims come in* (from the client: the Submission ledger, NAEC's inventory upload, the Fax entry ledger, or the Fresh Claim Submission sheet). The
+  supervisor gives fresh claims out (a fax goes straight to the submitter). Both are worked the same way. Once submitted, an AR claim is
+  rechecked; a fresh claim is added to AR with a 15-day follow-up. On every client with Submission, and on the standard workflow.
 
 ## Standard workflow (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0)
 
