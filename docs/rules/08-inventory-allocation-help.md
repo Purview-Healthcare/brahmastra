@@ -106,6 +106,16 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
+**The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
+charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
+gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an
+earlier file). A file with a Balance column is read as before: $0 there is $0. Amounts are read as written, for every
+client (owner, 29 Dec 2026: "while uploading any files as well, data should be read as it is"): the upload says how many amounts could not be
+read, and how many claims have a charge but an empty Balance cell (read as $0.00, not to work). Claims loaded at $0.00 before this: Upload inventory, with the
+client picked, shows **N claims show a $0.00 balance** with See them and Use the charge as balance (op inventory.zeroBalance). A charge typed or
+corrected later in the Fax entry or Submission ledger changes the claim that ledger added, and a claim from a file that stands at $0 takes the
+amount data entry typed (ledgerCharge; every client, owner 29 Dec 2026: "want the same numbers which are available in data entry"). (Check: suite247.)
+
 **Closed stays closed** (owner, 29 Dec 2026, server 2.260.0 / page 2.306.0: "accounts that have already been closed are appearing
 again in the allocation list"). A claim the team closed in Brahmastra (the biller's entry or a team lead's Close) stays closed when a
 later file still lists it; its file details are refreshed and the upload says how many stayed closed. To work one again a team lead

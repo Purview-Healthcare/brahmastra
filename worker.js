@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.264.0";
+const VERSION = "2.266.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -374,7 +374,7 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', old_json TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (client_id, uid))`,
   `CREATE INDEX IF NOT EXISTS idx_subled_master_key ON subled_master (client_id, ckey)`,
   `CREATE TABLE IF NOT EXISTS subled_masters (client_id TEXT PRIMARY KEY, file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
-  // 2.264.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
+  // 2.266.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
   `CREATE TABLE IF NOT EXISTS subled_names (client_id TEXT NOT NULL, carrier TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, carrier, plan))`,
   `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
@@ -8471,6 +8471,11 @@ async function canSeeClaim(env, user, c) {
 }
 /* A claim Posting closed (the payment posted, the claim closed): anyone signed in may open it to read, and nobody can edit
    its earlier notes. Adding a note or an entry stays with the people above. */
+/* A charge with no balance beside it is the balance still owed (owner, 29 Dec 2026, REC: "even after updating the charge amount still the
+   balance on all claim is reflecting as $0.00"). It takes the claim's balance only while that is empty or the old charge itself: never on a
+   closed or posted claim, nor where a payment or an earlier file left another balance. */
+const chargeIsBalance = (c) => { const b = Number(c.balance) || 0;
+  return c.state !== "closed" && c.handoff_status !== "posted" && (b === 0 || (c.billed != null && Math.abs(b - Number(c.billed)) < 0.005)); };
 const postedClosed = (c) => !!c && c.state === "closed" && c.handoff_status === "posted";
 // posted by a ledger and waiting for the AR biller to review and close (2.133.0): a second posted row does not post it again
 const postedWaiting = (c) => !!c && c.state !== "closed" && c.handoff_status === "posted" && /^Posted: AR to review and close/.test(c.state_reason || "");
@@ -11133,7 +11138,7 @@ function ledgerJudgeRow(kind, f, ctx) {
 async function ledgerLists(env, tok, lg) {
   const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
   let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
-  // 2.264.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
+  // 2.266.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
   if (lg.kind === "submission") {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
@@ -11301,7 +11306,7 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
-/* 2.264.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
+/* 2.266.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
    remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
    (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
    could be meant. Never a guess. */
@@ -11487,7 +11492,7 @@ async function subledRun(env, user, payload, write) {
     const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
       "Submission type": r.st && r.st.g === "sent" && r.st.ar ? "Resubmission" : "Fresh claim", "Submitted by (Emp ID)": r.to ? r.to.emp_id : "",
       Comment: own ? subledComment(r, today) : `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}${r.back ? " · " + r.back : ""}: to work`.slice(0, 300) }));
-    // 2.264.0: the file's insurance names are kept, so AR's short ones can be written in full
+    // 2.266.0: the file's insurance names are kept, so AR's short ones can be written in full
     const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
     if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
     try { await ledgerWriteRows(env, tok, lg, recs); }
@@ -11934,6 +11939,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const todo = acts.slice(0, LEDGER_ACT_MAX), later = acts.length - todo.length;
   for (const a of acts.slice(LEDGER_ACT_MAX)) { a.x.status = "would"; a.x.result = "Waiting: Brahmastra acts on it in the next sync"; }
   if (todo.length) await ledgerAct(env, lg, cl, todo, today);
+  if (live && lg.kind === "submission") await ledgerCharge(env, lg, rows.map((x) => ({ id: x.claimId || (x.j.claim && x.j.claim.id) || (x.prev && x.prev.acted_hash && x.prev.claim_id), billed: x.f.billed })));
   // the purple columns: result, problem, names from Shastra, the AR / team lead's answer, synced on, Row ID
   const fresh = live ? await ledgerClaimIndex(env, lg.client_id, lg.kind) : ix;
   const outBack = [], stmts = [];
@@ -12145,6 +12151,7 @@ async function faxSyncOnce(env, lg, opt = {}) {
   const sendNow = toAdd.slice(0, LEDGER_ACT_MAX);
   for (const x of toAdd.slice(LEDGER_ACT_MAX)) { x.status = "would"; x.result = "Waiting: Brahmastra sends it in the next sync"; }
   if (sendNow.length) await faxAdd(env, lg, cl, sendNow, users, locOf, now, today);
+  if (live) await ledgerCharge(env, lg, rows.map((x) => ({ id: x.claimId, billed: x.f.billed })));
   // where each sent claim stands now: the claim and its latest Submission step
   const ids = [...new Set(rows.map((x) => x.claimId).filter(Boolean))], claims = new Map(), steps = new Map();
   for (const part of chunks(ids, 80)) {
@@ -12253,6 +12260,24 @@ async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
 // a claim a Posting ledger row completed: closed as posted, on nobody's list, nothing left on it (binds: completed_at when it has none, note, updated_at, id)
 const LEDGER_POSTED_CLOSE = `UPDATE claims SET handoff_status = 'posted', state_reason = CASE WHEN state = 'excluded' THEN state_reason ELSE 'Payment posted (ledger)' END, balance = 0, last_effective = 'Posting Closed', last_bucket = 'Closed',
     completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL, follow_up_on = '', last_note = ?, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`;
+/* The charge typed or corrected in a ledger after Brahmastra added the claim from it (2.265.0): the claim's charge and balance follow. A claim
+   from an inventory file keeps the file's amounts, unless it stands at $0: then it takes the amount data entry typed (owner, 29 Dec 2026: "the
+   same numbers which are available in data entry", every client). xs: { id, billed } */
+async function ledgerCharge(env, lg, xs) {
+  const want = new Map(xs.filter((x) => x.id && x.billed != null && !Number.isNaN(x.billed) && x.billed > 0).map((x) => [x.id, r2(x.billed)]));
+  if (!want.size) return 0;
+  const st = [];
+  for (const c of await all(env, `SELECT id, billed, balance, state, handoff_status, raw_json FROM claims WHERE client_id = ? AND id IN ${IN_LIST}`, lg.client_id, listArg([...want.keys()]))) {
+    const to = want.get(c.id), raw = jsonObj(c.raw_json);
+    const own = (raw.Source === "Fax entry ledger" || raw["Added by"] === "Submission ledger") && raw.Ledger === lg.title;
+    if (!chargeIsBalance(c) || (!own && (Number(c.balance) !== 0 || c.state === "excluded"))) continue;
+    if (Number(c.billed) === to && Number(c.balance) === to) continue;
+    st.push(env.DB.prepare("UPDATE claims SET billed = ?, balance = ?, updated_at = ? WHERE id = ? AND state <> 'closed' AND balance = ?").bind(to, to, Date.now(), c.id, c.balance));
+    st.push(claimEvent(env, c.id, { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" }, "ledger", `Charge read from the ledger: balance $${to.toFixed(2)}`, { ledger: lg.id, changes: { balance: [c.balance, to] } }));
+  }
+  if (st.length) await batchAll(env, st, 40);
+  return st.length / 2;
+}
 /* Live: close, mark submitted, or send to the AR team lead (desk.toAR, as Send claims to AR did) */
 async function ledgerAct(env, lg, cl, todo, today) {
   const now = Date.now(), stmts = [], label = DEPT_LABEL[lg.kind];
@@ -12295,7 +12320,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
           inventory_kind, worked_before, follow_up_on, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, last_effective, last_bucket)
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
         cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
-        f.billed, f.billed, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
+        f.billed, f.billed || 0, age, alBucketOf(age), fu, str(JSON.stringify(raw), 20000), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
       newBy.set(key, { id: cid }); nAdded++;
@@ -17127,7 +17152,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -17200,6 +17225,8 @@ const OPS = {
       }
       // existing claim: refresh the file facts, then decide what happens to its state
       prevIds.push(ex.id);
+      // the file has no balance (2.265.0): the charge is the balance, but never over a balance Brahmastra knows better
+      if (c.balance_from === "charge" && !chargeIsBalance(ex)) vals.balance = Number(ex.balance) || 0;
       let newState = ex.state, reason = null, clearAssign = 0;
       if (exclude) {
         if (teamClosed(ex)) counts.updated++;   // closed by the team already: it keeps its own reason
@@ -17329,6 +17356,37 @@ const OPS = {
       await audit(env, user, "inventory.closeAgain", cid, `${done.length} closed or posted claim${done.length === 1 ? "" : "s"} that were open again closed again`);
     }
     return { closed: done.length, skipped: ids.length - done.length };
+  },
+  /* Claims from a file with a charge and no balance, loaded before 2.265.0: they stand at $0. The team lead sees them on Upload inventory and
+     makes the charge their balance (fix: true). A claim whose file said its balance ($0 too), a closed or a posted one is never here. */
+  "inventory.zeroBalance": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (payload.fix) editableOr(user, cid);
+    const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
+    if (ids && !ids.length) throw bad("Pick the claims.");
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.billed, c.age_days, c.status_class, c.worked_before, c.follow_up_on, c.state, u.name AS assigned_name
+      FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+      WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.balance = 0 AND c.billed > 0 AND c.batch_id IS NOT NULL AND c.state NOT IN ('closed','excluded') AND c.handoff_status <> 'posted'${ids ? ` AND c.id IN ${IN_LIST}` : ""}
+        AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(c.raw_json) THEN c.raw_json ELSE '{"balance":"?"}' END) k WHERE TRIM(COALESCE(k.value, '')) <> ''
+          AND ((k.key LIKE '%balance%' AND k.key NOT LIKE '%patient%' AND k.key NOT LIKE 'pt %' AND k.key NOT LIKE '%credit%') OR k.key LIKE '%outstanding%' OR k.key LIKE '%amount due%' OR k.key LIKE '%receivable%' OR k.key LIKE 'ar amount%' OR LOWER(TRIM(k.key)) = 'amount'))
+        AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.dept = 'posting')
+      ORDER BY c.billed DESC LIMIT 5000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
+    if (!ids) return { count: rows.length, amount: r2(rows.reduce((t, c) => t + c.billed, 0)), rows: rows.slice(0, 200).map(({ id, claim_no, patient, payer, dos, billed, assigned_name }) => ({ id, claim_no, patient, payer, dos, billed, assigned_name })), ids: rows.map((c) => c.id) };
+    // the value tier and the score as an upload gives them; a claim on someone's list keeps its place there
+    const now = Date.now(), scored = alRescore(rows.map((c) => ({ ...c, balance: c.billed })), isoToday());
+    const res = await batchAll(env, scored.map((c) => env.DB.prepare(`UPDATE claims SET balance = billed, tier = ?,
+        priority = CASE WHEN state IN ('assigned','in_progress','completed') THEN priority ELSE ${PRIO_SQL} END,
+        priority_base = CASE WHEN state IN ('assigned','in_progress','completed') THEN priority_base ELSE ? END,
+        priority_reason = CASE WHEN state IN ('assigned','in_progress','completed') THEN priority_reason ELSE ${PRIO_REASON_SQL} END,
+        updated_at = ? WHERE id = ? AND balance = 0 AND state <> 'closed' RETURNING id`).bind(c.tier, ...prioArgs(c.priority), c.priority, c.priority_reason, c.priority_reason, now, c.id)), 40);
+    const done = scored.filter((c, i) => ((res[i] && res[i].results) || []).length);
+    if (done.length) {
+      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "state", `Balance set to the charge: $${Number(c.billed).toFixed(2)}`, { changes: { balance: [0, c.billed] } })), 50);
+      await audit(env, user, "inventory.zeroBalance", cid, `${done.length} claim${done.length === 1 ? "" : "s"} at $0.00 took the charge as balance`);
+      try { await snapshotClients(env); } catch (e) {}
+    }
+    return { fixed: done.length, skipped: ids.length - done.length };
   },
   "inventory.batches": async ({ env, user, payload }) => {
     const range = payload.from_ms != null || payload.to_ms != null ? [num(payload.from_ms, 0), num(payload.to_ms, Date.now())] : [];
@@ -20884,7 +20942,7 @@ const OPS = {
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const before = await ledgerBefore(env, lg, rs);
-    // 2.264.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
+    // 2.266.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
     const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
@@ -21590,7 +21648,7 @@ const OPS = {
       } else {
         // a new claim, as an upload stores it (the page reads the file the same way), held for the team lead
         cid = uuid();
-        const bal = num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const bal = c.balance == null || c.balance === "" ? num(c.billed, 0) : num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
         const no = claim_no || generatedClaimNo(fp);
         stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
             billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
