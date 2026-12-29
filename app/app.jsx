@@ -500,7 +500,7 @@ function DateRange({ value, onChange, allowAll, label = "Date range" }) {
 function parseMoney(v) {
   if (v == null) return null;
   if (typeof v === "number") return isNaN(v) ? null : v;
-  let s = String(v).trim().toUpperCase();
+  let s = String(v).trim().toUpperCase().replace(/\/\s*-+$/, "");   // 245/- is 245, not a credit
   // a formula written as text in a CSV ("=SUM(F2:F9)") is not an amount
   if (!s || /^(-+|N\/?A|#N\/A|NULL|NONE)$/.test(s) || s[0] === "=") return null;
   // a credit: in brackets, a minus sign (a hyphen or the minus character U+2212) before or after the amount, or CR (also Cr. or
@@ -929,6 +929,9 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
   const dateOf = Object.fromEntries(["dos", "date_worked", "follow_up"].map((f) => [f, dateReader(mapping[f] ? rows.map((r) => r[mapping[f]]) : [])]));
   // a date cell that has something in it but cannot be read (26-Oct with no year, N/A) is left empty and counted, so the screen says so
   let datesUnread = 0;
+  // an amount cell with something in it that is no amount, and a claim with a charge whose Balance cell is empty: said on the screen, never a silent $0
+  let amountsUnread = 0, balanceEmpty = 0;
+  const amtUnread = (f) => (r) => { const t = mapping[f] ? txt(r[mapping[f]]) : ""; return t && !/^[$\s]*(-+|N\/?A|#N\/A|NULL|NONE)\s*$/i.test(t) && parseMoney(r[mapping[f]]) == null ? 1 : 0; };
   const unread = (cell, read) => (!read && cell != null && String(cell).trim() !== "" ? 1 : 0);
   const groups = new Map();
   let footer = 0, blank = 0;
@@ -947,6 +950,7 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
       status: txt(get(r, "status")), sub_status: txt(get(r, "sub_status")), action: txt(get(r, "action")), comments: txt(get(r, "comments")),
       date_worked: dateOf.date_worked(get(r, "date_worked")), follow_up: dateOf.follow_up(get(r, "follow_up")), file_bucket: txt(get(r, "file_bucket")), location: txt(get(r, "location")), assign_to: txt(get(r, "assign_to")), raw: r, idx: i,
     };
+    amountsUnread += amtUnread("billed")(r) + amtUnread("balance")(r);
     datesUnread += unread(get(r, "dos"), dos) + (usesWorkedCols(kind) ? unread(get(r, "date_worked"), line.date_worked) + unread(get(r, "follow_up"), line.follow_up) : 0);
     const key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + [patient, dos, payer, line.provider].map(normKey).join("|");
     if (!groups.has(key)) groups.set(key, []);
@@ -975,6 +979,7 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
     else if (hasBalance && balOf < 0) exclude = "credit balance";
     else if (hasBalance && balOf === 0) exclude = "zero balance";
     else if (UNBILLED_RE.test(f.payer) || UNBILLED_RE.test(texts.status)) exclude = "unbilled";
+    if (hasBalance && exclude !== "closed" && (bil || 0) > 0 && lines.every((l) => txt(l.raw[mapping.balance]) === "")) balanceEmpty++;
     const bal = fromCharge && exclude !== "closed" ? Math.max(0, bil || 0) : balOf;
     claims.push({
       ...(fromCharge ? { balance_from: "charge" } : {}),
@@ -991,7 +996,7 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
   const cut = tierCut(included);
   claims.forEach((c) => { c.tier = tierOf(c.balance, cut); const s = scoreClaim(c, today); c.priority = s.priority; c.priority_reason = s.reason; });
   claims.sort((a, b) => b.priority - a.priority || b.balance - a.balance);
-  const summary = summarizeClaims(claims, { footer, blank, rowsRead: rows.length, cut, hasBalance, fromCharge, datesUnread });
+  const summary = summarizeClaims(claims, { footer, blank, rowsRead: rows.length, cut, hasBalance, fromCharge, datesUnread, amountsUnread, balanceEmpty });
   summary.saag_mapped = saagMapped; summary.saag_tl = saagTl;
   summary.named = claims.filter((c) => c.assign_to && !c.exclude_reason).length;
   return { claims, summary };
@@ -7866,6 +7871,8 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               {leftOut.map((x) => <div key={x.location} className="alert warn"><b>{x.location}: {plural(x.rows, "row")} left out.</b> {x.location} is switched off because the team stopped working it, so nothing was loaded into it. If the work starts again, switch it on in Clients &amp; locations, then upload the file again. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => go("clients", { client_id: clientId })}>Open Clients &amp; locations</button></div>)}
               {built && built.summary.saag_mapped > 0 && <div className="alert">{plural(built.summary.saag_mapped, "claim")}: the file's status and action words read as SAAG (Manage › SAAG reference › File labels).{built.summary.saag_tl ? ` ${plural(built.summary.saag_tl, "claim")} for the team lead (write-off, bill patient, portal access): Needs attention › From the file.` : ""}</div>}
               {built && built.summary.datesUnread > 0 && <div className="alert warn">{plural(built.summary.datesUnread, "date")} in the file could not be read (no year or no day, as in 26-Oct, or not a date) and {built.summary.datesUnread === 1 ? "was" : "were"} left empty. Check the date columns in the file.</div>}
+              {built && built.summary.amountsUnread > 0 && <div className="alert warn">{plural(built.summary.amountsUnread, "amount")} in the file could not be read (text or a formula in place of a number). Those claims can show $0.00: correct the cells and load the file again.</div>}
+              {built && built.summary.balanceEmpty > 0 && <div className="alert warn">{plural(built.summary.balanceEmpty, "claim")} {built.summary.balanceEmpty === 1 ? "has" : "have"} a charge but an <b>empty Balance</b> cell: read as $0.00, not to work. If money is still owed, fill the balance and load the file again.</div>}
               {result.map((r, i) => isUndone(r) || !r.named ? null : <NamedResult key={"n" + i} r={r} />)}
               {result.map((r, i) => isUndone(r) ? null : r.assigned ? <div key={i} className="alert info"><b>{r.location}: {plural(r.assigned.applied, "claim")} allocated</b>{r.assigned.applied ? " · " + r.assigned.perUser.filter((u) => u.count).map((u) => `${u.name} ${fmtInt(u.count)} (${fmtMoney(u.amt)})`).join(", ") : " · " + (r.assigned.reason || "nothing to allocate")}. Change it on Allocate or Claims if needed.
                 {r.assigned.short && <div className="small" style={{ marginTop: 4 }}>{r.assigned.own ? "Today's inventory is less than the team can take: you set each person's number." : `Today's inventory is less than the team can take (${fmtInt(r.assigned.short.room)} today, each one's daily target and 10 more), so it was split evenly.`} <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => setShortAt({ i, edit: true })}>Set the numbers myself</button></div>}</div> : r.assignError ? <div key={i} className="alert warn">{r.location}: loaded, but automatic allocation failed: {r.assignError}</div> : <div key={i} className="small muted">{r.location}: not allocated automatically (no billers mapped, or allocation switched off). Use Allocate when ready.</div>)}

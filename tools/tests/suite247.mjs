@@ -42,6 +42,13 @@ S("3. A file that says its balance is read as before");
   b = build(WITH, [row(6, 100, { bal: "" }), row(7, 70, { bal: "" })]);
   ok("a balance column with nothing in it: the charge", b.claims.map((c) => c.balance).sort().join() === "100,70" && b.claims.every((c) => !c.exclude_reason), b.claims);
 }
+S("3b. Amounts are read as they are written");
+{
+  const b = build(WITH, [row(1, "245/-", { bal: "245/-" }), row(2, "$80.10", { bal: "(12.50)" }), row(3, "USD 60", { bal: "" }), row(4, "50", { bal: "ask" }), row(5, "50", { bal: "-" })]), by = (i) => b.claims.find((c) => c.claim_no === "R" + (700000 + i));
+  ok("245/- is 245, brackets are a credit, a currency word is no problem", by(1).balance === 245 && by(1).billed === 245 && by(2).billed === 80.1 && by(2).balance === -12.5 && by(3).billed === 60, b.claims);
+  ok("text in place of an amount is counted, a dash is not", b.summary.amountsUnread === 1, b.summary.amountsUnread);
+  ok("an empty Balance beside a charge is counted", b.summary.balanceEmpty === 1, b.summary.balanceEmpty);
+}
 S("4. Claims loaded before at $0.00 are put right");
 {
   await sql("DELETE FROM batches"); await wipe(sun.id);

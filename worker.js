@@ -11901,7 +11901,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const todo = acts.slice(0, LEDGER_ACT_MAX), later = acts.length - todo.length;
   for (const a of acts.slice(LEDGER_ACT_MAX)) { a.x.status = "would"; a.x.result = "Waiting: Brahmastra acts on it in the next sync"; }
   if (todo.length) await ledgerAct(env, lg, cl, todo, today);
-  if (live && lg.kind === "submission") await ledgerCharge(env, lg, rows.map((x) => ({ id: x.claimId || (x.prev && x.prev.claim_id), billed: x.f.billed })));
+  if (live && lg.kind === "submission") await ledgerCharge(env, lg, rows.map((x) => ({ id: x.claimId || (x.j.claim && x.j.claim.id) || (x.prev && x.prev.acted_hash && x.prev.claim_id), billed: x.f.billed })));
   // the purple columns: result, problem, names from Shastra, the AR / team lead's answer, synced on, Row ID
   const fresh = live ? await ledgerClaimIndex(env, lg.client_id, lg.kind) : ix;
   const outBack = [], stmts = [];
@@ -12222,18 +12222,20 @@ async function faxAdd(env, lg, cl, xs, users, locOf, now, today) {
 // a claim a Posting ledger row completed: closed as posted, on nobody's list, nothing left on it (binds: completed_at when it has none, note, updated_at, id)
 const LEDGER_POSTED_CLOSE = `UPDATE claims SET handoff_status = 'posted', state_reason = CASE WHEN state = 'excluded' THEN state_reason ELSE 'Payment posted (ledger)' END, balance = 0, last_effective = 'Posting Closed', last_bucket = 'Closed',
     completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL, follow_up_on = '', last_note = ?, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`;
-/* The charge typed or corrected in a ledger after Brahmastra added the claim from it (2.265.0): the claim's charge and balance follow. Only claims
-   the ledger itself added; a claim from an inventory file keeps the file's amounts. xs: { id, billed } */
+/* The charge typed or corrected in a ledger after Brahmastra added the claim from it (2.265.0): the claim's charge and balance follow. A claim
+   from an inventory file keeps the file's amounts, unless it stands at $0: then it takes the amount data entry typed (owner, 29 Dec 2026: "the
+   same numbers which are available in data entry", every client). xs: { id, billed } */
 async function ledgerCharge(env, lg, xs) {
   const want = new Map(xs.filter((x) => x.id && x.billed != null && !Number.isNaN(x.billed) && x.billed > 0).map((x) => [x.id, r2(x.billed)]));
   if (!want.size) return 0;
   const st = [];
   for (const c of await all(env, `SELECT id, billed, balance, state, handoff_status, raw_json FROM claims WHERE client_id = ? AND id IN ${IN_LIST}`, lg.client_id, listArg([...want.keys()]))) {
     const to = want.get(c.id), raw = jsonObj(c.raw_json);
-    if ((raw.Source !== "Fax entry ledger" && raw["Added by"] !== "Submission ledger") || raw.Ledger !== lg.title || !chargeIsBalance(c)) continue;
+    const own = (raw.Source === "Fax entry ledger" || raw["Added by"] === "Submission ledger") && raw.Ledger === lg.title;
+    if (!chargeIsBalance(c) || (!own && (Number(c.balance) !== 0 || c.state === "excluded"))) continue;
     if (Number(c.billed) === to && Number(c.balance) === to) continue;
     st.push(env.DB.prepare("UPDATE claims SET billed = ?, balance = ?, updated_at = ? WHERE id = ? AND state <> 'closed' AND balance = ?").bind(to, to, Date.now(), c.id, c.balance));
-    st.push(claimEvent(env, c.id, { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" }, "ledger", `Charge updated in the ledger: balance $${to.toFixed(2)}`, { ledger: lg.id, changes: { balance: [c.balance, to] } }));
+    st.push(claimEvent(env, c.id, { id: null, name: "Brahmastra (" + LEDGER_LABEL[lg.kind] + ")" }, "ledger", `Charge read from the ledger: balance $${to.toFixed(2)}`, { ledger: lg.id, changes: { balance: [c.balance, to] } }));
   }
   if (st.length) await batchAll(env, st, 40);
   return st.length / 2;
@@ -21605,7 +21607,7 @@ const OPS = {
       } else {
         // a new claim, as an upload stores it (the page reads the file the same way), held for the team lead
         cid = uuid();
-        const bal = num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
+        const bal = c.balance == null || c.balance === "" ? num(c.billed, 0) : num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
         const no = claim_no || generatedClaimNo(fp);
         stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
             billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
