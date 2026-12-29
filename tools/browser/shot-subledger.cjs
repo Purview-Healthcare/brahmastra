@@ -81,6 +81,7 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await modal.screenshot({ path: path.join(OUT, "2-box-open.png") });
   await modal.locator('[aria-label="Master Conso file"]').setInputFiles(CFILE); await t(3000);
   ok("the Master Conso is read", /Master Conso: Sunrise Master Conso\.xlsx · 28 claims/.test(await modal.innerText()));
+  ok("its rows are in Conso Dec 2026 (page 2.301.0)", /Conso Dec 2026[^\n]*: 29 rows added/.test(await modal.innerText()));
   await modal.screenshot({ path: path.join(OUT, "2b-master-conso.png") });
   await modal.locator('[aria-label="Submission inventory file"]').setInputFiles(FILE); await t(4000);
   const card = (l) => modal.locator(".claim-card", { hasText: l }), n = async (l) => Number((await card(l).locator(".cc-n").innerText()));
@@ -114,7 +115,7 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await go.click(); await t(6000);
   ok("done message", /Claims assigned\. Please start working\./.test(await modal.innerText()));
   await modal.screenshot({ path: path.join(OUT, "6-assigned.png") });
-  const book = [...OD.books.values()].find((x) => x.kind === "submission" && x.sheets), rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
+  const nameOf = (id) => (OD.items.get(id) || {}).name || "", book = [...OD.books].filter(([id]) => !/Conso/.test(nameOf(id))).map(([, x]) => x).find((x) => x.kind === "submission" && x.sheets), rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
   ok("the given and the other fresh ones are in the ledger", rows.length > m && rows.length === 17); console.log("     rows", rows.length, "given", m);
   // two claims AR sent, given to Mona; one was sent before
   await p.evaluate(async ([sun]) => { const q = window.__sql, now = Date.now(), H = 3600000;
