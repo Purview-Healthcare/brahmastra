@@ -1,4 +1,4 @@
-/* Pictures of the client's own OneDrive folder rule (2.268.0): the team lead's picker, and another client's link refused (not a check; run by hand). Made-up people and claims only. */
+/* Pictures of the client's own OneDrive folder rule (2.269.0): the team lead's picker, and another client's link refused (not a check; run by hand). Made-up people and claims only. */
 const { chromium } = require("playwright");
 const fs = require("fs"); const path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
