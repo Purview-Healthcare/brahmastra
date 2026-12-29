@@ -589,7 +589,7 @@ rules 01, 03 and 04 that say where a page sits.
   (op stack.mineLive, stackDraft), so a typed value can take that long to show.
 - **My performance, a tab for every user (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break ... do not add this in quality ... a separate tab", page 2.300.0).** AR, Submission
   and EV: a tab of its own (view mystack); Payment posting: *My stack* inside their My performance. The stack, boxes for production, quality, attendance, time on floor and breaks, how each point was worked out, and each
-  day (status, work, target, time on floor, break, idle; op stack.mineDays). A month so far, or a locked one. Only the person's own numbers.
+  day (status, work, target, time on floor, break, idle; op stack.mineDays). Under the boxes, *Feedback from my supervisor* (owner, same day): the newest first, unread to be marked read, Show all. A month so far, or a locked one. Only the person's own numbers.
 - **The Submission stack (owner, 23 Dec 2026, server 2.220.0 / page 2.251.0: "submission stack report", her Nov stack file)**, out of 40. Bands as AR's, except:
   - **Productivity**: the Submission ledger by Emp ID and Date worked. A claim filed (Next step Submitted) counts **1**, any other row worked **0.5**. The same
     count is used on Manage › Team, Live and the production tables. Expected: the person's own target by day, else the client's Submission target. Never typed (owner,

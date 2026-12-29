@@ -44,10 +44,12 @@ const FLOOR = ["S2", "S3", "S4", "A2", "V1"].flatMap((emp, k) => [...wd(LM), ...
     await rpc("sqa.save", { items: [x("S3", 0)], wrong: [{ key: "notes", note: "No note on why it was put on hold" }, { key: "pdf", note: "PDF is not in the Teams folder" }], error_type: "Minor" });
     await rpc("sqa.save", { items: [x("S4", 0)], wrong: [{ key: "charges", note: "Two units billed, the chart says one" }], error_type: "Major" }); await rpc("sqa.save", { items: [x("S4", 1)], wrong: [{ key: "notes", note: "The note is on the wrong claim" }], error_type: "Minor" });
     for (const [n, v] of [["Sia Submitter", "98"], ["Ravi Submitter", "91"]]) await rpc("stack.save", { month: D[0].slice(0, 7), user_id: U(n), field: "pkt", value: v });
+    const fl = await rpc("people.fbList", { kind: "week" }), fr = [fl.rows, fl.people, ...Object.values(fl)].filter(Array.isArray).flat().find((r) => r && r.name === "Sia Submitter" && r.fb && r.fb.id); out.fb = fr ? "ok" : "no row: " + JSON.stringify(fl).slice(0, 400);
+    if (fr) await rpc("people.fbSend", { id: fr.fb.id, good: "Good pace on the fresh claims", note: "Please add the modifier check before you submit.", goal: "No modifier error next week" });
     window.__setToken(out.S2); const mine = (await rpc("sqa.mine")).rows; await rpc("sqa.rebut", { id: mine.find((a) => a.critical).id, reason: "The patient has no vision plan, the medical one is right" });
     await window.__flush(); return out;
   }, { FEED, D: wd(M), L: wd(LM) });
-  const as = async (k, hash) => { await p.evaluate((x) => { window.__setToken(x); sessionStorage.setItem("brahmastra2:token", x); }, tok[k]); await p.reload(); await t(3000); await p.evaluate((h) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = h; }, hash); await t(3500); await p.addStyleTag({ content: ".help-bot{visibility:hidden!important}" }); };
+  const as = async (k, hash) => { await p.evaluate((x) => { window.__setToken(x); sessionStorage.setItem("brahmastra2:token", x); }, tok[k]); await p.reload(); await t(3000); await p.evaluate((h) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = h; }, hash); await t(3500); await p.addStyleTag({ content: ".help-bot{visibility:hidden!important}" }); const g = p.locator('.overlay button:has-text("Start my day")').first(); if (await g.count()) { await g.click(); await t(600); await p.evaluate((h) => { location.hash = h; }, hash); await t(2500); } };
   const main = () => p.innerText(".main"), dl = async (sel, name) => { const [d] = await Promise.all([p.waitForEvent("download"), p.locator(sel).first().click()]); const f = path.join(OUT, name); await d.saveAs(f); return f; };
 
   await as("S1", "#/dashboard?month=" + M); let tx = await main();
@@ -77,6 +79,7 @@ const FLOOR = ["S2", "S3", "S4", "A2", "V1"].flatMap((emp, k) => [...wd(LM), ...
   // My performance, a tab of its own for every user (page 2.300.0)
   for (const [k, who, unit] of [["S2", "submitter", /Submitted/i], ["A2", "AR biller", /Claims \+ tasks/i], ["V1", "verifier", /Verified/i]]) {
     await as(k, "#/mystack"); tx = await main(); ok("the " + who + "'s My performance: stack, production, quality, breaks, time on floor, day by day", /MY STACK/i.test(tx) && /Production/i.test(tx) && /Quality/i.test(tx) && /Attendance/i.test(tx) && /Time on floor a day/i.test(tx) && /Break a day/i.test(tx) && /How it was worked out/i.test(tx) && /Day by day/i.test(tx) && unit.test(tx) && /\d+ min/.test(tx), tx.slice(0, 1200));
+    ok("the supervisor's feedback is on it" + (k === "S2" ? ", with what was said" : ", none yet"), /Feedback from my supervisor/i.test(tx) && (k === "S2" ? /modifier check before you submit/.test(tx) && /I have read this/.test(tx) : /No feedback yet/.test(tx)), tok.fb + " " + tx.slice(0, 1500));
     ok("the tab is on their bar", /My performance/.test(await p.innerText("header, nav, .topbar").catch(() => p.innerText("body"))));
     await p.screenshot({ path: path.join(OUT, "10-my-performance-" + k + ".png"), fullPage: true }); }
   ok("no page error", !errs.length, errs.join(" | "));

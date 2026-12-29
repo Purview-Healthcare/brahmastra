@@ -2414,7 +2414,7 @@ const HELP_TOPICS = [
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
   { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points day by day", who: "Users", f: "b d",
-    s: ["Open My performance. Payment posting: then My stack.", "The boxes show production, quality, attendance, time on floor and breaks for the month so far.", "How it was worked out shows each point and why. Day by day shows every day's work, target, time on floor, break and idle.", "Pick another month on the right. A month marked so far can still change until it is locked."], to: [["mystack"], ["dashboard"]] },
+    s: ["Open My performance. Payment posting: then My stack.", "The boxes show production, quality, attendance, time on floor and breaks. Your supervisor's feedback is under them.", "How it was worked out shows each point and why. Day by day shows every day's work, target, time on floor, break and idle.", "Pick another month on the right. A month marked so far can still change until it is locked."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -5198,7 +5198,7 @@ function MyPerformance({ me, go, embedded }) {
       {embedded ? <div className="sub">Your stack for the month and how each point was worked out. Only you and your leads see it.</div> : <div><h1>My performance</h1><div className="sub">Your stack, production, quality, attendance, breaks and time on floor. Only you and your leads see it.</div></div>}
       {ms.length > 1 && <Field label="Month"><select className="input sm" aria-label="Month" value={month} onChange={(e) => setPick(e.target.value)}>{ms.map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>}</div>
     <ErrorBox error={q.error || lk.error} />
-    {!D ? (q.error ? null : <Loading />) : !cur ? <div className="card"><Empty>No stack yet. It starts the day after your first working day of the month.</Empty></div> : <>
+    {!D ? (q.error ? null : <Loading />) : !cur ? <><div className="card"><Empty>No stack yet. It starts the day after your first working day of the month.</Empty></div><MyFeedback box perf /></> : <>
       <div className="card tight stk-mine"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">MY STACK · {cur.label.toUpperCase()} {!cur.locked_by && <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span>}</div>
         <div className="stk-total">{stkN(s.total)} <span className="muted">of {lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">{cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) : "Work up to " + stkDay(cur.through) + ". It changes until the month is locked."}</div></div></div></div>
       <div className="grid g3">
@@ -5208,6 +5208,7 @@ function MyPerformance({ me, go, embedded }) {
         <Kpi label="Time on floor a day" value={stkHM(tof)} sub={tof == null ? "no time in Shastra yet" : "average of the finished days"} />
         <Kpi label="Break a day" value={bk == null && idl == null ? "–" : Math.round(bk || 0) + " min"} sub={idl == null ? "average" : "and " + Math.round(idl) + " min idle"} />
         <Kpi label="Days over the break limit" value={fmtInt(r.brk || 0)} sub={"break + idle over " + (r.brk_limit || lim) + " min"} tone={r.brk ? "warn" : undefined} /></div>
+      <MyFeedback box perf />
       <Box inline r={r} label={cur.label} lines={lines} trend={trend} />
       <div className="card"><div className="row" style={{ gap: 8 }}><div><h3>Day by day</h3><div className="small muted">{MPERF_UNIT[desk]}: {MPERF_SUB[desk]}. Status, time on floor, break and idle come from Purview Shastra.</div></div><CsvBtn rows={days} name={"My days " + month} style={{ marginLeft: "auto" }} make={csv} /></div>
         <ErrorBox error={dq.error} />{!dq.data && !dq.error && <Loading />}
@@ -5439,14 +5440,15 @@ function FbTime({ r, onClose, onDone }) {
   </Modal>;
 }
 /* What a person was sent (owner: by email, on the bell and here). box: on top of My quality and the EV page, hidden while there is nothing. */
-function MyFeedback({ box, go }) {
+/* perf: on My performance (owner, 29 Dec 2026: "can also see the feedback received from their supervisor"), always there, also with none yet */
+function MyFeedback({ box, perf }) {
   const q = useRpc("people.fbMine", {}, []), d = q.data, [all, setAll] = useState(!box), [busy, setBusy] = useState("");
   const read = async (id) => { setBusy(id); try { await rpc("people.fbRead", { id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
   if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
-  if (box && !d.rows.length) return null;
+  if (box && !perf && !d.rows.length) return null;
   const rows = all ? d.rows : d.rows.slice(0, Math.max(1, Math.min(3, d.unread)));
   return <div className="stack my-fb">{!box && <div><h1>My feedback</h1><div className="sub">Your daily feedback and weekly reviews, newest first.</div></div>}
-    <div className="card tight"><div className="row between"><h3>{box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
+    <div className="card tight"><div className="row between"><h3>{perf ? "Feedback from my supervisor" : box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
       {d.time && <div className="small muted">{FB_STAGE_UI[d.time.stage][0]}{d.time.end ? ": " + fbShort(d.time.start) + " to " + fbShort(d.time.end) : ""}{d.time.extended ? ". Extended: " + d.time.why : ""}</div>}
       {!rows.length && <Empty>No feedback yet. It comes here, to your email and to the bell.</Empty>}
       {rows.map((r) => <div key={r.id} className="mt" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="row between mb"><b>{r.kind === "week" ? "Weekly" : "Daily"} · {fbPer(r.kind, r.day, r.to)}</b><span className={"badge " + (r.read_at ? "green" : "teal")}>{r.read_at ? "Read " + fbShort(istDay(r.read_at)) : "New"}</span></div>
