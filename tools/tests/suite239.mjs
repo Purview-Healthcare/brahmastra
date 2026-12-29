@@ -100,6 +100,19 @@ await settle();
 ok("Submission only: no Posting ledger", (await kinds(lake.id)) === "submission", await kinds(lake.id));
 ok("AR only: no ledger", (await kinds(arOnly.id)) === "", await kinds(arOnly.id));
 
+S("Submission ticked later on the client card: its ledger comes at once, no hourly job");
+{
+  const cafe = await add("Harbor Eye Care", ["ar"]); await settle();
+  ok("AR only: none yet", (await kinds(cafe.id)) === "", await kinds(cafe.id));
+  const edit = (scope) => A("clients.save", { id: cafe.id, name: "Harbor Eye Care", profile: { scope, targets: { ar: 40 }, tat: { posting: 24, submission: 24 },
+    resp: { ar: { lead: U.T1.id }, posting: { lead: U.X1.id }, submission: { lead: U.Q1.id }, subcheck: { mode: "biller", lead: "" } } } });
+  await edit(["ar", "submission"]); await settle();
+  ok("Submission ticked and saved: the Submission ledger is there", (await kinds(cafe.id)) === "submission", await kinds(cafe.id));
+  await edit(["ar", "submission"]); await settle();
+  ok("saved again: still one", (await mine(cafe.id)).length === 1);
+  await A("clients.save", { id: cafe.id, name: "Harbor Eye Care", code: "HEC" }); await settle();
+  ok("a save without the profile makes nothing", (await mine(cafe.id)).length === 1);
+}
 S("The hourly job makes a missing one");
 {
   // as a client made before this version

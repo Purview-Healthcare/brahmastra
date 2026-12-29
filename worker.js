@@ -1848,12 +1848,19 @@ async function monthFilesCron(env, max = 12) {
   }
   return { fresh };
 }
+/* This month's Submission / Posting ledgers a client's scope asks for and that are not there yet (2.260.0); a failed one waits for the hourly job */
+async function clientLedgers(env, user, clientId, scope, at) {
+  if (!env.MS_CLIENT_SECRET) return 0;
+  let made = 0;
+  for (const k of LEDGER_KINDS.filter((k) => (scope || []).includes(k))) { try { if ((await ledgerMake(env, user, clientId, k, istISO(at).slice(0, 7))).made) made++; } catch (e) { console.log("New client's ledger " + k + ": " + errText(e)); } }
+  return made;
+}
 /* A new client's files for this month (2.165.0): one Production file a scope, and the AR QA tracker. 2.260.0 (owner, 29 Dec 2026: "submission
    ledger should create automatically once the client has been created"): its Submission and Posting ledgers too, by its scope, and first */
 async function clientMonthFiles(env, user, clientId, scope, at) {
   if (!env.MS_CLIENT_SECRET) return { made: 0 };
   const tok = await graphAppToken(env); let made = 0;
-  for (const k of LEDGER_KINDS.filter((k) => (scope || []).includes(k))) { try { await ledgerMake(env, user, clientId, k, istISO(at).slice(0, 7)); made++; } catch (e) { console.log("New client's ledger " + k + ": " + errText(e)); } }
+  made += await clientLedgers(env, user, clientId, scope, at);
   for (const k of Object.keys(SCOPE_FOLDER).filter((k) => (scope || []).includes(k))) { try { await clientProductionFile(env, tok, clientId, at, k); made++; } catch (e) { console.log("Production file " + k + ": " + errText(e)); } }
   if ((scope || []).some((k) => k !== "ev")) { try { await qaMake(env, user, clientId, qaMonthOf(at), tok); made++; } catch (e) { console.log("QA tracker: " + errText(e)); } }
   return { made };
@@ -16838,6 +16845,8 @@ const OPS = {
         await noticeResponsibility(env, user, { id: ex.id, name }, ex, { ...ex, ...p.cols });
       }
       if (changes.length) await audit(env, user, "client.save", ex.id, changes.join("; "));
+      // 2.260.0 (owner, 29 Dec 2026: "as soon as somebody selects submission as a scope of work"): a ledger the saved scope asks for is made at once, after the answer
+      if (p && active) { const made = clientLedgers(env, user, ex.id, p.scope, Date.now()).catch((e) => console.log("New client's ledger: " + errText(e))); if (ctx && ctx.waitUntil) ctx.waitUntil(made); else await made; }
       return { client: { id: ex.id, name, code, follow_up_days: fu, active: !!active, workbook_link: link } };
     }
     // Team leads and above add clients (SMEs and billers cannot). Someone with a span gets edit access to the client they add, so it opens for them.
