@@ -8679,7 +8679,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive|mineRange)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive|mineRange|mineWeeks)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -9070,13 +9070,13 @@ let STACK_DRAFTS = new Map(), STACK_DRAFTS_DB = null;
 // span: any dates in place of the month (My performance: a week, custom dates); at most 40 workings are kept
 async function stackDraft(env, month, today, locked, post, span) {
   if (env.DEMO && STACK_DRAFTS_DB !== env.DB) { STACK_DRAFTS = new Map(); STACK_DRAFTS_DB = env.DB; }   // "Reset demo data" swaps the database
-  const by = STACK_DRAFTS;
+  const by = STACK_DRAFTS, keep = span && span.last < addDays(today, -7) ? STACK_DRAFT_MS * 6 : STACK_DRAFT_MS;   // an older week hardly changes: an hour
   const k = (post ? "p|" : "a|") + month + "|" + today + "|" + (span ? span.first + ">" + span.last : locked.size), x = by.get(k), now = Date.now();
-  if (x && now - x.at >= 0 && now - x.at < STACK_DRAFT_MS) return x.v;
+  if (x && now - x.at >= 0 && now - x.at < keep) return x.v;
   const live = post ? await pstackLive(env, month, today, locked, span ? { span } : undefined) : await stackLive(env, month, today, locked, span), v = { rows: live.rows, through: live.through };
   // Submission's AR and Regular counts, as on the team lead's table
   if (!post && v.rows.some((r) => r.sub)) ledgerCatPut(v.rows.filter((r) => r.sub), await ledgerCatCounts(env, "submission", live.first, live.through));
-  for (const [q, y] of by) if (now - y.at >= STACK_DRAFT_MS) by.delete(q);
+  for (const [q, y] of by) if (now - y.at >= STACK_DRAFT_MS * 6) by.delete(q);
   while (by.size >= 40) by.delete(by.keys().next().value);
   by.set(k, { at: now, v }); return v;
 }
@@ -14421,6 +14421,21 @@ const OPS = {
       if (r) out.drafts.push({ month: m, label: stackMonthLabel(m), through: live.through, row: { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } });
     }
     return out;
+  },
+  /* My performance, week by week (owner, 29 Dec 2026: "we maintain a stack of weekly ... for this week where they stand and for this month",
+     "in this month an option to change dates to see weekly stack rank"): the person's own row a week, Monday to Sunday, a running week on its
+     finished days. No month: this week and the one before, newest first. month: every week with a day in it, oldest first. row null:
+     nothing finished in it yet. */
+  "stack.mineWeeks": async ({ env, user, payload }) => {
+    if (user.role !== "user") throw denied("This page is a person's own stack.");
+    const today = istISO(Date.now()), cur = today.slice(0, 7), month = payload.month ? str(payload.month, 10) : "", post = stackDeskOf(user) === "posting", monOf = (d) => addDays(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7)), from0 = [], weeks = [];
+    if (month && (!stackMonthOk(month) || month > cur || month < stackMonthAdd(cur, -12))) throw bad("Pick a month in the last 12.");
+    if (!month) from0.push(monOf(today), addDays(monOf(today), -7)); else for (let d = monOf(month + "-01"); d <= stackMonthEnd(month) && d <= today; d = addDays(d, 7)) from0.push(d);
+    for (const from of from0) {
+      const sun = addDays(from, 6), to = sun > today ? today : sun, live = await stackDraft(env, to.slice(0, 7), today, null, post, { first: from, last: to }), r = live.rows.find((x) => x.id === user.id && x.working > 0);
+      weeks.push({ from, to, through: live.through, label: stackShort(from) + " – " + stackShort(sun) + " " + sun.slice(0, 4), row: r ? { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } : null });
+    }
+    return { month, weeks };
   },
   /* My performance for any dates (owner, 29 Dec 2026: "same format as supervisor and should be able to see in custom dates, weekly"): the
      person's own row worked out for those days, as the team lead's Compare with does (stack.compare). Nobody else's. */
