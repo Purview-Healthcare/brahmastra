@@ -577,10 +577,17 @@ function zeroPaddedAsShown(ws) {
   }
   return ws;
 }
+/* A sheet's rows with the values as they are in the file. SheetJS 0.20 turns a number with a date format into a JavaScript date, in the
+   computer's own time zone; Brahmastra reads dates as Excel's numbers (parseDateAny), so the format is left out of what it reads (2.313.0). */
+function sheetRows(ws, opts) {
+  const plain = {};
+  for (const k of Object.keys(ws || {})) { const c = ws[k]; plain[k] = k[0] !== "!" && c && c.t === "n" && c.z ? { t: "n", v: c.v } : c; }
+  return XLSX.utils.sheet_to_json(plain, { header: 1, raw: true, defval: "", ...opts });
+}
 function readWorkbook(buffer, fileName) {
   const isText = /\.(csv|txt|tsv)$/i.test(fileName || "");
   const wb = isText ? XLSX.read(new TextDecoder("utf-8").decode(buffer), { type: "string", cellDates: false, raw: true }) : XLSX.read(buffer, { type: "array", cellDates: false, cellNF: true });
-  return wb.SheetNames.map((name) => ({ name, rows: isText ? XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" }) : datesNoted(wb.Sheets[name], XLSX.utils.sheet_to_json(zeroPaddedAsShown(wb.Sheets[name]), { header: 1, raw: true, defval: "", blankrows: true })) })).filter((s) => s.rows.length);
+  return wb.SheetNames.map((name) => ({ name, rows: isText ? sheetRows(wb.Sheets[name]) : datesNoted(wb.Sheets[name], sheetRows(zeroPaddedAsShown(wb.Sheets[name]), { blankrows: true })) })).filter((s) => s.rows.length);
 }
 /* Excel keeps a date as a number (46345): which cells of a row the file shows as dates is noted beside the row, so a column Brahmastra has no
    field for is kept as the date people see (rawCell). The values themselves stay as they are. */
@@ -4383,7 +4390,7 @@ function extraRead(bytes, name) {
   const sheets = [];
   for (const sn of wb.SheetNames) {
     if (hidden.has(sn)) continue;
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: "" });
+    const rows = sheetRows(wb.Sheets[sn]);
     for (let i = 0; i < Math.min(rows.length, 40); i++) {
       const keys = (rows[i] || []).map(extraHead), col = (k) => { for (const w of EXTRA_COLS[k]) { const j = keys.indexOf(w); if (j >= 0) return j; } return -1; };
       const dow = col("dow"), user = col("user");
