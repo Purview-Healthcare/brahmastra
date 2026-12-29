@@ -342,6 +342,11 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Add to AR: a row not in Brahmastra is added as a fresh open claim (Source "Review file"), to the pool, given out by allocation. A claim already in is left as it is.
 (Check: suite170.)
 
+## Own columns in a ledger (owner, 29 Dec 2026, server 2.268.0 / page 2.313.0)
+
+- The **Columns** button on the Ledger page. Rules: 07 "Each client's own report columns". An added column is never part of what makes
+  a row new: filling it changes nothing in AR. The Fax entry ledger has no own columns.
+
 ## Fax entry ledger (owner, 21 Dec 2026, server 2.202.0 / page 2.218.0)
 - For clients that get claims by fax (REC first). Admin makes it on the client card > Ledgers > Make Fax entry ledger. It sits in the client's Submission OneDrive folder.
 - Data entry types each claim by hand. Entered By = their Emp ID. Insurance is typed (no dropdown). No Assigned to column; no payer routing. Claims go to the client's Submission person like other clients.
@@ -390,7 +395,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
   - The same file again adds nothing; a newer one adds only its new rows. The patient name goes to the ledger, as with an inventory upload; the matching data (subled_master) still has none.
   - A new inventory is matched with every Submission ledger of the client (each month and the past ones), the Master Conso and AR. The latest work says it; on the same day the Master Conso wins over a past ledger. An Untouched row says nothing about a claim.
   - A row cleared from the month's ledger no longer makes the claim "Unable to submit": its earlier work shows, or Fresh, and it can be given again. (Check: suite238.)
-- **Full insurance names in the Submission ledger (owner, 29 Dec 2026, 2.268.0: "full name of insurance which available in the allocations file same name is needed", "we won't delete or remove any name").** The full name is the allocations file's Carrier (the Master Conso's Insurance). The Plan stays in Comment.
+- **Full insurance names in the Submission ledger (owner, 29 Dec 2026, 2.269.0: "full name of insurance which available in the allocations file same name is needed", "we won't delete or remove any name").** The full name is the allocations file's Carrier (the Master Conso's Insurance). The Plan stays in Comment.
   - Every upload keeps the file's Carrier and Plan names (table subled_names). AR's claims have names cut at 18 letters: when AR sends a claim to the ledger, Payer is written with the file's full name. The Payer drop down has the full names too.
   - Never a guess: the claim's own row in the Master Conso, else the only name of the file that starts with the cut one, else a Plan name in full. When two could be meant, the name stays as it is.
   - A row already in a sheet with a short name: the Ledger page shows the full one, the sheet's cell is not changed. AR's claims keep their own names (payer limits use them). (Check: suite242.)

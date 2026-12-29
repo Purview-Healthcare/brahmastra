@@ -82,7 +82,9 @@ if that person leaves, the next save gives it to the biller).
   target or TAT, its team lead and **who does the work (responsible), at least one person for every scope** (owner, 29 Dec 2026, page
   2.307.0: without them the client cannot be created; the server refuses it too; backups optional). An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
-  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
+  left. Under the box, **1. Report columns** and then **2. Workflow** are needed too (owner, 29 Dec 2026, page 2.313.0: "this workflow &
+  report column is must & first report column should come"): red till done. Every report file of the ticked work needs a yes (Keep it as it
+  is, or Use these columns); Workflow needs a pick, nothing is picked to start with. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
   View only or Can edit) and **Emails** (who gets the day summary, preview, send me a test, each email On or Off) are filled before
   Create client and saved with it (owner, 29 Dec 2026). After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
@@ -99,6 +101,9 @@ if that person leaves, the next save gives it to the biller).
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
+
+- **Report columns (owner, 29 Dec 2026, page 2.313.0):** Add client and the client card let the leads remove or add columns in each
+  report file of the client. Rules: 07 "Each client's own report columns".
 
 #### Search, the bell, phones, signing out
 
@@ -298,10 +303,10 @@ Owner: "let's create one standard workflow ... if everyone will look at the work
 changes, they'll let me know." Every client follows the one standard workflow: the chart is the Workflow tab's own (AR, Payment posting,
 Submission, Rejections, Eligibility Verification), drawn from the client card, showing only the work the client has.
 
-- **New client:** the first line under Optional is **Workflow**: "This is the standard workflow. If this client needs any change, write it
+- **New client:** the needed line after Report columns is **2. Workflow**: "This is the standard workflow. If this client needs any change, write it
   here. It goes by email to the people set to receive feedback (and to their Feedback inbox)." **See the standard workflow** opens the chart
-  for the work ticked. Pick **Standard workflow, no changes** (the default) or **Changes needed** with a few words; the change is sent when
-  Create client is pressed. Changes needed with no words stops Create client with a message.
+  for the work ticked. Pick **Standard workflow, no changes** or **Changes needed** with a few words; the change is sent when
+  Create client is pressed. Create client stays off until one is picked, and until the change has words.
 - **Client card:** a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
   **Standard + changes done**. Inside: every change asked (who, when, done by), **Open the workflow**, **Ask a change** (team leads and up who
   can edit the client), and **Mark done** / **Open it again** (only the feedback people and the admin).
