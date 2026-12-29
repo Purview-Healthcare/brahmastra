@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.246.0";
+const VERSION = "2.247.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -4236,7 +4236,7 @@ const RATE_MSG = "Too many requests in one minute. Wait a minute, then try again
 /* Saves that would count twice when sent twice. The page sends each with its own key (idem). A key seen before is not run again: it gets
    the first answer, or "still being saved". Kept two hours. A save that failed frees its key. */
 const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
-  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add"]);
+  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add", "export.log"]);
 const ONCE_KEEP_MS = 2 * 3600000, ONCE_MAX_CHARS = 200000;
 async function runOnce(env, ctx, user, op, idem, work) {
   if (!user || !ONCE_OPS.has(op) || typeof idem !== "string" || !/^[\w-]{8,64}$/.test(idem)) return work();
@@ -5540,6 +5540,15 @@ const templateLog = (env, user, id, action, before, after, at) => env.DB.prepare
 async function audit(env, user, action, clientId, detail) {
   try { await run(env, "INSERT INTO audit_log (id, at, user_id, user_name, action, client_id, detail) VALUES (?,?,?,?,?,?,?)", uuid(), Date.now(), (user && user.id) || null, (user && user.name) || "", str(action, 60), clientId || null, str(detail, 400)); } catch (e) {}
 }
+/* A download's line: the file's name, how many rows and whose claims they are (client ids or names). One client: the line is that
+   client's; more: their names are in the words. */
+async function auditFile(env, user, action, what, count, keys) {
+  const want = new Set([...new Set((Array.isArray(keys) ? keys : []).slice(0, 1000).filter((k) => typeof k === "string" && k).map((k) => k.trim().toLowerCase().slice(0, 200)))]);
+  const cls = want.size ? (await all(env, "SELECT id, name FROM clients ORDER BY name")).filter((c) => want.has(String(c.id).toLowerCase()) || want.has(String(c.name || "").trim().toLowerCase())) : [];
+  const names = cls.slice(0, 5).map((c) => c.name).join(", ") + (cls.length > 5 ? " and " + (cls.length - 5) + " more" : "");
+  await audit(env, user, action, cls.length === 1 ? cls[0].id : null, [what, count, cls.length > 1 ? names : ""].filter(Boolean).join(" · "));
+}
+const rowsWord = (n, one = "row") => n.toLocaleString("en-US") + " " + one + (n === 1 ? "" : "s");
 /* ---- client health (Client 360, portfolio) ---- */
 const OVER90_TARGET = 15;   // % of AR over 90 days that counts as healthy
 const CALL_LOG_MAX = 2000;  // characters in one client call log entry (the page counts them as they are typed)
@@ -8660,7 +8669,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -15814,8 +15823,19 @@ const OPS = {
     if (payload.client_id) { where.push("a.client_id = ?"); args.push(str(payload.client_id, 60)); }
     if (payload.action) { where.push("a.action LIKE ?"); args.push(likeCut(str(payload.action, 40), 49) + "%"); }
     if (payload.from_ms) { where.push("a.at >= ?"); args.push(num(payload.from_ms, 0)); }
-    const rows = await all(env, `SELECT a.*, c.name AS client_name FROM audit_log a LEFT JOIN clients c ON c.id = a.client_id${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY a.at DESC LIMIT 500`, ...args);
+    // the trail keeps a claim's id only; its number is looked up when the list is read
+    const rows = await all(env, `SELECT a.*, c.name AS client_name, k.claim_no FROM audit_log a LEFT JOIN clients c ON c.id = a.client_id LEFT JOIN claims k ON k.id = a.detail AND a.action IN ('claim.view', 'claim.history', 'file.remove')${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY a.at DESC LIMIT 500`, ...args);
     return { rows };
+  },
+
+  /* Every CSV or Excel file the page makes says so here (owner, 29 Dec 2026: "build a & b"): its name, how many rows, which
+     clients. Never what is in it. The desk files and the production files write their own line where their rows are read. */
+  "export.log": async ({ env, user, payload }) => {
+    const name = (typeof payload.name === "string" ? payload.name : "").slice(0, 160).replace(/[\u0000-\u001f]/g, " ").trim();
+    if (!name) throw bad("The file has no name.");
+    const n = Math.max(0, Math.min(10000000, Math.round(num(payload.rows, 0))));
+    await auditFile(env, user, "export.page", name, rowsWord(n, payload.lines === true ? "line" : "row"), payload.clients);
+    return { ok: true };
   },
 
   /* ---- Client 360 › Client report: Sasha's Third Eye's client report pages, from Brahmastra's own data ---- */
@@ -17821,6 +17841,8 @@ const OPS = {
       ...(a.source_id ? [] : [env.DB.prepare("DELETE FROM attachment_parts WHERE attachment_id = ?").bind(a.id), env.DB.prepare("DELETE FROM attachments WHERE source_id = ?").bind(a.id)]),
       env.DB.prepare("DELETE FROM attachments WHERE id = ?").bind(a.id),
     ]);
+    // who removed a file, from which claim: the claim's id only (a file's own name can hold a patient's)
+    await audit(env, user, "file.remove", ac ? ac.client_id : null, a.claim_id);
     return { ok: true };
   },
 
@@ -18210,7 +18232,6 @@ const OPS = {
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
-    await audit(env, user, "export.desk", null, scope + " · page " + page);
     const totalH = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
     const kept = keptInView(await keptForList(env, user, payload, F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
@@ -18225,6 +18246,7 @@ const OPS = {
     // work kept from a cleared inventory: its saved production row as it is; who sent it and its TAT are not known
     for (const k of kept.slice(start, start + size - hs.length)) { const row = L.header.map((_, i) => (k.row[i] == null ? "" : k.row[i])); L.dates.forEach((d) => { const i = L.header.indexOf(d); if (i >= 0) row[i] = serialMDY(row[i]); });
       out.push([...row, ...exportExtra(scope).map((x) => (x === "Desk status" ? deskStatusOf(k) : ""))]); }
+    await auditFile(env, user, "export.desk", L.name, rowsWord(total) + (total > size ? ", part " + page + " of " + Math.ceil(total / size) : ""), payload.client_id ? [payload.client_id] : [...hs.map((h) => h.client_id), ...kept.map((k) => k.client_id)]);
     return { scope, name: L.name, header: [...L.header, ...exportExtra(scope)], rows: out, total, page, page_size: size };
   },
   /* For the tab badge and the red reminder: open hand-offs this person answers for, and how many are past their TAT. */
@@ -20715,10 +20737,10 @@ const OPS = {
     if (!sc) throw denied("This client is not one of yours.");
     const scope = String(payload.scope || "");
     if (!sc.includes(scope)) throw denied("That file is not one you can open.");
-    await audit(env, user, "export.file", cl.id, scope);
     const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
     const lay = fileLayout(scope), MAX = 20000;
     const rs = await all(env, "SELECT source, row_json FROM prod_rows WHERE client_id = ? AND month = ? AND scope = ? ORDER BY at, id LIMIT ?", cl.id, month, scope, MAX + 1);
+    await auditFile(env, user, "export.file", fileNameOf(cl, scope, month), rowsWord(Math.min(rs.length, MAX)), [cl.id]);
     let sr = 0;
     const rows = rs.slice(0, MAX).map((r) => { let v = []; try { v = JSON.parse(r.row_json); } catch (e) {} if (!Array.isArray(v)) v = [];
       return [r.source === "manual" ? "Manual" : "Brahmastra", ...v.map((x) => (x === SR_NO ? ++sr : x))]; });
