@@ -664,11 +664,16 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   (claims) and Eligibility Verification (verifications). Submission's done is the Submission ledger by the Date worked, EV's the EV
   sheets by the DOW. A day worked on two clients shares its target by the work on each. Before a
   target is set, the client's counts. They feed the desk production page, My quality, the EV page, the day summary and, once a target
-  is set, the Stack report (days present x the days' targets; a typed number wins). Submission has no QA target: its audit's score gives no points.
+  is set, the Stack report (days present, EV: DOW days, x the days' targets; a typed number wins). Submission has no QA target: its audit's score gives no points.
 - **Days present from Shastra, everywhere (2.221.0, owner, 23 Dec 2026: "present days only from Shastra")**: for Submission and
   EV the Team page and the coaching card count Expected the way the Stack report does: the working days present in Shastra before
   today (a half day is half, a day on leave is none, from the date of joining to the last day) x each day's target. A working day
   Shastra has nothing for yet counts as present. The Team page says how many days present. Days with work no longer set Expected.
+- **EV's target counts on the DOW (owner, 29 Dec 2026, server 2.248.0 / page 2.295.0: "target should be count with DOW")**: for EV this
+  replaces the line above. Expected is the target of each day with work on the EV sheets (its DOW), a half day in Shastra half; 25 a day on
+  4 DOW days is 100, whatever the days present. The same on the Stack report, Manage › Team, the coaching card, Heads up and the EV page
+  (evDowDays in worker.js). A day in with no work on the sheets no longer lowers the score. Locked months do not change. Submission,
+  Posting and AR stay on the days present. Tests: suites 202, 203, 207.
 - **A submitter's desk claims count too (2.221.0, owner, 23 Dec 2026)**: Submission's done is the Submission ledger rows by the
   Date worked plus the Submission and Rejection claims that person completed on the desk in Brahmastra that day. A claim on both
   counts once; rechecks, claims sent back and open ones do not count. Live, the Team page, the coaching card and the stack read it.
