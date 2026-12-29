@@ -233,6 +233,17 @@ S("8. A claim from a file standing at $0 takes data entry's amount");
   await setAmt(900, 640); await sync(); c = await now0(); ok("one with its own balance keeps it", c.billed === 900 && c.balance === 640, c);
   await setAmt(null, 0); await rows("UPDATE claims SET state = 'closed' WHERE id = ?", z.id); await sync(); ok("a closed one stays at $0", (await now0()).balance === 0);
 }
+S("9. Every column typed is on the claim, and corrections follow (2.267.0)");
+{
+  const r = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U1", Status: "Submitted", "Submission date": serial("2027-01-04"), "Submission Mode": "Fax", "Submission Comments": "Sent by fax", DOB: serial("1941-07-08") })); await sync();
+  const get = async () => (await rows("SELECT * FROM claims WHERE client_id = ? AND id = ?", cl.id, (await dbRow(r, "fresh")).claim_id))[0];
+  let c = await get(), raw = JSON.parse(c.raw_json); ok("all the typed columns, dates as dates", raw["Page No."] === "2" && raw.DOB === "07/08/1941" && raw.Payer === "VSP" && raw["Patient name"] === "Testpatient Fax7" && raw.Comment === "Sent by fax" && raw["Submitted by (Emp ID)"] === "U1", raw);
+  const n = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  r[at("fresh", "Patient name")] = "Testpatient Right"; r[at("fresh", "DOS")] = serial("2026-12-15"); r[at("fresh", "Page No.")] = "9"; r[at("fresh", "Payer")] = "EyeMed"; await sync();
+  const c2 = await get(); raw = JSON.parse(c2.raw_json);
+  ok("name, DOS, payer and page corrected on the same claim, none added", c2.id === c.id && c2.patient === "Testpatient Right" && c2.dos === "2026-12-15" && c2.payer === "EyeMed" && raw["Page No."] === "9" && (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n, c2);
+  const pos = TWO.fresh.cols.length + 1; sheet("fresh")[1][pos] = "Office note"; r[pos] = "Call before noon"; await sync(); ok("a column the team added is on the claim", JSON.parse((await get()).raw_json)["Office note"] === "Call before noon");
+}
 Date.now = realNow;
 const bad = results.filter((r) => !r.pass); console.log(`\n==== ${results.length - bad.length} passed, ${bad.length} failed of ${results.length}`); for (const b of bad) console.log("FAILED: " + b.section + " / " + b.name);
 process.exit(bad.length ? 1 : 0);

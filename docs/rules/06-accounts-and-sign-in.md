@@ -90,7 +90,7 @@ setting is needed. Sessions last at least 24 hours after the last use and extend
   session from before 2.121.0 keeps working and is kept as its hash at its next use.
 - **CORS**: only the app's own address (the origin of `APP_URL`) and a page on this computer (localhost, 127.0.0.1) may
   call the API from a browser; without `APP_URL`, any page, as before.
-- **SheetJS (reads and makes Excel files)** is kept in the app: `lib/xlsx-0.20.3.full.min.js` (owner, 29 Dec 2026, page 2.312.0). The one on
+- **SheetJS (reads and makes Excel files)** is kept in the app: `lib/xlsx-0.20.3.full.min.js` (owner, 29 Dec 2026, page 2.313.0). The one on
   cdnjs (0.18.5) has two known holes and newer ones are only on cdn.sheetjs.com. A new version: replace the file, its hash in index.html and tools/package.json.
 - **The page's scripts** (React and ReactDOM from cdnjs, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
   and `crossorigin="anonymous"`, so a changed file is not run.

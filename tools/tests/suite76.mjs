@@ -254,7 +254,7 @@ S("6. The library scripts carry their integrity hash (from the exact files)");
     const tag = (html.match(new RegExp(`<script src="https://cdnjs\\.cloudflare\\.com/ajax/libs/${cdn.replace(/[./]/g, (c) => "\\" + c)}"[^>]*>`)) || [""])[0];
     ok(`${cdn}: integrity is the file's SHA-512, crossorigin anonymous`, tag.includes(`integrity="${want}"`) && tag.includes('crossorigin="anonymous"'), tag);
   }
-  // 2.267.0: SheetJS is kept in the app itself (0.18.5 on cdnjs has known holes), the very file of tools' package
+  // page 2.313.0: SheetJS is kept in the app itself (0.18.5 on cdnjs has known holes), the very file of tools' package
   const xl = fs.readFileSync(path.join(REPO, "lib", "xlsx-0.20.3.full.min.js")), xlTag = (html.match(/<script src="lib\/xlsx-0\.20\.3\.full\.min\.js"[^>]*>/) || [""])[0];
   ok("SheetJS 0.20.3 from Brahmastra's own lib, with its hash, the same file as in tools", xlTag.includes(`integrity="sha512-${crypto.createHash("sha512").update(xl).digest("base64")}"`) && xl.equals(fs.readFileSync(path.join(N, "xlsx/dist/xlsx.full.min.js"))), xlTag);
   ok("the old SheetJS is gone from the page", !/xlsx\/0\.18/.test(html));
