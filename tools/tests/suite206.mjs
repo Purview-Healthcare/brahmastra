@@ -88,7 +88,8 @@ r = await T(() => PO("sqa.save", { items: [s4[7]] })); ok("nor a posting team le
 await sql("UPDATE ledger_rows SET emp_id = 'S0' WHERE rid = ?", s4[7].rid); r = await T(() => SU("sqa.save", { items: [s4[7]] })); ok("nobody audits their own work", !r.ok && /own work/.test(JSON.stringify(r)), r); await sql("UPDATE ledger_rows SET emp_id = 'S1' WHERE rid = ?", s4[7].rid);
 
 console.log("\n## 4. The person's side, the answers and the dashboard");
-let mine = await S1("sqa.mine"); ok("Sue sees her two errors and can rebut them", mine.rows.length === 2 && mine.rows.every((a) => a.can_rebut), mine);
+let mine = await S1("sqa.mine"); ok("Sue sees her two errors first and can rebut them", mine.rows.slice(0, 2).every((a) => a.score < 1 && a.can_rebut) && mine.rows.slice(2).every((a) => a.score === 1 && !a.can_rebut), mine);
+ok("every audited claim is listed, like AR: 7, with the errors by type and the top error (2.254.0)", mine.rows.length === 7 && mine.total === 7 && mine.week && Array.isArray(mine.month.types) && mine.month.types.length === 3, [mine.total, mine.month, mine.week]);
 const min = mine.rows.find((a) => a.error_type === "Minor"), crit = mine.rows.find((a) => a.critical);
 r = await T(() => S2("sqa.fixed", { id: min.id, note: "I fixed the notes" })); ok("only her own", !r.ok, r);
 await S1("sqa.fixed", { id: min.id, note: "Added who was called" }); await S1("sqa.rebut", { id: crit.id, reason: "The client sent the new insurance that day" });
@@ -118,8 +119,20 @@ const sv = R(await SU("stack.month", { month: M, scope: "submission" }), "Sue Su
 await SU("sqa.save", { items: [s4[7]], wrong: [{ key: "cpt", note: "The CPT is not the one billed" }], error_type: "Major" }); at += 9 * 86400000; const S1b = as((await login(U("Sue Submitter").email, "pw")).token); mine = await S1b("sqa.mine"); const old = mine.rows.find((a) => a.rid === s4[7].rid);
 r = await T(() => S1b("sqa.rebut", { id: old.id, reason: "This is much too late now" })); ok("no rebuttal after 48 working hours", !old.can_rebut && !r.ok && /48 working hours/.test(JSON.stringify(r)), r);
 
+console.log("\n## 5a. The person's own stack before the lock (2.254.0; owner, 29 Dec 2026: show it to all users)");
+{ const S2n = as((await login(U("Sam Submitter").email, "pw")).token), ARn = as((await login(U("Arun Agent").email, "pw")).token), SUn = as((await login(U("Suman Sublead").email, "pw")).token);
+  const d = await S1b("stack.mineLive"), x = d.drafts.find((q) => q.month === M), team = R(await SUn("stack.month", { month: M, scope: "submission" }), "Sue Submitter");
+  ok("Sue sees her October before it is locked: the same total and Stack as her team lead sees", x && x.row.s.total === team.s.total && x.row.s.stack === team.s.stack && x.row.achieved === team.achieved && x.row.locked === false, [x && x.row.s, team.s]);
+  ok("and the month under way, counted to yesterday", d.drafts[0].month === "2026-11" && d.drafts[0].through < "2026-11-22", d.drafts.map((q) => [q.month, q.through]));
+  ok("only her own row, nobody else's name", d.drafts.every((q) => q.row.id === U("Sue Submitter").id) && !JSON.stringify(d).includes("Sam Submitter"));
+  const s = await S2n("stack.mineLive"); ok("Sam sees his own, from the kept working", s.drafts.length === 2 && s.drafts.every((q) => q.row.name === "Sam Submitter"), s.drafts.length);
+  ok("a team lead has none", (await SUn("stack.mineLive")).drafts.length === 0); ok("a submitter has no posting stack", (await S1b("stack.mineLive", { kind: "posting" })).drafts.length === 0);
+  ok("an AR biller sees their own too", (await ARn("stack.mineLive")).drafts.every((q) => q.row.name === "Arun Agent"));
+  r = await T(() => as(null)("stack.mineLive")); ok("nobody signed out", !r.ok && r.status === 401, r); }
+
 console.log("\n## 5. The month locked keeps what it was");
 const MO2 = as((await login(U("Mona Manager").email, "pw")).token); await MO2("stack.lock", { month: M }); for (let i = 0; i < 30; i++) await put("S1", D(8), "Submitted - AR follow up");
 const lk = R(await MO2("stack.month", { month: M, scope: "submission" }), "Sue Submitter"); ok("locked: the same 220, the same total", lk.locked && lk.achieved === 220 && lk.s.total === 36, lk && [lk.locked, lk.achieved, lk.s.total]);
 const own = await S1b("stack.mine"); ok("Sue sees her own locked month", own.months.length === 1 && own.months[0].row.esc === 1, own.months.length);
+{ const d = await S1b("stack.mineLive"); ok("once locked, October is no longer a draft; November still is", d.drafts.length === 1 && d.drafts[0].month === "2026-11", d.drafts.map((q) => q.month)); }
 _log(`\n${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);

@@ -172,6 +172,10 @@ ok("the admin and the posting manager see the same four posters", adm.rows.lengt
 ok("a poster's own card is empty until the month is locked", (await ASHA("pstack.mine")).months.length === 0);
 r = await T(() => PIA("pstack.month", { month: "2027-01" })); ok("a month that has not started is refused", !r.ok && /not started/.test(r.e), r);
 
+{ const d = await ASHA("stack.mineLive", { kind: "posting" }), x = d.drafts.find((q) => q.month === OCT);
+  ok("but she sees the month so far, the same row her team lead sees (2.254.0)", x && x.row.s.total === row("Asha Testperson").s.total && x.row.achieved === row("Asha Testperson").achieved && d.lines.of === 35 && !JSON.stringify(d).includes("Bina"), x && x.row.s);
+  ok("not on the AR card, and an AR biller has no posting one", (await ASHA("stack.mineLive")).drafts.length === 0 && (await ARUN("stack.mineLive", { kind: "posting" })).drafts.length === 0); }
+
 S("Lock and unlock");
 r = await T(() => PIA("pstack.lock", { month: OCT })); ok("a team lead cannot lock", !r.ok && r.status === 403, r);
 r = await T(() => MO("pstack.lock", { month: OCT })); ok("an AR manager cannot lock the posting stack", !r.ok && r.status === 403, r);

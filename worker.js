@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.253.0";
+const VERSION = "2.254.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8679,7 +8679,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -9063,6 +9063,19 @@ async function stackLocks(env, month) {
    changed team lead after their team was locked stays there (one row, counted once); someone in no snapshot (moved into a team
    already locked) is still a draft, and is locked on their own by the next lock of their span. */
 const stackLockedIds = (locks) => { const ids = new Set(); for (const L of locks.values()) for (const r of L.data.rows || []) ids.add(r.id); return ids; };
+/* The month's draft rows for the people's own cards: worked out once for the whole floor and kept 10 minutes in this copy of the server,
+   so 500 people opening their page do not each work out the month. */
+const STACK_DRAFT_MS = 10 * 60000;
+let STACK_DRAFTS = new Map(), STACK_DRAFTS_DB = null;
+async function stackDraft(env, month, today, locked, post) {
+  if (env.DEMO && STACK_DRAFTS_DB !== env.DB) { STACK_DRAFTS = new Map(); STACK_DRAFTS_DB = env.DB; }   // "Reset demo data" swaps the database
+  const by = STACK_DRAFTS;
+  const k = (post ? "p|" : "a|") + month + "|" + today + "|" + locked.size, x = by.get(k), now = Date.now();
+  if (x && now - x.at >= 0 && now - x.at < STACK_DRAFT_MS) return x.v;
+  const live = post ? await pstackLive(env, month, today, locked) : await stackLive(env, month, today, locked), v = { rows: live.rows, through: live.through };
+  for (const [q, y] of by) if (now - y.at >= STACK_DRAFT_MS) by.delete(q);
+  by.set(k, { at: now, v }); return v;
+}
 /* What a lock by this viewer saves: each draft team of their span (its team lead's row and its people's rows), and on their own
    ("p:" and their id) the people of their span with no team lead, or whose team is already locked without them. */
 function stackLockPlan(live, span, locks) {
@@ -14390,6 +14403,21 @@ const OPS = {
     await audit(env, user, "stack.unlock", null, label + " unlocked: " + stackCount(locks.size, "team") + " (locked by " + by.join(", ") + "); it is a draft again");
     return { ok: true, unlocked: locks.size };
   },
+  /* An associate's own stack while the month runs (owner, 29 Dec 2026: "Show it to all users"): their own draft row of this month, and of
+     the month before until it is locked. The same working as the team lead's report. kind "posting": the Posting stack. */
+  "stack.mineLive": async ({ env, user, payload }) => {
+    const post = payload.kind === "posting", out = { drafts: [], lines: post ? pstackLines() : stackLines() };
+    if (user.role !== "user" || post !== (stackDeskOf(user) === "posting")) return out;
+    const today = istISO(Date.now()), cur = today.slice(0, 7);
+    for (const m of [cur, stackMonthAdd(cur, -1)]) {
+      const locks = post ? await pstackLocks(env, m) : await stackLocks(env, m), locked = post ? new Set(locks.keys()) : stackLockedIds(locks);
+      if (locked.has(user.id)) continue;
+      const live = await stackDraft(env, m, today, locked, post), r = live.rows.find((x) => x.id === user.id);
+      // the extra production in their Achieved shows, not the team lead's files it came from (as stack.mine)
+      if (r) out.drafts.push({ month: m, label: stackMonthLabel(m), through: live.through, row: { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } });
+    }
+    return out;
+  },
   /* An associate's own stack (My day's My stack card): their rows of the locked months only, newest first. */
   "stack.mine": async ({ env, user }) => {
     const months = [];
@@ -19691,7 +19719,13 @@ const OPS = {
   "sqa.mine": async ({ env, user }) => {
     const emp = String(user.emp_id || "").toUpperCase(), month = isoToday().slice(0, 7), late = subWorkingHours(Date.now(), QA_REBUT_HOURS);
     const list = await all(env, "SELECT a.*, c.name AS client FROM sqa_audits a LEFT JOIN clients c ON c.id = a.client_id WHERE a.submitter_id = ? OR (? <> '' AND a.submitter_emp = ?) ORDER BY a.at DESC LIMIT 2000", user.id, emp, emp);
-    return { pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, month: sqaFig(list.filter((a) => a.work_day.startsWith(month))), rows: list.filter((a) => a.score < 1 || a.rb_state).slice(0, 200).map((a) => ({ ...sqaShow(a), can_rebut: a.score < 1 && !a.rb_state && !a.fixed_at && a.at >= late })) };
+    // the same boxes as AR's My quality (owner, 29 Dec 2026: "even Audit tab is not like posting & ar"): every audited claim, the rework to do first
+    const inM = list.filter((a) => a.work_day.startsWith(month)), wk = addDays(isoToday(), -6), todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", errs = new Map();
+    for (const a of inM) for (const w of jsonListAny(a.wrong_json)) errs.set(w.key, (errs.get(w.key) || 0) + 1);
+    const top = [...errs].sort((x, y) => y[1] - x[1])[0], T = (t) => inM.filter((a) => a.score < 1 && a.error_type === t).length;
+    const rank = (a) => (todo(a) ? 0 : a.rb_state === "raised" ? 1 : 2);
+    return { pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, month: { ...sqaFig(inM), types: [T("Critical"), T("Major"), T("Minor")], top_error: top ? { name: (SQA_BY.get(top[0]) || { name: top[0] }).name, n: top[1] } : null }, week: sqaFig(list.filter((a) => a.work_day >= wk)),
+      total: list.length, rows: [...list].sort((a, b) => rank(a) - rank(b)).slice(0, 300).map((a) => ({ ...sqaShow(a), can_rebut: a.score < 1 && !a.rb_state && !a.fixed_at && a.at >= late })) };
   },
   "sqa.fixed": async ({ env, user, payload }) => {
     const a = await sqaMineRow(env, user, payload.id);
