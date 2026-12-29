@@ -37,7 +37,10 @@ A claim AR closed itself (not posted) stays with its own people.
 **Past TAT, inside the tabs (no separate page).** Each tab shows its own reminders: **Posting & submission** has
 cards for Open, Past TAT, On hold, Done, Within TAT and Waiting on client (a card filters the list; the client
 filter and the dates narrow the cards too), and **Needs attention** has one client filter for all its lists, its tab
-counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Every Needs attention list has **Download CSV** (the rows shown, filters on; owner, 17 Dec 2026). Claims past their TAT are at the
+counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Every Needs attention list has **Download CSV** (the rows shown, filters on; owner, 17 Dec 2026).
+Flagged by billers, every Sent back list and Client requests have a **Received date** box (owner, 29 Dec 2026, page 2.293.0): the day the
+claim landed there (flagged, sent back, asked), India's date; today, yesterday, this / last week, this month or custom dates. The pick stays from list to
+list; the counts on the left do not follow it. Claims past their TAT are at the
 top of each list; one on hold goes after the rest and is no longer counted or shown in red as past the TAT (the Needs attention list's own past-48-hours flag and count included). **Hide claims waiting on the client** takes those out of Open and of the Past
 TAT count. A team lead with edit access to the client clicks **Can't close yet** on a row past its TAT (why, and the
 expected close date, up to 30 days): no reminders for it until that date, then it is back, marked as past the
