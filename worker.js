@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.265.0";
+const VERSION = "2.266.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -557,7 +557,11 @@ const EXTRA_COLUMNS = {
     // 2.251.0 (owner, 29 Dec 2026): Medical / Vision, from the submission inventory or the Master Conso
     ["ctype", "TEXT NOT NULL DEFAULT ''"],
     // 2.252.0 (owner, 29 Dec 2026): what the submitter set in Brahmastra ({ was, step, set }), until the sync writes it in the sheet
-    ["work_json", "TEXT NOT NULL DEFAULT ''"]],
+    ["work_json", "TEXT NOT NULL DEFAULT ''"],
+    // 2.266.0 (owner, 29 Dec 2026, NAEC): the claim's unique ID, and the day it was given to the person on it
+    ["uid", "TEXT NOT NULL DEFAULT ''"], ["alloc_day", "TEXT NOT NULL DEFAULT ''"]],
+  // 2.266.0: the unique ID as the inventory file has it
+  subled_claims: [["uid", "TEXT NOT NULL DEFAULT ''"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
   attachments: [["source_id", "TEXT"]],
@@ -1599,7 +1603,9 @@ function handoffFilter(user, payload) {
   const heldSql = deskHeldSql(today);
   // each tab and card by the rule the Claims filter uses too (deskStateSql); Assigned to me is the person's own
   const [vsql, vargs2] = view === "mine" ? ["h.status IN ('pending','assigned') AND h.assigned_to = ?", [user.id]] : deskStateSql(view, now, hideClient) || deskStateSql("open", now, hideClient);
-  const vw = " AND " + vsql, vwArgs = vargs2;
+  let vw = " AND " + vsql; const vwArgs = [...vargs2];
+  // NAEC's submitters: finished claims of earlier days are a count only (subCountIds, read by the caller into user.count_ids)
+  if (["done", "assist"].includes(view) && user.count_ids && user.count_ids.length) { vw += " AND NOT (h.client_id IN (SELECT value FROM json_each(?)) AND COALESCE(h.done_at, 0) < ?)"; vwArgs.push(JSON.stringify(user.count_ids), istDayStart(today)); }
   return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 };
 }
 /* The desk list's filters (owner, 16 Dec 2026), on alias h (handoffs), with no join so the counts query can use them too. Exact
@@ -1982,6 +1988,15 @@ async function keptForList(env, user, payload, F) {
     && (!has("payer") || (f.payer === "-" ? !r.payer : r.payer === f.payer)) && (!has("assigned_to") || (r.done_by || "-") === f.assigned_to)
     && (!pt || low(r.patient).includes(pt)) && (!cn || low(r.claim_no).includes(cn)) && (lo == null || r.balance >= lo) && (hi == null || r.balance <= hi));
 }
+/* 2.266.0 (owner, 29 Dec 2026: "submission of NAEC user don't show them their previous work in details just the count. Date wise"): on NAEC a
+   submitter sees only the claims still to work and what they did today; the days before are counts by date (subwork.mine, on My work).
+   Not for who runs the client's desk (its card's lead and backups), team leads and the admin. Returns the client ids it holds for. */
+const subCountClient = (c) => !!c && /\bNAEC\b/i.test((c.code || "") + " " + (c.name || ""));
+async function subCountIds(env, user) {
+  if (!user || user.is_admin || user.role === "supervisor" || deskOf(user) !== "submission") return [];
+  return (await all(env, "SELECT id, code, name FROM clients")).filter((c) => subCountClient(c) && !(user.resp_clients && user.resp_clients.has(c.id)) && ledgerKindsFor(user, c.id).includes("submission")).map((c) => c.id);
+}
+const keptShown = (user, kept, F) => { const ids = user.count_ids || []; return ids.length ? kept.filter((r) => !ids.includes(r.client_id) || r.done_at >= istDayStart(F.today)) : kept; };
 const keptInView = (kept, view) => (view === "done" ? kept.filter((r) => ["complete", "rejected"].includes(r.status)) : view === "assist" ? kept.filter((r) => ["back", "assistance"].includes(r.status)) : []);
 const FILE_SCOPES = ["ar", "posting", "submission", "rejection"];
 const FILE_LABEL = { ar: "AR", posting: "Posting", submission: "Submission", rejection: "Rejections" };
@@ -11461,7 +11476,7 @@ async function subledRun(env, user, payload, write) {
     try { await ledgerWriteRows(env, tok, lg, recs); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
-    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at) VALUES (?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now));
+    const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, uid) VALUES (?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET uid = excluded.uid, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, r.claim_no && r.uid.startsWith(r.claim_no.toUpperCase() + "-") ? r.uid : ""));
     st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
     await batchAll(env, st, 40);
@@ -11602,6 +11617,39 @@ async function ledgerArMap(env, clientId, kind) {
 }
 /* 2.251.0: the row's Claim type (Medical / Vision): one typed in the sheet stays, else what Brahmastra had, the inventory's own word in Comment, the Master Conso */
 const ledgerTypeOf = (typed, was, comment) => { const t = subledTypeWord(typed); return t && t !== was ? t : was || ((String(comment || "").match(/^Inventory \d\d\/\d\d\/\d{4} · (Medical|Vision)\b/) || [])[1]) || ""; };
+/* 2.266.0 (owner, 29 Dec 2026, NAEC: "the ledger does not contain the allocation details and allocation dates", "the Unique IDs are missing"): two columns
+   Brahmastra keeps in NAEC's Submission ledger, after the last one. Unique ID = claim number, insurance, client: the inventory's own, else the
+   Master Conso's, else made the same way. Allocation date = the day the claim was given to the person on it (Submitted by); given to
+   someone else, the new day. One typed in the sheet stays (owner: "if someone is entering data in the excel it should get updated in Brahmastra"),
+   an emptied cell is filled again. Sets x.uid and x.alloc. */
+async function ledgerKeyDates(env, lg, cl, rows, today) {
+  const need = [], needD = [], insOf = (x) => xlStr(x.team.Payer).trim(), was = (x) => (x.prev ? jsonObj(x.prev.data_json) : {});
+  for (const x of rows) {
+    const o = was(x), emp = String(x.f.emp || "").trim().toUpperCase();
+    x.uid = x.prev && x.prev.uid && xlStr(o["Claim # / Invoice"]) === xlStr(x.team["Claim # / Invoice"]) && xlStr(o.Payer).trim() === insOf(x) ? x.prev.uid : "";
+    const typedU = subledUid(xlStr(x.oldUid)).slice(0, 200), typedD = xlStr(x.oldAl) === "" ? "" : xlIso(x.oldAl) || "";
+    if (typedU && typedU !== ((x.prev && x.prev.uid) || "")) x.uid = typedU;
+    if (!x.uid && x.f.claim_no) need.push(x);
+    x.alloc = !emp ? "" : x.prev && x.prev.alloc_day && String(x.prev.emp_id || "").trim().toUpperCase() === emp ? x.prev.alloc_day : null;
+    if (typedD && typedD !== ((x.prev && x.prev.alloc_day) || "") && typedD <= addDays(today, 31)) x.alloc = typedD;
+    if (x.alloc === null) needD.push([x, emp]);
+  }
+  if (need.length) {
+    const ms = await subledMasterRows(env, lg.client_id, need.map((x) => subledKey(x.f.claim_no))), own = new Map();
+    for (const u of await all(env, "SELECT ckey, uid FROM subled_claims WHERE client_id = ? AND uid <> ''", lg.client_id)) { const [k, p] = subledSplitKey(u.ckey); own.set(k, [...(own.get(k) || []), { p, uid: u.uid }]); }
+    for (const x of need) { const k = subledKey(x.f.claim_no), ins = insOf(x), a = (own.get(k) || []).find((u) => subledSamePayer(u.p, ins)), m = subledMasterOf(ms.get(k), "", ins);
+      x.uid = ((a && a.uid) || (m && m.uid) || [xlStr(x.f.claim_no), ins, cl.code || ""].filter(Boolean).join("-")).toUpperCase().slice(0, 200); }
+  }
+  if (needD.length) {
+    const ev = new Map(); for (const e of await all(env, "SELECT rid, data_json, MAX(at) AS at FROM ledger_events WHERE ledger_id = ? AND kind = 'work' GROUP BY rid, data_json", lg.id)) { const k = e.rid + "|" + String(jsonObj(e.data_json).emp || "").toUpperCase(); if (!ev.get(k) || ev.get(k) < e.at) ev.set(k, e.at); }
+    for (const [x, emp] of needD) {
+      const at = ev.get(x.rid + "|" + emp), other = x.prev && (x.prev.emp_id || x.prev.uid) && String(x.prev.emp_id || "").trim().toUpperCase() !== emp, c = String(x.f.comment || "").match(/^Inventory (\d\d)\/(\d\d)\/(\d{4}) /);
+      const first = x.prev && x.prev.first_at ? istISO(x.prev.first_at) : today, d = at ? istISO(at) : other ? today : c ? `${c[3]}-${c[1]}-${c[2]}` : first;
+      // worked before Brahmastra first read the row: given that day at the latest
+      x.alloc = !at && x.f.day && x.f.day < d ? x.f.day : d;
+    }
+  }
+}
 const ledgerCategory = (kind, comment, claimId, at, was, ar) => {
   const K = LEDGER_DESK[kind];
   if (was === K.ar) return was;
@@ -11822,13 +11870,13 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (lastBack - firstBack !== back.length - 1) throw new ApiError(409, "The purple columns were moved apart: put them back together as the template has them.");
     supIdx = ledgerSupCols(lg.kind).map((c) => pos.get(c.h));
   }
-  parts.push({ key: "", name: "", base, vals, top, hi, pos, backIdx, supIdx, catAt: null, typAt: null });
+  parts.push({ key: "", name: "", base, vals, top, hi, pos, backIdx, supIdx, catAt: null, typAt: null, uidAt: null, alAt: null });
   }
   const users = new Map(), names = new Map();
   for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> '' OR active = 1")).map(publicUser)) { names.set(u.id, u.name); if (u.emp_id && (u.active || !users.has(u.emp_id.toUpperCase()))) users.set(u.emp_id.toUpperCase(), u); }
   const ix = await ledgerClaimIndex(env, lg.client_id, lg.kind);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
-  const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
+  const cl = await one(env, "SELECT id, name, code FROM clients WHERE id = ?", lg.client_id);
   // 2.229.0: the ledger's Category, and the Emp IDs assigned in Brahmastra (a file open in the Excel app: tried again next sync)
   const withCat = !!LEDGER_DESK[lg.kind] && !lg.history, ar = withCat ? await ledgerArMap(env, lg.client_id, lg.kind) : null;
   const empDone = [];
@@ -11836,6 +11884,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   if (withCat && !ro && !two) { const g = parts[0]; g.catAt = g.pos.get("Category"); if (g.catAt == null) { g.catNew = true; let w = g.vals[g.hi].length; while (w > 0 && xlStr(g.vals[g.hi][w - 1]) === "") w--; g.catAt = w; } }
   // 2.251.0: Claim type, a column of its own after the last one, made when the first Submission row with a known type is there
   const withTyp = withCat && lg.kind === "submission"; if (withTyp && !ro && !two) parts[0].typAt = parts[0].pos.get("Claim type");
+  // 2.266.0: NAEC's Unique ID and Allocation date
+  const withKey = withTyp && !ro && !two && subCountClient(cl); if (withKey) { parts[0].uidAt = parts[0].pos.get("Unique ID"); parts[0].alAt = parts[0].pos.get("Allocation date"); }
   const workDone = [];
   for (const { base, vals, hi, top, pos } of withCat && !ro ? parts : []) {
     try { empDone.push(...await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind, two)); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); }
@@ -11863,7 +11913,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
       // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
       if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
-    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, Sheet: g.name } : team), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], prev: old.get(rid) || null });
+    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, Sheet: g.name } : team), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], oldUid: g.uidAt == null ? "" : r[g.uidAt], oldAl: g.alAt == null ? "" : r[g.alAt], prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
   // 2.197.0: the EOB folder, read each sync (a folder that cannot be read keeps what was found before)
@@ -11880,6 +11930,12 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
       for (const x of miss) { const payer = xlStr(x.team.Payer); x.typ = subledType({ payer }, subledMasterOf(ms.get(subledKey(x.f.claim_no)), "", payer), usual)[0]; }
     }
     if (!ro && g.typAt == null && rows.some((x) => x.typ)) { g.typNew = true; let w = g.vals[g.hi].length; while (w > 0 && xlStr(g.vals[g.hi][w - 1]) === "") w--; g.typAt = g.catNew ? Math.max(w, g.catAt + 1) : w; }
+  }
+  if (withKey) {
+    await ledgerKeyDates(env, lg, cl, rows, today);
+    const g = parts[0]; let w = g.vals[g.hi].length; while (w > 0 && xlStr(g.vals[g.hi][w - 1]) === "") w--; w = Math.max(w, g.catNew ? g.catAt + 1 : 0, g.typNew ? g.typAt + 1 : 0);
+    if (g.uidAt == null && rows.some((x) => x.uid)) { g.uidNew = true; g.uidAt = w++; }
+    if (g.alAt == null && rows.some((x) => x.alloc)) { g.alNew = true; g.alAt = w++; }
   }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
   for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
@@ -11924,22 +11980,23 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     x.supV = supV;
     // the two name columns stay in the file (so older files still sync) but are kept empty: everything is tracked by Emp ID (owner, 17 Dec 2026)
     const vals6 = [x.result, x.problem, "", "", ans];
-    const same = vals6.every((v, k) => backIdx[k] == null || xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid && supV.every((v, k) => xlStr(v) === xlStr(x.oldSup[k])) && (catAt == null || cat === xlStr(x.oldCat)) && (typAt == null || (x.typ || "") === xlStr(x.oldTyp));
-    outBack.push({ g: x.g, row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", same });
+    const same = vals6.every((v, k) => backIdx[k] == null || xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid && supV.every((v, k) => xlStr(v) === xlStr(x.oldSup[k])) && (catAt == null || cat === xlStr(x.oldCat)) && (typAt == null || (x.typ || "") === xlStr(x.oldTyp))
+      && (x.g.uidAt == null || (x.uid || "") === xlStr(x.oldUid)) && (x.g.alAt == null || (x.alloc || "") === (xlStr(x.oldAl) === "" ? "" : xlIso(x.oldAl) || "?"));
+    outBack.push({ g: x.g, row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", uid: x.uid || "", alloc: x.alloc ? xlSerial(x.alloc) : "", same });
     counts[x.status] = (counts[x.status] || 0) + 1;
     const acted_hash = x.actedKey || (p ? p.acted_hash : "");
-    const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "") || (two && p.data_json !== x.data);
+    const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "") || (withKey && ((p.uid || "") !== (x.uid || "") || (p.alloc_day || "") !== (x.alloc || ""))) || (two && p.data_json !== x.data);
     if (!dirty) continue;
     changed++;
     const loc = x.f.location;
     stmts.push(env.DB.prepare(`INSERT INTO ledger_rows (ledger_id, rid, row_no, hash, data_json, claim_id, claim_no, location, emp_id, emp_name, next_step, result, problem, status, acted_hash, acted_at,
-        sup_name, answer, gone, first_at, updated_at, work_day, sup_dec, sup_note, sup_emp, category, ctype) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?)
+        sup_name, answer, gone, first_at, updated_at, work_day, sup_dec, sup_note, sup_emp, category, ctype, uid, alloc_day) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT (ledger_id, rid) DO UPDATE SET row_no = excluded.row_no, hash = excluded.hash, data_json = excluded.data_json, claim_id = excluded.claim_id, claim_no = excluded.claim_no,
         location = excluded.location, emp_id = excluded.emp_id, emp_name = excluded.emp_name, next_step = excluded.next_step, result = excluded.result, problem = excluded.problem, status = excluded.status,
         acted_hash = excluded.acted_hash, acted_at = excluded.acted_at, sup_name = excluded.sup_name, answer = excluded.answer, gone = 0, updated_at = excluded.updated_at, work_day = excluded.work_day,
-        sup_dec = excluded.sup_dec, sup_note = excluded.sup_note, sup_emp = excluded.sup_emp, category = excluded.category, ctype = excluded.ctype`)
+        sup_dec = excluded.sup_dec, sup_note = excluded.sup_note, sup_emp = excluded.sup_emp, category = excluded.category, ctype = excluded.ctype, uid = excluded.uid, alloc_day = excluded.alloc_day`)
       .bind(lg.id, x.rid, x.sheetRow, x.hash, x.data, claimId, (claimId && fresh.id.get(claimId) ? fresh.id.get(claimId).claim_no : x.f.claim_no) || "", loc, x.f.emp, empName, x.f.next,
-        str(x.result, 300), str(x.problem, 1000), x.status, acted_hash, actedAt, supName, ans, p ? p.first_at : now, now, x.f.day || "", str(supV[0], 80), str(supV[1], 1000), str(supV[2], 40), cat, x.typ || ""));
+        str(x.result, 300), str(x.problem, 1000), x.status, acted_hash, actedAt, supName, ans, p ? p.first_at : now, now, x.f.day || "", str(supV[0], 80), str(supV[1], 1000), str(supV[2], 40), cat, x.typ || "", withKey ? x.uid || "" : (p && p.uid) || "", withKey ? x.alloc || "" : (p && p.alloc_day) || ""));
   }
   // an assignment is settled once the sheet has it (a newer one, given while this sync ran, stays)
   for (const w of workDone) { stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = '' WHERE ledger_id = ? AND rid = ? AND work_json = ?").bind(lg.id, w.rid, w.json));
@@ -11971,7 +12028,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   // an older file: its Supervisor and Balance left columns are locked once (2.171.0)
   let wrote = 0;
   for (const g of ro ? [] : parts) {
-  const { base, top, hi, pos, backIdx, supIdx, catAt, typAt, catNew, typNew } = g, mine = outBack.filter((o) => o.g === g);
+  const { base, top, hi, pos, backIdx, supIdx, catAt, typAt, catNew, typNew, uidAt, alAt, uidNew, alNew } = g, mine = outBack.filter((o) => o.g === g);
   const needLock = !two && (lg.locked_v || 0) < LEDGER_LOCK_V, needWrite = mine.some((o) => !o.same);
   if (needWrite || needLock) {
     await ledgerProtect(tok, base, false);
@@ -11980,13 +12037,16 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
         const first = mine[0].row, lastRow = mine[mine.length - 1].row, byRow = new Map(mine.map((o) => [o.row, o]));
         if (catNew) await writeRange(tok, base + `/range(address='${colLetter(catAt + 1)}${top + hi}:${colLetter(catAt + 1)}${top + hi}')`, [["Category"]]);
         if (typNew) await writeRange(tok, base + `/range(address='${colLetter(typAt + 1)}${top + hi}:${colLetter(typAt + 1)}${top + hi}')`, [["Claim type"]]);
-        const cells = [...(catAt == null ? [] : [{ c: catAt, v: (o) => o.cat }]), ...(typAt == null ? [] : [{ c: typAt, v: (o) => o.typ }]), ...supIdx.map((c, k) => ({ c, v: (o) => o.sup[k] })), ...backIdx.map((c, k) => ({ c, v: (o) => o.v[k] })).filter((x) => x.c != null)].sort((p1, p2) => p1.c - p2.c);
+        for (const [c, on, h] of [[uidAt, uidNew, "Unique ID"], [alAt, alNew, "Allocation date"]]) if (on) { await writeRange(tok, base + `/range(address='${colLetter(c + 1)}${top + hi}:${colLetter(c + 1)}${top + hi}')`, [[h]]);
+          // the sheet is protected: these two can be typed in
+          try { await graphCall(tok, "PATCH", base + `/range(address='${colLetter(c + 1)}:${colLetter(c + 1)}')/format/protection`, { locked: false }); } catch (e) { console.log("Ledger unlock: " + errText(e)); } }
+        const cells = [...(catAt == null ? [] : [{ c: catAt, v: (o) => o.cat }]), ...(typAt == null ? [] : [{ c: typAt, v: (o) => o.typ }]), ...(uidAt == null ? [] : [{ c: uidAt, v: (o) => o.uid }]), ...(alAt == null ? [] : [{ c: alAt, v: (o) => o.alloc }]), ...supIdx.map((c, k) => ({ c, v: (o) => o.sup[k] })), ...backIdx.map((c, k) => ({ c, v: (o) => o.v[k] })).filter((x) => x.c != null)].sort((p1, p2) => p1.c - p2.c);
         const runs = []; for (const x of cells) { const r1 = runs[runs.length - 1]; if (r1 && r1[r1.length - 1].c === x.c - 1) r1.push(x); else runs.push([x]); }
         for (const run1 of runs) {
           const block = []; for (let r = first; r <= lastRow; r++) { const o = byRow.get(r); block.push(run1.map((x) => (o ? x.v(o) : ""))); }
           for (let s0 = 0; s0 < block.length; s0 += 1000) {
             const part = block.slice(s0, s0 + 1000), r0 = first + s0;
-            await writeRange(tok, base + `/range(address='${colLetter(run1[0].c + 1)}${r0}:${colLetter(run1[run1.length - 1].c + 1)}${r0 + part.length - 1}')`, part.map((r) => r.map((v) => (v == null ? "" : v))));
+            await writeRange(tok, base + `/range(address='${colLetter(run1[0].c + 1)}${r0}:${colLetter(run1[run1.length - 1].c + 1)}${r0 + part.length - 1}')`, part.map((r) => r.map((v) => (v == null ? "" : v))), run1.some((x) => x.c === alAt && alAt != null) ? part.map(() => run1.map((x) => (x.c === alAt ? "mm/dd/yyyy" : null))) : null);
           }
         }
         wrote += mine.filter((o) => !o.same).length;
@@ -18366,11 +18426,11 @@ const OPS = {
     return { ok: true, comment, closed, handoff };
   },
   "history.mine": async ({ env, user, payload }) => {
-    const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now());
+    const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), cut = await subCountIds(env, user);   // NAEC's submitters: counts by date instead (subwork.mine)
     const rows = await all(env, `SELECT nt.id AS note_id, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.created_at, nt.status, nt.sub_status, nt.action, nt.bucket, nt.effective, nt.note_action, nt.edited_at,
         c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
-      WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ? ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to);
+      WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ?${cut.length ? " AND c.client_id NOT IN (SELECT value FROM json_each(?))" : ""} ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to, ...(cut.length ? [JSON.stringify(cut)] : []));
     // Where each claim stands with Payment posting / Submission now (the latest hand-off), so the biller sees it the moment the desk acts.
     const ids = [...new Set(rows.map((x) => x.claim_id))];
     const latest = new Map();
@@ -18381,6 +18441,28 @@ const OPS = {
     }
     for (const x of rows) { const h = latest.get(x.claim_id); x.handoff = h ? { dept: h.dept, label: DEPT_LABEL[h.dept], status: h.status, at: h.done_at || h.created_at, by: h.done_by_name || "", to: h.assigned_name || h.lead_name || "", reason: h.reason || "" } : null; }
     return { rows };
+  },
+  /* 2.266.0 (owner, 29 Dec 2026, NAEC): a submitter's own work as counts by date: no claim, patient or comment. A claim counts once a day:
+     the Submission ledger rows (Date worked), and the claims finished on the desk that are not on the ledger that day. production is the
+     number their target and stack use (tgWork: submitted 1, any other half). */
+  "subwork.mine": async ({ env, user, payload }) => {
+    const ids = await subCountIds(env, user), today = isoToday(), to = isoDate(payload.to) || today, from = isoDate(payload.from) || to;
+    if (!ids.length) return { on: false, days: [] };
+    if (from > to || addDays(from, 366) < to) throw bad("Pick at most a year.");
+    const emp = String(user.emp_id || "").trim().toUpperCase(), days = new Map(), seen = new Set(), names = await all(env, `SELECT name FROM clients WHERE id IN ${IN_LIST} ORDER BY name`, listArg(ids));
+    const add = (day, k, n = 1) => { if (!day || day < from || day > to) return; const x = days.get(day) || { day, submitted: 0, notsub: 0, ar: 0, client: 0, supervisor: 0, other: 0, total: 0, production: 0 }; x[k] += n; if (k !== "production") x.total += n; days.set(day, x); };
+    const kindOf = (next, st) => (/^Submitted/.test(next || "") || (!next && /^(Submitted|Accepted)/.test(st || "")) ? "submitted" : ({ [LEDGER_NOT_SUB]: "notsub", "Need AR assistance": "ar", "Need client assistance": "client", [LEDGER_ASK_SUP]: "supervisor" })[next] || "other");
+    if (emp) for (const r of await all(env, `SELECT r.claim_id, r.work_day, r.next_step, r.work_json, r.data_json FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+        WHERE r.gone = 0 AND l.kind = 'submission' AND l.active = 1 AND l.client_id IN ${IN_LIST} AND UPPER(TRIM(r.emp_id)) = ? AND ((r.work_day >= ? AND r.work_day <= ?) OR r.work_json <> '')`, listArg(ids), emp, from, to)) {
+      const wk = r.work_json ? jsonObj(r.work_json) : null, day = wk && wk.at ? istISO(wk.at) : r.work_day;
+      add(day, kindOf(wk ? wk.step : r.next_step, wk ? "" : xlStr(jsonObj(r.data_json).Status))); if (r.claim_id) seen.add(day + "|" + r.claim_id);
+    }
+    for (const h of await all(env, `SELECT claim_id, status, done_at FROM handoffs WHERE dept IN ('submission','rejection') AND status IN ('complete','rejected','assistance','back') AND done_by = ? AND client_id IN ${IN_LIST} AND done_at >= ? AND done_at <= ? ORDER BY done_at DESC`, user.id, listArg(ids), istDayStart(from), istDayEnd(to))) {
+      const day = istISO(h.done_at), k = day + "|" + h.claim_id; if (seen.has(k)) continue; seen.add(k);
+      add(day, h.status === "complete" ? "submitted" : h.status === "rejected" ? "notsub" : "ar");
+    }
+    for (const [d, x] of (await tgWork(env, "submission", from, to)).get(user.id) || []) if (days.has(d)) for (const [c, n] of x.by) if (ids.includes(c)) add(d, "production", n);
+    return { on: true, clients: names.map((x) => x.name), today, days: [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1)) };
   },
   "notes.add": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, client_id, assigned_to, last_worked_by, state, handoff_status FROM claims WHERE id = ?", payload.claim_id);
@@ -18778,10 +18860,10 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
-    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet;
+    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = await subCountIds(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 } = F;
     // finished work whose hand-off was cleared with an old inventory still counts (keptDeskWork), after the others in the list
-    const kept = await keptForList(env, user, payload, F), keptRows = keptInView(kept, view);
+    const kept = await keptForList(env, user, payload, F), keptRows = keptInView(keptShown(user, kept, F), view);
     // A page of the list (page, page_size up to 500, total), as claims.list: a busy desk reaches every row, page by page
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
@@ -18855,13 +18937,13 @@ const OPS = {
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
-    user.desk_set = await deskSetFor(env, user);
+    user.desk_set = await deskSetFor(env, user); user.count_ids = await subCountIds(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, now } = F;
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const totalH = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
-    const kept = keptInView(await keptForList(env, user, payload, F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
+    const kept = keptInView(keptShown(user, await keptForList(env, user, payload, F), F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
         d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
@@ -20531,6 +20613,9 @@ const OPS = {
     const cid = str(payload.client_id, 60);
     const ls = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1${cid ? " AND l.client_id = ?" : ""} ORDER BY c.name, l.kind, l.month DESC`, ...(cid ? [cid] : []));
     const mine = ls.filter((l) => ledgerKindsFor(user, l.client_id).includes(l.kind));
+    // NAEC's submitters: no past ledgers in Brahmastra (2.266.0). The month's Excel stays open to them: what they type there comes in (owner, 29 Dec 2026)
+    const cutIds = await subCountIds(env, user);
+    for (let i = mine.length - 1; i >= 0; i--) if (mine[i].history && mine[i].kind === "submission" && cutIds.includes(mine[i].client_id)) mine.splice(i, 1);
     const counts = new Map();
     for (const part of chunks(mine.map((l) => l.id), 80)) {
       if (!part.length) continue;
@@ -20886,12 +20971,15 @@ const OPS = {
   "ledger.rows": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
-    const rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.emp_set, r.work_json, r.first_at,
+    const cut = lg.kind === "submission" && (await subCountIds(env, user)).includes(lg.client_id), cutDay = isoToday(), cutEmp = String(user.emp_id || "").trim().toUpperCase();
+    let rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.uid, r.alloc_day, r.emp_set, r.work_json, r.first_at,
         r.gone, r.updated_at, r.work_day, c.last_status_code AS c_st, c.last_sub_status AS c_sub, c.last_action_code AS c_act, c.file_status AS c_fst, c.file_sub_status AS c_fsub, c.file_action AS c_fact, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
         cu.name AS claim_biller, lr.kind AS rv_kind, lr.at AS rv_at, lr.cleared_at AS rv_cleared, lr.cleared_how AS rv_how, lr.cleared_name AS rv_by, lr.code AS rv_code, lr.reason AS rv_reason,
         la.user_id AS as_user, la.user_name AS as_name, la.note AS as_note, la.due_at AS as_due, la.by_name AS as_by, la.at AS as_at, la.done_at AS as_done, la.done_note AS as_done_note, la.back_n AS as_back
       FROM ledger_rows r LEFT JOIN claims c ON c.id = r.claim_id LEFT JOIN users cu ON cu.id = c.assigned_to LEFT JOIN ledger_reviews lr ON lr.claim_id = r.claim_id
       LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
+    // NAEC's submitters: their own claims to work or to fix, and the ones they did today; the days before are counts on My work
+    if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done)));
     const eobBy = new Map();
     if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, item_id, name, web_url, size, at FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) {
       if (!eobBy.has(e.rid)) eobBy.set(e.rid, []);
@@ -20907,7 +20995,7 @@ const OPS = {
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
-    return { can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
+    return { counts_only: cut, can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
       ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
