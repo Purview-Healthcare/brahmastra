@@ -669,7 +669,7 @@ Replaces the Reports menu of page 2.163.0 (six pages, where Sasha's Third Eye sh
   EV the Team page and the coaching card count Expected the way the Stack report does: the working days present in Shastra before
   today (a half day is half, a day on leave is none, from the date of joining to the last day) x each day's target. A working day
   Shastra has nothing for yet counts as present. The Team page says how many days present. Days with work no longer set Expected.
-- **EV's target counts on the DOW (owner, 29 Dec 2026, server 2.248.0 / page 2.294.0: "target should be count with DOW")**: for EV this
+- **EV's target counts on the DOW (owner, 29 Dec 2026, server 2.248.0 / page 2.295.0: "target should be count with DOW")**: for EV this
   replaces the line above. Expected is the target of each day with work on the EV sheets (its DOW), a half day in Shastra half; 25 a day on
   4 DOW days is 100, whatever the days present. The same on the Stack report, Manage › Team, the coaching card, Heads up and the EV page
   (evDowDays in worker.js). A day in with no work on the sheets no longer lowers the score. Locked months do not change. Submission,
