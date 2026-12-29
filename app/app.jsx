@@ -5200,7 +5200,7 @@ function StandCard({ title, dates, row, was, wasLabel, lines, post, on, onClick,
     {lost.length > 0 && <div className="stand-l"><div className="tiny muted b">IMPROVE THIS FIRST</div>{lost.map(([l, n, max, f]) => <div key={l} className="row between small"><span>{l} <span className="muted">· {f}</span></span><span className="nowrap red-ink">lost {stkN(n)} of {max}</span></div>)}</div>}
   </button>;
 }
-function MyPerformance({ me, go, embedded }) {
+function MyPerformance({ me, embedded }) {
   const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState(""), [sel, setSel] = useState(""), [cd, setCd] = useState({}), [open, setOpen] = useState(false);
   const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), thisM = todayISO().slice(0, 7), month = pick || thisM, mon = ms.find((m) => m.month === month), nowM = ms.find((m) => m.month === thisM), prevM = ms.find((m) => m.month === stkMonthAdd(thisM, -1));
   // the two cards: this week and the one before; the box under them: the weeks of the month picked
@@ -5211,7 +5211,7 @@ function MyPerformance({ me, go, embedded }) {
   const wk = per === "week" ? W : (weeks || []).find((w) => w.from === per), cur = per === "month" ? mon && { ...mon, first: month + "-01", upto: mon.through || stkMonthEnd(month) } : per === "dates" ? R && wkOf(R) : wkOf(wk);
   const wait = per === "month" ? false : per === "dates" ? !R && !rq.error : per === "week" ? !wq.data && !wq.error : !weeks && !mq.error, isW = (w) => !!W && w.from === W.from, isLW = (w) => !!LW && w.from === LW.from;
   const tq = useRpc("pteam.status", { from: cur && cur.first, to: cur && cur.upto }, [cur && cur.first, cur && cur.upto], post && !!cur), tr = post && tq.data && ((tq.data.rows || []).find((x) => x.id === me.id) || tq.data.rows[0]);
-  const r = cur && cur.row, s = r && r.s, lines = D && D.lines, desk = (D && D.desk) || "ar", val = (v) => (v == null ? "–" : post ? fmtMoney(v) : stkN(v, 1)), M = post ? PostStackPersonModal : StackPersonModal;
+  const r = cur && cur.row, s = r && r.s, lines = D && D.lines, desk = (D && D.desk) || "ar", M = post ? PostStackPersonModal : StackPersonModal;
   const trend = per === "month" ? ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })) : [], show = () => setOpen(true), wd = W && W.row ? W.row.s.stack : null, md = nowM ? nowM.row.s.stack : null;
   const name = per === "dates" ? "Custom dates" : per === "month" ? (month === thisM ? "This month" : "Month") : wk && isW(wk) ? "This week" : wk && isLW(wk) ? "Last week" : "Week";
   return <div className="stack mperf">
@@ -5236,13 +5236,6 @@ function MyPerformance({ me, go, embedded }) {
         {post ? <><ErrorBox error={tq.error} />{!tr ? (tq.error ? null : <Loading />) : <div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead mine sd={{ lines, label: cur.label }} word={cur.label} />
           <tbody><PostBoardRow mine r={tr} x={r} act={{ onOpen: show }} goal={tq.data.quality_goal} basisTxt={(x) => fmtMoney(x.posted_done) + " of " + fmtMoney(x.expected_done)} /></tbody></table></div>}</>
           : <div className="table-wrap"><table className="t stk-t"><StackAssocHead mine sub={r.sub} /><tbody><StackAssocRow mine r={r} onOpen={show} /></tbody></table></div>}</div>
-      <div className="grid g3">
-        <Kpi label="Production" value={stkPct(r.pct)} sub={val(r.achieved) + " of " + val(r.expected) + (r.expected == null ? " (no target set)" : " expected")} tone={r.pct == null ? undefined : r.pct >= 1 ? "good" : "warn"} />
-        <Kpi label="Quality" value={stkPct(r.quality)} sub={(r.quality_audits ? plural(r.quality_audits, "audit") : r.quality == null ? "nothing audited yet" : "typed by your team lead") + (r.sub ? " · " + (r.esc ? stkEsc(r.esc) : "no escalation") : "")} tone={r.quality == null ? undefined : r.quality >= 0.98 ? "good" : "bad"} onClick={go && desk !== "ev" ? () => go(desk === "ar" ? "qaaudit" : "deskqa") : undefined} title={go && desk !== "ev" ? "Open My quality" : undefined} />
-        <Kpi label="Attendance" value={stkN(r.present, 1) + " of " + r.working} sub={"days in · " + (r.al || r.lwp ? stkN((r.al || 0) + (r.lwp || 0), 1) + " off" : "no leave") + " · " + (r.late ? "late on " + plural(r.late, "day") : "no late login")} tone={r.lwp || r.late ? "warn" : undefined} />
-        <Kpi label="Time on floor a day" value={stkHM(r.tos)} sub={r.tos == null ? "no time in Shastra yet" : "average of " + plural(r.tos_days, "day")} />
-        <Kpi label="Break a day" value={r.brk_break_avg == null ? "–" : Math.round(r.brk_break_avg) + " min"} sub={r.brk_idle_avg == null ? "average" : "and " + Math.round(r.brk_idle_avg) + " min idle"} />
-        <Kpi label="Days over the break limit" value={fmtInt(r.brk || 0)} sub={"break + idle over " + (r.brk_limit || 60) + " min"} tone={r.brk ? "warn" : undefined} /></div>
       </>}
       <MyFeedback box perf />
       {open && cur && <M r={r} label={cur.label + (per === "month" && !cur.locked_by ? ", so far" : "")} lines={lines} trend={trend} onClose={() => setOpen(false)} />}
