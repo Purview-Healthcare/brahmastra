@@ -111,7 +111,7 @@ S("2. Category");
   ok("AR stays AR when the team changes the Comment", (await lrow(pool[0].claim_no)).category === "AR submission");
   at(pool[0].claim_no)[col("Comment")] = "From AR (Need to Resubmit): Bea Biller"; await sync(LG.id);
   // a file made before 2.229.0 has no Category column
-  const b = bookOf(), ci = col("Category"), cut = b.sheets.Ledger.map((r) => (r ? [...r.slice(0, ci), ...r.slice(ci + 1)] : r)), was = b.sheets.Ledger, wasL = LAYOUT.submission;
+  const b = bookOf(), ci = col("Category"), cut = b.sheets.Ledger.map((r) => (r ? [...r.slice(0, ci), ...r.slice(ci + 1)].slice(0, LAYOUT.submission.length - 1) : r)), was = b.sheets.Ledger, wasL = LAYOUT.submission;
   b.sheets.Ledger = cut; LAYOUT.submission = wasL.filter((c) => c.h !== "Category");
   const s = await sync(LG.id), h = b.sheets.Ledger[1], cc = h.indexOf("Category");
   ok("an older file: Category is added after its last column, nothing else moves", s.ok && cc === wasL.length - 1 && h[cc - 1] === "Row ID" && b.sheets.Ledger.slice(2).every((r) => /^(AR|Regular) submission$/.test(r[cc])), [s, cc]);

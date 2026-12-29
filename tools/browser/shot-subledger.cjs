@@ -20,10 +20,16 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
 // the inventory as the client sends it (made up)
 const PAYERS = [["EYEMED", "EYEMED MANUAL PLAN", "Vision"], ["AETNA", "AETNA MEDICARE", "Medical"], ["DAVIS VISION", "DAVIS VISION", "Vision"], ["VSP", "VSP CHOICE", "Vision"], ["UNITED HEALTHCARE", "UHC COMMUNITY PLAN", "Medical"]];
 const INV = [["UID", "Claim No", "Order No", "Service Date", "Service Provider", "Office", "Auth Number", "Patient Name", "Patient DOB", "Insured ID", "Carrier", "Plan", "InsReceivable", "PatReceivable", "Paid Amount", "Notes", "Location", "Type"]];
-for (let i = 1; i <= 24; i++) { const [c, pl, ty] = PAYERS[i % 5]; INV.push(["U" + i, String(47100000 + i), String(66100000 + i), "12/" + String(1 + (i % 12)).padStart(2, "0") + "/2026", "Dr Test", "Downtown", "", "Testpatient Inv" + i, "01/01/1980", "X" + i, c, pl, 90 + i * 7, 0, 0, "", "Downtown", ty]); }
-INV.push(["U1", "47100001", "66100001", "12/02/2026", "Dr Test", "Downtown", "", "Testpatient Inv1", "01/01/1980", "X1", "AETNA", "AETNA MEDICARE", 97, 0, 0, "", "Downtown", "Medical"]);
+for (let i = 1; i <= 24; i++) { const [c, pl, ty] = PAYERS[i % 5]; INV.push([(47100000 + i) + "-" + c + "-DOWNTOWN", String(47100000 + i), String(66100000 + i), "12/" + String(1 + (i % 12)).padStart(2, "0") + "/2026", "Dr Test", "Downtown", "", "Testpatient Inv" + i, "01/01/1980", "X" + i, c, pl, 90 + i * 7, 0, 0, "", "Downtown", ty]); }
+INV.push(["47100001-AETNA-DOWNTOWN", "47100001", "66100001", "12/02/2026", "Dr Test", "Downtown", "", "Testpatient Inv1", "01/01/1980", "X1", "AETNA", "AETNA MEDICARE", 97, 0, 0, "", "Downtown", "Medical"]);
 const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(INV), "Sheet1");
 const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
+// the team's Master Conso (made up): UID, status, comment and type; some claims of the file are not in it
+const MH = ["UID", "Claim No", "Trim", "Order No", "Service Date", "Patient Name", "Insurance", "InsReceivable", "Location", "Type", "Old Status", "Allocation Date", "Allocation", "DOW", "Worked by", "Inventory Status", "Comment", "Category"];
+const MR = (n, pay, ty, st, day, by, cm) => [`${n}-${pay}-DOWNTOWN`, String(n), "", "", "12/02/2026", "Testpatient Conso", pay, 100, "Downtown", ty, "Inflow", day, by, day, by, st, cm, ""];
+const CONSO = [MH, MR(47100008, "VSP", "Vision", "EV Assistance", "12/14/2026", "Mona", "Plan not active on the portal, EV to check"), MR(47100011, "AETNA", "Medical", "Client Responsibility", "12/15/2026", "Ravi", "Need the referral from the office"), MR(47100012, "DAVIS VISION", "Vision", "Not Submitted", "12/11/2026", "Sia", "Portal was down"), MR(47100012, "DAVIS VISION", "Vision", "Pending", "12/16/2026", "Sia", "Member ID does not match")];
+for (let i = 0; i < 5; i++) for (const [c, , ty] of PAYERS) CONSO.push(MR(47200000 + i * 10 + PAYERS.findIndex((x) => x[0] === c), c, ty, "Submitted", "12/01/2026", "Mona", "Sent on the portal"));
+const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.aoa_to_sheet(CONSO), "Sheet1"); const CFILE = "/tmp/Sunrise Master Conso.xlsx"; XLSX.writeFile(wm, CFILE);
 (async () => {
   const PORT = 8776; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
   const appT = path.join(REPO, "app", "app-test.js");
@@ -73,11 +79,16 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
     const old = (i, n, payer, next, why, c) => q("INSERT INTO ledger_rows (ledger_id, rid, row_no, data_json, claim_no, next_step, status, result, work_day, emp_id, emp_name, first_at, updated_at) VALUES ('past1',?,?,?,?,?,'kept','Kept','2026-12-10','PHC303','Mona Submitter',?,?)", "P" + i, i, JSON.stringify({ Payer: payer, Reason: why, Comment: c }), String(n), next, now, now);
     await old(1, 47100002, "DAVIS VISION", "Rejected - fix and resubmit", "Subscriber / member ID invalid", "Portal rejected it, member ID not found"); await old(2, 47100007, "DAVIS VISION", "On hold", "Authorization missing", "No auth on file"); await old(3, 47100003, "VSP", "Submitted - AR follow up", "", "Sent on the VSP portal"); await old(4, 47100006, "AETNA", "Need client assistance", "Need signature or documents", "Asked the office for the signed form"); await window.__flush(); }, [tok.sun]);
   await modal.screenshot({ path: path.join(OUT, "2-box-open.png") });
-  await modal.locator('input[type="file"]').setInputFiles(FILE); await t(4000);
+  await modal.locator('[aria-label="Master Conso file"]').setInputFiles(CFILE); await t(3000);
+  ok("the Master Conso is read", /Master Conso: Sunrise Master Conso\.xlsx · 28 claims/.test(await modal.innerText()));
+  await modal.screenshot({ path: path.join(OUT, "2b-master-conso.png") });
+  await modal.locator('[aria-label="Submission inventory file"]').setInputFiles(FILE); await t(4000);
   const card = (l) => modal.locator(".claim-card", { hasText: l }), n = async (l) => Number((await card(l).locator(".cc-n").innerText()));
-  ok("cards by status", await n("All claims") === 24 && await n("Pending with AR") === 2 && await n("Pending with client") === 2 && await n("Unable to submit") === 2 && await n("Submitted already") === 1 && await n("Fresh claims") === 17);
-  ok("nothing given by itself", /Put 17 claims in the ledger/.test(await modal.innerText()));
+  ok("cards by status", await n("All claims") === 24 && await n("Pending with AR") === 2 && await n("Pending with client") === 3 && await n("Unable to submit") === 3 && await n("With EV or Posting") === 1 && await n("Submitted already") === 1 && await n("Fresh claims") === 14);
+  ok("Medical or Vision on every claim", await modal.locator('[aria-label="Claim type"] option[value="none"]').count() === 0 && await modal.locator("tbody .badge.blue").count() > 5);
+  ok("nothing given by itself", /Put 14 claims in the ledger/.test(await modal.innerText()));
   await modal.screenshot({ path: path.join(OUT, "3-old-status.png") });
+  await modal.locator('[aria-label="Claim type"]').selectOption("Medical"); await t(300); await modal.screenshot({ path: path.join(OUT, "3b-medical.png") }); await modal.locator('[aria-label="Claim type"]').selectOption("");
   const pickAll = modal.locator('[aria-label="Pick every claim shown"]'), give = async (who) => { await modal.locator('[aria-label="Give to"]').selectOption(typeof who === "string" ? who : { label: await modal.locator('[aria-label="Give to"] option').filter({ hasText: who }).first().innerText() }); await modal.locator('button.primary:has-text("Give")').click(); await t(400); };
   await card("Unable to submit").click(); await pickAll.click(); await t(200); await modal.screenshot({ path: path.join(OUT, "4-pick-by-status.png") });
   await give(/Mona/);
@@ -90,13 +101,14 @@ const FILE = "/tmp/Sunrise Inventory 12.22.2026.xlsx"; XLSX.writeFile(wb, FILE);
   ok("done message", /Claims assigned\. Please start working\./.test(await modal.innerText()));
   await modal.screenshot({ path: path.join(OUT, "6-assigned.png") });
   const book = [...OD.books.values()].find((x) => x.kind === "submission" && x.sheets), rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
-  ok("the given and the other fresh ones are in the ledger", rows.length > m && rows.length === 19); console.log("     rows", rows.length, "given", m);
+  ok("the given and the other fresh ones are in the ledger", rows.length > m && rows.length === 17); console.log("     rows", rows.length, "given", m);
   // the submitter: only their own claims first, with the earlier work
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission" && !x.history); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); }, [tok.sun]).catch((e) => console.log("sync: " + e.message)); await t(1500);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.mona); await p.reload(); await t(3500);
   await p.evaluate((id) => { location.hash = "#/queue"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
   const mt = await p.innerText(".main"); ok("My claims to work is picked and holds only their own", await p.locator('.claim-card.on:has-text("My claims to work")').count() === 1 && /47100002/.test(mt) && !/47100003/.test(mt));
   await p.screenshot({ path: path.join(OUT, "7-submitter.png") });
+  ok("Claim type is in the sheet", book.sheets.Ledger[1].includes("Claim type") && rows.every((r) => /^(Medical|Vision)$/.test(book.sheets.Ledger.find((x) => x && x[0] === r[0])[book.sheets.Ledger[1].indexOf("Claim type")])));
   await p.locator('button:has-text("History")').first().click(); await t(1500);
   ok("Earlier work shows the old note", /Portal rejected it|No auth on file/.test(await p.locator(".modal").last().innerText()));
   await p.locator(".modal").last().screenshot({ path: path.join(OUT, "8-earlier-work.png") });
