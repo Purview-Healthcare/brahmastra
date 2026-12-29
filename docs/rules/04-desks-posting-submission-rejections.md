@@ -349,7 +349,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - No extra dashboard: the Submission desk shows the strip (Open ledger, Sync now, counts by Emp ID, rows to fix). Supervisor sees everyone; data entry sees their own.
 - After the month ends the ledger is still read, every half hour for 3 months, while a row is not Submitted yet, so a claim worked in January gets its status in December's file.
 
-## REC: one Submission ledger with two sheets (owner, 29 Dec 2026, server 2.254.0 / page 2.300.0)
+## REC: one Submission ledger with two sheets (owner, 29 Dec 2026, server 2.255.0 / page 2.301.0)
 - From January 2027 REC (client name or code REC) has one Submission ledger with two sheets: *Fresh Claim Submission* and *AR Submission*. It takes the place of the Fax entry ledger ("One ledger, two sheets"). An empty Fax entry ledger from January on is switched off when the new ledger is made; December's stays. No new Fax entry ledger can be made for REC. Every other client keeps the one-sheet ledger.
 - Columns added: Entry Date, Fax Date, Entered By (Emp ID, typed), Type (Vision / Medical), File Name/Location, Page No., Auth#, Primary Ins ID#, DOB. One Submission Mode column. No Responsibility, Claim kind, Submission type or Category column (the sheet says it). Status: Submitted, Not submitted, Need AR assistance, Need client assistance. Submission Comments. Next step fills itself from Status (a locked formula; Brahmastra never writes it).
 - Fresh sheet: data entry types the fax claim. A row with no Status is "New claim: to work", or "Needs fixing" when Entered By, Patient, DOS, Payer, Type or Location is missing. Other missing cells are only named in Problem. Submitted adds the claim to AR with its follow-up. The fax details go on the claim.
@@ -391,6 +391,8 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - The old "Upload new submission claims" button (claims on the desk) is gone since 24 Dec 2026 (above).
 
 ## Submission audit (owner, 23 Dec 2026: "QA format", her Submission QA tracker; server 2.220.0 / page 2.251.0)
+- **A submitter's My quality is like AR's and Posting's (owner, 29 Dec 2026: "even Audit tab is not like posting & ar rework & rebuttal"; server 2.254.0 / page 2.300.0).** Score of the month and of the last 7 days, Critical / Major / Minor,
+  top error, Rework to do, My rebuttals waiting; one list with Rework to do, Rebuttals, All audited; *Fixed it* and *Rebut* on each error. "To fix" is called *Rework to do* everywhere, as in Posting.
 - Audit › Submission: Claims, Dashboard, Rebuttals, Rework, Error list. Who audits: the Submission team lead of the client, its Submission supervisor on the client card, the admin. Nobody audits their own work.
 - One audit is one row of a Submission ledger (Emp ID and Date worked filled), on 11 points: Facility / Location Details, Insurance, Correct patient / DOS (these three are **critical**), Provider, CPT / Procedure Codes, ICD / Diagnosis Codes, Modifier Validation, Charges & Unit Validation, Demographics, Notes, PDF in Teams.
 - Score: a critical one wrong = 0%; else the right ones out of 11. What is wrong is a must on each wrong point. Error type: Critical by itself, else the auditor picks Major or Minor. SOP reference, RCA and remarks are optional.

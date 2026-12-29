@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.300.0";
+const APP_VERSION = "2.301.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -2413,6 +2413,8 @@ const HELP_TOPICS = [
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
+  { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points week weekly custom dates", who: "Users", f: "b d",
+    s: ["Open My performance. Payment posting: then My stack.", "Two cards show where you stand: This week counts only this week's days, This month counts every day so far. Each says how many points the next stack needs and what to improve first.", "To see one week, pick the Month, then tap a week. Whole month and Custom dates are next to the weeks.", "Under the cards is your row, the same as on your supervisor's Stack Rank. Click it to see how each point was worked out.", "Your supervisor's feedback is at the bottom."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
     s: ["Open My work.", "It lists the claims you worked and your entries."], to: [["history"]] },
   { id: "feedback", t: "Send feedback or report a problem", k: "feedback problem bug idea issue report wrong screenshot", who: "Everyone", f: "b l d dl",
@@ -2854,6 +2856,7 @@ const GUIDE = [
     ["mistake", "Fix a mistake in your entry", "Change what you saved on a claim"],
     ["mytasks", "Update a task from your team lead", "Say how many are done, with a comment"],
     ["mywork", "See what you worked", "Your claims and your entries"],
+    ["myperf", "See your stack and performance", "Production, quality, breaks, time on floor, each day", { f: "b d" }],
   ]],
   ["Posting and Submission desks", [
     ["postingdesk", "Post a payment", "Open the claim, enter the amounts, complete it"],
@@ -2968,6 +2971,7 @@ function guideFor(me, nav, allowed, grp) {
 // a team lead's pages that are inside another tab since 23 Dec 2026: the Posting audit on Audit, Team tasks on Needs attention
 const LEAD_ALIAS = { deskqa: "qaaudit", teamtasks: "attention" };
 const NAV_ALIAS = { allocate: "inventory", locations: "clients", queue: "mydesk", teamtoday: "live", portfolio: "live", reports: "claims" };
+const MYPERF_NAV = ["mystack", "My performance"];
 const USER_NAV = [["queue", "My day"], ["history", "My work"]];
 /* A person deletes their own sign-in. Typing the email is the confirmation. */
 function DeleteMyAccount({ me, onClose, onDeleted }) {
@@ -3030,7 +3034,7 @@ const navFor = (me, ho, fb, at, tk) => {
   // My tasks: tasks a team lead gave this person (open, or done in the last 7 days)
   const mt = tk && tk.any > 0 ? [["mytasks", "My tasks"]] : [];
   // Someone only on Eligibility Verification works the dental EV screens and their own tasks (the server allows them nothing else)
-  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], ...mt, ...inbox];
+  if (evOnlyUi(me) && me.role !== "supervisor") return [["dentalev", "Eligibility Verification"], MYPERF_NAV, ...mt, ...inbox];
   const desk = deskOf(me, ho);
   // One bar for every team lead and up (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the
   // team leads"): AR, Payment posting, Submission and EV get the same tabs in the same order, filled with their own people and work.
@@ -3052,8 +3056,8 @@ const navFor = (me, ho, fb, at, tk) => {
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
   // a poster's own performance (owner, 17 Dec 2026: "performance report ... for poster TL and users")
-  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : []), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
-  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
+  if (desk) return [["handoffs", DESK[desk].tab], ...(["posting", "both"].includes(desk) ? [["dashboard", "My performance"]] : [MYPERF_NAV]), ...mt, ["history", "My work"], ["deskqa", "My quality"], ...(me.qa_auditor ? [["qaaudit", "AR audit"]] : []), ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"], ...inbox];
+  const base = [USER_NAV[0], ...mt, ...USER_NAV.slice(1), MYPERF_NAV, ["qaaudit", "Audit"], ...respNav, ...evTab(me, ho), ["clients", "My clients"], ["files", "Files"]];
   return [...(handoffTab(me, ho) ? [...base, ["handoffs", "Posting & submission"]] : base), ...inbox];
 };
 /* The Reports tab (owner, 15 Dec 2026, later): sub tabs, each report in one place only. Sasha's Third Eye was on two pages
@@ -4614,10 +4618,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
         {!isTl ? <>
           <div className="small muted">{sub ? "Yellow cells are typed by the team lead (PKT %, Team player). Everything else fills itself: work from the Submission ledger (a claim filed counts 1, any other row worked 0.5); escalations from the Escalation tracker, with the audit score under them; attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out." : null}{sub ? null : <>Yellow cells are typed by the team lead (PKT %, Team player, quality when the person has no audit in the month, and the work numbers of a role Brahmastra does not count). Everything else fills itself: work from Brahmastra (the same numbers as Team status); attendance, late logins, breaks and time on system from Purview Shastra. Click a person to see how each score was worked out.</>}</div>
           {rows.length > 0 && <FoldAll f={folds} groups={groups} />}
-          {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><thead><tr>
-            <th>#</th><th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>audit score</small></> : "Quality"}</th><th className="r">/10</th>
-            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
-            <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>
+          {!rows.length ? <Empty>Nobody here for this selection.</Empty> : <div className="table-wrap"><table className="t stk-t"><StackAssocHead sub={sub} />
             <tbody>{groups.map((g) => { const ga = g.rows.reduce((a, r) => a + r.s.pct, 0) / g.rows.length, gs = g.rows.reduce((a, r) => a + r.s.stack, 0) / g.rows.length;
               return <React.Fragment key={g.key || "none"}>
                 <FoldRow f={folds} g={g} span={21}><b>{g.key ? g.name + "'s team" : "No team lead"}</b> <span className="muted">· {plural(g.rows.length, "person", "people")} · team average {stkPct(ga)} · average stack {stkN(gs, 1)}</span></FoldRow>
@@ -4658,11 +4659,16 @@ const ByCat = ({ r, w }) => (r.by_cat && (r.by_cat.ar || r.by_cat.reg) ? <div cl
 const StkSubProd = ({ r, words }) => (r.achieved == null ? <span className="amber-ink" title="No row of theirs in the Submission ledger for this month (matched by Emp ID and Date worked)">no ledger work</span>
   : r.expected == null ? <><span>{stkN(r.achieved, 1)}{words ? " done, " : " / "}</span><span className="amber-ink" title="Set it on Manage › Team, or on the client card (Submission target)">no target</span></>
     : words ? <>{stkN(r.achieved, 1)} done against {stkN(r.expected, 1)} expected = {stkPct(r.pct)}</> : <span title="From the Submission ledger, against their target for the days present">{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></span>);
-function StackAssocRow({ r, tag, onOpen, onEdit }) {
+/* The stack table's titles: the team lead's table, and the person's own row on My performance (mine: no rank) */
+const StackAssocHead = ({ sub, mine }) => <thead><tr>
+            {!mine && <th>#</th>}<th>Person</th><th className="r nw">Productivity<small>done / expected · %</small></th><th className="r">/10</th><th className="r">{sub ? <>Escalations<small>audit score</small></> : "Quality"}</th><th className="r">/10</th>
+            <th className="r">Attendance<small>AL · LWP</small></th><th className="r">/10</th><th className="r">Late login</th><th className="r">/1</th><th className="r" title="Purview Shastra's break time and idle time together, a day on average; a day over the limit counts">Breaks + idle<small>a day: break + idle</small></th><th className="r">Days over<small>{"60 min"}</small></th><th className="r">/1</th>
+            <th>Team player</th><th className="r" title="Typed by the team lead">PKT %</th><th className="r">/2</th><th className="r">Time on system<small>a day</small></th><th className="r">/5</th><th className="r">Total<small>of 40</small></th><th className="r">%</th><th>Stack</th></tr></thead>;
+function StackAssocRow({ r, tag, mine, onOpen, onEdit }) {
   const can = !!r.can_edit, open = can && !r.ev, s = r.s;   // on EV only PKT is typed (owner, 23 Dec 2026)
   return (
     <tr className="click" onClick={onOpen}>
-      <td className="muted">{r.rank}</td>
+      {!mine && <td className="muted">{r.rank}</td>}
       <td className="who"><b>{r.name}</b>{tag && <> <DeskTag d={r.desk} /></>}<div className="tiny muted">{[r.emp_id, r.title, r.left_on ? "left " + fmtDate(r.left_on) : ""].filter(Boolean).join(" · ")}</div>{r.shastra === "none" && <div className="tiny amber-ink">no attendance in Shastra</div>}</td>
       <td className="num">{r.tracked ? <>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}{r.extra ? <div className="tiny muted" title={stkExtraFiles(r) || undefined}>incl. {fmtInt(r.extra)} extra</div> : null}<div className="b">{stkPct(r.pct)}</div></>
         : r.sub ? <><StkSubProd r={r} /><ByCat r={r} w="submission" /></> : <StkTyped can={open} plain={!!r.ev} empty={r.achieved == null || r.expected == null} typed={r.achieved_typed || r.expected_typed} text={<>{stkN(r.achieved, 1)} / {stkN(r.expected, 1)}<br /><b>{stkPct(r.pct)}</b></>}
@@ -4928,9 +4934,22 @@ function stackWorkbook(d, rows, tls) {
   }
   return wb;
 }
-/* My day: an associate's own stack, locked months only (stack.mine): the last one's Stack, total and percentage, opening how it was
+/* My day, the desk page, My quality and the EV page: an associate's own stack: this month so far (MyStackDraft) and the locked months (stack.mine): the last one's Stack, total and percentage, opening how it was
    worked out, with their earlier locked months as a small trend. */
-function MyStackCard() {
+function MyStackCard() { return <><MyStackDraft /><MyStackLocked /></>; }
+/* The month still running (owner, 29 Dec 2026: "Show it to all users"): their own draft, the same numbers their team lead sees */
+function MyStackDraft({ post }) {
+  const q = useRpc("stack.mineLive", post ? { kind: "posting" } : {}, []), [open, setOpen] = useState(null), ds = (q.data && q.data.drafts) || [];
+  if (!ds.length) return null;
+  const o = ds.find((d) => d.month === open), M = post ? PostStackPersonModal : StackPersonModal;
+  return <>
+    {ds.map((d) => { const s = d.row.s, show = () => setOpen(d.month); return <div key={d.month} className="card tight stk-mine" role="button" tabIndex={0} onClick={show} onKeyDown={(e) => { if (e.key === "Enter") show(); }} title="See how it was worked out">
+      <div className="row between"><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><div className="tiny muted b">{post ? "MY POSTING STACK" : "MY STACK"} · {d.label.toUpperCase()} <span className="badge amber" style={{ marginLeft: 6 }}>So far, not final</span></div>
+        <div className="stk-total">{stkN(s.total)} <span className="muted">of {q.data.lines.of} · {stkPct(s.pct)}</span></div><div className="tiny muted">Work up to {stkDay(d.through)}. It changes until your team lead locks the month · see how it was worked out</div></div></div></div></div>; })}
+    {o && <M r={o.row} label={o.label + ", so far"} lines={q.data.lines} trend={[]} onClose={() => setOpen(null)} />}
+  </>;
+}
+function MyStackLocked() {
   const q = useRpc("stack.mine", {}, []);
   const [open, setOpen] = useState(false);
   const ms = (q.data && q.data.months) || [];
@@ -5143,7 +5162,8 @@ function postStackWorkbook(d) {
 }
 /* A poster's own posting stack, locked months only (pstack.mine): the last one's Stack, total and percentage, opening how it
    was worked out. Nothing shows until a month of theirs is locked. */
-function MyPostStackCard() {
+function MyPostStackCard() { return <><MyStackDraft post /><MyPostStackLocked /></>; }
+function MyPostStackLocked() {
   const q = useRpc("pstack.mine", {}, []), [open, setOpen] = useState(false);
   const ms = (q.data && q.data.months) || [];
   if (!ms.length) return null;
@@ -5160,6 +5180,69 @@ function MyPostStackCard() {
       {open && <PostStackPersonModal r={m.row} label={m.label} lines={q.data.lines} trend={trend} onClose={() => setOpen(false)} />}
     </>
   );
+}
+/* ---------- My performance (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break
+   ... do not add this in quality ... a separate tab"): every user's own stack for a month, a week or any dates, as their own row in the
+   supervisor's table (owner, same day: "same format as supervisor ... custom dates, weekly ... day wise breakdown is not needed").
+   Posting: inside their My performance tab. AR, Submission, EV: a tab of its own (view mystack). Only their own numbers. ---------- */
+// where the points went, the biggest loss first: [what, points lost, out of, the figure]
+const stkLost = (r, post) => { const s = r.s; return [["Production", s.prod, 10, r.pct == null ? "no target or no work yet" : stkPct(r.pct)], r.sub ? ["Escalations", s.qual, 10, fmtInt(r.esc)] : ["Quality", s.qual, 10, r.quality == null ? "nothing audited yet" : stkPct(r.quality)],
+  ["Attendance", s.att, 10, stkN((r.al || 0) + (r.lwp || 0), 1) + " off"], ["Late login", s.late, 1, plural(r.late || 0, "day")], ["Breaks over " + (r.brk_limit || 60) + " min", s.brk, 1, plural(r.brk || 0, "day")], ["Team player", s.tp, 1, "No"], ["PKT %", s.pkt, 2, r.pkt == null ? "not typed yet" : stkPct(r.pkt)],
+  ...(post ? [] : [["Time on floor", s.tos, 5, r.tos == null ? "no time yet" : stkHM(r.tos) + " a day"]])].map(([l, v, max, f]) => [l, Math.round((max - (v || 0)) * 100) / 100, max, f]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+/* One of the two cards on top (owner, 29 Dec 2026: "for this week where they stand and for this month where they stand"): the stack, the
+   points, against the period before, how far the next stack is, and what to improve first. */
+function StandCard({ title, dates, row, was, wasLabel, lines, post, on, onClick, empty }) {
+  if (!row) return <div className="card stand"><div className="stand-t">{title}</div><div className="small muted">{dates}</div><div className="mt">{empty}</div></div>;
+  const s = row.s, next = s.stack < 5 ? lines.assoc[4 - s.stack] : null, short = next == null ? 0 : Math.round((stkNeed(next, lines.of, true) - s.total) * 100) / 100, lost = stkLost(row, post).slice(0, 3), d = was ? s.stack - was.s.stack : null, dp = was ? s.total - was.s.total : 0;
+  return <button type="button" className={"card stand" + (on ? " on" : "")} aria-pressed={on} onClick={onClick}>
+    <div className="stand-t">{title}</div><div className="small muted">{dates}</div>
+    <div className="row mt8" style={{ gap: 14 }}><StkChip n={s.stack} lg /><div><div className="stand-n">Stack {s.stack}</div><div>{stkN(s.total)} of {lines.of} points · {stkPct(s.pct)}</div></div></div>
+    {was && <div className="small mt8"><b className={d > 0 || (!d && dp > 0) ? "green-ink" : d < 0 || dp < 0 ? "red-ink" : ""}>{d > 0 ? "▲ Up" : d < 0 ? "▼ Down" : dp > 0 ? "▲ Better" : dp < 0 ? "▼ Lower" : "Same"}</b> {d ? "from Stack " + was.s.stack + " " + wasLabel : dp ? "than " + wasLabel + ", by " + stkN(Math.abs(dp)) + " points" : "as " + wasLabel}</div>}
+    <div className="small mt8">{next == null ? <b className="green-ink">Stack 5 is the top. Keep it up.</b> : <><b>{stkN(short)} more {short === 1 ? "point" : "points"}</b> for Stack {s.stack + 1}</>}</div>
+    {lost.length > 0 && <div className="stand-l"><div className="tiny muted b">IMPROVE THIS FIRST</div>{lost.map(([l, n, max, f]) => <div key={l} className="row between small"><span>{l} <span className="muted">· {f}</span></span><span className="nowrap red-ink">lost {stkN(n)} of {max}</span></div>)}</div>}
+  </button>;
+}
+function MyPerformance({ me, embedded }) {
+  const q = useRpc("stack.mineLive", { kind: "auto" }, []), D = q.data, post = !!(D && D.post), lk = useRpc(post ? "pstack.mine" : "stack.mine", {}, [post], !!D), [pick, setPick] = useState(""), [sel, setSel] = useState(""), [cd, setCd] = useState({}), [open, setOpen] = useState(false);
+  const locked = (lk.data && lk.data.months) || [], ms = [...((D && D.drafts) || []), ...locked].sort((a, b) => (a.month < b.month ? 1 : -1)), thisM = todayISO().slice(0, 7), month = pick || thisM, mon = ms.find((m) => m.month === month), nowM = ms.find((m) => m.month === thisM), prevM = ms.find((m) => m.month === stkMonthAdd(thisM, -1));
+  // the two cards: this week and the one before; the box under them: the weeks of the month picked
+  const wq = useRpc("stack.mineWeeks", {}, []), mq = useRpc("stack.mineWeeks", { month }, [month]), [W, LW] = (wq.data && wq.data.weeks) || [], weeks = (mq.data && mq.data.month === month && mq.data.weeks) || null, y = addDaysISO(todayISO(), -1);
+  // opens on this week; on the week's first day, with nothing finished yet, on the month
+  const per = sel || (W && !W.row ? "month" : "week"), top = (k) => { setSel(k); setPick(""); }, cus = { from: cd.from || y.slice(0, 7) + "-01", to: cd.to || y }, { from, to } = cus;
+  const rq = useRpc("stack.mineRange", { from, to }, [from, to], !!D && per === "dates"), R = rq.data && rq.data.from === from && rq.data.to === to ? rq.data : null, wkOf = (w) => w && w.row && { label: w.label, row: w.row, first: w.from, upto: w.through };
+  const wk = per === "week" ? W : (weeks || []).find((w) => w.from === per), cur = per === "month" ? mon && { ...mon, first: month + "-01", upto: mon.through || stkMonthEnd(month) } : per === "dates" ? R && wkOf(R) : wkOf(wk);
+  const wait = per === "month" ? false : per === "dates" ? !R && !rq.error : per === "week" ? !wq.data && !wq.error : !weeks && !mq.error, isW = (w) => !!W && w.from === W.from, isLW = (w) => !!LW && w.from === LW.from;
+  const tq = useRpc("pteam.status", { from: cur && cur.first, to: cur && cur.upto }, [cur && cur.first, cur && cur.upto], post && !!cur), tr = post && tq.data && ((tq.data.rows || []).find((x) => x.id === me.id) || tq.data.rows[0]);
+  const r = cur && cur.row, s = r && r.s, lines = D && D.lines, desk = (D && D.desk) || "ar", M = post ? PostStackPersonModal : StackPersonModal;
+  const trend = per === "month" ? ms.slice(0, 6).reverse().map((x) => ({ month: x.month, stack: x.row.s.stack, pct: x.row.s.pct, draft: !x.locked_by })) : [], show = () => setOpen(true), wd = W && W.row ? W.row.s.stack : null, md = nowM ? nowM.row.s.stack : null;
+  const name = per === "dates" ? "Custom dates" : per === "month" ? (month === thisM ? "This month" : "Month") : wk && isW(wk) ? "This week" : wk && isLW(wk) ? "Last week" : "Week";
+  return <div className="stack mperf">
+    <div>{embedded ? null : <h1>My performance</h1>}<div className="sub">Where you stand this week and this month. Only you and your leads see it.</div></div>
+    <ErrorBox error={q.error || lk.error || wq.error || mq.error} />
+    {!D ? (q.error ? null : <Loading />) : <>
+      <div className="grid g2 stand-g">
+        {!wq.data && !wq.error ? <div className="card stand"><div className="stand-t">This week</div><Loading label="Working out your week…" /></div> : <StandCard title="This week" dates={W ? W.label + (W.row ? " · " + plural(W.row.working, "working day") + " finished" : "") : ""} row={W && W.row} was={LW && LW.row} wasLabel="last week" lines={lines} post={post} on={per === "week"} onClick={() => top("week")} empty="No finished day this week yet. Today counts from tomorrow." />}
+        <StandCard title="This month" dates={nowM ? nowM.label + " · " + (nowM.locked_by ? "locked" : "up to " + stkDay(nowM.through) + ", not final") : ""} row={nowM && nowM.row} was={prevM && prevM.row} wasLabel="last month" lines={lines} post={post} on={per === "month" && month === thisM} onClick={() => top("month")} empty="No stack yet. It starts the day after your first working day of the month." />
+      </div>
+      {wd != null && md != null && <div className="small stand-why"><b>{wd > md ? "This week is better than your month. Keep it and the month goes up." : wd < md ? "This week is lower than your month. If it stays, the month goes down." : "Your week and your month are on the same stack."}</b> <span className="muted">This week counts only this week's days. This month counts every day of the month so far.</span></div>}
+      <div className="card tight"><div className="stk-l"><Field label="Month"><select className="input" aria-label="Month" value={month} onChange={(e) => { setPick(e.target.value); setSel("month"); }}>{(ms.some((m) => m.month === thisM) ? ms : [{ month: thisM, label: STK_MON[Number(thisM.slice(5, 7)) - 1] + " " + thisM.slice(0, 4) }, ...ms]).map((m) => <option key={m.month} value={m.month}>{m.label}{m.locked_by ? "" : " (so far)"}</option>)}</select></Field>
+        <Field label="Pick a week, the whole month or your own dates"><div className="row stand-w" role="group" aria-label="Weeks of the month">
+          {!weeks && !mq.error ? <Loading label="Working out the weeks…" /> : (weeks || []).filter((w) => w.row).map((w) => { const on = !!wk && wk.from === w.from && per !== "month" && per !== "dates"; return <button key={w.from} type="button" className={"stand-wk" + (on ? " on" : "")} aria-pressed={on} onClick={() => setSel(w.from)}><StkChip n={w.row.s.stack} /><span className="tiny">{w.label.replace(/ \d{4}$/, "")}{isW(w) ? " · this week" : isLW(w) ? " · last week" : ""}<br /><span className="muted">{stkPct(w.row.s.pct)}</span></span></button>; })}
+          <button type="button" className={"stand-wk" + (per === "month" ? " on" : "")} aria-pressed={per === "month"} onClick={() => setSel("month")}>{mon ? <StkChip n={mon.row.s.stack} /> : null}<span className="tiny">Whole month<br /><span className="muted">{mon ? stkPct(mon.row.s.pct) : "–"}</span></span></button>
+          <button type="button" className={"stand-wk" + (per === "dates" ? " on" : "")} aria-pressed={per === "dates"} onClick={() => setSel("dates")}><span className="tiny">Custom dates<br /><span className="muted">from, to</span></span></button></div></Field>
+        {per === "dates" && <><Field label="From"><input className="input" type="date" value={cus.from} max={todayISO()} onChange={(e) => setCd({ ...cus, from: e.target.value })} /></Field>
+          <Field label="To"><input className="input" type="date" value={cus.to} max={todayISO()} onChange={(e) => setCd({ ...cus, to: e.target.value })} /></Field></>}</div></div>
+      <ErrorBox error={per === "dates" ? rq.error : null} />
+      {!cur ? (wait ? <Loading label="Working out your stack…" /> : per === "dates" && rq.error ? null : <div className="card"><Empty>{per === "month" ? "No stack yet. It starts the day after your first working day of the month." : per === "week" ? "No finished day this week yet. Today counts from tomorrow." : "No finished working day of yours in these dates."}</Empty></div>) : <>
+      <div className="card stack stk-card"><div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="row" style={{ gap: 12 }}><StkChip n={s.stack} lg /><div><h3>{name} · {cur.label}</h3><div className="small muted">{stkN(s.total)} of {lines.of} · {stkPct(s.pct)}. {cur.locked_by ? "Locked by " + cur.locked_by + " on " + stkDay(istISOOf(cur.locked_at)) + "." : "Work from " + stkDay(cur.first) + " to " + stkDay(cur.upto) + "." + (per === "month" ? "" : " " + (desk === "ar" || post ? "Quality, PKT % and Team player are" : "PKT % and Team player are") + " the whole month's.")}</div></div></div><button type="button" className="btn sm" onClick={show}>How it was worked out</button></div>
+        {post ? <><ErrorBox error={tq.error} />{!tr ? (tq.error ? null : <Loading />) : <div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead mine sd={{ lines, label: cur.label }} word={cur.label} />
+          <tbody><PostBoardRow mine r={tr} x={r} act={{ onOpen: show }} goal={tq.data.quality_goal} basisTxt={(x) => fmtMoney(x.posted_done) + " of " + fmtMoney(x.expected_done)} /></tbody></table></div>}</>
+          : <div className="table-wrap"><table className="t stk-t"><StackAssocHead mine sub={r.sub} /><tbody><StackAssocRow mine r={r} onOpen={show} /></tbody></table></div>}</div>
+      </>}
+      <MyFeedback box perf />
+      {open && cur && <M r={r} label={cur.label + (per === "month" && !cur.locked_by ? ", so far" : "")} lines={lines} trend={trend} onClose={() => setOpen(false)} />}
+    </>}
+  </div>;
 }
 /* Expand and collapse (owner, 23 Dec 2026: "expand & collaps options in Stack table"): a click on a team lead's row opens or closes
    their people, and FoldAll does it for every team. One rule for the stack tables, their compare and Live. */
@@ -5381,14 +5464,15 @@ function FbTime({ r, onClose, onDone }) {
   </Modal>;
 }
 /* What a person was sent (owner: by email, on the bell and here). box: on top of My quality and the EV page, hidden while there is nothing. */
-function MyFeedback({ box, go }) {
+/* perf: on My performance (owner, 29 Dec 2026: "can also see the feedback received from their supervisor"), always there, also with none yet */
+function MyFeedback({ box, perf }) {
   const q = useRpc("people.fbMine", {}, []), d = q.data, [all, setAll] = useState(!box), [busy, setBusy] = useState("");
   const read = async (id) => { setBusy(id); try { await rpc("people.fbRead", { id }); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(""); };
   if (!d) return box ? null : <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
-  if (box && !d.rows.length) return null;
+  if (box && !perf && !d.rows.length) return null;
   const rows = all ? d.rows : d.rows.slice(0, Math.max(1, Math.min(3, d.unread)));
   return <div className="stack my-fb">{!box && <div><h1>My feedback</h1><div className="sub">Your daily feedback and weekly reviews, newest first.</div></div>}
-    <div className="card tight"><div className="row between"><h3>{box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
+    <div className="card tight"><div className="row between"><h3>{perf ? "Feedback from my supervisor" : box ? "My feedback" : d.unread ? d.unread + " to read" : "All read"}</h3>{box && d.rows.length > rows.length && <button className="btn sm link" onClick={() => setAll(true)}>Show all {d.rows.length}</button>}</div>
       {d.time && <div className="small muted">{FB_STAGE_UI[d.time.stage][0]}{d.time.end ? ": " + fbShort(d.time.start) + " to " + fbShort(d.time.end) : ""}{d.time.extended ? ". Extended: " + d.time.why : ""}</div>}
       {!rows.length && <Empty>No feedback yet. It comes here, to your email and to the bell.</Empty>}
       {rows.map((r) => <div key={r.id} className="mt" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}><div className="row between mb"><b>{r.kind === "week" ? "Weekly" : "Daily"} · {fbPer(r.kind, r.day, r.to)}</b><span className={"badge " + (r.read_at ? "green" : "teal")}>{r.read_at ? "Read " + fbShort(istDay(r.read_at)) : "New"}</span></div>
@@ -5564,9 +5648,9 @@ function PosterDashboard(props) {
   const [tab, setTab] = useState("me");
   return (
     <div className="stack">
-      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["desk", "Desk dashboard"]].map(([k, l]) =>
+      <div className="seg2" role="tablist" aria-label="Dashboard" style={{ alignSelf: "flex-start" }}>{[["me", "My performance"], ["stack", "My stack"], ["desk", "Desk dashboard"]].map(([k, l]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : <DeskDashboard {...props} />}
+      {tab === "me" ? <><div><h1>My performance</h1><div className="sub">What you posted against your target, your desk, your quality and your time on floor, for the dates picked.</div></div><PostTeamStatus {...props} /><PeopleCompare me={props.me} own scopeFixed="posting" /></> : tab === "stack" ? <MyPerformance {...props} embedded /> : <DeskDashboard {...props} />}
     </div>
   );
 }
@@ -5575,13 +5659,20 @@ const pctQ = (q) => (q == null ? null : Math.round(q * 1000) / 10);
 const qStamp = (q, goal = 0.98) => q == null ? <span className="muted">–</span> : <span className={"stamp " + (q >= goal ? "good" : q >= 0.95 ? "warn" : "bad")}>{pctQ(q)}%</span>;
 /* board: the team lead's and the admin's one dashboard, with the posting stack of the month the dates end in on each row. */
 /* One poster on the one dashboard: r their work for the dates picked (pteam.status), x their month in points (pstack.month). */
-function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
-  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 };
+/* mine: the poster's own row on My stack: no rank, and the name opens how the stack was worked out */
+const PostBoardHead = ({ sd, word, mine }) => <thead>
+      <tr className="pb-grp"><th colSpan={mine ? 1 : 2} /><th colSpan={2} className="pb-s">Stack{sd && !mine ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
+      <tr>{!mine && <th title="Rank in the month's stack">#</th>}<th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
+        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
+        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
+        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>;
+function PostBoardRow({ r, x, act, mine, goal, basisTxt, onDays, onCoach, onTarget, onNote }) {
+  const s = x && x.s, can = !!(x && x.can_edit), openIt = x && act ? () => act.onOpen(x) : undefined, typed = (field) => () => act.onEdit(x, field), link = { padding: 0 }, inM = mine ? "" : " in the month";
   const pt = (v, max, cls, tip) => <td className={"num" + (cls || "") + (openIt ? " click" : "")} onClick={openIt} title={tip}>{s ? <StkSc v={v} max={max} /> : <span className="muted">–</span>}</td>;
   const att = [r.al ? r.al + " AL" : "", r.lwp ? r.lwp + " LWP" : "", r.late ? r.late + " late" : ""].filter(Boolean).join(" · ");
   return <tr>
-    <td className="muted">{x ? x.rank : "–"}</td>
-    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={onDays} title={"Day by day for " + r.name}>{r.name}</button>
+    {!mine && <td className="muted">{x ? x.rank : "–"}</td>}
+    <td className="who"><button type="button" className="btn link biller-link" style={link} onClick={mine ? openIt : onDays} title={mine ? "How it was worked out" : "Day by day for " + r.name}>{r.name}</button>
       <div className="tiny muted">{[r.emp_id, r.doj ? "joined " + fmtDate(r.doj) : "", r.left_on ? "left " + fmtDate(r.left_on) : "", x && x.locked ? "locked" : ""].filter(Boolean).join(" · ")}{!r.emp_id && <span className="red-ink">No Emp ID</span>}</div>
       {!["Production", "Working"].includes(r.status) && <span className={"badge " + (TS_STATUS_TONE[r.status] || "gray")}>{r.status}</span>}
       {r.can_act && <button type="button" className="btn link tiny" style={link} onClick={onCoach} title="Last 30 days and the 1:1 notes">Coaching card</button>}</td>
@@ -5597,9 +5688,9 @@ function PostBoardRow({ r, x, act, goal, basisTxt, onDays, onCoach, onTarget, on
     <td className="num">{fmtHM(r.on_floor_min)}<div className="tiny muted">of {fmtHM(r.floor_needed_min)}</div>{r.break_min != null && <div className={"tiny " + (r.brk_over ? "amber-ink" : "muted")} title={r.brk_over ? plural(r.brk_over, "day") + " over 1 h" : "Breaks + idle"}>{fmtHM(r.break_min + (r.idle_min || 0))}{r.brk_over ? " · " + r.brk_over + " over" : ""}</div>}</td>
     <td className="num">{att || <span className="muted">–</span>}<div className="tiny muted">{r.present} of {r.working} in</div></td>
     <td className="num">{r.esc_n ? <span className="badge red">{r.esc_n}</span> : <span className="muted">–</span>}</td>
-    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + " in the month · " + stkPct(x.pct) : "Not on this month's stack")}
-    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + " in the month" : "")}
-    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP in the month" : "")}
+    {pt(s && s.prod, 10, " pb-s", x ? fmtMoney(x.achieved) + " of " + (x.expected == null ? "no target" : fmtMoney(x.expected)) + inM + " · " + stkPct(x.pct) : "Not on this month's stack")}
+    {x && x.quality_from !== "audit" ? <td className="num"><StkSc v={s.qual} max={10} /><div><StkTyped can={can} empty={x.quality == null} typed={x.quality_typed} text={stkPct(x.quality)} hint="No line of theirs was audited this month: the team lead types the quality" onEdit={typed("quality")} /></div></td> : pt(s && s.qual, 10, "", x ? stkPct(x.quality) + inM : "")}
+    {pt(s && s.att, 10, "", x ? stkN(x.al, 1) + " AL · " + stkN(x.lwp, 1) + " LWP" + inM : "")}
     <td>{x ? <StkTyped can={can} typed={x.tp_typed} text={x.tp ? "Yes" : "No"} hint="Team player: Yes unless the team lead changes it" onEdit={typed("tp")} /> : null}
       {x && <div className="pb-pkt"><StkTyped can={can} empty={x.pkt == null} typed={x.pkt_typed} text={stkPct(x.pkt)} hint="PKT score" onEdit={typed("pkt")} /></div>}</td>
     {pt(s && s.others, 5, "", x ? x.late + " late · " + plural(x.brk, "day") + " breaks over" : "")}
@@ -5648,12 +5739,7 @@ function PostTeamStatus({ board, go }) {
     return { posted: sum(gr, (r) => r.posted), attain: x > 0 ? Math.round(p / x * 1000) / 10 : null, completed: sum(gr, (r) => r.completed), past: sum(gr, (r) => r.past_now), quality: n ? (n - sum(gr, (r) => r.errors)) / n : null,
       floor: gr.some((r) => r.on_floor_min != null) ? sum(gr, (r) => r.on_floor_min) : null }; };
   const boardTable = (sd, act) => { const by = new Map(((sd && sd.rows) || []).map((x) => [x.id, x])), rankOf = (r) => (by.has(r.id) ? by.get(r.id).rank : 9999);
-    return <><div className="table-wrap"><table className="t stk-t pboard"><thead>
-      <tr className="pb-grp"><th colSpan={2} /><th colSpan={2} className="pb-s">Stack{sd ? " · " + STK_MON[Number(sd.month.slice(5, 7)) - 1] : ""}</th><th colSpan={8} className="pb-s">Work · {word}</th><th colSpan={5} className="pb-s">Stack points{sd ? " · " + sd.label : ""}</th><th className="pb-s" /></tr>
-      <tr><th title="Rank in the month's stack">#</th><th>Poster</th><th className="pb-s">Stack</th><th className="r">Total<small>of {sd ? sd.lines.of : 35}</small></th><th className="r pb-s" title="$ a day: the person's own target, else the clients' targets by the days posted on each">Target<small>$ a day</small></th><th className="r">Posted</th><th className="r">Attainment</th>
-        <th className="r" title="Claims the person completed on the desk, sent back to AR, and past TAT now">Desk</th><th className="r">Quality</th><th className="r">On floor<small>breaks + idle</small></th><th className="r">Attendance</th><th className="r" title="Escalations as our error">Esc.</th>
-        <th className="r pb-s" title="Productivity">Prod.<small>of 10</small></th><th className="r">Quality<small>of 10</small></th><th className="r" title="Attendance">Attend.<small>of 10</small></th><th title="Typed by the team lead">Team player<small>PKT %</small></th>
-        <th className="r" title="Late login, breaks over 60 min, team player and PKT">Others<small>of 5</small></th><th className="pb-s">Comment</th></tr></thead>
+    return <><div className="table-wrap"><table className="t stk-t pboard"><PostBoardHead sd={sd} word={word} />
       <tbody>{groups.map((g) => { const key = g.key || "none", isOpen = !closed[key], gs = groupSum(g.rows), st = g.rows.map((r) => by.get(r.id)).filter(Boolean), av = (f) => (st.length ? st.reduce((a, x) => a + f(x), 0) / st.length : null);
         return <React.Fragment key={key}>
           <tr className="lead-grp click" onClick={() => setClosed((c) => ({ ...c, [key]: isOpen }))}><td>{isOpen ? "▾" : "▸"}</td><td><b>{g.name}</b><div className="tiny muted">{plural(g.rows.length, "poster")}</div></td>
@@ -11874,7 +11960,7 @@ function LedgerDecideModal({ lg, decision, rids, n, rows, onClose, onDone }) {
       : <div className="small"><b>{plural(res.done, "row")} done.</b>{res.skipped.length > 0 && <ul>{res.skipped.map((s) => <li key={s.rid}>Row {s.row}: {s.why}</li>)}</ul>}</div>}
   </Modal>;
 }
-/* 2.300.0 (owner, 29 Dec 2026, REC): the fax details of a two-sheet Submission ledger's row, under the patient */
+/* 2.301.0 (owner, 29 Dec 2026, REC): the fax details of a two-sheet Submission ledger's row, under the patient */
 const LEDGER_FAX_COLS = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Type", "DOB", "File Name/Location", "Page No.", "Auth#", "Primary Ins ID#", "AR Notes"];
 function LedgerFaxLines({ m }) {
   if (!m) return null;
@@ -11897,7 +11983,7 @@ function FaxLedgerStrip({ clientId, only, onPick }) {
   const n = (l, k) => (l.counts && l.counts[k]) || 0;
   return <>{ls.map((l) => {
     const mine = !l.all ? (l.by_emp.find((x) => x.emp === q.data.me) || { entered: 0, submitted: 0 }) : null;
-    const shut = !open[l.id], word = l.two ? "Submission ledger" : "Fax entry ledger";   // two: the Submission ledger with its two sheets (2.300.0)
+    const shut = !open[l.id], word = l.two ? "Submission ledger" : "Fax entry ledger";   // two: the Submission ledger with its two sheets (2.301.0)
     return <div key={l.id} className="card fax-strip" id={"fax-" + l.id}>
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
         <div><b>📠 {l.client_name} · {word} · {l.title}</b>
@@ -14469,7 +14555,7 @@ function EvAudit({ me, go }) {
    0%. The auditors are the Submission team leads of the client and the admin. Ops: sqa.*; the Excel has her tracker's sheets. ---------- */
 const SQA_FILTERS = [["todo", "To audit"], ["done", "Audited"], ["wrong", "With an error"], ["all", "All"]], SQA_TYPE_TONE = { Critical: "red", Major: "amber", Minor: "gray" };
 const sqaScoreUi = (a) => <span className={"badge " + (a.score >= 0.98 ? "green" : a.score >= 0.8 ? "amber" : "red")}>{stkPct(a.score)}</span>;
-const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"] : a.rb_state === "agreed" ? ["green", "Rebuttal agreed"] : a.score >= 1 ? ["green", "No error"] : a.fixed_at ? ["green", "Fixed " + fmtWhen(a.fixed_at)] : ["red", a.rb_state === "disagreed" ? "To fix (rebuttal not agreed)" : "To fix"]);
+const sqaState = (a) => (a.rb_state === "raised" ? ["amber", "Rebuttal waiting"] : a.rb_state === "agreed" ? ["green", "Rebuttal agreed"] : a.score >= 1 ? ["green", "No error"] : a.fixed_at ? ["green", "Fixed " + fmtWhen(a.fixed_at)] : ["red", a.rb_state === "disagreed" ? "Rework to do (rebuttal not agreed)" : "Rework to do"]);
 const SqaState = ({ a }) => { const [c, l] = sqaState(a); return <span className={"badge " + c}>{l}</span>; };
 const sqaWrong = (a) => (a.wrong.length ? a.wrong : a.before || []);
 const SqaWrong = ({ a }) => <>{sqaWrong(a).map((w) => <div key={w.key} className="small"><b>{w.name}:</b> {w.note}</div>)}{a.remarks ? <div className="tiny muted">Remarks: {a.remarks}</div> : null}</>;
@@ -14605,19 +14691,27 @@ function SqaAnswers({ what, version, onOpen, onChanged }) {
     {say && <PqaSayModal title={"Rebuttal · claim " + say.claim_no} sub={say.submitter_name + ": " + say.rb_reason} label="Your answer: why" extra={[["disagree", "Disagree", ""], ["agree", "Agree (take the error off)", "primary"]]} onClose={() => setSay(null)}
       onSay={async (note, verdict) => { await rpc("sqa.verdict", { id: say.id, verdict, note }); toast("Answer saved."); onChanged(); }} />}</div>;
 }
-/* a submitter's own audits: the month's score, and their errors to fix or rebut */
+/* a submitter's own audits, the same boxes and words as AR's and Posting's My quality (owner, 29 Dec 2026): the score, the rework to do,
+   the rebuttals, and every audited claim */
 function SqaMine({ onChanged }) {
-  const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null);
+  const q = useRpc("sqa.mine", {}, []), d = q.data, [say, setSay] = useState(null), [pick, setPick] = useState("");
   if (!d) return <div className="card"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   const act = async (op, a, extra) => { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); }, todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", m = d.month;
+  const work = d.rows.filter(todo), reb = d.rows.filter((a) => a.rb_state), wait = reb.filter((a) => a.rb_state === "raised"), cur = pick || (work.length ? "rework" : "all"), rows = cur === "rework" ? work : cur === "rebut" ? reb : d.rows;
   return <div className="stack">
-    <div className="grid g4"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
-      <Kpi label="To fix" value={fmtInt(d.rows.filter(todo).length)} sub="fix the claim, then Fixed it" tone={d.rows.some(todo) ? "bad" : undefined} /><Kpi label="My rebuttals waiting" value={fmtInt(d.rows.filter((a) => a.rb_state === "raised").length)} sub={"within " + d.rebut_hours + " working hours of the audit"} /></div>
-    <div className="card tight"><div className="row" style={{ gap: 8 }}><h3>My audited claims with an error</h3><CsvBtn rows={d.rows} name="My submission audit" style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
+    <div className="grid g3"><Kpi label="My submission quality this month" value={stkPct(m.score)} sub={"pass " + Math.round(d.pass * 100) + "% · " + plural(m.audited, "claim") + " audited · " + m.failed + " with an error"} tone={m.score == null ? undefined : m.score < d.pass ? "bad" : "good"} />
+      <Kpi label="Last 7 days" value={stkPct(d.week.score)} sub={plural(d.week.audited, "claim") + " audited"} /><Kpi label="Critical / Major / Minor" value={m.types.join(" / ")} sub="this month" />
+      <Kpi label="My top error" value={m.top_error ? m.top_error.name : "–"} sub={m.top_error ? plural(m.top_error.n, "time") : ""} />
+      <Kpi label="Rework to do" value={fmtInt(work.length)} sub="fix the claim, then Fixed it" tone={work.length ? "bad" : undefined} onClick={() => setPick("rework")} /><Kpi label="My rebuttals waiting" value={fmtInt(wait.length)} sub={"within " + d.rebut_hours + " working hours of the audit"} onClick={() => setPick("rebut")} /></div>
+    <div className="card tight"><div className="row" style={{ gap: 8, flexWrap: "wrap" }}><h3>My audited claims</h3>
+      <div className="seg2">{[["rework", "Rework to do", work.length], ["rebut", "Rebuttals", reb.length], ["all", "All audited", d.total]].map(([k, l, n]) => <button key={k} className={cur === k ? "on" : ""} onClick={() => setPick(k)}>{l} <b>{fmtInt(n)}</b></button>)}</div>
+      <CsvBtn rows={rows} name="My submission audit" style={{ marginLeft: "auto" }} make={sqaCsv} /></div>
       <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Client</th><th>What is wrong</th><th className="r">Score</th><th>Audited</th><th>State</th><th></th></tr></thead>
-        <tbody>{d.rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.row.patient}</td><td className="small">{a.client}</td><td><SqaWrong a={a} />{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td className="num">{sqaScoreUi(a)}</td>
+        <tbody>{rows.map((a) => <tr key={a.id}><td className="mono small">{a.claim_no}</td><td className="small">{a.row.patient}</td><td className="small">{a.client}</td><td>{sqaWrong(a).length || a.remarks ? <SqaWrong a={a} /> : <span className="muted">–</span>}{a.rb_reason ? <div className="tiny muted">My rebuttal: {a.rb_reason}</div> : null}{a.rb_note ? <div className="tiny muted">Answer ({a.rb_by_name}): {a.rb_note}</div> : null}</td><td className="num">{sqaScoreUi(a)}</td>
           <td className="small">{fmtWhen(a.at)} · {a.auditor_name}</td><td><SqaState a={a} /></td><td className="nw">{todo(a) && <button className="btn sm" onClick={() => setSay({ how: "fixed", a })}>Fixed it</button>} {a.can_rebut && <button className="btn sm" onClick={() => setSay({ how: "rebut", a })}>Rebut</button>}</td></tr>)}
-          {!d.rows.length && <tr><td colSpan={8}><Empty>No error found on your claims.</Empty></td></tr>}</tbody></table></div></div>
+          {!rows.length && <tr><td colSpan={8}><Empty>{cur === "rework" ? "No rework to do." : cur === "rebut" ? "No rebuttal." : "No audit of your work yet."}</Empty></td></tr>}</tbody></table></div>
+      {d.total > d.rows.length && <div className="tiny muted mt8">The first {fmtInt(d.rows.length)} of {fmtInt(d.total)} are listed.</div>}
+      <div className="tiny muted mt8">An error: Fixed it once the claim is right, or Rebut with your reason. A rebuttal goes to the auditor. If they agree, the error comes off and your score is revised at once.</div></div>
     {say && (say.how === "fixed" ? <PqaSayModal title={"Fixed · claim " + say.a.claim_no} sub="Fix the claim first." label="What you fixed" onClose={() => setSay(null)} onSay={async (note) => { await act("sqa.fixed", say.a, { note }); toast("Marked fixed."); }} />
       : <PqaSayModal title={"Rebut · claim " + say.a.claim_no} sub="Your rebuttal goes straight to the auditor." label="Why the claim is right" onClose={() => setSay(null)} onSay={async (reason) => { await act("sqa.rebut", say.a, { reason }); toast("Rebuttal sent."); }} />)}
   </div>;
@@ -15525,7 +15619,6 @@ function PqaMine({ meta, onChanged, onOpen }) {
   const act = async (op, a, extra) => { try { await rpc(op, { id: a.id, ...extra }); q.reload(); onChanged && onChanged(); } catch (e) { toast(e.message, "err"); throw e; } };
   const P = d.production.posting, S = d.production.submission, post = meta.poster || P.month_lines > 0, sub = meta.submitter || S.month_lines > 0, pct = (a, b) => (b ? Math.round(a / b * 100) + "%" : "–");
   return <div className="stack">
-    {post && <MyPostStackCard />}{sub && !post && <MyStackCard />}
     <div className="grid g4">
       {post && <><Kpi label="Posted today" value={fmtMoney(P.today_amount)} sub={plural(P.today_lines, "line")} tone="accent" /><Kpi label="My target a day" value={P.target != null ? fmtMoney(P.target) : "Not set"} sub={P.own_target ? P.why + " · " + P.why_by : P.target ? "Paid posted a day" : "your supervisor sets it on the client"} tone={P.target ? undefined : "warn"} />
         <Kpi label="Production today" value={pct(P.today_amount, P.target)} sub={fmtMoney(P.month_amount) + " this month · " + plural(P.month_lines, "line")} tone={P.target && P.today_amount >= P.target ? "good" : undefined} />
@@ -19447,6 +19540,7 @@ function App() {
     : view === "reports" && me.role === "supervisor" ? <ClaimsView {...props} initialTab="entries" />
     : (view === "queue" || view === "mydesk") && me.role === "supervisor" && !me.acting_lead ? <MyDeskView {...props} />
     : view === "history" ? <HistoryView {...props} />
+    : view === "mystack" ? <MyPerformance {...props} />
     : view === "roster" ? <RosterView {...props} />
     : view === "health" && me.is_admin ? <DataHealthView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />

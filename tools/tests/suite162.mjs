@@ -196,7 +196,7 @@ S("The page: cards, filters, then the rows; the console is the Breakdown popup (
   }
   ok("client wise: more than one client starts on the client list, one ledger at a time", /function LedgerClients\(/.test(src) && /clients\.length === 1 \? clients\[0\]\[0\]/.test(src) && /aria-label="Client"/.test(src));
   ok("card and popup styles", /\.ledger-cards\{/.test(html) && /\.ledger-console\{/.test(html) && /\.lc-bar\.neg i\{/.test(html));
-  ok("versions", /const VERSION = "2\.(?:(?:2\d\d|1(?:7[3-9]|[89]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:[3-9]\d\d|2\d\d|1(?:8[6-9]|9\d))\.\d+"/.test(src));
+  ok("versions", /const VERSION = "2\.(?:(?:[2-9]\d\d|1(?:7[3-9]|[89]\d))|[2-9]\d\d)\.\d+"/.test(W) && /const APP_VERSION = "2\.(?:[2-9]\d\d|1(?:8[6-9]|9\d))\.\d+"/.test(src));
 }
 
 const failed = results.filter((r) => !r.pass);

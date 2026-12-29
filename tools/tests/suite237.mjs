@@ -1,4 +1,4 @@
-/* Suite 237 (owner, 29 Dec 2026, REC; server 2.254.0 / page 2.300.0): one Submission ledger with two sheets, Fresh Claim Submission and
+/* Suite 237 (owner, 29 Dec 2026, REC; server 2.255.0 / page 2.301.0): one Submission ledger with two sheets, Fresh Claim Submission and
    AR Submission (AR's claims come with AR's notes), in place of the Fax entry ledger from January 2027. Made-up people and patients
    only (Testpatient; the fake Microsoft Graph of suite212). */
 import XLSX from "xlsx"; import fs from "fs"; import path from "path";

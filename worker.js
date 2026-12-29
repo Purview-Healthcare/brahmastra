@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.254.0";
+const VERSION = "2.255.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8680,7 +8680,7 @@ const isEvUser = (user) => !!user && userDepts(user).some((d) => EV_DEPT.test(d)
 const evOnly = (user) => !!user && !user.is_admin && isEvUser(user) && !userDepts(user).some((d) => AR_SIDE_DEPT.test(d));
 // What an EV person may call. Everything else is AR's work and is refused on the server, whatever the screen shows.
 // EV's claim checks (2.189.0): their list, its count, Done and the claim itself (claims.get only for a claim sent to EV)
-const EV_ALLOWED = /^(dentalev\.|stack\.save$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
+const EV_ALLOWED = /^(dentalev\.|stack\.(save|mine|mineLive|mineRange|mineWeeks)$|team\.(targets|setTargets|targetHistory)$|evfolders\.|daysum\.(get|preview|sendMe)$|auth\.|feedback\.|meta\.info$|settings\.get$|handoffs\.(list|count|close|assign)$|claims\.(get|timeline)$|attachments\.get$|workflow\.mine$|people\.fb(Mine|Read)$|sticky\.|wish\.|doubts\.|tasks\.(mine|count|get|update|file)$|notify\.(list|seen)$|bell\.|export\.log$)/;
 // An EV team lead (owner, 23 Dec 2026: "whatever is available for AR team lead, it should be available for all the team leads"): the
 // reports, Live, RACI, team tasks, escalations, files and client cards too; of the claims only the ones sent to EV (evClaimSql).
 const EV_LEAD_ALLOWED = /^(stack\.(month|compare|lock|unlock)$|pstack\.|pteam\.|people\.|live\.|sla\.|digest\.(spans|preview|sendMe)$|creport\.|raci\.|tasks\.|escalations\.|files\.(tree|month|rows|current)$|daysum\.|locations\.list$|users\.(list|directory)$|team\.leads$|clients\.(list|save|history|mails|setMail|saveResponsibility|saveDeskTeam|saveQa)$|ledger\.list$|reports\.(clientLeads|drishtiSession)$|claims\.(list|stats|summary|suggest)$|handoffs\.dashboard$)/;
@@ -9064,6 +9064,23 @@ async function stackLocks(env, month) {
    changed team lead after their team was locked stays there (one row, counted once); someone in no snapshot (moved into a team
    already locked) is still a draft, and is locked on their own by the next lock of their span. */
 const stackLockedIds = (locks) => { const ids = new Set(); for (const L of locks.values()) for (const r of L.data.rows || []) ids.add(r.id); return ids; };
+/* The month's draft rows for the people's own cards: worked out once for the whole floor and kept 10 minutes in this copy of the server,
+   so 500 people opening their page do not each work out the month. */
+const STACK_DRAFT_MS = 10 * 60000;
+let STACK_DRAFTS = new Map(), STACK_DRAFTS_DB = null;
+// span: any dates in place of the month (My performance: a week, custom dates); at most 40 workings are kept
+async function stackDraft(env, month, today, locked, post, span) {
+  if (env.DEMO && STACK_DRAFTS_DB !== env.DB) { STACK_DRAFTS = new Map(); STACK_DRAFTS_DB = env.DB; }   // "Reset demo data" swaps the database
+  const by = STACK_DRAFTS, keep = span && span.last < addDays(today, -7) ? STACK_DRAFT_MS * 6 : STACK_DRAFT_MS;   // an older week hardly changes: an hour
+  const k = (post ? "p|" : "a|") + month + "|" + today + "|" + (span ? span.first + ">" + span.last : locked.size), x = by.get(k), now = Date.now();
+  if (x && now - x.at >= 0 && now - x.at < keep) return x.v;
+  const live = post ? await pstackLive(env, month, today, locked, span ? { span } : undefined) : await stackLive(env, month, today, locked, span), v = { rows: live.rows, through: live.through };
+  // Submission's AR and Regular counts, as on the team lead's table
+  if (!post && v.rows.some((r) => r.sub)) ledgerCatPut(v.rows.filter((r) => r.sub), await ledgerCatCounts(env, "submission", live.first, live.through));
+  for (const [q, y] of by) if (now - y.at >= STACK_DRAFT_MS * 6) by.delete(q);
+  while (by.size >= 40) by.delete(by.keys().next().value);
+  by.set(k, { at: now, v }); return v;
+}
 /* What a lock by this viewer saves: each draft team of their span (its team lead's row and its people's rows), and on their own
    ("p:" and their id) the people of their span with no team lead, or whose team is already locked without them. */
 function stackLockPlan(live, span, locks) {
@@ -10720,7 +10737,7 @@ function reviewParts(text) {
 const LEDGER_KINDS = ["posting", "submission"];
 // 2.199.0: the Fax entry ledger (REC): its own layout, read by faxSyncOnce; a Submission desk ledger for who sees it
 const LEDGER_KINDS_ALL = [...LEDGER_KINDS, "fax"];
-/* ---- 2.254.0 (owner, 29 Dec 2026, REC: "create two separate sheets in one workbook: Fresh Claim Submission and AR Submission, in this sheet
+/* ---- 2.255.0 (owner, 29 Dec 2026, REC: "create two separate sheets in one workbook: Fresh Claim Submission and AR Submission, in this sheet
    AR claims should come with AR notes"; "One ledger, two sheets"): a Submission ledger with layout 'two'. It takes the place of the client's
    Fax entry ledger. Its columns are read under the Submission ledger's own names, so every check and what follows in AR stay the same:
      Submission Mode = Mode, Submission Comments = Comment; the sheet says the Submission type and the Category; Next step comes from
@@ -14514,6 +14531,49 @@ const OPS = {
     const by = [...new Set([...locks.values()].map((L) => L.by + " on " + stackShort(istISO(L.at))))];
     await audit(env, user, "stack.unlock", null, label + " unlocked: " + stackCount(locks.size, "team") + " (locked by " + by.join(", ") + "); it is a draft again");
     return { ok: true, unlocked: locks.size };
+  },
+  /* An associate's own stack while the month runs (owner, 29 Dec 2026: "Show it to all users"): their own draft row of this month, and of
+     the month before until it is locked. The same working as the team lead's report. kind "posting": the Posting stack. */
+  "stack.mineLive": async ({ env, user, payload }) => {
+    const desk = stackDeskOf(user), post = payload.kind === "auto" ? desk === "posting" : payload.kind === "posting", out = { drafts: [], post, desk, lines: post ? pstackLines() : stackLines() };
+    if (user.role !== "user" || post !== (desk === "posting")) return out;
+    const today = istISO(Date.now()), cur = today.slice(0, 7);
+    for (const m of [cur, stackMonthAdd(cur, -1)]) {
+      const locks = post ? await pstackLocks(env, m) : await stackLocks(env, m), locked = post ? new Set(locks.keys()) : stackLockedIds(locks);
+      if (locked.has(user.id)) continue;
+      const live = await stackDraft(env, m, today, locked, post), r = live.rows.find((x) => x.id === user.id);
+      // the extra production in their Achieved shows, not the team lead's files it came from (as stack.mine)
+      if (r) out.drafts.push({ month: m, label: stackMonthLabel(m), through: live.through, row: { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } });
+    }
+    return out;
+  },
+  /* My performance, week by week (owner, 29 Dec 2026: "we maintain a stack of weekly ... for this week where they stand and for this month",
+     "in this month an option to change dates to see weekly stack rank"): the person's own row a week, Monday to Sunday, a running week on its
+     finished days. No month: this week and the one before, newest first. month: every week with a day in it, oldest first. row null:
+     nothing finished in it yet. */
+  "stack.mineWeeks": async ({ env, user, payload }) => {
+    if (user.role !== "user") throw denied("This page is a person's own stack.");
+    const today = istISO(Date.now()), cur = today.slice(0, 7), month = payload.month ? str(payload.month, 10) : "", post = stackDeskOf(user) === "posting", monOf = (d) => addDays(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7)), from0 = [], weeks = [];
+    if (month && (!stackMonthOk(month) || month > cur || month < stackMonthAdd(cur, -12))) throw bad("Pick a month in the last 12.");
+    if (!month) from0.push(monOf(today), addDays(monOf(today), -7)); else for (let d = monOf(month + "-01"); d <= stackMonthEnd(month) && d <= today; d = addDays(d, 7)) from0.push(d);
+    for (const from of from0) {
+      const sun = addDays(from, 6), to = sun > today ? today : sun, live = await stackDraft(env, to.slice(0, 7), today, null, post, { first: from, last: to }), r = live.rows.find((x) => x.id === user.id && x.working > 0);
+      weeks.push({ from, to, through: live.through, label: stackShort(from) + " – " + stackShort(sun) + " " + sun.slice(0, 4), row: r ? { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } : null });
+    }
+    return { month, weeks };
+  },
+  /* My performance for any dates (owner, 29 Dec 2026: "same format as supervisor and should be able to see in custom dates, weekly"): the
+     person's own row worked out for those days, as the team lead's Compare with does (stack.compare). Nobody else's. */
+  "stack.mineRange": async ({ env, user, payload }) => {
+    if (user.role !== "user") throw denied("This page is a person's own stack.");
+    const today = istISO(Date.now()), from = isoDate(payload.from), to = isoDate(payload.to);
+    if (!from || !to) throw bad("Pick both dates.");
+    if (from > to) throw bad("The first date comes after the second.");
+    if (to > today) throw bad("Pick dates up to today.");
+    if (from < stackMonthAdd(today.slice(0, 7), -12) + "-01") throw bad("Pick dates in the last 12 months.");
+    if (addDays(from, 92) <= to) throw bad("Pick at most 92 days.");
+    const post = stackDeskOf(user) === "posting", live = await stackDraft(env, to.slice(0, 7), today, null, post, { first: from, last: to }), r = live.rows.find((x) => x.id === user.id);
+    return { from, to, through: live.through, label: stackShort(from) + " – " + stackShort(to) + " " + to.slice(0, 4), row: r ? { ...r, ...(r.extra_files ? { extra_files: [] } : {}), locked: false, can_edit: false } : null };
   },
   /* An associate's own stack (My day's My stack card): their rows of the locked months only, newest first. */
   "stack.mine": async ({ env, user }) => {
@@ -19816,7 +19876,13 @@ const OPS = {
   "sqa.mine": async ({ env, user }) => {
     const emp = String(user.emp_id || "").toUpperCase(), month = isoToday().slice(0, 7), late = subWorkingHours(Date.now(), QA_REBUT_HOURS);
     const list = await all(env, "SELECT a.*, c.name AS client FROM sqa_audits a LEFT JOIN clients c ON c.id = a.client_id WHERE a.submitter_id = ? OR (? <> '' AND a.submitter_emp = ?) ORDER BY a.at DESC LIMIT 2000", user.id, emp, emp);
-    return { pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, month: sqaFig(list.filter((a) => a.work_day.startsWith(month))), rows: list.filter((a) => a.score < 1 || a.rb_state).slice(0, 200).map((a) => ({ ...sqaShow(a), can_rebut: a.score < 1 && !a.rb_state && !a.fixed_at && a.at >= late })) };
+    // the same boxes as AR's My quality (owner, 29 Dec 2026: "even Audit tab is not like posting & ar"): every audited claim, the rework to do first
+    const inM = list.filter((a) => a.work_day.startsWith(month)), wk = addDays(isoToday(), -6), todo = (a) => a.score < 1 && !a.fixed_at && a.rb_state !== "raised", errs = new Map();
+    for (const a of inM) for (const w of jsonListAny(a.wrong_json)) errs.set(w.key, (errs.get(w.key) || 0) + 1);
+    const top = [...errs].sort((x, y) => y[1] - x[1])[0], T = (t) => inM.filter((a) => a.score < 1 && a.error_type === t).length;
+    const rank = (a) => (todo(a) ? 0 : a.rb_state === "raised" ? 1 : 2);
+    return { pass: QA_PASS, rebut_hours: QA_REBUT_HOURS, month: { ...sqaFig(inM), types: [T("Critical"), T("Major"), T("Minor")], top_error: top ? { name: (SQA_BY.get(top[0]) || { name: top[0] }).name, n: top[1] } : null }, week: sqaFig(list.filter((a) => a.work_day >= wk)),
+      total: list.length, rows: [...list].sort((a, b) => rank(a) - rank(b)).slice(0, 300).map((a) => ({ ...sqaShow(a), can_rebut: a.score < 1 && !a.rb_state && !a.fixed_at && a.at >= late })) };
   },
   "sqa.fixed": async ({ env, user, payload }) => {
     const a = await sqaMineRow(env, user, payload.id);

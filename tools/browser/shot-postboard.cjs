@@ -48,8 +48,11 @@ let bad = 0; const ok = (n, c, x) => { console.log((c ? "  PASS " : "  FAIL ") +
   }, { FEED, DAYS, RATE, month });
   if (tok.err) console.log("  note: PKT not saved:", tok.err);
   const as = async (k) => { await p.evaluate((x) => { window.__setToken(x); sessionStorage.setItem("brahmastra2:token", x); }, tok[k]); await p.reload(); await t(3000); await p.evaluate(() => { location.hash = "#/dashboard"; }); await t(3500); };
+  // the poster: My stack inside My performance
+  await as("PT-1"); let tx = "";
+  await p.click('[aria-label="Dashboard"] button:has-text("My stack")'); await t(3500); tx = await main(); ok("My stack inside it: production in $, quality, breaks, time on floor, the supervisor's table, no day by day (owner, 29 Dec 2026)", /This week/.test(tx) && /This month/.test(tx) && /IMPROVE THIS FIRST|Stack 5 is the top/i.test(tx) && /On floor/i.test(tx) && !/Break a day/i.test(tx) && !/Day by day/i.test(tx) && (await p.locator(".main .pboard tbody tr").count()) === 1 && /Attainment/i.test(tx) && /Whole month/.test(tx) && /Custom dates/i.test(tx) && /Posted/i.test(tx) && /\$4,\d{3}|\$4\.\dk/i.test(tx) && !/Bina/.test(tx), tx.slice(0, 1200)); await shot("8-poster-my-stack.png");
   // the posting team lead
-  await as("T2"); let tx = await main();
+  await as("T2"); tx = await main();
   const tabs = (await p.locator('[aria-label="Dashboard"] button').allInnerTexts()).join("|");
   ok("the tabs: one dashboard, Desk dashboard", tabs === "Team status & Stack Rank|Desk dashboard", tabs);
   ok("one table, one row a poster: the work and the stack side by side", (await p.locator(".pboard").count()) === 1 && (await p.locator(".pboard tbody tr").count()) === 7 && /Attainment/i.test(tx) && /PKT %/i.test(tx) && /Stack average/i.test(tx), tx);
