@@ -93,8 +93,8 @@ ok("I-03: closing 3 claims answers changed: 3 (the page says Closed: 3 claims.),
 ok("I-03: reopening the 3 answers changed: 3", (await A("claims.setState", { ids: closeIds, state: "open" })).changed === 3);
 ok("I-03: excluding the 3 answers changed: 3", (await A("claims.setState", { ids: closeIds, state: "excluded" })).changed === 3);
 ok("I-03: closing 1 claim (from excluded) answers changed: 1", (await A("claims.setState", { ids: closeIds.slice(0, 1), state: "closed" })).changed === 1);
-await A("claims.setState", { ids: closeIds, state: "closed" });
-// a later file has the 3 closed claims again, so it reopens them; undoing that file puts them back to closed
+await A("claims.setState", { ids: closeIds, state: "closed", reason: "Closed in fresh file" });
+// a later file has the 3 claims (closed by a file, not by the team: 2.260.0) again, so it reopens them; undoing that file puts them back to closed
 const up2 = await upload("s44-close-2.xlsx", [1, 2, 3].map(mk));
 const und = await A("inventory.undoBatch", { batch_id: up2.batch_id });
 const backClosed = (await A("claims.list", { client_id: sun.id, q: "Sample, Close", state: "closed", page_size: 50 })).total;

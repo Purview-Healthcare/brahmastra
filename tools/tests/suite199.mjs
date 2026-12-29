@@ -91,7 +91,7 @@ for (const sc of [["rejection"], ["submission"], ["posting"], ["ev"], ["ar", "su
   await set({ scope_json: JSON.stringify(sc) }); const a = charts((await mineOf(A)).find((x) => x.id === sun.id));
   ok("scope " + sc.join(" + ") + ": drawn, arrows whole", a.length === sc.length && a.every((ch) => { const ids = new Set(ch.nodes.map((x) => x.id)); return ch.links.every(([x, y]) => ids.has(x) && ids.has(y)); }), a.map((x) => x.key)); }
 
-// owner, 29 Dec 2026 (page 2.306.0): "only AR submission is available, not the fresh submission"
+// owner, 29 Dec 2026 (page 2.308.0): "only AR submission is available, not the fresh submission"
 { const std = (name, ledger, as) => charts({ id: "x", name, scope: ["ar", "submission"], mine: [{ key: "submission", as: as || "std" }], people: { submission: { lead: "Sue Submitter", workers: [] } }, checker: "", tat: { submission: 48, recheck: 24, posting: 24 }, ledger: ledger || {}, pms: false })[0];
   const has = (ch, x, y) => ch.links.some((l) => l[0] === x && l[1] === y), clean = (ch) => new Set(ch.nodes.map((x) => x.col + ":" + x.row)).size === ch.nodes.length;
   const a = std("Hagion");
@@ -101,6 +101,7 @@ for (const sc of [["rejection"], ["submission"], ["posting"], ["ev"], ["ar", "su
   const me = std("Hagion", { submission: true }, "lead"); ok("giving out fresh claims is the supervisor's own step", box(me, "give").mine && box(me, "give").who === "You" && !box(me, "new").mine, box(me, "give"));
   const na = std("NAEC", { submission: true }, "lead"); ok("NAEC: the supervisor uploads the inventory", /inventory is uploaded/.test(box(na, "new").d) && box(na, "new").mine, box(na, "new"));
   const fx = std("REC", { fax: true }); ok("a fax ledger: the fax goes straight to the submitter", has(fx, "new", "do") && !box(fx, "give") && has(fx, "done", "fresh") && clean(fx), fx.nodes.map((x) => x.id));
+  const tw = std("REC", { submission: true, two: true }); ok("one workbook with two sheets: fresh claims start on their own sheet", has(tw, "new", "do") && /Fresh Claim Submission sheet/.test(box(tw, "new").d) && !box(tw, "give"), box(tw, "new"));
   const rj = charts({ id: "x", name: "R", scope: ["rejection"], mine: [{ key: "rejection", as: "std" }], people: {}, checker: "", tat: { submission: 48, recheck: 24 }, ledger: {}, pms: false })[0]; ok("rejections only: no fresh claims", !box(rj, "new") && !box(rj, "fresh")); }
 
 S("3. The tab, and a team lead only on Eligibility Verification");

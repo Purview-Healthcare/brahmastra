@@ -55,7 +55,7 @@ S("Supervisor review (owner, 16 Dec 2026): posting rows sent to AR wait for the 
   ok("As the poster said (client): to the client through the AR team lead, the poster's reason kept", /^Supervisor: sent to client/.test((await lr("RV0")).result) && /_back$/.test(k0.handoff_status), [(await lr("RV0")).result, k0.handoff_status]);
   const h1 = await row1("SELECT * FROM handoffs WHERE claim_id = ? AND from_dept = 'to_ar'", cs[1].id);
   ok("Send to client on a row the poster sent to AR: reason says client, note has the poster's and the supervisor's words", /client/i.test(h1.reason) && /Paid less/.test(h1.note) && /Client must confirm/.test(h1.note), h1 && [h1.reason, h1.note]);
-  ok("Close: no help needed: the claim waits for the AR biller to close (never closed by posting)", k2.state !== "closed" && k2.handoff_status === "posted", [k2.state, k2.handoff_status]);
+  ok("Close: no help needed: the claim closes as posted, audit only", k2.state === "closed" && k2.handoff_status === "posted", [k2.state, k2.handoff_status]);
   ok("Close on a claim not in AR: recorded only, nothing added to AR", /recorded only/.test((await lr("RV3")).result) && !(await row1("SELECT id FROM claims WHERE client_id = ? AND patient = 'Testpatient Iyer'", sun.id)), (await lr("RV3")).result);
   r = await A("ledger.decide", { id: "lg-r", rids: ["RV0"], decision: "Send to AR", comment: "Again, made-up" });
   ok("a decided row is not decided twice", r.done === 0 && r.skipped.length === 1, r);

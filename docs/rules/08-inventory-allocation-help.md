@@ -106,6 +106,13 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
+**Closed stays closed** (owner, 29 Dec 2026, server 2.260.0 / page 2.306.0: "accounts that have already been closed are appearing
+again in the allocation list"). A claim the team closed in Brahmastra (the biller's entry or a team lead's Close) stays closed when a
+later file still lists it; its file details are refreshed and the upload says how many stayed closed. To work one again a team lead
+presses Reopen. The same for a claim Payment posting completed: open for audit only, never in allocation. A file still opens a claim that
+only an earlier file had closed and one that was excluded. Claims open again from before this: Upload inventory, with the client picked, shows **N closed claims came back** with
+See them and Close them again (op inventory.cameBack; only claims with nothing done since). (Check: suite239.)
+
 **Upload history** lists every batch. **Undo** removes the claims that upload added which nobody has
 opened or worked yet (no entry, never opened, no note, attachment or hand-off), also when the upload had already
 handed them to a biller, who is told in the bell; claims already opened or worked stay, so no work is lost. A claim
