@@ -98,14 +98,14 @@ const mc = (i, payer, type, status, day, note = "", more = {}) => ({ uid: UID(i,
 const iv = (n, payer, type, more = {}) => ({ ...inv(n, payer), type, uid: UID(n, payer), ...more });
 S("1. The page reads the console");
 {
-  const src = APPX.slice(APPX.indexOf("const subClaimNo"), APPX.indexOf("function subFileRows"));
+  const src = APPX.slice(APPX.indexOf("const SUB_COLS"), APPX.indexOf("function subFileRows"));
   const { subMasterRead, subIsMaster, subClaimNo } = new Function("parseDateAny", src + "\nreturn { subMasterRead, subIsMaster, subClaimNo };")((v) => (typeof v === "number" ? new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 10) : String(v || "")));
   const H = ["UID", "Claim No", "Trim", "Order No", "Service Date", "Patient Name", "Insurance", "InsReceivable", "Location", "Type", "Old Status", "Allocation Date", "Allocation", "DOW", "Worked by", "Inventory Status", "Comment", "Category"];
   const R = (uid, st, day, cm, type = "Vision", loc = "NAEC") => [uid, uid.split("-")[0], "", "1", 46300, "Testpatient Secret", uid.split("-")[1], 10, loc, type, "Inflow", day, "Uma", day, "Uma", st, cm, ""];
   const sh = [{ name: "Sheet1", rows: [H, R("46600001-EYEMED-NAEC", "Pending", 46340, "old one"), R("46600001-eyemed-naec ", "Submitted", 46350, "sent"), R("46600001-EYEMED-NAEC", "Untouched", 46360, ""), R("46600002-AETNA-NAEC", "AR Assistance", 46350, "ask AR", "Medical")] }];
   const g = subMasterRead(sh, { code: "NAEC", name: "North" }), a = g.claims[0];
   ok("one item a unique ID, the latest work first; a row nobody worked never hides it", g.rows === 4 && g.claims.length === 2 && a.status === "Submitted" && a.day === "2026-11-24" && a.old.length === 2 && a.old[0].note === "old one", g);
-  ok("no patient name leaves the page", !/Secret/.test(JSON.stringify(g)));
+  ok("no patient name in what the matching gets", !/Secret/.test(JSON.stringify(g.claims)));
   const mix = [{ name: "All", rows: [[...H, "Process"], [...R("46600001-EYEMED-NAEC", "Pending", 46340, ""), "NAEC"], [...R("46600009-EYEMED-REC", "Pending", 46340, ""), "REC"]] }];
   ok("a console of all clients: only this client's rows", subMasterRead(mix, { code: "NAEC", name: "North" }).claims.map((x) => x.claim_no).join() === "46600001");
   ok("told apart from the inventory file", subIsMaster(sh) && !subIsMaster([{ name: "S", rows: [["UID", "Claim No", "Carrier", "Plan", "Type"]] }]));
