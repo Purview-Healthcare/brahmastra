@@ -106,7 +106,7 @@ left out, and the result says how many rows, for which location, and that it is 
 team stopped working it: switch it on in Clients & locations if the work starts again, then upload again.
 Claims already in a switched-off location stay as they are.
 
-**Closed stays closed** (owner, 29 Dec 2026, server 2.259.0 / page 2.305.0: "accounts that have already been closed are appearing
+**Closed stays closed** (owner, 29 Dec 2026, server 2.260.0 / page 2.306.0: "accounts that have already been closed are appearing
 again in the allocation list"). A claim the team closed in Brahmastra (the biller's entry or a team lead's Close) stays closed when a
 later file still lists it; its file details are refreshed and the upload says how many stayed closed. To work one again a team lead
 presses Reopen. The same for a claim Payment posting completed: open for audit only, never in allocation. A file still opens a claim that

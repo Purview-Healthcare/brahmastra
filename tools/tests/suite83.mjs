@@ -176,7 +176,7 @@ S("Live: Brahmastra acts");
   const s = (await U.P1.as("ledger.sync", { id: LP.id })).results[0];
   ok("the sync acts on the rows that pass (close); the client-assistance row waits for the supervisor", s.ok && s.acted === 1 && s.counts.review === 2, s);
   const k1 = await claim(c1.id);
-  // 2.259.0 owner rule: a completed posting closes the claim, open for audit only
+  // 2.260.0 owner rule: a completed posting closes the claim, open for audit only
   ok("row 3's claim is closed as posted", k1.state === "closed" && k1.handoff_status === "posted" && k1.state_reason === "Payment posted (ledger)", k1);
   ok("row 3: Posted and closed", cell("posting", 3, "Brahmastra result") === "Posted and closed", cell("posting", 3, "Brahmastra result"));
   ok("row 5's claim is not sent yet: nothing in AR changed", !/_back$/.test((await claim(c3.id)).handoff_status || ""));

@@ -4,6 +4,7 @@ No patient data: the templates are empty. Brahmastra fills the Lists sheet's cli
 import openpyxl, base64, io, json, re, sys, os
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, Protection
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.utils import get_column_letter as L
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -173,10 +174,76 @@ fb, fl = build("fax", FAX, FAX_TYPES, [], [], ["Fax entry ledger", "", "HOW IT W
   "Fix the row in the sheet; Brahmastra reads it again at its next sync.", "",
   "COUNTS", "The Submission dashboard shows rows entered per data entry Emp ID and claims submitted per submitter Emp ID.",
   "Do not delete a row after Brahmastra sent it. Deleting it undoes nothing."])
+# 2.254.0 (owner, 29 Dec 2026, REC): one Submission ledger with two sheets: Fresh Claim Submission (it takes the place of the Fax entry ledger) and
+# AR Submission (each claim with AR's notes). One Submission Mode column, no Responsibility or Claim kind, four choices of Status, Submission
+# Comments. Next step fills by itself from Status (a locked formula). Headers the sync reads under another name: LEDGER_TWO_AS in worker.js
+TWO_STATUS = ["Submitted", "Not submitted", "Need AR assistance", "Need client assistance"]
+def two_sheets():
+    navy, blue, teal, amber, slate, rose, purple = "1F3A5F", "1D4ED8", "0F766E", "B45309", "475569", "9F1239", "6D28D9"
+    fax = lambda m: ("Fax entry", blue, "fax", [("Entry Date", 12, m, "date", ""), ("Fax Date", 12, m, "date", ""), ("Entered By (Emp ID)", 13, m, "text", ""), ("Type", 10, m, "text", "!A"),
+        ("File Name/Location", 28, m, "text", ""), ("Page No.", 9, m, "whole", ""), ("Auth#", 14, 0, "id", ""), ("Primary Ins ID#", 16, m, "id", "")])
+    # a fax claim has no Claim # yet: it is a must only for AR's claims
+    claim = lambda fresh: ("Claim", navy, "match", [("Claim # / Invoice", 18, 0 if fresh else 1, "id", ""), ("Account # / MRN", 13, 0, "id", ""), ("Patient name", 22, 1, "text", ""), ("DOB", 12, 1 if fresh else 0, "dob", ""), ("DOS", 12, 1, "date", ""),
+        ("Location", 13, 1, "text", "!D"), ("Payer", 16, 1, "text", "~E"), ("Payer ID", 10, 0, "id", ""), ("CPT", 10, 0, "id", ""), ("Billed", 11, 1, "money", "")])
+    notes = ("From AR", purple, "ar", [("AR Notes", 50, 0, "lock", "")])
+    rest = [("Submission Team", teal, "work", [("Submission date", 12, 1, "date", ""), ("Submission Mode", 13, 1, "text", "!C"), ("Clearinghouse batch #", 14, 0, "id", ""), ("Payer claim # (ICN)", 15, 0, "id", ""),
+              ("Status", 22, 1, "text", "!J"), ("Submission Comments", 44, 0, "text", "")]),
+            ("What next", amber, "next", [("Next step", 24, 0, "next", ""), ("Reason", 28, 0, "text", "!B"), ("Rejection code", 12, 0, "text", "~K"), ("Follow up after (days)", 11, 0, "days", "")]),
+            ("Who and when", slate, "who", [("Submitted by (Emp ID)", 13, 1, "text", "!F"), ("Date worked", 12, 1, "date", "")]),
+            ("Supervisor (from Brahmastra: locked)", rose, "sup", [("Supervisor decision", 18, 0, "lock", ""), ("Supervisor comment", 28, 0, "lock", ""), ("Supervisor Emp ID", 12, 0, "lock", "")]),
+            ("Filled by Brahmastra (locked)", purple, "back", [("Brahmastra result", 24, 0, "lock", ""), ("Problem", 36, 0, "lock", ""), ("AR / TL answer", 32, 0, "lock", ""), ("Synced on", 18, 0, "lock", ""), ("Row ID", 13, 0, "lock", "")])]
+    wb = openpyxl.Workbook(); rm = wb.active; rm.title = "Read me"; rm.column_dimensions["A"].width = 130; layout = {}
+    last = 2 + ROWS + 4000; fmt = {"date": "mm/dd/yyyy", "dob": "mm/dd/yyyy", "money": '"$"#,##0.00', "id": "@"}; grey = PatternFill("solid", fgColor="F1F5F9"); red = PatternFill("solid", bgColor="FECACA", fgColor="FECACA")
+    for key, name, groups in (("fresh", "Fresh Claim Submission", [fax(1), claim(True)] + rest), ("ar", "AR Submission", [claim(False), notes, fax(0)] + rest)):
+        ws = wb.create_sheet(name); flat = [(color, g, *it) for _, color, g, items in groups for it in items]; at = {it[2]: L(i) for i, it in enumerate(flat, 1)}; c = 1
+        for label, color, g, items in groups:
+            ws.merge_cells(start_row=1, start_column=c, end_row=1, end_column=c + len(items) - 1)
+            for k in range(c, c + len(items)): ws.cell(1, k).fill = PatternFill("solid", fgColor=color)
+            ws.cell(1, c, label).font = Font(bold=True, color="FFFFFF"); c += len(items)
+        for i, (color, g, h, w, req, k, lst) in enumerate(flat, 1):
+            cell = ws.cell(2, i, h + (" *" if req else "")); cell.font = Font(bold=True, color="FFFFFF"); cell.fill = PatternFill("solid", fgColor=color); cell.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+            cd = ws.column_dimensions[L(i)]; cd.width = w; lock = k in ("lock", "next"); cd.protection = Protection(locked=lock); cd.alignment = Alignment(vertical="top", wrap_text=h in ("AR Notes", "Submission Comments", "Problem"))
+            if lock: cd.fill = grey
+            if k in fmt: cd.number_format = fmt[k]
+            rng = f"{L(i)}3:{L(i)}{last}"; V = lambda **a: DataValidation(allow_blank=True, showErrorMessage=True, **a); dv = None
+            if lst: dv = V(type="list", formula1=f"=Lists!${lst[1]}$2:${lst[1]}$" + {"A": "3", "C": "5", "J": "5"}.get(lst[1], "600"), errorStyle="stop" if lst[0] == "!" else "warning", errorTitle="Pick from the list",
+                           error="Pick a value from the list." if lst[0] == "!" else "This is not in the list. Press Yes to keep it anyway.")
+            elif k in ("date", "dob"): dv = V(type="date", operator="between", formula1="DATE(1900,1,1)" if k == "dob" else "DATE(2000,1,1)", formula2="DATE(2100,12,31)", errorTitle="A date", error="Type a date, like 01/15/2027.")
+            elif k == "money": dv = V(type="decimal", operator="between", formula1="-1000000", formula2="1000000", errorTitle="An amount", error="Type a number, like 125.50 (no $ or text).")
+            elif k in ("whole", "days"): dv = V(type="whole", operator="between", formula1="1", formula2="365" if k == "days" else "100000", errorTitle="A number", error="Type a whole number, like 12.")
+            if dv: ws.add_data_validation(dv); dv.add(rng)
+        st, cm, sd, nx = at["Status"], at["Submission Comments"], at["Submission date"], at["Next step"]
+        for r in range(3, 3 + ROWS):
+            x = ws[f"{nx}{r}"]; x.value = f'=IF({st}{r}="Submitted","Submitted - AR follow up",{st}{r}&"")'; x.protection = Protection(locked=True); x.fill = grey
+        cf = lambda a, f, fill: ws.conditional_formatting.add(f"{a}3:{a}{last}", FormulaRule(formula=[f], fill=fill))
+        for v, hexc in zip(TWO_STATUS, ["DCFCE7", "FEE2E2", "FEF3C7", "DBEAFE"]): cf(st, f'${st}3="{v}"', PatternFill("solid", bgColor=hexc, fgColor=hexc))
+        cf(cm, f'AND(${st}3<>"",${st}3<>"Submitted",${cm}3="")', red); cf(sd, f'AND(${st}3="Submitted",${sd}3="")', red)
+        ws.freeze_panes = "D3"; ws.row_dimensions[2].height = 34; ws.auto_filter.ref = f"A2:{L(len(flat))}{2 + ROWS}"
+        p = ws.protection; p.sheet = True
+        for a in ("autoFilter", "sort", "insertRows", "deleteRows", "formatColumns", "formatRows", "formatCells"): setattr(p, a, False)
+        layout[key] = {"name": name, "cols": [{"h": h, "g": g, "need": bool(req), "kind": k} for (_, g, h, w, req, k, lst) in flat]}
+    lt = wb.create_sheet("Lists"); lt.sheet_state = "hidden"
+    for a, (h, vs) in {"A": ("Type", FAX_TYPES), "B": ("Reason", SUB_REASONS), "C": ("Submission Mode", SUB_MODES), "D": ("Location", []), "E": ("Payer", []), "F": ("Emp ID", []), "G": ("Name (from Shastra)", []), "J": ("Status", TWO_STATUS), "K": ("Codes", CODES)}.items():
+        lt[a + "1"] = h; lt.column_dimensions[a].width = 28
+        for n, v in enumerate(vs, 2): lt[f"{a}{n}"] = v
+    for l in ["Submission ledger", "", "TWO SHEETS", "Fresh Claim Submission: new claims from faxes. Data entry types the blue and navy columns; Entered By = your own Emp ID.",
+      "AR Submission: claims AR sent for submission, each with AR's notes. Brahmastra adds these rows.", "",
+      "SUBMISSION TEAM", "Fill Submission date, Submission Mode, Status, Submission Comments, your Emp ID and Date worked. Next step fills by itself from Status.",
+      "Submitted: Brahmastra checks the row and AR gets the claim back for follow up (15 days if Follow up after is empty). A fresh claim is added to AR by itself.",
+      "Need AR assistance / Need client assistance: the claim goes to the AR team lead. Write what is needed in Submission Comments.", "Not submitted: stays with you. Write why in Submission Comments.", "",
+      "HOW IT WORKS", "Brahmastra reads both sheets every 2 minutes (or press Sync now). Columns with * are a must. Grey columns are locked: nobody types there.",
+      "The Problem column says what to fix. Do not delete a row after Brahmastra acted on it. Deleting it undoes nothing."]: rm.append([l])
+    rm["A1"].font = Font(bold=True, size=14)
+    for row in rm.iter_rows(min_row=2):
+        if row[0].value and str(row[0].value).isupper(): row[0].font = Font(bold=True, color=navy)
+    wb.active = 1; buf = io.BytesIO(); wb.save(buf); open(os.path.join(HERE, "ledger_submission_two.xlsx"), "wb").write(buf.getvalue())
+    return base64.b64encode(buf.getvalue()).decode(), layout
+tb, tl = two_sheets()
 js = ("/* LEDGER_TPL_START (made by tools/ledger/ledger_template.py: do not edit by hand) */\n"
       f"const LEDGER_LAYOUT = {json.dumps({'posting': pl, 'submission': sl, 'fax': fl}, separators=(',', ':'))};\n"
+      f"const LEDGER_TWO = {json.dumps(tl, separators=(',', ':'))};\n"
       f"const LEDGER_LISTS = {json.dumps({'posting': {'next': POST_NEXT, 'reasons': POST_REASONS, 'modes': PAY_TYPES, 'pstatus': PAY_STATUS}, 'submission': {'next': SUB_NEXT, 'reasons': SUB_REASONS, 'modes': SUB_MODES, 'types': SUB_TYPES, 'status': SUB_STATUS, 'resp': RESPONSIBILITY, 'kinds': CLAIM_KINDS}, 'fax': {'types': FAX_TYPES}, 'sup': SUP}, separators=(',', ':'))};\n"
-      f'const LEDGER_TPL_B64 = {{ posting: "{pb}", fax: "{fb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
+      f'const LEDGER_TPL_B64 = {{ posting: "{pb}", two: "{tb}", fax: "{fb}", submission: "{sb}" }};\n/* LEDGER_TPL_END */')
 w = os.path.join(ROOT, "worker.js"); src = open(w).read()
 if "/* LEDGER_TPL_START" in src: src = re.sub(r"/\* LEDGER_TPL_START.*?/\* LEDGER_TPL_END \*/", lambda m: js, src, flags=re.S)
 else:

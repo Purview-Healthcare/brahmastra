@@ -1,4 +1,4 @@
-/* Suite 239 (owner, 29 Dec 2026; server 2.259.0): a claim the team closed stays closed when a later inventory file still lists it, and the
+/* Suite 239 (owner, 29 Dec 2026; server 2.260.0): a claim the team closed stays closed when a later inventory file still lists it, and the
    ones an earlier upload had opened again can be closed again. Made-up people and claims only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -56,7 +56,7 @@ await sql("UPDATE claims SET state = 'closed', handoff_status = 'posted', state_
 r = await upload([d]); ok("not one Posting completed: audit only, it stays closed", r.reopened === 0 && r.kept_closed === 1 && (await claim(d.id)).state === "closed", r);
 
 S("3. The ones already back are closed again");
-// as an upload before 2.259.0 left them: open, given out, the history says closed to open
+// as an upload before 2.260.0 left them: open, given out, the history says closed to open
 const reopenOld = async (cl) => { await sql("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES (?,?,?,?,?,?,?,?)", "ev-" + cl.id, cl.id, Date.now(), U("Lead Cs"), "Lead Cs", "refreshed", "old-upload.xlsx", JSON.stringify({ changes: { state: ["closed", "open"] } }));
   await sql("UPDATE claims SET state = 'open', assigned_to = NULL, assigned_at = NULL, state_reason = 'Reopened by fresh upload' WHERE id = ?", cl.id); };
 for (const cl of [e, f, g]) await closeIt(cl);
@@ -83,11 +83,11 @@ S("4. A claim Payment posting completed is for audit only");
 const inPool = async (id) => (await L("claims.eligible", { client_id: sun.id })).claims.some((y) => y.id === id);
 const [m, n, o] = pool.slice(8);
 const old = async (cl, ev) => { await sql("UPDATE claims SET state = 'open', assigned_to = NULL, handoff_status = 'posted', state_reason = ? WHERE id = ?", ev, cl.id); };
-// left open for AR by a ledger row before 2.259.0
+// left open for AR by a ledger row before 2.260.0
 await old(m, "Posted: AR to review and close");
 await sql("INSERT INTO ledger_reviews (claim_id, client_id, kind, ledger_id, ledger_kind, title, rid, row_no, code, reason, note, at, by_name) VALUES (?,?,'posted','x','posting','Dec 2026','R1',3,'','','',?,'Poster')", m.id, sun.id, Date.now());
 ok("one a ledger had left open for AR is not in the pool", !(await inPool(m.id)));
-// opened by an upload before 2.259.0, then given out
+// opened by an upload before 2.260.0, then given out
 await sql("INSERT INTO claim_events (id, claim_id, at, user_id, user_name, kind, text, data_json) VALUES ('ev-n', ?, ?, NULL, 'Lead Cs', 'refreshed', 'old-upload.xlsx', ?)", n.id, Date.now(), JSON.stringify({ changes: { state: ["closed", "open"] }, posted_closed: true }));
 await old(n, "Reopened by fresh upload"); await give(n);
 let bk = await back();
