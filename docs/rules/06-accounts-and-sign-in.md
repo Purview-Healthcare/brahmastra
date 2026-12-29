@@ -182,6 +182,14 @@ Save, and deploy if the editor asks.
   Sign out the next person starts on their own start page.
 - **Audit trail:** every sign-in (and how), wrong password and lock, opening a claim and its history, opening a file, and
   desk and file exports are recorded, with ids only: never a password, a code or a patient detail.
+- **Downloads and removed files** (owner, 29 Dec 2026, "build a & b", 2.247.0 / 2.293.0): every CSV or Excel file made in Brahmastra is a
+  line in the Audit trail: who, when, the file's name, how many rows, which client (or clients). An Excel file whose rows are not
+  counted says lines, headings included. Removing a file from a claim is a line too: who, when, which claim (its id is kept, the page looks
+  the number up); never the file's name, it can hold a patient's. It blocks nobody and waits for nothing. Filters: Downloads, Claim files
+  removed. A new download in the page must use `downloadText` or `saveBook`. Not covered: Print / PDF, and files made inside Third Eye and Drishti.
+- **OneDrive sign-in ends at sign-out** (same day): Sign out, the 30-minute sign-out and a session the server ended all forget Brahmastra's own
+  Microsoft sign-in in that browser, so the next person signs in to OneDrive themselves. Third Eye's and Drishti's own Microsoft sign-ins
+  stay (other app ids). Closing the tab without Sign out does not forget it.
 - **Security headers** on every server answer (no type guessing, no framing, no referrer, HTTPS only).
 - **No default first password:** on an empty database the first team lead is made only with the BOOTSTRAP_PASSWORD secret.
 - **Page content policy** (2.135.1): the page runs scripts only from Brahmastra and the script library site

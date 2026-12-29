@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.293.0";
+const APP_VERSION = "2.294.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -367,10 +367,27 @@ const by = (arr, keyFn) => { const m = new Map(); arr.forEach((x) => { const k =
 const mailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || "").trim());
 const domainOk = (email) => { const e = String(email || "").toLowerCase(); const d = e.slice(e.lastIndexOf("@") + 1); return ALLOWED_DOMAINS.some((p) => domainMatches(p, d)); };
 
-function downloadText(text, name, type = "text/csv;charset=utf-8") {
-  const blob = new Blob(["﻿" + text], { type });
+/* Every file made here goes to the Audit trail (owner, 29 Dec 2026): its name, how many rows and which clients, never what is in it.
+   It waits for nothing and stops nobody. info: rows (the list the file was made from: its clients are read from it), n (how many),
+   client_id, logged (the server wrote its own line when it gave the rows). */
+function logFile(name, info) {
+  if (!TOKEN || info.logged) return;
+  const who = new Set(); if (info.client_id) who.add(info.client_id); else for (const r of info.rows || []) { const c = r && (r.client_id || r.client_name || r.client); if (typeof c === "string" && c) who.add(c); }
+  rpc("export.log", { name, rows: info.n, lines: info.lines, clients: [...who].slice(0, 1000) }).catch(() => {});
+}
+// the rows of a CSV under its headings (a line break inside a quoted cell is not a new row)
+const csvRows = (text) => { let n = 0, q = false; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); if (c === 34) q = !q; else if (c === 10 && !q) n++; } return n; };
+// an Excel file: saved, then logged. With no count given, every filled line of its sheets counts, headings too
+function saveBook(wb, name, info = {}) {
+  XLSX.writeFile(wb, name);
+  const lines = () => Object.values(wb.Sheets).reduce((t, s) => t + new Set(Object.keys(s).filter((k) => k[0] !== "!" && s[k] && s[k].v !== "" && s[k].v != null).map((k) => k.replace(/^[A-Z]+/, ""))).size, 0);
+  logFile(name, { ...info, ...(info.n == null ? { n: lines(), lines: true } : {}) });
+}
+function downloadText(text, name, info = {}) {
+  const blob = new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  logFile(name, { ...info, n: csvRows(text) });
 }
 /* A cell that starts with = + - @, a tab or a carriage return would run as a formula in Excel: it gets a leading '
    (plain numbers, negative ones too, stay numbers). */
@@ -398,6 +415,8 @@ const allPages5000 = (op, payload) => rpcAllPages(op, payload, 5000);
 const TABLE_MAX = 5000;
 const tableNote = (shown, all, what, rest) => (all > shown ? <div className="small muted table-cap" style={{ padding: "8px 10px" }}>The table shows the first {fmtInt(shown)} of {fmtInt(all)} {what}, in its sort order. {rest} all {fmtInt(all)}.</div> : null);
 /* a CSV from a header row and array rows (the Production layout the server builds) */
+// whose claims a Production layout's rows are: its Project column holds the client
+const prodInfo = (r, client_id) => ({ client_id, rows: r.rows.map((x) => ({ client_name: x[r.header.indexOf("Project")] })) });
 function arrayCSV(header, rows) {
   const esc = (v) => { let s = csvSafe(v); if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"'; return s; };
   return [header.map(esc).join(",")].concat(rows.map((r) => r.map(esc).join(","))).join("\r\n");
@@ -1125,7 +1144,7 @@ function getLocalBackend() {
    connection dropped after the save), the same save sent again carries the same key, and the server gives the first answer instead of
    saving it again. The key is kept, in memory only, until an answer comes or ten minutes passed. */
 const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
-  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add"]);
+  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add", "export.log"]);
 const ONCE_KEYS = new Map();   // what was sent and got no answer: {at, key}
 function onceKey(what) {
   const now = Date.now(); for (const [k, x] of ONCE_KEYS) if (now - x.at > 600000 || ONCE_KEYS.size > 30) ONCE_KEYS.delete(k);
@@ -1206,7 +1225,7 @@ function maskPhi(doc) {
     doc.querySelectorAll("input, textarea").forEach((i) => { if (i.value && list.some((x) => i.value.includes(x))) i.value = "█".repeat(Math.min(i.value.length, 18)); });
   } catch (e) {}
 }
-function signedOut() { setToken(null); try { localStorage.removeItem("drishti:token:v1"); } catch (e) {} try { window.dispatchEvent(new CustomEvent("brahmastra:signedout")); } catch (e) {} }
+function signedOut() { setToken(null); msForget(); try { localStorage.removeItem("drishti:token:v1"); } catch (e) {} try { window.dispatchEvent(new CustomEvent("brahmastra:signedout")); } catch (e) {} }
 
 /* Upload mapped claims in chunks; the first chunk opens the batch. A part the server refuses (or a lost connection) stops the
    upload: the error carries how many claims the parts before it loaded (they stay loaded). hold: one location of a file split
@@ -4167,7 +4186,7 @@ function StackCompareView({ q, isTl, leadF, clientF, fileTitle, desk, deskNote }
       return isTl ? [x.name, (x.a || x.b).team_n, rk(x.b), rk(x.a), p(x.b, "prod"), p(x.a, "prod"), ...(allSub ? [x.b ? x.b.esc : "", x.a ? x.a.esc : ""] : [p(x.b, "quality"), p(x.a, "quality")]), p(x.b, "shrink"), p(x.a, "shrink"), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack")]
         : [x.name, x.lead_name, rk(x.b), rk(x.a), ...xm.flatMap(([, k]) => [g(x.b, k), g(x.a, k)]), s(x.b, "total"), s(x.a, "total"), p(x.b && x.b.s, "pct"), p(x.a && x.a.s, "pct"), s(x.b, "stack"), s(x.a, "stack"), x.read ? x.read.text : "", ...(desk ? deskCells(deskBy.get(x.id)) : [])]; });
     try { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Compare");
-      XLSX.writeFile(wb, safeName((fileTitle || "Stack compare") + " - " + d.a.label + " against " + d.b.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+      saveBook(wb, safeName((fileTitle || "Stack compare") + " - " + d.a.label + " against " + d.b.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   const groups = isTl ? [] : groupByLead(pairs, true), QH = allSub ? "Escalations" : "Quality";
   return <div className="stack stk-compare">
     <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -4520,7 +4539,7 @@ function StackReportTab({ me, params, scope = "arev" }) {
   const groups = groupByLead(rows, true);
   const empty = !d.rows.length && !d.tls.length;
   const cdx = stkCmpDates(cd), spec = stkCmpSpec(cmp, d, vsM || stkMonthAdd(d.month, -1), cdx);
-  const download = () => { try { XLSX.writeFile(stackWorkbook(d, rows, tls), safeName("Stack report - " + d.label + (leadF || clientF ? " - " + [leadF && (leads.find((x) => x[0] === leadF) || [])[1], clientF].filter(Boolean).join(", ") : "")) + ".xlsx"); }
+  const download = () => { try { saveBook(stackWorkbook(d, rows, tls), safeName("Stack report - " + d.label + (leadF || clientF ? " - " + [leadF && (leads.find((x) => x[0] === leadF) || [])[1], clientF].filter(Boolean).join(", ") : "")) + ".xlsx"); }
     catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   // extra production: the file picked in OneDrive is read here, then the server says what it would count; an error shows in the
   // picker, so another file can be picked straight away
@@ -4950,7 +4969,7 @@ function PostStackTab({ board }) {
   const toEnter = d.to_enter.target + d.to_enter.quality + d.to_enter.pkt;
   const chip = picked ? <span className="badge amber stk-state">Live working · {picked.name}</span> : allLocked ? <span className="badge green stk-state">Locked by {by0.name}{lk.by.length > 1 ? " and others" : ""} on {stkDay(istISOOf(by0.at))}</span>
     : <span className="badge amber stk-state">Draft{lk.locked ? " · " + lk.locked + " of " + plural(lk.people, "person", "people") + " locked" : ""}{toEnter ? " · " + pstkEnter(d.to_enter) + " to enter" : ""}</span>;
-  const download = () => { try { XLSX.writeFile(postStackWorkbook(d), safeName("Payment posting stack - " + d.label + (picked ? " - " + picked.name : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  const download = () => { try { saveBook(postStackWorkbook(d), safeName("Payment posting stack - " + d.label + (picked ? " - " + picked.name : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   const act = async (op, done) => { setBusy(true); try { const r = await rpc(op, { month: d.month }); toast(done(r)); setAsk(""); again(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return (
     <div className="card stack stk-card">
@@ -5255,7 +5274,7 @@ function FeedbackPage({ me, params, go }) {
     const out = kind === "one" ? [["Person", "Emp ID", "Team lead", "Why", "Due", "Status", "Done", "By", "What was agreed"], ...shown.map((r) => [r.name, r.emp_id, r.lead_name, r.why, istDay(r.fb.due_at), r.fb.sent_at ? "Done" : r.fb.state === "missed" ? "Missed" : "Due", r.fb.sent_at ? istDay(r.fb.sent_at) : "", r.fb.by, r.fb.note])]
       : [["Person", "Emp ID", "Scope", "Team lead", "Stage", "Stage ends", "Production %", "Quality %", "TOF min a day", "Break min a day", "Idle min a day", "Status", "Sent", "By", "Read", "Email", ...d.keys.map((k) => (kind === "week" ? "Week of " : "") + k)],
         ...shown.map((r) => [r.name, r.emp_id, (DESK_TAG[r.desk] || [r.lead ? (r.stage === "sme" ? "SME" : "Team lead") : ""])[0], r.lead_name, (FB_STAGE_UI[r.stage] || [""])[0], (r.time && r.time.end) || "", fbNoStack(r) ? "Stack not available" : n(r.fig.prod), n(r.fig && r.fig.qa), n(r.fig && r.fig.tof), n(r.fig && r.fig.brk), n(r.fig && r.fig.idle), FB_SAYS[st(r)] || "", r.fb && r.fb.sent_at ? istDay(r.fb.sent_at) : "", (r.fb && r.fb.by) || "", r.fb && r.fb.read_at ? istDay(r.fb.read_at) : "", (r.fb && r.fb.mail) || "", ...r.strip.map((s) => FB_SAYS[s] || "")])];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(out), "Feedback"); XLSX.writeFile(wb, safeName("Feedback - " + (FB_TABS.find(([k]) => k === kind) || [])[1] + (d.key ? " - " + d.key : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(out), "Feedback"); saveBook(wb, safeName("Feedback - " + (FB_TABS.find(([k]) => k === kind) || [])[1] + (d.key ? " - " + d.key : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   const act = (r) => { const w = r.may === "write", x = r.fb; if (!x) return null;
     if (w && kind === "day" && r.time && r.time.over && !x.sent_at) return <button className="btn sm primary nw" onClick={() => setTime(r)}>{r.time.stage === "training" || r.time.extended ? "Close or fix dates" : "Extend or close"}</button>;
     if (x.sent_at) return <div>{r.may === "i" ? <span className="badge green">{FB_SAYS[x.state]}</span> : <button type="button" className={"badge click " + (x.state === "late" ? "amber" : "green")} style={{ border: 0, cursor: "pointer" }} onClick={() => setOpen({ id: x.id })}>{FB_SAYS[x.state] + " " + fbAt(x.sent_at)}</button>}<div className="tiny muted">{x.read_at ? "Read " + fbAt(x.read_at) : "Not read yet"}</div>{r.may !== "i" && x.mail !== "sent" && <FbMail x={x} />}</div>;
@@ -5391,7 +5410,7 @@ function StackAll({ me, params, openScope }) {
   const download = () => { try { const wb = XLSX.utils.book_new(), pc = (v) => (v == null ? "" : Math.floor(v * 1e4 + 1e-6) / 100);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Rank", "Emp ID", "Name", "Scope", "Team lead", "Done", "Expected", "Productivity %", "Quality %", "Escalations", "AL", "LWP", "Late logins", "Days break over", "PKT %", "Total", "Out of", "%", "Stack"],
       ...shown.map((r) => [r.rank || "", r.emp_id || "", r.name, (DESK_TAG[r.desk] || [r.desk])[0], r.lead_name || "", r.achieved == null ? "" : r.achieved, r.expected == null ? "" : r.expected, pc(r.pct), pc(r.quality), r.sub ? r.esc : "", r.al, r.lwp, r.late, r.brk, pc(r.pkt), r.s.total, of(r), pc(r.s.pct), r.s.stack])]), "All my people");
-    XLSX.writeFile(wb, safeName("Stack rank - all my people - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+    saveBook(wb, safeName("Stack rank - all my people - " + d.label) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="card stack stk-card stk-all">
     <div className="stk-bar"><div className="stk-l">
       {cmp !== "dates" && <div className="stk-f"><Field label="Month"><Combo value={d.month} clearable={false} onChange={(v) => v && setMonth(v)} options={d.months.map((m) => ({ id: m.month, label: m.label, sub: m.locked ? "locked" : m.partly ? "partly locked" : "" }))} /></Field></div>}
@@ -6211,7 +6230,7 @@ function ClientProfileForm({ ctx, me, client, onClose, onSaved, initialName, ext
   const [err, setErr] = useState(null);
   // 2.156.0: the new client setup sheet
   const [setup, setSetup] = useState(null);
-  const downloadSetup = () => { try { XLSX.writeFile(setupSheetBook(), "Brahmastra new client setup sheet.xlsx"); } catch (e) { toast(e.message, "err"); } };
+  const downloadSetup = () => { try { saveBook(setupSheetBook(), "Brahmastra new client setup sheet.xlsx"); } catch (e) { toast(e.message, "err"); } };
   const fillSetup = async (file) => {
     if (!file) return;
     try {
@@ -6713,8 +6732,12 @@ function msalMessage(e) {
   if (/AADSTS50076|AADSTS50079|multi-?factor|\bmfa\b/i.test(text)) return "Microsoft needs you to finish multi-factor sign in. Click again and complete it in the window.";
   return "Microsoft sign in did not finish" + (code ? " (" + code + ")" : text ? " (" + text.slice(0, 80) + ")" : "") + ". Try again.";
 }
+/* Brahmastra's OneDrive sign-in ends with Brahmastra's own sign-out (owner, 29 Dec 2026), however it ends, so the next person at this
+   computer does not open the last one's files. Only what is kept under Brahmastra's own app id goes: Third Eye and Drishti share this
+   browser storage, and the list of accounts in it is theirs too (that is why only the active account counts as signed in here). */
+const msForget = () => { msx.forget().catch(() => {}); };
 const msx = {
-  async account() { const m = msMock(); if (m) return m.account ? m.account() : null; const app = await msalApp(); return app.getActiveAccount() || app.getAllAccounts()[0] || null; },
+  async account() { const m = msMock(); if (m) return m.account ? m.account() : null; const app = await msalApp(); return app.getActiveAccount() || null; },
   async signIn(hint) {
     const m = msMock(); if (m) return m.signIn(hint);
     const app = await msalApp();
@@ -6725,17 +6748,16 @@ const msx = {
   async token() {
     const m = msMock(); if (m) return m.token();
     const app = await msalApp();
-    const acct = app.getActiveAccount() || app.getAllAccounts()[0];
+    const acct = app.getActiveAccount();
     if (!acct) throw msError("signin", "Sign in to Microsoft first.");
     try { return (await app.acquireTokenSilent({ scopes: MS_CFG.scopes, account: acct })).accessToken; }
     catch (e) { const r = await app.acquireTokenPopup({ scopes: MS_CFG.scopes, account: acct, overrideInteractionInProgress: true }); app.setActiveAccount(r.account); return r.accessToken; }
   },
   async forget() {
     const m = msMock(); if (m) { if (m.forget) await m.forget(); return; }
-    const app = await msalApp();
-    const acct = app.getActiveAccount() || app.getAllAccounts()[0];
-    app.setActiveAccount(null);
-    if (acct) { try { await app.clearCache({ account: acct }); } catch (e) {} }
+    MSAL_P = null;   // it keeps what it read in memory: the next use starts a new one
+    if (!MS_CFG.clientId) return;
+    for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.toLowerCase().includes(MS_CFG.clientId.toLowerCase())) s.removeItem(k);
   },
   async request(url, opts = {}, auth = true) {
     const m = msMock();
@@ -7283,7 +7305,7 @@ function DetailsReport({ ctx, go }) {
           </div>
         </>}
         {result && <div className="alert info mt16"><b>{plural(result.updated, "claim")} filled</b> from {fmtInt(result.matched)} of {plural(result.rows, "row")}. {Object.entries(result.fields || {}).map(([k, n]) => `${DETAIL_FIELD_LABEL[k] || "other columns"}: ${fmtInt(n)}`).join(" · ")}
-          {result.rows - result.matched > 0 && <> · <b>{plural(result.rows - result.matched, "row")} matched no claim</b> <button className="btn sm link" onClick={() => downloadText(toCSV(lastUnmatched, [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" }]), "unmatched-rows.csv")}>Download them</button></>}
+          {result.rows - result.matched > 0 && <> · <b>{plural(result.rows - result.matched, "row")} matched no claim</b> <button className="btn sm link" onClick={() => downloadText(toCSV(lastUnmatched, [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" }]), "unmatched-rows.csv", { client_id: clientId })}>Download them</button></>}
           {" "}<button className="btn sm link" onClick={() => go("claims", { clientId })}>See the claims</button></div>}
       </div>
       <div className="card tight">
@@ -7535,7 +7557,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
     const rows = makeSampleRows({ kind: k, seed: k === "worked" ? 5 : 3, count: 120, today });
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Inventory");
-    XLSX.writeFile(wb, `sample-${k}-inventory.xlsx`);
+    saveBook(wb, `sample-${k}-inventory.xlsx`);
   };
   return (
     <div className="card">
@@ -7837,14 +7859,14 @@ function ClaimsView({ ctx, params, me, initialTab }) {
   // both files hold every claim of the list, read 500 at a time
   const exportCSV = async () => {
     setBusy(true);
-    try { const r = await rpcAllPages("claims.list", payload); downloadText(toCSV(r.rows, CLAIM_COLS), `brahmastra-claims-${todayISO()}.csv`); }
+    try { const r = await rpcAllPages("claims.list", payload); downloadText(toCSV(r.rows, CLAIM_COLS), `brahmastra-claims-${todayISO()}.csv`, { rows: r.rows }); }
     catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
   // the CSV the team keeps: the Production Conso layout, one row per claim with its last entry
   const exportProduction = async () => {
     setBusy(true);
-    try { const r = await rpcAllPages("reports.claimsProduction", payload); downloadText(productionCSV(r.header, r.rows), `Production - claims - ${todayISO()}.csv`); }
+    try { const r = await rpcAllPages("reports.claimsProduction", payload); downloadText(productionCSV(r.header, r.rows), `Production - claims - ${todayISO()}.csv`, prodInfo(r, payload.client_id)); }
     catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
@@ -8186,7 +8208,7 @@ function PriorityLogModal({ onClose, onOpen }) {
   const sort = useTableSort("at", "desc");
   const rows = sort.sortRows(q.data ? q.data.rows : []);
   const cats = q.data ? q.data.categories : [];
-  const exportCSV = () => downloadText(toCSV(rows, [{ key: "at", label: "When", get: (r) => new Date(r.at).toLocaleString(LOC, { timeZone: "Asia/Kolkata" }) }, { key: "user_name", label: "Changed by" }, { key: "client_name", label: "Client" }, { key: "claim_no", label: "Claim #" }, { key: "patient", label: "Patient" }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }, { key: "age_days", label: "Age" }, { key: "text", label: "New priority" }, { key: "category", label: "Why" }, { key: "comment", label: "Comment" }, { key: "from", label: "Score before" }, { key: "to", label: "Score after" }]), `brahmastra-priority-changes-${todayISO()}.csv`);
+  const exportCSV = () => downloadText(toCSV(rows, [{ key: "at", label: "When", get: (r) => new Date(r.at).toLocaleString(LOC, { timeZone: "Asia/Kolkata" }) }, { key: "user_name", label: "Changed by" }, { key: "client_name", label: "Client" }, { key: "claim_no", label: "Claim #" }, { key: "patient", label: "Patient" }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }, { key: "age_days", label: "Age" }, { key: "text", label: "New priority" }, { key: "category", label: "Why" }, { key: "comment", label: "Comment" }, { key: "from", label: "Score before" }, { key: "to", label: "Score after" }]), `brahmastra-priority-changes-${todayISO()}.csv`, { rows });
   return (
     <Modal title="Priority changes" sub="Every claim a team lead moved up or down, and why. The most common reasons are what the automatic allocation should start doing by itself." onClose={onClose}
       footer={<><button className="btn" onClick={exportCSV} disabled={!rows.length}>Download CSV</button><button className="btn primary" onClick={onClose}>Close</button></>}>
@@ -8326,7 +8348,7 @@ function TflRows({ rows, people, pick, setPick, give, busy, compact }) {
 /* Needs attention: a Download CSV on every list (owner, 17 Dec 2026, page 2.201.0). The rows shown, with the filters on. */
 const ATTN_CSV_BASE = [{ key: "claim_no", label: "Claim #" }, { key: "account_no", label: "Account #" }, { key: "patient", label: "Patient" }, { key: "client_name", label: "Client" }];
 function AttnCsv({ rows, cols, name, style }) {
-  return <button type="button" className="btn sm" style={{ marginLeft: "auto", ...(style || {}) }} disabled={!rows.length} onClick={() => downloadText(toCSV(rows, cols), name)}>Download CSV</button>;
+  return <button type="button" className="btn sm" style={{ marginLeft: "auto", ...(style || {}) }} disabled={!rows.length} onClick={() => downloadText(toCSV(rows, cols), name, { rows })}>Download CSV</button>;
 }
 /* Audit: a Download CSV on every list (owner, 18 Dec 2026, page 2.208.0), as on Needs attention: the rows shown, with the filters on.
    objCSV writes a list of plain objects (the columns are their keys, in order of first use). */
@@ -8337,7 +8359,7 @@ function objCSV(list) {
 const csvDay = () => todayISO();
 function CsvBtn({ rows, make, name, label, style, title }) {
   return <button type="button" className="btn sm" style={style} disabled={!rows || !rows.length} title={title || "The rows shown here, with the filters on"}
-    onClick={() => { try { downloadText(objCSV(rows.map(make)), safeName(name + " - " + csvDay()) + ".csv"); toast("Downloaded " + plural(rows.length, "row") + "."); } catch (e) { toast("Could not make the file: " + e.message, "err"); } }}>{label || "Download CSV"}</button>;
+    onClick={() => { try { downloadText(objCSV(rows.map(make)), safeName(name + " - " + csvDay()) + ".csv", { rows }); toast("Downloaded " + plural(rows.length, "row") + "."); } catch (e) { toast("Could not make the file: " + e.message, "err"); } }}>{label || "Download CSV"}</button>;
 }
 function TflNamedView({ clientId, onChanged }) {
   const q = useRpc("attention.tflNamed", { client_id: clientId || undefined }, [clientId]);
@@ -8603,7 +8625,7 @@ const attnRows = (rows, kind, { clientId, pick, tat, dow }) => {
   return rows.filter((r) => (!clientId || r.client_id === clientId) && (!pick || st(r) === pick) && (!dow || dowMatch(r.last_worked_on, dow.k, dow.a, dow.b))).map((r, i) => [{ ...r, held: st(r) === "held" }, i])
     .sort((a, b) => (a[0].held - b[0].held) || a[1] - b[1]).map(([r]) => r);
 };
-/* Received date (owner, 29 Dec 2026, page 2.293.0: "need filter for received date"): the day a claim landed in Needs attention: sent back by a
+/* Received date (owner, 29 Dec 2026, page 2.294.0: "need filter for received date"): the day a claim landed in Needs attention: sent back by a
    desk, flagged by a biller, asked for the client. One pick for all these lists; the days are India's, as the dates in the rows. */
 const RECV_OPTS = [["", "Any date"], ...RANGE_PRESETS.map(([k, l]) => [k, l])];
 function recvSpan({ k, a, b }) {
@@ -9099,7 +9121,7 @@ function EscalationTrackerView({ ctx, me, params }) {
     ["Location", (r) => r.location_name || ""], ["Month", (r) => r.month || ""], ["Channels Used (Email/Teams/Call)", (r) => r.channels || ""], ["Review Date (mm/dd/yy)", (r) => (r.review_on ? fmtMDY(r.review_on) : "")],
     ["Review Result", (r) => r.review_result || ""], ["Rework Completed (Yes/No)", (r) => r.rework || ""],
     ["Logged on (IST)", (r) => (r.created_at ? fmtWhen(r.created_at) : "")], ["Last updated by", (r) => r.updated_by_name || r.created_by_name || ""], ["Last updated on (IST)", (r) => fmtWhen(r.updated_at || r.created_at)]]
-    .map(([label, get]) => ({ label, get }))), "Escalation tracker " + todayISO() + ".csv");
+    .map(([label, get]) => ({ label, get }))), "Escalation tracker " + todayISO() + ".csv", { rows });
   // the responding person already on an escalation stays in the list after they have left (the register keeps who it was)
   const people = [...(d.people || []).map((u) => ({ id: u.id, label: u.name + (u.tag ? " (" + u.tag + ")" : "") })),
     ...(form && form.owner_id && form.owner_name && !(d.people || []).some((u) => u.id === form.owner_id) ? [{ id: form.owner_id, label: form.owner_name + " (no longer active)" }] : [])];
@@ -11421,7 +11443,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient }) {
   // the CSV's headings are the Excel's own; the ones only Brahmastra has come last
   const csv = () => { downloadText(arrayCSV(["Row", "Claim # / Invoice", "Patient name", "DOS", "Location", "Payer", amtWord, "Next step", "Reason", posting ? "Payment type" : "Status", codeWord, "Supervisor decision", "Supervisor comment", "Brahmastra result", "Problem", byWord + " (name)", "Supervisor (name)", "AR / TL answer", ...(hasCat ? [byWord + " (Emp ID)", "Category"] : []), "In AR inventory", "Assigned to", ...(hasCat ? ["Working days waiting", "Late"] : [])],
     rows.map((r) => [r.row_no, r.claim_no, r.patient, r.dos, r.location, r.payer, ledgerD(r, amtWord), r.next_step, ledgerD(r, "Reason"), posting ? ledgerD(r, "Payment type") : ledgerD(r, "Status"), ledgerCode(r), r.sup_dec, r.sup_note, r.result, r.problem,
-      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : [])])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`); };
+      r.emp_name || r.emp_id, r.sup_name, r.answer, ...(hasCat ? [r.emp_id, r.category] : []), r.ar ? [r.ar.label, r.ar.text].filter(Boolean).join(": ") : "", r.as_name ? r.as_name + (r.as_done ? " (done)" : "") : "", ...(hasCat ? [r.wait ? r.wait.days : "", r.wait && r.wait.late ? "Yes" : ""] : [])])), `${lg.client_name} - ${LEDGER_KIND_UI[lg.kind]} - ${lg.title} - ${todayISO()}.csv`, { client_id: lg.client_id }); };
   const eobF = rq.data && rq.data.eob_folder;
   /* 2.289.0 (owner, 28 Dec 2026: "so many filters... make it compact", "the same title as we have in Excel"): search and the Excel columns a
      supervisor looks by always show; the rest are under More filters, and one with nothing to choose between is not shown. */
@@ -11827,7 +11849,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     try {
       const r = await rpcAllPages("handoffs.export", { ...listArgs, scope }, 5000);
       const tabName = pick === "late" ? "Past TAT" : pick === "held" ? "On hold" : { open: "Open", mine: "Assigned to me", client: "Waiting on client", done: "Completed", assist: "Assistance from AR" }[view] || view;
-      downloadText(arrayCSV(r.header, r.rows), `${r.name} - ${tabName} - ${todayISO()}.csv`);
+      downloadText(arrayCSV(r.header, r.rows), `${r.name} - ${tabName} - ${todayISO()}.csv`, { logged: true });
       toast(plural(r.rows.length, "claim") + " downloaded, in the " + r.name + " production file's columns.");
     } catch (e) { toast(e.message, "err"); }
     setBusy(false);
@@ -12691,7 +12713,7 @@ function AllocateView({ ctx, params, go, embedded }) {
                 try { const r = await rpcAllPages("claims.list", { client_id: clientId, location_id: locId || undefined, state: "workable" });
                   const on = r.rows.filter((c) => c.assigned_to && (c.state === "assigned" || c.state === "in_progress")).sort((a, b) => String(a.assigned_name || "").localeCompare(String(b.assigned_name || "")) || (b.priority || 0) - (a.priority || 0));
                   if (!on.length) { toast("Nothing is on a desk for this client."); return; }
-                  downloadText(allocationCSV(on, { biller: true }), `allocation-${((ctx.clients.find((c) => c.id === clientId) || {}).name || "client").replace(/[^A-Za-z0-9]+/g, "-")}-${today}.csv`);
+                  downloadText(allocationCSV(on, { biller: true }), `allocation-${((ctx.clients.find((c) => c.id === clientId) || {}).name || "client").replace(/[^A-Za-z0-9]+/g, "-")}-${today}.csv`, { client_id: clientId });
                 } catch (e) { toast(e.message, "err"); } }}>Download allocation CSV</button></div></div>
             <div className="table-wrap"><table className="t"><thead><tr><th>Team member</th><th className="r">Assigned</th><th className="r">In progress</th><th className="r">Worked</th><th className="r">On desk $</th><th></th></tr></thead>
               <tbody>{(stats.data ? stats.data.users : []).map((u) => <tr key={u.user_id}><td>{u.name}</td><td className="num">{fmtInt(u.assigned)}</td><td className="num">{fmtInt(u.in_progress)}</td><td className="num">{fmtInt(u.completed)}</td><td className="num">{fmtMoney(u.amt)}</td><td className="r">{(u.assigned > 0 || u.in_progress > 0) && <button className="btn sm" onClick={() => unassignUser(u)}>Return unworked to pool</button>}</td></tr>)}
@@ -13826,7 +13848,7 @@ function InventoryCompare({ clientId, startOn }) {
   const word = mode === "month" ? "this month" : mode === "week" ? "this week" : "in the period";
   const excel = () => { if (!d) return; const head = ["Client", "AR now", "AR before", "Claims now", "Claims before", "Over 90 % now", "Over 90 % before", "Unassigned now", "Unassigned before", "Added", "Closed"];
     const rows = d.rows.map((r) => [r.name, r.a && r.a.ar, r.b && r.b.ar, r.a && r.a.claims, r.b && r.b.claims, r.a && r.a.ar ? Math.round(r.a.over90 / r.a.ar * 1000) / 10 : "", r.b && r.b.ar ? Math.round(r.b.over90 / r.b.ar * 1000) / 10 : "", r.a ? r.a.unassigned : "", r.b ? r.b.unassigned : "", r.fa.added, r.fa.closed]);
-    downloadText(toCSV(rows, head.map((label, i) => ({ label, get: (x) => (x[i] == null ? "" : x[i]) }))), "Inventory compare " + d.b + " to " + d.a + ".csv"); };
+    downloadText(toCSV(rows, head.map((label, i) => ({ label, get: (x) => (x[i] == null ? "" : x[i]) }))), "Inventory compare " + d.b + " to " + d.a + ".csv", { rows: d.rows.map((r) => ({ client_name: r.name })) }); };
   const tmax = d ? Math.max(1, ...d.trend.map((x) => x.ar || 0)) : 1;
   const amax = d ? Math.max(1, ...[...(d.ages_a || []), ...(d.ages_b || [])].map((x) => x.amt)) : 1;
   return (
@@ -14029,7 +14051,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
 const AUDIT_LABEL = { "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
-  "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Opened a production file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
+  "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Downloaded a production file", "export.page": "Downloaded a file", "file.remove": "Removed a claim file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",
@@ -14039,22 +14061,23 @@ const AUDIT_LABEL = { "clients.wfAsk": "Asked a workflow change for a client", "
   "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
   "template.add": "Added a note template", "template.edit": "Edited a note template", "template.remove": "Removed a note template", "template.restore": "Restored a note template" };
+const auditDetail = (r) => (r.claim_no ? "Claim " + r.claim_no : r.detail || "");
 function AuditView({ ctx }) {
   const [f, setF] = useState({ client_id: "", action: "" });
   const q = useRpc("audit.list", { client_id: f.client_id || undefined, action: f.action || undefined }, [f.client_id, f.action]);
   const rows = (q.data && q.data.rows) || [];
   return (
     <div className="stack">
-      <div><h1>Audit trail</h1><div className="sub">Who changed access, the RACI, who gets feedback, client settings, responsibilities, team members, month-end and the Stack report, newest first (last 500).</div></div>
+      <div><h1>Audit trail</h1><div className="sub">Who changed access, the RACI, who gets feedback, client settings, responsibilities, team members, month-end and the Stack report, who downloaded a file and who removed one from a claim, newest first (last 500).</div></div>
       <div className="card tight row" style={{ gap: 10, flexWrap: "wrap" }}>
         <span style={{ minWidth: 240 }}><Combo sm value={f.client_id} onChange={(v) => setF({ ...f, client_id: v })} placeholder="Every client" options={ctx.clients.map((c) => ({ id: c.id, label: c.name }))} /></span>
         <select className="input sm" style={{ width: "auto" }} value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })}>
-          <option value="">Every change</option><option value="access">Sharing</option><option value="raci">RACI</option><option value="user">Team members</option><option value="client">Clients</option><option value="creport">Client 360 report</option><option value="monthend">Month-end</option><option value="stack">Stack report</option><option value="feedback">Feedback</option><option value="settings">Settings</option><option value="template">Note templates</option><option value="alloc">Allocation</option><option value="server">Server errors</option></select>
+          <option value="">Every change</option><option value="access">Sharing</option><option value="raci">RACI</option><option value="user">Team members</option><option value="client">Clients</option><option value="creport">Client 360 report</option><option value="monthend">Month-end</option><option value="stack">Stack report</option><option value="feedback">Feedback</option><option value="settings">Settings</option><option value="template">Note templates</option><option value="alloc">Allocation</option><option value="export">Downloads</option><option value="file.remove">Claim files removed</option><option value="server">Server errors</option></select>
         <span className="small muted" style={{ marginLeft: "auto" }}>{plural(rows.length, "change")}</span>
-        <CsvBtn rows={rows} name="Audit trail" make={(r) => ({ When: fmtWhen(r.at), Who: r.user_name || "", What: AUDIT_LABEL[r.action] || r.action, Client: r.client_name || "", Detail: r.detail || "" })} /></div>
+        <CsvBtn rows={rows} name="Audit trail" make={(r) => ({ When: fmtWhen(r.at), Who: r.user_name || "", What: AUDIT_LABEL[r.action] || r.action, Client: r.client_name || "", Detail: auditDetail(r) })} /></div>
       {q.error ? <div className="alert err">{q.error}</div> : !q.data ? <Loading label="Loading…" /> : !rows.length ? <div className="card"><Empty>No changes recorded yet. They are recorded from now on.</Empty></div> :
         <div className="card tight"><div className="table-wrap"><table className="t"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Client</th><th>Detail</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><td className="small" style={{ whiteSpace: "nowrap" }}>{fmtWhen(r.at)}</td><td className="small">{r.user_name || "–"}</td><td className="small b">{AUDIT_LABEL[r.action] || r.action}</td><td className="small">{r.client_name || "–"}</td><td className="small">{r.detail}</td></tr>)}</tbody></table></div></div>}
+          <tbody>{rows.map((r) => <tr key={r.id}><td className="small" style={{ whiteSpace: "nowrap" }}>{fmtWhen(r.at)}</td><td className="small">{r.user_name || "–"}</td><td className="small b">{AUDIT_LABEL[r.action] || r.action}</td><td className="small">{r.client_name || "–"}</td><td className="small">{auditDetail(r)}</td></tr>)}</tbody></table></div></div>}
     </div>
   );
 }
@@ -14350,7 +14373,7 @@ function SqaDash({ meta, version, setTab, go, onOpen }) {
   const [month, setMonth] = useState(todayISO().slice(0, 7)), [clientId, setClientId] = useState(""), [view, setView] = useState("people"), [stage, setStage] = useState(null);
   const q = useRpc("sqa.deck", { month, client_id: clientId || undefined }, [month, clientId, version]), d = q.data, t = d && d.total, pq = useRpc("pqa.me", {}, []), top = d ? d.wrong.filter((w) => w.n).sort((a, b) => b.n - a.n) : [], max = top.length ? top[0].n : 1;
   const waiting = d ? d.rebuttals.filter((a) => a.rb_state === "raised").length : 0, todo = d ? d.rework.filter((a) => !a.fixed_at).length : 0;
-  const download = () => { try { XLSX.writeFile(sqaWorkbook(d, month, meta.params), safeName("QA Audit Tracker Submission " + monthLabel(month) + (clientId ? " " + (meta.clients.find((c) => c.id === clientId) || {}).name : "")) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+  const download = () => { try { saveBook(sqaWorkbook(d, month, meta.params), safeName("QA Audit Tracker Submission " + monthLabel(month) + (clientId ? " " + (meta.clients.find((c) => c.id === clientId) || {}).name : "")) + ".xlsx", { client_id: clientId }); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   const fig = (x) => <><td className="num">{x.audited}</td><td className="num">{x.clean}</td><td className="num">{x.failed ? <b className="red-ink">{x.failed}</b> : 0}</td><td className="num">{x.critical ? <b className="red-ink">{x.critical}</b> : 0}</td><td className="num">{stkPct(x.clean_pct)}</td><td className="num">{x.score == null ? "–" : sqaScoreUi(x)}</td></>;
   const heads = <><th className="r">Audited</th><th className="r">Clean</th><th className="r">Failed</th><th className="r">Critical</th><th className="r">Clean %</th><th className="r">Score</th></>;
   return <div className="stack">
@@ -14474,7 +14497,7 @@ function DentalEvBoard({ me }) {
   const list = ((d && d.people) || []).filter((p) => (!f.team || p.team === f.team) && (!f.show || p.state === f.show) && (!qq || [p.name, p.emp_id].some((x) => String(x || "").toLowerCase().includes(qq))));
   const csv = () => downloadText(toCSV(list.map((p) => ({ ...p, clients_txt: p.clients.map((c) => c.name + " (" + c.count + ")").join("; "), qa_txt: p.state === "noqa" ? noqa : p.qa == null ? "" : p.qa, sample_pct: p.sample == null ? "" : Math.round(p.sample * 1000) / 10, top: p.top_error ? p.top_error.name : "" })),
     [{ key: "name", label: "Verifier" }, { key: "emp_id", label: "EMP ID" }, { key: "status", label: "Status" }, { key: "team", label: "Team lead" }, { key: "clients_txt", label: "Clients" }, { key: "prod", label: "Production" }, { key: "urgent", label: "Urgent" },
-     { key: "audits", label: "Audited" }, { key: "sample_pct", label: "Sample %" }, { key: "qa_txt", label: "QA score %" }, { key: "fatal", label: "Fatal" }, { key: "nonfatal", label: "Non fatal" }, { key: "top", label: "Top error" }]), "dental-ev-quality-" + evFileDates(d) + ".csv");
+     { key: "audits", label: "Audited" }, { key: "sample_pct", label: "Sample %" }, { key: "qa_txt", label: "QA score %" }, { key: "fatal", label: "Fatal" }, { key: "nonfatal", label: "Non fatal" }, { key: "top", label: "Top error" }]), "dental-ev-quality-" + evFileDates(d) + ".csv", { client_id: d.client_id });
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
       <Field label="Client"><select className="input sm" value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value })}><option value="">All dental clients{d ? " (" + d.clients.length + ")" : ""}</option>{((d && d.clients) || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -14554,11 +14577,11 @@ function AuditDash({ meta, me, onAudit }) {
       if (on("after")) Object.assign(o, { Rework: a && a.rework ? (a.rework_at ? "Done " + dd(a.rework_at) : "To do") : "", Rebuttal: a && a.rb_state ? ({ reviewed: "Waiting", raised: "Waiting", agreed: "Agreed", disagreed: "Disagreed" }[a.rb_state] || a.rb_state) : "", "Rebuttal reason": a ? a.rb_reason || "" : "", "Verdict note": a ? a.rb_verdict_note || "" : "" });
       return o; });
     if (asCsv) { if (!rows.length) return toast("No claim picked.", "err");
-      downloadText(objCSV(rows), safeName("Audit dashboard - " + (d.day === d.day_to ? d.day : d.day + " to " + d.day_to) + (f.err ? " - " + f.err : "")) + ".csv"); toast("Downloaded " + plural(rows.length, "claim") + "."); return; }
+      downloadText(objCSV(rows), safeName("Audit dashboard - " + (d.day === d.day_to ? d.day : d.day + " to " + d.day_to) + (f.err ? " - " + f.err : "")) + ".csv", { rows: pick }); toast("Downloaded " + plural(rows.length, "claim") + "."); return; }
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: "No claim picked" }]), "Claims");
     if (on("errors") || on("notes")) { const er = []; for (const r of pick) for (const e of errsOf(r)) er.push({ Biller: r.biller_name, "Claim #": r.claim_no || "", Error: e.name, Category: e.group || "", Type: (QA_CRIT_UI[e.crit] || [e.crit])[0], Deduction: Math.round(e.weight * 1000) / 10 + "%", ...(on("notes") ? { "Error note": e.note } : {}) });
       if (er.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(er), "Errors"); }
-    XLSX.writeFile(wb, safeName("Audit dashboard - " + (d.day === d.day_to ? d.day : d.day + " to " + d.day_to) + (f.err ? " - " + f.err : "")) + ".xlsx");
+    saveBook(wb, safeName("Audit dashboard - " + (d.day === d.day_to ? d.day : d.day + " to " + d.day_to) + (f.err ? " - " + f.err : "")) + ".xlsx", { rows: pick, n: rows.length });
     toast("Downloaded " + plural(rows.length, "claim") + ".");
   };
   const range = d ? (d.day === d.day_to ? fmtDate(d.day) : fmtDate(d.day) + " to " + fmtDate(d.day_to)) : "";
@@ -14819,7 +14842,7 @@ function AuditSetView({ set, saveSet, me, onAudit, version }) {
       {}, ...catRows.map((c) => ({ What: "Error: " + c.name + " (" + c.crit + ")", Count: c.n }))];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), "Summary"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(claims), "Claims"); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(errs.length ? errs : [{ Error: "No error found in this set" }]), "Errors");
-    XLSX.writeFile(wb, safeName("Audit set - " + todayISO()) + ".xlsx");
+    saveBook(wb, safeName("Audit set - " + todayISO()) + ".xlsx", { rows: all, n: claims.length });
   };
   if (!set.length) return <div className="card"><Empty>Your audit set is empty. In All claims, tick claims or use "Add 10 per biller". The set stays on this computer until you clear it.</Empty></div>;
   return <div className="stack">
@@ -15047,7 +15070,7 @@ function AuditReports({ meta }) {
     [{ key: "client_name", label: "Project" }, { key: "biller_name", label: "Associate Name" }, { key: "claim_no", label: "IG Claim ID#/Charge ID#" }, { key: "payer", label: "Payer" }, { key: "worked", label: "Date Worked" },
      { key: "audited", label: "Audit Date" }, { key: "auditor_name", label: "Auditor Name" }, { key: "audit_type", label: "Audit Category" }, { key: "voip", label: "VOIP#" }, { key: "qa_status", label: "QA Status" }, { key: "errors_txt", label: "Errors" },
      { key: "fatal", label: "Fatal Error Count" }, { key: "major", label: "Major Error Count" }, { key: "nonfatal", label: "Non - Fatal Error Count" }, { key: "score_pct", label: "Final Audit Score %" }, { key: "qa_note", label: "Findings" }, { key: "suggestion", label: "Suggestion" }]),
-    "audits-" + f.month + ".csv");
+    "audits-" + f.month + ".csv", { rows: (l.data && l.data.rows) || [] });
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}><AuditClientDay meta={meta} f={f} setF={setF} /><Field label="Month"><input type="month" className="input sm" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} /></Field>
       <button className="btn sm" style={{ marginBottom: 6 }} disabled={!(l.data && l.data.rows.length)} onClick={csv}>Download audits (CSV, QA sheet columns)</button></div>
@@ -15196,7 +15219,7 @@ function PqaChecks({ meta, onOpen }) {
     const head = ["Client", "Check / EFT #", "Check / EFT date", "Payer", "Payment type", "Lines", "In inventory", "Not in inventory", "Posted", "Check amount (auditor)", "Difference", "Match", "Posted by", "In sample", "Suggested", "Why suggested", "In my audit set", "Audit", "Auditor"];
     const body = (f === "all" ? d.rows || [] : rows).map((r) => { const a = r.audit && r.audit.state === "submitted" ? r.audit : null; return [r.client_name, r.check_no, r.check_date, r.payer, r.pay_type, r.lines, r.in_inv, r.not_inv, r.posted, a ? a.check_amount : "", a ? r.diff : "",
       a ? (r.match === "match" ? "Matches" : r.match === "short" ? "Short" : "Over") : "", r.posters.join(", "), r.picked ? "Yes" : "", r.suggested ? "Yes" : "", (r.reasons || []).map((x) => x.text).join(" | "), r.in_set ? "Yes" : "", a ? (a.errors ? "Error" : "No error") : "Not audited", a ? a.auditor_name : ""]; });
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Check-wise"); XLSX.writeFile(wb, safeName("Check-wise " + month) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Check-wise"); saveBook(wb, safeName("Check-wise " + month) + ".xlsx"); } catch (e) { toast("Could not make the file: " + e.message, "err"); } };
   return <div className="stack">
     <div className="row" style={{ gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
       <Field label="Month"><input type="month" className="input sm" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></Field>
@@ -16268,7 +16291,7 @@ function EvProd({ s, onForm, onIssues }) {
   // the target of the dates picked: the target a day for each day worked
   const goal = (x) => Math.round(x.target * x.days), goals = sum(goal), scored = v.filter((x) => x.qa != null), audits = scored.reduce((t, x) => t + x.audits, 0);
   const qa = audits ? scored.reduce((t, x) => t + x.qa * x.audits, 0) / audits : null, none = "No counted work " + evInPeriod(s) + ".";
-  const save = (name, rows) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name); XLSX.writeFile(wb, safeName("EV " + name.toLowerCase() + " - " + evPeriod(s) + (appt ? " by appointment date" : "") + ".xlsx")); };
+  const save = (name, rows) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name); saveBook(wb, safeName("EV " + name.toLowerCase() + " - " + evPeriod(s) + (appt ? " by appointment date" : "") + ".xlsx"), { client_id: s.client_id }); };
   const on = (x) => (x.first_day === x.last_day ? fmtDate(x.first_day) : fmtDate(x.first_day) + " to " + fmtDate(x.last_day));
   const dl = () => save("Verifier performance", appt ? [["User", "Employee ID", "Production", "Days worked", "Worked from (DOW)", "Worked to (DOW)"], ...sortRows(v, getters).map((x) => [x.verifier, x.emp_id, x.prod, x.present, x.first_day, x.last_day])] : [["User", "Employee ID", "Days worked", "Time on floor", "Break", "Idle time", "Production", "Target", "Achieved %", "Quality score %", "Audits", "Quality"],
     ...sortRows(v, getters).map((x) => [x.verifier, x.emp_id, x.present, devHrs(x.tof), devHrs(x.brk), devHrs(x.idle), x.prod, goal(x), x.achieved == null ? "" : Math.round(x.achieved * 100), x.qa == null ? "" : x.qa, x.audits, x.audits ? "Done" : "Not done"])]);
@@ -16311,7 +16334,7 @@ function EvBreakdown({ s, onForm, onIssues }) {
   const dl = () => { const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["User", "Employee ID", "Location", ...cols.map(name), ...(appt ? [] : ["Present days (Shastra)"]), "Days worked", "Total incl. RV", "Avg / day incl. RV", ...(rv ? ["Total excl. RV", "Avg / day excl. RV"] : []), "Urgent (FYI)"],
       ...rows.map((x) => [x.verifier, x.emp_id, x.locs.map((l) => l.name + " " + l.count).join(" / "), ...cols.map((c) => of(x, c)), ...(appt ? [] : [x.in_days == null ? "" : x.in_days]), x.present, x.total_rv, x.avg_rv, ...(rv ? [x.total_no_rv, x.avg_no_rv] : []), x.urgent])]), "Production breakdown");
-    XLSX.writeFile(wb, safeName("EV production breakdown - " + evPeriod(s) + (appt ? " by appointment date" : "") + ".xlsx")); };
+    saveBook(wb, safeName("EV production breakdown - " + evPeriod(s) + (appt ? " by appointment date" : "") + ".xlsx"), { client_id: s.client_id }); };
   return (
     <div className="card ev-forms">
       <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Production breakdown</h3>
@@ -16459,7 +16482,7 @@ function EvRows({ s, clientId, wa, f, only }) {
     const r = evRows; if (!r.length) return;
     const head = Object.keys(r[0]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...r.map((x) => head.map((h) => x[h]))]), only === "issues" ? "Data issues" : "Conso");
-    XLSX.writeFile(wb, safeName("EV " + (only === "issues" ? "data issues" : "conso") + " - " + (only === "issues" ? monthLabel(s.month) : evPeriod(s)) + ".xlsx"));
+    saveBook(wb, safeName("EV " + (only === "issues" ? "data issues" : "conso") + " - " + (only === "issues" ? monthLabel(s.month) : evPeriod(s)) + ".xlsx"), { client_id: clientId, n: r.length });
   };
   return (
     <div className="stack">
@@ -16610,7 +16633,7 @@ function FilesList({ ctx, me, handoffs }) {
     try {
       const r = await rpc("files.rows", { client_id: sel.client_id, month: sel.month, scope: f.scope });
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, prodSheet(r), r.sheet);
-      XLSX.writeFile(wb, safeName(r.name));
+      saveBook(wb, safeName(r.name), { logged: true });
       toast(plural(r.rows.length, "row") + " downloaded." + (r.more ? " The file is very big: only the first 20,000 rows." : ""));
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
@@ -16620,7 +16643,7 @@ function FilesList({ ctx, me, handoffs }) {
     try {
       const wb = XLSX.utils.book_new(); let n = 0;
       for (const f of month.files) { const r = await rpc("files.rows", { client_id: sel.client_id, month: sel.month, scope: f.scope }); XLSX.utils.book_append_sheet(wb, prodSheet(r), r.sheet); n += r.rows.length; }
-      XLSX.writeFile(wb, safeName(`${month.client.code || month.client.name} - Production - ${monthLabel(sel.month)}.xlsx`));
+      saveBook(wb, safeName(`${month.client.code || month.client.name} - Production - ${monthLabel(sel.month)}.xlsx`), { logged: true });
       toast(plural(n, "row") + " downloaded, a tab per team.");
     } catch (e) { toast(e.message, "err"); }
     setBusy("");
@@ -17923,11 +17946,11 @@ function crCell(ds, r, c, exact) {
 }
 /* the total of the rows as they are shown (each in whole dollars), so it always adds up to them; the CSV keeps the cents */
 const crShownTotal = (rows) => crSum(rows, (r) => Number(crF.money(Number(r.amount) || 0, 0).replace(/[^0-9.-]/g, "")) || 0);
-function CrClaims({ spec, ctx, me, title, onOpen }) {
+function CrClaims({ spec, ctx, me, title, client, onOpen }) {
   const [q, setQ] = useState("");
   if (!spec) return null;
   const rows = q ? spec.rows.filter((r) => spec.cols.some((c) => crCell(spec.ds, r, c).toLowerCase().includes(q.toLowerCase()))) : spec.rows;
-  const csv = () => downloadText(toCSV(rows, spec.cols.map((c) => ({ label: CR_COL_LABEL[c] || c, get: (r) => crCell(spec.ds, r, c, true) }))), (title || "claims").replace(/[\\/:*?"<>|]+/g, " ") + ".csv");
+  const csv = () => downloadText(toCSV(rows, spec.cols.map((c) => ({ label: CR_COL_LABEL[c] || c, get: (r) => crCell(spec.ds, r, c, true) }))), (title || "claims").replace(/[\\/:*?"<>|]+/g, " ") + ".csv", { client_id: client });
   return <div className="card crx-drawer">
     <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}><div className="row" style={{ gap: 10 }}><b>Claims behind this view</b><span className="badge gray">{crF.int(rows.length)} rows · {crF.money(crShownTotal(rows), 0)}</span></div>
       <div className="row" style={{ gap: 8 }}><input className="input sm" style={{ width: 240 }} placeholder="Search claim, payer, status…" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn sm" onClick={csv} disabled={!rows.length}>⬇ CSV</button></div></div>
@@ -18221,7 +18244,7 @@ function ClientReportStudio({ ctx, me, go, clientId }) {
               <span>{pIdx >= 0 ? `Page ${pIdx + 1} of ${included.length}` : "Left out of the PDF"}</span></div>
           </div>
         </div>
-        {model && model.claims && <CrClaims spec={model.claims.rows.length || !(DS.inventory && DS.inventory.cells) ? model.claims : { ...model.claims, note: "This inventory is a kept summary; Claims has today's claim list." }} ctx={ctx} me={me} title={rep.client + " - " + model.title + " - " + rep.periodLabel} onOpen={setClaimId} />}
+        {model && model.claims && <CrClaims spec={model.claims.rows.length || !(DS.inventory && DS.inventory.cells) ? model.claims : { ...model.claims, note: "This inventory is a kept summary; Claims has today's claim list." }} ctx={ctx} me={me} client={rep.client} title={rep.client + " - " + model.title + " - " + rep.periodLabel} onOpen={setClaimId} />}
       </>}
       <div ref={tipRef} className="crx-tip" />
       {claimId && <ClaimDrawer id={claimId} ctx={ctx} me={me} onClose={() => setClaimId(null)} onChanged={() => q.reload()} />}
@@ -18446,7 +18469,7 @@ function TeamDesk({ ctx, from, to, rangeLabel, fixedUser }) {
   const csv = () => downloadText(toCSV(rows.map((r) => ({ Biller: r.who, Client: r.client_name + (r.location_name ? " · " + r.location_name : ""), "Claim #": r.claim_no, Patient: r.patient, Payer: r.payer, Balance: r.balance, Priority: r.priority,
     Allocated: r.assigned_at ? new Date(r.assigned_at).toLocaleString(LOC, { timeZone: "Asia/Kolkata" }) : "", "Work done": r.st.label, Entries: r.entries || 0, "SAAG status": r.status || "", Action: r.action || "", Bucket: r.work_bucket || "", Note: r.comment || "",
     "Worked by": r.by_name || "", "Worked at": r.last_at ? new Date(r.last_at).toLocaleString(LOC, { timeZone: "Asia/Kolkata" }) : "", "Next follow-up": r.next_follow_up || r.follow_up_on || "" })),
-    ["Biller", "Client", "Claim #", "Patient", "Payer", "Balance", "Priority", "Allocated", "Work done", "Entries", "SAAG status", "Action", "Bucket", "Note", "Worked by", "Worked at", "Next follow-up"].map((h) => ({ label: h, key: h }))), `team-allocations-${from}-to-${to}.csv`);
+    ["Biller", "Client", "Claim #", "Patient", "Payer", "Balance", "Priority", "Allocated", "Work done", "Entries", "SAAG status", "Action", "Bucket", "Note", "Worked by", "Worked at", "Next follow-up"].map((h) => ({ label: h, key: h }))), `team-allocations-${from}-to-${to}.csv`, { rows });
   return (
     <div className="stack">
       <div className="grid g4">
@@ -18635,7 +18658,7 @@ function SlaScorecard({ ctx, me, go, clientId, setClientId, openInputs }) {
   const idx = cur ? periods.findIndex((p) => p.id === cur.id) : -1;
   const step = (n) => { const p = periods[idx + n]; if (p) setPid(p.id); };
   const first = client ? client.name : "";
-  const csv = () => downloadText(toCSV(d.items, SLA_COLS), `sla-scorecard-${first}-${cur ? cur.label : ""}.csv`.replace(/[\/:*?"<>|]+/g, " "));
+  const csv = () => downloadText(toCSV(d.items, SLA_COLS), `sla-scorecard-${first}-${cur ? cur.label : ""}.csv`.replace(/[\/:*?"<>|]+/g, " "), { client_id: clientId });
   const monthOf = (p) => (p && p.kind === "month" && p.from ? p.from.slice(0, 7) : "");
   const f1 = (v) => (v == null ? "–" : String(Math.round(v * 10) / 10));
   const ok = d && d.state === "ok";
@@ -18789,7 +18812,7 @@ function ReportsView({ ctx, from, to, bar }) {
   return (
     <div className="stack">
       {bar(<ClientPicker ctx={ctx} clientId={f.client_id} setClientId={(v) => setF({ ...f, client_id: v, location_id: "" })} locId={f.location_id} setLocId={(v) => setF({ ...f, location_id: v })} allowAll only={hasArScope} />,
-        <><button className="btn sm" disabled={!rows.length} title="One row per entry, in the Production Conso columns" onClick={async () => { try { const r = await rpcAllPages("reports.production", { scope: "ar", client_id: f.client_id || undefined, location_id: f.location_id || undefined, user_id: f.user_id || undefined, from_ms: dayBounds(f.from)[0], to_ms: dayBounds(f.to)[1] }, 5000); downloadText(productionCSV(r.header, r.rows), `Production - entries - ${f.from} to ${f.to}.csv`); } catch (e) { toast(e.message, "err"); } }}>Download CSV</button><button className="btn link sm" disabled={!rows.length} title="Brahmastra's own columns, the note fields apart" onClick={() => downloadText(toCSV(rows.map(reportRow), REPORT_COLS), `brahmastra-work-${f.from}-to-${f.to}.csv`)}>Brahmastra columns</button></>)}
+        <><button className="btn sm" disabled={!rows.length} title="One row per entry, in the Production Conso columns" onClick={async () => { try { const r = await rpcAllPages("reports.production", { scope: "ar", client_id: f.client_id || undefined, location_id: f.location_id || undefined, user_id: f.user_id || undefined, from_ms: dayBounds(f.from)[0], to_ms: dayBounds(f.to)[1] }, 5000); downloadText(productionCSV(r.header, r.rows), `Production - entries - ${f.from} to ${f.to}.csv`, prodInfo(r, f.client_id)); } catch (e) { toast(e.message, "err"); } }}>Download CSV</button><button className="btn link sm" disabled={!rows.length} title="Brahmastra's own columns, the note fields apart" onClick={() => downloadText(toCSV(rows.map(reportRow), REPORT_COLS), `brahmastra-work-${f.from}-to-${f.to}.csv`, { rows })}>Brahmastra columns</button></>)}
       <div className="row ent-filters">
         <DateRange label="" value={f.range} onChange={(r) => { const [a, b] = rangeSpan(r) || [f.from, f.to]; setF({ ...f, range: r, from: a, to: b }); }} />
         <Combo sm width={140} value={f.user_id} onChange={(v) => setF({ ...f, user_id: v })} placeholder="Everyone" options={[{ id: "", label: "Everyone" }, ...ctx.users.map((u) => ({ id: u.id, label: u.name, sub: u.designation || undefined }))]} />
@@ -18945,7 +18968,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
           {Object.values(f).some((v) => v !== "") && <button className="btn sm link" onClick={() => setF(EMPTY_F)}>clear</button>}
           <span style={{ flex: 1 }} /><span className="small muted">{plural(rows.length, "claim")} · {fmtMoney(sum(rows, (r) => r.balance))}</span>
           <button className="btn sm" disabled={!rows.length} title="The claims shown here (filters applied), with the note's columns to fill in"
-            onClick={() => downloadText(allocationCSV(rows, { due: (r) => { const d = dueOf[r.id]; return !d ? "" : d.days < 0 ? "Done" : addDaysISO(today, d.days); } }), `my-allocation-${today}.csv`)}>Download CSV</button>
+            onClick={() => downloadText(allocationCSV(rows, { due: (r) => { const d = dueOf[r.id]; return !d ? "" : d.days < 0 ? "Done" : addDaysISO(today, d.days); } }), `my-allocation-${today}.csv`, { rows })}>Download CSV</button>
         </div>
         <ErrorBox error={list.error} />
         <div className="table-wrap"><table className="t"><thead><tr>{qSort.Th("due", "Due")}{qSort.Th("claim_no", "Claim #")}{qSort.Th("patient", "Patient")}{qSort.Th("payer", "Payer")}{qSort.Th("provider", "Provider")}{qSort.Th("cpt", "CPT")}{qSort.Th("dos", "DOS")}{qSort.Th("age_days", "Age", "r")}{qSort.Th("balance", "Balance", "r")}{qSort.Th("tier", "Tier")}{qSort.Th("file_status", "File status")}{qSort.Th("saag", "SAAG")}{qSort.Th("bucket", "Bucket")}{qSort.Th("follow_up_on", "Follow-up")}{qSort.Th("state", "State")}</tr></thead>
@@ -19186,7 +19209,7 @@ function App() {
   }, [me && me.id, ctx.loaded]);
   const wishFor = me && !me.must_change ? me.id : null;
   useEffect(() => { if (!wishFor) return undefined; let here = true; newYearWish(() => here); return () => { here = false; const el = document.querySelector(".ny-back"); if (el) el.remove(); }; }, [wishFor]);
-  const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null);
+  const signOut = async () => { await stickyBye(); try { await rpc("auth.logout"); } catch (e) {} try { localStorage.removeItem(DRISHTI_TOKEN_KEY); } catch (e) {} msForget(); setToken(null); setMe(null); setCtx({ clients: [], codes: [], users: [], loaded: false }); setPal(false); setPalClaim(null); setPalCoach(null);
     try { history.replaceState(null, "", "#/"); } catch (e) {} setNav({ view: null, params: null }); };   // the next person here starts on their own start page
   const idleLeft = useIdleSignOut(!!me, signOut);
   if (me === undefined) return <div className="login"><Loading label="Starting…" /></div>;
