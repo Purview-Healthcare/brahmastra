@@ -166,7 +166,7 @@ what they need.
   Why this sample, My audit set (the tile picked), Dashboard (shown or ticked claims, in the columns picked; the Excel stays),
   Rebuttals (to re-audit, verdict, decided), Rework, Error list, My quality. Posting audit: Each poster (and Submission
   production), Check-wise (the filter picked; the Excel stays), Rework, Rebuttals, My audited lines. Admin › Audit trail too.
-- **Scores, error type and Auditor Comments in the Audit downloads (owner, 29 Dec 2026, server 2.256.0 / page 2.302.0):** every Audit
+- **Scores, error type and Auditor Comments in the Audit downloads (owner, 29 Dec 2026, server 2.258.0 / page 2.304.0):** every Audit
   download with one row a claim, line or check has Score Achieved, Score Deducted (100% less the score, so a fatal error deducts 100%)
   and Error Type (Fatal, Major, Non-fatal; Critical, Major, Minor in Submission). AR: Errors has each error with its own deduction, the
   types in the same order. Claims, Rework and Rebuttals have Auditor Comments (error notes, QA note, suggestion); so do Submission

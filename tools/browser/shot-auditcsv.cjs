@@ -1,4 +1,4 @@
-/* Check by hand of 2.256.0 / 2.302.0: Audit > Claims, Download CSV has Score Achieved, Score Deducted, Errors, Error Type and Auditor Comments. Made-up claims only. */
+/* Check by hand of 2.258.0 / 2.304.0: Audit > Claims, Download CSV has Score Achieved, Score Deducted, Errors, Error Type and Auditor Comments. Made-up claims only. */
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots"; fs.mkdirSync(OUT, { recursive: true });
 let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + n + (c || i === undefined ? "" : " -> " + JSON.stringify(i).slice(0, 900))); };

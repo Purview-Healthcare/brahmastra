@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.256.0";
+const VERSION = "2.258.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9737,6 +9737,26 @@ async function fbStacks(env, us, key, today) {
   } catch (e) { console.log("Feedback: no stack in the weekly email: " + str((e && e.message) || e, 200)); }
   return out;
 }
+/* The stack on the feedback window (owner, 29 Dec 2026: "for all the supervisor stack this details should come in the feedback screen so that
+   it would be easy to see share the feedback on the call"): the person's own row of the Stack report, worked out the same way, and nobody
+   else's. A weekly review: that week, and the month up to its Sunday (what the email scores). Daily: the month up to that day. A one-on-one:
+   the month up to yesterday, or up to the day before it was held. A team lead under review gets the team lead's row. A month that is
+   locked shows as locked. */
+async function fbStackRows(env, u, r, today) {
+  const week = r.kind === "week", one1 = r.kind === "one", lead = u.role !== "user", held = one1 && r.sent_at ? istISO(r.sent_at) : today;
+  const to = week ? fbTo("week", r.day) : one1 ? addDays(held, -1) : r.day, month = (week ? addDays(r.day, 3) : to).slice(0, 7), end = stackMonthEnd(month), last = to < end ? to : end;
+  const users = await all(env, "SELECT * FROM users"), team = lead ? users.filter((x) => x.role === "user" && x.reports_to === u.id && tgDeskOf(x)) : [], none = (why) => ({ rows: [], why });
+  if (lead && !team.length) return none("Nobody with a stack reports to them in Shastra.");
+  if (!lead && !tgDeskOf(u)) return none("Their department has no stack here.");
+  if (!lead && fbStageOf(u) === "training") return none("No stack while in Training.");
+  const post = lead ? team.every((x) => tgDeskOf(x) === "posting") : tgDeskOf(u) === "posting", ids = new Set(lead ? team.filter((x) => (tgDeskOf(x) === "posting") === post).map((x) => x.id) : [u.id]), skip = new Set(users.filter((x) => !ids.has(x.id)).map((x) => x.id));
+  const row = async (span, name) => { const v = await (post ? pstackLive(env, month, today, skip, { span }) : stackLive(env, month, today, skip, span)), x = (lead ? v.tls : v.rows).find((y) => y.id === u.id); if (!x || (!lead && !(x.working > 0))) return null;
+    if (!lead && x.sub) ledgerCatPut([x], await ledgerCatCounts(env, "submission", v.first, v.through)); return { name, from: span.first, to: v.through, floor: v.floor.state, locked: false, row: x }; };
+  const list = await Promise.all([week ? row({ first: r.day, last: to }, "Week") : null, row({ first: month + "-01", last }, "Month so far")]), m = list[1];
+  if (last === end) for (const L of (await (post ? pstackLocks : stackLocks)(env, month)).values()) { const x = lead ? (L.data.lead && L.data.lead.id === u.id ? L.data.lead : null) : (L.data.rows || []).find((y) => y.id === u.id); if (x && x.s && !(m && m.locked)) { const f = { name: "Month", from: month + "-01", to: end, floor: "ok", locked: true, row: x }; list[1] = m ? Object.assign(m, f) : f; } }
+  const rows = list.filter(Boolean).map((x) => ({ ...x, row: { ...x.row, locked: x.locked, can_edit: false, can_tick: false, ...(x.row.extra_files ? { extra_files: [] } : {}) } }));
+  return rows.length ? { rows, lead, post, sub: !!rows[0].row.sub, lines: post ? pstackLines() : stackLines(), ticks: lead ? STACK_TICKS : [] } : none("No finished working day of theirs in these dates.");
+}
 const FB_NA = "Not available", fbCut = (v) => (v == null ? FB_NA : Math.floor(v * 1e4 + 1e-6) / 100 + "%"), fbNum = (v) => (v == null ? FB_NA : String(Math.round(v * 100) / 100));
 const fbTotal = (k) => { const s = k.month.s; return { of: k.post ? PSTACK_OUT_OF : STACK_OUT_OF, total: fbNum(s.total), pct: fbCut(s.pct), stack: s.stack }; };
 const fbSpanSays = (k) => stackShort(k.from) + " to " + stackShort(k.to);
@@ -14662,6 +14682,10 @@ const OPS = {
     const fig = r.sent_at ? fbFigOut(r) : r.kind === "one" ? {} : (await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}, er = r.sent_at || r.kind === "one" || !tgDeskOf(u) ? null : await fbErrors(env, u, r.day, fbTo(r.kind, r.day));
     const past = await all(env, `SELECT * FROM people_fb WHERE user_id = ? AND (sent_at IS NOT NULL OR due_at < ?) ORDER BY day DESC, kind LIMIT 40`, u.id, now), notes = await fbNotes(env, [r.id, ...past.map((x) => x.id)]), last = past.find((x) => x.kind === "week" && x.sent_at && x.day < r.day);
     return { person: { id: u.id, name: u.name, desk: tgDeskOf(u) }, may, stage: fbStageOf(u), marks: fbMarks(r.stage), time: (await fbTimes(env, [u], today)).get(u.id) || null, fb: { ...fbOut(r, now), fig: er ? { ...fig, audits: er.audits, errors: er.list } : fig, notes: notes.get(r.id) || [] }, last_goal: r.kind === "week" && last ? last.goal : "", history: past.map((x) => ({ ...fbOut(x, now), notes: notes.get(x.id) || [] })) };
+  },
+  "people.fbStack": async ({ env, user, payload }) => {
+    const { r, u, may } = await fbRowFor(env, user, payload.id, ""); if (may === "i") throw denied("Informed: you see the numbers and whether it was sent.");
+    return fbStackRows(env, u, r, istISO(Date.now()));
   },
   "people.fbSend": async ({ env, user, payload }) => {
     const { r, u, pp } = await fbRowFor(env, user, payload.id, "write"), today = istISO(Date.now()), good = str(payload.good, 1000).trim(), note = str(payload.note, 2000).trim(), goal = str(payload.goal, 1000).trim();
