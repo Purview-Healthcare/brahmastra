@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.254.0";
+const VERSION = "2.256.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -13317,7 +13317,7 @@ const OPS = {
     const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 5000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const people = [...new Set(ents.map((e) => e.biller_id))];
     const stages = await qaStages(env, people, today);
-    const auds = new Map((await all(env, `SELECT a.note_id, a.state, a.score, a.fatal, a.major, a.nonfatal, a.rework, a.rb_state,
+    const auds = new Map((await all(env, `SELECT a.note_id, a.state, a.score, a.fatal, a.major, a.nonfatal, a.rework, a.rb_state, a.errors_json, a.qa_note, a.suggestion, a.auditor_name,
         (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
       FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), d0, d1)).map((a) => [a.note_id, a]));
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, from, to, listArg(ids))).map((p) => [p.note_id, p.picked]));
@@ -13354,7 +13354,9 @@ const OPS = {
         // for the filters (owner, 17 Dec 2026): patient, provider, location, account and the SAAG parts
         patient: e.patient || "", provider: e.provider || "", account_no: e.account_no || "", location_id: e.location_id || "", location: e.location || "", dos: e.dos || "",
         status_s: e.status || "", sub_status: e.sub_status || "", action: e.action || "", follow_ups: fuN.get(e.claim_id) || 0,
-        audit: a ? { state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal } : null, status: qaStatusOf(a) };
+        audit: a ? { state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal,
+          // for the CSV (owner, 29 Dec 2026): the points off for each error and the auditor's comments, once submitted
+          ...(done ? { errs: jsonListAny(a.errors_json).map((x) => ({ name: x.name, crit: x.crit, weight: x.weight, note: x.note || "" })), qa_note: a.qa_note || "", suggestion: a.suggestion || "", auditor_name: a.auditor_name || "" } : {}) } : null, status: qaStatusOf(a) };
     });
     // error-based picks: at most QA_RISK_CAP a biller a day, highest balance first; the rest keep the reason as a hint
     const riskG = new Map();
@@ -19831,6 +19833,13 @@ const OPS = {
     const { checks } = await pqaGroup(env, lgs, lines), ids = lgs.map((l) => l.id);
     const audits = ids.length ? await all(env, `SELECT a.*, (SELECT COUNT(*) FROM pqa_lines x WHERE x.audit_id = a.id AND x.status = 'Error') AS errs FROM pqa_audits a WHERE a.ledger_id IN ${IN_LIST}`, listArg(ids)) : [];
     const aBy = new Map(audits.map((a) => [a.ledger_id + "|" + a.check_key, a]));
+    // for the CSV (owner, 29 Dec 2026): each check's score (the average of its lines) and the auditor's comments; an auditor's only
+    const sayBy = new Map();
+    if (ids.length) for (const x of await all(env, `SELECT x.audit_id, x.claim_no, x.status, x.cats_json, x.note FROM pqa_lines x JOIN pqa_audits a ON a.id = x.audit_id WHERE a.state = 'submitted' AND a.ledger_id IN ${IN_LIST}`, listArg(ids))) {
+      const s = sayBy.get(x.audit_id) || { sum: 0, n: 0, notes: [] }, cats = jsonListAny(x.cats_json); sayBy.set(x.audit_id, s); s.sum += pqaLineScoreOf(x); s.n++;
+      for (const c of cats) if (c.note) s.notes.push((x.claim_no ? x.claim_no + " " : "") + c.name + ": " + c.note);
+      if (x.note) s.notes.push((x.claim_no ? x.claim_no + " " : "") + x.note); }
+    const sayOf = (a) => { const s = sayBy.get(a.id); return { score: s ? Math.round(s.sum / s.n * 10000) / 10000 : null, comments: [...(s ? s.notes : []), a.remarks].filter(Boolean).join(" | ") }; };
     // Suggested (owner, 17 Dec 2026: AR's suggested sample for posting): the sampling share (AR's stages), and a check with the same
     // payer as a posting error found on one of its posters' lines in the last 30 days (at most PQA_RISK_CAP such checks a poster,
     // the biggest first). My audit set: the checks this auditor ticked, kept until they untick them.
@@ -19839,7 +19848,7 @@ const OPS = {
     const rows = checks.map((c) => { const a = aBy.get(c.ledger_id + "|" + c.key), done = a && a.state === "submitted", diff = done ? pqaMoney(c.posted - a.check_amount) : null;
       const reasons = c.picked ? [{ kind: "stage", text: `Sampling: ${c.sample_pct}% of this poster's checks (AR's stages)` }] : [];
       const hit = !done && c.payer ? c.emps.map((e) => (risk.get(e) || []).find((x) => x.payer && x.payer.toLowerCase() === c.payer.toLowerCase())).find(Boolean) : null;
-      return { ...c, emps: undefined, emps_: c.emps, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at } : null,
+      return { ...c, emps: undefined, emps_: c.emps, can_audit: aud.has(c.ledger_id), audit: a ? { id: a.id, state: a.state, check_amount: a.check_amount, errors: a.errs, auditor_name: a.auditor_name, submitted_at: a.submitted_at, ...(done && aud.has(c.ledger_id) ? sayOf(a) : {}) } : null,
         diff, match: !done ? "" : diff === 0 ? "match" : diff < 0 ? "short" : "over", reasons, hit, in_set: mySet.has(c.ledger_id + "|" + c.key) }; });
     const capBy = new Map();
     for (const r of [...rows].sort((a, b) => b.posted - a.posted)) { if (!r.hit) continue; const k = r.hit.emp; const n = capBy.get(k) || 0;

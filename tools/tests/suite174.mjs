@@ -26,6 +26,13 @@ ok("Dashboard: CSV of the same rows as the Excel", has("AuditDash", /download\(t
 ok("Rebuttals: all three lists", (fn("AuditRebuttals").match(/<CsvBtn rows=\{d\.(tl|qa|done)\}/g) || []).length === 3);
 ok("Rework, Error list, My quality", has("AuditRework", /<CsvBtn rows=\{rows\}/) && has("AuditErrors", /<CsvBtn rows=\{meta\.errors\}/) && has("MyQuality", /<CsvBtn rows=\{d\.rows\}/));
 ok("Posting audit: each poster, check-wise (filter picked), rework / rebuttals, my lines", has("PqaDeck", /<CsvBtn rows=\{d\.posters\}/) && has("PqaChecks", /<CsvBtn rows=\{rows\}/) && has("PqaList", /<CsvBtn rows=\{rows\}/) && has("PqaMine", /<CsvBtn rows=\{d\.rows\}/));
+S("Scoring and Auditor Comments (owner, 29 Dec 2026, page 2.302.0)");
+const G = new Function(["QA_CRIT_UI", "audScoreCsv", "audSayCsv", "qaPctUi"].map((n) => (src.match(new RegExp("^const " + n + " = [^\\n]+", "m")) || [""])[0]).join("\n") + "\nreturn { audScoreCsv, audSayCsv };")();
+const es = [{ name: "Wrong_Action", crit: "M", weight: 0.05, note: "Should be an appeal" }];
+ok("the score, the points off, the comments in one cell", JSON.stringify({ ...G.audScoreCsv(0.95, es), ...G.audSayCsv(es, "Read the EOB", "Send the appeal") }) === JSON.stringify({ Scoring: "95%", "Points off": "Wrong_Action (Major, -5%)", "Auditor Comments": "Wrong_Action: Should be an appeal | Read the EOB | Suggestion: Send the appeal" }), { ...G.audScoreCsv(0.95, es), ...G.audSayCsv(es, "Read the EOB", "Send the appeal") });
+ok("not audited: the columns are there, empty", JSON.stringify({ ...G.audScoreCsv(null, false), ...G.audSayCsv(false, false, false) }) === '{"Scoring":"","Points off":"","Auditor Comments":""}');
+ok("Claims, Rework, Rebuttals have them", ["AuditClaims", "AuditRework", "AuditRebuttals"].every((f) => has(f, /audScoreCsv\(/) && has(f, /audSayCsv\(/)));
+ok("Posting check-wise (CSV and Excel) and Submission claims too", has("PqaChecks", /Scoring: a && a\.score/) && has("PqaChecks", /"Scoring", "Auditor Comments", "Auditor"\]/) && has("SqaClaims", /Scoring: r\.audit/) && has("SqaClaims", /"Auditor Comments": r\.audit/));
 ok("Audit trail", has("AuditView", /<CsvBtn rows=\{rows\} name="Audit trail"/));
 ok("the Excel downloads stay", /Download shown \(Excel\)|Download \{tick\.size/.test(src) && /Download set \(Excel: claims, errors, notes\)/.test(src) && /Download Excel \(check-wise\)/.test(src));
 ok("page version 2.202.0 or later", /const APP_VERSION = "2\.(20[2-9]|2[1-9]\d|[3-9]\d\d)\.\d+"/.test(src));

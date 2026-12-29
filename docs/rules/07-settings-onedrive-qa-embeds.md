@@ -166,6 +166,11 @@ what they need.
   Why this sample, My audit set (the tile picked), Dashboard (shown or ticked claims, in the columns picked; the Excel stays),
   Rebuttals (to re-audit, verdict, decided), Rework, Error list, My quality. Posting audit: Each poster (and Submission
   production), Check-wise (the filter picked; the Excel stays), Rework, Rebuttals, My audited lines. Admin › Audit trail too.
+- **Scoring and Auditor Comments in the Audit CSVs (owner, 29 Dec 2026, server 2.256.0 / page 2.302.0):** Audit › Claims, Rework and
+  Rebuttals have Scoring (the score), Points off (each error, its type and deduction) and Auditor Comments (error notes, QA note,
+  suggestion). Posting Check-wise (CSV and Excel) has Scoring (average of the check's lines) and Auditor Comments, for its auditors
+  only. Submission claims has both too. Empty while a claim is not audited or the audit is a draft. My audit set, Dashboard and
+  My quality had the score, error notes, QA note and suggestion already.
 - **Audit › Claims filters (owner, 17 Dec 2026, server 2.184.0 / page 2.200.0):** above the claim list: Payer, Patient (name has),
   Claim # / account, SAAG status, Sub-status, Action (each list narrows to the one picked before), Follow-ups (Any, 3+, 5+ or Custom:
   a number typed; the count is every work entry by billers on the claim, as the Claims Follow-ups box), Why suggested (Any,
