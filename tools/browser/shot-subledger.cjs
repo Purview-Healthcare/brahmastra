@@ -120,5 +120,19 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await p.locator('button:has-text("History")').first().click(); await t(1500);
   ok("Earlier work shows the old note", /Portal rejected it|No auth on file/.test(await p.locator(".modal").last().innerText()));
   await p.locator(".modal").last().screenshot({ path: path.join(OUT, "8-earlier-work.png") });
+  // the submitter sets the status in Brahmastra
+  await p.keyboard.press("Escape"); await t(500); await p.locator('button:has-text("Update status")').first().click(); await t(500); const um = p.locator(".modal").last(), sv = um.locator('button:has-text("Save")');
+  ok("the claim's details and old notes are there; Save waits for the status and comment", /Davis|DAVIS/.test(await um.innerText()) && /Before: /.test(await um.innerText()) && await sv.isDisabled());
+  await um.locator('[aria-label="Need supervisor assistance"]').check(); await um.locator('textarea').fill("Member ID is not on the portal, which one do we use?"); await t(300); await um.screenshot({ path: path.join(OUT, "9-update-supervisor.png") });
+  await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator('textarea').fill("Sent on the portal, confirmation 5512"); await t(300); await um.screenshot({ path: path.join(OUT, "10-update-submitted.png") });
+  await sv.click(); await t(3500); ok("saved: one claim fewer to work", Number(await p.locator('.claim-card:has-text("My claims to work") .cc-n').innerText()) === 2);
+  await p.locator('button:has-text("Update status")').first().click(); await t(400); await um.locator('[aria-label="Need supervisor assistance"]').check(); await um.locator('textarea').fill("Which member ID do we use?"); await sv.click(); await t(3500);
+  await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(500); ok("waiting for the supervisor", /Which member ID do we use/.test(await p.innerText(".main"))); await p.screenshot({ path: path.join(OUT, "11-after.png") });
+  // the client card's Submission supervisor
+  await p.evaluate(async ([sun]) => { await window.__sql("UPDATE clients SET submission_lead = (SELECT id FROM users WHERE name = 'Quin Submit') WHERE id = ?", sun); }, [tok.sun]);
+  await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.quin); await p.reload(); await t(3500);
+  await p.evaluate((id) => { location.hash = "#/clients"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
+  await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(600); await p.screenshot({ path: path.join(OUT, "12-supervisor.png") });
+  ok("the supervisor sees it and picks an action", await p.locator('[aria-label^="Action for row"]').count() === 1);
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);
 })();

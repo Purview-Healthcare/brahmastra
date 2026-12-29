@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.251.0";
+const VERSION = "2.252.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -555,7 +555,9 @@ const EXTRA_COLUMNS = {
     // 2.229.0 (owner, 24 Dec 2026): AR submission / Regular submission, and the Emp ID the team lead assigned, until the sync writes it in the sheet
     ["category", "TEXT NOT NULL DEFAULT ''"], ["emp_set", "TEXT NOT NULL DEFAULT ''"],
     // 2.251.0 (owner, 29 Dec 2026): Medical / Vision, from the submission inventory or the Master Conso
-    ["ctype", "TEXT NOT NULL DEFAULT ''"]],
+    ["ctype", "TEXT NOT NULL DEFAULT ''"],
+    // 2.252.0 (owner, 29 Dec 2026): what the submitter set in Brahmastra ({ was, step, set }), until the sync writes it in the sheet
+    ["work_json", "TEXT NOT NULL DEFAULT ''"]],
   // a claim's file that is the same as another claim's (an entry's EOB applied to the patient's other claims): its data is that
   // file's (attachment_parts of source_id), so nothing is stored twice (QA3-Q2)
   attachments: [["source_id", "TEXT"]],
@@ -4074,6 +4076,7 @@ const TYPED_MAX = {
   "claims.setInsurance": { note: [600, "The note"] },
   "ledger.decide": { comment: [1000, "The comment"] },
   "ledger.assign": { note: [600, "The note"] },
+  "ledger.work": { comment: [600, "The comment"] },
   "ledger.assignDone": { note: [600, "The note"] },
   "ledger.reviewClose": { note: [600, "The note"] },
   "ledger.reviewKeep": { note: [600, "The note"] },
@@ -10857,6 +10860,7 @@ const LEDGER_EOB_MISSING = "Supervisor review: EOB missing (save it in the EOB f
 const LEDGER_EOB_DENIAL = "Supervisor review: denial, EOB in the folder";
 const ledgerEobMissing = (kind, f, ctx) => kind === "posting" && f.next === "Denial" && !!(ctx && ctx.eobs) && !ctx.eobs.has(f.rid);
 const LEDGER_CALC = /^(Paid \$[\d.,-]+ is more than Allowed|Patient resp \$|Balance left is )/;
+const LEDGER_ASK_SUP = "Need supervisor assistance";
 function ledgerJudge(kind, f, ctx) {
   const j = ledgerJudgeRow(kind, f, ctx);
   if (kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR")
@@ -10897,6 +10901,8 @@ function ledgerJudgeRow(kind, f, ctx) {
   if (!f.next && kind === "submission" && SUBLED_NOTE.test(f.comment)) return { status: "todo", result: "New inventory: to work", problems: P.filter((x) => /^Emp ID .* is not in/.test(x)), act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
   if (!f.next) return { status: "problem", result: "Needs fixing", problems: [...P, "Pick the Next step"], act: null };
   const L = LEDGER_LISTS[kind];
+  // 2.252.0 (owner, 29 Dec 2026): the submitter asks the supervisor in Brahmastra; it waits with the kept-open rows until decided
+  if (kind === "submission" && f.next === LEDGER_ASK_SUP) { if (!f.comment) P.push("Write in Comment what the supervisor should do"); return { status: P.length ? "problem" : "check", result: P.length ? "Needs fixing" : "Waiting for the supervisor", problems: P, act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp }; }
   if (!L.next.includes(f.next)) return { status: "problem", result: "Needs fixing", problems: [...P, `Next step "${f.next}" is not in the list`], act: null };
   if (f.reason && !L.reasons.includes(f.reason)) P.push(`Reason "${f.reason}" is not in the list`);
   // 2.173.0 (NAEC): Payment status, Responsibility, Claim kind come from their dropdowns
@@ -11406,6 +11412,31 @@ const ledgerCategory = (kind, comment, claimId, at, was, ar) => {
 };
 /* The Emp IDs the team lead assigned in Brahmastra, into the Emp ID column of the sheet, found by Row ID. A row the team has worked
    since (Next step picked) keeps its own Emp ID. Changes vals too, so the rows are read as written. Returns [[rid, emp]] that are settled. */
+// (2.252.0) and the statuses set in Brahmastra (work_json), a person's row in one write. Returns the rows that are settled; typed: the sheet won
+async function ledgerWriteWork(tok, base, vals, hi, top, pos, old) {
+  const ri = pos.get("Row ID"), ni = pos.get("Next step"), out = [], rowsIn = [], seen = new Set();
+  if (ri == null || ni == null) return out;
+  for (let i = hi + 1; i < vals.length; i++) {
+    const rid = xlStr(vals[i][ri]), p = rid && !seen.has(rid) ? old.get(rid) : null; if (rid) seen.add(rid);
+    if (!p || !p.work_json) continue;
+    const w = jsonObj(p.work_json), now = xlStr(vals[i][ni]), typed = now !== (w.was || "") && now !== w.step;
+    out.push({ rid, json: p.work_json, typed: typed ? now || "empty" : "" });
+    // someone changed the Next step in the sheet meanwhile: the sheet stays as it is
+    if (!typed) rowsIn.push({ i, set: Object.entries(w.set || {}).filter(([h]) => pos.has(h) && (h !== "Submitted by (Emp ID)" || xlStr(vals[i][pos.get(h)]) === "")) });
+  }
+  if (!rowsIn.length) return out;
+  const at = rowsIn.flatMap((r) => r.set.map(([h]) => pos.get(h))), a = Math.min(...at), b = Math.max(...at);
+  const runs = []; for (const r of rowsIn) { const x = runs[runs.length - 1]; if (x && x[x.length - 1].i === r.i - 1) x.push(r); else runs.push([r]); }
+  await ledgerProtect(tok, base, false);
+  try {
+    for (const run1 of runs) {
+      const block = run1.map((r) => { const v = Array.from({ length: b - a + 1 }, (_, k) => (vals[r.i][a + k] == null ? "" : vals[r.i][a + k])); for (const [h, x] of r.set) v[pos.get(h) - a] = x; return v; });
+      await writeRange(tok, base + `/range(address='${colLetter(a + 1)}${top + run1[0].i}:${colLetter(b + 1)}${top + run1[run1.length - 1].i}')`, block);
+      run1.forEach((r, k) => block[k].forEach((v, j) => { vals[r.i][a + j] = v; }));
+    }
+  } finally { await ledgerProtect(tok, base, true); }
+  return out;
+}
 async function ledgerWriteEmps(tok, base, vals, hi, top, pos, old, kind) {
   const ei = pos.get(LEDGER_DESK[kind].emp), ri = pos.get("Row ID"), ni = pos.get("Next step"), out = [], cells = [], seen = new Set();
   if (ei == null || ri == null) return out;
@@ -11584,6 +11615,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   // 2.251.0: Claim type, a column of its own after the last one, made when the first Submission row with a known type is there
   const withTyp = withCat && lg.kind === "submission"; let typAt = withTyp && !ro ? pos.get("Claim type") : null, typNew = false;
   if (withCat && !ro) { try { empDone = await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); } }
+  let workDone = [];
+  if (withCat && !ro && lg.kind === "submission") { try { workDone = await ledgerWriteWork(tok, base, vals, hi, top, pos, old); } catch (e) { console.log("Ledger statuses: " + errText(e)); } }
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro, arDone: ar ? ar.done : null };
   if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   let blank = 0;
@@ -11678,6 +11711,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
         str(x.result, 300), str(x.problem, 1000), x.status, acted_hash, actedAt, supName, ans, p ? p.first_at : now, now, x.f.day || "", str(supV[0], 80), str(supV[1], 1000), str(supV[2], 40), cat, x.typ || ""));
   }
   // an assignment is settled once the sheet has it (a newer one, given while this sync ran, stays)
+  for (const w of workDone) { stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = '' WHERE ledger_id = ? AND rid = ? AND work_json = ?").bind(lg.id, w.rid, w.json));
+    if (w.typed) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: the Next step was changed in the Excel sheet meanwhile (${w.typed})`, "Brahmastra", {}, now)); }
   for (const [rid, emp] of empDone) stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = '' WHERE ledger_id = ? AND rid = ? AND emp_set = ?").bind(lg.id, rid, emp));
   // rows gone from the sheet: kept (marked deleted); one bell line to the team leads for rows Brahmastra had acted on
   const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
@@ -12143,6 +12178,11 @@ function ledgerArView(r, lg) {
    or Date worked is a poster's own, left without a Next step: theirs to fix. */
 const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo" || (r.status === "problem" && (kind !== "posting" || (!r.work_day && !xlStr(jsonObj(r.data_json)["Posted date"])))));
 /* who assigns them: the desk's supervisor, a team lead, the admin, and the client card's person and backups of the desk (a backup has the lead's access) */
+/* 2.252.0 (owner, 29 Dec 2026: "they need to add status, submitted, need AR or client assistance or supervisor assistance with comment"): a Submission
+   ledger row the person may set the status of in Brahmastra: their own (or any, for who assigns), until Brahmastra has acted on it. */
+const LEDGER_WORK_STEPS = { submitted: "Submitted - AR follow up", ar: "Need AR assistance", client: "Need client assistance", supervisor: LEDGER_ASK_SUP };
+const ledgerCanSet = (r, user, lg, lead) => lg.kind === "submission" && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold"].includes(r.status)
+  && (lead || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
 const ledgerWorkOk = async (env, user, lg) => !!LEDGER_DESK[lg.kind] && !lg.history && !jsonObj(lg.sync_json).read_only && (ledgerSupervisorOk(user, lg.client_id, lg.kind) || (!!user && !evOnly(user)
   && deskActOn(await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id), LEDGER_DESK[lg.kind].desk).includes(user.id)));
 /* who gets them: the people who can be given the client's hand-offs of the desk (handoffs.assign), with an Emp ID */
@@ -19855,7 +19895,7 @@ const OPS = {
     ev(ops, r.first_at, "read", "Read from the ledger", `Row ${r.row_no}${r.next_step ? " · Next step: " + r.next_step : ""}${xlStr(d.Reason) ? " · " + xlStr(d.Reason) : ""}${r.work_day ? " · worked " + r.work_day : ""}`,
       r.emp_name || r.emp_id);
     const evs = await all(env, "SELECT * FROM ledger_events WHERE ledger_id = ? AND rid = ? ORDER BY at", lg.id, rid);
-    const TITLE = { decide: "Supervisor decision", work: "Assigned", assign: "Given to fix", done: "Marked done" };
+    const TITLE = { update: "Status set in Brahmastra", decide: "Supervisor decision", work: "Assigned", assign: "Given to fix", done: "Marked done" };
     for (const e of evs) ev(ops, e.at, e.kind, TITLE[e.kind] || e.kind, e.text, e.by_name);
     // before 2.179.0 nothing was logged: show the row's last decision and assignment from the row itself
     if (r.sup_dec && r.acted_at && !evs.some((e) => e.kind === "decide")) ev(ops, r.acted_at, "decide", "Supervisor decision", `${r.sup_dec}${r.sup_note ? ": " + r.sup_note : ""}`, r.sup_name);
@@ -20363,7 +20403,7 @@ const OPS = {
   "ledger.rows": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
-    const rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.emp_set, r.first_at,
+    const rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.emp_set, r.work_json, r.first_at,
         r.gone, r.updated_at, r.work_day, c.last_status_code AS c_st, c.last_sub_status AS c_sub, c.last_action_code AS c_act, c.file_status AS c_fst, c.file_sub_status AS c_fsub, c.file_action AS c_fact, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
         cu.name AS claim_biller, lr.kind AS rv_kind, lr.at AS rv_at, lr.cleared_at AS rv_cleared, lr.cleared_how AS rv_how, lr.cleared_name AS rv_by, lr.code AS rv_code, lr.reason AS rv_reason,
         la.user_id AS as_user, la.user_name AS as_name, la.note AS as_note, la.due_at AS as_due, la.by_name AS as_by, la.at AS as_at, la.done_at AS as_done, la.done_note AS as_done_note, la.back_n AS as_back
@@ -20393,8 +20433,11 @@ const OPS = {
         const bil = [c_st, c_sub, c_act].filter(Boolean).join(" › "), fil = [c_fst, c_fsub, c_fact].filter(Boolean).join(" › ");
         if (rr.emp_set && !rr.next_step) { rr.emp_id = rr.emp_set; rr.emp_name = empName.get(rr.emp_set) || rr.emp_set; }
         // 2.250.0: the reader's own claims, given to them and not worked yet
-        const mine = hasCat && !!myEmp && ledgerToWork(r, lg.kind) && String(rr.emp_id || "").trim().toUpperCase() === myEmp;
-        return { ...rr, mine, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+        const mine = hasCat && !!myEmp && !r.work_json && ledgerToWork(r, lg.kind) && String(rr.emp_id || "").trim().toUpperCase() === myEmp;
+        // 2.252.0: set in Brahmastra, on its way to the sheet
+        const wk = r.work_json ? jsonObj(r.work_json) : null; rr.work_json = undefined;
+        if (wk) { rr.next_step = wk.step; rr.result = "Saved, going into the sheet"; rr.problem = ""; for (const k of ["Reason", "Comment", "Status", "Mode"]) if (wk.set && wk.set[k] !== undefined) o[k] = wk.set[k]; }
+        return { ...rr, mine, can_set: ledgerCanSet(r, user, lg, mayWork), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
           eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
@@ -20514,7 +20557,7 @@ const OPS = {
       for (const { r, w } of pairs) {
         if ((r.emp_set || r.emp_id) === w.emp_id) continue;
         if (!mine.has(w.id)) mine.set(w.id, { w, rows: [] }); mine.get(w.id).rows.push(r);
-        stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = ? WHERE ledger_id = ? AND rid = ? AND next_step = ''").bind(w.emp_id, lg.id, r.rid));
+        stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = ? WHERE ledger_id = ? AND rid = ? AND next_step = '' AND work_json = ''").bind(w.emp_id, lg.id, r.rid));
         stmts.push(env.DB.prepare("DELETE FROM ledger_assign WHERE ledger_id = ? AND rid = ?").bind(lg.id, r.rid));
         stmts.push(ledgerEventStmt(env, lg.id, r.rid, "work", `Assigned to ${w.name} (${w.emp_id})${payload.share ? ", shared evenly" : ""}${note ? ": " + note : ""}`, user.name, { to: w.name, emp: w.emp_id }, now));
         if (r.claim_id && r.category === K.ar && !held.has(r.claim_id)) {
@@ -20550,6 +20593,44 @@ const OPS = {
     for (const { u, rows: rs } of per.values()) await ledgerNotice(env, u.id, `${rs.length} ledger row${rs.length > 1 ? "s" : ""} to fix · ${LEDGER_LABEL[lg.kind]} ${lg.title} · row${rs.length > 1 ? "s" : ""} ${rs.map((r) => r.row_no + (r.claim_no ? " (" + r.claim_no + ")" : "")).join(", ").slice(0, 160)}${dueTxt} · ${note}`.slice(0, 300), lg.client_id);
     if (per.size) await audit(env, user, "ledger.assign", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${out.done - (out.work || 0)} rows given to ${[...per.values()].map((p) => p.u.name).join(", ")}: ${note}`.slice(0, 500));
     return out;
+  },
+  /* the submitter's status, set in Brahmastra (2.252.0, owner 29 Dec 2026): Submitted, Need AR, Need client or Need supervisor assistance, with a comment.
+     It goes into the sheet's own columns (Next step, Reason, Comment...), so the ledger's checks and what follows in AR stay the same. */
+  "ledger.work": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
+    if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
+    writableOr(user, lg.client_id);
+    const kind = str(payload.step, 20), step = ownKey(LEDGER_WORK_STEPS, kind) ? LEDGER_WORK_STEPS[kind] : "", L = LEDGER_LISTS.submission, today = isoToday();
+    if (!step) throw bad("Pick a status: Submitted, Need AR, Need client or Need supervisor assistance.");
+    // a first sign that Excel reads as a formula is left out
+    const comment = str(payload.comment, 600).replace(/\s+/g, " ").trim().replace(/^[=+\-@\s]+/, "");
+    if (!commentOk(comment)) throw bad("Write a comment, a few words at least.");
+    const reason = str(payload.reason, 80), mode = str(payload.mode, 40), day = kind === "submitted" ? isoDate(payload.sub_date || today) : "";
+    if ((kind === "ar" || kind === "client") && !L.reasons.includes(reason)) throw bad("Pick the reason.");
+    if (kind === "submitted" && !L.modes.includes(mode)) throw bad("Pick how it was submitted (Mode).");
+    if (kind === "submitted" && (!day || day > today)) throw bad("The submission date must be today or before.");
+    const rids = [...new Set((Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)).filter(Boolean))];
+    if (!rids.length) throw bad("Pick at least one claim.");
+    if (rids.length > 100) throw bad("Update at most 100 claims at a time.");
+    const lead = await ledgerWorkOk(env, user, lg), rows = await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
+    const no = rows.filter((r) => !ledgerCanSet(r, user, lg, lead));
+    if (no.length || rows.length !== rids.length) throw denied(no.length ? `Row ${no[0].row_no} is not yours to update, or Brahmastra has acted on it already.` : "One of these claims is not in the ledger any more. Refresh the page.");
+    const now = Date.now(), stmts = [];
+    for (const r of rows) {
+      const d = jsonObj(r.data_json), set = { "Next step": step, Reason: kind === "ar" || kind === "client" ? reason : "", Comment: comment, Status: kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(today) };
+      if (kind === "submitted") Object.assign(set, { "Submission date": xlSerial(day), Mode: mode, "Submission type": xlStr(d["Submission type"]) || "Fresh claim" });
+      if (!r.emp_id && !r.emp_set && user.emp_id) set["Submitted by (Emp ID)"] = String(user.emp_id).trim().toUpperCase();
+      stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: r.next_step || "", step, set, at: now }), lg.id, r.rid));
+      stmts.push(ledgerEventStmt(env, lg.id, r.rid, "update", `${step}${set.Reason ? " · " + reason : ""} · ${comment}${xlStr(d.Comment) ? " (Comment before: " + xlStr(d.Comment) + ")" : ""}`, user.name, { step }, now));
+      stmts.push(env.DB.prepare("UPDATE ledger_assign SET done_at = COALESCE(done_at, ?), done_note = CASE WHEN done_at IS NULL THEN ? ELSE done_note END WHERE ledger_id = ? AND rid = ? AND user_id = ?").bind(now, comment.slice(0, 300), lg.id, r.rid, user.id));
+    }
+    await batchAll(env, stmts, 40);
+    await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    try { await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger status: " + errText(e)); }
+    const after = await all(env, "SELECT row_no, claim_no, status, result, problem, work_json FROM ledger_rows WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
+    if (kind === "supervisor") for (const id of ((x) => (x.length ? x : [user.reports_to].filter(Boolean)))((await ledgerDeskLeads(env, lg.client_id, lg.kind)).filter((id) => id !== user.id))) await ledgerNotice(env, id, `${user.name} needs your help on ${plural5(rows.length, "claim", "claims")} · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${rows.map((r) => r.claim_no || "row " + r.row_no).join(", ").slice(0, 90)} · ${comment}`, lg.client_id);
+    await audit(env, user, "ledger.work", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${plural5(rows.length, "row", "rows")} set to ${step}`);
+    return { done: rows.length, step, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
   },
   /* Needs attention › From ledger: how many claims wait for AR, by kind (the team lead's clients, as Claims shows them) */
   "ledger.reviewCounts": async ({ env, user, payload }) => {
