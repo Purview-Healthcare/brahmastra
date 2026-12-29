@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.262.0";
+const VERSION = "2.263.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -374,6 +374,8 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', old_json TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (client_id, uid))`,
   `CREATE INDEX IF NOT EXISTS idx_subled_master_key ON subled_master (client_id, ckey)`,
   `CREATE TABLE IF NOT EXISTS subled_masters (client_id TEXT PRIMARY KEY, file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  // 2.263.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
+  `CREATE TABLE IF NOT EXISTS subled_names (client_id TEXT NOT NULL, carrier TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, carrier, plan))`,
   `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
      to_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
@@ -11107,7 +11109,12 @@ function ledgerJudgeRow(kind, f, ctx) {
 /* the Lists sheet's client columns: D Location, E Payer, F Emp ID, G Name (from Shastra), refreshed on create and every 6 hours */
 async function ledgerLists(env, tok, lg) {
   const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
-  const payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
+  let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
+  // 2.263.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
+  if (lg.kind === "submission") {
+    const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
+    payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
+  }
   const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
@@ -11271,6 +11278,33 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
+/* 2.263.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
+   remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
+   (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
+   could be meant. Never a guess. */
+const SUBLED_CUT = 16;
+async function subledFullNames(env, clientId, rows) {
+  const car = new Map(), plans = new Map(), put = (n) => { const k = normText(n); if (k && !car.has(k)) car.set(k, String(n).trim()); };
+  for (const r of await all(env, "SELECT carrier, plan FROM subled_names WHERE client_id = ? ORDER BY at DESC", clientId)) { put(r.carrier);
+    const k = normText(r.plan); if (k) { if (!plans.has(k)) plans.set(k, { name: r.plan, of: new Set() }); plans.get(k).of.add(normText(r.carrier)); } }
+  for (const r of await all(env, "SELECT DISTINCT payer FROM subled_master WHERE client_id = ? AND payer <> ''", clientId)) put(r.payer);
+  if (!car.size) return (p) => p;
+  const short = rows.filter((r) => r.payer && !car.has(normText(r.payer))), ms = short.length ? await subledMasterRows(env, clientId, short.map((r) => subledKey(r.claim_no))) : new Map();
+  return (p, claimNo) => {
+    const name = xlStr(p), k = normText(name); if (!k) return p;
+    if (car.has(k)) return car.get(k);
+    // the claim's own row in the Master Conso, when it has that insurance once
+    const own = [...new Set((ms.get(subledKey(claimNo)) || []).filter((m) => m.payer && subledSamePayer(m.payer, name)).map((m) => normText(m.payer)))];
+    if (own.length === 1) return car.get(own[0]);
+    // a cut name: the one name of the file that starts with it
+    const cut = name.length >= SUBLED_CUT, c = cut ? [...car.keys()].filter((x) => x.startsWith(k)) : [];
+    if (c.length) return c.length === 1 ? car.get(c[0]) : p;
+    // it is a Plan of the file: its Carrier when that is the same insurance, else the Plan's own full name
+    const pl = plans.has(k) ? [k] : cut ? [...plans.keys()].filter((x) => x.startsWith(k)) : [], of = [...new Set(pl.flatMap((x) => [...plans.get(x).of]))];
+    if (of.length === 1 && of[0] && subledSamePayer(car.get(of[0]), name)) return car.get(of[0]);
+    return pl.length === 1 ? plans.get(pl[0]).name : p;
+  };
+}
 /* a payer's usual type in the console, when nearly all its claims have it (9 of 10, at least 3): for a claim the console does not have */
 async function subledUsualTypes(env, clientId) {
   const by = new Map(), out = new Map();
@@ -11430,6 +11464,9 @@ async function subledRun(env, user, payload, write) {
     const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
       "Submission type": r.st && r.st.g === "sent" && r.st.ar ? "Resubmission" : "Fresh claim", "Submitted by (Emp ID)": r.to ? r.to.emp_id : "",
       Comment: own ? subledComment(r, today) : `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}${r.back ? " · " + r.back : ""}: to work`.slice(0, 300) }));
+    // 2.263.0: the file's insurance names are kept, so AR's short ones can be written in full
+    const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
+    if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
     try { await ledgerWriteRows(env, tok, lg, recs); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
@@ -11437,7 +11474,7 @@ async function subledRun(env, user, payload, write) {
     st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
     await batchAll(env, st, 40);
-    await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    await run(env, "UPDATE ledgers SET last_sync_at = NULL, lists_at = NULL WHERE id = ?", lg.id);
     await audit(env, user, "subledger.add", cl.id, `Submission inventory ${str(payload.file, 200)}: ${go.length} claims added to ${lg.name || "the Submission ledger"} (${people.map((p) => p.emp_id + " " + p.n).join(", ")}); ${n.already} in a ledger already`.slice(0, 500));
     const got = new Map(); for (const r of go) if (r.to && r.to.id !== user.id) got.set(r.to.id, (got.get(r.to.id) || 0) + 1);
     for (const [id, c] of got) await ledgerNotice(env, id, `${plural5(c, "claim", "claims")} to submit · Submission ledger ${ledgerMonthLabel(month)} · from the inventory, with the old notes in Comment`, cl.id);
@@ -11649,6 +11686,7 @@ async function ledgerFlushOut(env, tok, lg) {
     if (out.Type && !LEDGER_LISTS.fax.types.includes(out.Type)) delete out.Type; return out; };
   const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
     CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note, ...jsonObj(o.rec_json), ...more(o) }));
+  if (lg.kind === "submission") { const full = await subledFullNames(env, lg.client_id, recs.map((r) => ({ claim_no: r["Claim # / Invoice"], payer: r.Payer }))); for (const r of recs) r.Payer = full(r.Payer, r["Claim # / Invoice"]); }
   await ledgerWriteRows(env, tok, lg, recs);
   await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
   return outs.length;
@@ -20811,6 +20849,8 @@ const OPS = {
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const before = await ledgerBefore(env, lg, rs);
+    // 2.263.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
+    const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
@@ -20818,6 +20858,7 @@ const OPS = {
       ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
+        if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
         // SAAG the AR biller saved on the claim (or, before any entry, the SAAG in the client's file)
