@@ -90,6 +90,12 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await modal.screenshot({ path: path.join(OUT, "3-old-status.png") });
   await modal.locator('[aria-label="Claim type"]').selectOption("Medical"); await t(300); await modal.screenshot({ path: path.join(OUT, "3b-medical.png") }); await modal.locator('[aria-label="Claim type"]').selectOption("");
   const pickAll = modal.locator('[aria-label="Pick every claim shown"]'), give = async (who) => { await modal.locator('[aria-label="Give to"]').selectOption(typeof who === "string" ? who : { label: await modal.locator('[aria-label="Give to"] option').filter({ hasText: who }).first().innerText() }); await modal.locator('button.primary:has-text("Give")').click(); await t(400); };
+  // DOW: the day it was last worked, a column and a filter
+  ok("DOW column", (await modal.locator("thead").innerText()).toUpperCase().includes("DOW") && await modal.locator("tbody td.nowrap", { hasText: "Dec 10, 2026" }).count() > 0);
+  await modal.locator('[aria-label="Group by"]').selectOption("dow"); await t(300); await modal.screenshot({ path: path.join(OUT, "14-dow.png") });
+  await modal.locator('[aria-label="DOW filter"]').selectOption("custom"); await modal.locator('[aria-label="DOW from"]').fill("2026-12-10"); await modal.locator('[aria-label="DOW to"]').fill("2026-12-15"); await t(400);
+  ok("DOW filter: only the ones worked then", await n("All claims") > 0 && await n("All claims") < 10); await modal.screenshot({ path: path.join(OUT, "14b-dow-filter.png") });
+  await modal.locator('[aria-label="DOW filter"]').selectOption(""); await modal.locator('[aria-label="Group by"]').selectOption("payer"); await t(300);
   // many statuses at once: by the Status filter and by the cards, then one press picks them all
   await modal.locator('[aria-label="Status filter"]').click(); const st = modal.locator('[aria-label="Statuses to show"]');
   await st.locator('label:has-text("Pending with AR") input').check(); await st.locator('label:has-text("Fresh claims") input').check(); await t(300);
@@ -110,12 +116,21 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await modal.screenshot({ path: path.join(OUT, "6-assigned.png") });
   const book = [...OD.books.values()].find((x) => x.kind === "submission" && x.sheets), rows = book ? book.sheets.Ledger.slice(2).filter((r) => r && r.some((v) => v !== "" && v != null)) : [];
   ok("the given and the other fresh ones are in the ledger", rows.length > m && rows.length === 17); console.log("     rows", rows.length, "given", m);
+  // two claims AR sent, given to Mona; one was sent before
+  await p.evaluate(async ([sun]) => { const q = window.__sql, now = Date.now(), H = 3600000;
+    const h = (id, n, st, at, done) => q("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, saag_action, due_at, assigned_to, done_at, done_by_name, note) SELECT ?, id, client_id, 'submission', ?, ?, 'Bea Biller', 'Need to Resubmit', ?, (SELECT id FROM users WHERE name = 'Mona Submitter'), ?, ?, ? FROM claims WHERE client_id = ? AND state = 'open' AND claim_no <> '' AND claim_no NOT LIKE '471%' ORDER BY claim_no LIMIT 1 OFFSET " + n, id, st, at, now + 20 * H, done, done ? "Sia Submitter" : "", done ? "Sent on the portal, no answer yet" : "", sun);
+    await h("hz1", 0, "complete", now - 200 * H, now - 150 * H); await h("hz2", 0, "assigned", now - 2 * H, null); await h("hz3", 1, "assigned", now - 2 * H, null); }, [tok.sun]);
   // the submitter: only their own claims first, with the earlier work
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE ledgers SET last_sync_at = NULL"); const l = (await window.__rpc("ledger.list", { client_id: sun })).ledgers.find((x) => x.kind === "submission" && !x.history); await window.__rpc("ledger.sync", { id: l.id }); await window.__flush(); }, [tok.sun]).catch((e) => console.log("sync: " + e.message)); await t(1500);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.mona); await p.reload(); await t(3500);
   await p.evaluate((id) => { location.hash = "#/queue"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
   const mt = await p.innerText(".main"); ok("My claims to work is picked and holds only their own", await p.locator('.claim-card.on:has-text("My claims to work")').count() === 1 && /47100002/.test(mt) && !/47100003/.test(mt));
   await p.screenshot({ path: path.join(OUT, "7-submitter.png") });
+  const tabs = p.locator('[aria-label="Desk board"] button'), names = (await tabs.allInnerTexts()).join("|"); ok("the user's two tabs with counts", /^AR claims \d+\|Regular submissions 3$/.test(names)); console.log("     tabs", names);
+  ok("no AR claim in Regular submissions", await p.locator('table.t tbody .badge:text-is("AR submission")').count() === 0);
+  ok("Worked before on the claims given again", await p.locator('table.t tbody .badge:has-text("Worked before")').count() === 3 && /DOW Dec 10, 2026/.test(mt));
+  await tabs.nth(0).click(); await t(2500); ok("AR claims: the one sent before says so", await p.locator('table.t tbody .badge:has-text("Worked before")').count() === 1); await p.screenshot({ path: path.join(OUT, "15-ar-claims.png"), fullPage: true });
+  await tabs.nth(1).click(); await t(2500);
   ok("Claim type is in the sheet", book.sheets.Ledger[1].includes("Claim type") && rows.every((r) => /^(Medical|Vision)$/.test(book.sheets.Ledger.find((x) => x && x[0] === r[0])[book.sheets.Ledger[1].indexOf("Claim type")])));
   await p.locator('button:has-text("History")').first().click(); await t(1500);
   ok("Earlier work shows the old note", /Portal rejected it|No auth on file/.test(await p.locator(".modal").last().innerText()));
@@ -134,6 +149,7 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE clients SET submission_lead = (SELECT id FROM users WHERE name = 'Quin Submit') WHERE id = ?", sun); }, [tok.sun]);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate((id) => { location.hash = "#/clients"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
+  ok("the supervisor keeps Desk and Ledger", /^Desk\|.*Ledger$/.test((await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|")));
   await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(600); await p.screenshot({ path: path.join(OUT, "12-supervisor.png") });
   ok("the supervisor sees it and picks an action", await p.locator('[aria-label^="Action for row"]').count() === 1);
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);

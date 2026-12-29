@@ -161,6 +161,24 @@ S("5. The file is open in Excel, or was changed there");
   const h1 = await U.U1.as("ledger.lineHistory", { id: LG.id, rid: RID.get(String(N(2))) }); ok("History: who set it, and the Comment before", h1.ops.some((e) => /Need AR assistance.*check the plan.*Comment before: Inventory/.test(e.text) && e.by === "Uma Submitter"), h1.ops);
   ok("the neighbours' cells did not change", !cell(N(8), "Next step") && /^Inventory/.test(cell(N(8), "Comment")) && cell(N(8), "Submitted by (Emp ID)") === "U3");
 }
+S("6. A claim worked before is given again (2.253.0): it says so, with the old status, DOW and note; counts and AR claims");
+{
+  const F = [inv(1, "EYEMED"), inv(6, "EYEMED"), inv(12, "EYEMED")], c = await Q("subledger.check", pay(F));
+  ok("the upload box has the day it was last worked, none on a fresh claim", E(c, N(1)).day === "2026-12-22" && E(c, N(12)).day === "", c.every.map((x) => [x.claim_no, x.g, x.day]));
+  await Q("subledger.add", pay(F, { picks: Object.fromEntries(F.map((x) => [x.row, { u: U.U3.id, g: E(c, x.claim_no).g }])) })); await sync(LG.id);
+  const b = await board(U.U3.as), again = b.rows.filter((r) => r.claim_no === String(N(1)) && r.mine)[0], fresh = b.rows.find((r) => r.patient === "Testpatient Inv12");
+  ok("worked before: status, DOW, who and note", again && again.before && again.before.day === "2026-12-22" && again.before.by === "Uma Submitter" && !!again.before.label && !!again.before.note && again.before.n === 1, again && again.before);
+  ok("a fresh claim does not say it", fresh.mine && !fresh.before, fresh.before);
+  ok("the first row of the claim does not count the new one", !b.rows.find((r) => r.claim_no === String(N(1)) && r.next_step).before);
+  const other = await as((await login(U.U3.email, "pw-" + U.U3.email)).token)("ledger.list", {}), mineN = b.rows.filter((r) => r.mine && !/^AR /.test(r.category || "")).length;
+  ok("the list has the person's own count for the tab", mineN > 0 && other.ledgers.find((l) => l.id === LG.id).mine_n === mineN, [mineN, other.ledgers.map((l) => l.mine_n)]);
+  const k = (await rows("SELECT id FROM claims WHERE client_id = ? AND state = 'open' LIMIT 1", cl.id))[0].id, H = 3600000;
+  for (const [id, st, done] of [["hb1", "complete", NOW - 60 * H], ["hb2", "assigned", null]]) await DB.prepare("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, saag_action, due_at, assigned_to, done_at, done_by_name, note) VALUES (?,?,?,'submission',?,?,'Bea Biller','Need to Resubmit',?,?,?,?,?)").bind(id, k, cl.id, st, NOW - (done ? 80 : 2) * H, NOW + 20 * H, U.U3.id, done, done ? "Uma Submitter" : "", done ? "Sent on the portal" : "").run();
+  const d = (await U.U3.as("handoffs.list", { dept: "submission", view: "open" })).rows.find((r) => r.id === "hb2");
+  ok("AR claims: what Submission did the last time", d && d.before && d.before.label === "Submitted" && d.before.by === "Uma Submitter" && /portal/.test(d.before.note) && d.before.n === 1, d && d.before);
+  const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("the submitter's tabs have their own names; DOW filter in the upload box", /\["desk", "AR claims", st\.open_n\], \["ledger", "Regular submissions", regN\]/.test(src) && /aria-label="DOW filter"/.test(src) && /dowMatch\(x\.day, dw\.k, dw\.a, dw\.b\)/.test(src));
+}
 
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);

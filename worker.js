@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.252.0";
+const VERSION = "2.253.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -12185,6 +12185,31 @@ const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo
 const LEDGER_WORK_STEPS = { submitted: "Submitted - AR follow up", notsub: LEDGER_NOT_SUB, ar: "Need AR assistance", client: "Need client assistance", supervisor: LEDGER_ASK_SUP };
 const ledgerCanSet = (r, user, lg, lead) => lg.kind === "submission" && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold"].includes(r.status)
   && (lead || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
+/* 2.253.0 (owner, 29 Dec 2026: "it's possible that they will receive previously worked claims again"): the last time a Submission ledger claim was
+   worked before this row: the client's other Submission rows, the Master Conso, or the "Before:" the inventory upload wrote in Comment (AR's work
+   too). The latest day says it. Returns rid -> { label, day, by, note, n }. */
+async function ledgerBefore(env, lg, rs) {
+  const out = new Map(), xs = rs.filter((r) => !r.gone && r.claim_no && ["todo", "problem", "check", "hold"].includes(r.status));
+  if (lg.kind !== "submission" || lg.history || !xs.length) return out;
+  // the number typed in the sheet: a row tied to AR by patient and DOS carries that claim's number in claim_no
+  const typed = new Map(xs.map((r) => [r.rid, xlStr(jsonObj(r.data_json)["Claim # / Invoice"]) || r.claim_no]));
+  const others = new Map(), ms = await subledMasterRows(env, lg.client_id, [...typed.values()].map((c) => subledKey(c)));
+  for (const part of chunks([...new Set([...typed.values(), ...xs.map((r) => r.claim_no)])], 1000)) for (const o of await all(env, `SELECT r.ledger_id, r.rid, r.row_no, r.claim_no, r.next_step, r.status, r.work_day, r.first_at, r.emp_id, r.emp_name, r.sup_note, l.history, json_extract(r.data_json, '$.Payer') AS payer, json_extract(r.data_json, '$.Status') AS st,
+      json_extract(r.data_json, '$.Reason') AS why, json_extract(r.data_json, '$."Rejection code"') AS code, json_extract(r.data_json, '$.Comment') AS cmt, json_extract(r.data_json, '$."Claim # / Invoice"') AS sheet_no FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+      WHERE l.client_id = ? AND l.kind = 'submission' AND l.active = 1 AND r.gone = 0 AND r.claim_no IN (SELECT value FROM json_each(?))`, lg.client_id, JSON.stringify(part)))
+    if (o.next_step || (o.history && o.st)) { const k = subledKey(xlStr(o.sheet_no) || o.claim_no); others.set(k, [...(others.get(k) || []), o]); }
+  for (const r of xs) {
+    const d = jsonObj(r.data_json), payer = xlStr(d.Payer), cmt = xlStr(d.Comment), c = [];
+    const led = (others.get(subledKey(typed.get(r.rid))) || []).filter((o) => !(o.ledger_id === lg.id && o.rid === r.rid) && subledSamePayer(xlStr(o.payer), payer) && (!r.next_step || o.history || o.first_at < r.first_at || (o.ledger_id === lg.id && o.row_no < r.row_no)));
+    for (const o of led) c.push({ label: o.next_step || xlStr(o.st), day: o.work_day || "", by: o.emp_name || o.emp_id || "", note: subledOldNote(xlStr(o.why), xlStr(o.code), xlStr(o.cmt)) + (o.sup_note ? " · Supervisor: " + str(o.sup_note, 200) : "") });
+    const m = subledMasterOf(ms.get(subledKey(typed.get(r.rid))), "", payer);
+    if (m && subledMasterGroup(m.status) !== "fresh" && (!r.next_step || (m.day && r.work_day && m.day < r.work_day))) c.push({ label: m.status, day: m.day || "", by: m.by_name || "", note: str(m.note, 400) });
+    const b = cmt.match(/^Inventory \d\d\/\d\d\/\d{4}.*? · Before: (.+?)(?: \(((?:\d\d\/\d\d\/\d{4})?[^()]*)\))?(?: · (.*))?: to work$/);
+    if (b) { const at = (b[2] || "").match(/^(\d\d)\/(\d\d)\/(\d{4})(?:, )?(.*)$/); c.push({ label: b[1], day: at ? `${at[3]}-${at[1]}-${at[2]}` : "", by: at ? at[4] : b[2] || "", note: b[3] || "" }); }
+    if (c.length) out.set(r.rid, { ...c.reduce((x, y) => (y.day > x.day ? y : x)), n: Math.max(1, led.length) });
+  }
+  return out;
+}
 const ledgerWorkOk = async (env, user, lg) => !!LEDGER_DESK[lg.kind] && !lg.history && !jsonObj(lg.sync_json).read_only && (ledgerSupervisorOk(user, lg.client_id, lg.kind) || (!!user && !evOnly(user)
   && deskActOn(await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id), LEDGER_DESK[lg.kind].desk).includes(user.id)));
 /* who gets them: the people who can be given the client's hand-offs of the desk (handoffs.assign), with an Emp ID */
@@ -18371,8 +18396,12 @@ const OPS = {
     // access to the client holds it or clears the hold, here in the tab
     const hm = new Map();
     for (const part of chunks(rows.map((r) => r.id), 80)) for (const x of await all(env, `SELECT id, ref_id, reason, note, until, by_name FROM tat_holds WHERE kind = 'handoff' AND cleared_at IS NULL AND ref_id IN (${part.map(() => "?").join(",")}) ORDER BY at`, ...part)) hm.set(x.ref_id, x);
+    // 2.253.0: a claim AR sends again: what Submission did with it the last time
+    const bf = new Map(), openSub = rows.filter((r) => ["submission", "rejection"].includes(r.dept) && ["pending", "assigned", "client"].includes(r.status));
+    for (const part of chunks([...new Set(openSub.map((r) => r.claim_id))], 80)) if (part.length) for (const x of await all(env, `SELECT claim_id, status, reason, note, done_at, done_by_name FROM handoffs WHERE dept IN ('submission','rejection') AND status IN ('complete','rejected','assistance','back') AND claim_id IN (${part.map(() => "?").join(",")}) ORDER BY done_at`, ...part))
+      bf.set(x.claim_id, { label: { complete: "Submitted", rejected: "Rejected" }[x.status] || "Sent back to AR", day: x.done_at ? istISO(x.done_at) : "", by: x.done_by_name || "", note: [x.reason, x.note].filter(Boolean).join(" · ").slice(0, 300), n: ((bf.get(x.claim_id) || {}).n || 0) + 1 });
     const deskLead = (h) => h.lead_id === user.id || h.backup_id === user.id || deskSet.has(h.client_id + "|" + h.dept);
-    const out = rows.map((h) => { const open = ["pending", "assigned", "client"].includes(h.status), ho = open ? hm.get(h.id) : null, held = !!ho && ho.until >= today; return { ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: open && now > h.due_at && !held,
+    const out = rows.map((h) => { const open = ["pending", "assigned", "client"].includes(h.status), ho = open ? hm.get(h.id) : null, held = !!ho && ho.until >= today; return { ...h, proof: jsonObj(h.proof_json), proof_json: undefined, before: (open && ["submission", "rejection"].includes(h.dept) && bf.get(h.claim_id)) || null, overdue: open && now > h.due_at && !held,
       ...(open ? whLeft(h) : {}),
       hold: ho ? { id: ho.id, reason: ho.reason, note: ho.note || "", until: ho.until, by: ho.by_name || "", active: held } : null,
       can_hold: user.role === "supervisor" && canEditClient(user, h.client_id),
@@ -20075,9 +20104,13 @@ const OPS = {
       for (const r of await all(env, `SELECT ledger_id, status, COUNT(*) AS n, COUNT(DISTINCT claim_id) AS claims FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 GROUP BY ledger_id, status`, ...part))
         counts.set(r.ledger_id, { ...(counts.get(r.ledger_id) || {}), [r.status]: r.n });
     }
+    // 2.253.0: the reader's own regular claims to work (the number on their Regular submissions tab)
+    const mineN = new Map(), emp = String(user.emp_id || "").trim().toUpperCase(), subs = emp ? mine.filter((l) => l.kind === "submission" && !l.history).map((l) => l.id) : [];
+    for (const part of chunks(subs, 80)) if (part.length) for (const r of await all(env, `SELECT ledger_id, status, next_step, category, gone, work_json FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND next_step = '' AND UPPER(TRIM(COALESCE(NULLIF(emp_set, ''), emp_id))) = ?`, ...part, emp))
+      if (!r.work_json && !/^AR /.test(r.category || "") && ledgerToWork(r, "submission")) mineN.set(r.ledger_id, (mineN.get(r.ledger_id) || 0) + 1);
     return { month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
       ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: l.path,
-        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {},
+        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0,
         supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
   },
   /* 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page: the ledger link, counts, rows entered and
@@ -20421,6 +20454,7 @@ const OPS = {
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
+    const before = await ledgerBefore(env, lg, rs);
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
@@ -20439,7 +20473,7 @@ const OPS = {
         // 2.252.0: set in Brahmastra, on its way to the sheet
         const wk = r.work_json ? jsonObj(r.work_json) : null; rr.work_json = undefined;
         if (wk) { rr.next_step = wk.step; rr.result = "Saved, going into the sheet"; rr.problem = ""; for (const k of ["Reason", "Comment", "Status", "Mode"]) if (wk.set && wk.set[k] !== undefined) o[k] = wk.set[k]; }
-        return { ...rr, mine, can_set: ledgerCanSet(r, user, lg, mayWork), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+        return { ...rr, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
           eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
