@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.269.0";
+const VERSION = "2.270.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -379,7 +379,7 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', old_json TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (client_id, uid))`,
   `CREATE INDEX IF NOT EXISTS idx_subled_master_key ON subled_master (client_id, ckey)`,
   `CREATE TABLE IF NOT EXISTS subled_masters (client_id TEXT PRIMARY KEY, file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
-  // 2.269.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
+  // 2.270.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
   `CREATE TABLE IF NOT EXISTS subled_names (client_id TEXT NOT NULL, carrier TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, carrier, plan))`,
   `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
@@ -1752,8 +1752,42 @@ function odItemPath(it) {
   const parts = after.split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
   return parts.concat(it.name || "").filter(Boolean).join(" › ");
 }
+/* Whose file is it (owner, 29 Dec 2026, security check): Brahmastra opens OneDrive with its own sign-in, which reaches every client's
+   files. So anyone but the admin may point a client only at what is inside that client's own folder. */
+const odParts = (it) => { const pp = String((it && it.parentReference && it.parentReference.path) || "");
+  if (!it || !it.name || !pp.includes("root:")) return null;
+  return pp.slice(pp.indexOf("root:") + 5).split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } }).concat(it.name).map((x) => x.toLowerCase()); };
+const odGet = (tok, drive, id) => graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,name,folder,file,parentReference,webUrl`);
+async function odInside(tok, c, it) {
+  const drive = it && it.parentReference && it.parentReference.driveId;
+  if (!drive || !c.od_drive_id || !c.od_folder_id || drive !== c.od_drive_id) return false;
+  if (it.id === c.od_folder_id) return true;
+  // the item and the client's folder are both asked for by id: a shared link's own answer can leave the path out
+  const [me, top] = await Promise.all([odGet(tok, drive, it.id), odGet(tok, drive, c.od_folder_id)]), a = odParts(me), b = odParts(top);
+  return !!(a && b && a.length > b.length && b.every((x, i) => x === a[i]));
+}
+/* EV sheets can live outside it (Dental Client › Costa › 2027 › 01. January). The admin adds such a folder once; after that the client's
+   supervisors add the next months: the same place, only the month or the year in the path is different. */
+const OD_MONTH = "jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december";
+const odPlace = (it) => { const a = odParts(it); return a && a.map((x) => x.replace(/_/g, " ").replace(/\b20\d\d\b/g, "#y").replace(new RegExp("(\\b\\d{1,2}[ .-]*)?\\b(" + OD_MONTH + ")\\b", "g"), "#m")
+  .replace(/^(0?[1-9]|1[0-2])$/, "#m").replace(/\s+/g, " ").trim()).join("/"); };
+async function odMine(env, tok, user, clientId, it, { ev = false } = {}) {
+  if (user.is_admin) return it;
+  const c = await one(env, "SELECT id, name, od_drive_id, od_folder_id FROM clients WHERE id = ?", clientId);
+  if (await odInside(tok, c, it)) return it;
+  const drive = it && it.parentReference && it.parentReference.driveId;
+  if (ev && drive) {
+    const place = odPlace(await odGet(tok, drive, it.id));
+    if (place) for (const f of await all(env, "SELECT item_id, MAX(set_at) AS at FROM ev_folders WHERE client_id = ? AND drive_id = ? AND item_id <> '' GROUP BY item_id ORDER BY at DESC LIMIT 12", clientId, drive)) {
+      let old = null; try { old = await odGet(tok, drive, f.item_id); } catch (e) { /* moved or deleted */ }
+      if (old && odPlace(old) === place) return it;
+    }
+  }
+  throw bad(`That is outside ${c.name}'s own OneDrive folder, so only the admin can add it.${ev ? " After that you can add its next months yourself." : ""}`);
+}
 // a typed path (Brahmastra Clients › NAEC › QA, or with /), a pasted OneDrive link, or an item picked in files.browse
-async function odFindItem(tok, drive, { value, itemId }) {
+async function odFindItem(env, tok, user, c, given) { return odMine(env, tok, user, c.id, await odFindAny(tok, c.od_drive_id, given)); }
+async function odFindAny(tok, drive, { value, itemId }) {
   const sel = "?$select=id,name,folder,file,parentReference,webUrl";
   try {
     if (itemId) return await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(itemId)}${sel}`);
@@ -7225,7 +7259,9 @@ async function evFolderSave(env, user, c, { location_id = "", kind, month, link,
   link = str(link, 1500).trim();
   if (!/^https:\/\//i.test(link)) throw bad("Paste the whole OneDrive folder link, starting with https://");
   if (location_id && !(await one(env, "SELECT 1 AS x FROM locations WHERE id = ? AND client_id = ?", location_id, c.id))) throw bad("That location is not on this client.");
-  const it = await evResolveFolder(env, tok || await graphAppToken(env), link, str(drive_id, 200), str(item_id, 200));
+  tok = tok || await graphAppToken(env);
+  const it = await evResolveFolder(env, tok, link, str(drive_id, 200), str(item_id, 200));
+  await odMine(env, tok, user, c.id, { id: it.item_id, parentReference: { driveId: it.drive_id } }, { ev: true });
   const ex = await one(env, "SELECT id FROM ev_folders WHERE client_id = ? AND location_id = ? AND month = ? AND kind = ?", c.id, location_id, month, kind);
   const id = ex ? ex.id : uuid(), now = Date.now();
   if (ex) await run(env, "UPDATE ev_folders SET link = ?, drive_id = ?, item_id = ?, name = ?, web_url = ?, found_by = '', set_by_name = ?, set_at = ?, read_at = NULL, read_error = '' WHERE id = ?",
@@ -11448,7 +11484,7 @@ function ledgerJudgeRow(kind, f, ctx) {
 async function ledgerLists(env, tok, lg) {
   const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
   let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
-  // 2.269.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
+  // 2.270.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
   if (lg.kind === "submission") {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
@@ -11617,7 +11653,7 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
-/* 2.269.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
+/* 2.270.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
    remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
    (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
    could be meant. Never a guess. */
@@ -11810,7 +11846,7 @@ async function subledRun(env, user, payload, write) {
     const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
       "Submission type": r.st && r.st.g === "sent" && r.st.ar ? "Resubmission" : "Fresh claim", "Submitted by (Emp ID)": r.to ? r.to.emp_id : "",
       Comment: own ? subledComment(r, today) : `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}${r.back ? " · " + r.back : ""}: to work`.slice(0, 300) }));
-    // 2.269.0: the file's insurance names are kept, so AR's short ones can be written in full
+    // 2.270.0: the file's insurance names are kept, so AR's short ones can be written in full
     const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
     if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
     try { await ledgerWriteRows(env, tok, lg, recs); }
@@ -20400,6 +20436,10 @@ const OPS = {
     const tok = await graphAppToken(env);
     const root = payload.root_link ? await aptResolve(tok, payload.root_link, "folder") : ex ? { drive_id: ex.root_drive_id, item_id: ex.root_item_id, name: ex.root_name, web_url: ex.root_url } : await aptResolve(tok, "", "folder");
     const tpl = payload.tpl_link ? await aptResolve(tok, payload.tpl_link, "file") : ex ? { drive_id: ex.tpl_drive_id, item_id: ex.tpl_item_id, name: ex.tpl_name, web_url: ex.tpl_url } : await aptResolve(tok, "", "file");
+    // 29 Dec 2026: a place or a blank sheet outside the client's own folder is the admin's to pick, and so are the folders under such a place
+    const own = (x) => odMine(env, tok, user, c.id, { id: x.item_id, parentReference: { driveId: x.drive_id } });
+    if (payload.root_link || !ex || pat.folder !== ex.folder_pattern) await own(root);
+    if (payload.tpl_link) await own(tpl);
     if (payload.tpl_link) {
       const ext = (n) => (String(n).match(/\.[a-z]+$/i) || [""])[0].toLowerCase();
       if (ext(tpl.name) !== ext(pat.file)) throw bad(`The blank sheet is ${ext(tpl.name) || "not an Excel file"}; the file name pattern ends with ${ext(pat.file)}.`);
@@ -21321,11 +21361,13 @@ const OPS = {
     const tok = await graphAppToken(env), drive = c.od_drive_id;
     const id = str(payload.item_id, 200) || c.od_folder_id;
     const it = await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}?$select=id,name,folder,parentReference,webUrl`);
-    if (!it || !it.folder) throw bad("That is not a folder.");
+    // only the admin looks above (or beside) the client's own folder
+    if (!it || (!user.is_admin && !(await odInside(tok, c, it)))) throw bad("Only what is inside " + c.name + "'s own OneDrive folder opens here.");
+    if (!it.folder) throw bad("That is not a folder.");
     const kids = ((await graphCall(tok, "GET", `/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(id)}/children?$top=200&$select=id,name,folder,file`)) || {}).value || [];
     // the drive's root has no parent path: nothing above it
     const pr = it.parentReference || {};
-    return { drive, at: { id: it.id, name: it.name || "", path: odItemPath(it) || "OneDrive", web_url: it.webUrl || "" }, up: pr.path && pr.id ? pr.id : "",
+    return { drive, at: { id: it.id, name: it.name || "", path: odItemPath(it) || "OneDrive", web_url: it.webUrl || "" }, up: pr.path && pr.id && (user.is_admin || it.id !== c.od_folder_id) ? pr.id : "",
       kids: kids.filter((k) => k.folder || /\.(xlsx|xlsm)$/i.test(k.name || "")).map((k) => ({ id: k.id, name: k.name, folder: !!k.folder }))
         .sort((a, b) => (b.folder - a.folder) || a.name.localeCompare(b.name)).slice(0, 200) };
   },
@@ -21363,7 +21405,7 @@ const OPS = {
         if (!folderId) throw new ApiError(502, "The " + SCOPE_FOLDER[ledgerDeskOf(lg.kind)] + " folder is missing in OneDrive.");
         it = await odNewFile(tok, c.od_drive_id, folderId, odFileName(LEDGER_HEAD[lg.kind], odClientName(c), "- " + lg.title), LEDGER_TPL_B64[ledgerIsTwo(lg) ? "two" : lg.kind]);
       } else {
-        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        it = await odFindItem(env, tok, user, c, { value, itemId });
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A ledger is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === lg.item_id) return { key, path: lg.path, same: true };
         if (await one(env, "SELECT id FROM ledgers WHERE item_id = ? AND active = 1 AND id <> ?", it.id, lg.id)) throw bad("Another ledger already reads that file.");
@@ -21380,7 +21422,7 @@ const OPS = {
       let it;
       if (make) it = await odNewFile(tok, c.od_drive_id, folderId, String(cur.name || "").replace(/\.xlsx$/i, ""), PROD_TEMPLATE_B64);
       else {
-        it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+        it = await odFindItem(env, tok, user, c, { value, itemId });
         if (!it.file || !/\.(xlsx|xlsm)$/i.test(it.name || "")) throw bad("A production file is an Excel file: pick the .xlsx file, not a folder.");
         if (it.id === cur.itemId) return { key, path: cur.path, same: true };
       }
@@ -21390,7 +21432,7 @@ const OPS = {
       await audit(env, user, "files.set", c.id, `${SCOPE_FOLDER[prodScope]} production file of ${monthLabel(istISO(now).slice(0, 7))}: ${make ? "new file made" : "changed"}, from ${cur.path} to ${path}. New rows go there.`);
       return { key, path, made: make };
     }
-    const it = await odFindItem(tok, c.od_drive_id, { value, itemId });
+    const it = await odFindItem(env, tok, user, c, { value, itemId });
     const drive = (it.parentReference && it.parentReference.driveId) || c.od_drive_id;
     const path = odItemPath(it);
     if (!it.folder) throw bad("This line is a folder: pick the folder, not a file.");
@@ -21464,7 +21506,7 @@ const OPS = {
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const before = await ledgerBefore(env, lg, rs);
-    // 2.269.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
+    // 2.270.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
     const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));

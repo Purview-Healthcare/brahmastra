@@ -10,7 +10,6 @@ const N = path.join(REPO, "tools", "node_modules");
 const CDN = {
   "react/18.2.0/umd/react.production.min.js": "react/umd/react.production.min.js",
   "react-dom/18.2.0/umd/react-dom.production.min.js": "react-dom/umd/react-dom.production.min.js",
-  "xlsx/0.18.5/xlsx.full.min.js": "xlsx/dist/xlsx.full.min.js",
   "sql.js/1.15.0/sql-wasm.js": "sql.js/dist/sql-wasm.js",
   "sql.js/1.15.0/sql-wasm.wasm": "sql.js/dist/sql-wasm.wasm",
   "html2canvas/1.4.1/html2canvas.min.js": "html2canvas/dist/html2canvas.min.js",
