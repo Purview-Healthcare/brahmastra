@@ -256,7 +256,7 @@ S("Purview's workflow: posting closes the claim for AR; submission does not");
   const hg = await row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')", gid);
   await PI("handoffs.close", { id: hg.id, outcome: "complete", proof: { date: today, ref: "EFT-78", amount: 40 } });
   c = await row("SELECT state, last_effective, last_bucket FROM claims WHERE id = ?", gid);
-  ok("...a claim back with a biller keeps its own SAAG when Posting finishes", c.state === "assigned" && c.last_effective === "Pending-Collectible Insurance" && c.last_bucket === "Payer", c);
+  ok("...a claim back with a biller closes too when Posting completes it: audit only (owner, 29 Dec 2026)", c.state === "closed" && c.last_effective === "Posting Closed" && c.last_bucket === "Closed", c);
   // a rejected claim at a client with a Rejections person goes there first: the form knows it too
   await sql("UPDATE clients SET rejection_mode = 'person', rejection_lead = ? WHERE id = ?", U("Quin Submit").id, sun.id);
   await sql("UPDATE claims SET state = 'assigned', assigned_to = ?, first_up = 0, follow_up_on = '' WHERE id = ?", arun, ids[28]);
