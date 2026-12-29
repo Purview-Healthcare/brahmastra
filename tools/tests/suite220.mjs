@@ -66,7 +66,7 @@ S("3. Mark done: on the card and in the inbox, the same item");
 
 S("4. The page");
 {
-  ok("New client has a Workflow line in Optional, with the note and See the standard workflow", /\{isNew && <Step n="wf" title="Workflow" fold/.test(src) && /<b>This is the standard workflow\.<\/b> If this client needs any change, write it here\. It goes by email to the people set to receive feedback/.test(src) && /See the standard workflow/.test(src));
+  ok("New client has a needed Workflow line after Report columns, nothing picked, with the note and See the standard workflow", /<Step n="cols" title="1\. Report columns" fold must=[\s\S]{0,1200}<Step n="wf" title="2\. Workflow" fold must=/.test(src) && /checked=\{f\.wfMode === "standard"\}/.test(src) && /<b>This is the standard workflow\.<\/b> If this client needs any change, write it here\. It goes by email to the people set to receive feedback/.test(src) && /See the standard workflow/.test(src));
   ok("Standard workflow, no changes or Changes needed; the change is sent on Create client", /Standard workflow, no changes/.test(src) && /<b>Changes needed<\/b>/.test(src) && /if \(isNew && r && r\.client && f\.wfMode === "changes"\) \{ try \{ await rpc\("clients\.wfAsk"/.test(src));
   ok("Create client stops when Changes needed has no words", /if \(isNew && f\.wfMode === "changes" && !wfTextOk\(f\.wfText\)\) \{ setErr\(/.test(src));
   ok("the client card has the Workflow line above People and desks", /<ClientWorkflowLine c=\{c\} ctx=\{ctx\} me=\{me\}[^>]*\/>\}\n\s*<details className="fold" open=\{focusPeople\}><summary><b>People and desks<\/b>/.test(src));

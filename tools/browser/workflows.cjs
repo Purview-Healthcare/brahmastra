@@ -528,6 +528,15 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   });
 
   S("New client from the screen");
+  // owner, 29 Dec 2026: Report columns first, then Workflow, are a must: every file needs a yes, and the workflow a pick
+  const mustSteps = async (m, files) => {
+    ok("Report columns comes first, then Workflow, both red", (await m.locator("details.opt-fold.must.need").evaluateAll((l) => l.map((x) => x.id).join())) === "pstep-cols,pstep-wf" && (await m.locator('button:has-text("Create client")').isDisabled()));
+    await m.locator('.need-chip:has-text("Report columns")').click(); await t(900);
+    for (let i = 0; i < files; i++) { await m.locator('#pstep-cols button:has-text("Keep it as it is")').click(); await t(250); }
+    ok("after the last file it is green and Workflow opens, with nothing picked", (await m.locator("#pstep-cols.done:not([open])").count()) === 1 && (await m.locator("#pstep-wf.need[open]").count()) === 1 && (await m.locator('#pstep-wf input[type=radio]:checked').count()) === 0);
+    await m.locator('#pstep-wf label:has-text("Changes needed")').click(); await t(150); ok("Changes needed asks for the words", (await m.locator('.need-chip:has-text("Workflow: write the change")').count()) === 1);
+    await m.locator('#pstep-wf label:has-text("Standard workflow")').click(); await t(200); ok("Workflow is green", (await m.locator("#pstep-wf.done").count()) === 1);
+  };
   await step("newclient", async () => {
     await as("admin");
     await open("#/clients"); await t(1500);
@@ -548,10 +557,11 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
     await pick(row("AR follow-up"), "Tina Lead");
     const doer = async (k, name) => { await m.locator("#need-team-" + k + " .combo-ctl").click(); await t(200); await p.keyboard.type(name); await t(250); await p.locator('.combo-item:has-text("' + name + '")').first().click(); await t(250); };
-    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^3 still needed: AR follow-up responsible \(who does the work\) Payment posting team lead Payment posting responsible \(who does the work\)$/.test(await left()), await left());
+    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^5 still needed: AR follow-up responsible \(who does the work\) Payment posting team lead Payment posting responsible \(who does the work\) Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()), await left());
     await doer("ar", "Arun Agent"); await doer("posting", "Cara Agent");
-    ok("a name in the bar goes to its box", /^1 still needed: Payment posting team lead$/.test(await left()) && (await m.locator(".need-chip").click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
+    ok("a name in the bar goes to its box", /^3 still needed: Payment posting team lead Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()) && (await m.locator(".need-chip").first().click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
     await pick(row("Payment posting"), "Snail Post");
+    await mustSteps(m, 3);
     ok("all filled: the bar and the box say so", /Everything needed is filled/.test(await left()) && (await m.locator(".need-box.ok").count()) === 1);
     for (const n of ["6", "8", "9"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
     ok("the auditors can be picked before Create client", (await m.locator('#pstep-6 .auditor-t tbody tr').count()) === 2);
@@ -592,6 +602,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pick(row(), "Tina Lead");
     ok("a verifier is a must (owner, 29 Dec 2026)", await m.locator('button:has-text("Create client")').isDisabled());
     await m.locator("#need-team-ev .combo-ctl").click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
+    await mustSteps(m, 1);
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".need-backs .combo-ctl").first().click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
     await m.locator("#pstep-7 > summary").click(); await t(200);

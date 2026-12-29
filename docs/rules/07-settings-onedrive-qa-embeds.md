@@ -99,7 +99,7 @@ the file should be updated".
 - **Report columns** is one step a report file: AR Production file; Payment posting ledger and Production file; Submission ledger and
   Production file; Rejections; the EV appointment sheet (or the month's EV sheet). Each step: the columns to tick off or on, own new
   columns (Text, Number, Amount, Date, List, Yes / No), and the Excel's header as it will be, with its real letters.
-- **Where:** Add client › Report columns (optional, saved with Create client); Edit profile › Files; the client card (Files, ⋯);
+- **Where:** Add client › 1. Report columns (a must since page 2.310.0: every file needs a yes; saved with Create client); Edit profile › Files; the client card (Files, ⋯);
   the Ledger page's **Columns** button.
 - **Who:** the client's AR team lead (and backups) and admins every file; the lead of Payment posting, Submission (Rejections too) and EV
   their own files. The rest look only. Each change is in the change history and rings the other leads' bell.

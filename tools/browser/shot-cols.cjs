@@ -54,12 +54,15 @@ const xl = (b, { title, note, from = 0, to = 99, fresh = [], date = [], money = 
   await as("T1", "#/clients"); await p.click('button:has-text("Add client")'); await t(800);
   await M().locator('input[placeholder^="e.g. Dr. Montella"]').fill("Demo Vision Center");
   for (const s of ["AR follow-up", "Payment posting", "Submission", "Eligibility Verification"]) await M().locator('label.scope-opt:has-text("' + s + '")').click(); await t(200);
-  await M().locator("#pstep-cols > summary").scrollIntoViewIfNeeded(); await shot("1-add-client-report-columns-line");
+  await M().locator("#pstep-wf > summary").evaluate((e) => e.scrollIntoView({ block: "center" })); await t(300); await shot("1-add-client-report-columns-line");
   await M().locator("#pstep-cols > summary").click(); await t(1200); ok("one step a report file of the ticked work", (await M().locator(".cols-steps button").count()) === 6, await M().locator(".cols-steps").innerText());
   await M().locator("#pstep-cols").scrollIntoViewIfNeeded(); await shot("2-ar-standard", M().locator("#pstep-cols"));
   for (const c of ["CPT", "Start Time", "End Time", "Total Duration"]) await chip(c).click(); await addCol("Referring doctor", "text"); await addCol("Priority level", "list", "High, Medium, Low"); await addCol("Promise date", "date");
   ok("4 off, 3 added", /4 off, 3 added/.test(await step("AR").first().innerText())); await M().locator(".xl-head").evaluate((e) => { e.scrollLeft = 99999; }); await shot("3-ar-changed", M().locator("#pstep-cols"));
+  await M().locator('#pstep-cols button:has-text("Use these columns")').click(); await t(1000); await shot("3b-next-file"); await step("AR").first().click(); await t(200);
   await addCol("patient name", "text"); ok("a name the file has is refused at once", /already in this file/.test(await M().locator(".cols-body").innerText()));
+  for (let i = 0; i < 9 && (await M().locator('#pstep-cols[open]').count()); i++) { await M().locator('#pstep-cols button:has-text("Keep it as it is"), #pstep-cols button:has-text("Use these columns")').first().click(); await t(250); }
+  await t(900); await shot("3c-workflow"); await M().locator('#pstep-wf label:has-text("Standard workflow")').click(); await t(200); await M().locator("#pstep-wf > summary").click(); await t(300); await M().locator("#pstep-cols > summary").evaluate((e) => e.scrollIntoView({ block: "center" })); await t(300); await shot("3d-both-done");
   await M().locator('button:has-text("Cancel")').first().click(); await t(500);
   // 2. the same on a client that is there: AR's team lead
   await p.evaluate(async (id) => { const rpc = window.__rpc; const g = async (f) => (await rpc("columns.get", { client_id: id })).files.find((x) => x.file === f).seen;
