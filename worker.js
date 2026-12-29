@@ -10808,10 +10808,10 @@ async function ledgerEobScan(env, tok, lg, rows) {
   return have;
 }
 /* the claims of a client, once per sync, with every key a ledger row may name */
-async function ledgerClaimIndex(env, clientId) {
+async function ledgerClaimIndex(env, clientId, kind) {
   const rows = await all(env, `SELECT id, client_id, location_id, match_key, alt_key, fp_key, claim_no, account_no, patient, payer, dos, billed, balance, state, handoff_status, assigned_to,
       reviewed_at, reviewed_by_name, last_note, state_reason, updated_at FROM claims WHERE client_id = ?`, clientId);
-  const by = { no: new Map(), alt: new Map(), acct: new Map(), fp: new Map(), nm: new Map(), id: new Map() };
+  const by = { no: new Map(), alt: new Map(), acct: new Map(), fp: new Map(), nm: new Map(), id: new Map(), own: kind === "submission" };
   const put = (m, k, c) => { if (!k) return; if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(c)) m.get(k).push(c); };
   for (const c of rows) {
     by.id.set(c.id, c); put(by.no, normText(c.claim_no), c); put(by.alt, c.alt_key, c); if (c.account_no && c.dos) put(by.acct, normText(c.account_no) + "|" + c.dos, c);
@@ -10819,13 +10819,17 @@ async function ledgerClaimIndex(env, clientId) {
   }
   return by;
 }
-/* Claim # first (as typed, or its digits-only form), then Account # + DOS, then the patient and DOS (in any name order) */
+/* 2.253.0 (owner, 29 Dec 2026): two different real claim numbers are two claims, also for one patient on one DOS. The number in the row is
+   another one than the claim's own (a BR- number is made up, it is none; the account number typed as the Claim # is not another one) */
+const ledgerOtherNo = (f, c) => { const a = normText(f.claim_no), b = normText(c.claim_no); return /\d/.test(a) && /\d/.test(b) && a !== b && a !== normText(c.account_no) && !isGeneratedNo(c) && (altKeyOf(f.claim_no) || a) !== (c.alt_key || b); };
+/* Claim # first (as typed, or its digits-only form), then Account # + DOS, then the patient and DOS (in any name order). Submission (ix.own):
+   those two never give a claim that has another real number */
 function ledgerFind(ix, f) {
   const tries = [];
   if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
   if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
   if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push(ix.nm.get(nameKey(f.patient) + "|" + f.dos)); }
-  for (const t of tries) if (t && t.length) return t.length === 1 ? { claim: t[0] } : { many: t.length };
+  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) return t.length === 1 ? { claim: t[0] } : { many: t.length }; }
   return {};
 }
 /* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
@@ -11607,7 +11611,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   }
   const users = new Map(), names = new Map();
   for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> '' OR active = 1")).map(publicUser)) { names.set(u.id, u.name); if (u.emp_id && (u.active || !users.has(u.emp_id.toUpperCase()))) users.set(u.emp_id.toUpperCase(), u); }
-  const ix = await ledgerClaimIndex(env, lg.client_id);
+  const ix = await ledgerClaimIndex(env, lg.client_id, lg.kind);
   const old = new Map((await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ?", lg.id)).map((r) => [r.rid, r]));
   const cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
   // 2.229.0: the ledger's Category, and the Emp IDs assigned in Brahmastra (a file open in the Excel app: tried again next sync)
@@ -11676,15 +11680,17 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   for (const a of acts.slice(LEDGER_ACT_MAX)) { a.x.status = "would"; a.x.result = "Waiting: Brahmastra acts on it in the next sync"; }
   if (todo.length) await ledgerAct(env, lg, cl, todo, today);
   // the purple columns: result, problem, names from Shastra, the AR / team lead's answer, synced on, Row ID
-  const fresh = live ? await ledgerClaimIndex(env, lg.client_id) : ix;
+  const fresh = live ? await ledgerClaimIndex(env, lg.client_id, lg.kind) : ix;
   const outBack = [], stmts = [];
   let changed = 0;
   const counts = {};
   for (const x of rows) {
     const p = x.prev, j = x.j;
-    const claimId = (x.claimId || (j.claim && j.claim.id) || (p && p.claim_id)) || null;
+    // tied before 2.253.0 to the patient's other claim, and nothing sent on it: the tie goes
+    const pc = p && p.claim_id && !p.acted_hash && ix.own && !/^From AR/.test(x.f.comment) ? ix.id.get(p.claim_id) : null, untie = !!pc && ledgerOtherNo(x.f, pc);
+    const claimId = (x.claimId || (j.claim && j.claim.id) || (!untie && p && p.claim_id)) || null;
     const actedAt = x.actedAt || (p && p.acted_at) || null;
-    const cat = withCat ? ledgerCategory(lg.kind, x.f.comment, claimId, p ? p.first_at : now, p ? p.category : "", ar) : "";
+    const cat = withCat ? ledgerCategory(lg.kind, x.f.comment, claimId, p ? p.first_at : now, p && !untie ? p.category : "", ar) : "";
     const ans = ["sent", "decided", "closed", "submitted"].includes(x.status) && claimId ? ledgerAnswer(fresh.id.get(claimId), actedAt, names) : "";
     const empName = x.f.emp ? (users.get(x.f.emp) || {}).name || "" : "";
     // the Supervisor columns: the decision made in Brahmastra; a row decided in the sheet before 2.171.0 keeps what was typed
@@ -11699,7 +11705,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     outBack.push({ row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", same });
     counts[x.status] = (counts[x.status] || 0) + 1;
     const acted_hash = x.actedKey || (p ? p.acted_hash : "");
-    const dirty = !p || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "");
+    const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "");
     if (!dirty) continue;
     changed++;
     const loc = x.f.location;
@@ -12073,7 +12079,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   }
   // the claim ids of claims desk.toAR added
   const need = todo.filter((a) => !a.x.claimId && a.x.status !== "problem");
-  if (need.length) { const ix = await ledgerClaimIndex(env, lg.client_id); for (const a of need) { const r = ledgerFind(ix, a.x.f); if (r.claim) a.x.claimId = r.claim.id; } }
+  if (need.length) { const ix = await ledgerClaimIndex(env, lg.client_id, lg.kind); for (const a of need) { const r = ledgerFind(ix, a.x.f); if (r.claim) a.x.claimId = r.claim.id; } }
   // what AR sees on the claim: the review tag (posted / balance / denial / credit / AR assistance) until the biller closes or works it
   const rv = todo.filter((a) => a.rv && a.x.claimId && a.x.status !== "problem");
   if (rv.length) await batchAll(env, rv.map((a) => ledgerReviewStmt(env, lg, a.x, a.rv, now)), 40);
@@ -20496,7 +20502,7 @@ const OPS = {
     if (!per.size && !commentOk(comment0)) throw bad("Write a comment, a few words at least.");
     if (lg.mode !== "live") throw bad("This ledger is in Test mode: nothing changes in AR until the admin turns it Live.");
     const rows = await all(env, `SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))`, lg.id, JSON.stringify(rids));
-    const ix = await ledgerClaimIndex(env, lg.client_id), cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
+    const ix = await ledgerClaimIndex(env, lg.client_id, lg.kind), cl = await one(env, "SELECT id, name FROM clients WHERE id = ?", lg.client_id);
     const users = new Map((await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> ''")).map((u) => [String(u.emp_id).trim().toUpperCase(), u]));
     const jctx = { ix, users, today: isoToday(), history: true, seenChecks: null };
     const out = { done: 0, skipped: [] }, todo = [], quiet = [];

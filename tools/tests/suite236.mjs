@@ -179,6 +179,22 @@ S("6. A claim worked before is given again (2.253.0): it says so, with the old s
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
   ok("the submitter's tabs have their own names; DOW filter in the upload box", /\["desk", "AR claims", st\.open_n\], \["ledger", "Regular submissions", regN\]/.test(src) && /aria-label="DOW filter"/.test(src) && /dowMatch\(x\.day, dw\.k, dw\.a, dw\.b\)/.test(src));
 }
+S("7. Two claim numbers of one patient on the same DOS stay two claims (2.253.0)");
+{
+  const two = [30, 31].map((n) => ({ ...inv(n, "EYEMED"), patient: "Testpatient Twoclaims", dos: "2026-12-15", account_no: "65699999" }));
+  await Q("subledger.add", pay([two[0]], { picks: { [two[0].row]: { u: U.U3.id, g: "fresh" } } })); await sync(LG.id); await rids();
+  await W1(U.U3.as, 30, { step: "ar", reason: "Missing claim data", comment: "Need AR to check the plan" }); await sync(LG.id);
+  const cid = async (i) => ((await rows("SELECT id FROM claims WHERE client_id = ? AND claim_no = ?", cl.id, String(N(i))))[0] || {}).id;
+  const a = await cid(30); ok("the first number is in AR", !!a);
+  await Q("subledger.add", pay([two[1]], { picks: { [two[1].row]: { u: U.U3.id, g: "fresh" } } })); await sync(LG.id); await rids();
+  const x = await lrow(N(31)); ok("the second shows its own number, not tied to the first, not worked before", x && !x.claim_id && !x.before && (await lrow(N(30))).claim_id === a, x);
+  // a tie made before this version goes at the next read; one already acted on stays
+  await DB.prepare("UPDATE ledger_rows SET claim_id = ?, claim_no = ?, category = 'AR submission' WHERE ledger_id = ? AND rid = ?").bind(a, String(N(30)), LG.id, x.rid).run(); await sync(LG.id);
+  const y = await lrow(N(31)); ok("an old wrong tie is put right by itself", y && !y.claim_id && y.category === "Regular submission", y);
+  await W1(U.U3.as, 31, { step: "ar", reason: "Missing claim data", comment: "Need AR to check this one too" }); await sync(LG.id);
+  const b2 = await cid(31); ok("sent to AR as its own claim", !!b2 && b2 !== a && (await lrow(N(31))).claim_id === b2, [a, b2]);
+  const src = W.match(/const ledgerOtherNo = .*\n/)[0]; ok("a made-up number or the account number is not another number", /!isGeneratedNo\(c\)/.test(src) && /c\.account_no/.test(src));
+}
 
 Date.now = realNow;
 const failed = results.filter((r) => !r.pass);
