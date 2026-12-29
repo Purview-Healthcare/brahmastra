@@ -125,6 +125,11 @@ later(); const s2 = (await U.U1.as("ledger.sync", { id: LF.id })).results[0];
 ok("2 rows sent (3 and 7), 3 still to fix", s2.acted === 2 && s2.counts.desk === 2 && s2.counts.problem === 3, s2);
 const k3 = (await rows("SELECT * FROM claims WHERE client_id = ? AND patient = 'Testpatient Fax1'", cl.id))[0];
 ok("the claim is made from the row: patient, payer, DOS, charges, location", k3 && k3.payer === "MERIDIAN" && k3.dos === "2026-11-11" && Math.abs(k3.billed - 245) < 0.01 && !!k3.location_id && /^BR-/.test(k3.claim_no), k3);
+{ // 2.265.0: the charge corrected in the sheet after the claim was made
+  put(3, { "Total Charges": 310 }); later(); await U.U1.as("ledger.sync", { id: LF.id }); const c = (await rows("SELECT billed, balance FROM claims WHERE id = ?", k3.id))[0];
+  ok("the charge changed in the ledger: charge and balance follow", k3.balance === 245 && c.billed === 310 && c.balance === 310, c);
+  await rows("UPDATE claims SET balance = 50 WHERE id = ?", k3.id); put(3, { "Total Charges": 320 }); later(); await U.U1.as("ledger.sync", { id: LF.id });
+  ok("a claim part paid keeps its balance", (await rows("SELECT balance FROM claims WHERE id = ?", k3.id))[0].balance === 50); }
 const raw3 = JSON.parse(k3.raw_json);
 ok("the fax details are on the claim (DOB, Ins ID, File, Page, Entered By, Source)", raw3.DOB === "03/08/1990" && raw3["Primary Ins ID#"] === "453905771" && raw3["File Name"] === "12.07.2026 01" && raw3["Page No."] === "1" && raw3["Entered By (Emp ID)"] === "D1" && raw3.Source === "Fax entry ledger", raw3);
 const h3 = (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission'", k3.id))[0];

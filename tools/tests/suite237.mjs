@@ -151,6 +151,7 @@ S("3. The submitter picks the Status in the Excel");
   ok("Not submitted without why: Needs fixing", /Submission Comments/.test(cell(r3, "fresh", "Problem")), cell(r3, "fresh", "Problem"));
   r3[at("fresh", "Submission Comments")] = "Page 2 of the fax cannot be read"; await sync(); ok("with a comment: Not submitted, kept", cell(r3, "fresh", "Brahmastra result") === "Not submitted" && cell(r3, "fresh", "Problem") === "", cell(r3, "fresh", "Problem"));
   const n = (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  r1[at("fresh", "Billed")] = 555; await sync(); const c5 = (await rows("SELECT billed, balance FROM claims WHERE id = ?", c[0].id))[0]; ok("Billed corrected after that: the claim's charge and balance follow (2.265.0)", c[0].balance > 0 && c5.billed === 555 && c5.balance === 555, c5);
   r1[at("fresh", "Page No.")] = "3"; await sync(); ok("a page corrected after that adds nothing twice", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n === n && /^Submitted/.test(cell(r1, "fresh", "Brahmastra result")));
 }
 
