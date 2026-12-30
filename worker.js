@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.271.0";
+const VERSION = "2.272.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -11570,7 +11570,7 @@ const subledSamePayer = (a, b) => {
   const bc = (x) => x.includes("bcbs") || (x.includes("blue") && x.includes("cross")); if (bc(A) && bc(B)) return true;
   const weak = /^(the|united|new|health|american|national|first|blue|superior|empire|local|nyc|vision|general)$/; return A[0] === B[0] && !weak.test(A[0]);
 };
-/* 2.271.0 (owner, 30 Dec 2026, NAEC: "this claim is showing as Versant in Brahmastra but in PMS BCBS", then "reading plan name as an insurance name
+/* 2.272.0 (owner, 30 Dec 2026, NAEC: "this claim is showing as Versant in Brahmastra but in PMS BCBS", then "reading plan name as an insurance name
    instead of carrier name"). NAEC's inventory file has two names a row, CarrierName and PlanName, and its CarrierName is not always the PMS's Carrier:
    it can be an old insurance, a plan's name, or empty. pmsNames gives what the claim's payer must be, "" when it is right already:
    1. the submission file's Carrier (or the Master Conso's insurance) of this claim, when the PlanName is that insurance or one of its plans;
@@ -11601,6 +11601,39 @@ async function pmsNames(env, clientId, claimNos) {
     const one1 = [...(plans.get(normText(p)) || new Map()).values()]; if (one1.length === 1) return give(one1[0]);
     return own && isPlanOf(own, p) ? "" : give(p);
   };
+}
+/* NAEC's open claims whose payer is not the PMS's carrier, each with the right name (to). user: only what they may edit; none: the system itself. */
+async function pmsWrong(env, cid, user, ids) {
+  const all1 = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.carrier, c.dos, c.balance, CASE WHEN json_valid(c.raw_json) THEN json_type(c.raw_json, '$.Carrier') END AS own_carrier, u.name AS assigned_name,
+      COALESCE(NULLIF(TRIM(c.plan), ''), CASE WHEN json_valid(c.raw_json) THEN TRIM(COALESCE(CAST(json_extract(c.raw_json, '$.PlanName') AS TEXT), '')) ELSE '' END) AS plan
+    FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+    WHERE c.client_id = ?${user ? editScopeSql(user, "c.client_id") : ""} AND c.state <> 'closed'${ids ? ` AND c.id IN ${IN_LIST}` : ""} ORDER BY c.balance DESC`, cid, ...(user ? editScopeArgs(user) : []), ...(ids ? [listArg(ids)] : []));
+  const pms = await pmsNames(env, cid, all1.map((c) => c.claim_no));
+  return all1.map((c) => ({ ...c, to: c.own_carrier ? "" : pms(c.payer, c.plan, c.claim_no) })).filter((c) => c.to).slice(0, 5000);
+}
+async function pmsPutRight(env, cid, user, rows) {
+  const now = Date.now();
+  const res = await batchAll(env, rows.map((c) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN carrier = '' THEN ? ELSE carrier END, plan = CASE WHEN plan = '' THEN ? ELSE plan END, payer = ?, updated_at = ? WHERE id = ? AND payer = ? AND state <> 'closed' RETURNING id")
+    .bind(noPayer(c.payer) ? "" : c.payer, c.plan, c.to, now, c.id, c.payer)), 40);
+  const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
+  if (done.length) {
+    await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "insurance", "Insurance as in the PMS", { changes: { payer: [c.payer, c.to] } })), 50);
+    await audit(env, user, "inventory.pmsPayer", cid, `${done.length} claim${done.length === 1 ? "" : "s"} took the insurance of the PMS`);
+  }
+  return done.length;
+}
+/* The current inventory is put right by itself (owner, 30 Dec 2026: "do this for current inventory"): once after 2.272.0, and again after a new Master Conso
+   or submission upload, which say more claims' carriers. The old name stays as the claim's carrier and in its history. */
+async function pmsCron(env) {
+  let fixed = 0;
+  for (const c of (await all(env, "SELECT id, code, name FROM clients WHERE active = 1")).filter(subCountClient)) {
+    const t = await one(env, "SELECT (SELECT COALESCE(MAX(at), 0) FROM subled_masters WHERE client_id = ?1) AS m, (SELECT COALESCE(MAX(at), 0) FROM subled_uploads WHERE client_id = ?1) AS u", c.id);
+    const mark = `1:${t.m}:${t.u}`, key = "pms_payer:" + c.id;
+    if ((await getSetting(env, key, "")) === mark) continue;
+    fixed += await pmsPutRight(env, c.id, { id: null, name: "Brahmastra" }, await pmsWrong(env, c.id, null, null));
+    await setSetting(env, key, mark);
+  }
+  return { fixed };
 }
 const subledSplitKey = (ck) => { const j = ck.lastIndexOf("|ins:"); return j < 0 ? [ck, ""] : [ck.slice(0, j), ck.slice(j + 5)]; };
 const subledUs = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" + iso.slice(0, 4) : "");
@@ -17754,7 +17787,7 @@ const OPS = {
         file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
         priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: rawText(c.raw || {}),
       };
-      // NAEC: the file's CarrierName is not always the Carrier of the PMS (2.271.0); the carrier column keeps what the file said.
+      // NAEC: the file's CarrierName is not always the Carrier of the PMS (2.272.0); the carrier column keeps what the file said.
       // A later file with no PlanName that gives the same old name again does not bring it back.
       if (pms) { const p = pmsOf(c, vals.plan || (ex && ex.plan && normText(ex.carrier) === normText(vals.payer) ? ex.plan : "")); if (p) { if (!vals.carrier && !noPayer(vals.payer)) vals.carrier = vals.payer; vals.payer = p; } }
       const lastWorked = rk === "worked" ? isoDate(c.last_worked_on) : "";
@@ -17961,22 +17994,10 @@ const OPS = {
     if (!subCountClient(await one(env, "SELECT code, name FROM clients WHERE id = ?", cid))) return { count: 0, rows: [], ids: [] };
     const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
     if (ids && !ids.length) throw bad("Pick the claims.");
-    const all1 = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.carrier, c.dos, c.balance, CASE WHEN json_valid(c.raw_json) THEN json_type(c.raw_json, '$.Carrier') END AS own_carrier, u.name AS assigned_name,
-        COALESCE(NULLIF(TRIM(c.plan), ''), CASE WHEN json_valid(c.raw_json) THEN TRIM(COALESCE(CAST(json_extract(c.raw_json, '$.PlanName') AS TEXT), '')) ELSE '' END) AS plan
-      FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
-      WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state <> 'closed'${ids ? ` AND c.id IN ${IN_LIST}` : ""} ORDER BY c.balance DESC`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
-    const pms = await pmsNames(env, cid, all1.map((c) => c.claim_no));
-    const rows = all1.map((c) => ({ ...c, to: c.own_carrier ? "" : pms(c.payer, c.plan, c.claim_no) })).filter((c) => c.to).slice(0, 5000);
+    const rows = await pmsWrong(env, cid, user, ids);
     if (!ids) return { count: rows.length, rows: rows.slice(0, 200).map(({ id, claim_no, patient, payer, dos, to, assigned_name }) => ({ id, claim_no, patient, payer, dos, to, assigned_name })), ids: rows.map((c) => c.id) };
-    const now = Date.now();
-    const res = await batchAll(env, rows.map((c) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN carrier = '' THEN ? ELSE carrier END, plan = CASE WHEN plan = '' THEN ? ELSE plan END, payer = ?, updated_at = ? WHERE id = ? AND payer = ? AND state <> 'closed' RETURNING id")
-      .bind(noPayer(c.payer) ? "" : c.payer, c.plan, c.to, now, c.id, c.payer)), 40);
-    const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
-    if (done.length) {
-      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "insurance", "Insurance as in the PMS", { changes: { payer: [c.payer, c.to] } })), 50);
-      await audit(env, user, "inventory.pmsPayer", cid, `${done.length} claim${done.length === 1 ? "" : "s"} took the insurance of the PMS`);
-    }
-    return { fixed: done.length, skipped: ids.length - done.length };
+    const n = await pmsPutRight(env, cid, user, rows);
+    return { fixed: n, skipped: ids.length - n };
   },
   "inventory.batches": async ({ env, user, payload }) => {
     const range = payload.from_ms != null || payload.to_ms != null ? [num(payload.from_ms, 0), num(payload.to_ms, Date.now())] : [];
@@ -19887,7 +19908,9 @@ const OPS = {
       // Rejections: what was wrong, for the rejection reports.
       if (h.dept === "rejection") { proof.code = str(p.code, 80).trim(); if (!REJECT_CODES.includes(proof.code)) throw bad("Pick what was wrong with the claim (the rejection code)."); }
       if (h.dept === "subcheck" && !proof.date) throw bad("Enter the date the payer accepted it.");
-      if (h.dept !== "subcheck" && (!proof.date || !proof.ref)) throw bad(h.dept === "posting" ? "Enter the posted date and the check / EFT number." : "Enter the submitted date and the batch or claim ID.");
+      // 2.271.0 (owner, 30 Dec 2026): the batch or claim ID is optional on Submission and Rejections; Posting still needs the check / EFT number
+      if (h.dept === "posting" && (!proof.date || !proof.ref)) throw bad("Enter the posted date and the check / EFT number.");
+      if (h.dept !== "posting" && h.dept !== "subcheck" && !proof.date) throw bad("Enter the submitted date.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, proof_json = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, JSON.stringify(proof), note, h.id);
       if (h.dept === "posting") {
         if (post && post.route) {
@@ -19931,7 +19954,7 @@ const OPS = {
         if (who) {
           const avail = addWorkingHours(now, subcheckHours(cl)), due = addWorkingHours(avail, tatHours(cl, "submission"));
           stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, available_at, lead_id, assigned_to, assigned_at, biller_id, from_dept) VALUES (?,?,?,'subcheck','assigned',?,?,?,?,?,?,?,?,?,?,?)`)
-            .bind(uuid(), c.id, h.client_id, now, user.id, user.name, "Submitted " + (proof.ref || ""), due, avail, who, who, now, h.biller_id || h.created_by || c.assigned_to || c.last_worked_by || null, h.dept));
+            .bind(uuid(), c.id, h.client_id, now, user.id, user.name, ("Submitted " + (proof.ref || "")).trim(), due, avail, who, who, now, h.biller_id || h.created_by || c.assigned_to || c.last_worked_by || null, h.dept));
           const wn = await one(env, "SELECT name FROM users WHERE id = ?", who);
           stmts.push(claimEvent(env, c.id, user, "handoff_check", wn ? wn.name : "", { dept: "subcheck", available_at: avail, due_at: due }));
         }
@@ -23676,6 +23699,8 @@ const WORKER = {
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
+      // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)
+      if (!env.DEMO) { try { const r = await pmsCron(env); if (r.fixed) console.log(`NAEC insurance names: ${r.fixed} put right`); } catch (e) { console.log("NAEC insurance names: " + errText(e)); } }
       // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + errText(e)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute

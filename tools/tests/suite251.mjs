@@ -1,4 +1,4 @@
-/* Suite 251 (owner, 30 Dec 2026; server 2.271.0 / page 2.316.0): NAEC's claims take the insurance the PMS has (the file's PlanName) when the file's
+/* Suite 251 (owner, 30 Dec 2026; server 2.272.0 / page 2.318.0): NAEC's claims take the insurance the PMS has (the file's PlanName) when the file's
    CarrierName is another one or empty; claims loaded before are put right from Upload inventory. Made-up people and claims only. */
 import { S, ok, done, setup, SUN_B } from "./qa_common.mjs";
 const T = await setup();
@@ -81,6 +81,17 @@ S("5b. Carrier and Plan stay two names");
   const r = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 50 })).rows.find((x) => x.claim_no === "880002");
   ok("the Claims list has both", r && /^BLUE CROSS/.test(r.payer) && r.plan === "HealthPlus", r);
   const c = await claim(2); ok("so does the claim, with the file's own name", c.plan === "HealthPlus" && c.carrier === "HealthPlus" && /^BLUE CROSS/.test(c.payer), c);
+}
+S("5c. The current inventory is put right by itself");
+{
+  const cron = async () => { const w = []; await T.rig.worker.default.scheduled({ cron: "* * * * *" }, { ...T.rig.backend.env, ...T.rig.liveEnv, DEMO: false, DB: T.DB }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
+  const back = () => sql("UPDATE claims SET payer = carrier WHERE client_id = ?", sun.id), n = async () => (await TI("inventory.pmsPayer", { client_id: sun.id })).count;
+  await back(); await sql("UPDATE claims SET state = 'closed' WHERE client_id = ? AND claim_no = '880003'", sun.id);
+  const had = await n(); await cron(); ok("the every-minute run puts them right", had === 3 && (await n()) === 0, [had, await n()]);
+  ok("a closed claim is left", (await claim(3)).payer === "Fidelis");
+  const e = await q("SELECT user_name FROM claim_events WHERE claim_id = ? AND kind = 'insurance' ORDER BY at DESC", (await claim(1)).id); ok("its history names Brahmastra", e[0] && e[0].user_name === "Brahmastra", e);
+  await back(); await cron(); ok("only once", (await n()) === 3);
+  await sql("INSERT INTO subled_masters (client_id, file_name, rows_n, at) VALUES (?, 'conso.xlsx', 1, ?)", sun.id, Date.now()); await cron(); ok("again after a new Master Conso", (await n()) === 0);
 }
 S("6. A file with the PMS's own Carrier and Plan columns");
 {

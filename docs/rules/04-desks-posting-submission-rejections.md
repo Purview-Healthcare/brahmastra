@@ -54,7 +54,8 @@ A send that fails is tried again on the hourly runs for 3 hours; nobody gets the
 EV on their clients, never about Posting, Submission, Rejections or AR (`tatDepts`). The link opens Needs attention.
 
 Each hand-off has 24 working hours (a TAT tag and bar; red once past). The department
-has four choices: **Completed** (with proof), **Pending** (still theirs; the comment
+has four choices: **Completed** (with proof; on Submission and Rejections the batch or claim ID is
+optional, owner, 30 Dec 2026, the date is still needed; Posting still needs the check / EFT number), **Pending** (still theirs; the comment
 shows on the row and the clock keeps running), **Need assistance from AR** (back on
 the biller's list today with the reason; the third return escalates to their team
 lead) or **Need assistance from client** (stays In process under Waiting on client;
