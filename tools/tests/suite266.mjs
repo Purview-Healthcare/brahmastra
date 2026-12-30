@@ -74,7 +74,7 @@ const users = (await A("users.list")).users, U = {};
 for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
 const mine = (id, more = "") => rows("SELECT kind, month, mode, item_id, web_url, created_by_name FROM ledgers WHERE client_id = ?" + more + " ORDER BY kind", id);
 const kinds = async (id) => (await mine(id)).map((l) => l.kind).join();
-const add = async (name, scope) => (await A("clients.save", { name, locations: ["Main"], profile: { scope, targets: { ...(scope.includes("ar") ? { ar: 40 } : {}), ...(scope.includes("ev") ? { ev: 25 } : {}) },
+const add = async (name, scope) => (await A("clients.save", { name, columns: { posting: { hide: [], add: [] }, submission: { hide: [], add: [] } }, locations: ["Main"], profile: { scope, targets: { ...(scope.includes("ar") ? { ar: 40 } : {}), ...(scope.includes("ev") ? { ev: 25 } : {}) },
   tat: { posting: 24, submission: 24 }, resp: { ar: { lead: U.T1.id }, ev: { lead: U.T1.id }, posting: { lead: U.X1.id }, submission: { lead: U.Q1.id }, subcheck: { mode: "biller", lead: "" } } } })).client;
 // the files are made after the answer: wait until the work behind it is over
 const settle = async () => { let n = -1; while (n !== OD.calls.length) { n = OD.calls.length; await new Promise((r) => setTimeout(r, 400)); } };
