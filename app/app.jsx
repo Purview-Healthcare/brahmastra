@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.328.0";
+const APP_VERSION = "2.330.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -587,7 +587,23 @@ function sheetRows(ws, opts) {
   for (const k of Object.keys(ws || {})) { const c = ws[k]; plain[k] = k[0] !== "!" && c && c.t === "n" && c.z ? { t: "n", v: c.v } : c; }
   return XLSX.utils.sheet_to_json(plain, { header: 1, raw: true, defval: "", ...opts });
 }
+/* Why a file cannot be read, in plain words (owner, 30 Dec 2026: "i want this message that why unable to load"). An error marked plain is
+   shown as it is; fileSay gives the words for any other. */
+const plainErr = (m) => Object.assign(new Error(m), { plain: true });
+const NOT_SHEET = { pdf: "a PDF", doc: "a Word file", docx: "a Word file", ppt: "a PowerPoint file", pptx: "a PowerPoint file", png: "a picture", jpg: "a picture", jpeg: "a picture", gif: "a picture", webp: "a picture", heic: "a picture",
+  zip: "a ZIP folder", rar: "a ZIP folder", "7z": "a ZIP folder", msg: "an email", eml: "an email", url: "a link, not the file", lnk: "a shortcut, not the file" };
+const fileSay = (e) => (e && e.plain ? e.message : e && /^(NotReadableError|NotFoundError)$/.test(e.name) ? "The file could not be opened. It was moved, changed or is still syncing. Close it in Excel, then choose it again." : "Could not read the file: " + ((e && e.message) || e));
 function readWorkbook(buffer, fileName) {
+  const nm = fileName || "This file", what = NOT_SHEET[(/\.([a-z0-9]+)$/i.exec(nm) || ["", ""])[1].toLowerCase()];
+  if (what) throw plainErr(nm + " is " + what + ". Brahmastra reads Excel (.xlsx, .xls) and CSV files. " + (what === "a ZIP folder" ? "Open it, take the Excel file out, and choose that one." : "Choose the Excel or CSV file."));
+  if (buffer && buffer.byteLength === 0) throw plainErr(nm + " is empty (0 KB). Download or save it again, then choose it.");
+  let sheets;
+  try { sheets = workbookSheets(buffer, fileName); }
+  catch (e) { throw plainErr(/password/i.test(e.message) ? nm + " has a password. Open it in Excel, take the password off, save it, then choose it again." : nm + " does not open as an Excel file. It may be damaged. Open it in Excel, save it as .xlsx, then choose it again."); }
+  if (!sheets.some((x) => x.rows.some((r) => r.some((v) => String(v).trim() !== "")))) throw plainErr(nm + " has no rows: every sheet is empty. Choose the file with the claims in it.");
+  return sheets;
+}
+function workbookSheets(buffer, fileName) {
   const isText = /\.(csv|txt|tsv)$/i.test(fileName || "");
   const wb = isText ? XLSX.read(new TextDecoder("utf-8").decode(buffer), { type: "string", cellDates: false, raw: true }) : XLSX.read(buffer, { type: "array", cellDates: false, cellNF: true });
   return wb.SheetNames.map((name) => ({ name, rows: isText ? sheetRows(wb.Sheets[name]) : datesNoted(wb.Sheets[name], sheetRows(zeroPaddedAsShown(wb.Sheets[name]), { blankrows: true })) })).filter((s) => s.rows.length);
@@ -2375,6 +2391,9 @@ const HELP_TOPICS = [
   { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation. Part 1 is Upload your claims. No need to map your inventory.", "Pick the client, and the location.", "Drop the file in the box that fits: Fresh claims, Previously worked claims, or Upload everything (two sheets, or one mixed sheet). Brahmastra sorts each claim by itself.", "If a column is not found, the column check asks you to point at the right one.",
       "The claims load and go to the location's billers, unless you untick Allocate after loading.", "No Balance column? The charge is taken as the balance (claims already at $0.00: press Use the charge as balance). A claim your team closed stays closed, even if the file still lists it (Reopen on Claims to work it; a posted one is for audit only). If you see closed claims came back, press Close them again."], to: [["inventory"]] },
+  { id: "uploadwhy", t: "My upload does not load: what is missing", k: "upload not loading unable to load inventory why nothing loaded missing client password pdf empty file red message still needed", who: "Team leads and up", f: "l",
+    s: ["Read the red box on the page. It says what is missing and what to do.", "Pick a client first: no client was picked, so the file was not read. Pick the client in the red box, then choose the file again.", "The file: it must be Excel or CSV, with no password, and with claims in it.",
+      "The columns: point at the Claim # column when Brahmastra does not find it.", "Still needed, next to the Load button, lists what is left."], to: [["inventory"]] },
   { id: "freshworked", t: "Fresh and previously worked claims (sorted by themselves)", k: "fresh previously worked mixed inventory kind type date worked comments follow up un touch untouched", who: "Team leads and up", f: "l",
     s: ["Fresh: a claim with no Date worked, no follow-up date and no comment (or marked Un touch). It goes to the pool now.", "Worked: a claim with a Date worked, a follow-up date or a comment.",
       "Map the Date worked and Comments columns so worked claims are found.", "A worked claim gets a follow-up date and comes back to the pool when it is due, also when Assign To names a biller."], to: [["inventory"]] },
@@ -2577,6 +2596,8 @@ const HELP_TOPICS = [
     s: ["Press Search at the top right, or Ctrl+K.", "Type part of a page name, a client, a biller, or a claim #, account # or patient name.", "Use the arrow keys and Enter to open it."], to: [] },
   { id: "bell", t: "The bell (what needs you)", k: "bell notification alert new what needs me filter find to do late today scope issue", who: "Everyone", f: "b l d dl",
     s: ["Press the bell, To do, on the top bar.", "To do is your list, Reminders are tasks with a time, Notifications are what changed. Each line opens the page that deals with it.", "Find a line by a name or a word, or pick the scope (AR, EV, Posting, Submission), the issue, or when it is due: Late, Today, Next 7 days. Clear filters brings all back.", "Type a task and press Add, or Add with a time. Any line can go on your list: Add to to do, or Remind me. A claim has Remind me too. A task with a time can repeat.", "10 minutes before its time a task shows on your screen. Press Done, or Reschedule. Done shows what you finished this week. Press Delete under a task you don't need; Undo brings it back.", "The number counts your open tasks and what is new."], to: [] },
+  { id: "todoshare", t: "Share a task with my team", k: "share task team to do everyone all people give assign who has done it", who: "Team leads", f: "l dl",
+    s: ["Press To do on the top bar and type the task.", "Press Share with my team. Tick All my team, one team lead's team, or some people. Then press Add, or Add with a time.", "Each person gets it on their own To do, with your name.", "Your line shows how many have done it. Press See who for the names.", "A task already on your list has Share with my team under it. Delete takes it off everyone who has not done it."], to: [] },
   { id: "myperf", t: "See my stack and performance", k: "my performance my stack production quality attendance late login break idle time on floor score total rank points week weekly custom dates", who: "Users", f: "b d",
     s: ["Open My performance. Payment posting: then My stack.", "Two cards show where you stand: This week counts only this week's days, This month counts every day so far. Each says how many points the next stack needs and what to improve first.", "To see one week, pick the Month, then tap a week. Whole month and Custom dates are next to the weeks.", "Under the cards is your row, the same as on your supervisor's Stack Rank. Click it to see how each point was worked out.", "Your supervisor's feedback is at the bottom."], to: [["mystack"], ["dashboard"]] },
   { id: "mywork", t: "My work (what I did)", k: "my work history my entries done past worked", who: "Billers", f: "b d",
@@ -3109,6 +3130,7 @@ const GUIDE = [
   ]],
   ["Your own things", [
     ["bell", "To do and reminders", "Your tasks, with a pop-up 10 minutes before"],
+    ["todoshare", "Share a task with your team", "All of them or some, and see who has done it", { f: "l dl" }],
     ["doubt", "Ask a doubt", "Ask your team lead about a claim or a step"],
     ["mynote", "Your own sticky note", "Write anything, it saves by itself"],
     ["myfeedback", "Feedback you received", "Read it and press I have read this"],
@@ -3333,6 +3355,24 @@ function BellTime({ busy, onPick, repeat }) {
   return <span className="bell-time">{repeat && <span className="bell-chips" style={{ padding: 0, border: 0, flexBasis: "100%", alignItems: "center" }}><span className="small muted">Repeat</span>{[["", "Never"], ["day", "Daily"], ["week", "Weekly"], ["month", "Month end"]].map(([k, l]) => <button key={k} type="button" className={rep === k ? "on" : ""} onClick={() => setRep(k)}>{l}</button>)}{each && <b className="tiny">{each}</b>}</span>}<button type="button" disabled={busy} onClick={() => pick("hour")}>In 1 hour</button><button type="button" disabled={busy} onClick={() => pick("tomorrow")}>Tomorrow 10 AM</button>
     <input type="date" aria-label="Day" value={day} min={istDay(Date.now())} onChange={(e) => setDay(e.target.value)} /><input type="time" aria-label="Time (IST)" title="India time" value={time} onChange={(e) => setTime(e.target.value)} /><button type="button" disabled={busy || !day || !time} onClick={() => pick(day + "T" + time)}>Set</button></span>;
 }
+/* Share a task with the team (owner, 30 Dec 2026: "give option to share the tasks to all the team"): one tick for all, or some of them, by team lead */
+function TeamPick({ value, onChange }) {
+  const q = useRpc("bell.team", {}, []), [find, setFind] = useState(""), ps = (q.data && q.data.people) || [], has = new Set(value);
+  if (!q.data) return <div className="team-pick"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
+  if (!ps.length) return <div className="team-pick small muted">Nobody is on your team in Shastra yet.</div>;
+  const set = (l, on) => { const s = new Set(value); l.forEach((p) => (on ? s.add(p.id) : s.delete(p.id))); onChange([...s]); }, words = find.trim().toLowerCase().split(/\s+/).filter(Boolean), hit = (p) => words.every((w) => (p.name + " " + p.designation + " " + p.lead).toLowerCase().includes(w));
+  const leads = [...new Set(ps.map((p) => p.lead))].sort((x, y) => x.localeCompare(y)), groups = leads.map((l) => [l ? l + "'s team" : "No team lead", ps.filter((p) => p.lead === l && hit(p))]).filter(([, xs]) => xs.length);
+  const box = (l, label, cls) => { const n = l.filter((p) => has.has(p.id)).length; return <label className={cls}><input type="checkbox" checked={n === l.length} ref={(e) => { if (e) e.indeterminate = n > 0 && n < l.length; }} onChange={() => set(l, n < l.length)} /><span>{label}</span><i>{n ? n + " of " + l.length : l.length}</i></label>; };
+  return <div className="team-pick" role="group" aria-label="Who gets the task">{box(ps, "All my team", "all")}
+    {ps.length > 8 && <input className="input sm" type="search" value={find} placeholder="Find a person or a team lead" aria-label="Find a person or a team lead" onChange={(e) => setFind(e.target.value)} />}
+    <div className="tp-list">{groups.map(([l, xs]) => <div key={l}>{leads.length > 1 && box(xs, l, "grp")}{xs.map((p) => <label key={p.id}><input type="checkbox" checked={has.has(p.id)} onChange={() => set([p], !has.has(p.id))} /><span>{p.name}{p.designation && <em>{p.designation}</em>}</span></label>)}</div>)}{!groups.length && <div className="small muted">Nobody with that name.</div>}</div></div>;
+}
+/* Who has a shared task, and who has done it: the ones who have not come first */
+function SharedWho({ id, done }) {
+  const q = useRpc("bell.shared", { id }, [id, done]), ps = (q.data && q.data.people) || [];
+  if (!q.data) return <div className="team-pick"><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
+  return <div className="team-pick"><div className="tp-list">{[...ps.filter((p) => !p.done), ...ps.filter((p) => p.done)].map((p, i) => <div key={i} className="tp-who"><span>{p.name}</span>{p.done ? <b className="green-ink">✓ {bellWhen(p.at)}</b> : <b className="muted">Not done yet</b>}</div>)}</div></div>;
+}
 /* The list's filters (owner, 26 Dec 2026: "here give filters"): find a word or a name (all the names of a feedback line, not only the 3 it
    shows), the scope, the issue, and when it is due. Late is a time that has passed, or a line marked red. */
 const BELL_WHEN = [["", "Any time"], ["late", "Late"], ["today", "Today"], ["week", "Next 7 days"], ["none", "No date"]];
@@ -3342,10 +3382,10 @@ const BELL_SCOPES = [["ar", "AR"], ["ev", "EV"], ["posting", "Posting"], ["submi
 const BELL_ISSUES = [[/^doubt:/, "Ask a doubt"], [/^fb:over:/, "Stage time over"], [/^fb:lead:/, "Team lead missed"], [/^fb:one/, "One-on-one"], [/^fb:day/, "Daily feedback"], [/^fb:week/, "Weekly review"], [/^tat:/, "Past TAT"], [/^soon:/, "Due soon"], [/^handoffs$/, "Hand-offs on the desk"],
   [/^escalations$/, "Flagged by billers"], [/^esc_/, "Client escalations"], [/^client_requests$/, "Client requests"], [/^repeat_denials$/, "Denied again"], [/^missed$/, "Missed tasks"], [/^(absent|shastra_missing)$/, "People out or not logged in"], [/^profiles$/, "Client profile incomplete"],
   [/^monthend$/, "Month end"], [/^queue$/, "Claims to work"], [/^(answers|back)$/, "Answered or sent back"], [/^task_help:/, "Help on a task"], [/^tasks?_/, "Team tasks"], [/^feedback$/, "App feedback"]];
-const bellIssue = (x) => { const k = x.id ? x.src || "" : x.key, m = BELL_ISSUES.find(([re]) => re.test(k)); if (m) return m[1]; if (x.id) return x.view === "claim" ? "Claim reminder" : x.view ? "Added from a notification" : "My own task"; return "Update: " + (BELL_CATS.find(([c]) => c === (x.cat || "updates")) || ["", "", "Updates"])[2]; };
+const bellIssue = (x) => { const k = x.id ? x.src || "" : x.key, m = BELL_ISSUES.find(([re]) => re.test(k)); if (m) return m[1]; if (x.from) return "Given to me"; if (x.shared) return "Shared with my team"; if (x.id) return x.view === "claim" ? "Claim reminder" : x.view ? "Added from a notification" : "My own task"; return "Update: " + (BELL_CATS.find(([c]) => c === (x.cat || "updates")) || ["", "", "Updates"])[2]; };
 const bellInScope = (x, s) => !s || (s === "none" ? !(x.scopes || []).length : (x.scopes || []).includes(s));
 const bellHit = (x, f, now) => {
-  const due = x.remind_at || x.due || 0, late = due ? due <= now : x.tone === "red", words = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean), hay = [x.text, x.sub, bellIssue(x), ...(x.people || [])].join(" ").toLowerCase();
+  const due = x.remind_at || x.due || 0, late = due ? due <= now : x.tone === "red", words = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean), hay = [x.text, x.sub, x.from, bellIssue(x), ...(x.people || [])].join(" ").toLowerCase();
   if (!words.every((w) => hay.includes(w)) || !bellInScope(x, f.scope) || (f.type && bellIssue(x) !== f.type)) return false;
   return !f.when || (f.when === "late" ? late : f.when === "none" ? !due : !!due && (f.when === "today" ? istDay(due) === istDay(now) : due > now && istDay(due) <= istDay(now + 6 * 86400000)));
 };
@@ -3357,18 +3397,20 @@ function Bell({ me, notify, allowed, onGo, reload, onOpen }) {
   const [cat, setCat] = useState("todo");
   const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(BELL_KEY) || "{}") || {}; } catch (e) { return {}; } });
   const [was, setWas] = useState({}), [filt, setFilt] = useState(BELL_ALL), [own, setOwn] = useState(""), [ownTime, setOwnTime] = useState(false), [when, setWhen] = useState(null), [busy, setBusy] = useState(false);
+  const boss = me.role === "supervisor", [team, setTeam] = useState(null), [share, setShare] = useState(null), [who, setWho] = useState("");   // team: picked for the new task (null: not shared); share: { id, to } for a line on the list
   const act = async (op, payload, said) => { setBusy(true); let good = false; try { await rpc(op, payload); good = true; setWhen(null); said && toast(said); await reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); return good; };
   // Delete (owner, 27 Dec 2026): the line squeezes in and closes up (.bell-line.gone), then Undo stays for 8 seconds
   const [gone, setGone] = useState({}), [undo, setUndo] = useState(null);
   useEffect(() => { if (!undo) return undefined; const t = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(t); }, [undo]);
   const del = async (x) => {
     setGone((g) => ({ ...g, [x.id]: "gone" })); setWhen(null);
-    try { await Promise.all([rpc("bell.set", { id: x.id, del: true }), new Promise((r) => setTimeout(r, 480))]); setUndo({ id: x.id, text: x.text }); await reload(); }
+    try { await Promise.all([rpc("bell.set", { id: x.id, del: true }), new Promise((r) => setTimeout(r, 480))]); setUndo({ id: x.id, text: x.text + (x.shared ? " (for the team too)" : "") }); await reload(); }
     catch (e) { setGone((g) => ({ ...g, [x.id]: "" })); toast(e.message, "err"); }
   };
   const undel = async () => { const u = undo; setUndo(null); if (await act("bell.set", { id: u.id, undel: true })) setGone((g) => ({ ...g, [u.id]: "back" })); };
   const keep = (x) => ({ key: x.key, text: x.text, view: x.view, params: x.params }), remind = (x, to) => act(x.id ? "bell.set" : "bell.add", x.id ? { id: x.id, remind: to } : { ...keep(x), remind: to }, "Reminder set.");
-  const add = async (to, repeat) => { if (own.trim() && await act("bell.add", { text: own.trim(), ...(to ? { remind: to } : {}), ...(repeat ? { repeat } : {}) }, to ? "Added to Reminders." : "Added to To do.")) { setOwn(""); setOwnTime(false); setFilt(BELL_ALL); setCat(to ? "remind" : "todo"); } };   // a filter must not hide the task just added
+  const to1 = team && team.length ? team : null, people = (n) => plural(n, "person", "people"), needPick = !!team && !team.length;
+  const add = async (to, repeat) => { if (own.trim() && !needPick && await act("bell.add", { text: own.trim(), ...(to ? { remind: to } : {}), ...(repeat ? { repeat } : {}), ...(to1 ? { share: to1 } : {}) }, to1 ? "Added, and shared with " + people(to1.length) + "." : to ? "Added to Reminders." : "Added to To do.")) { setOwn(""); setTeam(null); setOwnTime(false); setFilt(BELL_ALL); setCat(to ? "remind" : "todo"); } };   // a filter must not hide the task just added
   const items = ((notify && notify.items) || []).filter((x) => (x.id && !x.view) || x.view === "claim" || allowed.includes(x.view)), isOwn = (x) => bellOwn(x.cat);
   const fresh = (x, s) => !(s[x.key] >= x.n);
   const onTab = items.filter((x) => isOwn(x) || fresh(x, seen));
@@ -3383,7 +3425,7 @@ function Bell({ me, notify, allowed, onGo, reload, onOpen }) {
     window.addEventListener("click", h, true); window.addEventListener("keydown", k); return () => { window.removeEventListener("click", h, true); window.removeEventListener("keydown", k); }; }, [open]);
   const toggle = () => {
     if (!open) { onOpen(); const s = {}; items.forEach((x) => { s[x.key] = x.n; }); setWas(seen); setSeen(s); try { localStorage.setItem(BELL_KEY, JSON.stringify(s)); } catch (e) {} }
-    setFilt(BELL_ALL); setOpen(!open);   // it opens with no filter, on To do; when that is empty, on the first list with something
+    setFilt(BELL_ALL); setTeam(null); setShare(null); setWho(""); setOpen(!open);   // it opens with no filter, on To do; when that is empty, on the first list with something
     if (!open) setCat(["todo", "remind"].find((k) => items.some((x) => x.cat === k)) || (noteN ? "notes" : "todo"));
   };
   const dot = { red: "#C94F4F", amber: "#E8A13C", info: "var(--teal)" }, chip = (k, label, xs, n) => <button type="button" key={k} className={cat === k || (k === "notes" && inNotes) ? "on" : ""} onClick={() => setCat(k)}>{label} <i className={k === "tat" ? "r" : tone(xs)}>{n}</i></button>;
@@ -3397,8 +3439,10 @@ function Bell({ me, notify, allowed, onGo, reload, onOpen }) {
         <div className="bell-chips">{chip("todo", "To do", own1, own1.length)}{chip("remind", "Reminders", rem, rem.length)}{chip("notes", "Notifications", items.filter((x) => !isOwn(x)), noteN)}<button type="button" className={cat === "done" ? "on" : ""} onClick={() => setCat("done")}>Done</button></div>
         {cat === "done" && <BellDone reload={reload} />}
         {inNotes && notes.length > 1 && <div className="bell-chips">{notes.map((g) => chip(g.k, g.label, g.xs, count(g)))}</div>}
-        {!inNotes && cat !== "done" && <form className="bell-own" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={own} maxLength={300} placeholder="Add a task" aria-label="Add a task" onChange={(e) => setOwn(e.target.value)} /><button className="btn sm" disabled={busy || !own.trim()}>Add</button><button type="button" className="btn sm" disabled={!own.trim()} onClick={() => setOwnTime(!ownTime)}>Add with a time</button>
-          {ownTime && own.trim() && <div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={add} repeat /></div>}</form>}
+        {!inNotes && cat !== "done" && <form className="bell-own" onSubmit={(e) => { e.preventDefault(); add(); }}><input className="input" value={own} maxLength={300} placeholder="Add a task" aria-label="Add a task" onChange={(e) => setOwn(e.target.value)} /><button className="btn sm" disabled={busy || !own.trim() || needPick}>{to1 ? "Add for " + people(to1.length) : "Add"}</button><button type="button" className="btn sm" disabled={!own.trim() || needPick} onClick={() => setOwnTime(!ownTime)}>Add with a time</button>
+          {boss && <button type="button" className={"btn sm" + (team ? " primary" : "")} aria-expanded={!!team} onClick={() => setTeam(team ? null : [])}>{team ? "Don't share" : "Share with my team"}</button>}
+          {team && <TeamPick value={team} onChange={setTeam} />}{needPick && own.trim() && <span className="tiny muted">Tick who gets it, then press Add.</span>}
+          {ownTime && !needPick && own.trim() && <div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={add} repeat /></div>}</form>}
         {cat !== "done" && tabXs.length > 0 && <div className="bell-filt" role="group" aria-label="Filters">
           <input className="input sm" type="search" value={f.q} placeholder="Find a name or a word" aria-label="Find a name or a word" onChange={(e) => setFilt({ ...f, q: e.target.value })} />
           {scoped && <select className={"select sm" + (f.scope ? " on" : "")} aria-label="Scope" value={f.scope} onChange={(e) => setFilt({ ...f, scope: e.target.value })}><option value="">All scopes</option>{BELL_SCOPES.map(([k, l]) => <option key={k} value={k}>{l} ({tabXs.filter((x) => bellInScope(x, k)).length})</option>)}</select>}
@@ -3409,14 +3453,18 @@ function Bell({ me, notify, allowed, onGo, reload, onOpen }) {
           <div key={g.k} className={"bell-sec" + (g.k === "tat" ? " tat" : "")}>
             <div className="bell-sh"><span>{g.icon} {g.label}</span><span>{g.k === "tat" ? plural(count(g), "task") + " · reminders until closed" : g.of > g.xs.length ? g.xs.length + " of " + g.of : g.xs.length}</span></div>
             {g.xs.map((x) => { const sub = x.remind_at ? (x.remind_at <= Date.now() ? "Time passed: " : "") + bellWhen(x.remind_at) : x.sub; return <div key={x.key} className={"bell-line " + ((x.id && gone[x.id]) || "")}><div><button type="button" className="bell-item" onClick={() => { if (!x.view) return; setOpen(false); onGo(x.view, x.params); }}>
-              <i style={{ background: dot[x.tone] || dot.info }} /><span><span className="bell-t">{x.text}</span>{sub && <span className={"tiny " + (x.remind_at && x.remind_at <= Date.now() ? "red-ink b" : "muted")} style={{ display: "block", marginTop: 2 }}>{sub}</span>}{bellWho(x, f.scope) && <span className="tiny b" style={{ display: "block", marginTop: 2 }}>{bellWho(x, f.scope)}</span>}</span>
+              <i style={{ background: dot[x.tone] || dot.info }} /><span><span className="bell-t">{x.text}</span>{sub && <span className={"tiny " + (x.remind_at && x.remind_at <= Date.now() ? "red-ink b" : "muted")} style={{ display: "block", marginTop: 2 }}>{sub}</span>}{x.from && <span className="tiny b" style={{ display: "block", marginTop: 2 }}>From {x.from}</span>}{x.shared && <span className={"tiny b " + (x.shared.done === x.shared.n ? "green-ink" : "")} style={{ display: "block", marginTop: 2 }}>Shared with {people(x.shared.n)} · {x.shared.done === x.shared.n ? "all done" : x.shared.done + " done"}</span>}{bellWho(x, f.scope) && <span className="tiny b" style={{ display: "block", marginTop: 2 }}>{bellWho(x, f.scope)}</span>}</span>
               {x.repeat ? <span className="badge blue nw" style={{ marginLeft: "auto" }}>↻ {BELL_REP[x.repeat]}</span> : fresh(x, was) && <span className="badge teal" style={{ marginLeft: "auto" }}>new</span>}</button>
               <div className="bell-act">{x.id && <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id, done: true }, "Done.")}>Done</button>}
+                {boss && x.id && !x.view && !x.src && !x.from && <button type="button" aria-expanded={!!share && share.id === x.id} onClick={() => { setWho(""); setShare(share && share.id === x.id ? null : { id: x.id, to: [] }); }}>{x.shared ? "Share with more" : "Share with my team"}</button>}
+                {x.shared && <button type="button" aria-expanded={who === x.id} onClick={() => { setShare(null); setWho(who === x.id ? "" : x.id); }}>{who === x.id ? "Hide who" : "See who"}</button>}
                 {!isOwn(x) && (x.listed ? <span>✓ On your list</span> : <button type="button" disabled={busy} onClick={() => act("bell.add", keep(x), "Added to To do.")}>Add to to do</button>)}
-                {x.repeat ? <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id, stop: true }, "It will not come again after this one.")}>Stop repeating</button> : x.remind_at && <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id }, "Time taken off.")}>No time</button>}
+                {x.held ? null : x.repeat ? <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id, stop: true }, "It will not come again after this one.")}>Stop repeating</button> : x.remind_at && <button type="button" disabled={busy} onClick={() => act("bell.set", { id: x.id }, "Time taken off.")}>No time</button>}
                 {!(x.listed && !isOwn(x)) && <button type="button" aria-expanded={when === x.key} onClick={() => setWhen(when === x.key ? null : x.key)}>{x.remind_at ? "Reschedule" : "Remind me"}</button>}
-                {x.id && <button type="button" className="del" title={x.repeat ? "Delete this task. It will not come again." : "Delete this task"} onClick={() => del(x)}>Delete</button>}
-                {when === x.key && <BellTime busy={busy} onPick={(to) => remind(x, to)} />}</div></div></div>; })}
+                {x.id && !x.held && <button type="button" className="del" title={x.shared ? "Delete it for you and for everyone who has not done it" : x.repeat ? "Delete this task. It will not come again." : "Delete this task"} onClick={() => del(x)}>Delete</button>}
+                {when === x.key && <BellTime busy={busy} onPick={(to) => remind(x, to)} />}
+                {share && share.id === x.id && <><TeamPick value={share.to} onChange={(to) => setShare({ id: x.id, to })} /><button type="button" disabled={busy || !share.to.length} onClick={async () => { if (await act("bell.share", share, "Shared.")) setShare(null); }}>{share.to.length ? "Share with " + people(share.to.length) : "Tick who gets it"}</button></>}
+                {who === x.id && x.shared && <SharedWho id={x.id} done={x.shared.done + "/" + x.shared.n} />}</div></div></div>; })}
           </div>); })}
         {!shown.length && cat !== "done" && <div className="small muted" style={{ padding: "8px 10px 10px" }}>{filtering && tabXs.length ? "Nothing matches these filters." : cat === "remind" ? "No reminders. Press Remind me on a line, or add a task with a time." : cat === "todo" ? "Nothing on your list." : "Nothing needs you right now."}</div>}
         {undo && <div className="bell-undo" role="status"><span>Deleted: {undo.text}</span><button type="button" onClick={undel}>Undo</button></div>}
@@ -3433,7 +3481,7 @@ function BellDone({ reload }) {
   if (!d) return <div style={{ padding: 10 }}><ErrorBox error={q.error} />{!q.error && <Loading />}</div>;
   if (!d.rows.length) return <div className="small muted" style={{ padding: "8px 10px 10px" }}>Nothing done yet this week. Press Done on a task and it comes here.</div>;
   return <><div className="bell-own" style={{ justifyContent: "space-between", alignItems: "center" }}><span className="small"><b>This week:</b> {d.rows.length} done, {d.on_time} on time</span><button type="button" className="btn sm" onClick={copy}>Copy for the weekly review</button></div>
-    {[...days].map(([k, l]) => <div key={k} className="bell-sec"><div className="bell-sh"><span>{k === istDay(Date.now()) ? "Today" : fmtDate(k)}</span><span>{l.length}</span></div>{l.map((r) => <React.Fragment key={r.key}><div className="bell-item" style={{ cursor: "default" }}><i style={{ background: "#2FA37A" }} /><span><span className="bell-t">{r.text}</span><span className="tiny muted" style={{ display: "block", marginTop: 2 }}>{r.late ? "Done late, " : "Done "}{at(r.at)}</span></span></div>
+    {[...days].map(([k, l]) => <div key={k} className="bell-sec"><div className="bell-sh"><span>{k === istDay(Date.now()) ? "Today" : fmtDate(k)}</span><span>{l.length}</span></div>{l.map((r) => <React.Fragment key={r.key}><div className="bell-item" style={{ cursor: "default" }}><i style={{ background: "#2FA37A" }} /><span><span className="bell-t">{r.text}</span><span className="tiny muted" style={{ display: "block", marginTop: 2 }}>{r.from ? "From " + r.from + " · " : ""}{r.late ? "Done late, " : "Done "}{at(r.at)}</span></span></div>
       {r.id && <div className="bell-act"><button type="button" onClick={async () => { try { await rpc("bell.set", { id: r.id, back: true }); toast("Back on your list."); q.reload(); await reload(); } catch (e) { toast(e.message, "err"); } }}>Put back</button></div>}</React.Fragment>)}</div>)}</>;
 }
 /* Remind me on a claim: the reminder opens the claim. No patient name goes into it. */
@@ -3467,7 +3515,7 @@ function TaskDuePopup({ notify, onGo, allowed, reload }) {
   const hide = (x) => { const l = [...off, key(x)].slice(-200); setOff(l); setMove(""); try { localStorage.setItem(DUE_KEY, JSON.stringify(l)); } catch (e) {} };
   const act = async (x, p, said) => { setBusy(true); try { await rpc("bell.set", { id: x.id, ...p }); hide(x); toast(said); await reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return <div className="due-pop" role="alertdialog" aria-label="Reminder">{due.map((x) => { const late = x.remind_at <= now, m = Math.max(1, Math.ceil((x.remind_at - now) / 60000)); return <div key={x.id} className={"due-card" + (late ? " late" : "")}>
-    <b className={late ? "red-ink" : ""}>{late ? "Time passed" : "Coming in " + plural(m, "minute")}</b><div>{x.text}</div><div className="tiny muted">{bellWhen(x.remind_at)}</div>
+    <b className={late ? "red-ink" : ""}>{late ? "Time passed" : "Coming in " + plural(m, "minute")}</b><div>{x.text}</div><div className="tiny muted">{x.from ? "From " + x.from + " · " : ""}{bellWhen(x.remind_at)}</div>
     <div className="row" style={{ gap: 6, flexWrap: "wrap" }}><button className="btn sm primary" disabled={busy} onClick={() => act(x, { done: true }, "Done.")}>Done</button>{x.view && (x.view === "claim" || allowed.includes(x.view)) && <button className="btn sm" onClick={() => { hide(x); onGo(x.view, x.params); }}>Open</button>}<button className="btn sm" onClick={() => setMove(move === x.id ? "" : x.id)}>Reschedule</button><button className="btn sm" onClick={() => hide(x)}>OK</button></div>
     {move === x.id && <div className="bell-act" style={{ padding: 0 }}><BellTime busy={busy} onPick={(to) => act(x, { remind: to }, "Moved.")} /></div>}</div>; })}</div>;
 }
@@ -7644,6 +7692,37 @@ function LocationsView({ ctx, reload, go, embedded }) {
 }
 
 /* ---------- inventory upload ---------- */
+/* An upload that cannot load says so (owner, 30 Dec 2026: a file was picked with no client, nothing loaded and nothing said why). stop: {t: what
+   happened, why: what to do, one line each}. It stays until it is put right or closed, unlike a toast. */
+function UploadStop({ stop, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => { if (stop && ref.current) ref.current.scrollIntoView({ block: "nearest" }); }, [stop]);
+  if (!stop) return null;
+  const why = [].concat(stop.why || []);
+  return <div ref={ref} className="alert err up-stop" role="alert"><div><b>{stop.t}</b>{why.length > 1 ? <ul>{why.map((x, i) => <li key={i}>{x}</li>)}</ul> : why.length ? <div>{why[0]}</div> : null}</div>
+    {onClose && <button type="button" className="btn sm" onClick={onClose}>OK</button>}</div>;
+}
+const stopNoClient = (name) => ({ t: "Pick a client first. Nothing was loaded.", why: name ? `${name} was not read. Pick the client in the red box, then choose the file again.` : "Brahmastra needs to know whose claims these are. Pick the client in the red box, then choose the file." });
+const stopFile = (e) => ({ t: "The file was not loaded.", why: fileSay(e) });
+// a drop: one file goes on, none or many says why
+function takeDrop(e, busy, take, say) {
+  const l = (e.dataTransfer && e.dataTransfer.files) || [];
+  if (busy) say({ t: "Not read yet.", why: "The last file is still being read. Wait for it, then drop this one." });
+  else if (!l.length) say({ t: "No file came through.", why: "A file dragged from an email or a web page does not arrive. Save it on this computer first, then drop it here." });
+  else if (l.length > 1) say({ t: `${l.length} files were dropped. Nothing was loaded.`, why: "Drop one file at a time." });
+  else take(l[0]);
+}
+/* What still stops the claims from loading, once the file is read: the client, then the file, then its columns. Empty = ready. */
+function uploadNeeds({ client, rows, mappingOk, summary, split, hasLoc }) {
+  const out = [];
+  if (!client) out.push(["the client", "Pick the client: Brahmastra needs to know whose claims these are."]);
+  if (!rows) out.push(["a file with claims", "This sheet has no claim rows (it is empty, or has only the column names). Pick another sheet or file."]);
+  else if (!mappingOk) out.push(["the Claim # column", "The claim column was not found. Point at the Claim # column below, or at Patient name and Date of service."]);
+  else if (summary && !summary.included) { const l = Object.entries(summary.excluded || {}).map(([k, v]) => `${k}: ${fmtInt(v.n)}`).join(", ");
+    out.push(["claims to work", "No claim in this file is to work" + (l ? `. Left out: ${l}` : "") + ". Check the Status and Balance columns below, or pick another file."]); }
+  if (split && !hasLoc) out.push(["the Location column", "You chose to split by the file's Location column, but none is picked. Point at it below, or untick the split."]);
+  return out;
+}
 /* Inventory & allocation: upload, upload history and allocation on one tab, picked through cards that say what each is for. */
 /* ---------- patient details report ----------
    Some inventory files lack patient details. A second report (demographics / PM system report) is matched to the claims already loaded
@@ -7692,16 +7771,19 @@ function DetailsReport({ ctx, go }) {
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(null);
   const [result, setResult] = useState(null);
+  const [stop, setStop] = useState(null);
   const inputRef = useRef();
   const hist = useRpc("inventory.enrichList", { limit: 20 }, []);
+  const pickClient = (v) => { setClientId(v); if (v) setStop(null); };
   const onFile = async (f) => {
     if (!f) return;
+    if (!clientId) { setStop(stopNoClient(f.name)); return; }
+    setStop(null);
     try {
       const sheets = readWorkbook(await f.arrayBuffer(), f.name);
-      if (!sheets.length) throw new Error("No rows were found in this file.");
       const t = tableFromSheet(sheets[0].rows);
       setFile({ name: f.name }); setTable(t); setMap(detailAutoMap(t.headers)); setResult(null);
-    } catch (e) { toast("Could not read the file: " + e.message, "err"); }
+    } catch (e) { setStop(stopFile(e)); }
     if (inputRef.current) inputRef.current.value = "";
   };
   const headerOpts = [{ id: "", label: "(not in this report)" }, ...((table && table.headers) || []).map((h) => ({ id: h, label: h }))];
@@ -7709,9 +7791,11 @@ function DetailsReport({ ctx, go }) {
   const others = table ? table.headers.filter((h) => !mapped.has(h)) : [];
   const keyed = table ? table.rows.filter((r) => (map.claim_no && String(r[map.claim_no] ?? "").trim()) || (map.account_no && String(r[map.account_no] ?? "").trim())).length : 0;
   const fills = DETAIL_TARGETS.filter((k) => map[k] && !(k === "account_no" && !map.claim_no));
-  const ready = clientId && purpose && table && (map.claim_no || map.account_no) && (fills.length || (keepOther && others.length)) && keyed > 0;
+  const needs = [!clientId && "the client", !purpose && "why you are uploading it", table && !table.rows.length ? "a file with rows (this one has only the column names)" : table && !map.claim_no && !map.account_no ? "the Claim # or Account # column" : table && !keyed && "a claim # or account # in the rows (that column is empty)",
+    table && !(fills.length || (keepOther && others.length)) && "at least one column to fill"].filter(Boolean);
+  const ready = table && !needs.length;
   const run = async () => {
-    setBusy("Matching…"); setResult(null);
+    setBusy("Matching…"); setResult(null); setStop(null);
     const rows = detailRows({ rows: table.rows, map, others, keepOther });
     let uploadId = null, tot = { rows: 0, matched: 0, updated: 0, fields: {} };
     try {
@@ -7722,7 +7806,7 @@ function DetailsReport({ ctx, go }) {
       }
       setResult({ ...tot, upload_id: uploadId }); hist.reload();
       toast(`${plural(tot.updated, "claim")} filled from ${file.name}.`);
-    } catch (e) { toast(e.message, "err"); }
+    } catch (e) { setStop({ t: tot.rows ? `Stopped part way: ${fmtInt(tot.rows)} of ${plural(rows.length, "row")} went in.` : "Nothing was filled.", why: e.message }); }
     setBusy(null);
   };
   const lastUnmatched = result && hist.data ? (hist.data.rows.find((h) => h.id === result.upload_id) || {}).unmatched || [] : [];
@@ -7739,13 +7823,14 @@ function DetailsReport({ ctx, go }) {
         <div className="tiny muted mt8">Load the inventory first (step 1), then this report for the same client. Rows that match no claim are listed so you can check them.</div>
       </div>
       <div className="card">
-        <div className="grid g4">
-          <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={setLocId} />
+        <UploadStop stop={stop} onClose={() => setStop(null)} />
+        <div className={"grid g4" + (stop && !clientId ? " need-client" : "") + (stop ? " mt8" : "")}>
+          <ClientPicker ctx={ctx} clientId={clientId} setClientId={pickClient} locId={locId} setLocId={setLocId} />
           <Field label="Why are you uploading this report?"><Combo value={purpose} onChange={setPurpose} placeholder="Pick the reason…" options={DETAIL_WHY.map((x) => ({ id: x, label: x }))} /></Field>
           <Field label="Note (optional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Kareo demographics report, Oct 29" /></Field>
         </div>
         <div className="row mt8" style={{ gap: 10, flexWrap: "wrap" }}>
-          <button className="btn" onClick={() => inputRef.current && inputRef.current.click()}>📄 {file ? "Pick another report" : "Pick the report (Excel or CSV)"}</button>
+          <button className="btn" onClick={() => (clientId ? inputRef.current && inputRef.current.click() : setStop(stopNoClient()))}>📄 {file ? "Pick another report" : "Pick the report (Excel or CSV)"}</button>
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv,.txt" style={{ display: "none" }} onChange={(e) => onFile(e.target.files[0])} />
           {file && table && <span className="small">{file.name} · {plural(table.rows.length, "row")} · {fmtInt(keyed)} with a claim # or account #</span>}
         </div>
@@ -7762,7 +7847,7 @@ function DetailsReport({ ctx, go }) {
           {!map.claim_no && !map.account_no && <div className="alert warn mt8">Pick the claim # or account # column so the rows can be matched to claims.</div>}
           <div className="row mt16" style={{ gap: 10 }}>
             <button className="btn primary" disabled={!ready || !!busy} onClick={run}>{busy || "Fill the details"}</button>
-            {!clientId && <span className="small muted">Pick the client.</span>}{clientId && !purpose && <span className="small muted">Pick why you are uploading it.</span>}
+            {!busy && needs.length > 0 && <span className="small red-ink up-need">Still needed: {needs.join(", ")}.</span>}
           </div>
         </>}
         {result && <div className="alert info mt16"><b>{plural(result.updated, "claim")} filled</b> from {fmtInt(result.matched)} of {plural(result.rows, "row")}. {Object.entries(result.fields || {}).map(([k, n]) => `${DETAIL_FIELD_LABEL[k] || "other columns"}: ${fmtInt(n)}`).join(" · ")}
@@ -7834,11 +7919,11 @@ function tableFromSheets(sheets) {
   for (const t of parts) for (const h of t.headers) if (!headers.includes(h)) headers.push(h);
   return { headers, rows: parts.flatMap((t) => t.rows.map((r) => ({ ...Object.fromEntries(headers.map((h) => [h, r[h] == null ? "" : r[h]])), ...(r[DATE_CELLS] ? { [DATE_CELLS]: r[DATE_CELLS] } : {}) }))), headerRow: 0 };
 }
-function UpBox({ x, busy, onOneDrive, onPick, onDrop }) {
+function UpBox({ x, busy, onOneDrive, onPick, onDrop, onSay }) {
   const [over, setOver] = useState(false);
   return (
     <div className={"inv-drop" + (x.k === "all" ? " all" : "") + (over ? " over" : "")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files[0]) onDrop(e.dataTransfer.files[0]); }}>
+      onDrop={(e) => { e.preventDefault(); setOver(false); takeDrop(e, busy, onDrop, onSay); }}>
       <div><span className={"inv-tag " + x.cls}>{x.tag}</span></div>
       <h4>{x.t}</h4><div className="inv-d">{x.d}</div>
       {x.fu && <div className="inv-fu">{x.fu}</div>}
@@ -7860,6 +7945,10 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   // one upload kind (owner, 15 Dec 2026): every file is sorted claim by claim (mixed); Fresh and Previously worked are no longer offered
   const kind = "mixed";
   /* Refresh: fetch the same OneDrive file again and run it through as a new upload of the same client, location and kind. */
+  const [stop, setStop] = useState(null);   // why the last try did not load (UploadStop)
+  const pickClient = (v) => { setClientId(v); if (v) setStop(null); };
+  // no client picked: the file is not opened, and the page says so
+  const noClient = (name) => { if (clientId) return false; setStop(stopNoClient(name)); return true; };
   const [refreshing, setRefreshing] = useState(!!(refreshBatch && refreshBatch.web_url));
   useEffect(() => {
     if (!refreshBatch || !refreshBatch.web_url) return;
@@ -7869,7 +7958,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
         const it = await msItemFromLink(refreshBatch.web_url);
         const d = await msDownloadItem(driveIdOf(it), it.id);
         await onOneDriveFile({ bytes: d.bytes, name: d.info.name || refreshBatch.file_name, webUrl: d.info.webUrl || refreshBatch.web_url });
-      } catch (e) { toast("Could not fetch the file again from OneDrive: " + msalMessage(e), "err"); }
+      } catch (e) { setStop({ t: "The file was not fetched again from OneDrive. Nothing was loaded.", why: msalMessage(e) }); }
       setRefreshing(false);
     })();
   }, []);
@@ -7896,7 +7985,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   const inputRef = useRef();
   const client = ctx.clients.find((c) => c.id === clientId);
   const today = todayISO();
-  const applySheet = (sheets, i, row) => { const t = i === ALL_SHEETS ? tableFromSheets(sheets) : tableFromSheet(sheets[i].rows, row); const m = autoMap(t.headers); setSheetIdx(i); setTable(t); setMapping(m); return m; };
+  const applySheet = (sheets, i, row) => { const t = i === ALL_SHEETS ? tableFromSheets(sheets) : tableFromSheet(sheets[i].rows, row); const m = autoMap(t.headers); setSheetIdx(i); setTable(t); setMapping(m); return { m, n: t.rows.length }; };
   // Upload everything: a file with an inventory on two (or more) sheets (fresh on one, worked on another) reads them all
   const firstSheet = (sheets) => (boxRef.current === "all" && inventorySheets(sheets).length > 1 ? ALL_SHEETS : bestInventorySheet(sheets));
   const pickSheet = (sheets, i) => { applySheet(sheets, i); };
@@ -7907,31 +7996,29 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
      wrong column or loaded at $0 without the team lead seeing it. */
   // no location picked and the file has a Location column: the rows are split by the file's locations (also when the client was
   // picked first and the file loads at once), never loaded into "(no location)"
-  const afterPick = (m) => { if (m.location && !locId) setLocMode("file");
-    const ok = UPLOAD_KEYS.every((k) => m[k]) && !(locMode === "file" && !m.location); setShowCols(!ok); if (ok && clientId) setAutoGo(true); else setStep(2); };
+  const afterPick = ({ m, n }) => { if (m.location && !locId) setLocMode("file");
+    const ok = UPLOAD_KEYS.every((k) => m[k]) && !(locMode === "file" && !m.location); setShowCols(!ok); if (ok && clientId && n) setAutoGo(true); else setStep(2); };
   const [showCols, setShowCols] = useState(false);
   const onFile = async (f) => {
-    if (!f) return;
-    setBusy(true);
+    if (!f || noClient(f.name)) return;
+    setBusy(true); setStop(null);
     try {
       const buf = await f.arrayBuffer();
       const sheets = readWorkbook(buf, f.name);
-      if (!sheets.length) throw new Error("No rows were found in this file.");
       setFile({ name: f.name, sheets, size: f.size });
       afterPick(applySheet(sheets, firstSheet(sheets)));
-    } catch (e) { toast("Could not read the file: " + e.message, "err"); }
+    } catch (e) { setStop(stopFile(e)); }
     setBusy(false);
   };
   const onOneDriveFile = async ({ bytes, name, webUrl }) => {
-    setBusy(true);
+    setBusy(true); setStop(null);
     try {
       const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       const sheets = readWorkbook(buf, name);
-      if (!sheets.length) throw new Error("No rows were found in " + name + ".");
       setFile({ name, sheets, size: bytes.byteLength, source: "onedrive", webUrl });
       afterPick(applySheet(sheets, firstSheet(sheets)));
       setOdOpen(false);
-    } catch (e) { toast("Could not read the file: " + e.message, "err"); }
+    } catch (e) { setBusy(false); throw msError("file", fileSay(e)); }   // shown in the OneDrive window, where another file can be picked
     setBusy(false);
   };
   const loc = client ? client.locations.find((l) => l.id === locId) : null;
@@ -7944,6 +8031,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   useEffect(() => { if (autoGo && built && file) { setAutoGo(false); load(); } }, [autoGo, built, file]);
   const backToStart = () => { setStep(0); setFile(null); setTable(null); setMapping({}); setStopped(null); };
   const mappingOk = !!(mapping.claim_no || (mapping.patient && mapping.dos));
+  const needs = table ? uploadNeeds({ client, rows: table.rows.length, mappingOk, summary: built && built.summary, split: locMode === "file", hasLoc: !!mapping.location }) : [];
   const keysMissing = FIELDS.filter((f) => UPLOAD_KEYS.includes(f.key) && f.key !== "balance" && !mapping[f.key]);
   const samples = (h) => { if (!h || !table) return ""; const vals = []; for (const r of table.rows) { const v = r[h]; if (v !== "" && v != null) vals.push(String(v).slice(0, 28)); if (vals.length >= 3) break; } return vals.join(" · "); };
   const load = async () => {
@@ -8007,7 +8095,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
     const f = () => { if (document.visibilityState !== "hidden") mineQ.reload(); };
     window.addEventListener("focus", f); document.addEventListener("visibilitychange", f);
     return () => { window.removeEventListener("focus", f); document.removeEventListener("visibilitychange", f); }; }, [!!result]);
-  const resetAll = () => { setStep(0); setFile(null); setTable(null); setMapping({}); setResult(null); setShortAt(null); setLeftOut([]); setProgress(null); setStopped(null); mineQ.reload(); };
+  const resetAll = () => { setStep(0); setFile(null); setTable(null); setMapping({}); setResult(null); setShortAt(null); setLeftOut([]); setProgress(null); setStopped(null); setStop(null); mineQ.reload(); };
   // the team lead's own numbers were applied: the line shows each person's new count and amount
   const resplitDone = (i, owner) => setResult((rows) => rows.map((r, k) => { if (k !== i) return r;
     const a = r.assigned, cl = a.short.claims, count = {}, amt = {};
@@ -8029,15 +8117,16 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
             return <div key={b.id} className={"alert " + (b.stopped ? "err" : "info")}>{b.stopped
               ? <><b>Your upload of {b.file_name} stopped part way</b> ({where}, {fmtWhen(b.uploaded_at)}): only {plural(n, "claim")} of it loaded, before the page was closed, reloaded or lost its connection. Upload the file again: claims already loaded are refreshed, not added twice.</>
               : <><b>Your upload of {b.file_name} is still loading</b> ({where}, started {fmtWhen(b.uploaded_at)}): {plural(n, "claim")} so far. Upload history shows it when it is done.</>}</div>; })}
-          <div className="grid g2 inv-pick"><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} /></div>
+          <UploadStop stop={stop} onClose={() => setStop(null)} />
+          <div className={"grid g2 inv-pick" + (stop && !clientId ? " need-client" : "")}><ClientPicker ctx={ctx} clientId={clientId} setClientId={pickClient} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} /></div>
           {clientId && <ClosedCameBack key={clientId} clientId={clientId} />}
           {clientId && <ZeroBalance key={"z" + clientId} clientId={clientId} />}
           {clientId && <PmsPayer key={"p" + clientId} clientId={clientId} />}
           <div className="inv-two">
-            {UP_BOXES.slice(0, 2).map((x) => <UpBox key={x.k} x={x} busy={busy} onOneDrive={() => { setBox(x.k); setOdOpen(true); }} onPick={() => { setBox(x.k); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox(x.k); onFile(f); }} />)}
+            {UP_BOXES.slice(0, 2).map((x) => <UpBox key={x.k} x={x} busy={busy} onSay={setStop} onOneDrive={() => { if (noClient()) return; setStop(null); setBox(x.k); setOdOpen(true); }} onPick={() => { if (noClient()) return; setBox(x.k); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox(x.k); onFile(f); }} />)}
           </div>
           <div className="inv-or">OR</div>
-          <UpBox x={UP_BOXES[2]} busy={busy} onOneDrive={() => { setBox("all"); setOdOpen(true); }} onPick={() => { setBox("all"); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox("all"); onFile(f); }} />
+          <UpBox x={UP_BOXES[2]} busy={busy} onSay={setStop} onOneDrive={() => { if (noClient()) return; setStop(null); setBox("all"); setOdOpen(true); }} onPick={() => { if (noClient()) return; setBox("all"); inputRef.current && inputRef.current.click(); }} onDrop={(f) => { setBox("all"); onFile(f); }} />
           <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv,.txt,.tsv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
           {!msSupported() && <div className="tiny muted">Microsoft sign in only works when the app is opened from {MS_CFG.redirectUri}.</div>}
           {!ctx.clients.filter((c) => c.active).length && <div className="alert warn">No clients yet. <button className="btn link sm" onClick={() => go("clients")}>Add the client and its locations</button> first, then come back here.</div>}
@@ -8057,8 +8146,9 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               </select></Field>}
             </div>
           </div>
-          <div className="grid g3">
-            <ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} />
+          {needs.length > 0 && <UploadStop stop={{ t: "Not loaded yet. Still needed:", why: needs.map((x) => x[1]) }} />}
+          <div className={"grid g3" + (client ? "" : " need-client")}>
+            <ClientPicker ctx={ctx} clientId={clientId} setClientId={pickClient} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} />
             <Field label="Inventory">
               <div className="small" title={SMART_KIND_TIP}><b>Smart sort</b>: fresh and worked claims found by themselves, claim by claim</div>
             </Field>
@@ -8073,9 +8163,6 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               <label className="check small"><input type="checkbox" checked={autoAlloc && !!teamNames.length} disabled={!teamNames.length} onChange={(e) => setAutoAlloc(e.target.checked)} /> Allocate after loading</label>
             </div>
           )}
-          {!table.rows.length && <div className="alert warn">This file has no claim rows (it is empty, or has only the header row). Pick another file.</div>}
-          {table.rows.length > 0 && built && !built.summary.included && mappingOk && <div className="alert warn">No claims to load from this file: every row was left out. Check the columns below.</div>}
-          {table.rows.length > 0 && !mappingOk && <div className="alert warn">The claim column was not recognised. Point at the <b>Claim #</b> column below (or Patient name and Date of service) so claims can be told apart.</div>}
           {table.rows.length > 0 && mappingOk && keysMissing.length > 0 && <div className="alert warn">Not recognised in this file: <b>{keysMissing.map((f) => f.label).join(", ")}</b>. Point at {keysMissing.length === 1 ? "that column" : "those columns"} below; leave {keysMissing.length === 1 ? "it" : "one"} at "(not in file)" only when the file has no such column.{!mapping.claim_no ? " With no Claim # column, claims are told apart by patient name and date of service." : ""}</div>}
           {mappingOk && !showCols && <div className="small muted">Columns were recognised by name. <button className="btn link sm" onClick={() => setShowCols(true)}>Check the columns</button></div>}
           {showCols && (
@@ -8095,8 +8182,8 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               ? <div className="alert warn">No <b>Date worked</b> or <b>Comments</b> column is mapped, so every claim will load as <b>fresh</b>. If this file has worked claims, <button className="btn link sm" onClick={() => setShowCols(true)}>map those columns</button>.</div>
               : <div className="alert info small"><b>Smart sort for this file:</b> {plural(built.summary.workedBefore, "claim")} previously worked (each waits for its follow-up date) · {plural(built.summary.included - built.summary.workedBefore, "claim")} fresh (to the pool or the named biller now).</div>)}
           {table.rows.length > 0 && mappingOk && built && <UploadCountsNote s={built.summary} />}
-          {locMode === "file" && !mapping.location && <div className="alert warn">You chose to split by the file's Location column, but none is mapped. Map it, or pick one location.</div>}
-          <div className="row between"><button className="btn" onClick={backToStart}>Back</button><button className="btn primary" disabled={!client || !mappingOk || !built || !built.summary.included || (locMode === "file" && !mapping.location) || busy} onClick={() => load()}>{busy ? "Loading…" : !client ? "Pick the client to load" : `Load ${built ? plural(built.summary.included, "claim") + " to work" : "claims"}`}</button></div>
+          <div className="row between"><button className="btn" onClick={backToStart}>Back</button><div className="row" style={{ gap: 10 }}>{needs.length > 0 && <span className="small red-ink up-need">Still needed: {needs.map((x) => x[0]).join(", ")}.</span>}
+            <button className="btn primary" disabled={!built || needs.length > 0 || busy} onClick={() => load()}>{busy ? "Loading…" : `Load ${built ? plural(built.summary.included, "claim") + " to work" : "claims"}`}</button></div></div>
         </div>
       )}
       {step === 4 && (
@@ -8116,6 +8203,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               {sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0) > 0 && <div className="alert info"><b>{plural(sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0), "claim")} your team already closed stayed closed.</b> The file still lists them. They are not on any list. To work one again, a team lead opens it on Claims: Reopen, or Return to biller when posting completed it.</div>}
               {leftOut.map((x) => <div key={x.location} className="alert warn"><b>{x.location}: {plural(x.rows, "row")} left out.</b> {x.location} is switched off because the team stopped working it, so nothing was loaded into it. If the work starts again, switch it on in Clients &amp; locations, then upload the file again. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => go("clients", { client_id: clientId })}>Open Clients &amp; locations</button></div>)}
               {built && built.summary.saag_mapped > 0 && <div className="alert">{plural(built.summary.saag_mapped, "claim")}: the file's status and action words read as SAAG (Manage › SAAG reference › File labels).{built.summary.saag_tl ? ` ${plural(built.summary.saag_tl, "claim")} for the team lead (write-off, bill patient, portal access): Needs attention › From the file.` : ""}</div>}
+              {built && !built.summary.included && result.some((r) => !isUndone(r)) && <div className="alert warn"><b>No claim in this file is to work, so nobody was given any.</b> {Object.entries(built.summary.excluded || {}).map(([k, v]) => `${k}: ${fmtInt(v.n)}`).join(", ")}</div>}
               {built && built.summary.datesUnread > 0 && <div className="alert warn">{plural(built.summary.datesUnread, "date")} in the file could not be read (no year or no day, as in 26-Oct, or not a date) and {built.summary.datesUnread === 1 ? "was" : "were"} left empty. Check the date columns in the file.</div>}
               {built && built.summary.amountsUnread > 0 && <div className="alert warn">{plural(built.summary.amountsUnread, "amount")} in the file could not be read (text or a formula in place of a number). Those claims can show $0.00: correct the cells and load the file again.</div>}
               {built && built.summary.balanceEmpty > 0 && <div className="alert warn">{plural(built.summary.balanceEmpty, "claim")} {built.summary.balanceEmpty === 1 ? "has" : "have"} a charge but an <b>empty Balance</b> cell: read as $0.00, not to work. If money is still owed, fill the balance and load the file again.</div>}
@@ -8537,7 +8625,6 @@ function UrgentSearch({ clientId, have, onAdd }) {
    number, or the patient name and the date of service. A total line at the bottom is not a claim. */
 function urgentFileClaims(buffer, fileName) {
   const sheets = readWorkbook(buffer, fileName);
-  if (!sheets.length) throw new Error("This file is empty.");
   const t = tableFromSheet(sheets[bestInventorySheet(sheets)].rows), mapping = autoMap(t.headers);
   if (!mapping.claim_no && !mapping.account_no && !(mapping.patient && mapping.dos)) throw new Error("Brahmastra could not find a claim number column, an account number column, or the patient name with the date of service in this file.");
   const get = (r, f) => (mapping[f] ? r[mapping[f]] : ""), txt = (v) => (v == null ? "" : String(v).trim());
@@ -8570,14 +8657,14 @@ function UrgentFile({ clientId, have, onAdd }) {
       onAdd(fresh);
       setRes({ name: file.name, n: claims.length, found: claims.length - r.file.missing.length, added: fresh.length, missing: r.file.missing.map((i) => claims[i]),
         cannot: rows.filter((x) => !x.workable), twice: r.file.found.filter((f) => f.length > 1).length });
-    } catch (e) { setRes({ error: e.message }); }
+    } catch (e) { setRes({ error: "Nothing was added. " + (/^(NotReadableError|NotFoundError)$/.test(e.name) ? fileSay(e) : e.message) }); }
     setBusy(false);
   };
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="small muted">A CSV or Excel file in the inventory layout. Each row is found by its claim number; without one, by the account number, or by the patient name and the date of service.</div>
       <div className="row"><label className={"btn sm" + (busy ? " disabled" : "")}>{busy ? "Reading…" : "Choose a file"}<input type="file" accept=".csv,.xlsx,.xls,.txt" hidden disabled={busy} onChange={(e) => { read(e.target.files[0]); e.target.value = ""; }} /></label></div>
-      {res && res.error && <div className="small red-ink">{res.error}</div>}
+      {res && res.error && <div className="alert err small" role="alert">{res.error}</div>}
       {res && !res.error && <div className="small stack" style={{ gap: 4 }}>
         <div><b>{res.name}</b>: {plural(res.n, "claim")} in the file, {fmtInt(res.found)} found · <b>{plural(res.added, "claim")} added</b> to the urgent list.</div>
         {res.twice ? <div>{plural(res.twice, "row")} found more than one claim (the same patient and date): check the list below.</div> : null}
@@ -11153,7 +11240,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
     if (!f) return; setErr("");
     try { const sheets = readWorkbook(await f.arrayBuffer(), f.name); if (subIsMaster(sheets)) return onMaster(f, sheets);
       setPv(null); setDone(null); const got = subFileRows(sheets); if (!got || !got.rows.length) { setErr("No claims found: the file needs an insurance (Carrier / Insurance) column and a Claim No or Patient Name column."); return; } setFile({ name: f.name, ...got }); }
-    catch (e) { setErr("Could not read the file: " + e.message); }
+    catch (e) { setFile(null); setErr(fileSay(e)); }
   };
   const onMaster = async (f, sheets0) => {
     if (!f) return; setErr(""); setConso(null);
@@ -11240,7 +11327,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
       {busy === "conso" && <Spinner label="Writing Conso Jan-Nov and Conso Dec in OneDrive…" />}
       {busy === "master" && <Spinner label="Reading the Master Conso…" />}
       {busy === "check" && <Spinner label="Matching the file with the Master Conso, the ledgers and AR…" />}
-      <ErrorBox error={err} />
+      <ErrorBox error={err || (meta.error && "The upload is not ready: " + meta.error)} />
       {pv && <>
         <div className="small muted">Tick one or more statuses, press Pick all, then choose the person.</div>
         <div className="ledger-cards" role="group" aria-label="Claim status">{[["", "All claims", "var(--teal)"], ...groupsOn.map((k) => [k, SUBLED_UI[k][0], SUBLED_UI[k][1]])].map(([k, l, c]) => { const on = k ? g.includes(k) : !g.length;
@@ -11305,7 +11392,7 @@ function rvRead(sheets) {
 }
 function ReviewFileBox({ ctx, onClose, onDone }) {
   const [clientId, setClientId] = useState(""), [file, setFile] = useState(null), [by, setBy] = useState(null), [pick, setPick] = useState({}), [reason, setReason] = useState("Closed by the previous supervisor, not in the client's inventory");
-  const [pv, setPv] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false);
+  const [pv, setPv] = useState(null), [res, setRes] = useState(null), [busy, setBusy] = useState(false), [stop, setStop] = useState(null);
   const inputRef = useRef(null);
   const val = (x, k) => (file.col[k] == null ? "" : x.r[file.col[k]]);
   const rowsOut = () => file.body.map((x) => { const a = String(x.r[by] == null ? "" : x.r[by]).trim(); const raw = {}; file.head.forEach((h, i) => { if (String(h).trim() && x.r[i] !== "" && x.r[i] != null) raw[String(h).trim()] = rawCell(x.r, i); });
@@ -11316,22 +11403,23 @@ function ReviewFileBox({ ctx, onClose, onDone }) {
       const all = { rows: [], counts: {} };
       for (const part of chunksUI(rowsOut(), 500)) { const r = await rpc("claims.reviewFile", { client_id: clientId, rows: part, apply, reason, today: todayISO() }); all.rows.push(...r.rows); for (const [k, v] of Object.entries(r.counts)) all.counts[k] = (all.counts[k] || 0) + v; }
       if (apply) { setRes(all); toast(plural(all.counts.excluded || 0, "claim") + " excluded, " + plural(all.counts.add || 0, "claim") + " added."); onDone && onDone(); } else setPv(all);
-    } catch (e) { toast(e.message, "err"); }
+    } catch (e) { setStop({ t: apply ? "Stopped before the end." : "No preview.", why: e.message + (apply ? " Press Show the preview to see what is left." : "") }); }
     setBusy(false);
   };
   const onFile = async (f) => {
-    if (!f) return; setPv(null); setRes(null);
-    try { const got = rvRead(readWorkbook(await f.arrayBuffer(), f.name)); if (!got || !got.body.length) { toast("No claims found: the file needs a claim # column (or patient and DOS).", "err"); return; }
+    if (!f) return; if (!clientId) { setStop(stopNoClient(f.name)); return; } setPv(null); setRes(null); setStop(null);
+    try { const got = rvRead(readWorkbook(await f.arrayBuffer(), f.name)); if (!got || !got.body.length) { setFile(null); setStop({ t: "The file was not loaded.", why: "No claims found: the file needs a claim # column (or patient and DOS)." }); return; }
       setFile({ name: f.name, ...got }); setBy(got.guess); const c = got.answer.find((a) => a.i === got.guess); setPick(c ? Object.fromEntries([...c.vals].map((v) => [v, rvDefault(v)])) : {}); }
-    catch (e) { toast("Could not read the file: " + e.message, "err"); }
+    catch (e) { setFile(null); setStop(stopFile(e)); }
   };
   const ans = file && file.answer.find((a) => a.i === by);
   const counts = (v) => file.body.filter((x) => String(x.r[by] == null ? "" : x.r[by]).trim() === v).length;
   const shown = res || pv, c = shown && shown.counts;
   return <Modal wide title="Apply a review file" sub="A team lead's answered sheet: each answer excludes the claims (closed, not in the inventory) or adds them to AR (in the inventory, not in Brahmastra yet). You see the preview first." onClose={onClose}
     footer={<><button className="btn" onClick={onClose}>{res ? "Close" : "Cancel"}</button>{!res && <button className="btn primary" disabled={busy || !pv || !(pv.counts.exclude || pv.counts.add)} onClick={() => run(true)}>{pv ? `Apply: exclude ${fmtInt(pv.counts.exclude || 0)}, add ${fmtInt(pv.counts.add || 0)}` : "Apply"}</button>}</>}>
-    <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}><div style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={(v) => { setClientId(v); setPv(null); setRes(null); }} /></div>
-      <button className="btn" onClick={() => inputRef.current && inputRef.current.click()}>{file ? "Pick another file" : "Pick the file"}</button>
+    <UploadStop stop={stop} onClose={() => setStop(null)} />
+    <div className={"row" + (stop ? " mt8" : "")} style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}><div className={(stop || file) && !clientId ? "need-client" : ""} style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={(v) => { setClientId(v); setPv(null); setRes(null); setStop(null); }} /></div>
+      <button className="btn" onClick={() => (clientId ? inputRef.current && inputRef.current.click() : setStop(stopNoClient()))}>{file ? "Pick another file" : "Pick the file"}</button>
       <input ref={inputRef} type="file" accept=".xlsx,.xls,.xlsm,.csv" style={{ display: "none" }} onChange={(e) => { onFile(e.target.files[0]); e.target.value = ""; }} />
       {file && <span className="small muted">{file.name} · {file.sheet} · {plural(file.body.length, "row")}</span>}</div>
     {file && <div className="card tight mt8">
@@ -11342,7 +11430,7 @@ function ReviewFileBox({ ctx, onClose, onDone }) {
         {[...ans.vals].map((v) => <tr key={v}><td>{v}</td><td className="num">{fmtInt(counts(v))}</td><td><div className="seg2">{[["exclude", "Exclude"], ["add", "Add to AR"], ["", "Skip"]].map(([k, l]) =>
           <button key={k} type="button" className={(pick[v] || "") === k ? "on" : ""} onClick={() => { setPick({ ...pick, [v]: k }); setPv(null); }}>{l}</button>)}</div></td></tr>)}</tbody></table>}
       <div className="row mt8" style={{ gap: 8, alignItems: "center" }}><span className="small">Reason on the excluded claims:</span><input className="input sm" style={{ flex: 1 }} value={reason} onChange={(e) => { setReason(e.target.value); setPv(null); }} /></div>
-      <div className="mt8"><button className="btn sm" disabled={busy || !clientId} onClick={() => run(false)}>{busy ? "Checking…" : "Show the preview"}</button>{!clientId && <span className="small muted"> pick the client first</span>}</div></div>}
+      <div className="mt8"><button className="btn sm" disabled={busy || !clientId} onClick={() => run(false)}>{busy ? "Checking…" : "Show the preview"}</button>{!clientId && <span className="small red-ink up-need"> Still needed: the client.</span>}</div></div>}
     {shown && <>
       <div className="grid g4 mt8"><Kpi label={res ? "Excluded" : "Will be excluded"} value={fmtInt(res ? c.excluded || 0 : c.exclude || 0)} tone="accent" /><Kpi label={res ? "Added to AR" : "Will be added to AR"} value={fmtInt(c.add || 0)} tone="good" />
         <Kpi label="Nothing to do" value={fmtInt(c.none || 0)} sub="not in Brahmastra, or already in / closed" /><Kpi label="Skipped" value={fmtInt(c.skipped || 0)} sub="no action, twice, or no claim #" /></div>
@@ -11379,7 +11467,7 @@ const LEDGER_ACTS = [["As the poster said", "As the poster said"], ["Send to AR"
 const ledgerPosterSays = (r) => (/client/i.test(r.next_step || "") ? "Send to client" : "Send to AR");
 const copyPath = async (p) => { try { await navigator.clipboard.writeText(p); toast("Path copied."); } catch (e) { toast("Could not copy here; select the path instead.", "err"); } };
 const ledgerFrom = (l) => "1 " + ledgerMonthLabel(l.month).split(" ")[0];
-/* 2.328.0 (owner, 30 Dec 2026): the next month's Submission and Posting ledgers are made 5 days early; one line with a button for each opens them */
+/* 2.330.0 (owner, 30 Dec 2026): the next month's Submission and Posting ledgers are made 5 days early; one line with a button for each opens them */
 function NextLedgers({ list, kinds, clientId }) {
   const ls = (list || []).filter((l) => l.next && kinds.includes(l.kind) && (!clientId || l.client_id === clientId) && safeHref(l.web_url)).sort((a, b) => a.client_name.localeCompare(b.client_name) || a.kind.localeCompare(b.kind));
   if (!ls.length) return null;
@@ -11870,15 +11958,17 @@ function ledgerImportRead(sheets) {
   }
   const next = {}; let d0 = "", d1 = "";
   for (const r of rows) { const n = String(r["Next step"] || "(none)"); next[n] = (next[n] || 0) + 1; const d = String(r["Date worked"] || ""); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) { if (!d0 || d < d0) d0 = d; if (d > d1) d1 = d; } }
+  if (!rows.length) return { error: "No rows under the column names: there is nothing to import." };
   return { kind, rows, next, d0, d1, sheet: sh.name };
 }
 function LedgerImportModal({ c, onClose, onDone }) {
   const [title, setTitle] = useState("Jan-Dec " + todayISO().slice(0, 4)), [file, setFile] = useState(null), [busy, setBusy] = useState(false), [step, setStep] = useState("");
   const pick = async (f) => {
     if (!f) return; setFile({ name: f.name, reading: true });
-    try { setFile({ name: f.name, ...ledgerImportRead(readWorkbook(await f.arrayBuffer(), f.name)) }); } catch (e) { setFile({ name: f.name, error: "Can't read this file: " + e.message }); }
+    try { setFile({ name: f.name, ...ledgerImportRead(readWorkbook(await f.arrayBuffer(), f.name)) }); } catch (e) { setFile({ name: f.name, error: fileSay(e) }); }
   };
   const ok = file && !file.error && !file.reading && file.rows && file.rows.length > 0 && title.trim().length >= 3;
+  const needs = [title.trim().length < 3 && "a title (3 letters or more)", !file && "the Excel file"].filter(Boolean);
   const go = async () => {
     setBusy(true); const key = ledgerImportKey(title.trim()); let written = 0, path = "";
     try {
@@ -11901,6 +11991,7 @@ function LedgerImportModal({ c, onClose, onDone }) {
       : file.error ? <div className="alert err small">{file.error}</div>
       : <div className="od-box small"><b>{LEDGER_KIND_UI[file.kind]}</b> · {plural(file.rows.length, "row")} · sheet {file.sheet}{file.d0 ? " · worked " + file.d0 + " to " + file.d1 : ""}
           <div className="tiny muted mt8">{Object.entries(file.next).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + fmtInt(n)).join(" · ")}</div></div>)}
+    {needs.length > 0 && <div className="small muted mt8 up-need">Still needed: {needs.join(", ")}.</div>}
     {step && <div className="tiny muted mt8">{step}</div>}
   </Modal>;
 }
@@ -11915,7 +12006,7 @@ function LedgerEditModal({ c, l, me, onClose, onDone }) {
     if (!f) return; setFile({ name: f.name, reading: true });
     try { const r = ledgerImportRead(readWorkbook(await f.arrayBuffer(), f.name));
       setFile({ name: f.name, ...r, ...(r.kind && r.kind !== l.kind ? { error: "This file is a " + LEDGER_KIND_UI[r.kind] + "; this ledger is a " + LEDGER_KIND_UI[l.kind] + "." } : {}) });
-    } catch (e) { setFile({ name: f.name, error: "Can't read this file: " + e.message }); }
+    } catch (e) { setFile({ name: f.name, error: fileSay(e) }); }
   };
   const rowsOk = file && !file.error && !file.reading && file.rows && file.rows.length > 0;
   const tooMany = rowsOk && have + file.rows.length > LEDGER_ROWS_LIMIT;
@@ -14845,7 +14936,7 @@ const AUDIT_LABEL = { "inventory.closeAgain": "Closed claims again that an uploa
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
   "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "subledger.consoRows": "Put the Master Conso in the past ledgers", "subledger.add": "Uploaded submission inventory to the ledger", "subledger.master": "Uploaded the Master Conso", "ledger.work": "Set the status of ledger claims", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ev.apptUpload": "Uploaded a PMS appointment report", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
-  "roster.sync": "Synced the roster", "task.create": "Gave a team task", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
+  "roster.sync": "Synced the roster", "task.create": "Gave a team task", "todo.share": "Shared a To do task with the team", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
   "template.add": "Added a note template", "template.edit": "Edited a note template", "template.remove": "Removed a note template", "template.restore": "Restored a note template" };
 const auditDetail = (r) => (r.claim_no ? "Claim " + r.claim_no : r.detail || "");
@@ -16730,7 +16821,7 @@ function EvUploadAppts({ clientId, client, meta, sheets }) {
       const got = { name: f.name, ...pmsReportRead(readWorkbook(new Uint8Array(await f.arrayBuffer()), f.name)) };
       if (my !== turn.current) return;
       setFile(got); const r = await rpc("evappt.check", send(got)); if (my === turn.current) setCheck(r);
-    } catch (e) { if (my === turn.current) setErr(e.message); }
+    } catch (e) { if (my === turn.current) setErr("Nothing was uploaded. " + (/^(NotReadableError|NotFoundError)$/.test(e.name) ? fileSay(e) : e.message)); }
     if (my === turn.current) setBusy("");
   };
   const add = async () => {
@@ -16752,7 +16843,7 @@ function EvUploadAppts({ clientId, client, meta, sheets }) {
         <div className="row between" style={{ gap: 10, flexWrap: "wrap" }}><div><h3 style={{ margin: 0 }}>Upload the raw PMS report</h3><div className="sub">{client}: the Appointment Status Report just as it comes. No formatting first.</div></div>
           <span className="tiny muted">Only {client}'s EV supervisors, its Consulted people and the admin see this tab</span></div>
         <div className={"inv-drop mt" + (file ? " all" : "") + (over ? " over" : "")} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
-          onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) read(e.dataTransfer.files && e.dataTransfer.files[0]); }}>
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); takeDrop(e, !!busy, read, (x) => setErr(x.t + " " + x.why)); }}>
           {file ? <div><b>{file.name}</b><div className="tiny muted">{[file.office, "appointments " + usd(file.from) + " to " + usd(file.to), file.run && "run " + usd(file.run)].filter(Boolean).join(" · ")}</div></div>
             : <div className="muted">Drop the Excel file here, or pick it.</div>}
           <button className="btn" disabled={!!busy} onClick={() => ref.current && ref.current.click()}>{file || done ? "Choose another file" : "Choose file"}</button>
@@ -17330,22 +17421,22 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
   const [edit, setEdit] = useState(null);
   const fileRef = useRef(null);
   const log = useRpc("dentalev.targetLog", { client_id: clientId }, [clientId]);
-  const read = (bytes, name) => { try { setDraft({ ...devRead(bytes, name, kind), kind }); } catch (e) { toast(e.message, "err"); } };
-  const pick = async ({ bytes, name }) => { setOd(false); read(bytes, name); };
+  const [stop, setStop] = useState(null);
+  const read = (bytes, name) => { setStop(null); setDraft({ ...devRead(bytes, name, kind), kind }); };
+  const pick = async ({ bytes, name }) => { try { read(bytes, name); } catch (e) { throw msError("file", e.message); } setOd(false); };   // an error shows in the OneDrive window
   const onLocal = async (e) => { const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
-    read(new Uint8Array(await file.arrayBuffer()), file.name); };
+    try { read(new Uint8Array(await file.arrayBuffer()), file.name); } catch (x) { setDraft(null); setStop({ t: "The file was not loaded.", why: /^(NotReadableError|NotFoundError)$/.test(x.name) ? fileSay(x) : x.message }); } };
   const save = async () => {
-    setBusy("save");
+    setBusy("save"); setStop(null); let kept = 0, flagged = 0;
     try {
       const op = draft.kind === "qa" ? "dentalev.qaUpload" : "dentalev.upload";
-      let kept = 0, flagged = 0;
       for (let i = 0; i < draft.rows.length; i += 2000) {
         const r = await rpc(op, { client_id: clientId, month, file: draft.file, sheet: draft.sheet, rows: draft.rows.slice(i, i + 2000), replace: i === 0 });
         kept += r.kept; flagged += r.flagged;
       }
       toast(plural(kept, "row") + " counted" + (flagged ? ", " + fmtInt(flagged) + " kept under Data issues" : "") + ".");
       setDraft(null); reload();
-    } catch (e) { toast(e.message, "err"); }
+    } catch (e) { setStop({ t: kept + flagged ? "The file stopped part way. Press Save again: it replaces what went in." : "The file was not saved.", why: e.message }); }
     setBusy("");
   };
   const remove = async (fl) => {
@@ -17376,6 +17467,7 @@ function EvFiles({ M, s, clientId, month, canEdit, me, reload, go }) {
           <button className="btn" onClick={() => fileRef.current && fileRef.current.click()}>From this computer</button>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={onLocal} />
         </div>
+        {stop && <div className="mt"><UploadStop stop={stop} onClose={() => setStop(null)} /></div>}
         {draft && (draft.missing
           ? <div className="alert err mt"><b>{draft.file}</b> ({draft.sheet}): Brahmastra could not find {draft.missing.join(" and ")}. Add that column and pick the file again.
               <div className="tiny mt">Columns found: {draft.found.map(([l, h]) => l + (l.toLowerCase() === h.toLowerCase() ? "" : " (" + h + ")")).join(", ") || "none"}.</div>
@@ -18960,7 +19052,7 @@ function ClientReportStudio({ ctx, me, go, clientId }) {
     <label className="crx-cmp" title={"Compare with the " + crPrevWord(R)}><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Compare with {crRangeLabel(prevRange)}</label>
     {raw && (raw.locations || []).length > 1 && <select className="input sm" value={locId} onChange={(e) => setLocId(e.target.value)} style={{ width: 170 }}><option value="">All locations</option>{raw.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
   </>;
-  const pickEV = async ({ bytes, name }) => { setEvOpen(false); try { setEvDraft(crReadEV(bytes, name)); } catch (e) { toast(e.message, "err"); } };
+  const pickEV = async ({ bytes, name }) => { let d; try { d = crReadEV(bytes, name); } catch (e) { throw msError("file", e.message); } setEvOpen(false); setEvDraft(d); };
   const saveEV = async () => {
     setEvBusy(true);
     try { const x = await rpc("creport.evUpload", { client_id: clientId, location_id: locId || undefined, file_name: evDraft.file, rows: evDraft.rows });
