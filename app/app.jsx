@@ -3123,7 +3123,7 @@ const GUIDE = [
   ]],
   ["Clients and setup", [
     ["addclient", "Add a client", "Name, work, targets, team leads, report columns and workflow"],
-    ["reportcols", "Change report columns", "Add or remove columns and dropdown choices in each client's Excel reports"],
+    ["reportcols", "Change report columns", "Columns and dropdown choices of a client's Excel reports"],
     ["profile", "Edit a client's card", "Locations, targets, people, files, emails"],
     ["responsible", "Set who does each desk", "The team lead and up to two backups"],
     ["locations", "Which billers work a client", "By location, with automatic allocation", { ar: 1 }],
@@ -6691,7 +6691,7 @@ function ReportColumns({ clientId, scope, draft, onDraft, evOwn, start, seen, on
   const pass = () => { const s = { ...(seen || {}), [x.file]: true }, left = [...files.slice(i + 1), ...files.slice(0, i)].find((y) => !s[y.file]); onSeen(s); if (left) { setErr(""); setCur(left.file); const c = document.getElementById("pstep-cols"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); } else onDone(); };
   // a ledger waits until its columns are gone through (server 2.286.0): this makes it, with them in it
   const save = async (next) => { setBusy(true); setErr("");
-    try { await rpc("columns.save", { client_id: clientId, file: x.file, hide: val.hide, add: val.add, lists: val.lists, seen: x.seen, keep: x.wait_ledger || undefined }); toast(x.wait_ledger ? x.label + ": it is being made now, with these columns." : x.label + ": columns saved. The Excel files change now."); await again(); if (onSaved) onSaved(); setEdits((e) => { const n = { ...e }; delete n[x.file]; return n; }); if (next && files[i + 1]) setCur(files[i + 1].file); }
+    try { await rpc("columns.save", { client_id: clientId, file: x.file, hide: val.hide, add: val.add, lists: val.lists, seen: x.seen, keep: x.wait_ledger || undefined }); toast(x.wait_ledger ? x.label + ": it is being made now, with these columns." : x.label + ": columns saved. The Excel files change now."); await again(); if (onSaved) { onSaved(); if (x.wait_ledger) for (const ms of [5000, 20000]) setTimeout(onSaved, ms); } /* OneDrive takes some seconds to make the ledger */ setEdits((e) => { const n = { ...e }; delete n[x.file]; return n; }); if (next && files[i + 1]) setCur(files[i + 1].file); }
     catch (e) { setErr(e.message); if (e.status === 409) { try { await again(); } catch (e2) { /* the message above says it */ } } } setBusy(false); };
   return <div className="rep-cols">
     <div className="tiny muted mb">Every scope of work has a standard report. Go through each file: keep it as it is, remove or add columns, change the dropdown choices. {isNew ? "Every file needs your yes. Create client then makes the sheets with your changes in them. You can change it any time later." : "This month's file changes when you save, and every new month follows. Old months stay as they were."}</div>
@@ -7185,7 +7185,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
           <ClientDeskTargets c={c} me={me} onSaved={reload} />
           {(c.profile_gaps || []).length > 0 && <div className="alert warn mt8" style={{ fontSize: 13 }}><b>Profile incomplete:</b> {c.profile_gaps.join(", ")}. {c.can_edit !== false ? <button className="btn link sm" style={{ padding: 0 }} onClick={() => setProf({ client: c })}>Complete it</button> : "A supervisor completes it."}</div>}
           <ClientWhoWorks c={c} row={raciRow} />
-          {!ro && <ClientColumnsLine c={c} onSaved={reload} />}
+          {!ro && <ClientColumnsLine c={c} onSaved={() => { reload(); ledgerQ.reload(); }} />}
           {!ro && <ClientWorkflowLine c={c} ctx={ctx} me={me} reader={!!(ctx.wfReader)} onChanged={reload} />}
           <details className="fold" open={focusPeople}><summary><b>People and desks</b><span className="muted small">change who works it, AR billers, sharing</span></summary>
             <ResponsibilityRow c={c} dept="ar" ctx={ctx} onSaved={reload} readOnly={c.can_edit === false} />
