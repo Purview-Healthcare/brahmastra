@@ -186,7 +186,7 @@ S("6. Assigned and worked in Brahmastra");
   ok("saved with nothing to fix", r.done === 1 && r.waiting === 0 && !r.fix.length, r);
   ok("Status, Submission Mode and Submission Comments are in the sheet", cell(a1, "ar", "Status") === "Submitted" && cell(a1, "ar", "Submission Mode") === "Portal" && cell(a1, "ar", "Submission Comments") === "Resubmitted with modifier 25" && /^Submitted/.test(cell(a1, "ar", "Brahmastra result")), a1);
   ok("AR has it back as submitted", (await rows("SELECT handoff_status FROM claims WHERE id = ?", pool[0].id))[0].handoff_status === "submitted");
-  { const c = (await rows("SELECT state, follow_up_on FROM claims WHERE id = ?", pool[0].id))[0]; ok("and waits for its follow-up date, not open for allocation (2.291.0)", c.state === "completed" && !!c.follow_up_on, c); }
+  { const c = (await rows("SELECT state, follow_up_on FROM claims WHERE id = ?", pool[0].id))[0]; ok("and waits for its follow-up date, not open for allocation (2.293.0)", c.state === "completed" && !!c.follow_up_on, c); }
   put("fresh", fresh(5)); await sync(); const r5 = sheet("fresh")[5];
   const h = await U.Q1.as("ledger.work", { id: LG.id, rids: [cell(r5, "fresh", "Row ID")], step: "client", reason: REASONS[0], comment: "Need the front of the card" }).catch((e) => ({ err: e.message }));
   ok("Need client assistance on a fresh claim", !h.err && cell(r5, "fresh", "Status") === "Need client assistance", h);

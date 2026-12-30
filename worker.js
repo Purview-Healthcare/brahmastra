@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.292.0";
+const VERSION = "2.294.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5218,10 +5218,10 @@ function alPlan({ claims, users, strategy }) {
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
 // (a claim a ledger posted before 2.260.0 and AR had not closed yet is posted: never given out)
-// 2.291.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
+// 2.293.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
 // for it too (one the ledger submitted, or one a biller had while it waited and that was returned to the pool)
 const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND ((${p}state = 'open' AND COALESCE(${p}follow_up_on, '') = '') OR (${p}state IN ('open','completed') AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
-/* 2.291.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
+/* 2.293.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
    in the pool on their date. Every hour, and the first minute after this version. */
 async function poolWaits(env) {
   return changesOf(await run(env, "UPDATE claims SET state = 'completed', state_reason = 'Back in the pool on its follow-up date', updated_at = ? WHERE state = 'open' AND assigned_to IS NULL AND follow_up_on > ?", Date.now(), istISO(Date.now())));

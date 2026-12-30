@@ -43,7 +43,7 @@ The owner sent a list of 32 app improvements: "Add whatever you can add, and if 
   pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
   (Check: suite226.)
 
-## Every workflow change is tried live (owner, 30 Dec 2026, server 2.292.0 / page 2.342.0)
+## Every workflow change is tried live (owner, 30 Dec 2026, server 2.294.0 / page 2.344.0)
 
 The owner: "if any workflow is added, that should be implemented on real claim and real time telling". Tests on demo data went page by
 page and missed what breaks between two roles.
