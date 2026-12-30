@@ -58,7 +58,8 @@ page and missed what breaks between two roles.
 - **Real claims are never touched.** Every write is on a row whose id starts with `wft-` or belongs to a test client. At the end all of it
   goes away, the Excel files too; only the audit log lines stay. No email is sent to a test person.
 - **When:** by itself within a minute of a new server release, or Manage > Workflow test > Run it now (admin only). 20 to 40 minutes. A
-  wrong result rings the bell of the admins. `WORKFLOW_TEST=off` in the Worker's variables stops it.
+  wrong result rings the bell of the admins, and turns the Live check on GitHub red (it reads `workflow_test` on `/health`: only the release,
+  the state and which step is wrong; never a reason, a client or a person). `WORKFLOW_TEST=off` in the Worker's variables stops it.
 - **Real clients** at the end of the page: open claims with nobody, with someone who left, or with someone not on the client card, and people
   on the card who cannot open the client. Only read.
 - **What it cannot see:** how a screen looks. A changed screen is still opened once in the browser.

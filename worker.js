@@ -14370,6 +14370,13 @@ async function wftCron(env0) {
 const wftShow = (r) => r && { id: r.id, version: r.version, state: r.state, at: r.at, done: r.done || null, why: r.why, by: r.by, clean: r.clean === undefined ? null : r.clean, left: r.left || [], failed: wftFailed(r) + (r.done && !r.clean ? 1 : 0), real: r.real || null,
   ways: Object.keys(WFT_WAYS).map((k) => { const w = r.ways[k], steps = WFT_WALK[k]; return { key: k, label: WFT_WAYS[k].label, step: w.step, steps: steps.map((s) => s[0]), doing: w.doing || "", stopped: w.stopped || "", counts: w.counts || null, typed: w.typed || 0, read_mins: w.read_mins || null, notes: w.notes,
     claims: Object.keys(WFT_CLAIMS).filter((c) => w.claims[c]).map((c) => ({ key: c, patient: WFT_CLAIMS[c][0], what: WFT_CLAIMS[c][1], cells: w.claims[c] })), bad: w.bad.map((b) => ({ ...b, patient: WFT_CLAIMS[b.claim][0], what: WFT_CLAIMS[b.claim][1] })), checks: w.checks }; }) };
+/* for the live check on GitHub (.github/workflows/live-check.yml), seen without a sign-in: only the release, how it went and which step or
+   test claim is wrong. No reason, no name, no number of a client */
+async function wftPublic(env) {
+  const run = await getSetting(env, "wft_run", null), r = run || await getSetting(env, "wft_last", null); if (!r) return null;
+  const wrong = Object.entries(r.ways).flatMap(([k, w]) => [...w.bad.map((b) => `${k}: ${WFT_CLAIMS[b.claim][1]}, ${b.col}`), ...w.checks.filter((c) => !c.ok).map((c) => `${k}: ${c.name}`)]);
+  return { version: r.version, state: r.state, clean: !!r.clean, wrong: wrong.slice(0, 20), steps: Object.entries(r.ways).map(([k, w]) => `${k} ${w.step}/${WFT_WALK[k].length}`).join(", ") };
+}
 const OPS = {
   // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after
   // sign-in (2.121.0)
@@ -24898,7 +24905,7 @@ async function handleRequest(request, env, ctx, seen = {}) {
       if (!env.DB) throw new ApiError(500, "No D1 database is bound as DB. Add the binding in the Worker settings.");
       await ensureReady(env);
       await loadHolidays(env);
-      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}) }); }
+      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}), workflow_test: env.DB ? await wftPublic(env).catch(() => null) : null }); }
       if (url.pathname === "/api" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }

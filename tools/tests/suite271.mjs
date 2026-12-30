@@ -110,6 +110,7 @@ S("4. When something is wrong, it says so, and still cleans up");
     g = await A("wft.get"); }
   await dump("wft_last", "failed");
   const rec = g.last.ways[0], naec = g.last.ways[1]; ok("claims with the wrong person: named, with who should have them", g.last.state === "failed" && rec.bad.length >= 5 && rec.bad.some((b) => b.patient === "Testpatient Delta" && b.col === "sub" && /Responsible/.test(b.want)), rec.bad);
+  const pub = JSON.stringify((await (await rig.worker.default.fetch(new Request("https://x.test/health"), { ...rig.backend.env, ...rig.liveEnv, DB })).json()).workflow_test); ok("the public health line: state and what is wrong, no names, no reasons", /"state":"failed"/.test(pub) && /rec: No claim number, sub/.test(pub) && !/Test Submitter|Row 3|wft-/.test(pub), pub);
   ok("the other ways are not blamed", !naec.bad.length && naec.checks.every((c) => c.ok), naec.bad); ok("a busy OneDrive folder: tried again until it is gone", g.last.clean && ![...OD.items.values()].some((x) => /Test client/.test(x.name)), g.last.left);
   const bell = await rows("SELECT text FROM user_notices WHERE text LIKE 'Workflow test of%'"); ok("the admin gets a bell line", bell.length >= 1 && /wrong/.test(bell[0].text), bell); await DB.prepare("DELETE FROM user_notices WHERE text LIKE 'Workflow test of%'").run();
   const after = await sum(), diff = tables.filter((t) => before4[t] !== after[t]); ok("everything is as it was before", !diff.length, diff);
