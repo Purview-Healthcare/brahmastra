@@ -76,7 +76,7 @@ S("Supervisor review (owner, 16 Dec 2026): posting rows sent to AR wait for the 
   ok("sent any other way, a Posting-closed claim is still skipped", r5.skipped.length === 1 && /already closed it/.test(r5.skipped[0].why), r5);
   const wk = fs.readFileSync(path.join(REPO, "worker.js"), "utf8"), src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
   ok("the judge sends posting rows to Supervisor review (Need AR / client, Denial, Balance left, Credit)", /kind === "posting" && j.status === "sent" && j.act && j.act.type === "toAR"/.test(wk));
-  ok("the board: tabs, an Action box on each row, Do each row's action", /LEDGER_TABS = \[/.test(src) && /Supervisor decision<\/th>/.test(src) && /Do each row's action/.test(src));
+  ok("the board: tabs, an Action box on each row, Do each row's action", /LEDGER_TABS = \[/.test(src) && /lsort\.Th\("sup", "Supervisor decision"/.test(src) && /Do each row's action/.test(src));
 }
 
 console.log(`\n==== ${results.filter((x) => x.pass).length} passed, ${results.filter((x) => !x.pass).length} failed of ${results.length}`);
