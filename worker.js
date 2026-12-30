@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.280.0";
+const VERSION = "2.281.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -585,7 +585,9 @@ const EXTRA_COLUMNS = {
   otps: [["via", "TEXT NOT NULL DEFAULT ''"]],
   // kind 'alloc': "N new claims were allocated to you"; seen_at once the biller has closed the banner
   // del_at: when the person deleted the task (done_at is set too, so it is off every open list); Undo clears both
-  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"], ["del_at", "INTEGER NOT NULL DEFAULT 0"]],
+  user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"], ["del_at", "INTEGER NOT NULL DEFAULT 0"],
+    // 2.280.0: a task shared with the team: the same share_id on the giver's line and on each person's copy; by = the giver
+    ["share_id", "TEXT NOT NULL DEFAULT ''"], ["by_id", "TEXT NOT NULL DEFAULT ''"], ["by_name", "TEXT NOT NULL DEFAULT ''"]],
   people_fb: [["cover_id", "TEXT NOT NULL DEFAULT ''"]],
   user_notices: [["kind", "TEXT NOT NULL DEFAULT ''"], ["seen_at", "INTEGER"]],
   notes: [["status", "TEXT NOT NULL DEFAULT ''"], ["sub_status", "TEXT NOT NULL DEFAULT ''"], ["action", "TEXT NOT NULL DEFAULT ''"], ["bucket", "TEXT NOT NULL DEFAULT ''"],
@@ -4489,6 +4491,8 @@ function ensureReady(env) {
     await env.DB.batch([
       env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_claims_alt ON claims (client_id, alt_key)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_claims_fp ON claims (client_id, fp_key)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_user_todos_share ON user_todos (share_id)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_user_todos_by ON user_todos (by_id, del_at)"),
       // closed_at: the time of the save that closed the claim (every path that closes one sets updated_at in the same statement)
       env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS trg_claims_closed_upd AFTER UPDATE OF state ON claims FOR EACH ROW WHEN NEW.state = 'closed' AND OLD.state <> 'closed'
         BEGIN UPDATE claims SET closed_at = COALESCE(NEW.updated_at, NEW.completed_at) WHERE id = NEW.id; END`),
@@ -10568,9 +10572,48 @@ async function bellTodos(env, user, items, now) {
     if (r.src) listed.add(r.src);
     const from = r.src && items.find((x) => x.key === r.src || (fb && x.key.startsWith("fb:") && !/^fb:(over|lead):/.test(r.src) && kindOf(x.key) === kindOf(r.src)));   // the line it was kept from: whose it is, and its scope
     let params = null; try { params = r.params ? JSON.parse(r.params) : null; } catch (e) {}
-    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params, src: r.src, ...(from ? { people: from.people, desks: from.desks, scopes: from.scopes } : {}) });
+    const late = !!r.remind_at && r.remind_at <= now; out.push({ key: "todo:" + r.id + (r.remind_at ? ":" + r.remind_at : ""), id: r.id, cat: r.remind_at ? "remind" : "todo", tone: late ? "red" : r.remind_at && r.remind_at < now + 3600000 ? "amber" : "info", n: 1, text: r.text, remind_at: r.remind_at || null, repeat: r.repeat || "", view: r.view, params, src: r.src, ...(from ? { people: from.people, desks: from.desks, scopes: from.scopes } : {}),
+      ...(r.by_id && r.by_id !== user.id ? { from: r.by_name, held: true } : {}), ...(r.share_id && r.by_id === user.id ? { share_id: r.share_id } : {}) });
   }
+  const given = kept.filter((r) => r.by_id && r.by_id !== user.id), mineS = out.filter((x) => x.share_id);
+  if (given.length) { const on = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN ${IN_LIST}`, listArg(new Set(given.map((r) => r.by_id))))).map((u) => u.id)), by = new Map(given.map((r) => [r.id, r.by_id])); for (const x of out) if (x.held && !on.has(by.get(x.id))) x.held = false; }
+  if (mineS.length) { const st = await todoShared(env, user, mineS.map((x) => x.share_id), now); for (const x of mineS) { const l = st.get(x.share_id) || []; x.shared = { n: l.length, done: l.filter((p) => p.done).length }; delete x.share_id; } }
   for (const x of items) if (listed.has(x.key)) x.listed = true;
+  return out;
+}
+/* ---- A task shared with the team (owner, 30 Dec 2026: "give option to share the tasks to all the team") ----
+   Team leads and above. Each person gets their own copy on To do (with a time: Reminders) and ticks it by themselves; the giver's line
+   says how many have done it. The team: the people under them in Shastra; nobody there: the users on their Team page. Never someone above them. */
+async function todoTeam(env, user) {
+  if (user.role !== "supervisor") throw denied("Tasks are shared by team leads and above.");
+  const us = await all(env, "SELECT * FROM users"), by = new Map(us.map((u) => [u.id, u])), below = await stackMine(env, user), above = new Set();
+  for (let u = by.get(user.id); u && u.reports_to && !above.has(u.reports_to); u = by.get(u.reports_to)) above.add(u.reports_to);
+  const see = new Map((await visibleUsers(env, user, "edit")).filter((u) => deskMate(user, u)).map((u) => [u.id, u])); for (const id of below) if (by.has(id)) see.set(id, by.get(id));
+  const can = [...see.values()].filter((u) => u.active && u.id !== user.id && !above.has(u.id)), under = can.filter((u) => below.has(u.id)), list = under.length ? under : can.filter((u) => u.role === "user");
+  return list.map((u) => ({ id: u.id, name: u.name || u.email, designation: u.designation || "", lead: (by.get(u.reports_to || "") || {}).name || "" })).sort((a, b) => a.name.localeCompare(b.name));
+}
+async function todoPicked(env, user, to) {
+  const ids = [...new Set((Array.isArray(to) ? to : []).map((x) => str(x, 60)).filter(Boolean))]; if (!ids.length) throw bad("Pick who gets the task.");
+  const team = new Set((await todoTeam(env, user)).map((u) => u.id)); if (ids.some((id) => !team.has(id))) throw denied("Only people on your team can be given a task.");
+  return ids;
+}
+/* Gives the task of row r to these people; whoever has it already is left as they are. Returns how many got it. */
+async function todoShare(env, user, r, ids) {
+  const sid = r.share_id || r.id, has = new Set((await all(env, "SELECT DISTINCT user_id FROM user_todos WHERE share_id = ? AND del_at = 0", sid)).map((x) => x.user_id)), add = ids.filter((id) => !has.has(id)), now = Date.now();
+  if (!add.length) return 0;
+  await batchAll(env, [env.DB.prepare("UPDATE user_todos SET share_id = ?, by_id = ?, by_name = ? WHERE id = ?").bind(sid, user.id, user.name || "", r.id),
+    ...add.map((id) => env.DB.prepare("INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat, share_id, by_id, by_name) VALUES (?,?,'',?,'','',?,?,?,?,?,?)").bind(uuid(), id, r.text, now, r.remind_at || null, r.repeat || "", sid, user.id, user.name || ""))]);
+  await audit(env, user, "todo.share", null, `To do task shared with ${add.length} ${add.length === 1 ? "person" : "people"}`);
+  return add.length;
+}
+/* Who has a shared task, and who has done it. A repeating one is done until its next time has passed. */
+async function todoShared(env, user, sids, now) {
+  const out = new Map();
+  for (const r of await all(env, `SELECT t.share_id, u.name, MAX(COALESCE(t.done_at, 0)) AS done_at, MAX(t.done_at IS NULL) AS open, MAX(CASE WHEN t.done_at IS NULL THEN COALESCE(t.remind_at, 0) ELSE 0 END) AS next_at, MAX(CASE WHEN t.done_at IS NULL AND t.repeat <> '' THEN 1 ELSE 0 END) AS rep
+    FROM user_todos t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.share_id IN ${IN_LIST} AND t.by_id = ? AND t.user_id <> ? AND t.del_at = 0 GROUP BY t.share_id, t.user_id, u.name ORDER BY u.name`, listArg(new Set(sids)), user.id, user.id)) {
+    if (!out.has(r.share_id)) out.set(r.share_id, []);
+    const done = r.done_at > 0 && (!r.open || (!!r.rep && r.next_at > now)); out.get(r.share_id).push({ name: r.name, done, at: done ? r.done_at : null });
+  }
   return out;
 }
 /* The scope of each line, for the list's Scope filter (2.239.0; owner, 26 Dec 2026: "scope wise"): ar, ev, posting, submission (Rejections is
@@ -16444,35 +16487,56 @@ const OPS = {
     const text = str(payload.text, 300).trim(), src = str(payload.key, 120), view = /^\w{1,30}$/.test(String(payload.view || "")) ? String(payload.view) : "", now = Date.now(); if (!text) throw bad("Write what is to do.");
     const params = payload.params && typeof payload.params === "object" && !Array.isArray(payload.params) ? JSON.stringify(payload.params) : ""; if (params.length > 1000) throw bad("This line can't be kept. Type it as your own to do.");
     const repeat = BELL_REPEAT.includes(payload.repeat) ? payload.repeat : "", t0 = payload.remind ? bellTime(payload.remind, now) : null, remind = t0 && bellFirst(t0, repeat, now); if (repeat && !remind) throw bad("Set the first day and time of a repeating task.");
+    const to = payload.share ? await todoPicked(env, user, payload.share) : null; if (to && (src || view)) throw bad("Only a task you typed can be shared.");
     const old = src ? await one(env, "SELECT id FROM user_todos WHERE user_id = ? AND src = ? AND done_at IS NULL", user.id, src) : null;
     if (old) { if (remind) await run(env, "UPDATE user_todos SET remind_at = ? WHERE id = ?", remind, old.id); return { ok: true, id: old.id, remind_at: remind }; }
     if ((await one(env, "SELECT COUNT(*) AS n FROM user_todos WHERE user_id = ? AND done_at IS NULL", user.id)).n >= 100) throw bad("Your list has 100 lines. Tick some done first.");
-    const id = uuid(); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat) VALUES (?,?,?,?,?,?,?,?,?)", id, user.id, src, text, view, params, now, remind, repeat); return { ok: true, id, remind_at: remind };
+    const id = uuid(); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat) VALUES (?,?,?,?,?,?,?,?,?)", id, user.id, src, text, view, params, now, remind, repeat);
+    return { ok: true, id, remind_at: remind, ...(to ? { shared: await todoShare(env, user, { id, text, remind_at: remind, repeat }, to) } : {}) };
+  },
+  /* Share with the team (2.280.0): who can be picked; share a task that is on the list already; who has done it */
+  "bell.team": async ({ env, user }) => ({ people: await todoTeam(env, user) }),
+  "bell.share": async ({ env, user, payload }) => {
+    const to = await todoPicked(env, user, payload.to), r = await one(env, "SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND done_at IS NULL", str(payload.id, 60), user.id); if (!r) throw bad("That line is no longer on your list.");
+    if (r.src || r.view) throw bad("Only a task you typed can be shared."); if (r.by_id && r.by_id !== user.id) throw bad("This task was given to you. Add your own task to share it.");
+    return { ok: true, shared: await todoShare(env, user, r, to) };
+  },
+  "bell.shared": async ({ env, user, payload }) => {
+    const r = await one(env, "SELECT share_id FROM user_todos WHERE id = ? AND user_id = ? AND by_id = ? AND share_id <> ''", str(payload.id, 60), user.id, user.id); if (!r) throw bad("This task is not shared.");
+    return { people: (await todoShared(env, user, [r.share_id], Date.now())).get(r.share_id) || [] };
   },
   "bell.set": async ({ env, user, payload }) => {
     // Delete (owner, 27 Dec 2026): off the list and not in Done; a repeating one does not come again. Undo brings it back as it was. A day later the row goes for good.
+    // A task from the team lead: the person can't delete it, take its time off or stop it (while the giver is still here). What the giver
+    // does to theirs (delete, Undo, a new time, Stop repeating) goes for everyone who has not done it; Done is each one's own.
+    const own = async (r) => { if (r.by_id && r.by_id !== user.id && await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", r.by_id)) throw denied((r.by_name || "Your team lead") + " gave you this task. Press Done when it is done."); };
+    const team = (r) => !!r.share_id && r.by_id === user.id;
     if (payload.del) {
+      const r = await one(env, "SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND done_at IS NULL", str(payload.id, 60), user.id); if (r) await own(r);
       const t = Date.now(); await run(env, "DELETE FROM user_todos WHERE user_id = ? AND del_at > 0 AND del_at < ?", user.id, t - 86400000);
       if (!changesOf(await run(env, "UPDATE user_todos SET done_at = ?, del_at = ? WHERE id = ? AND user_id = ? AND done_at IS NULL", t, t, str(payload.id, 60), user.id))) throw bad("That line is no longer on your list.");
+      if (r && team(r)) { await run(env, "DELETE FROM user_todos WHERE by_id = ? AND del_at > 0 AND del_at < ?", user.id, t - 86400000); await run(env, "UPDATE user_todos SET done_at = ?, del_at = ? WHERE share_id = ? AND by_id = ? AND done_at IS NULL", t, t, r.share_id, user.id); }
       return { ok: true };
     }
     if (payload.undel) {
-      const d = await one(env, "SELECT id, src FROM user_todos WHERE id = ? AND user_id = ? AND del_at > 0", str(payload.id, 60), user.id); if (!d) throw bad("That task can't be brought back any more.");
+      const d = await one(env, "SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND del_at > 0", str(payload.id, 60), user.id); if (!d) throw bad("That task can't be brought back any more.");
       if (d.src && await one(env, "SELECT id FROM user_todos WHERE user_id = ? AND src = ? AND done_at IS NULL", user.id, d.src)) throw bad("That line is on your list again already.");
-      await run(env, "UPDATE user_todos SET done_at = NULL, del_at = 0 WHERE id = ?", d.id); return { ok: true };
+      await run(env, "UPDATE user_todos SET done_at = NULL, del_at = 0 WHERE id = ?", d.id);
+      if (team(d)) await run(env, "UPDATE user_todos SET done_at = NULL, del_at = 0 WHERE share_id = ? AND by_id = ? AND del_at = ?", d.share_id, user.id, d.del_at); return { ok: true };
     }
     const r = await one(env, `SELECT * FROM user_todos WHERE id = ? AND user_id = ? AND del_at = 0 AND done_at IS ${payload.back ? "NOT NULL" : "NULL"}`, str(payload.id, 60), user.id), now = Date.now(); if (!r) throw bad("That line is no longer on your list.");
     if (payload.back) await run(env, "UPDATE user_todos SET done_at = NULL, repeat = '' WHERE id = ?", r.id);   // the next one of a repeating task is on the list already
-    else if (payload.stop) await run(env, "UPDATE user_todos SET repeat = '' WHERE id = ?", r.id);
+    else if (payload.stop) { await own(r); await run(env, "UPDATE user_todos SET repeat = '' WHERE id = ?", r.id); if (team(r)) await run(env, "UPDATE user_todos SET repeat = '' WHERE share_id = ? AND by_id = ? AND done_at IS NULL", r.share_id, user.id); }
     else if (payload.done) {
       if (!changesOf(await run(env, "UPDATE user_todos SET done_at = ? WHERE id = ? AND done_at IS NULL", now, r.id))) return { ok: true };
-      if (r.repeat && r.remind_at) { const next = bellNext(r.remind_at, r.repeat, Math.max(now, r.remind_at)); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat) VALUES (?,?,?,?,?,?,?,?,?)", uuid(), user.id, r.src, r.text, r.view, r.params, now, next, r.repeat); return { ok: true, next }; }
-    } else { if (r.repeat && !payload.remind) throw bad("A repeating task needs a time. Press Stop repeating first."); await run(env, "UPDATE user_todos SET remind_at = ? WHERE id = ?", payload.remind ? bellTime(payload.remind, now) : null, r.id); }
+      if (r.repeat && r.remind_at) { const next = bellNext(r.remind_at, r.repeat, Math.max(now, r.remind_at)); await run(env, "INSERT INTO user_todos (id, user_id, src, text, view, params, at, remind_at, repeat, share_id, by_id, by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", uuid(), user.id, r.src, r.text, r.view, r.params, now, next, r.repeat, r.share_id, r.by_id, r.by_name); return { ok: true, next }; }
+    } else { if (r.repeat && !payload.remind) throw bad("A repeating task needs a time. Press Stop repeating first."); if (!payload.remind) await own(r);
+      const at = payload.remind ? bellTime(payload.remind, now) : null; await run(env, "UPDATE user_todos SET remind_at = ? WHERE id = ?", at, r.id); if (team(r)) await run(env, "UPDATE user_todos SET remind_at = ? WHERE share_id = ? AND by_id = ? AND done_at IS NULL", at, r.share_id, user.id); }
     return { ok: true };
   },
   /* Done this week, Monday on: the person's own tasks and the feedback they sent, newest first; seen by nobody else */
   "bell.done": async ({ env, user }) => {
-    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND del_at = 0 AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
+    const from = istDayStart(fbMonday(istISO(Date.now()))), rows = (await all(env, "SELECT * FROM user_todos WHERE user_id = ? AND del_at = 0 AND done_at >= ? ORDER BY done_at DESC LIMIT 200", user.id, from)).map((r) => ({ key: r.id, id: r.id, text: r.text, from: r.by_id && r.by_id !== user.id ? r.by_name : "", at: r.done_at, late: !!r.remind_at && r.done_at > r.remind_at }));
     for (const r of await all(env, "SELECT f.id, f.kind, f.sent_at, f.due_at, u.name FROM people_fb f JOIN users u ON u.id = f.user_id WHERE f.by_id = ? AND f.sent_at >= ? ORDER BY f.sent_at DESC LIMIT 300", user.id, from)) rows.push({ key: r.id, text: `${FB_KIND[r.kind]}: ${r.name}`, at: r.sent_at, late: r.sent_at > r.due_at });
     rows.sort((a, b) => b.at - a.at); return { rows, on_time: rows.filter((r) => !r.late).length };
   },
