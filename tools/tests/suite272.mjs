@@ -2,6 +2,7 @@
    everything away again. Here with a fake OneDrive and the every-minute job; on the live site it runs by itself after every release.
    Also: when something is really wrong, the test says so. Made-up people and patients only. */
 import fs from "fs"; import path from "path";
+import XLSX from "xlsx";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -20,6 +21,10 @@ const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === 
 const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
 const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+// the .xlsx itself, for a drop down of the client's own (server 2.295.0): the made file with the header cells written since
+const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "buffer" }), n = XLSX.CFB.find(z, "/xl/worksheets/sheet2.xml"); let x = Buffer.from(n.content).toString("utf8");
+  const more = b.sheets.Ledger[1].map((v, c) => [v, colL(c + 1) + "2"]).filter(([v, a]) => v && !x.includes(` r="${a}"`)).map(([v, a]) => `<c r="${a}" t="inlineStr"><is><t>${v}</t></is></c>`).join("");
+  if (!more) return Buffer.from(b.bytes); x = x.replace(/(<row [^>]*r="2"[^>]*>[\s\S]*?)<\/row>/, (m, y) => y + more + "</row>"); n.content = Buffer.from(x); n.size = n.content.length; return XLSX.CFB.write(z, { type: "buffer", fileType: "zip", compression: true }); };
 const graph = async (url, init) => {
   const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
   OD.calls.push(m + " " + pth);
@@ -32,6 +37,10 @@ const graph = async (url, init) => {
   if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); const bk = OD.books.get(it.id); bk.bytes = init.body;
     // the two-sheet template, known by its bytes: the two sheets, their headers in row 2
     if (Buffer.from(init.body).toString("base64") === TPL2 && bk.kind === "submission") { bk.two = true; bk.sheets = { [TWO.fresh.name]: [["group"], TWO.fresh.cols.map((c) => c.h + (c.need ? " *" : ""))], [TWO.ar.name]: [["group"], TWO.ar.cols.map((c) => c.h + (c.need ? " *" : ""))], Lists: [] }; } return J(out(it), 201); }
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/:]+)\/content$/))) { const b = OD.books.get(r[1]); if (m === "GET") return new Response(fileOf(b)); b.bytes = Buffer.from(init.body); b.at = NOW; return J(out(OD.items.get(r[1]))); }
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d*):([A-Z]+)(\d*)'\)(\/format.*)?$/)) && (m === "GET" || (!r[4] && !r[7]) || (r[7] && r[7] !== "/format/protection"))) {
+    const b = OD.books.get(r[1]), c0 = colNum(r[3]) - 1, c1 = colNum(r[5]) - 1, off = (b.off = b.off || new Set()); if (!r[4] && !r[7]) { if (m === "GET") return J({ columnHidden: off.has(r[2] + c0) }); const h = JSON.parse(init.body).columnHidden; for (let c = c0; c <= c1; c++) h ? off.add(r[2] + c) : off.delete(r[2] + c); return J({}); }
+    if (r[7]) return J({}); const rows = b.sheets[r[2]] || []; return J({ values: Array.from({ length: Number(r[6]) - Number(r[4]) + 1 }, (_, i) => Array.from({ length: c1 - c0 + 1 }, (_x, k) => { const v = (rows[Number(r[4]) - 1 + i] || [])[c0 + k]; return v == null ? "" : v; })) }); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
   if (m === "DELETE" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { if (!OD.items.has(r[1])) return J({}, 404); if (OD.busyDelete) { OD.busyDelete--; return J({}, 423); } const gone = [r[1]]; while (gone.length) { const id = gone.pop(); for (const x of OD.items.values()) if (x.parent === id) gone.push(x.id); OD.items.delete(id); OD.books.delete(id); } return new Response(null, { status: 204 }); }

@@ -117,6 +117,12 @@ the file should be updated".
   open, to check. Not changed here: Location, Payer, Emp ID (filled by themselves) and AR's Status, Sub Status, Action (SAAG, the same for
   every client). A day's EV sheet made before 30 Dec 2026, and REC's January 2027 ledger for Type, Mode and Status, keep their old choices
   in the Excel. (Check: suite270, shot-cols.cjs ONLY=choices.)
+- **In the Excel soon, and a real drop down** (owner, 30 Dec 2026, on a real client: "it didn't get updated in the excel file"; server 2.295.0):
+  the run right after a save has 30 seconds (Cloudflare); cut off, it left the ledger locked for 5 minutes. Now the lock ends with it, the
+  every-minute job goes on with it before it reads the ledgers, all writes of a file go in one Graph session (`graphSession`), two files at a
+  time. An added List or Yes / No column gets its drop down in the file itself (`colsDropsToFile`): choices on the Lists tab from column O, the
+  rule in the .xlsx, only when nobody changed the file for a minute and only over the version that was read. A header's filter arrow never
+  shows the choices: they are in the cells. (Checks: suite276; live: the workflow test's last step, `WFT_COLS`.)
 - **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
   ledger's Update status box. Never a must. Typed in the ledger's Excel, they show on the Ledger page. A List is a dropdown in
   Brahmastra only, not in Excel.
