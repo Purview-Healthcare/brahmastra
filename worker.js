@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.292.0";
+const VERSION = "2.293.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1366,7 +1366,7 @@ const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.clai
 const reworkOnList = (a, user) => a.assigned_to === user.id && ["assigned", "in_progress", "completed"].includes(a.claim_state);
 const reworkWhere = (a) => a.claim_state === "in_process" ? (/^With /.test(a.state_reason || "") ? a.state_reason : /_back$/.test(a.handoff_status || "") ? "With the team lead (" + (DEPT_LABEL[a.handoff_status.replace(/_back$/, "")] || "desk") + ")" : "With a desk")
   : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" || !a.assigned_to ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
-/* An audit's rework is still to do (2.292.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
+/* An audit's rework is still to do (2.293.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
    not marked fixed, and no entry of that biller on the claim since. a: the qa_audits row. */
 const REWORK_OPEN = (a = "a") => `${a}.state = 'submitted' AND ${a}.rework = 1 AND ${a}.fixed_at IS NULL AND COALESCE(${a}.rb_state, '') NOT IN ('raised','reviewed')
   AND NOT EXISTS (SELECT 1 FROM notes rwn WHERE rwn.claim_id = ${a}.claim_id AND rwn.user_id = ${a}.biller_id AND rwn.kind = 'work' AND rwn.created_at > ${a}.submitted_at)`;
@@ -13621,6 +13621,34 @@ const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo
 const LEDGER_WORK_STEPS = { submitted: "Submitted - AR follow up", notsub: LEDGER_NOT_SUB, ar: "Need AR assistance", client: "Need client assistance", supervisor: LEDGER_ASK_SUP };
 const ledgerCanSet = (r, user, lg, lead) => lg.kind === "submission" && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold"].includes(r.status)
   && (lead || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
+/* what goes into the sheet for a status set in Brahmastra */
+const ledgerWorkSet = (d, o) => Object.assign({ "Next step": LEDGER_WORK_STEPS[o.kind], Reason: o.reason || "", Comment: o.comment, Status: o.kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(o.today) },
+  o.kind === "submitted" ? { "Submission date": xlSerial(o.day), Mode: o.mode, "Submission type": xlStr(d["Submission type"]) || "Fresh claim" } : {});
+/* 2.290.0 (owner, 30 Dec 2026: "if no issue in the claim only then anyone would be able to submit", "it should be sent back to supervisior to fix it"):
+   the ledger's own checks on these rows as if they were submitted now, before anything is saved. Map rid -> what is wrong; a clean claim is not in it. */
+async function ledgerSubmitIssues(env, lg, rows, user, o = {}) {
+  const today = isoToday(), two = ledgerIsTwo(lg), ownC = await colsOf(env, lg.client_id, lg.kind), ix = await ledgerClaimIndex(env, lg.client_id, lg.kind), users = new Map(), out = new Map(), here = new Set(rows.map((r) => r.rid));
+  for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> ''")).map(publicUser)) if (u.active || !users.has(u.emp_id.toUpperCase())) users.set(u.emp_id.toUpperCase(), u);
+  const ctx = { ix, users, today, history: false, add: true, seenChecks: new Map(), eobs: null, hid: ownC.hide, lists: ownC.lists, locs: new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())) };
+  const fieldsOf = (r, d) => { const f = ledgerFields(lg.kind, d); f.rid = r.rid; if (two) { f.two = d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh"; f.more = Object.fromEntries(LEDGER_TWO_MORE.filter((h) => d[h] != null).map((h) => [h, d[h]])); } return f; };
+  // the rows acted on already: a claim taken by another row, or submitted on the same day
+  ix.mine = new Map();
+  for (const x of await all(env, "SELECT rid, row_no, claim_id, data_json FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND claim_id <> '' AND acted_hash <> ''", lg.id)) {
+    if (here.has(x.rid)) continue;
+    const f = fieldsOf(x, jsonObj(x.data_json)), c = ix.id.get(x.claim_id);
+    if (/^Submitted/.test(f.next) && f.sub_date) ctx.seenChecks.set(x.claim_id + "|sub|" + f.sub_date, x.rid);
+    if (!two || f.two !== "fresh" || !c || ledgerNameOff(f, c)) continue;
+    const m = ix.mine.get(x.claim_id); if (m) m.rids.add(x.rid); else ix.mine.set(x.claim_id, { rids: new Set([x.rid]), row: x.row_no, dob: ledgerRowDob(f), type: ledgerRowType(f) });
+  }
+  for (const r of rows) {
+    const d0 = jsonObj(r.data_json), d = { ...d0, ...ledgerWorkSet(d0, { kind: "submitted", comment: o.comment || "Submitted today", mode: o.mode || LEDGER_LISTS.submission.modes[0], day: o.day || today, today }) };
+    if (!xlStr(d["Submitted by (Emp ID)"])) d["Submitted by (Emp ID)"] = String(r.emp_set || r.emp_id || (user && user.emp_id) || "").trim().toUpperCase();
+    const f = fieldsOf(r, d), j = ledgerJudge(lg.kind, f, ctx), hard = f.two === "fresh" ? ledgerTwoNew(f, ctx).hard : f.dos && f.dos > today ? ["DOS is in the future"] : [], early = hard.includes("DOS is in the future");
+    const why = [...new Set([...hard, ...(j.status === "problem" ? j.problems : [])])].filter((x) => !(early && x === "Submission date is before the DOS"));
+    if (why.length) out.set(r.rid, why.join("; "));
+  }
+  return out;
+}
 /* 2.253.0 (owner, 29 Dec 2026: "it's possible that they will receive previously worked claims again"): the last time a Submission ledger claim was
    worked before this row: the client's other Submission rows, the Master Conso, or the "Before:" the inventory upload wrote in Comment (AR's work
    too). The latest day says it. Returns rid -> { label, day, by, note, n }. */
@@ -15044,7 +15072,7 @@ const OPS = {
     await audit(env, user, "qa.verdict", a.client_id, `Rebuttal ${v} (${a.biller_name})`);
     return { ok: true, score: b.score };
   },
-  /* My day › QA rework to do (2.292.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
+  /* My day › QA rework to do (2.293.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
      otherwise the claim stays where it is (a desk works it, Posting closed it) and the biller corrects the work and marks it fixed. */
   "qaa.myRework": async ({ env, user }) => {
     const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.plan, c.patient, c.dos, c.balance, c.state AS claim_state, c.handoff_status, c.state_reason, c.assigned_to, u.name AS holder, cl.name AS client_name, l.name AS location_name
@@ -19428,7 +19456,7 @@ const OPS = {
     return res;
   },
   "alloc.unassign": async ({ env, user, payload }) => {
-    // a claim whose biller still owes its QA rework stays on their list (2.292.0): it went to the pool, and on to other billers
+    // a claim whose biller still owes its QA rework stays on their list (2.293.0): it went to the pool, and on to other billers
     const now = Date.now(), free = ` AND NOT ${REWORK_HELD("claims")}`, freeC = ` AND NOT ${REWORK_HELD("c")}`;
     const keptOf = async (where, args) => { const x = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${where} AND ${REWORK_HELD("c")}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); return (x && x.n) || 0; };
     const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${freeC}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
@@ -22588,10 +22616,12 @@ const OPS = {
     const lead = await ledgerWorkOk(env, user, lg), rows = await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
     const no = rows.filter((r) => !ledgerCanSet(r, user, lg, lead));
     if (no.length || rows.length !== rids.length) throw denied(no.length ? `Row ${no[0].row_no} is not yours to update, or Brahmastra has acted on it already.` : "One of these claims is not in the ledger any more. Refresh the page.");
+    // 2.290.0: only a claim with no issue can be submitted; nothing is saved when one has an issue
+    if (kind === "submitted") { const bads = await ledgerSubmitIssues(env, lg, rows, user, { mode, day, comment }), b = rows.filter((r) => bads.has(r.rid));
+      if (b.length) throw bad(`${b.length === 1 ? "This claim can't be submitted" : b.length + " claims can't be submitted"}. ${b.slice(0, 5).map((r) => `Row ${r.row_no}: ${bads.get(r.rid)}`).join(". ")}. ${ledgerSupervisorOk(user, lg.client_id, lg.kind) ? "Fix it in the Excel ledger first, then press Sync now." : "Send it to your supervisor to fix."}`); }
     const now = Date.now(), stmts = [];
     for (const r of rows) {
-      const d = jsonObj(r.data_json), set = { "Next step": step, Reason: why ? reason : "", Comment: comment, Status: kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(today) };
-      if (kind === "submitted") Object.assign(set, { "Submission date": xlSerial(day), Mode: mode, "Submission type": xlStr(d["Submission type"]) || "Fresh claim" });
+      const d = jsonObj(r.data_json), set = ledgerWorkSet(d, { kind, reason: why ? reason : "", comment, mode, day, today });
       for (const [h, v] of own) set[h] = v;
       if (!r.emp_id && !r.emp_set && user.emp_id) set["Submitted by (Emp ID)"] = String(user.emp_id).trim().toUpperCase();
       stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: r.next_step || "", step, set, at: now }), lg.id, r.rid));
@@ -22616,6 +22646,36 @@ const OPS = {
     if (kind === "supervisor") for (const id of ((x) => (x.length ? x : [user.reports_to].filter(Boolean)))((await ledgerDeskLeads(env, lg.client_id, lg.kind)).filter((id) => id !== user.id))) await ledgerNotice(env, id, `${user.name} needs your help on ${plural5(rows.length, "claim", "claims")} · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${rows.map((r) => r.claim_no || "row " + r.row_no).join(", ").slice(0, 90)} · ${comment}`, lg.client_id);
     await audit(env, user, "ledger.work", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${plural5(rows.length, "row", "rows")} set to ${step}`);
     return { done: rows.length, step, later, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
+  },
+  /* before a status is saved: which of these claims cannot be submitted, and why (2.290.0) */
+  "ledger.workCheck": async ({ env, user, payload }) => {
+    const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
+    if (!lg || lg.kind !== "submission" || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
+    const rids = [...new Set((Array.isArray(payload.rids) ? payload.rids : []).map((x) => str(x, 20)).filter(Boolean))].slice(0, 100), lead = await ledgerWorkOk(env, user, lg);
+    const rows = (await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids))).filter((r) => ledgerCanSet(r, user, lg, lead));
+    return { issues: Object.fromEntries(await ledgerSubmitIssues(env, lg, rows, user)), lead: ledgerSupervisorOk(user, lg.client_id, lg.kind) };
+  },
+  /* 2.290.0 (owner, 30 Dec 2026: "it should be highlighted if anything is missing or any issue in red in supervisor's account as soon as they open"):
+     the rows of the Submission and Posting ledgers (last month's on, no past ledger) with something wrong, by what is wrong, for who can fix them:
+     the desk's supervisor, a team lead of the client, the admin. n: the claim cannot be worked or finished until fixed; soft_n: only something missing. */
+  "ledger.issues": async ({ env, user }) => {
+    if (user.role !== "supervisor" && !user.is_admin) return { ledgers: [] };
+    const d = isoToday(), from = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7), out = [];
+    const ls = (await all(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1 AND l.history = 0 AND c.active = 1 AND l.kind IN ('submission','posting') AND l.month >= ? ORDER BY c.name, l.kind, l.month DESC", from))
+      .filter((l) => /^\d{4}-\d{2}$/.test(l.month) && ledgerSupervisorOk(user, l.client_id, l.kind));
+    const by = new Map();
+    for (const part of chunks(ls.map((l) => l.id), 80)) if (part.length) for (const x of await all(env, `SELECT ledger_id, row_no, status, next_step, problem, data_json LIKE '%"Sheet":"AR Submission"%' AS ar FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND work_json = ''
+        AND (status = 'problem' OR (status IN ('todo','check','would') AND problem <> '') OR (status = 'check' AND next_step = ?)) ORDER BY row_no`, ...part, LEDGER_ASK_SUP)) { if (!by.has(x.ledger_id)) by.set(x.ledger_id, []); by.get(x.ledger_id).push(x); }
+    for (const l of ls) {
+      const rs = by.get(l.id) || [], hard = rs.filter((x) => x.status === "problem"), ask = rs.filter((x) => x.status !== "problem" && x.next_step === LEDGER_ASK_SUP), soft = rs.filter((x) => x.status !== "problem" && x.next_step !== LEDGER_ASK_SUP);
+      if (!rs.length) continue;
+      const g = new Map(), add = (x, why, h) => { const k = (h ? "1" : "0") + why, y = g.get(k) || { why, hard: h, n: 0, rows: [] }; y.n++; if (y.rows.length < 200) y.rows.push((x.ar ? "AR " : "") + x.row_no); g.set(k, y); };
+      for (const x of [...hard, ...soft]) for (const w of new Set(String(x.problem || "Needs fixing").split("; ").map((t) => t.trim()).filter(Boolean))) add(x, w, x.status === "problem");
+      const cut = cutLedger(user, l);
+      out.push({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, title: l.title, n: hard.length, soft_n: soft.length, ask_n: ask.length, ask_rows: ask.slice(0, 200).map((x) => (x.ar ? "AR " : "") + x.row_no), locked: cut, web_url: cut ? "" : l.web_url,
+        groups: [...g.values()].sort((a, b) => Number(b.hard) - Number(a.hard) || b.n - a.n).slice(0, 40) });
+    }
+    return { ledgers: out.sort((a, b) => b.n + b.ask_n - a.n - a.ask_n || b.soft_n - a.soft_n) };
   },
   /* Needs attention › From ledger: how many claims wait for AR, by kind (the team lead's clients, as Claims shows them) */
   "ledger.reviewCounts": async ({ env, user, payload }) => {
@@ -24544,7 +24604,7 @@ const WORKER = {
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + errText(e)); } }
       // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
       if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + errText(e)); } }
-      // QA rework that fell into the pool goes back to the biller who owes it (2.292.0)
+      // QA rework that fell into the pool goes back to the biller who owes it (2.293.0)
       if (!isDigestCron(event.cron)) { try { const r = await reworkHome(env); if (r.back) console.log(`QA rework back to its biller: ${r.back}`); } catch (e) { console.log("QA rework back: " + errText(e)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
