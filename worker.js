@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.269.0";
+const VERSION = "2.270.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -4111,6 +4111,16 @@ async function noAccountTry(env, email, caller) {
   const n = await hitsSince(env, k, since);
   if (n >= LOCK_AFTER) throw new ApiError(423, LOCKED_MSG);
   throw new ApiError(401, "That email or password doesn't match. " + triesLeft({ failed_logins: n }));
+}
+/* A new password (2.270.0, owner 30 Dec 2026, security check point 5): the page sends it with its hash, only when one is being set, so the server
+   itself checks its length. It is not kept or logged; only the salted hash is. The browser-only demo (no real accounts) may leave it out. */
+const PASS_MIN = 8, PASS_MAX = 200;
+async function newPassOk(env, pass, hash) {
+  if (pass == null && env.DEMO) return;
+  if (typeof pass !== "string") throw bad("This page is an old copy. Reload it (Ctrl + Shift + R), then set the password again.");
+  if ([...pass].length < PASS_MIN) throw bad("Use a password of at least " + PASS_MIN + " characters.");
+  if (pass.length > PASS_MAX) throw bad("Use a password of at most " + PASS_MAX + " characters.");
+  if (!sameHash(await sha256Hex(pass), String(hash).toLowerCase())) throw bad("The password did not arrive whole. Type it again.");
 }
 async function passwordOk(env, u, passHash) {
   if (!u || !u.pass_hash || !isHash(passHash)) return false;
@@ -13383,6 +13393,7 @@ const OPS = {
     const designation = DESIGNATIONS.includes(payload.designation) ? payload.designation : "";
     if (!designation) throw bad("Pick your designation.");
     if (!isHash(payload.passHash)) throw bad("Set a password.");
+    await newPassOk(env, payload.pass, payload.passHash);
     const dup = await one(env, "SELECT id FROM users WHERE email = ?", email);
     if (dup) throw bad("That email already has an account. Sign in instead (with a code if you forgot the password).");
     const code = await issueOtp(env, email, "signup", { first_name: first, last_name: last, designation, passHash: payload.passHash, capacity: 35 });
@@ -13452,6 +13463,7 @@ const OPS = {
     const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", str(payload.user_id, 60));
     if (!u || u.role === "admin") throw bad("Pick your name from the list first.");
     if (!isHash(payload.passHash)) throw bad("Set a password.");
+    await newPassOk(env, payload.pass, payload.passHash);
     await nameSignInOk(env, u);
     const { purpose, via } = await checkOtp(env, u.email, payload.code, caller);
     if (purpose !== "setup" && purpose !== "login") throw bad("That code is not valid here. Ask for a new one.");
@@ -13471,6 +13483,7 @@ const OPS = {
     const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", str(payload.user_id, 60));
     if (!u || u.role === "admin") throw bad("Pick your name from the list first.");
     if (!isHash(payload.passHash)) throw bad("Set a password.");
+    await newPassOk(env, payload.pass, payload.passHash);
     if (u.pass_hash) throw bad("You already have a password. Sign in with it, or use Forgot it? to reset it.");
     // Live: the first password always needs a one-time code (to the official email, or from the team lead). Demo only skips it.
     if (!env.DEMO) throw bad("First time here: we send a one-time code to your official email (or your team lead gives you one) before you choose a password.");
@@ -13631,14 +13644,16 @@ const OPS = {
     await run(env, "DELETE FROM sessions WHERE user_id = ? AND token <> ?", user.id, token || "");
     return { ended: r ? r.n : 0 };
   },
-  "auth.changePassword": async ({ env, user, token, payload }) => {
+  "auth.changePassword": async ({ env, user, token, payload, caller }) => {
     if (!isHash(payload.newHash)) throw bad("Enter the new password.");
+    await newPassOk(env, payload.pass, payload.newHash);
     const u = await one(env, "SELECT * FROM users WHERE id = ?", user.id);
     const needOld = !!u.pass_hash && user.via !== "otp";
     if (needOld) {
       if (!isHash(payload.oldHash)) throw bad("Enter your current password.");
       if (String(payload.oldHash).toLowerCase() === String(payload.newHash).toLowerCase()) throw bad("Choose a different password.");
-      if (!(await passwordOk(env, u, payload.oldHash))) throw bad("Your current password doesn't match.");
+      // counted like a sign-in (2.270.0): five wrong ones lock the account for an hour, so an open screen cannot be used to guess it
+      if (!(await passwordTry(env, u, payload.oldHash, caller))) throw bad("Your current password doesn't match. " + triesLeft(u));
     }
     const salt = randomHex(16);
     const hash = await makeHash(env, salt, payload.newHash);
@@ -13761,6 +13776,7 @@ const OPS = {
     if (!first || !last) throw bad("Enter the person's first and last name.");
     const dup = await one(env, "SELECT id FROM users WHERE email = ?", email);
     if (dup) throw bad("That email already has an account.");
+    if (isHash(payload.passHash)) await newPassOk(env, payload.pass, payload.passHash);
     capacity = capacityOr(35);
     const id = uuid(), salt = randomHex(16);
     const hash = isHash(payload.passHash) ? await makeHash(env, salt, payload.passHash) : "";
@@ -13792,6 +13808,7 @@ const OPS = {
   },
   "users.resetPassword": async ({ env, user, payload }) => {
     if (!isHash(payload.passHash)) throw bad("Set a temporary password.");
+    await newPassOk(env, payload.pass, payload.passHash);
     const ex = await one(env, "SELECT id, name, locked_at FROM users WHERE id = ?", payload.id);
     if (!ex) throw bad("Unknown user.");
     if (!(await inSpan(env, user, ex.id))) throw notYours();

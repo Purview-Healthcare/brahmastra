@@ -54,7 +54,7 @@ S("The page");
   const store = (o) => { const s = { ...o }; Object.defineProperty(s, "removeItem", { value: (k) => { delete s[k]; } }); return s; };
   const L = store({ "msal.3.token.keys.AAA-1": "x", "msal.3|u.t|login|accesstoken|aaa-1|t|files": "x", "msal.aaa-1.active-account-filters": "x", "msal.3.account.keys": "x", "msal.3|u.t|login|t": "x", "msal.3.token.keys.bbb-2": "x", "brahmastra:prefs": "x" });
   app.__L = L; app.__SS = store({ "msal.aaa-1.interaction": "x", keep: "x" });
-  await run(`(async () => { const localStorage = __L, sessionStorage = __SS, MS_CFG = { clientId: "AAA-1" }, msMock = () => null; let MSAL_P = 1; const o = { ${src} }; await o.forget(); globalThis.__M = MSAL_P; })()`);
+  await run(`(async () => { const localStorage = __L, sessionStorage = __SS, MS_CFG = { clientId: "AAA-1" }, msMock = () => null; let MSAL_P = 1; ${P.match(/const msKeysGone = .*\n/)[0]} const o = { ${src} }; await o.forget(); globalThis.__M = MSAL_P; })()`);
   ok("sign-out clears what is under Brahmastra's own app id, and nothing else", Object.keys(L).sort().join() === "brahmastra:prefs,msal.3.account.keys,msal.3.token.keys.bbb-2,msal.3|u.t|login|t" && Object.keys(app.__SS).join() === "keep" && app.__M === null, Object.keys(L));
   ok("both ways out call it, and it never holds sign-out up", /function signedOut\(\) \{ setToken\(null\); msForget\(\);/.test(P) && /msForget\(\); setToken\(null\); setMe\(null\);/.test(P) && /const msForget = \(\) => \{ msx\.forget\(\)\.catch\(\(\) => \{\}\); \};/.test(P));
 }
