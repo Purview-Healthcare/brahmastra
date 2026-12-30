@@ -69,7 +69,7 @@ again when that entry is edited into a follow-up.
 
 **SAAG** shows the matrix: pick a status, a sub-status, and see the actions
 with their Effective Matrix and bucket. The four desk actions show where the work form puts them, Purview's workflow
-(tagged "workflow"): Need to Post/Posting Correction lands in AR Closed-Pending Posting (Closed); Need to Resubmit,
+(tagged "workflow"): Need to Post/Posting Correction lands in AR Closed-Pending Posting (Purview until posted, then Closed); Need to Resubmit,
 Need to Submit Paper Claim and Correction, Resubmission & Reprocessing land in Pending-Submission (Purview). When the
 workbook changes, run
 
