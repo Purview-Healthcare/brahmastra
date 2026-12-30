@@ -14399,7 +14399,7 @@ const wftPool = async (X, k) => { const c = (await X.old())[k] || {}, p = await 
 const WFT_OLD_IN = ["The AR team lead uploads an old inventory", async (X, env) => {
   const r = await wftOldUp(X, 1), o = await X.old(); for (const k of ["j", "k", "l"]) X.cell(k, "typed", o[k] ? "Uploaded" : "Not in Brahmastra", !!o[k], "The claim is in Brahmastra"); if (!o.j || !o.k || !o.l) throw new Error("The uploaded claims are not in Brahmastra: " + JSON.stringify(r).slice(0, 150));
   const g = (await X.as("al", "claims.get", { id: o.j.id })).claim, seen = JSON.stringify(g.earlier_work), whole = (t) => seen.includes(JSON.stringify(t).slice(1, -1));   // the Earlier work card, as the page gets it
-  X.check("The file's comment is there to the last letter", whole(WFT_LONG.file), `${WFT_LONG.file.length} letters in the file, the end is missing`);
+  X.check("The file's comment is there to the last letter", whole(WFT_LONG.file), `${WFT_LONG.file.length} letters in the file, the end is missing`); X.check("The file's AR Comment is there to the last letter", whole(WFT_LONG.other), `${WFT_LONG.other.length} letters in the file, the end is missing`);
   const p = await wftPool(X, "l"); X.cell("l", "ar", p.has ? "Offered for allocation" : "Waits for its day", !p.has, "Not in allocation before its follow-up date");
   X.check("Allocation offers the two old claims that are due, and nothing that waits", p.names.length === 2 && [o.j.id, o.k.id].every((id) => p.ids.includes(id)), p.names.join(", ") || p.reason || "nothing");
 }];
@@ -14408,7 +14408,7 @@ const WFT_OLD_WORK = ["The biller works the old claims, one is closed", async (X
   for (const k of ["j", "k"]) if (!q.some((x) => x.id === o[k].id)) { X.cell(k, "ar", "Not on the biller's list", false, "On the biller's My day"); throw new Error("The biller did not get the old claims: " + (g.message || "")); }
   await X.as("bi", "queue.open", { id: o.j.id }); await X.as("bi", "queue.complete", { id: o.j.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: WFT_LONG.work } });
   await X.as("bi", "queue.open", { id: o.k.id }); await X.as("bi", "queue.complete", { id: o.k.id, saag: WFT_SAAG.closed, note: { source: "Portal", findings: "Test: written off, nothing left to do" } });
-  const seen = JSON.stringify([await X.as("al", "claims.get", { id: o.j.id }), await X.as("al", "claims.timeline", { id: o.j.id })]); X.check("The biller's long note is there to the last letter", seen.includes(WFT_LONG.work.slice(-300)), `${WFT_LONG.work.length} letters typed, the end is missing`);
+  const seen = JSON.stringify([await X.as("al", "claims.get", { id: o.j.id }), await X.as("al", "claims.timeline", { id: o.j.id })]); X.check("The biller's long note is there to the last letter", seen.includes(WFT_LONG.work.slice(-300)) && String(((await X.as("al", "claims.get", { id: o.j.id })).claim.last_note) || "").includes("END-OF-WORK-NOTE"), `${WFT_LONG.work.length} letters typed, the end is missing`);
   const n = await X.old(); X.cell("j", "ar", n.j.state === "completed" ? "Worked" : `Worked, but ${n.j.state}`, n.j.state === "completed", "Worked, waits for its follow-up date"); X.cell("k", "ar", n.k.state === "closed" ? "Closed" : `Not closed: ${n.k.state}`, n.k.state === "closed", "Closed");
 }];
 const WFT_OLD_AGAIN = ["The same inventory is uploaded again: closed and waiting claims stay out of allocation", async (X, env) => {
