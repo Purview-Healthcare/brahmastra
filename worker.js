@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.289.0";
+const VERSION = "2.292.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -626,6 +626,8 @@ const EXTRA_COLUMNS = {
     ["location_id", "TEXT"], ["location_name", "TEXT NOT NULL DEFAULT ''"], ["channels", "TEXT NOT NULL DEFAULT ''"], ["review_on", "TEXT NOT NULL DEFAULT ''"], ["rework", "TEXT NOT NULL DEFAULT ''"]],
   locations: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"]],
   // the money owed (positive balances, credits left out) and its over-90 part, for the over-90 share on the trend; empty on readings kept before
+  // the biller's "Fixed it" on a rework whose claim is not on their list (at a desk, closed by Posting, with someone else)
+  qa_audits: [["fixed_at", "INTEGER"], ["fixed_note", "TEXT NOT NULL DEFAULT ''"]],
   client_snapshots: [["ar_owed", "REAL"], ["over90_owed", "REAL"], ["unassigned", "INTEGER"], ["unassigned_balance", "REAL"]],
   clients: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"],
     ["roster_names_json", "TEXT NOT NULL DEFAULT '[]'"], ["caps_json", "TEXT NOT NULL DEFAULT '{}'"], ["team_hand_json", "TEXT NOT NULL DEFAULT '[]'"], ["team_off_json", "TEXT NOT NULL DEFAULT '[]'"],
@@ -1357,9 +1359,37 @@ const qaStatusOf = (a) => (!a ? "not" : a.state !== "submitted" ? "draft" : a.rb
 const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.claim_id, client_id: a.client_id, biller_id: a.biller_id, biller_name: a.biller_name, worked_at: a.worked_at,
   auditor_id: a.auditor_id, auditor_name: a.auditor_name, audit_type: a.audit_type, voip: a.voip, category: a.category, errors: jsonListAny(a.errors_json), fatal: a.fatal, major: a.major,
   nonfatal: a.nonfatal, deduction: a.deduction, score: a.score, qa_status: a.qa_status, qa_note: a.qa_note, suggestion: a.suggestion, rework: !!a.rework, state: a.state,
-  submitted_at: a.submitted_at, accepted_at: a.accepted_at, rb_state: a.rb_state, rb_keys: jsonList(a.rb_keys_json), rb_reason: a.rb_reason, rb_at: a.rb_at, rb_tl_name: a.rb_tl_name,
+  submitted_at: a.submitted_at, accepted_at: a.accepted_at, fixed_at: a.fixed_at || null, fixed_note: a.fixed_note || "", rb_state: a.rb_state, rb_keys: jsonList(a.rb_keys_json), rb_reason: a.rb_reason, rb_at: a.rb_at, rb_tl_name: a.rb_tl_name,
   rb_tl_note: a.rb_tl_note, rb_by_name: a.rb_by_name, rb_verdict_note: a.rb_verdict_note, rb_verdict_at: a.rb_verdict_at, before: a.orig_errors_json ? jsonListAny(a.orig_errors_json) : null,
   claim_no: a.claim_no, payer: a.payer, plan: a.plan, client_name: a.client_name });
+/* a rework's claim the biller can open and work from their own list, and where it is when they cannot */
+const reworkOnList = (a, user) => a.assigned_to === user.id && ["assigned", "in_progress", "completed"].includes(a.claim_state);
+const reworkWhere = (a) => a.claim_state === "in_process" ? (/^With /.test(a.state_reason || "") ? a.state_reason : /_back$/.test(a.handoff_status || "") ? "With the team lead (" + (DEPT_LABEL[a.handoff_status.replace(/_back$/, "")] || "desk") + ")" : "With a desk")
+  : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
+/* An audit's rework is still to do (2.292.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
+   not marked fixed, and no entry of that biller on the claim since. a: the qa_audits row. */
+const REWORK_OPEN = (a = "a") => `${a}.state = 'submitted' AND ${a}.rework = 1 AND ${a}.fixed_at IS NULL AND COALESCE(${a}.rb_state, '') NOT IN ('raised','reviewed')
+  AND NOT EXISTS (SELECT 1 FROM notes rwn WHERE rwn.claim_id = ${a}.claim_id AND rwn.user_id = ${a}.biller_id AND rwn.kind = 'work' AND rwn.created_at > ${a}.submitted_at)`;
+/* a claim (c) held by the biller who still owes its rework: a take-back to the pool leaves it on their list */
+const REWORK_HELD = (c = "claims") => `EXISTS (SELECT 1 FROM qa_audits rwa WHERE rwa.claim_id = ${c}.id AND rwa.biller_id = ${c}.assigned_to AND ${REWORK_OPEN("rwa")})`;
+/* Hourly: a claim in the pool whose rework is still to do goes back to the biller who owes it, first on their list, while they still
+   work the client. The allocation never gives it to someone else as a fresh claim. */
+async function reworkHome(env) {
+  const list = await all(env, `SELECT c.id, c.client_id, a.biller_id, a.biller_name FROM qa_audits a JOIN claims c ON c.id = a.claim_id
+    WHERE c.state = 'open' AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at DESC LIMIT 500`);
+  const seen = new Set(), who = AUTO_ALLOC_WHO; let back = 0;
+  for (const x of list) {
+    if (seen.has(x.id)) continue;
+    const b = await billerFor(env, x.biller_id, x.client_id);
+    if (!b || joinsLater(b, isoToday())) continue;
+    seen.add(x.id);
+    const now = Date.now();
+    if (!changesOf(await run(env, "UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = 'Back for QA rework', follow_up_on = ?, first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ? AND state = 'open'", b.id, now, isoToday(), now, x.id))) continue;
+    await claimEvent(env, x.id, who, "assigned", x.biller_name || b.name, { via: "rework" }).run();
+    back++;
+  }
+  return { back };
+}
 const jsonListAny = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 const QA_AUDIT_SQL = `SELECT a.*, c.claim_no, c.payer, c.plan, cl.name AS client_name FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id`;
 /* the timeline line of an audit: No error and the score, or each error with its deduction, the score, the QA note and suggestion */
@@ -1380,7 +1410,7 @@ function qaTrackerRow(H, a, done) {
   return H.map((h) => { const m = /^(.*)\s\((F|M|NF)\)\s*$/i.exec(h); if (m) return errs.includes(m[1].trim().toLowerCase()) ? "Yes" : "No"; return Object.prototype.hasOwnProperty.call(v, h) ? v[h] : null; });
 }
 async function qaWrite(env, tok, max = 40) {
-  const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.dos, c.balance, cl.name AS client_name, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) AS done_at
+  const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.dos, c.balance, cl.name AS client_name, COALESCE(a.fixed_at, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)) AS done_at
     FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id WHERE a.state = 'submitted' AND a.written_at IS NULL ORDER BY a.submitted_at LIMIT ?`, max);
   let wrote = 0; const sheets = new Map();
   for (const a of rows) {
@@ -4280,7 +4310,7 @@ const TYPED_MAX = {
   "team.setTargets": { reason: [300, "The comment"] },
   "clients.setDeskTarget": { reason: [300, "The comment"] },
   "sqa.save": { sop_ref: [1000, "The SOP reference"], remarks: [1000, "The remarks"], rca: [1000, "The RCA"] },
-  "sqa.fixed": { note: [1000, "The note"] }, "sqa.rebut": { reason: [1500, "The reason"] }, "sqa.verdict": { note: [1500, "The answer"] },
+  "sqa.fixed": { note: [1000, "The note"] }, "qaa.fixed": { note: [1000, "The note"] }, "sqa.rebut": { reason: [1500, "The reason"] }, "sqa.verdict": { note: [1500, "The answer"] },
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
@@ -14702,7 +14732,7 @@ const OPS = {
     const toAudit = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_picks p WHERE p.picked = 1 AND p.client_id IN ${IN_LIST} AND p.biller_id <> ? AND NOT EXISTS (SELECT 1 FROM qa_audits a WHERE a.note_id = p.note_id AND a.state = 'submitted')`, listArg(ids), user.id) : null;
     const rbQa = await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND biller_id <> ? AND (auditor_id = ?${ids.length ? ` OR client_id IN ${IN_LIST}` : ""})`, user.id, user.id, ...(ids.length ? [listArg(ids)] : []));
     const rbTl = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'raised' AND biller_id <> ?${scopeSql(user, "client_id")}`, user.id, ...scopeArgs(user)) : null;
-    const rework = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits a WHERE a.state = 'submitted' AND a.rework = 1 AND a.client_id IN ${IN_LIST} AND NOT EXISTS
+    const rework = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits a WHERE a.state = 'submitted' AND a.rework = 1 AND a.fixed_at IS NULL AND a.client_id IN ${IN_LIST} AND NOT EXISTS
       (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, listArg(ids)) : null;
     const mine = await one(env, "SELECT COUNT(*) AS n, SUM(CASE WHEN accepted_at IS NULL AND rb_state = '' THEN 1 ELSE 0 END) AS fresh FROM qa_audits WHERE biller_id = ? AND state = 'submitted'", user.id);
     return { auditor: ids.length > 0, clients: cls, errors: await qaErrors(env), stages: Object.entries(QA_STAGES).map(([k, [label, min, max]]) => ({ key: k, label, min, max })),
@@ -14722,7 +14752,7 @@ const OPS = {
     const bid = str(payload.biller_id, 60);
     const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const monthN = await all(env, `SELECT n.user_id AS biller_id, MAX(n.user_name) AS name, COUNT(*) AS n FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST} GROUP BY n.user_id`, m0, m1, listArg(ids));
-    const auds = await all(env, `SELECT a.*, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+    const auds = await all(env, `SELECT a.*, COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
     const sub = auds.filter((a) => a.state === "submitted" && a.worked_at >= m0 && a.worked_at < m1);
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, day, dayTo, listArg(ids))).map((p) => [p.note_id, p.picked]));
@@ -14782,7 +14812,7 @@ const OPS = {
     const people = [...new Set(ents.map((e) => e.biller_id))];
     const stages = await qaStages(env, people, today);
     const auds = new Map((await all(env, `SELECT a.note_id, a.state, a.score, a.fatal, a.major, a.nonfatal, a.rework, a.rb_state, a.errors_json, a.qa_note, a.suggestion, a.auditor_name,
-        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+        COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), d0, d1)).map((a) => [a.note_id, a]));
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, from, to, listArg(ids))).map((p) => [p.note_id, p.picked]));
     // today's sampling is made tomorrow morning; until then work it out the same way on what is worked so far
@@ -14855,7 +14885,7 @@ const OPS = {
     for (const part of chunks(want, 400)) rows.push(...await all(env, `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
         c.client_id, c.claim_no, c.payer, c.plan, c.balance, c.dos, cl.name AS client_name, a.id AS audit_id, a.state, a.score, a.errors_json, a.qa_status, a.qa_note, a.suggestion, a.rework, a.submitted_at, a.auditor_name, a.audit_type,
         a.category, a.rb_state, a.rb_reason, a.rb_verdict_note, a.rb_by_name,
-        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+        COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN qa_audits a ON a.note_id = n.id
       WHERE n.kind = 'work' AND n.id IN ${IN_LIST} AND c.client_id IN ${IN_LIST}`, listArg(part), listArg(ids)));
     return { rows: rows.map((r) => {
@@ -14939,10 +14969,10 @@ const OPS = {
     const rows = await all(env, QA_AUDIT_SQL + " WHERE a.biller_id = ? AND a.state = 'submitted' ORDER BY a.submitted_at DESC LIMIT 500", user.id);
     const now = Date.now(), month = istISO(now).slice(0, 7), [m0, m1] = qaMonthRange(month), w0 = now - 7 * 86400000;
     const m = rows.filter((a) => a.worked_at >= m0 && a.worked_at < m1), w = rows.filter((a) => a.submitted_at >= w0);
-    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, user.id);
+    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND ${REWORK_OPEN("a")}`, user.id);
     const openIds = new Set(open.map((r) => r.id)), late = subWorkingHours(now, QA_REBUT_HOURS);
     return { month: qaFig(m), week: qaFig(w), rework_open: open.length, pass: QA_PASS,
-      rows: rows.map((a) => ({ ...qaAuditOut(a), rework_open: openIds.has(a.id), can_rebut: !a.accepted_at && !a.rb_state && a.fatal + a.major + a.nonfatal > 0 && a.submitted_at >= late })) };
+      rows: rows.map((a) => ({ ...qaAuditOut(a), rework_open: openIds.has(a.id), can_rebut: !a.accepted_at && !a.fixed_at && !a.rb_state && a.fatal + a.major + a.nonfatal > 0 && a.submitted_at >= late })) };
   },
   "qaa.accept": async ({ env, user, payload }) => {
     const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
@@ -14956,6 +14986,7 @@ const OPS = {
     const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
     if (!a) throw bad("Audit not found.");
     if (a.rb_state) throw bad("This audit is already rebutted.");
+    if (a.fixed_at) throw bad("You marked this rework fixed.");
     if (a.accepted_at) throw bad("You accepted this audit.");
     if (a.submitted_at < subWorkingHours(Date.now(), QA_REBUT_HOURS)) throw bad(`A rebuttal is raised within ${QA_REBUT_HOURS} working hours of the audit.`);
     const errs = jsonListAny(a.errors_json), keys = [...new Set((Array.isArray(payload.keys) ? payload.keys : []).map((k) => str(k, 40)))].filter((k) => errs.some((e) => e.key === k));
@@ -15013,10 +15044,37 @@ const OPS = {
     await audit(env, user, "qa.verdict", a.client_id, `Rebuttal ${v} (${a.biller_name})`);
     return { ok: true, score: b.score };
   },
+  /* My day › QA rework to do (2.292.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
+     otherwise the claim stays where it is (a desk works it, Posting closed it) and the biller corrects the work and marks it fixed. */
+  "qaa.myRework": async ({ env, user }) => {
+    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.plan, c.patient, c.dos, c.balance, c.state AS claim_state, c.handoff_status, c.state_reason, c.assigned_to, u.name AS holder, cl.name AS client_name, l.name AS location_name
+      FROM qa_audits a JOIN claims c ON c.id = a.claim_id LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
+      WHERE a.biller_id = ? AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at LIMIT 500`, user.id);
+    return { rows: rows.filter((a) => inScope(user, a.client_id)).map((a) => { const on = reworkOnList(a, user);
+      return { ...qaAuditOut(a), patient: a.patient, dos: a.dos, balance: a.balance, location_name: a.location_name || "", on_list: on, where: on ? "On your list" : reworkWhere(a) }; }) };
+  },
+  /* the biller fixed the work on a claim that is not on their list, with a note: the rework is done, the claim does not move */
+  "qaa.fixed": async ({ env, user, payload }) => {
+    const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
+    if (!a) throw bad("Audit not found.");
+    ownClientOr(user, a.client_id);
+    if (!a.rework) throw bad("This audit has no error to fix.");
+    if (a.fixed_at) throw bad("Already marked fixed.");
+    if (["raised", "reviewed"].includes(a.rb_state)) throw bad("Your rebuttal is waiting for the auditor.");
+    const c = await one(env, "SELECT * FROM claims WHERE id = ?", a.claim_id);
+    if (!c) throw bad("Claim not found.");
+    if (reworkOnList({ claim_state: c.state, assigned_to: c.assigned_to }, user)) throw bad("This claim is on your list: open it, fix it and save an entry.");
+    const note = str(payload.note, 1000).trim(); if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
+    const now = Date.now();
+    if (!changesOf(await run(env, "UPDATE qa_audits SET fixed_at = ?, fixed_note = ?, accepted_at = COALESCE(accepted_at, ?), updated_at = ? WHERE id = ? AND fixed_at IS NULL", now, note, now, now, a.id))) throw bad("Already marked fixed.");
+    await claimEvent(env, a.claim_id, user, "qa_fixed", "QA rework done", { note }).run();
+    await qaNotice(env, a.auditor_id, `${user.name} fixed the rework on claim ${c.claim_no}. Audit › Rework.`, a.client_id);
+    return { ok: true };
+  },
   /* Audit › Rework: rework asked on audits; done once the biller saves an entry on the claim after the audit */
   "qaa.rework": async ({ env, user }) => {
     const ids = (await qaClientsOf(env, user)).map((c) => c.id); if (!ids.length) return { rows: [] };
-    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, cl.name AS client_name, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) AS done_at
+    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, cl.name AS client_name, COALESCE(a.fixed_at, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)) AS done_at
       FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id
       WHERE a.state = 'submitted' AND a.rework = 1 AND a.client_id IN ${IN_LIST} ORDER BY a.submitted_at DESC LIMIT 1000`, listArg(ids));
     return { rows: rows.map((a) => ({ ...qaAuditOut(a), done_at: a.done_at || null })) };
@@ -19370,24 +19428,27 @@ const OPS = {
     return res;
   },
   "alloc.unassign": async ({ env, user, payload }) => {
-    const now = Date.now();
-    const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
+    // a claim whose biller still owes its QA rework stays on their list (2.292.0): it went to the pool, and on to other billers
+    const now = Date.now(), free = ` AND NOT ${REWORK_HELD("claims")}`, freeC = ` AND NOT ${REWORK_HELD("c")}`;
+    const keptOf = async (where, args) => { const x = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${where} AND ${REWORK_HELD("c")}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); return (x && x.n) || 0; };
+    const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${freeC}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
     if (payload.user_id) {
       const where = ["assigned_to = ?", "state IN ('assigned','in_progress')"], params = [str(payload.user_id, 60)];
       if (payload.client_id) { where.push("client_id = ?"); params.push(payload.client_id); }
-      await logOff(where.map((w) => "c." + w).join(" AND "), params);
-      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE ${where.join(" AND ")}${editScopeSql(user, "client_id")}`, now, ...params, ...editScopeArgs(user));
-      return { changed: changesOf(r) };
+      const cw = where.map((w) => "c." + w).join(" AND "), kept = await keptOf(cw, params);
+      await logOff(cw, params);
+      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE ${where.join(" AND ")}${free}${editScopeSql(user, "client_id")}`, now, ...params, ...editScopeArgs(user));
+      return { changed: changesOf(r), kept };
     }
     const ids = (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000);
     if (!ids.length) throw bad("Pick claims to unassign.");
-    let changed = 0;
-    for (const part of chunks(ids, 80)) await logOff(`c.id IN (${part.map(() => "?").join(",")}) AND c.state IN ('assigned','in_progress')`, part);
+    let changed = 0, kept = 0;
+    for (const part of chunks(ids, 80)) { const w = `c.id IN (${part.map(() => "?").join(",")}) AND c.state IN ('assigned','in_progress')`; kept += await keptOf(w, part); await logOff(w, part); }
     for (const chunk of chunks(ids, 60)) {
-      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ('assigned','in_progress')${editScopeSql(user, "client_id")}`, now, ...chunk, ...editScopeArgs(user));
+      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ('assigned','in_progress')${free}${editScopeSql(user, "client_id")}`, now, ...chunk, ...editScopeArgs(user));
       changed += changesOf(r);
     }
-    return { changed };
+    return { changed, kept };
   },
 
   /* The team lead's own numbers after a short allocation (today's inventory less than the team's daily target and ALLOC_BUFFER
@@ -19617,7 +19678,7 @@ const OPS = {
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
           AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned,
         (SELECT json_extract(rf.data_json, '$.fix_by') FROM claim_events rf WHERE rf.claim_id = c.id AND rf.kind = 'returned_to_biller' ORDER BY rf.at DESC LIMIT 1) AS return_fix_by,
-        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.biller_id = c.assigned_to
+        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.fixed_at IS NULL AND qa.biller_id = c.assigned_to
           AND NOT EXISTS (SELECT 1 FROM notes qn WHERE qn.claim_id = c.id AND qn.kind = 'work' AND qn.user_id = qa.biller_id AND qn.created_at > qa.submitted_at)) THEN 1 ELSE 0 END AS qa_rework
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
       ORDER BY CASE c.state WHEN 'in_progress' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END, CASE WHEN ${URGENT("c.")} THEN 0 ELSE 1 END, c.first_up DESC, CASE WHEN c.skipped_at IS NULL THEN 0 ELSE 1 END, c.priority + ${TURN90_BOOST("c.")} DESC, c.balance DESC LIMIT 1000`, ...params, isoDate(payload.today) || istISO(Date.now()), isoDate(payload.today) || istISO(Date.now()));
@@ -24410,7 +24471,7 @@ async function claimBundle(env, user, c, opts = {}) {
   const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", fix_by: d.fix_by || null, errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
   const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
   // a QA rework still to do (2.161.0): the latest submitted audit with an error, until its biller saves an entry after it
-  const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 ORDER BY submitted_at DESC LIMIT 1", c.id);
+  const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 AND fixed_at IS NULL ORDER BY submitted_at DESC LIMIT 1", c.id);
   const qa_rework = qr && !(returned && returned.kind === "error" && Math.abs(returned.at - qr.submitted_at) < 5000) && !notes.some((n) => n.kind === "work" && n.user_id === qr.biller_id && n.created_at > qr.submitted_at)
     ? { at: qr.submitted_at, by: qr.auditor_name, biller: qr.biller_name, score: qr.score, qa_note: qr.qa_note || "", suggestion: qr.suggestion || "", errors: (() => { try { return JSON.parse(qr.errors_json || "[]").map((e) => ({ name: e.name, crit: e.crit, note: e.note || "" })); } catch { return []; } })() } : null;
   const limits = payerKey(c.payer) ? await one(env, "SELECT tfl_days, afl_days, note, updated_at, updated_by_name FROM payer_limits WHERE client_id = ? AND payer_key = ?", c.client_id, payerKey(c.payer)) : null;
@@ -24483,6 +24544,8 @@ const WORKER = {
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + errText(e)); } }
       // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
       if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + errText(e)); } }
+      // QA rework that fell into the pool goes back to the biller who owes it (2.292.0)
+      if (!isDigestCron(event.cron)) { try { const r = await reworkHome(env); if (r.back) console.log(`QA rework back to its biller: ${r.back}`); } catch (e) { console.log("QA rework back: " + errText(e)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
       // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)
