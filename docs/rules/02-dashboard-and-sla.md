@@ -783,7 +783,7 @@ reminders, and what is new.
   and backups of their own desk on their clients. **Never a manager or above**, even one they report to or one set on the client card.
   Nobody left: the page says no team lead is set. A team lead, SME or manager gets the person they report to; with nobody set, the Vice President.
 - **A manager and above may ask every user** (owner, 30 Dec 2026: "i just have (one name) but want all the users, as i am manager"; server
-  2.281.0 / page 2.329.0): the person above them stays first and picked, then a search box over all users, their own team first. A team lead's
+  2.281.0 / page 2.330.0): the person above them stays first and picked, then a search box over all users, their own team first. A team lead's
   and an agent's list did not change. Sending up still goes only to the person above. A user who is asked gets **Asked to me** on the page.
 - About a claim (its link or number, up to 10), workflow or general. Claims go in only if the person may open them; whoever may not
   open one sees its number with no link. A claim has **Copy link**; `#/claim?claim_id=` opens it.
