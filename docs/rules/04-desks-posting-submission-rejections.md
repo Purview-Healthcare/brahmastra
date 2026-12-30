@@ -14,12 +14,16 @@ themselves (the bucket is locked on the work form, with a "Workflow:" hint):
 
 | Action | Effective | Bucket | What happens |
 |---|---|---|---|
-| Need to Post / Posting Correction | AR Closed-Pending Posting | Closed | AR's part is done: the claim goes to Posting with no follow-up date |
+| Need to Post / Posting Correction | AR Closed-Pending Posting | Purview (Closed until 2.280.0) | AR's part is done: the claim goes to Posting with no follow-up date |
 | Posting marks it Completed | Posting Closed | Closed | The claim closes; only QA is left (a separate workflow, not started yet) |
 | Need to Resubmit, Need to Submit Paper Claim, Correction, Resubmission & Reprocessing | Pending-Submission | Purview | Not closed: it goes to Submission (or Rejections first for a rejected claim) |
 | Submission marks it Completed | Pending-Collectible Insurance | Payer | Back with the biller: follow-up in 15 days, the 48-hour recheck, any rejection |
 
-When the client has no active Posting person, a posting entry still closes the claim for AR (the form says
+**The bucket while Posting has it (owner, 30 Dec 2026, server 2.280.0 / page 2.328.0).** Purview until Posting marks it Completed, then Closed; sent back or
+a balance left: still Purview. Only the bucket changed: AR's part counts as closed as before (the effective status decides). Claims with Posting before the
+change were moved once (postingBucketBefore); earlier notes and rows already in OneDrive keep what they said. (Check: suite261, shot-postbucket.cjs.)
+
+When the client has no active Posting person, nothing is sent: a posting entry closes the claim for AR, bucket Closed (the form says
 to ask the team lead to set one). When it has no active Submission person, the claim stays on the biller's
 list with a 15-day follow-up. A claim taken back to a biller while a desk still had it keeps the biller's
 own SAAG when Submission finishes; when Posting completes it, it closes (audit only, 2.260.0).

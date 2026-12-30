@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.279.0";
+const VERSION = "2.280.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3849,7 +3849,9 @@ const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pen
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
   : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
-const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
+/* 2.280.0 (owner, 30 Dec 2026): a claim sent to Payment posting is in the bucket Purview until Posting completes it, then Closed. When the
+   client has no Payment posting person nothing is sent: bucket Closed, as before (postingBucket). AR's part is closed either way (CLOSED_EFFECTIVE). */
+const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Purview", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const mmdd = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : (iso || ""));
 const FINDINGS_MAX = 4000;
@@ -8675,6 +8677,14 @@ async function entryDesk(env, clientId, saag) {
   const cl = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (dept === "submission" && /reject/i.test(saag.status) && (await deskPeople(env, cl, "rejection"))) dept = "rejection";
   return { dept, cl, people: cl && cl[dept + "_mode"] === "person" ? await deskPeople(env, cl, dept) : null };
+}
+const postingBucket = async (env, clientId, saag) => { if (saag.effective === "AR Closed-Pending Posting" && !((await entryDesk(env, clientId, saag)).people || {}).lead) saag.bucket = "Closed"; };
+/* Once: the claims with Payment posting now, sent before 2.280.0, take the bucket Purview too. */
+async function postingBucketBefore(env) {
+  if (await getSetting(env, "posting_bucket_filled", 0)) return;
+  await run(env, `UPDATE claims SET last_bucket = 'Purview' WHERE last_bucket = 'Closed' AND last_effective = 'AR Closed-Pending Posting' AND state = '${IN_PROCESS}'
+    AND EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = claims.id AND h.dept = 'posting' AND h.status IN ('pending','assigned','client'))`);
+  await setSetting(env, "posting_bucket_filled", 1);
 }
 /* Send claims to the desk their entry names (a saved entry, or an entry edited into such an action): a hand-off to the person
    set on the client, and the claim is In process for AR (off the biller's list, no follow-up) until the desk is done; or a line
@@ -18297,7 +18307,7 @@ const OPS = {
         AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > e.at)
         AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
-        AND (c.last_bucket = 'Closed' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
+        AND (c.last_bucket = 'Closed' OR c.last_effective = 'AR Closed-Pending Posting' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
     // posted in a ledger before 2.260.0 and still open for AR to close, with nothing done on it since
     const seen = new Set(rows.map((c) => c.id));
@@ -19210,7 +19220,7 @@ const OPS = {
     if (payload.desk && !(c.state === "in_progress" && c.assigned_to === user.id)) throw bad("This claim was already saved, or it is no longer open on your desk.");
     // A repeat of your own save (a stale tab): only a new entry asked for on purpose from the claim (rework) is added.
     if (!payload.rework && c.state === "completed" && c.last_worked_by === user.id) throw bad("You already saved this claim. Open it again to add another entry.");
-    const saag = validateWork(payload);
+    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
     const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     // 2.268.0: the columns the client's lead added to its AR report, typed with the note
@@ -19240,7 +19250,7 @@ const OPS = {
       targets.push(...sibs);
     }
     const newState = closed ? "closed" : "completed";
-    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" ? "" : " (bucket " + saag.bucket + ")") : "";
+    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
     const stmts = [];
     // an entry that needs its document (EOB, appeal or reconsideration letter), applied to the patient's other claims: each of them
     // gets the file attached to the first one, so Payment posting (or whoever works it next) finds the EOB on every claim; the data is
@@ -19350,7 +19360,7 @@ const OPS = {
     if (deskOf(user) && !(await canSeeClaim(env, user, c))) throw denied("This claim is not in your queue.");
     if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): its notes can no longer be edited.");
     if (n.created_at <= (await postedLockAt(env, c))) throw bad("Posting closed this claim (the payment was posted) before an upload reopened it: the entries from before can no longer be edited.");
-    const saag = validateWork(payload);
+    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
     const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     let oldRemit = null; try { const was = JSON.parse(n.fields_json || "{}"); oldRemit = was.remit || null; if (was.x) fields.x = was.x; } catch (e) { oldRemit = null; }
@@ -24134,6 +24144,7 @@ const WORKER = {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
+      try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
