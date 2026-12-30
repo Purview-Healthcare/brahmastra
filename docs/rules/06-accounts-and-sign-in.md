@@ -206,7 +206,7 @@ Save, and deploy if the editor asks.
   only the salted hash. A page opened before this version is told to reload. Older short passwords still sign in.
 - **Current password tries are counted (point 6).** In Change password, a wrong current password counts as a wrong one at sign-in does:
   the tries left are shown, five in a row lock the account for an hour, each is in the audit trail.
-- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.315.0).** It is kept in the tab's own storage: a reload keeps it, a new
+- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.316.0).** It is kept in the tab's own storage: a reload keeps it, a new
   tab or a closed one asks again, and Third Eye, Drishti and other pages on the same address do not find it in the shared storage. What an
   older version left there is removed on opening.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
@@ -224,7 +224,8 @@ Save, and deploy if the editor asks.
   middle it says how many days are left: "6 days to go" on 26 Dec down to "1 day to go" on 31 Dec, only that line. On 1 Jan it says "Here is 2027" and "Cheers to the possibilities" (the owner's words).
   No name, no percent. The owner tried an arrow and a calm ash greeting and chose the fireworks.
   **Firecrackers under the box (owner, 28 Dec 2026, page 2.287.0):** a chakri, an anar, a string of red crackers and a rocket stand under the sign-in box with a "Light it" button. A click on
-  one lights it, the button lights the next one; the fuse burns, it goes off, and a fresh one comes back. The sparks stay behind the box. No sound. They hide while there is no room under the box (a long
+  one lights it, the button lights all four one after the other; the fuse burns, it goes off, and a fresh one comes back. No sound. **Big (owner, 30 Dec 2026, page 2.315.0: "crackers are so small", "small effect, difficult to notice"):** on a computer the box stands higher so the crackers get
+  a big place; sparks and fireworks are drawn in front of the box and over the whole page, and clicks and typing go through them. They hide while there is no room under the box (a long
   list of names, a small phone) and are not shown with reduce motion.
   **Lantern sky (owner, 28 Dec 2026):** behind the page is a lake at night with paper lanterns that rise slowly, 26 Dec to 1 Jan, in every theme. They fade out behind words.
   **Wish lantern on 1 January (owner, 28 Dec 2026, server 2.243.0):** under the box a lantern stands with "Make a wish for 2027" (60 letters). "Let it go" sends it up to the others. The wish waits in that tab and is saved to

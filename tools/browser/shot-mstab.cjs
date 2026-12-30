@@ -1,4 +1,4 @@
-/* A check by hand of page 2.315.0: Microsoft's real library, its real pop-up sign-in, against a made-up Microsoft. The sign-in lasts
+/* A check by hand of page 2.316.0: Microsoft's real library, its real pop-up sign-in, against a made-up Microsoft. The sign-in lasts
    through a reload, is not seen by another tab, is not in the storage other apps on this address read, and an older version's is removed. */
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), { prepareDemo, serve, routeCdn, REPO } = require("./demo.cjs");
 let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + n + (c || i === undefined ? "" : " -> " + JSON.stringify(i).slice(0, 700))); };
