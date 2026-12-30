@@ -117,7 +117,7 @@ the file should be updated".
   open, to check. Not changed here: Location, Payer, Emp ID (filled by themselves) and AR's Status, Sub Status, Action (SAAG, the same for
   every client). A day's EV sheet made before 30 Dec 2026, and REC's January 2027 ledger for Type, Mode and Status, keep their old choices
   in the Excel. (Check: suite270, shot-cols.cjs ONLY=choices.)
-- **In the Excel soon, and a real drop down** (owner, 30 Dec 2026, on a real client: "it didn't get updated in the excel file"; server 2.296.0):
+- **In the Excel soon, and a real drop down** (owner, 30 Dec 2026, on a real client: "it didn't get updated in the excel file"; server 2.298.0):
   the run right after a save has 30 seconds (Cloudflare); cut off, it left the ledger locked for 5 minutes. Now the lock ends with it, the
   every-minute job goes on with it before it reads the ledgers, all writes of a file go in one Graph session (`graphSession`), two files at a
   time, the choices first, then one column at a time: a refused one never stops the rest, and the page says why. An added List or Yes / No column gets its drop down in the file itself (`colsDropsToFile`): choices on the Lists tab from column O, the
