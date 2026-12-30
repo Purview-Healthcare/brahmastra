@@ -345,6 +345,9 @@ function followUpToSave(typed, auto, today) { return (typed && typed >= today ? 
 function weekdayOnOrAfter(iso) { let d = iso; for (let i = 0; i < 15; i++) { const [y, m, dd] = d.split("-").map(Number); const w = new Date(y, m - 1, dd).getDay(); if (w !== 0 && w !== 6 && !APP_HOLIDAYS.has(d)) break; d = addDaysISO(d, 1); } return d; }
 function daysBetween(fromISO, toISO) { const [y1, m1, d1] = fromISO.split("-").map(Number); const [y2, m2, d2] = toISO.split("-").map(Number); return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000); }
 async function sha256Hex(s) { const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))); return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+const TRUST_KEY = "brahmastra2:trust";
+const trustKept = () => { try { return localStorage.getItem(TRUST_KEY) || undefined; } catch (e) { return undefined; } };
+const trustKeep = (t) => { try { if (t) localStorage.setItem(TRUST_KEY, t); } catch (e) {} };
 function randomPassword() { const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; const a = new Uint8Array(10); crypto.getRandomValues(a); return "pv-" + [...a].map((x) => chars[x % chars.length]).join(""); }
 const firstNameOf = (u) => { const n = (u && (u.name || u.email) || "").trim(); const f = n.split(/[\s@._-]+/)[0] || "there"; return f.charAt(0).toUpperCase() + f.slice(1); };
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
@@ -1800,7 +1803,11 @@ function LoginScreen({ onSignedIn }) {
   const [err, setErr] = useState(null);
   const [status, setStatus] = useState(null);
   const [resetAsk, setResetAsk] = useState(false);
-  const finish = (r) => { setToken(r.token); onSignedIn(r.user); };
+  /* The second check (2.273.0): after the admin's or a team lead's right password the server asks for a code sent to their email, once a day on
+     each browser. trust: what this browser keeps so it is not asked again until then (it opens nothing without the password). */
+  const [second, setSecond] = useState(null);
+  const finish = (r) => { if (r.second) { setSecond(r); setCode(""); return; } setToken(r.token); onSignedIn(r.user); };
+  const secondIn = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.second", { user_id: second.user_id, ticket: second.ticket, code: code.trim() }); trustKeep(r.trust); finish(r); }); };
   const guard = async (fn) => { setBusy(true); setErr(null); try { await fn(); } catch (e2) { setErr(e2.message); } setBusy(false); };
   const info = useRpc("meta.info", {}, []);
   /* Sign in by name: type the name, pick yourself (with your employee ID), then password — or create one the first time. */
@@ -1818,20 +1825,20 @@ function LoginScreen({ onSignedIn }) {
   }, [nameQ, mode, person]);
   const startAdmin = (m) => guard(async () => { const r = await rpc("auth.adminCode", { user_id: m ? m.id : undefined }); setPerson({ id: r.user_id, name: r.name, admin: true, designation: "Admin" }); setSetup({ ...r, via: "email", admin: true }); setNpw({ code: "", a: "", b: "" }); });
   const adminVerify = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.adminVerify", { user_id: person.id, code: npw.code.trim() }); finish(r); }); };
-  const pickPerson = (m) => { if (m.admin) { startAdmin(m); return; } setPerson(m); setErr(null); setSetup(null); setNpw({ code: "", a: "", b: "" }); setPw(""); if (!m.has_password) startSetup(m); };
+  const pickPerson = (m) => { if (m.admin) { startAdmin(m); return; } setPerson(m); setErr(null); setSetup(null); setNpw({ code: "", a: "", b: "" }); setPw(""); };
   const startSetup = (m) => guard(async () => { const r = await rpc("auth.setupCode", { user_id: m.id }); setSetup(r); setNpw({ code: "", a: "", b: "" }); });
-  const loginByName = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.loginById", { user_id: person.id, passHash: await sha256Hex(pw) }); finish(r); }); };
+  const loginByName = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.loginById", { user_id: person.id, passHash: await sha256Hex(pw), second: true, trust: trustKept() }); finish(r); }); };
   const completeSetup = (e) => {
     if (e) e.preventDefault();
     if (npw.a.length < 8) { setErr("Use a password of at least 8 characters."); return; }
     if (npw.a !== npw.b) { setErr("The two passwords don't match."); return; }
     guard(async () => {
-      const passHash = await sha256Hex(npw.a);
-      const r = setup && setup.via === "first" ? await rpc("auth.firstPassword", { user_id: person.id, passHash }) : await rpc("auth.completeSetup", { user_id: person.id, code: npw.code.trim(), passHash });
+      const passHash = await sha256Hex(npw.a), pass = npw.a;
+      const r = setup && setup.via === "first" ? await rpc("auth.firstPassword", { user_id: person.id, passHash, pass }) : await rpc("auth.completeSetup", { user_id: person.id, code: npw.code.trim(), passHash, pass });
       finish(r);
     });
   };
-  const loginPw = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.login", { email: email.trim(), passHash: await sha256Hex(pw) }); finish(r); }); };
+  const loginPw = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.login", { email: email.trim(), passHash: await sha256Hex(pw), second: true, trust: trustKept() }); finish(r); }); };
   const sendCode = (e, addr) => { if (e) e.preventDefault(); const to = (addr || email).trim(); guard(async () => { const r = await rpc("auth.sendOtp", { email: to }); setSent({ ...r, email: to }); setCode(""); }); };
   const verify = (e) => { if (e) e.preventDefault(); guard(async () => { const r = await rpc("auth.verifyOtp", { email: sent.email, code: code.trim() }); finish(r); }); };
   const signup = (e) => {
@@ -1841,7 +1848,7 @@ function LoginScreen({ onSignedIn }) {
     if (!su.designation) { setErr("Pick your designation."); return; }
     if (su.pw.length < 8) { setErr("Use a password of at least 8 characters."); return; }
     if (su.pw !== su.pw2) { setErr("The two passwords don't match."); return; }
-    guard(async () => { const r = await rpc("auth.signup", { first_name: su.first_name, last_name: su.last_name, email: su.email.trim(), designation: su.designation, passHash: await sha256Hex(su.pw) }); setEmail(su.email.trim()); setSent({ ...r, email: su.email.trim(), signup: true }); setCode(""); setMode("code"); });
+    guard(async () => { const r = await rpc("auth.signup", { first_name: su.first_name, last_name: su.last_name, email: su.email.trim(), designation: su.designation, passHash: await sha256Hex(su.pw), pass: su.pw }); setEmail(su.email.trim()); setSent({ ...r, email: su.email.trim(), signup: true }); setCode(""); setMode("code"); });
   };
   const seed = async () => {
     setBusy(true); setErr(null);
@@ -1864,32 +1871,44 @@ function LoginScreen({ onSignedIn }) {
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}><Wordmark size={30} /></div>
         <div className="card stack login-card">
           <div className="xm-top" ref={xmasTop} aria-hidden="true" />
-          {mode !== "signup" && <div className="row" style={{ gap: 4 }}>{tab("name", "Sign in")}{tab("code", "Email code")}{tab("password", "Email & password")}</div>}
-          {mode === "name" && !person && (
+          {second && (
+            <form className="stack" onSubmit={secondIn}>
+              <h2>One more step</h2>
+              <div className="small muted">{second.email_hint && !second.note ? <>Your password is right. We sent a 6-digit code to <b>{second.email_hint}</b>. It works for 10 minutes. This browser is not asked again today.</>
+                : <>Your password is right. Now type a 6-digit sign-in code.{second.email_hint ? "" : " There is no email on file for you, so ask the person you report to for one (Team list, Sign-in code)."}</>}</div>
+              {second.note && <div className="alert warn">{second.note} You can also ask the person you report to for a code (Team list, Sign-in code).</div>}
+              <Field label="Code"><input className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required autoFocus style={{ fontSize: 22, letterSpacing: 6 }} /></Field>
+              <ErrorBox error={err} />
+              <button className="btn primary" type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Sign in"}</button>
+              <div className="small"><button type="button" className="btn link sm" disabled={busy} onClick={() => { setSecond(null); setCode(""); setErr(null); }}>Back to the password</button></div>
+            </form>
+          )}
+          {!second && mode !== "signup" && <div className="row" style={{ gap: 4 }}>{tab("name", "Sign in")}{tab("code", "Email code")}{tab("password", "Email & password")}</div>}
+          {!second && mode === "name" && !person && (
             <div className="stack">
               <h2>Sign in</h2>
-              <div className="small muted">Type your name and pick yourself from the list. Everyone is already here from the roster.</div>
+              <div className="small muted">Type your name (or your whole Emp ID) and pick yourself from the list. Everyone is already here from the roster.</div>
               <Field label="Your name"><input className="input" value={nameQ} onChange={(e) => setNameQ(e.target.value)} placeholder="e.g. Pawan" autoFocus autoComplete="off" /></Field>
               {matches && matches.length > 0 && <div className="stack" style={{ gap: 6 }}>
                 {matches.map((m) => <button key={m.id} type="button" className="btn" style={{ justifyContent: "space-between", display: "flex", width: "100%", textAlign: "left" }} onClick={() => pickPerson(m)}>
-                  <span><b>{m.name}</b><span className="muted"> · {m.emp_id || "no ID"}</span><div className="tiny muted">{[m.designation, m.department].filter(Boolean).join(" · ")}</div></span>
-                  {m.admin ? <span className="badge purple" style={{ alignSelf: "center" }}>admin · code</span> : !m.has_password && <span className="badge amber" style={{ alignSelf: "center" }}>first time</span>}
+                  <span><b>{m.name}</b><div className="tiny muted">{m.email_hint || "no email on file"}</div></span>
+                  {m.admin && <span className="badge purple" style={{ alignSelf: "center" }}>admin · code</span>}
                 </button>)}
               </div>}
               {matches && !matches.length && <div className="small muted">{info.data && !info.data.roster ? "Nobody by that name yet: the Shastra roster has not been loaded into Brahmastra. Your admin loads it from the Roster screen; until then, sign in with your email (Email code)." : "Nobody by that name. Check the spelling, or ask your team lead to add you in Purview Shastra."}</div>}
               <ErrorBox error={err} />
             </div>
           )}
-          {mode === "name" && person && (
+          {!second && mode === "name" && person && (
             <div className="stack">
-              <div className="row between"><div><h2>{person.name}</h2><div className="sub">{[person.emp_id, person.designation, person.department].filter(Boolean).join(" · ")}</div></div>
+              <div className="row between"><div><h2>{person.name}</h2><div className="sub">{person.admin ? "Admin" : person.email_hint || ""}</div></div>
                 <button type="button" className="btn sm link" onClick={() => { setPerson(null); setSetup(null); setErr(null); }}>Not you?</button></div>
-              {person.has_password && !setup && (
+              {!person.admin && !setup && (
                 <form className="stack" onSubmit={loginByName}>
                   <Field label="Password"><PwInput className="input" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required autoFocus /></Field>
                   <ErrorBox error={err} />
                   <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait…" : "Sign in"}</button>
-                  <div className="small muted">Forgot it? <button type="button" className="btn link sm" disabled={busy} onClick={() => startSetup(person)}>Reset with a one-time code</button></div>
+                  <div className="small muted">First time here, or forgot it? <button type="button" className="btn link sm" disabled={busy} onClick={() => startSetup(person)}>Set a password with a one-time code</button></div>
                 </form>
               )}
               {setup && setup.admin && (
@@ -1904,23 +1923,23 @@ function LoginScreen({ onSignedIn }) {
               {setup && !setup.admin && (
                 <form className="stack" onSubmit={completeSetup}>
                   {setup.via === "first" && <div className="alert info">First time here: choose your password. From now on you sign in with your name and this password.</div>}
-                  {setup.via !== "first" && !person.has_password && <div className="alert info">First time here: enter the one-time code, then choose your password. From now on you sign in with your name and this password.</div>}
+                  {setup.via !== "first" && <div className="alert info">Enter the one-time code, then choose your password. From now on you sign in with your name and this password.</div>}
                   {setup.via === "admin" && <div className="alert warn">This account is locked after wrong passwords, and there is no usable email on file for you. Ask the admin to reset your password.</div>}
                   {setup.via === "email" && <div className="small muted">We sent a 6-digit code to <b>{setup.email_hint}</b>. It works for 10 minutes. <button type="button" className="btn link sm" disabled={busy} onClick={() => startSetup(person)}>Send a new code</button></div>}
                   {setup.via === "lead" && <div className="alert warn">There is no usable email on file for you, so ask your team lead for a sign-in code (they get it from the Team screen in a few seconds) and enter it below.</div>}
                   {setup.demo_code && <div className="alert info">Demo mode, no email is sent: your code is <b className="mono" style={{ fontSize: 18 }}>{setup.demo_code}</b></div>}
                   {setup.via !== "first" && setup.via !== "admin" && <Field label="One-time code"><input className="input mono" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={npw.code} onChange={(e) => setNpw({ ...npw, code: e.target.value.replace(/\D/g, "") })} required autoFocus style={{ fontSize: 22, letterSpacing: 6 }} /></Field>}
                   <div className="grid g2">
-                    <Field label={person.has_password ? "New password" : "Choose a password"} hint="At least 8 characters"><PwInput className="input" autoComplete="new-password" value={npw.a} onChange={(e) => setNpw({ ...npw, a: e.target.value })} required autoFocus={setup.via === "first"} /></Field>
+                    <Field label="New password" hint="At least 8 characters"><PwInput className="input" autoComplete="new-password" value={npw.a} onChange={(e) => setNpw({ ...npw, a: e.target.value })} required autoFocus={setup.via === "first"} /></Field>
                     <Field label="Password again"><PwInput className="input" autoComplete="new-password" value={npw.b} onChange={(e) => setNpw({ ...npw, b: e.target.value })} required /></Field>
                   </div>
                   <ErrorBox error={err} />
-                  <button className="btn primary" type="submit" disabled={busy || setup.via === "admin" || (setup.via !== "first" && npw.code.length < 6)}>{busy ? "Please wait…" : person.has_password ? "Reset password & sign in" : "Create password & sign in"}</button>
+                  <button className="btn primary" type="submit" disabled={busy || setup.via === "admin" || (setup.via !== "first" && npw.code.length < 6)}>{busy ? "Please wait…" : "Save password & sign in"}</button>
                 </form>
               )}
             </div>
           )}
-          {mode === "code" && !sent && (
+          {!second && mode === "code" && !sent && (
             <form className="stack" onSubmit={sendCode}>
               <h2>Sign in</h2>
               <div className="small muted">A one-time code is emailed to you each time you sign in.</div>
@@ -1929,7 +1948,7 @@ function LoginScreen({ onSignedIn }) {
               <button className="btn primary" type="submit" disabled={busy}>{busy ? "Sending…" : "Send me a code"}</button>
             </form>
           )}
-          {mode === "code" && sent && (
+          {!second && mode === "code" && sent && (
             <form className="stack" onSubmit={verify}>
               <h2>{sent.signup ? "Confirm your email" : "Enter your code"}</h2>
               <div className="small muted">{sent.sent ? <>We sent a 6-digit code to <b>{sent.email}</b>. It works for 10 minutes.</> : <>Code issued for <b>{sent.email}</b>.</>}</div>
@@ -1940,7 +1959,7 @@ function LoginScreen({ onSignedIn }) {
               <div className="row small"><button type="button" className="btn link sm" disabled={busy} onClick={() => sendCode(null, sent.email)}>Send a new code</button><button type="button" className="btn link sm" disabled={busy} onClick={() => { setSent(null); setErr(null); }}>Use another email</button></div>
             </form>
           )}
-          {mode === "password" && (
+          {!second && mode === "password" && (
             <form className="stack" onSubmit={loginPw}>
               <h2>Sign in</h2>
               <Field label="Work email"><input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
@@ -1950,7 +1969,7 @@ function LoginScreen({ onSignedIn }) {
               <div className="small muted">Forgot it? <button type="button" className="btn link sm" onClick={() => { setMode("code"); setSent(null); setErr(null); }}>Sign in with a code</button> and set a new password from the menu.</div>
             </form>
           )}
-          {mode === "signup" && (
+          {!second && mode === "signup" && (
             <form className="stack" onSubmit={signup}>
               <h2>Create a team lead account</h2>
               <div className="small muted">For team leads and managers. Billers' accounts are created by their team lead on the Team screen.</div>
@@ -1998,7 +2017,7 @@ function ChangePasswordForm({ forced, onDone, onCancel, me }) {
     if (f.a.length < 8) { setErr("Use at least 8 characters."); return; }
     if (f.a !== f.b) { setErr("The two new passwords don't match."); return; }
     setBusy(true); setErr(null);
-    try { await rpc("auth.changePassword", { oldHash: needOld ? await sha256Hex(f.old) : undefined, newHash: await sha256Hex(f.a) }); toast("Password saved."); onDone(); }
+    try { await rpc("auth.changePassword", { oldHash: needOld ? await sha256Hex(f.old) : undefined, newHash: await sha256Hex(f.a), pass: f.a }); toast("Password saved."); onDone(); }
     catch (e2) { setErr(e2.message); }
     setBusy(false);
   };
@@ -2149,7 +2168,7 @@ function SettingsView({ me, setMe, ctx }) {
             <h2>What you can see</h2><div className="sub">Client access follows the Purview Shastra hierarchy; this is how it lands for you.</div>
             {me.is_admin ? <div className="small mt8">You are an <b>admin</b>, so you see every client and every screen. Everyone from the roster sees only their own span.</div>
               : me.access_all ? <div className="small mt8"><b>{me.designation || "Vice President"}:</b> you see every client.</div>
-              : (me.source !== "roster" && !(me.projects || []).length) ? <div className="small mt8">This account was <b>added by hand with no projects</b>, so it sees every client. Give it projects in Team to narrow it, or sign in with your roster account.</div>
+              : (me.source !== "roster" && !(me.projects || []).length) ? <div className="small mt8">This account was <b>added by hand with no projects</b>, so it sees only clients you are set on, or that were shared with you. Ask the admin to add projects to it in Team, or sign in with your roster account.</div>
               : <>
                 <div className="small mt8"><b>Your projects{(me.scope_projects || []).length > (me.projects || []).length ? " and your span's" : ""}:</b> {((me.scope_projects || []).length ? me.scope_projects : (me.projects || []).map((p) => p.name || p)).filter(Boolean).join("; ") || "none yet"}</div>
                 <div className="small mt8"><b>Clients that open for you ({(ctx.clients || []).length}):</b> {(ctx.clients || []).map((c) => c.name).join(", ") || (me.role === "supervisor" ? "none matched yet (match your roster project to its client when Brahmastra asks after you sign in, or ask the admin)" : "none matched yet (ask your team lead to map your project to a client)")}</div>
@@ -2323,7 +2342,7 @@ const HELP_TOPICS = [
       "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]], p: ["Edit profile"] },
   { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme recheck desk owner set person accountable", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile, then open RACI › Accountable: pick the team lead for each desk, and up to two backups (an SME or anyone) if you want. Press Save RACI.",
-      "RACI › Responsible has who does the work.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
+      "RACI › Responsible has who does the work. AR's Submission and Payment posting claims go to them by themselves, the same number each when there are two or more.", "The person gets a line in the bell and an email. They can now see that client and its claims."], to: [["clients"]] },
   { id: "scopeauditor", t: "Pick the auditor for each scope of a client", k: "auditor audit quality scope select qa person posting submission rejection eligibility ar who checks the work", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, find the client and press Edit profile.", "Open step 6, Quality & Audit. Each scope has a line with the people who do its work.", "Press Select the auditor and pick a name. A person who does that scope's work is grey: nobody can audit their own work. For Submission you can pick any team member: they audit the others' claims, never their own.",
       "Press Save Quality & Audit. The auditor gets a line in the bell and sees that client, view only, to audit it."], to: [["clients"]], p: ["Edit profile"] },
@@ -2454,7 +2473,7 @@ const HELP_TOPICS = [
     s: ["Open your desk tab and set the client and the sent dates you want.", "Press Download CSV.", "You get the claims the list shows, in the same columns as the desk's production file in OneDrive.",
       "Then come Desk status, Sent by (AR), Sent at, TAT and Within TAT."], to: [["handoffs"]] },
   { id: "deskassign", t: "Give a hand-off to someone on the desk", k: "assign hand off handoff desk person reassign give colleague", who: "Desk leads and backups", f: "d dl",
-    s: ["Open your desk tab and open the hand-off.", "Pick a person of the same desk who works that client.", "Only those people are offered."], to: [["handoffs"]] },
+    s: ["Open your desk tab and open the hand-off.", "Pick a person of the same desk who works that client.", "Only those people are offered. AR's claims already go to the Responsible people on the client card by themselves; you can move one here."], to: [["handoffs"]] },
   { id: "pasttat", t: "Past TAT and Can't close yet", k: "past tat late overdue hold can't close yet expected date reminder red", who: "Team leads and desk leads", f: "l dl",
     s: ["Claims past their TAT are at the top of each list, in red.", "On a row past its TAT, press Can't close yet.", "Give why and the expected close date (up to 30 days).",
       "No reminders until that date. Clear hold undoes it."], to: [["handoffs"], ["attention"]] },
@@ -7090,10 +7109,15 @@ function msSupported() {
   if (msMock()) return true;
   try { return !!(window.msal && window.msal.PublicClientApplication) && !!MS_CFG.clientId && location.origin === new URL(MS_CFG.redirectUri).origin; } catch (e) { return false; }
 }
+/* The Microsoft sign-in is kept for this tab only (owner, 30 Dec 2026, security check point 2): closed with the tab, and never in the storage
+   that Third Eye, Drishti and every other app on this address can read. What an older version left there goes. */
+const msKeysGone = (s) => { if (!MS_CFG.clientId) return; for (const k of Object.keys(s)) if (k.toLowerCase().includes(MS_CFG.clientId.toLowerCase())) s.removeItem(k); };
+const msOldGone = () => { try { msKeysGone(localStorage); } catch (e) {} };
+msOldGone();
 let MSAL_P = null;
 function msalApp() {
   if (!MSAL_P) {
-    const app = new window.msal.PublicClientApplication({ auth: { clientId: MS_CFG.clientId, authority: "https://login.microsoftonline.com/" + MS_CFG.tenantId, redirectUri: MS_CFG.redirectUri }, cache: { cacheLocation: "localStorage" }, system: { popupBridgeTimeout: 300000 } });
+    const app = new window.msal.PublicClientApplication({ auth: { clientId: MS_CFG.clientId, authority: "https://login.microsoftonline.com/" + MS_CFG.tenantId, redirectUri: MS_CFG.redirectUri }, cache: { cacheLocation: "sessionStorage" }, system: { popupBridgeTimeout: 300000 } });
     const p = app.initialize().then(() => app);
     p.catch(() => { if (MSAL_P === p) MSAL_P = null; });
     MSAL_P = p;
@@ -7148,8 +7172,7 @@ const msx = {
   async forget() {
     const m = msMock(); if (m) { if (m.forget) await m.forget(); return; }
     MSAL_P = null;   // it keeps what it read in memory: the next use starts a new one
-    if (!MS_CFG.clientId) return;
-    for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (k.toLowerCase().includes(MS_CFG.clientId.toLowerCase())) s.removeItem(k);
+    for (const s of [localStorage, sessionStorage]) msKeysGone(s);
   },
   async request(url, opts = {}, auth = true) {
     const m = msMock();
@@ -7510,7 +7533,7 @@ function RosterView({ ctx, reload, me }) {
         </div>
         <div className="card stack">
           <h3>Extra sign-in emails</h3>
-          <div className="small muted">People from the roster sign in with a Purview address. List any other address (for example a Gmail) that may sign in, one per line.</div>
+          <div className="small muted">People from the roster sign in with a Purview address. List any other address (for example a Gmail) that may sign in, one per line.{meta.data && meta.data.domains ? <> Purview addresses now: <b>{meta.data.domains.join(", ")}</b> (the domains two or more working people have in Shastra).</> : null}</div>
           <textarea className="textarea" style={{ minHeight: 140 }} value={emails || ""} onChange={(e) => setEmails(e.target.value)} placeholder="name@gmail.com" />
           <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={!!busy || emails == null} onClick={saveEmails}>Save emails</button></div>
           {meta.data && meta.data.admins.length > 0 && <div className="tiny muted">Admins: {meta.data.admins.join(", ")} (set in the Worker settings, ADMIN_EMAILS).</div>}
@@ -13557,7 +13580,7 @@ function TeamAccounts({ ctx, reload, me }) {
       delete payload.was;   // what the profile was when it opened: for the form only
       payload.projects = parseProjectsText(projects_text);
       if (edit.id && (!(me.is_admin || email_missing) || !String(edit.email || "").trim())) delete payload.email;
-      if (!edit.id && edit.tempPw) { const pw = randomPassword(); payload.passHash = await sha256Hex(pw); const r = await rpc("users.save", payload); setTempPw({ user: r.user, pw }); }
+      if (!edit.id && edit.tempPw) { const pw = randomPassword(); payload.passHash = await sha256Hex(pw); payload.pass = pw; const r = await rpc("users.save", payload); setTempPw({ user: r.user, pw }); }
       else if (!edit.id) { await rpc("users.save", payload); toast("Account created. They sign in with a code sent to their email."); }
       else { await rpc("users.save", payload); toast("Saved."); }
       setEdit(null); reload();
@@ -13571,7 +13594,7 @@ function TeamAccounts({ ctx, reload, me }) {
   };
   const doReset = async () => {
     setBusy(true);
-    try { const pw = randomPassword(); await rpc("users.resetPassword", { id: resetFor.id, passHash: await sha256Hex(pw) }); setTempPw({ user: resetFor, pw }); setResetFor(null); } catch (e) { toast(e.message, "err"); }
+    try { const pw = randomPassword(); await rpc("users.resetPassword", { id: resetFor.id, passHash: await sha256Hex(pw), pass: pw }); setTempPw({ user: resetFor, pw }); setResetFor(null); } catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
   const days = useMemo(() => { const out = []; let d = range.from; let guard = 0; while (d <= range.to && guard++ < 62) { out.push(d); d = addDaysISO(d, 1); } return out; }, [range.from, range.to]);
@@ -13649,7 +13672,7 @@ function TeamAccounts({ ctx, reload, me }) {
         <Modal title={"Sign-in code for " + codeFor.user.name} onClose={() => setCodeFor(null)} narrow footer={<button className="btn primary" onClick={() => setCodeFor(null)}>Done</button>}>
           <div className="stack">
             <div>Pass this to <b>{codeFor.user.name}</b> ({codeFor.no_email ? NO_EMAIL : codeFor.email}). {codeFor.no_email
-              ? <>On the sign-in screen they type their name, pick themselves{codeFor.has_password ? <>, press <b>Forgot it? Reset with a one-time code</b></> : null} and enter this code, then choose {codeFor.has_password ? "a new password" : "their password"}.</>
+              ? <>On the sign-in screen they type their name, pick themselves{codeFor.has_password ? <>, press <b>Set a password with a one-time code</b></> : <>, press <b>Set a password with a one-time code</b></>} and enter this code, then choose {codeFor.has_password ? "a new password" : "their password"}.</>
               : <>On the sign-in screen they choose <b>Email code</b>, enter their email and press <b>Send me a code</b>, then type this code (or the one emailed to them).</>} It works for {codeFor.expires_in_min} minutes, once.</div>
             <div className="pre mono" style={{ fontSize: 26, textAlign: "center", letterSpacing: 8 }}>{codeFor.code}</div>
             <button className="btn sm" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(codeFor.code).then(() => toast("Copied.")); }}>Copy</button>
@@ -13796,7 +13819,7 @@ let H2C_P = null;
 function loadHtml2canvas() {
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   if (!H2C_P) H2C_P = new Promise((res, rej) => {
-    const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    const sc = document.createElement("script"); sc.src = "lib/html2canvas-1.4.1.min.js"; sc.integrity = "sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==";
     sc.onload = () => res(window.html2canvas); sc.onerror = () => { H2C_P = null; rej(new Error("The screenshot tool could not load. Paste a snippet instead: Win+Shift+S, then Ctrl+V.")); };
     document.head.appendChild(sc);
   });
@@ -14691,7 +14714,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
 const AUDIT_LABEL = { "inventory.closeAgain": "Closed claims again that an upload had opened", "inventory.zeroBalance": "Charge used as the balance", "inventory.pmsPayer": "Insurance put right from the PMS", "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "columns.save": "Changed a client's report columns", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
-  "auth.login": "Signed in", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Downloaded a production file", "export.page": "Downloaded a file", "file.remove": "Removed a claim file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
+  "auth.login": "Signed in", "auth.logout": "Signed out", "auth.password": "Set or changed their password", "claims.list": "Opened a claim list", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Downloaded a production file", "export.page": "Downloaded a file", "file.remove": "Removed a claim file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
   "monthend.internal": "Month-end: internal reports reviewed", "monthend.inventory": "Month-end: inventory", "monthend.sla_inventory": "Month-end: AR Inventory to the scorecard", "digest.sendNow": "Sent the Monday digest by hand", "payers.limit": "Changed an insurance TFL / AFL",
   "project.map": "Matched a roster project to a client", "user.code": "Gave a sign-in code", "user.reset": "Reset a password", "user.email": "Changed an email address",
   "user.delete": "Deleted an account", "client.startFresh": "Started a client fresh (inventory and comments cleared)", "roster.emails": "Changed the extra sign-in emails", "roster.dupEmp": "The same Emp ID on two Shastra rows", "roster.nameClash": "The same name on two Shastra rows",

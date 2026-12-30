@@ -276,7 +276,7 @@ const refused = (r, re) => !r.ok && (r.status === 403 || r.status === 400) && (!
   const emp = async (n) => (await w.U(n)).emp_id;
 
   S("D-09: the Emp ID is the admin's to change");
-  const seen = (await w.anon("auth.lookup", { q: "Pia" })).matches.find((m) => m.id === id["Pia Postlead"]).emp_id;   // Emp IDs show on the sign-in screen
+  const seen = await emp("Pia Postlead");   // (until 2.271.0 the sign-in screen showed it)
   let r = await T(() => TI("users.save", { id: id["Tina Lead"], first_name: "Tina", last_name: "Lead", role: "supervisor", emp_id: seen }));
   ok("D-09: a team lead cannot put another person's Emp ID on their own profile", refused(r, /Only the admin can change an Emp ID/) && (await emp("Tina Lead")) === "T1", [r, await emp("Tina Lead")]);
   r = await T(() => TI("users.save", { id: id["Arun Agent"], first_name: "Arun", last_name: "Agent", role: "user", emp_id: seen }));
