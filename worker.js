@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.281.0";
+const VERSION = "2.282.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -10637,10 +10637,12 @@ function bellScopes(user, x) {
 /* ---------- Ask a doubt (owner, 26 Dec 2026: "ask doubt to supervisors ... hierarchy should be followed", "users can't ask managers") ----------
    A biller, poster, submitter or verifier asks their own team lead in Shastra, or the team lead and the backups of their desk on the
    clients they work: never a manager or above. A team lead or SME asks the person they report to; a manager too. With nobody set above
-   them, a team lead or manager gets the Vice President. Whoever has the doubt answers it, or sends it up to the person above them. */
+   them, a team lead or manager gets the Vice President. Whoever has the doubt answers it, or sends it up to the person above them.
+   A manager and above may ask every user too (owner, 30 Dec 2026: "want all the users, as I am manager"): opt.any adds them after the
+   person above, their own team first. Sending up never uses that list. */
 const DOUBT_KINDS = ["claim", "workflow", "general"], DOUBT_LATE_H = 4;
 const DOUBT_MOVED = "This doubt has moved on meanwhile. Open the page again.", DOUBT_NOBODY = "No team lead is set for you. Ask your manager to put it right in Shastra.";
-async function doubtTo(env, user) {
+async function doubtTo(env, user, opt = {}) {
   const rows = (await all(env, "SELECT * FROM users WHERE active = 1 ORDER BY name")).map(publicUser), by = new Map(rows.map((u) => [u.id, u])), me = by.get(user.id), out = new Map();
   if (!me) return [];
   const put = (u, why) => { if (u && u.id !== me.id && !out.has(u.id)) out.set(u.id, { id: u.id, name: u.name, why }); }, boss = by.get(me.reports_to || "");
@@ -10656,6 +10658,12 @@ async function doubtTo(env, user) {
     for (const c of cls) if (!scope || scope.includes(c.id)) for (const k of d) { if (c[k + "_mode"] !== "person") continue; add(lead, c[k + "_lead"], c); add(back, c[k + "_backup"], c); add(back, c[k + "_backup2"], c); }
     const on = (s) => { const l = [...s]; return l.slice(0, 2).join(", ") + (l.length > 2 ? " and " + (l.length - 2) + " more" : ""); };
     for (const [m, w] of [[lead, "Team lead on "], [back, "Backup on "]]) for (const [id, s] of m) { const u = by.get(id); if (u && !isBossUp(u)) put(u, w + on(s)); }
+  }
+  if (opt.any && me.role === "supervisor" && isBossUp(me)) {
+    const kids = new Map(); for (const u of rows) if (u.reports_to) { if (!kids.has(u.reports_to)) kids.set(u.reports_to, []); kids.get(u.reports_to).push(u.id); }
+    const team = new Set([me.id]); for (const x of team) for (const k of kids.get(x) || []) team.add(k);
+    const rest = rows.filter((u) => u.id !== me.id && !out.has(u.id)).sort((a, b) => team.has(b.id) - team.has(a.id));
+    for (const u of rest) out.set(u.id, { id: u.id, name: u.name, why: [...new Set([u.designation || u.position, u.department])].filter(Boolean).join(" · "), any: team.has(u.id) ? "team" : "all" });
   }
   const people = [...out.values()]; if (!people.length) return people;
   const gone = new Set((await all(env, `SELECT user_id FROM attendance WHERE day = ? AND status = 'out' AND user_id IN ${IN_LIST}`, isoToday(), listArg(people.map((p) => p.id)))).map((r) => r.user_id));
@@ -14067,7 +14075,7 @@ const OPS = {
   },
   /* ---- Ask a doubt (rules: docs/rules/02 "Ask a doubt") ---- */
   // who this person may ask
-  "doubts.to": async ({ env, user }) => ({ people: await doubtTo(env, user) }),
+  "doubts.to": async ({ env, user }) => ({ people: await doubtTo(env, user, { any: true }) }),
   // the claims a typed number or a pasted link means, of the ones this person may open; no patient name goes back
   "doubts.claim": async ({ env, user, payload }) => {
     const id = str(payload.id, 60).trim(), q = str(payload.q, 80).trim();
@@ -14099,7 +14107,7 @@ const OPS = {
     const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write your doubt, a few words at least.");
     const claims = await doubtPicked(env, user, payload.claims), more = await doubtPicked(env, user, payload.links);
     if (payload.kind === "claim" && !claims.length) throw bad("Pick the claim your doubt is about.");
-    const to = (await doubtTo(env, user)).find((u) => u.id === payload.to); if (!to) throw denied("You can ask only the people on your list.");
+    const to = (await doubtTo(env, user, { any: true })).find((u) => u.id === payload.to); if (!to) throw denied("You can ask only the people on your list.");
     const n = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND at > ?", user.id, Date.now() - 86400000);
     if (n && n.n >= 60) throw bad("That is a lot of doubts for one day. Please talk to " + to.name + ".");
     const id = uuid(), now = Date.now();
@@ -14131,7 +14139,7 @@ const OPS = {
     const d = await one(env, "SELECT d.*, h.active AS to_active FROM doubts d LEFT JOIN users h ON h.id = d.to_id WHERE d.id = ? AND d.user_id = ?", str(payload.id, 60), user.id); if (!d) throw bad("That doubt is not yours, or it is gone.");
     if (d.status === "waiting" && d.to_active) throw bad("It is already waiting for " + d.to_name + ".");
     const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write what is still not clear, a few words at least.");
-    const people = await doubtTo(env, user), to = people.find((u) => u.id === d.first_to) || people[0]; if (!to) throw bad(DOUBT_NOBODY);
+    const people = await doubtTo(env, user, { any: true }), to = people.find((u) => u.id === d.first_to) || people.find((u) => !u.any); if (!to) throw bad(people.length ? d.to_name + " is not in Brahmastra now. Send a new doubt to someone else." : DOUBT_NOBODY);
     const links = await doubtPicked(env, user, payload.links), files = doubtFiles(payload.files), now = Date.now();
     const r = await one(env, "UPDATE doubts SET status = 'waiting', done_at = NULL, first_to = ?1, to_id = ?1, to_name = ?2, to_at = ?3, chain = ?4 WHERE id = ?5 AND status = ?6 AND to_at = ?7 RETURNING id",
       to.id, to.name, now, d.chain.includes("|" + to.id + "|") ? d.chain : d.chain + to.id + "|", d.id, d.status, d.to_at); if (!r) throw bad(DOUBT_MOVED);
