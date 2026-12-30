@@ -135,7 +135,7 @@ PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed cla
 With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
 BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
 
-**A note is never cut** (owner, 30 Dec 2026, every client, server 2.290.0 / page 2.340.0: "Brahmastra is displaying only partial notes
+**A note is never cut** (owner, 30 Dec 2026, every client, server 2.291.0 / page 2.341.0: "Brahmastra is displaying only partial notes
 instead of the entire content"). A note is saved whole, up to what one Excel cell holds (32,767 letters): the file's comments, the AR
 Comment and other note columns, the claim's latest note, and AR notes sent to the Submission ledger. The claim and its history show all of
 it; a list shows the start and a **Show full note** button. Claims loaded before 29 Dec 2026 kept 200 letters of a column: the whole note

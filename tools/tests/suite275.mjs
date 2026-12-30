@@ -1,4 +1,4 @@
-/* Suite 275 (server 2.290.0 / page 2.340.0; owner, 30 Dec 2026): a note is never cut. Upload, the claim, its timeline, the latest note, the
+/* Suite 275 (server 2.291.0 / page 2.341.0; owner, 30 Dec 2026): a note is never cut. Upload, the claim, its timeline, the latest note, the
    desk list, and the notes cut before are whole again. Made-up people and patients only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
