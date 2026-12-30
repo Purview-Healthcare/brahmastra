@@ -154,7 +154,7 @@ S("responsibilities on the client profile");
   await sql("UPDATE claims SET assigned_to = ?, state = 'assigned', assigned_at = ? WHERE id IN (?,?)", dev, Date.now(), ids[0], ids[1]);
   ok("set-up: Dev (AR person of Hilltop) holds 2 Hilltop claims, he sees them", (await seen("Dev Agent")) === (await held(dev)) && (await held(dev, hill)) === 2, [await seen("Dev Agent"), await held(dev)]);
   await A("clients.saveResponsibility", { client_id: hill.id, dept: "ar", mode: "person", lead: gus, backup: null });
-  ok("replaced: his Hilltop claims go back to the pool (he no longer works it)", (await held(dev, hill)) === 0 && (await seen("Dev Agent")) === (await held(dev)), [await held(dev, hill), await seen("Dev Agent")]);
+  ok("replaced: his Hilltop claims go to the new AR person (owner, 30 Dec 2026)", (await held(dev, hill)) === 0 && (await q1("SELECT COUNT(*) AS n FROM claims WHERE assigned_to = ? AND id IN (?,?)", gus, ids[0], ids[1])).n === 2 && (await seen("Dev Agent")) === (await held(dev)), [await held(dev, hill), await seen("Dev Agent")]);
   ok("...with a bell line", (await notices(dev, "%taken off your list%")).some((t) => t.includes(HILL)), await notices(dev));
 }
 S("desk people: Payment posting, Submission and Rejections persons set on a client");

@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.278.0";
+const VERSION = "2.279.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -400,6 +400,9 @@ const SCHEMA = [
   // Everyone's own tasks (2.230.0): kept from a notification, or typed; remind_at is the task's time, when it has one
   `CREATE TABLE IF NOT EXISTS user_todos (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, view TEXT NOT NULL DEFAULT '', params TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, remind_at INTEGER, done_at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS idx_user_todos ON user_todos (user_id, done_at)`,
+  // 2.279.0: who was taken off a desk (or AR) of a client card, as its person or backup ('lead') or as one who works it ('resp'), and when their claims moved on (roleLeft)
+  `CREATE TABLE IF NOT EXISTS role_left (client_id TEXT NOT NULL, user_id TEXT NOT NULL, desk TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'lead', at INTEGER NOT NULL, moved_at INTEGER, by_name TEXT NOT NULL DEFAULT '', PRIMARY KEY (client_id, user_id, desk))`,
+  `CREATE INDEX IF NOT EXISTS idx_role_left_user ON role_left (user_id)`,
   // Feedback (2.230.0): a row a person and period (day, week) or one-on-one, due, sent, read or missed; the supervisors' comments; the
   // stages' own dates (a corrected start, an experienced hire, an extension with its reason)
   `CREATE TABLE IF NOT EXISTS people_fb (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, stage TEXT NOT NULL DEFAULT '', lead_id TEXT NOT NULL DEFAULT '', due_at INTEGER NOT NULL, away INTEGER NOT NULL DEFAULT 0,
@@ -1593,17 +1596,21 @@ function exportRow(scope, h, n, now) {
 }
 /* The desk list's filter (handoffs.list), and the desk's Download CSV (handoffs.export) by the same rule: who may see each hand-off,
    the desk's departments, the client, the dates it was sent to the desk, and the tab or card picked. */
+const DESK_LEFT_SQL = " AND (h.client_id || '|' || h.dept) NOT IN (SELECT value FROM json_each(?))";
 function handoffFilter(user, payload) {
   // Who sees what: the admin and all-project leads everything; others their own hand-offs (lead, backup, assignee) and their projects'.
   let vis = "1 = 1"; const vargs = [];
-  if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
+  // a client whose card took them off the desk (deskLeftSet, read by the caller): only what is still in their own name
+  const left = user.left_set && user.left_set.size ? JSON.stringify([...user.left_set]) : "";
+  if (!(user.is_admin || (user.role === "supervisor" && !user.scope && !left))) {
     const or = ["h.lead_id = ?", "h.backup_id = ?", "h.assigned_to = ?"]; vargs.push(user.id, user.id, user.id);
     // the desks this person is set on (deskSetFor, read by the caller into user.desk_set): that desk's whole queue for the client
     // (one list, however many clients: one variable a pair hit D1's limit for someone on 118 clinics)
     if (user.desk_set && user.desk_set.size) { or.push("(h.client_id || '|' || h.dept) IN (SELECT value FROM json_each(?))"); vargs.push(JSON.stringify([...user.desk_set])); }
     // the clients whose Submission this person works: the claims given to nobody yet too (deskFreeSet)
     if (user.free_set && user.free_set.size) { or.push("(h.status IN ('pending','assigned','client') AND h.assigned_to IS NULL AND (h.client_id || '|' || h.dept) IN (SELECT value FROM json_each(?)))"); vargs.push(JSON.stringify([...user.free_set])); }
-    if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); vargs.push(listArg(user.scope)); }
+    if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}${left ? DESK_LEFT_SQL : ""}`); vargs.push(listArg(user.scope), ...(left ? [left] : [])); }
+    else if (left && user.role === "supervisor" && !user.scope) { or.push("1 = 1" + DESK_LEFT_SQL); vargs.push(left); }
     vis = "(" + or.join(" OR ") + ")";
   }
   const desk = user.is_admin ? null : userDesk(user);
@@ -6476,6 +6483,8 @@ async function noticeResponsibility(env, actor, client, before, after) {
   // billers off in one save made over 5,000 statements, a few reads a person and a line a claim)
   await batchAll(env, removed.filter(([uid]) => !(actor && uid === actor.id)).map(([uid, col]) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)")
     .bind(uuid(), uid, now, `${who} took you off ${client.name} (${col === "team" ? "billers" : RESP_LABEL[col]}).`, "clients", client.id)), 50);
+  // their open claims of the desk go to the person the card names now, before what is left of a lost client goes back to the pool
+  if (before && before.id && removed.some(([, c]) => c !== "team")) await roleLeft(env, actor, before, { ...before, ...after, id: client.id });
   const gone = [...new Set(removed.map(([u]) => u))];
   const pre = gone.length > 1 ? { ...(await scopePre(env)), users: new Map((await all(env, `SELECT * FROM users WHERE id IN ${IN_LIST}`, listArg(gone))).map((r) => [r.id, r])) } : null;
   for (const uid of gone) await releaseLostClaims(env, actor, uid, client.id, pre);
@@ -8696,6 +8705,121 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
   return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
+}
+/* ---- 2.279.0 (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable
+   person's account", "this is for all the scopes") ----
+   Someone taken off a client card (as the person or a backup of a desk or of AR, or as one who works the desk) is kept in role_left, and
+   their open claims of that client and desk move on at once: to the person the card names now. Who only worked the desk (Responsible):
+   to the others who work it, in equal shares (deskShareRun), else to that person. Still on the card for the desk in another place: they keep them. */
+const LEFT_DESKS = ["ar", "posting", "submission", "rejection", "ev"];
+const onCardFor = (cl, desk, uid, users) => !!cl && ((desk === "rejection" ? deskActOn(cl, desk) : deskSetOn(cl, desk)).includes(uid) || deskResponsible(cl, desk, users).ids.includes(uid));
+// the hand-off departments a desk's removal covers for this person: Submission with its rechecks, and its Rejections when they are not on those
+const leftDepts = (cl, desk, uid, users) => (onCardFor(cl, desk, uid, users) ? [] : desk === "submission" ? ["submission", "subcheck", ...(onCardFor(cl, "rejection", uid, users) ? [] : ["rejection"])] : desk === "ar" ? [] : [desk]);
+/* what a save took away, from the client's row before and after it: [{ user_id, desk, role }] */
+function rolesLost(before, after, users) {
+  const out = [], put = (user_id, desk, role) => { if (!onCardFor(after, desk, user_id, users) && !out.some((x) => x.user_id === user_id && x.desk === desk)) out.push({ user_id, desk, role }); };
+  for (const d of LEFT_DESKS) {
+    for (const id of deskSetOn(before, d)) put(id, d, "lead");
+    if (d !== "ar") { const res = deskResponsible(after, d, users), now = res.ids; if (now.length || !res.auto) for (const id of deskResponsible(before, d, users).ids) if (!now.includes(id)) put(id, d, "resp"); }
+  }
+  return out;
+}
+async function roleLeft(env, actor, before, after) {
+  const lost = rolesLost(before, after, await all(env, "SELECT * FROM users WHERE active = 1")), now = Date.now();
+  if (!lost.length) return 0;
+  await batchAll(env, lost.map((x) => env.DB.prepare(`INSERT INTO role_left (client_id, user_id, desk, role, at, moved_at, by_name) VALUES (?,?,?,?,?,NULL,?)
+    ON CONFLICT(client_id, user_id, desk) DO UPDATE SET role = excluded.role, at = excluded.at, moved_at = NULL, by_name = excluded.by_name`).bind(after.id, x.user_id, x.desk, x.role, now, (actor && actor.name) || "")), 40);
+  // a move that fails now is made by the every-minute job
+  try { return await roleLeftRun(env, after.id); } catch (e) { console.log("Claims of a removed person: " + errText(e)); return 0; }
+}
+async function roleLeftRun(env, clientId = null) {
+  const rows = await all(env, `SELECT * FROM role_left WHERE moved_at IS NULL${clientId ? " AND client_id = ?" : ""} ORDER BY at LIMIT 200`, ...(clientId ? [clientId] : []));
+  if (!rows.length) return 0;
+  const users = await all(env, "SELECT * FROM users WHERE active = 1"), byId = new Map(users.map((u) => [u.id, u])), names = await namesOf(env, rows.map((r) => r.user_id));
+  let n = 0;
+  for (const r of rows) {
+    const cl = await one(env, "SELECT * FROM clients WHERE id = ?", r.client_id);
+    if (cl && !onCardFor(cl, r.desk, r.user_id, users)) {
+      const got = await moveLeftClaims(env, cl, r, users, byId, names.get(r.user_id) || "");
+      if (got === null) continue;   // nobody on the card to take them yet: tried again when there is
+      n += got;
+    }
+    await run(env, "UPDATE role_left SET moved_at = ? WHERE client_id = ? AND user_id = ? AND desk = ? AND at = ?", Date.now(), r.client_id, r.user_id, r.desk, r.at);
+  }
+  return n;
+}
+async function moveLeftClaims(env, cl, r, users, byId, name) {
+  const P = r.user_id, now = Date.now(), who = { id: AUTO_ALLOC_BY, name: "Brahmastra" };
+  let dp = await deskPeople(env, cl, r.desk);
+  if (!dp && r.desk === "rejection") dp = await deskPeople(env, cl, "submission");
+  const to = dp && dp.lead !== P ? byId.get(dp.lead) : null, moved = new Set();
+  if (!to) return null;
+  if (r.desk === "ar") {
+    // AR: the claims on their own list, when they are not one of the client's billers either
+    const locs = await all(env, "SELECT team_json FROM locations WHERE client_id = ?", cl.id);
+    if (parseTeam(cl.team_json).includes(P) || locs.some((l) => parseTeam(l.team_json).includes(P))) return 0;
+    const got = await all(env, "UPDATE claims SET assigned_to = ?, assigned_at = ?, started_at = NULL, state = 'assigned', skipped_at = NULL, updated_at = ? WHERE client_id = ? AND assigned_to = ? AND state IN ('assigned','in_progress') RETURNING id", to.id, now, now, cl.id, P);
+    for (const part of chunks(got.map((x) => x.id), 500)) await claimEvents(env, part, who, "assigned", to.name, { from: name }).run();
+    got.forEach((x) => moved.add(x.id));
+  } else {
+    const depts = leftDepts(cl, r.desk, P, users);
+    if (r.desk === "submission" && cl.submission_check_mode === "person" && cl.submission_check_person === P) {
+      await run(env, "UPDATE clients SET submission_check_person = ? WHERE id = ? AND submission_check_person = ?", to.id, cl.id, P);
+      await audit(env, who, "client.responsibility", cl.id, `Submission follow-up: ${to.name}  (was: ${name}, who was taken off Submission)`);
+    }
+    const share = r.role === "resp" && deskResponsible(cl, r.desk, users).ids.some((x) => x !== P);
+    const hs = await all(env, `SELECT * FROM handoffs WHERE client_id = ? AND +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept IN ${IN_LIST}`, cl.id, P, P, P, listArg(depts));
+    for (const h of hs) {
+      const lead = h.lead_id === P ? to.id : h.lead_id, backup = h.backup_id === P || h.lead_id === P ? (dp.backup && dp.backup !== lead ? dp.backup : null) : h.backup_id;
+      // the equal share does not take an inventory's new claims (deskShareRun): those go to the desk's person
+      const mine = h.assigned_to === P, back = mine && share && !(h.biller_id == null && h.saag_action === "Need to submit"), holder = back ? null : mine ? to.id : h.assigned_to;
+      const x = await run(env, `UPDATE handoffs SET lead_id = ?, backup_id = ?, assigned_to = ?, assigned_at = CASE WHEN ? = 1 THEN ? ELSE assigned_at END,
+          status = CASE WHEN status = 'client' THEN 'client' WHEN ? IS NULL THEN 'pending' ELSE 'assigned' END WHERE id = ? AND assigned_to IS ? AND lead_id IS ? AND status = ?`,
+        lead, backup, holder, mine ? 1 : 0, back ? null : now, holder, h.id, h.assigned_to == null ? null : h.assigned_to, h.lead_id == null ? null : h.lead_id, h.status);
+      if (!changesOf(x)) continue;
+      moved.add(h.claim_id);
+      if (!mine) continue;
+      await claimEvent(env, h.claim_id, who, back ? "unassigned" : "handoff_assigned", back ? name : to.name, { dept: h.dept, from: name }).run();
+      if (!back) await ledgerEmpFollow(env, h, to.id);
+    }
+    // the desk's ledger rows with their Emp ID that nobody worked yet (Regular submissions / posting): the new Emp ID is written at the next sync
+    const pu = await one(env, "SELECT emp_id FROM users WHERE id = ?", P), emp = String((pu && pu.emp_id) || "").trim().toUpperCase(), toEmp = String(to.emp_id || "").trim().toUpperCase();
+    if (emp && toEmp && LEDGER_DESK[r.desk]) for (const lg of await all(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND active = 1 AND history = 0", cl.id, r.desk)) {
+      if (jsonObj(lg.sync_json).read_only) continue;
+      const rs = (await all(env, "SELECT rid, claim_id, next_step, status, gone, work_day, work_json, data_json FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND next_step = '' AND work_json = '' AND UPPER(TRIM(CASE WHEN emp_set <> '' THEN emp_set ELSE emp_id END)) = ?", lg.id, emp)).filter((x) => ledgerToWork(x, lg.kind));
+      for (const part of chunks(rs.map((x) => x.rid), 500)) await run(env, "UPDATE ledger_rows SET emp_set = ? WHERE ledger_id = ? AND next_step = '' AND work_json = '' AND rid IN (SELECT value FROM json_each(?))", toEmp, lg.id, JSON.stringify(part));
+      rs.forEach((x) => moved.add(x.claim_id || "row:" + x.rid));
+    }
+  }
+  if (moved.size) {
+    await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), to.id, now, str(`${moved.size} open ${SERVICE_NAME[r.desk]} claim${moved.size === 1 ? "" : "s"} of ${cl.name} moved from ${name || "someone"}, who was taken off the client.`, 300), r.desk === "ar" ? "queue" : "handoffs", cl.id);
+    if (byId.has(P)) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), P, now, str(`${moved.size} open ${SERVICE_NAME[r.desk]} claim${moved.size === 1 ? " was" : "s were"} taken off your list: you were taken off ${cl.name}, so ${moved.size === 1 ? "it" : "they"} went to ${r.role === "resp" ? "who works it now" : to.name}.`, 300), r.desk === "ar" ? "queue" : "handoffs", cl.id);
+    await audit(env, who, "client.claimsMoved", cl.id, `${SERVICE_NAME[r.desk]}: ${moved.size} open claims of ${name} moved to ${r.role === "resp" ? "who works it now" : to.name}`);
+  }
+  return moved.size;
+}
+/* Once: the people taken off before this version, from the bell lines of the last two weeks (noticeResponsibility writes one each time). */
+async function roleLeftBefore(env) {
+  if (await getSetting(env, "role_left_filled", 0)) return;
+  const byLabel = Object.entries(RESP_LABEL).filter(([k]) => k !== "submission_check_person").map(([k, v]) => [` (${v}).`, k.split("_")[0]]);
+  const users = await all(env, "SELECT * FROM users WHERE active = 1"), cls = new Map((await all(env, "SELECT * FROM clients")).map((c) => [c.id, c])), put = [];
+  for (const x of await all(env, "SELECT user_id, client_id, at, text FROM user_notices WHERE text LIKE '% took you off %' ORDER BY at")) {
+    const hit = byLabel.find(([l]) => String(x.text).endsWith(l)), cl = cls.get(x.client_id);
+    if (hit && cl && !onCardFor(cl, hit[1], x.user_id, users)) put.push(env.DB.prepare("INSERT OR IGNORE INTO role_left (client_id, user_id, desk, role, at) VALUES (?,?,?,'lead',?)").bind(cl.id, x.user_id, hit[1], x.at));
+  }
+  if (put.length) await batchAll(env, put, 40);
+  await setSetting(env, "role_left_filled", 1);
+}
+/* The desk pages of a desk's team lead: a client whose card they were taken off is not on them any more, even while the client stays in their
+   Shastra projects or shares. "client|dept", as deskSetFor. AR's team leads and the admin watch the desks as before. */
+async function deskLeftSet(env, user) {
+  const out = new Set();
+  if (!user || user.is_admin || user.role !== "supervisor" || !userDesk(user)) return out;
+  const rows = await all(env, "SELECT client_id, desk FROM role_left WHERE user_id = ? AND role = 'lead' AND desk <> 'ar'", user.id);
+  if (!rows.length) return out;
+  const cls = new Map((await all(env, `SELECT * FROM clients WHERE id IN ${IN_LIST}`, listArg([...new Set(rows.map((r) => r.client_id))]))).map((c) => [c.id, c])), users = await all(env, "SELECT * FROM users WHERE active = 1");
+  for (const r of rows) { const cl = cls.get(r.client_id); if (cl) for (const d of leftDepts(cl, r.desk, user.id, users)) out.add(cl.id + "|" + d); }
+  return out;
 }
 /* Open hand-offs of someone who is switched off: they go to the backup, or to whoever the client's profile now names. */
 async function rerouteHandoffs(env, userId, clientId = null) {
@@ -14789,9 +14913,10 @@ const OPS = {
     }
     await run(env, "UPDATE clients SET resp_team_json = ? WHERE id = ?", JSON.stringify(saved), c.id);
     const after = deskResponsible({ ...c, resp_team_json: JSON.stringify(saved) }, dept, users);
+    const moved = await roleLeft(env, user, c, { ...c, resp_team_json: JSON.stringify(saved) });
     const nm = (ids) => ids.map((id) => (users.find((u) => u.id === id) || {}).name || "someone").join(", ") || "nobody";
     await audit(env, user, "client.deskTeam", c.id, `${SERVICE_NAME[dept] || dept} · who works it: ${nm(before.ids)} → ${after.auto ? "from Shastra: " : ""}${nm(after.ids)}`);
-    return { ok: true, team: after.ids, auto: after.auto };
+    return { ok: true, team: after.ids, auto: after.auto, moved };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
   "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
@@ -17768,7 +17893,7 @@ const OPS = {
         ...(show && show.said.length ? [env.DB.prepare("UPDATE clients SET files_show_json = ? WHERE id = ?").bind(show.json, ex.id)] : []),
       ]);
       if (p) {
-        for (const d of ["posting", "submission", "rejection"]) { const [, l, b] = RESP_COLS[d]; if (p.cols[l]) await followHandoffs(env, ex.id, d, p.cols[l], p.cols[b]); }
+        for (const d of ["posting", "submission", "rejection", "ev"]) { const [, l, b] = RESP_COLS[d]; if (p.cols[l]) await followHandoffs(env, ex.id, d, p.cols[l], p.cols[b]); }
         if (p.cols.submission_check_person) await followHandoffs(env, ex.id, "subcheck", p.cols.submission_check_person);
         const after = await describeProfile(env, { ...ex, ...p.cols, scope_json: JSON.stringify(p.scope), targets_json: JSON.stringify(p.targets) });
         changes.push(...diffLines(before, after));
@@ -17856,7 +17981,7 @@ const OPS = {
       // Everything else kept per client: the escalation tracker, shares, RACI, insurance limits, month-end, snapshots, notices, team tasks, holds and the rest.
       env.DB.prepare("DELETE FROM ev_folder_files WHERE folder_id IN (SELECT id FROM ev_folders WHERE client_id = ?)").bind(ex.id),
       ...["client_columns", "client_column_files", "ev_folders", "ev_reminders", "apt_plans", "escalations", "client_access", "raci", "payer_limits", "client_monthend", "client_snapshots", "inv_snapshots", "user_notices", "availability", "detail_uploads",
-        "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds", "auto_alloc_runs"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
+        "ev_rows", "ev_batches", "creport_edits", "client_log", "digest_runs", "digest_log", "note_templates", "team_tasks", "tat_holds", "auto_alloc_runs", "role_left"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
       env.DB.prepare("DELETE FROM claims WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM batches WHERE client_id = ?").bind(ex.id),
       env.DB.prepare("DELETE FROM allocations WHERE client_id = ?").bind(ex.id),
@@ -19721,7 +19846,7 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
-    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user);
+    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user); user.left_set = await deskLeftSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 } = F;
     // finished work whose hand-off was cleared with an old inventory still counts (keptDeskWork), after the others in the list
     const kept = await keptForList(env, user, payload, F), keptRows = keptInView(keptShown(user, kept, F), view);
@@ -19799,7 +19924,7 @@ const OPS = {
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
-    user.desk_set = await deskSetFor(env, user); user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user);
+    user.desk_set = await deskSetFor(env, user); user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user); user.left_set = await deskLeftSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, now } = F;
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
@@ -19836,9 +19961,11 @@ const OPS = {
     const depts = evOnly(user) ? ["ev"] : DESK_DEPTS[dept];
     const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), now = Date.now();
     const w = [`h.dept IN (${depts.map(() => "?").join(",")})`], a = [...depts];
-    if (!(user.is_admin || (user.role === "supervisor" && !user.scope))) {
+    const lset = await deskLeftSet(env, user), left = lset.size ? JSON.stringify([...lset]) : "";
+    if (!(user.is_admin || (user.role === "supervisor" && !user.scope && !left))) {
       const or = ["h.lead_id = ?", "h.backup_id = ?", "h.assigned_to = ?"]; a.push(user.id, user.id, user.id);
-      if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); a.push(listArg(user.scope)); }
+      if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}${left ? DESK_LEFT_SQL : ""}`); a.push(listArg(user.scope), ...(left ? [left] : [])); }
+      else if (left && !user.scope) { or.push("1 = 1" + DESK_LEFT_SQL); a.push(left); }
       w.push("(" + or.join(" OR ") + ")");
     }
     if (payload.client_id) { w.push("h.client_id = ?"); a.push(str(payload.client_id, 60)); }
@@ -24005,6 +24132,8 @@ const WORKER = {
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
+      // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
+      try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
