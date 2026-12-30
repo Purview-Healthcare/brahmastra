@@ -250,11 +250,11 @@ what they need.
   audit screen, on top of the claim for the biller ("QA rework: fix all N of these"), with a "QA rework" badge on My day, and
   on the claim timeline. Done once the biller saves an entry on the claim after the audit. Test: suite155.
 - **Every rework shows on the biller's My day (owner, 30 Dec 2026: "14 claims were assigned to the user for rework, Brahmastra is displaying
-  only 6"; server 2.293.0 / page 2.343.0).** The box **QA rework to do** lists all of them with what to fix and where the claim is now. On their
+  only 6"; server 2.296.0 / page 2.346.0).** The box **QA rework to do** lists all of them with what to fix and where the claim is now. On their
   list: *Open and fix*, done once an entry is saved. Somewhere else (a desk has it, Posting closed it, someone else holds it): the claim does not
   move; the biller corrects the work and presses **Fixed it** with a note, which the auditor sees on Audit › Rework. A take-back to the pool
   leaves claims with rework still to do on their biller's list and says how many stayed; one found in the pool goes back to that biller within
-  the hour (reworkHome). Test: suite275, shot-myrework.cjs.
+  the hour (reworkHome). Test: suite280, shot-myrework.cjs.
 - **Quality everywhere** (client card, Team status, stack ranking, SLA, emails, digest) counts these audits, by the month they
   were submitted. Each audit is also **written into the client's monthly QA tracker** (Audit Data: its typed columns, the error
   columns by name; formula columns untouched), so Sasha's Third Eye reads it as before; a changed audit is written again in its
