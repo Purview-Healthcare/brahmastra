@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.274.0";
+const VERSION = "2.275.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -13694,11 +13694,11 @@ const OPS = {
     // limited per address (2.121.0): LOOKUP_MAX name searches an hour
     if (!(await takeHit(env, "find:" + caller, LOOKUP_MAX, Date.now() - 3600000))) throw new ApiError(429, "Too many name searches from this network in the last hour. Wait a little, or sign in with Email code.");
     const like = likeAny(q);
-    // anyone on the internet may ask (2.273.0, owner 30 Dec 2026, security check point 8): the name and a part of the email only, and an Emp ID finds
+    // anyone on the internet may ask (2.273.0, owner 30 Dec 2026, security check point 8): the name, the designation (owner, 30 Dec: "keep their designation visible", 2.275.0) and a part of the email only, and an Emp ID finds
     // its person only when typed whole
-    const rows = await all(env, `SELECT id, name, email, email_missing, role FROM users
+    const rows = await all(env, `SELECT id, name, designation, email, email_missing, role FROM users
       WHERE active = 1 AND (lower(name) LIKE ?${LIKE_ESC} OR lower(emp_id) = ? OR (role = 'admin' AND ? LIKE '%admin%')) ORDER BY role = 'admin' DESC, name LIMIT 8`, like, q, q);
-    return { matches: rows.map((u) => ({ id: u.id, name: u.name, ...(u.role === "admin" ? { admin: true } : {}), email_hint: u.email_missing ? "" : maskEmail(u.email) })) };
+    return { matches: rows.map((u) => ({ id: u.id, name: u.name, designation: u.role === "admin" ? "Admin" : u.designation || "", ...(u.role === "admin" ? { admin: true } : {}), email_hint: u.email_missing ? "" : maskEmail(u.email) })) };
   },
   /* Access Admin: a one-time code goes to the admin's mailbox; no password step. */
   "auth.adminCode": async ({ env, payload }) => {

@@ -71,7 +71,7 @@ const same = []; for (let n = 0; n < 6; n++) same.push((await from("2001:db8:1:3
 ok("one network's many IPv6 addresses count as one", v6.join() === "401,401,401,401,423,423" && same.join() === v6.join(), [v6, same]);
 
 console.log("\n## 8. The public name search");
-r = await pub("auth.lookup", { q: "arun" }); ok("a name shows with a part of the email, and nothing else", r.matches.length === 1 && Object.keys(r.matches[0]).sort().join() === "email_hint,id,name", r);
+r = await pub("auth.lookup", { q: "arun" }); ok("a name shows with the designation and a part of the email, and nothing else", r.matches.length === 1 && Object.keys(r.matches[0]).sort().join() === "designation,email_hint,id,name", r);
 r = await pub("auth.lookup", { q: "a1" }); ok("an Emp ID typed whole finds its person", r.matches.some((m) => m.name === "Arun Agent"), r);
 ok("a part of one finds nobody by ID", !(await pub("auth.lookup", { q: "a" + "" })).matches.length && !(await pub("auth.lookup", { q: "t1x" })).matches.length);
 const say = []; for (const id of [arun, await uid("bela" + D)]) say.push(await from("198.51.100.77", "auth.loginById", { user_id: id, passHash: await sha("zz") }));
