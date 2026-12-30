@@ -1,4 +1,5 @@
-/* Suite 241 (owner, 29 Dec 2026; server 2.262.0): a new client's Submission and Posting ledgers are made by themselves. Made-up people only. */
+/* Suite 241 (owner, 29 Dec 2026; server 2.262.0): a new client's Submission and Posting ledgers are made by themselves, once their
+   report columns are gone through (2.286.0, owner, 30 Dec 2026: suite270). Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
@@ -74,7 +75,10 @@ const users = (await A("users.list")).users, U = {};
 for (const e of feed) { const u = users.find((x) => x.name === e.name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); U[e.emp_id] = { ...u, as: as((await login(u.email, "pw-" + u.email)).token) }; }
 const mine = (id, more = "") => rows("SELECT kind, month, mode, item_id, web_url, created_by_name FROM ledgers WHERE client_id = ?" + more + " ORDER BY kind", id);
 const kinds = async (id) => (await mine(id)).map((l) => l.kind).join();
-const add = async (name, scope) => (await A("clients.save", { name, locations: ["Main"], profile: { scope, targets: { ...(scope.includes("ar") ? { ar: 40 } : {}), ...(scope.includes("ev") ? { ev: 25 } : {}) },
+// Add client sends every report file the lead went through, kept as it is
+const COLS = { posting: { hide: [], add: [] }, submission: { hide: [], add: [] } };
+const keep = (id) => A("columns.save", { client_id: id, file: "submission", hide: [], add: [], seen: 0, keep: true });
+const add = async (name, scope) => (await A("clients.save", { name, columns: COLS, locations: ["Main"], profile: { scope, targets: { ...(scope.includes("ar") ? { ar: 40 } : {}), ...(scope.includes("ev") ? { ev: 25 } : {}) },
   tat: { posting: 24, submission: 24 }, resp: { ar: { lead: U.T1.id }, ev: { lead: U.T1.id }, posting: { lead: U.X1.id }, submission: { lead: U.Q1.id }, subcheck: { mode: "biller", lead: "" } } } })).client;
 // the files are made after the answer: wait until the work behind it is over
 const settle = async () => { let n = -1; while (n !== OD.calls.length) { n = OD.calls.length; await new Promise((r) => setTimeout(r, 400)); } };
@@ -100,14 +104,15 @@ await settle();
 ok("Submission only: no Posting ledger", (await kinds(lake.id)) === "submission", await kinds(lake.id));
 ok("AR only: no ledger", (await kinds(arOnly.id)) === "", await kinds(arOnly.id));
 
-S("Submission ticked later on the client card: its ledger comes at once, no hourly job");
+S("Submission ticked later on the client card: its ledger comes once its columns are gone through, no hourly job");
 {
   const cafe = await add("Harbor Eye Care", ["ar"]); await settle();
   ok("AR only: none yet", (await kinds(cafe.id)) === "", await kinds(cafe.id));
   const edit = (scope) => A("clients.save", { id: cafe.id, name: "Harbor Eye Care", profile: { scope, targets: { ar: 40 }, tat: { posting: 24, submission: 24 },
     resp: { ar: { lead: U.T1.id }, posting: { lead: U.X1.id }, submission: { lead: U.Q1.id }, subcheck: { mode: "biller", lead: "" } } } });
-  await edit(["ar", "submission"]); await settle();
-  ok("Submission ticked and saved: the Submission ledger is there", (await kinds(cafe.id)) === "submission", await kinds(cafe.id));
+  await edit(["ar", "submission"]); await settle(); ok("Submission ticked and saved: it waits for its columns", (await kinds(cafe.id)) === "");
+  await keep(cafe.id); await settle();
+  ok("columns kept: the Submission ledger is there", (await kinds(cafe.id)) === "submission", await kinds(cafe.id));
   await edit(["ar", "submission"]); await settle();
   ok("saved again: still one", (await mine(cafe.id)).length === 1);
   await A("clients.save", { id: cafe.id, name: "Harbor Eye Care", code: "HEC" }); await settle();
@@ -125,8 +130,10 @@ S("The hourly job makes a missing one");
   ok("the OneDrive file already there is used, not a second one", files === 2 && [...OD.items.values()].filter((x) => /Ledger - Hilltop/.test(x.name)).length === 2, files);
   ok("nothing for an inactive client, nor for AR only", (await kinds(lake.id)) === "" && (await kinds(arOnly.id)) === "");
   await DB.prepare("UPDATE clients SET scope_json = ? WHERE id = ?").bind(JSON.stringify(["ar", "submission"]), arOnly.id).run();
+  await hourly(); ok("Submission added to the scope later: it waits for its columns", (await kinds(arOnly.id)) === "");
+  await DB.prepare("INSERT INTO client_columns (client_id, file, at) VALUES (?, 'submission', 1)").bind(arOnly.id).run();
   for (let i = 0; i < 2; i++) await hourly();
-  ok("Submission added to the scope later: its ledger comes", (await kinds(arOnly.id)) === "submission", await kinds(arOnly.id));
+  ok("columns kept: its ledger comes", (await kinds(arOnly.id)) === "submission", await kinds(arOnly.id));
   const n = (await rows("SELECT COUNT(*) AS n FROM ledgers"))[0].n; await hourly();
   ok("then nothing more is made", (await rows("SELECT COUNT(*) AS n FROM ledgers"))[0].n === n);
 }

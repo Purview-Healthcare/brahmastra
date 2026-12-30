@@ -20,7 +20,7 @@ await save("ar", ["CPT"], []); await scope(cl.id, ["posting"]);
 ok("a scope that is no longer done does not count", !(await one()).cols_changed.length);
 
 console.log("\n## The page");
-ok("the card: Report columns, then Workflow, for everyone who sees the card's settings", /\{!ro && <ClientColumnsLine c=\{c\} onSaved=\{reload\} \/>\}\n\s*\{!ro && <ClientWorkflowLine c=\{c\}/.test(src));
+ok("the card: Report columns, then Workflow, for everyone who sees the card's settings", /\{!ro && <ClientColumnsLine c=\{c\} onSaved=\{[^\n]*\} \/>\}\n\s*\{!ro && <ClientWorkflowLine c=\{c\}/.test(src));
 ok("the hidden buttons in Files and in the ⋯ menu are gone (one place, in plain view)", !/setColsFor/.test(src) && !/id="pstep-cols"><summary>/.test(src));
 const more = src.slice(src.indexOf("function ProfileMore("), src.indexOf("const CLIENT_ACTION"));
 ok("Edit profile: 6 Report columns, 7 Workflow, then Quality & Audit", /<Step n="cols" no=\{no\("cols"\)\} title="Report columns"[\s\S]*<Step n="wf" no=\{no\("wf"\)\} title="Workflow"[\s\S]*<Step n="6" no=\{no\("6"\)\} title="Quality & Audit"/.test(more));
