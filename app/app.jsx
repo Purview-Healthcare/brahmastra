@@ -2529,8 +2529,8 @@ const HELP_TOPICS = [
   { id: "claimsfilters", t: "Find claims (Claims page filters)", k: "claims page filter find search list state any posting submission turning 90 aged export", who: "Team leads and up", f: "l dl",
     s: ["Open Claims.", "It opens with every state. Use the filters to narrow the list.", "Any posting / submission shows claims by where they are on a desk.",
       "The age box has Turning 90 in 7 days and Turning 90 in 14 days.", "Tick claims to assign them, or download the list."], to: [["claims"]] },
-  { id: "attention", t: "Needs attention and Review", k: "needs attention review flagged escalation sent back answer biller department received date filter", who: "Team leads and up", f: "l",
-    s: ["Open Work, then Needs attention.", "On the left: Escalations, Client to send, Sent back by each desk (Posting, Submission, Rejections, the admin), and Every desk together. Claims with 3 or more follow-ups: Claims, the Follow-ups box.", "Received date shows only the claims that came in on the days you pick. Team tasks and Repeat denials are tabs at the top.", "Press Review on a claim and fill the four notes.",
+  { id: "attention", t: "Needs attention and Review", k: "needs attention review flagged escalation sent back answer biller department received date filter sort a to z payer balance dos search", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Needs attention.", "On the left: Escalations, Client to send, Sent back by each desk (Posting, Submission, Rejections, the admin), and Every desk together. Claims with 3 or more follow-ups: Claims, the Follow-ups box.", "Search, or filter by received date (the day it came in), payer, biller, reason and who sent it; More filters has location, DOS and balance. Press a heading to sort A to Z, again for Z to A. Team tasks and Repeat denials are tabs at the top.", "Press Review on a claim and fill the four notes.",
       "Send it to the biller who sent it, another biller, or back to the department.", "It turns red after 48 working hours."], to: [["attention"]] },
   { id: "qatracker", t: "The QA tracker and quality", k: "qa quality audit auditor tracker score fatal major rebuttal rework third eye final audit score sheet", who: "Team leads, auditors and up", f: "l dl",
     s: ["Every client gets a QA tracker each month in OneDrive: Brahmastra Reports › team lead › client › QA tracker. Open it from the client's card (Clients & locations) › Quality.",
@@ -3940,10 +3940,11 @@ function CallTimeCard({ clientId, locId, rangeMs, rangeLabel }) {
 }
 /* The desk's claims that cannot wait, by due time: on the desk dashboard and on the desk team lead's Needs attention. */
 function DeskUrgent({ d }) {
+  const ts = useTableSort(), WHY = { past: "Past TAT", soon: "Under", chase: "Chase the client", bounced: "Returned" };
   return (
     <div className="card"><div className="row between"><h3>Needs you now</h3><span className="tiny muted">past the TAT · under {d.due_soon_hours} hours left · client not answered in 3 working days · returned {d.bounce_limit}+ times</span></div>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Why</th><th>Claim</th><th>Client</th><th>With</th><th>Due</th></tr></thead>
-            <tbody>{d.attention.map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
+          <div className="table-wrap mt8"><table className="t"><thead><tr>{ts.Th("why", "Why")}{ts.Th("claim_no", "Claim")}{ts.Th("client_name", "Client")}{ts.Th("who", "With")}{ts.Th("due_at", "Due", "", { title: ATTN_OLD })}</tr></thead>
+            <tbody>{ts.sortRows(d.attention, { why: (x) => WHY[x.why] }).map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
               <td><span className="mono small">{x.claim_no || "–"}</span><div className="tiny muted">{x.patient} · {DEPT_NAME[x.dept]}</div></td><td className="small">{x.client_name}</td><td className="small">{x.who || "–"}</td><td className="small">{fmtWhen(x.due_at)}</td></tr>)}
               {!d.attention.length && <tr><td colSpan={5} className="muted">Nothing urgent. Everything is on time.</td></tr>}</tbody></table></div>
           {d.attention_total > d.attention.length && <div className="tiny muted mt8">The first {fmtInt(d.attention.length)} of {fmtInt(d.attention_total)} by due time. The rest are on the desk page.</div>}</div>
@@ -8992,11 +8993,12 @@ function useTflGive(onDone) {
     setBusy(false); };
   return { busy, give };
 }
-function TflRows({ rows, people, pick, setPick, give, busy, compact }) {
-  return <table className="tbl"><thead><tr><th>Claim #</th>{!compact && <th>Client</th>}<th>Named</th><th>Why</th><th>TFL in</th><th>Give to</th><th></th></tr></thead>
+function TflRows({ rows, people, pick, setPick, give, busy, compact, ts }) {
+  const th = (k, l, c, o) => (ts ? ts.Th(k, l, c, o) : <th>{l}</th>);   // the list in Needs attention sorts by its headings; the popup does not
+  return <table className="tbl"><thead><tr>{th("claim_no", "Claim #")}{!compact && th("client_name", "Client")}{th("named_name", "Named")}{th("why", "Why")}{th("tfl_in", "TFL in", "", { title: "Press for the fewest days first" })}{ts && <>{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}</>}<th>Give to</th><th></th></tr></thead>
     <tbody>{rows.map((r) => { const opts = people[r.client_id] || [], to = pick[r.id] || (r.suggest && r.suggest.id) || "";
       return <tr key={r.id}><td className="mono">{r.claim_no}</td>{!compact && <td>{r.client_name}</td>}<td>{r.named_name}</td><td className="small">{r.why}</td>
-        <td><span className={"badge " + (r.tfl_in < 0 ? "red" : r.tfl_in <= 6 ? "red" : "amber")}>{r.tfl_in < 0 ? "passed" : plural(r.tfl_in, "day")}</span></td>
+        <td><span className={"badge " + (r.tfl_in < 0 ? "red" : r.tfl_in <= 6 ? "red" : "amber")}>{r.tfl_in < 0 ? "passed" : plural(r.tfl_in, "day")}</span></td>{ts && <><td className="small">{r.payer || "–"}</td><td className="num">{fmtMoney(r.balance)}</td></>}
         <td><select className="input sm" aria-label={"Give claim " + r.claim_no + " to"} value={to} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.value }))}>
           <option value="">Pick a biller</option>{opts.filter((m) => m.id !== r.named_to).map((m) => <option key={m.id} value={m.id}>{m.name} · room {m.room} · {m.near} near TFL{r.suggest && r.suggest.id === m.id ? " (suggested)" : ""}</option>)}</select></td>
         <td><button className="btn sm primary" disabled={busy || !to} onClick={() => give([{ id: r.id, user_id: to }])}>Give</button></td></tr>; })}</tbody></table>;
@@ -9017,22 +9019,26 @@ function CsvBtn({ rows, make, name, label, style, title }) {
   return <button type="button" className="btn sm" style={style} disabled={!rows || !rows.length} title={title || "The rows shown here, with the filters on"}
     onClick={() => { try { downloadText(objCSV(rows.map(make)), safeName(name + " - " + csvDay()) + ".csv", { rows }); toast("Downloaded " + plural(rows.length, "row") + "."); } catch (e) { toast("Could not make the file: " + e.message, "err"); } }}>{label || "Download CSV"}</button>;
 }
+const NAMED_PICKS = [{ k: "named", label: "Named biller", ph: "Any biller", get: (r) => r.named_name }, { k: "why", label: "Why", ph: "Any reason", width: 230, get: (r) => r.why }, { k: "payer", label: "Payer", ph: "Any payer", get: (r) => r.payer }];
 function TflNamedView({ clientId, onChanged }) {
   const q = useRpc("attention.tflNamed", { client_id: clientId || undefined }, [clientId]);
-  const [pick, setPick] = useState({});
+  const [pick, setPick] = useState({}), flt = useAttnFilter(NAMED_PICKS), ts = useTableSort();
   const { busy, give } = useTflGive(() => { q.reload(); onChanged && onChanged(); });
   if (q.loading && !q.data) return <Loading />;
   if (q.error) return <div className="alert err">{q.error}</div>;
   const d = q.data || { rows: [], people: {} };
   if (!d.rows.length) return <div className="alert info">Nothing here: no claim named for a biller is near TFL without someone to work it in time.</div>;
-  const all = d.rows.map((r) => ({ id: r.id, user_id: pick[r.id] || (r.suggest && r.suggest.id) || "" })).filter((x) => x.user_id);
+  const rows = ts.sortRows(flt.keep(d.rows), { balance: (r) => attnMoney(r.balance) }), all = rows.map((r) => ({ id: r.id, user_id: pick[r.id] || (r.suggest && r.suggest.id) || "" })).filter((x) => x.user_id);
   return <div className="stack">
     <div className="alert err"><b>{plural(d.rows.length, "claim")} near TFL (under {d.days} days)</b> need a new biller. The next working day is {fmtDate(d.next)}.</div>
-    <TflRows rows={d.rows} people={d.people} pick={pick} setPick={setPick} give={give} busy={busy} />
+    <div className="row attn-f" style={{ marginBottom: 0 }}>{flt.find}{flt.boxes(d.rows)}{flt.moreBtn}{flt.clear()}<span className="small muted">{rows.length} of {d.rows.length}</span></div>
+    {flt.moreRow(d.rows)}
+    {!rows.length && <Empty>{ATTN_NO_MATCH}</Empty>}
+    <TflRows ts={ts} rows={rows} people={d.people} pick={pick} setPick={setPick} give={give} busy={busy} />
     <div className="row"><button className="btn primary" disabled={busy || !all.length} onClick={() => give(all)}>Give all as suggested ({fmtInt(all.length)})</button>
       <span className="tiny muted">Suggested: in today and on the next working day, room under today's limit, the fewest claims near TFL.</span>
-      <AttnCsv rows={d.rows} name="named-biller-cant-take-it.csv" cols={[{ key: "claim_no", label: "Claim #" }, { key: "client_name", label: "Client" }, { key: "named_name", label: "Named biller" }, { key: "why", label: "Why" },
-        { label: "TFL in (days)", get: (r) => r.tfl_in }, { label: "Suggested biller", get: (r) => (r.suggest && r.suggest.name) || "" }]} /></div>
+      <AttnCsv rows={rows} name="named-biller-cant-take-it.csv" cols={[{ key: "claim_no", label: "Claim #" }, { key: "client_name", label: "Client" }, { key: "named_name", label: "Named biller" }, { key: "why", label: "Why" },
+        { label: "TFL in (days)", get: (r) => r.tfl_in }, { label: "Suggested biller", get: (r) => (r.suggest && r.suggest.name) || "" }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} /></div>
   </div>;
 }
 const TFL_SNOOZE = "brahmastra:tfl-snooze";
@@ -9300,29 +9306,68 @@ function RecvFilter({ recv, setRecv }) {
       <input className="input sm" type="date" value={b} max={t} onChange={(e) => setRecv({ k, a, b: e.target.value })} aria-label="Received to" /></span>}</div>;
 }
 const RECV_NONE = "Nothing received on these dates. Pick Any date to see all.";
+/* The filters of a Needs attention list (owner, 30 Dec 2026, page 2.339.0: "need more filter option & a filter direclty in tab to A to z").
+   picks: the lists to choose from ({ k, label, ph, get, more }); more: under More filters, and not shown when there is nothing to choose
+   between. range: DOS and balance too. The number at a choice counts the rows left with the other filters on. One set for every list, so
+   they all look and work the same; the headings sort (useTableSort). */
+const ATTN_PAYER = { k: "payer", label: "Payer", ph: "Any payer", get: (r) => r.payer };
+const ATTN_LOC = { k: "location", label: "Location", ph: "Any location", get: (r) => r.location_name, more: true };
+const ATTN_FIND = [(r) => r.claim_no, (r) => r.account_no, (r) => r.patient, (r) => r.payer, (r) => r.note, (r) => r.last_note, (r) => r.reason];
+const attnMoney = (v) => { const n = Number(v); return v == null || v === "" || !isFinite(n) ? "" : n; };
+function attnKeep(r, f, picks, skip) {
+  const s = (f.q || "").trim().toLowerCase(), dos = String(r.dos || "").slice(0, 10), bal = attnMoney(r.balance);
+  return (!s || ATTN_FIND.some((g) => String(g(r) || "").toLowerCase().includes(s)))
+    && picks.every((p) => p.k === skip || !f[p.k] || String(p.get(r) || "") === f[p.k])
+    && (!f.dos_a || (!!dos && dos >= f.dos_a)) && (!f.dos_b || (!!dos && dos <= f.dos_b))
+    && (!f.bal_a || (bal !== "" && bal >= Number(f.bal_a))) && (!f.bal_b || (bal !== "" && bal <= Number(f.bal_b)));
+}
+function attnChoices(rows, f, p, picks) {
+  const m = new Map(); for (const r of rows) { const v = String(p.get(r) || ""); if (v) m.set(v, (m.get(v) || 0) + (attnKeep(r, f, picks, p.k) ? 1 : 0)); }
+  return [...m].filter(([v, n]) => n || v === f[p.k]).sort((a, b) => cmpVals(a[0], b[0])).map(([v, n]) => ({ id: v, label: v, sub: fmtInt(n) }));
+}
+const ATTN_RANGE = ["dos_a", "dos_b", "bal_a", "bal_b"];
+function useAttnFilter(picks, range = true) {
+  const [f, setF] = useState({}), [more, setMore] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v || "" })), on = Object.values(f).some(Boolean);
+  const keep = (rows) => rows.filter((r) => attnKeep(r, f, picks));
+  const pickBox = (p, rows) => { const o = attnChoices(rows, f, p, picks); if (p.more && o.length < 2 && !f[p.k]) return null;
+    return <Field key={p.k} label={p.label}><Combo sm width={p.width || 150} value={f[p.k] || ""} onChange={(v) => set(p.k, v)} placeholder={p.ph} options={o} /></Field>; };
+  const input = (k, label, type) => <input className={"input sm" + (type === "number" ? " attn-num" : "")} type={type} min={type === "number" ? 0 : undefined} value={f[k] || ""} onChange={(e) => set(k, e.target.value)} aria-label={label} placeholder={type === "number" ? (k === "bal_a" ? "from" : "to") : undefined} />;
+  const find = <Field label="Search"><input className="input sm attn-find" type="search" value={f.q || ""} onChange={(e) => set("q", e.target.value)} placeholder="Claim #, patient, note…" /></Field>;
+  const boxes = (rows) => picks.filter((p) => !p.more).map((p) => pickBox(p, rows));
+  const hidden = picks.filter((p) => p.more).map((p) => p.k).concat(range ? ATTN_RANGE : []), nMore = hidden.filter((k) => f[k]).length;
+  const moreBtn = hidden.length > 0 && <button type="button" className={"btn sm" + (nMore ? " on" : "")} aria-expanded={more} onClick={() => setMore(!more)}>More filters{nMore ? " (" + nMore + ")" : ""} {more ? "▴" : "▾"}</button>;
+  const moreRow = (rows) => (more ? <div className="row attn-more">{picks.filter((p) => p.more).map((p) => pickBox(p, rows))}
+    {range && <><FieldGroup label="DOS"><span className="recv-c">{input("dos_a", "DOS from", "date")}<span className="tiny muted">to</span>{input("dos_b", "DOS to", "date")}</span></FieldGroup>
+      <FieldGroup label="Balance $"><span className="recv-c">{input("bal_a", "Balance from", "number")}<span className="tiny muted">to</span>{input("bal_b", "Balance to", "number")}</span></FieldGroup></>}</div> : null);
+  const clear = (also) => (on || also ? <button type="button" className="btn sm link" onClick={() => { setF({}); also && also(); }}>Clear filters</button> : null);
+  return { on, keep, find, boxes, moreBtn, moreRow, clear };
+}
+const ATTN_NO_MATCH = "No claim matches these filters. Press Clear filters to see all.";
 /* What an empty list says when a card on top is picked. */
 const attnEmpty = (pick, what, normal) => (pick === "late" ? "Nothing " + what + " is past the 48 working hours." : pick === "held" ? "Nothing " + what + " is on hold." : normal);
 const attnHold = (kind, r, { tat, onHold, onTat }) => { const x = tat && tat.of(kind, r.id); if (!x) return null;
   return <HoldCell hold={x.state === "held" ? { ...x.hold, active: true } : x.hold_past ? { ...x.hold_past, active: false } : null} late={x.state === "late"} canHold={x.can_hold} onChanged={onTat} onHold={() => onHold(x)} />; };
 /* Repeat denials: the same claim denied again for the same reason (still being worked), and the payer and reason on 3 or more
    claims in 30 days (fix it at the source: a setup, a code, a payer rule), each with what led to payment before. */
+const REPEAT_PICKS = [{ k: "reason", label: "Reason", ph: "Any reason", width: 230, get: (r) => r.reason }, ATTN_PAYER, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller }];
 function RepeatDenialsView({ ctx, me, clientId }) {
   const q = useRpc("denials.repeats", { client_id: clientId || undefined }, [clientId]);
   const [open, setOpen] = useState(null);
-  const d = q.data;
+  const d = q.data, flt = useAttnFilter(REPEAT_PICKS, false), ts = useTableSort(), ps = useTableSort(), claims = d ? ts.sortRows(flt.keep(d.claims)) : [];
   const worked = (wk, payer) => wk && wk.top.length ? <><span className="tiny muted">What led to payment {wk.any_payer ? "at this client (any payer)" : "with " + payer}:</span><div className="small">{wk.top.map((t) => <div key={t.action}><b>{t.action}</b> <span className="muted">paid {t.paid} of {t.tried}</span></div>)}</div></>
     : <span className="tiny muted">Nothing has led to payment for this reason yet: a team lead decides the next step.</span>;
   return (
     <div className="stack">
       {q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Loading label="Loading…" /></div> : <>
         <div className="card tight"><div className="row between" style={{ padding: "12px 14px 0" }}><h3 style={{ margin: 0 }}>Denied again for the same reason <span className="badge amber" style={{ marginLeft: 6 }}>{fmtInt(d.total != null ? d.total : d.claims.length)}</span></h3><span className="tiny muted">still being worked · last 12 months{d.total > d.claims.length ? ` · the latest ${fmtInt(d.claims.length)} of ${fmtInt(d.total)} listed` : ""}</span></div>
-          {!d.claims.length ? <Empty>No claim has been denied twice for the same reason.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>Client</th><th>Claim #</th><th>Payer</th><th>Reason</th><th className="r">Times</th><th>Last denied</th><th>Last action</th><th>What worked before</th><th>Biller</th><th></th></tr></thead>
-            <tbody>{d.claims.map((r) => <tr key={r.claim_id + r.reason}><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.payer || "–"}</td><td className="small"><b>{r.reason}</b></td>
+          {!d.claims.length ? <Empty>No claim has been denied twice for the same reason.</Empty> : <><div className="row attn-f" style={{ padding: "10px 14px 0" }}>{flt.find}{flt.boxes(d.claims)}{flt.clear()}<span className="small muted">{claims.length} of {d.claims.length}</span></div>{!claims.length && <Empty>{ATTN_NO_MATCH}</Empty>}<div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr>{ts.Th("client_name", "Client")}{ts.Th("claim_no", "Claim #")}{ts.Th("payer", "Payer")}{ts.Th("reason", "Reason")}{ts.Th("times", "Times", "r", { first: "desc" })}{ts.Th("last_at", "Last denied", "", { first: "desc" })}{ts.Th("last_action", "Last action")}<th>What worked before</th>{ts.Th("biller", "Biller")}<th></th></tr></thead>
+            <tbody>{claims.map((r) => <tr key={r.claim_id + r.reason}><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.payer || "–"}</td><td className="small"><b>{r.reason}</b></td>
               <td className="num"><span className="badge red">{r.times}×</span></td><td className="small">{fmtWhen(r.last_at)}</td><td className="small">{r.last_action || "–"}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td><td className="small">{r.biller || "–"}</td>
-              <td className="r"><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button></td></tr>)}</tbody></table></div>}</div>
+              <td className="r"><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button></td></tr>)}</tbody></table></div></>}</div>
         <div className="card tight"><div className="row between" style={{ padding: "12px 14px 0" }}><h3 style={{ margin: 0 }}>Same payer and reason, 3 or more claims in 30 days <span className="badge amber" style={{ marginLeft: 6 }}>{d.patterns.length}</span></h3><span className="tiny muted">fix it at the source: a setup, a code, a payer rule</span></div>
-          {!d.patterns.length ? <Empty>No payer and reason repeats on 3 or more claims in the last 30 days.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>Client</th><th>Payer</th><th>Reason</th><th className="r">Claims</th><th className="r">Balance</th><th>Last</th><th>What worked before</th></tr></thead>
-            <tbody>{d.patterns.map((r) => <tr key={r.client_id + r.payer + r.reason}><td className="small">{r.client_name}</td><td className="small"><b>{r.payer || "–"}</b></td><td className="small">{r.reason}</td><td className="num">{fmtInt(r.claims)}</td><td className="num">{fmtMoney(r.bal)}</td><td className="small">{fmtWhen(r.last_at)}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td></tr>)}</tbody></table></div>}</div>
+          {!d.patterns.length ? <Empty>No payer and reason repeats on 3 or more claims in the last 30 days.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr>{ps.Th("client_name", "Client")}{ps.Th("payer", "Payer")}{ps.Th("reason", "Reason")}{ps.Th("claims", "Claims", "r", { first: "desc" })}{ps.Th("bal", "Balance", "r", { first: "desc" })}{ps.Th("last_at", "Last", "", { first: "desc" })}<th>What worked before</th></tr></thead>
+            <tbody>{ps.sortRows(d.patterns).map((r) => <tr key={r.client_id + r.payer + r.reason}><td className="small">{r.client_name}</td><td className="small"><b>{r.payer || "–"}</b></td><td className="small">{r.reason}</td><td className="num">{fmtInt(r.claims)}</td><td className="num">{fmtMoney(r.bal)}</td><td className="small">{fmtWhen(r.last_at)}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td></tr>)}</tbody></table></div>}</div>
       </>}
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => { setOpen(null); q.reload(); }} onChanged={() => q.reload()} />}
     </div>
@@ -10007,6 +10052,14 @@ function DigestDashboard({ params, go }) {
 }
 /* Sent back by Posting / Submission / Rejections with "Need assistance from AR": the AR team lead sees what came back, why, and
    whether the biller has picked it up. A row leaves once AR saves a work entry on the claim. */
+const attnClient = (r) => [r.client_name, r.location_name].filter(Boolean).join(" · "), ATTN_OLD = "Press for the oldest first, press again for the newest", ATTN_SMALL = "Press for the smallest first, press again for the largest";
+const BACK_PICKS = [{ k: "dept", label: "Department", ph: "All", get: (r) => r.dept_label }, { k: "reason", label: "Why AR is needed", ph: "All reasons", width: 210, get: (r) => r.reason },
+  { k: "by", label: "Sent back by", ph: "Anyone", get: (r) => r.done_by_name }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller_name || "Not on a desk" }, ATTN_PAYER, ATTN_LOC,
+  { k: "returns", label: "Times returned", ph: "Any", more: true, get: (r) => (r.returns >= 3 ? "3 or more" : r.returns === 2 ? "2 times" : "Once") }];
+const ASK_PICKS = [{ k: "reason", label: "What is needed", ph: "Anything", width: 210, get: (r) => r.reason }, { k: "dept", label: "Department", ph: "All", get: (r) => r.dept_label },
+  { k: "by", label: "Asked by", ph: "Anyone", get: (r) => r.asked_by }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller_name || "Nobody" }, ATTN_PAYER, ATTN_LOC];
+const FLAG_PICKS = [{ k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.escalated_by_name || r.assigned_name }, ATTN_PAYER, { k: "status", label: "Last status", ph: "Any status", width: 190, get: (r) => r.last_status_code },
+  { k: "sub", label: "Last sub-status", ph: "Any sub-status", width: 210, more: true, get: (r) => r.last_sub_status }, { k: "flag", label: "Returned by a desk", ph: "Any", width: 210, more: true, get: (r) => r.flag_label }, ATTN_LOC];
 const ADMIN_RETURN_UI = "Returned to AR by the admin";
 const deskCatOf = (r) => (r.reason === ADMIN_RETURN_UI ? "admin" : r.dept === "subcheck" ? "submission" : r.dept);
 function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, recv, setRecv, onHold, onTat, only = "" }) {
@@ -10014,37 +10067,35 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
   const [open, setOpen] = useState(null);
   const [review, setReview] = useState(null);
   // filters and bulk give for review (2.123.1): the department, the reason, who sent it, the biller, and reviewed or not
-  const [f, setF] = useState({ dept: "", reason: "", by: "", biller: "", show: "todo" });
+  const [show, setShow] = useState("todo"), flt = useAttnFilter(only ? BACK_PICKS.filter((p) => p.k !== "dept") : BACK_PICKS), ts = useTableSort();
   const [sel, setSel] = useState(() => new Set());
   const [give, setGive] = useState(null);
   const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }).filter((r) => !only || deskCatOf(r) === only);
-  const opts = (k) => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort();
-  const rows = all.filter((r) => recvOn(r.done_at, recv) && (!f.dept || r.dept === f.dept) && (!f.reason || r.reason === f.reason) && (!f.by || r.done_by_name === f.by) && (!f.biller || (r.biller_name || "") === f.biller)
-    && (f.show === "all" || (f.show === "todo" ? !r.reviewed : r.reviewed)));
+  const base = all.filter((r) => recvOn(r.done_at, recv) && (show === "all" || (show === "todo" ? !r.reviewed : r.reviewed)));
+  const rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance) });
   const pickable = rows.filter((r) => !r.reviewed), chosen = pickable.filter((r) => sel.has(r.claim_id));
   const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   return (
     <>
-      {rows.some((r) => r.late && !r.held) && <div className="alert err"><b>{rows.filter((r) => r.late && !r.held).length} waiting more than 48 working hours</b> since the department sent them back (at the top). Make sure the biller picks them up.</div>}
+      {rows.some((r) => r.late && !r.held) && <div className="alert err"><b>{rows.filter((r) => r.late && !r.held).length} waiting more than 48 working hours</b> since the department sent them back ({ts.s.key ? "in red" : "at the top"}). Make sure the biller picks them up.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
         <div className="row from-desks-filters" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
           <RecvFilter recv={recv} setRecv={setRecv} />
-          {!only && <Field label="Department"><Combo sm value={f.dept} onChange={(v) => setF({ ...f, dept: v })} placeholder="All" options={opts("dept").map((d) => ({ id: d, label: DEPT_NAME[d] || d }))} /></Field>}
-          <Field label="Why AR is needed"><Combo sm width={230} value={f.reason} onChange={(v) => setF({ ...f, reason: v })} placeholder="All reasons" options={opts("reason").map((x) => ({ id: x, label: x }))} /></Field>
-          <Field label="Sent back by"><Combo sm value={f.by} onChange={(v) => setF({ ...f, by: v })} placeholder="Anyone" options={opts("done_by_name").map((x) => ({ id: x, label: x }))} /></Field>
-          <Field label="Biller"><Combo sm value={f.biller} onChange={(v) => setF({ ...f, biller: v })} placeholder="Any biller" options={opts("biller_name").map((x) => ({ id: x, label: x }))} /></Field>
-          <div className="seg2">{[["todo", "To review"], ["done", "Reviewed"], ["all", "All"]].map(([k, l]) => <button key={k} type="button" className={f.show === k ? "on" : ""} onClick={() => setF({ ...f, show: k })}>{l}</button>)}</div>
+          {flt.find}{flt.boxes(base)}{flt.moreBtn}
+          <div className="seg2">{[["todo", "To review"], ["done", "Reviewed"], ["all", "All"]].map(([k, l]) => <button key={k} type="button" className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l}</button>)}</div>
+          {flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}
           <span className="small muted">{rows.length} of {all.length}</span>
           <AttnCsv rows={rows} name={(only ? "sent-back-by-" + only : "sent-back-every-desk") + ".csv"} cols={[{ label: "Sent back", get: (r) => fmtWhen(r.done_at) }, { key: "done_by_name", label: "Sent back by" }, { key: "dept_label", label: "Department" }, ...ATTN_CSV_BASE,
             { key: "location_name", label: "Location" }, { key: "reason", label: "Why AR is needed" }, { key: "note", label: "Note" }, { key: "biller_name", label: "Biller" }, { label: "Returned (times)", get: (r) => r.returns || "" },
-            { label: "Reviewed", get: (r) => (r.reviewed ? "Yes" + (r.reviewed_by_name ? " (" + r.reviewed_by_name + ")" : "") : "No") }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }]} />
+            { label: "Reviewed", get: (r) => (r.reviewed ? "Yes" + (r.reviewed_by_name ? " (" + r.reviewed_by_name + ")" : "") : "No") }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} />
         </div>
+        {flt.moreRow(base)}
         {chosen.length > 0 && <div className="bulk-give row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 10, marginBottom: 8, background: "var(--card2)" }}>
           <b>{chosen.length} picked</b><button className="btn sm" onClick={() => setSel(new Set())}>Clear</button>
           <button className="btn sm primary" onClick={() => setGive({ user_id: "", note: "" })}>Give for review…</button></div>}
-        <div className="table-wrap"><table className="t"><thead><tr><th><input type="checkbox" aria-label="Pick all shown" checked={pickable.length > 0 && chosen.length === pickable.length} onChange={(e) => setSel(e.target.checked ? new Set(pickable.map((r) => r.claim_id)) : new Set())} /></th><th>Sent back</th><th>Department</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Why AR is needed</th><th>Biller</th><th></th></tr></thead>
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr><th><input type="checkbox" aria-label="Pick all shown" checked={pickable.length > 0 && chosen.length === pickable.length} onChange={(e) => setSel(e.target.checked ? new Set(pickable.map((r) => r.claim_id)) : new Set())} /></th>{ts.Th("done_at", "Sent back", "", { title: ATTN_OLD })}{ts.Th("dept_label", "Department")}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("reason", "Why AR is needed")}{ts.Th("biller_name", "Biller")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.late && !r.held ? "tat-missed" : ""}>
               <td>{!r.reviewed && <input type="checkbox" aria-label={"Pick claim " + (r.claim_no || "")} checked={sel.has(r.claim_id)} onChange={() => toggle(r.claim_id)} />}</td>
@@ -10052,11 +10103,12 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
               <td><span className={"badge " + (r.dept === "posting" ? "purple" : r.dept === "rejection" ? "red" : "blue")}>{r.dept_label}</span>{r.returns >= 2 && <div><span className={"badge " + (r.returns >= 3 ? "red" : "amber")} style={{ marginTop: 3 }}>Returned {r.returns}×</span></div>}</td>
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
               <td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td>
+              <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td className="small" style={{ maxWidth: 320 }}><b>{r.reason || "–"}</b>{r.note ? <div className="tiny muted" title={r.note}>“{r.note.length > 140 ? r.note.slice(0, 140) + "…" : r.note}”</div> : null}</td>
               <td className="small">{r.biller_name || <span className="muted">not on a desk</span>}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}>{r.reviewed && <span className="badge green" title={"Reviewed by " + r.reviewed_by_name + ". It stays here until a biller saves an entry on the claim."}>Reviewed</span>} <button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.reviewed && <> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.dept_label + " sent it back: " + (r.reason || "need assistance from AR"), review_context: r.note })}>Review</button></>}</td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{recv.k && all.length ? RECV_NONE : attnEmpty(pick, "sent back", "Nothing sent back by Posting, Submission or Rejections is waiting on AR.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={11}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "sent back", "Nothing sent back by Posting, Submission or Rejections is waiting on AR.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {give && <BulkGiveModal n={chosen.length} people={q.data ? q.data.people : []} give={give} setGive={setGive} onClose={() => setGive(null)}
         onSend={async () => { const r = await rpc("attention.bulkGive", { ids: chosen.map((x) => x.claim_id), user_id: give.user_id, note: give.note, today: todayISO() });
@@ -10090,7 +10142,8 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, recv
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const every = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }), all = every.filter((r) => recvOn(r.asked_at, recv)), lateN = all.filter((r) => r.late && !r.held).length;
-  const rows = all.filter((r) => (show === "to_send" ? !r.client_sent_at : r.client_sent_at));
+  const flt = useAttnFilter(ASK_PICKS), ts = useTableSort(), base = all.filter((r) => (show === "to_send" ? !r.client_sent_at : r.client_sent_at));
+  const rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance), last: (r) => (show === "sent" ? r.client_sent_at : r.biller_name) });
   const save = async () => {
     setBusy(true);
     try { await rpc("attention.clientSent", { id: sent.row.id, how: sent.how, note: sent.note }); toast("Marked sent to the client. The department chases it in 3 working days."); setSent(null); q.reload(); onChanged && onChanged(); }
@@ -10099,30 +10152,32 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, recv
   };
   return (
     <>
-      {lateN > 0 && <div className="alert err"><b>{lateN} not sent within 48 working hours.</b> They are at the top: send these to the client first.</div>}
+      {lateN > 0 && <div className="alert err"><b>{lateN} not sent within 48 working hours.</b> They are {ts.s.key ? "in red" : "at the top"}: send these to the client first.</div>}
       <div className="row between" style={{ alignItems: "flex-end" }}>
-        <RecvFilter recv={recv} setRecv={setRecv} />
         <div className="seg2">{[["to_send", "To send", all.filter((r) => !r.client_sent_at).length], ["sent", "Sent, waiting for the client", all.filter((r) => r.client_sent_at).length]].map(([k, l, n]) => <button key={k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l} {n}</button>)}</div>
         <div className="small muted">The TAT keeps running; the department chases the client 3 working days after it is sent.</div>
         <AttnCsv rows={rows} name={show === "sent" ? "client-requests-sent.csv" : "client-requests-to-send.csv"} style={{ marginLeft: 0 }} cols={[{ label: "Asked", get: (r) => fmtWhen(r.asked_at) }, { key: "asked_by", label: "Asked by" }, ...ATTN_CSV_BASE,
           { key: "location_name", label: "Location" }, { key: "dept_label", label: "Department" }, { key: "reason", label: "What is needed from the client" }, { key: "note", label: "Note" }, { key: "biller_name", label: "Biller" },
-          { label: "Sent", get: (r) => (r.client_sent_at ? fmtWhen(r.client_sent_at) : "") }, { key: "client_sent_by_name", label: "Sent by" }, { key: "client_sent_how", label: "Sent how" }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }]} />
+          { label: "Sent", get: (r) => (r.client_sent_at ? fmtWhen(r.client_sent_at) : "") }, { key: "client_sent_by_name", label: "Sent by" }, { key: "client_sent_how", label: "Sent how" }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} />
       </div>
       <div className="card tight">
+        <div className="row attn-f"><RecvFilter recv={recv} setRecv={setRecv} />{flt.find}{flt.boxes(base)}{flt.moreBtn}{flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}<span className="small muted">{rows.length} of {base.length}</span></div>
+        {flt.moreRow(base)}
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
-        <div className="table-wrap"><table className="t"><thead><tr><th>Asked</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Department</th><th>What is needed from the client</th><th>{show === "sent" ? "Sent" : "Biller"}</th><th></th></tr></thead>
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr>{ts.Th("asked_at", "Asked", "", { title: ATTN_OLD })}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("dept_label", "Department")}{ts.Th("reason", "What is needed from the client")}{ts.Th("last", show === "sent" ? "Sent" : "Biller")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.late && !r.held ? "tat-missed" : ""}>
               <td className="small">{r.late && !r.held ? <span className="badge red">not sent · {fmtWhen(r.asked_at)}</span> : fmtWhen(r.asked_at)}<div className="tiny muted">by {r.asked_by || "the department"}</div>{attnHold("handoff", r, { tat, onHold, onTat })}</td>
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
               <td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td>
+              <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td><span className={"badge " + (r.dept === "posting" ? "purple" : r.dept === "rejection" ? "red" : "blue")}>{r.dept_label}</span></td>
               <td className="small" style={{ maxWidth: 360 }}><b>{r.reason}</b>{r.note ? <div className="tiny">{r.note}</div> : null}</td>
               <td className="small">{show === "sent" ? <>{r.client_sent_by_name}<div className="tiny muted">{fmtWhen(r.client_sent_at)} · {r.client_sent_how}</div>{r.chase ? <span className="badge amber">chase the client</span> : <div className="tiny muted">chase {fmtWhen(r.chase_at)}</div>}</> : r.biller_name || "–"}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.client_sent_at && <> <button className="btn sm primary" onClick={() => setSent({ row: r, how: "Email", note: "" })}>Mark sent to client</button></>}</td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={8}><Empty>{recv.k && every.length ? RECV_NONE : attnEmpty(pick, "here", show === "to_send" ? "Nothing to send. Requests arrive here when Posting, Submission or Rejections mark a claim Need client assistance." : "Nothing waiting on a client.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={10}><Empty>{flt.on && base.length ? ATTN_NO_MATCH : recv.k && every.length ? RECV_NONE : attnEmpty(pick, "here", show === "to_send" ? "Nothing to send. Requests arrive here when Posting, Submission or Rejections mark a claim Need client assistance." : "Nothing waiting on a client.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
       {sent && (
@@ -10273,7 +10328,8 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
   const [answer, setAnswer] = useState(null);
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
-  const all = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat, dow }), rows = all.filter((r) => recvOn(r.escalated_at, recv)), late = rows.filter((r) => r.overdue && !r.held).length;
+  const all = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat, dow }), flt = useAttnFilter(FLAG_PICKS), ts = useTableSort(), base = all.filter((r) => recvOn(r.escalated_at, recv)),
+    rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance), biller: (r) => r.escalated_by_name || r.assigned_name, last: (r) => [r.last_status_code, r.last_sub_status, r.last_note].filter(Boolean).join(" ") }), late = rows.filter((r) => r.overdue && !r.held).length;
   const send = async () => {
     setBusy(true);
     try { const r = await rpc("attention.answer", { id: answer.row.id, comment: answer.text, send_back: answer.back }); toast(r.pool ? "Answered. " + (answer.row.assigned_name || "The biller") + " no longer works this client, so it went to the pool, first in the next allocation." : r.sent_back ? "Answered and back on " + (answer.row.assigned_name || "the biller") + "'s list today." : "Answered."); setAnswer(null); q.reload(); refreshAttention && refreshAttention(); }
@@ -10283,14 +10339,15 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
   return (
     <>
       <div><div className="sub">Review within {q.data ? q.data.tat_hours : 48} working hours (Monday to Friday): write why it came, what you reviewed, your findings and the next action, then give it to the biller who sent it, another biller, or back to the department; after that they turn red and a reminder stays at the top of every screen until they are answered.</div></div>
-      {late > 0 && <div className="alert err"><b>{late} past the {q.data.tat_hours}-hour TAT.</b> They are at the top: answer these first.</div>}
+      {late > 0 && <div className="alert err"><b>{late} past the {q.data.tat_hours}-hour TAT.</b> They are {ts.s.key ? "in red" : "at the top"}: answer these first.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
-        <div className="row" style={{ marginBottom: 8, alignItems: "flex-end" }}><RecvFilter recv={recv} setRecv={setRecv} /><span className="small muted">{rows.length} of {all.length}</span><AttnCsv rows={rows} name="flagged-by-billers.csv" cols={[{ label: "Waiting", get: (r) => fmtWait(r.waiting_ms) }, { label: "Flagged on", get: (r) => fmtWhen(r.escalated_at) }, ...ATTN_CSV_BASE,
+        <div className="row attn-f"><RecvFilter recv={recv} setRecv={setRecv} />{flt.find}{flt.boxes(base)}{flt.moreBtn}{flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}<span className="small muted">{rows.length} of {all.length}</span><AttnCsv rows={rows} name="flagged-by-billers.csv" cols={[{ label: "Waiting", get: (r) => fmtWait(r.waiting_ms) }, { label: "Flagged on", get: (r) => fmtWhen(r.escalated_at) }, ...ATTN_CSV_BASE,
           { key: "location_name", label: "Location" }, { key: "payer", label: "Carrier" }, { key: "plan", label: "Plan" }, { key: "balance", label: "Balance" }, { label: "Biller", get: (r) => r.escalated_by_name || r.assigned_name || "" }, { key: "flag_label", label: "Flag" },
           { label: "Last SAAG", get: (r) => [r.last_status_code, r.last_sub_status].filter(Boolean).join(" › ") }, { key: "last_note", label: "Last note" }, { label: "TAT missed", get: (r) => (r.overdue && !r.held ? "Yes" : "") }]} /></div>
-        <div className="table-wrap"><table className="t"><thead><tr><th>Waiting</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Payer</th><th className="r">Balance</th><th>Biller</th><th>Last entry</th><th></th></tr></thead>
+        {flt.moreRow(base)}
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr>{ts.Th("waiting_ms", "Waiting", "", { first: "desc", title: "Press for the longest first, press again for the newest" })}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("biller", "Biller")}{ts.Th("last", "Last entry")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.overdue && !r.held ? "tat-missed" : ""}>
               <td>{r.overdue && !r.held ? <span className="badge red">TAT missed · {fmtWait(r.waiting_ms)}</span> : <span className={"badge " + (r.waiting_ms > (q.data.tat_hours - 8) * 3600000 ? "amber" : "gray")}>{fmtWait(r.waiting_ms)}</span>}<div className="tiny muted">since {fmtWhen(r.escalated_at)}</div>{attnHold("flag", r, { tat, onHold, onTat })}</td>
@@ -10299,7 +10356,7 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
               <td className="small" style={{ maxWidth: 340 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}<div className="tiny" style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{r.last_note}</div></td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.flag_label ? r.flag_label + " (Need assistance from AR)" : "Escalated by " + (r.sent_by_name || "the biller") + (r.last_status_code ? " (" + r.last_status_code + (r.last_sub_status ? " › " + r.last_sub_status : "") + ")" : ""), review_context: r.last_note })}>Review</button></td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{recv.k && all.length ? RECV_NONE : attnEmpty(pick, "flagged", "Nothing flagged. Billers flag a claim for their team lead from the work form.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "flagged", "Nothing flagged. Billers flag a claim for their team lead from the work form.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
       {review && <ReviewModal row={review} people={q.data ? q.data.people : []} onClose={() => setReview(null)} onDone={() => { setReview(null); q.reload(); refreshAttention && refreshAttention(); }} />}
@@ -12936,12 +12993,13 @@ function LedgerReviewCard({ data, c, me, ro, onChanged }) {
 }
 /* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (a completed posting closes its claim: 2.260.0) */
 const LEDGER_REVIEW_KINDS = [["posted", "Posted · to close"], ["balance", "Balance left · AR review"], ["denial", "Denial · pending biller review"], ["credit", "Credit · AR review"], ["ar", "With team lead"]];
+const LEDGER_BACK_PICKS = [ATTN_PAYER, { k: "from", label: "From the ledger", ph: "Anything", width: 200, get: (r) => (r.ledger_review || {}).label }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.assigned_name || "Not given" }, ATTN_LOC];
 function LedgerReviewsView({ ctx, me, clientId }) {
-  const [kind, setKind] = useState("any"), [openId, setOpenId] = useState(""), rsort = useTableSort();
+  const [kind, setKind] = useState("any"), [openId, setOpenId] = useState(""), rsort = useTableSort(), flt = useAttnFilter(LEDGER_BACK_PICKS);
   const base = clientId ? { client_id: clientId } : {};
   const counts = useRpc("ledger.reviewCounts", base, [clientId || ""]);
   const q = useRpc("claims.list", { ...base, ledger_review: kind, page_size: 200, sort: "balance" }, [clientId || "", kind]);
-  const rows = (q.data && q.data.rows) || [], cn = (counts.data && counts.data.counts) || {};
+  const got = (q.data && q.data.rows) || [], rows = flt.keep(got), cn = (counts.data && counts.data.counts) || {};
   const days = (at) => Math.max(0, Math.floor((Date.now() - at) / 86400000));
   return <div className="stack">
     <div className="card tight"><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -12950,11 +13008,13 @@ function LedgerReviewsView({ ctx, me, clientId }) {
       {(cn.late || 0) > 0 && <span className="chip-btn arr">Over 2 working days: <b>{fmtInt(cn.late)}</b></span>}</div>
       <div className="tiny muted mt8">A claim Payment posting completed is closed and not here. These still need AR. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
     <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
+      <div className="row attn-f">{flt.find}{flt.boxes(got)}{flt.moreBtn}{flt.clear()}<span className="small muted">{rows.length} of {got.length}{q.data && q.data.total > got.length ? " shown (the largest balances of " + fmtInt(q.data.total) + ")" : ""}</span></div>
+      {flt.moreRow(got)}
       <div className="table-wrap"><table className="t"><thead><tr>{rsort.Th("claim_no", "Claim #")}{rsort.Th("payer", "Payer")}{rsort.Th("dos", "DOS")}{rsort.Th("balance", "Balance")}{rsort.Th("from", "From the ledger")}{rsort.Th("assigned_name", "Biller")}{rsort.Th("wait", "Waiting", "", { first: "desc" })}</tr></thead><tbody>
         {rsort.sortRows(rows, { from: (r) => (r.ledger_review || {}).label, wait: (r) => (r.ledger_review ? days(r.ledger_review.at) : "") }).map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
           <td><LedgerReviewTag rv={r.ledger_review} /></td><td className="small">{r.assigned_name || <span className="muted">not given</span>}</td>
           <td>{r.ledger_review ? <span className={"badge " + (days(r.ledger_review.at) > 2 ? "red" : "")}>{plural(days(r.ledger_review.at), "day")}</span> : ""}</td></tr>)}
-        {q.data && !rows.length && <tr><td colSpan={7}><Empty>Nothing from the ledgers is waiting for AR.</Empty></td></tr>}</tbody></table></div></div>
+        {q.data && !rows.length && <tr><td colSpan={7}><Empty>{flt.on && got.length ? ATTN_NO_MATCH : "Nothing from the ledgers is waiting for AR."}</Empty></td></tr>}</tbody></table></div></div>
     {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => { q.reload(); counts.reload(); }} />}
   </div>;
 }
