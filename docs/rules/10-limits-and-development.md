@@ -43,13 +43,13 @@ The owner sent a list of 32 app improvements: "Add whatever you can add, and if 
   pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
   (Check: suite226.)
 
-## Every workflow change is tried live (owner, 30 Dec 2026, server 2.290.0 / page 2.338.0)
+## Every workflow change is tried live (owner, 30 Dec 2026, server 2.290.0 / page 2.340.0)
 
 The owner: "if any workflow is added, that should be implemented on real claim and real time telling". Tests on demo data went page by
 page and missed what breaks between two roles.
 
 - **The rule:** a workflow added or changed is added to the workflow test in the same change (`WFT_WALK`, `WFT_CLAIMS` in
-  worker.js; suite271 runs all of it on a pretend OneDrive). After the merge the live site runs the test by itself. The owner is told "it's
+  worker.js; suite272 runs all of it on a pretend OneDrive). After the merge the live site runs the test by itself. The owner is told "it's
   live" only when that live run says **All right**. When it says something is wrong: fix, merge, and the whole test runs again.
 - **What it does:** three test clients (REC way: two sheets; NAEC way: upload and assign; all others: one sheet), made-up people and
   made-up patients called "Testpatient". Real Excel files in OneDrive, the real 5 minute read, and each step done as that person: submitter,
@@ -63,7 +63,7 @@ page and missed what breaks between two roles.
 - **Real clients** at the end of the page: open claims with nobody, with someone who left, or with someone not on the client card, and people
   on the card who cannot open the client. Only read.
 - **What it cannot see:** how a screen looks. A changed screen is still opened once in the browser.
-  (Check: suite271.)
+  (Check: suite272.)
 
 ## Development on this PC
 

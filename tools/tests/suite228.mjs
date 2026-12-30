@@ -17,7 +17,7 @@ for (const k of ["posting", "submission"]) {
   const more = ["Date worked", "DOS", "Location", "Reason", "AR / TL answer", ...(k === "posting" ? ["Payment type", "Payment status", "Denial code (CARC / RARC)"] : ["Status", "Submission type", "Mode", "Responsibility", "Claim kind", "Rejection code"])];
   ok(k + ": the titles under More filters are the Excel's", more.every((h) => cols(k).includes(h) && board.includes('"' + h + '"') || (h === "Date worked" && board.includes(">Date worked<"))), more.filter((h) => !cols(k).includes(h)));
 }
-for (const h of ["Claim # / Invoice", "Patient name", "Next step", "Reason", "Supervisor decision", "Brahmastra result"]) ok("table heading: " + h, board.includes(">" + h + "</th>") && cols("posting").includes(h));
+for (const h of ["Claim # / Invoice", "Patient name", "Next step", "Reason", "Supervisor decision", "Brahmastra result"]) ok("table heading, and it sorts: " + h, new RegExp('lsort\\.Th\\("\\w+", "' + h.replace(/[/#]/g, "\\$&") + '"').test(board) && cols("posting").includes(h));
 ok("a pick list with nothing to choose between is not shown", /const sel2 = \(k, l, opts\) => \(opts\.length > 1 \|\| f\[k\]\) && sel1\(k, l, opts\)/.test(board));
 ok("doubles are gone: Patient, Category, Balance left, Has a problem, Assignment", !/"Has a problem"|"Balance left", |sel\d\("(cat|patient|asgst)"/.test(board));
 const line = src.match(/^const ledgerRes = .*$/m)[0], res = new Function("LEDGER_STATUS_UI", line + "; return ledgerRes;")({ closed: "Closed" });

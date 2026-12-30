@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.338.0";
+const APP_VERSION = "2.340.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -1751,17 +1751,19 @@ function SuggestCombo({ value, onChange, field, extra, placeholder, sm, width })
   );
 }
 /* Click a column heading to sort the table by it; click again for the other direction. */
-function cmpVals(a, b) { const na = a == null || a === ""; const nb = b == null || b === ""; if (na && nb) return 0; if (na) return 1; if (nb) return -1; if (typeof a === "number" && typeof b === "number") return a - b; return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" }); }
+const SORT_WORDS = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+function cmpVals(a, b) { const na = a == null || a === ""; const nb = b == null || b === ""; if (na && nb) return 0; if (na) return 1; if (nb) return -1; if (typeof a === "number" && typeof b === "number") return a - b; return SORT_WORDS.compare(String(a), String(b)); }
 function useTableSort(defKey, defDir) {
   const [s, setS] = useState({ key: defKey || null, dir: defDir || "asc" });
-  const click = (k) => setS((x) => (x.key === k ? { key: k, dir: x.dir === "asc" ? "desc" : "asc" } : { key: k, dir: "asc" }));
-  const Th = (k, label, cls) => <th key={k} className={"sort " + (cls || "")} title="Click to sort" onClick={() => click(k)}>{label}{s.key === k ? (s.dir === "asc" ? " ▲" : " ▼") : ""}</th>;
+  // a second press turns it round; first: the way a column starts (Waiting: the longest on top)
+  const click = (k, first = "asc") => setS((x) => ({ key: k, dir: x.key === k ? (x.dir === "asc" ? "desc" : "asc") : first }));
+  const Th = (k, label, cls, o = {}) => { const on = s.key === k, go = () => click(k, o.first); return <th key={k} className={"sort " + (cls || "")} style={o.style} title={o.title || "Press to sort A to Z, press again for Z to A"} tabIndex={0} aria-sort={on ? (s.dir === "asc" ? "ascending" : "descending") : "none"}
+    onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }}>{label}{on ? (s.dir === "asc" ? " ▲" : " ▼") : ""}</th>; };
+  // an empty cell is last both ways; equal ones keep the list's own order (2.338.0)
   const sortRows = (rows, getters = {}) => {
     if (!s.key) return rows;
-    const g = getters[s.key] || ((r) => r[s.key]);
-    const out = rows.map((r, i) => [r, i]).sort((x, y) => cmpVals(g(x[0]), g(y[0])) || x[1] - y[1]);
-    if (s.dir === "desc") out.reverse();
-    return out.map((x) => x[0]);
+    const g = getters[s.key] || ((r) => r[s.key]), none = (v) => v == null || v === "", turn = s.dir === "desc" ? -1 : 1;
+    return rows.map((r, i) => [g(r), i, r]).sort((x, y) => (none(x[0]) || none(y[0]) ? cmpVals(x[0], y[0]) : turn * cmpVals(x[0], y[0])) || x[1] - y[1]).map((x) => x[2]);
   };
   return { s, Th, sortRows };
 }
@@ -2500,7 +2502,7 @@ const HELP_TOPICS = [
       "Need supervisor assistance waits under the card Waiting for the supervisor. The supervisor gets a notification and sends it to AR, to the client, or closes it with a comment."] },
   { id: "ledgerwork", t: "Assign ledger claims to someone, or share them evenly", k: "allocation logic rules who gets assign submission posting ledger claims team lead tl emp id submitted by posted by regular submission ar submission regular posting ar posting category to work give allocate share evenly equally split days waiting late", who: "Submission and Payment posting team leads and backups", f: "d dl",
     s: ["Open your desk page, pick the client and press the second tab (Regular submissions, Regular postings). Tick the rows still to work (From AR: to work, New inventory: to work, or no Next step yet).", "Press Assign to. Pick one person, or Share evenly: the same number to everyone in today. Their Emp ID goes into the Excel ledger (Submitted by or Posted by).",
-      "Waiting shows the working days since the claim came in, the longest on top. Red is past the client's TAT. The Late to work card shows only those.",
+      "Waiting shows the working days since the claim came in, the longest on top. Red is past the client's TAT. The Late to work card shows only those. Press any heading to sort by it A to Z, press again for Z to A. Row puts the sheet's own order back.",
       "Category says AR submission or AR posting (AR sent the claim), or Regular (every other claim). Use the cards to see one kind.", "Submitted by / Posted by: Nobody yet shows the claims with no person. Each working morning the bell tells you how many have nobody and how many are late.",
       "A claim AR sends to the desk is added to this month's ledger by itself. Assign it in the ledger or on the desk list: both show the same person. See allocation logic, next to the client box, shows every rule: who gets AR's claims, who gets the regular ones, and which to work first."], to: [["handoffs"]] },
   { id: "deskchoices", t: "Need assistance from AR or from the client", k: "need assistance ar client pending in process send back return waiting on client client answered", who: "Payment posting and Submission people", f: "d dl",
@@ -2527,8 +2529,8 @@ const HELP_TOPICS = [
   { id: "claimsfilters", t: "Find claims (Claims page filters)", k: "claims page filter find search list state any posting submission turning 90 aged export", who: "Team leads and up", f: "l dl",
     s: ["Open Claims.", "It opens with every state. Use the filters to narrow the list.", "Any posting / submission shows claims by where they are on a desk.",
       "The age box has Turning 90 in 7 days and Turning 90 in 14 days.", "Tick claims to assign them, or download the list."], to: [["claims"]] },
-  { id: "attention", t: "Needs attention and Review", k: "needs attention review flagged escalation sent back answer biller department received date filter", who: "Team leads and up", f: "l",
-    s: ["Open Work, then Needs attention.", "On the left: Escalations, Client to send, Sent back by each desk (Posting, Submission, Rejections, the admin), and Every desk together. Claims with 3 or more follow-ups: Claims, the Follow-ups box.", "Received date shows only the claims that came in on the days you pick. Team tasks and Repeat denials are tabs at the top.", "Press Review on a claim and fill the four notes.",
+  { id: "attention", t: "Needs attention and Review", k: "needs attention review flagged escalation sent back answer biller department received date filter sort a to z payer balance dos search", who: "Team leads and up", f: "l",
+    s: ["Open Work, then Needs attention.", "On the left: Escalations, Client to send, Sent back by each desk (Posting, Submission, Rejections, the admin), and Every desk together. Claims with 3 or more follow-ups: Claims, the Follow-ups box.", "Search, or filter by received date (the day it came in), payer, biller, reason and who sent it; More filters has location, DOS and balance. Press a heading to sort A to Z, again for Z to A. Team tasks and Repeat denials are tabs at the top.", "Press Review on a claim and fill the four notes.",
       "Send it to the biller who sent it, another biller, or back to the department.", "It turns red after 48 working hours."], to: [["attention"]] },
   { id: "qatracker", t: "The QA tracker and quality", k: "qa quality audit auditor tracker score fatal major rebuttal rework third eye final audit score sheet", who: "Team leads, auditors and up", f: "l dl",
     s: ["Every client gets a QA tracker each month in OneDrive: Brahmastra Reports › team lead › client › QA tracker. Open it from the client's card (Clients & locations) › Quality.",
@@ -3942,10 +3944,11 @@ function CallTimeCard({ clientId, locId, rangeMs, rangeLabel }) {
 }
 /* The desk's claims that cannot wait, by due time: on the desk dashboard and on the desk team lead's Needs attention. */
 function DeskUrgent({ d }) {
+  const ts = useTableSort(), WHY = { past: "Past TAT", soon: "Under", chase: "Chase the client", bounced: "Returned" };
   return (
     <div className="card"><div className="row between"><h3>Needs you now</h3><span className="tiny muted">past the TAT · under {d.due_soon_hours} hours left · client not answered in 3 working days · returned {d.bounce_limit}+ times</span></div>
-          <div className="table-wrap mt8"><table className="t"><thead><tr><th>Why</th><th>Claim</th><th>Client</th><th>With</th><th>Due</th></tr></thead>
-            <tbody>{d.attention.map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
+          <div className="table-wrap mt8"><table className="t"><thead><tr>{ts.Th("why", "Why")}{ts.Th("claim_no", "Claim")}{ts.Th("client_name", "Client")}{ts.Th("who", "With")}{ts.Th("due_at", "Due", "", { title: ATTN_OLD })}</tr></thead>
+            <tbody>{ts.sortRows(d.attention, { why: (x) => WHY[x.why] }).map((x) => <tr key={x.id}><td>{{ past: <span className="badge red">Past TAT</span>, soon: <span className="badge amber">Under {d.due_soon_hours} h left</span>, chase: <span className="badge red">Chase the client</span>, bounced: <span className="badge red">Returned {x.returns}×</span> }[x.why]}{x.returns > 0 && x.why !== "bounced" ? <span className="badge amber" style={{ marginLeft: 4 }}>returned {x.returns}×</span> : null}</td>
               <td><span className="mono small">{x.claim_no || "–"}</span><div className="tiny muted">{x.patient} · {DEPT_NAME[x.dept]}</div></td><td className="small">{x.client_name}</td><td className="small">{x.who || "–"}</td><td className="small">{fmtWhen(x.due_at)}</td></tr>)}
               {!d.attention.length && <tr><td colSpan={5} className="muted">Nothing urgent. Everything is on time.</td></tr>}</tbody></table></div>
           {d.attention_total > d.attention.length && <div className="tiny muted mt8">The first {fmtInt(d.attention.length)} of {fmtInt(d.attention_total)} by due time. The rest are on the desk page.</div>}</div>
@@ -9033,11 +9036,12 @@ function useTflGive(onDone) {
     setBusy(false); };
   return { busy, give };
 }
-function TflRows({ rows, people, pick, setPick, give, busy, compact }) {
-  return <table className="tbl"><thead><tr><th>Claim #</th>{!compact && <th>Client</th>}<th>Named</th><th>Why</th><th>TFL in</th><th>Give to</th><th></th></tr></thead>
+function TflRows({ rows, people, pick, setPick, give, busy, compact, ts }) {
+  const th = (k, l, c, o) => (ts ? ts.Th(k, l, c, o) : <th>{l}</th>);   // the list in Needs attention sorts by its headings; the popup does not
+  return <table className="tbl"><thead><tr>{th("claim_no", "Claim #")}{!compact && th("client_name", "Client")}{th("named_name", "Named")}{th("why", "Why")}{th("tfl_in", "TFL in", "", { title: "Press for the fewest days first" })}{ts && <>{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}</>}<th>Give to</th><th></th></tr></thead>
     <tbody>{rows.map((r) => { const opts = people[r.client_id] || [], to = pick[r.id] || (r.suggest && r.suggest.id) || "";
       return <tr key={r.id}><td className="mono">{r.claim_no}</td>{!compact && <td>{r.client_name}</td>}<td>{r.named_name}</td><td className="small">{r.why}</td>
-        <td><span className={"badge " + (r.tfl_in < 0 ? "red" : r.tfl_in <= 6 ? "red" : "amber")}>{r.tfl_in < 0 ? "passed" : plural(r.tfl_in, "day")}</span></td>
+        <td><span className={"badge " + (r.tfl_in < 0 ? "red" : r.tfl_in <= 6 ? "red" : "amber")}>{r.tfl_in < 0 ? "passed" : plural(r.tfl_in, "day")}</span></td>{ts && <><td className="small">{r.payer || "–"}</td><td className="num">{fmtMoney(r.balance)}</td></>}
         <td><select className="input sm" aria-label={"Give claim " + r.claim_no + " to"} value={to} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.value }))}>
           <option value="">Pick a biller</option>{opts.filter((m) => m.id !== r.named_to).map((m) => <option key={m.id} value={m.id}>{m.name} · room {m.room} · {m.near} near TFL{r.suggest && r.suggest.id === m.id ? " (suggested)" : ""}</option>)}</select></td>
         <td><button className="btn sm primary" disabled={busy || !to} onClick={() => give([{ id: r.id, user_id: to }])}>Give</button></td></tr>; })}</tbody></table>;
@@ -9058,22 +9062,26 @@ function CsvBtn({ rows, make, name, label, style, title }) {
   return <button type="button" className="btn sm" style={style} disabled={!rows || !rows.length} title={title || "The rows shown here, with the filters on"}
     onClick={() => { try { downloadText(objCSV(rows.map(make)), safeName(name + " - " + csvDay()) + ".csv", { rows }); toast("Downloaded " + plural(rows.length, "row") + "."); } catch (e) { toast("Could not make the file: " + e.message, "err"); } }}>{label || "Download CSV"}</button>;
 }
+const NAMED_PICKS = [{ k: "named", label: "Named biller", ph: "Any biller", get: (r) => r.named_name }, { k: "why", label: "Why", ph: "Any reason", width: 230, get: (r) => r.why }, { k: "payer", label: "Payer", ph: "Any payer", get: (r) => r.payer }];
 function TflNamedView({ clientId, onChanged }) {
   const q = useRpc("attention.tflNamed", { client_id: clientId || undefined }, [clientId]);
-  const [pick, setPick] = useState({});
+  const [pick, setPick] = useState({}), flt = useAttnFilter(NAMED_PICKS), ts = useTableSort();
   const { busy, give } = useTflGive(() => { q.reload(); onChanged && onChanged(); });
   if (q.loading && !q.data) return <Loading />;
   if (q.error) return <div className="alert err">{q.error}</div>;
   const d = q.data || { rows: [], people: {} };
   if (!d.rows.length) return <div className="alert info">Nothing here: no claim named for a biller is near TFL without someone to work it in time.</div>;
-  const all = d.rows.map((r) => ({ id: r.id, user_id: pick[r.id] || (r.suggest && r.suggest.id) || "" })).filter((x) => x.user_id);
+  const rows = ts.sortRows(flt.keep(d.rows), { balance: (r) => attnMoney(r.balance) }), all = rows.map((r) => ({ id: r.id, user_id: pick[r.id] || (r.suggest && r.suggest.id) || "" })).filter((x) => x.user_id);
   return <div className="stack">
     <div className="alert err"><b>{plural(d.rows.length, "claim")} near TFL (under {d.days} days)</b> need a new biller. The next working day is {fmtDate(d.next)}.</div>
-    <TflRows rows={d.rows} people={d.people} pick={pick} setPick={setPick} give={give} busy={busy} />
+    <div className="row attn-f" style={{ marginBottom: 0 }}>{flt.find}{flt.boxes(d.rows)}{flt.moreBtn}{flt.clear()}<span className="small muted">{rows.length} of {d.rows.length}</span></div>
+    {flt.moreRow(d.rows)}
+    {!rows.length && <Empty>{ATTN_NO_MATCH}</Empty>}
+    <TflRows ts={ts} rows={rows} people={d.people} pick={pick} setPick={setPick} give={give} busy={busy} />
     <div className="row"><button className="btn primary" disabled={busy || !all.length} onClick={() => give(all)}>Give all as suggested ({fmtInt(all.length)})</button>
       <span className="tiny muted">Suggested: in today and on the next working day, room under today's limit, the fewest claims near TFL.</span>
-      <AttnCsv rows={d.rows} name="named-biller-cant-take-it.csv" cols={[{ key: "claim_no", label: "Claim #" }, { key: "client_name", label: "Client" }, { key: "named_name", label: "Named biller" }, { key: "why", label: "Why" },
-        { label: "TFL in (days)", get: (r) => r.tfl_in }, { label: "Suggested biller", get: (r) => (r.suggest && r.suggest.name) || "" }]} /></div>
+      <AttnCsv rows={rows} name="named-biller-cant-take-it.csv" cols={[{ key: "claim_no", label: "Claim #" }, { key: "client_name", label: "Client" }, { key: "named_name", label: "Named biller" }, { key: "why", label: "Why" },
+        { label: "TFL in (days)", get: (r) => r.tfl_in }, { label: "Suggested biller", get: (r) => (r.suggest && r.suggest.name) || "" }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} /></div>
   </div>;
 }
 const TFL_SNOOZE = "brahmastra:tfl-snooze";
@@ -9341,29 +9349,68 @@ function RecvFilter({ recv, setRecv }) {
       <input className="input sm" type="date" value={b} max={t} onChange={(e) => setRecv({ k, a, b: e.target.value })} aria-label="Received to" /></span>}</div>;
 }
 const RECV_NONE = "Nothing received on these dates. Pick Any date to see all.";
+/* The filters of a Needs attention list (owner, 30 Dec 2026, page 2.339.0: "need more filter option & a filter direclty in tab to A to z").
+   picks: the lists to choose from ({ k, label, ph, get, more }); more: under More filters, and not shown when there is nothing to choose
+   between. range: DOS and balance too. The number at a choice counts the rows left with the other filters on. One set for every list, so
+   they all look and work the same; the headings sort (useTableSort). */
+const ATTN_PAYER = { k: "payer", label: "Payer", ph: "Any payer", get: (r) => r.payer };
+const ATTN_LOC = { k: "location", label: "Location", ph: "Any location", get: (r) => r.location_name, more: true };
+const ATTN_FIND = [(r) => r.claim_no, (r) => r.account_no, (r) => r.patient, (r) => r.payer, (r) => r.note, (r) => r.last_note, (r) => r.reason];
+const attnMoney = (v) => { const n = Number(v); return v == null || v === "" || !isFinite(n) ? "" : n; };
+function attnKeep(r, f, picks, skip) {
+  const s = (f.q || "").trim().toLowerCase(), dos = String(r.dos || "").slice(0, 10), bal = attnMoney(r.balance);
+  return (!s || ATTN_FIND.some((g) => String(g(r) || "").toLowerCase().includes(s)))
+    && picks.every((p) => p.k === skip || !f[p.k] || String(p.get(r) || "") === f[p.k])
+    && (!f.dos_a || (!!dos && dos >= f.dos_a)) && (!f.dos_b || (!!dos && dos <= f.dos_b))
+    && (!f.bal_a || (bal !== "" && bal >= Number(f.bal_a))) && (!f.bal_b || (bal !== "" && bal <= Number(f.bal_b)));
+}
+function attnChoices(rows, f, p, picks) {
+  const m = new Map(); for (const r of rows) { const v = String(p.get(r) || ""); if (v) m.set(v, (m.get(v) || 0) + (attnKeep(r, f, picks, p.k) ? 1 : 0)); }
+  return [...m].filter(([v, n]) => n || v === f[p.k]).sort((a, b) => cmpVals(a[0], b[0])).map(([v, n]) => ({ id: v, label: v, sub: fmtInt(n) }));
+}
+const ATTN_RANGE = ["dos_a", "dos_b", "bal_a", "bal_b"];
+function useAttnFilter(picks, range = true) {
+  const [f, setF] = useState({}), [more, setMore] = useState(false);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v || "" })), on = Object.values(f).some(Boolean);
+  const keep = (rows) => rows.filter((r) => attnKeep(r, f, picks));
+  const pickBox = (p, rows) => { const o = attnChoices(rows, f, p, picks); if (p.more && o.length < 2 && !f[p.k]) return null;
+    return <Field key={p.k} label={p.label}><Combo sm width={p.width || 150} value={f[p.k] || ""} onChange={(v) => set(p.k, v)} placeholder={p.ph} options={o} /></Field>; };
+  const input = (k, label, type) => <input className={"input sm" + (type === "number" ? " attn-num" : "")} type={type} min={type === "number" ? 0 : undefined} value={f[k] || ""} onChange={(e) => set(k, e.target.value)} aria-label={label} placeholder={type === "number" ? (k === "bal_a" ? "from" : "to") : undefined} />;
+  const find = <Field label="Search"><input className="input sm attn-find" type="search" value={f.q || ""} onChange={(e) => set("q", e.target.value)} placeholder="Claim #, patient, note…" /></Field>;
+  const boxes = (rows) => picks.filter((p) => !p.more).map((p) => pickBox(p, rows));
+  const hidden = picks.filter((p) => p.more).map((p) => p.k).concat(range ? ATTN_RANGE : []), nMore = hidden.filter((k) => f[k]).length;
+  const moreBtn = hidden.length > 0 && <button type="button" className={"btn sm" + (nMore ? " on" : "")} aria-expanded={more} onClick={() => setMore(!more)}>More filters{nMore ? " (" + nMore + ")" : ""} {more ? "▴" : "▾"}</button>;
+  const moreRow = (rows) => (more ? <div className="row attn-more">{picks.filter((p) => p.more).map((p) => pickBox(p, rows))}
+    {range && <><FieldGroup label="DOS"><span className="recv-c">{input("dos_a", "DOS from", "date")}<span className="tiny muted">to</span>{input("dos_b", "DOS to", "date")}</span></FieldGroup>
+      <FieldGroup label="Balance $"><span className="recv-c">{input("bal_a", "Balance from", "number")}<span className="tiny muted">to</span>{input("bal_b", "Balance to", "number")}</span></FieldGroup></>}</div> : null);
+  const clear = (also) => (on || also ? <button type="button" className="btn sm link" onClick={() => { setF({}); also && also(); }}>Clear filters</button> : null);
+  return { on, keep, find, boxes, moreBtn, moreRow, clear };
+}
+const ATTN_NO_MATCH = "No claim matches these filters. Press Clear filters to see all.";
 /* What an empty list says when a card on top is picked. */
 const attnEmpty = (pick, what, normal) => (pick === "late" ? "Nothing " + what + " is past the 48 working hours." : pick === "held" ? "Nothing " + what + " is on hold." : normal);
 const attnHold = (kind, r, { tat, onHold, onTat }) => { const x = tat && tat.of(kind, r.id); if (!x) return null;
   return <HoldCell hold={x.state === "held" ? { ...x.hold, active: true } : x.hold_past ? { ...x.hold_past, active: false } : null} late={x.state === "late"} canHold={x.can_hold} onChanged={onTat} onHold={() => onHold(x)} />; };
 /* Repeat denials: the same claim denied again for the same reason (still being worked), and the payer and reason on 3 or more
    claims in 30 days (fix it at the source: a setup, a code, a payer rule), each with what led to payment before. */
+const REPEAT_PICKS = [{ k: "reason", label: "Reason", ph: "Any reason", width: 230, get: (r) => r.reason }, ATTN_PAYER, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller }];
 function RepeatDenialsView({ ctx, me, clientId }) {
   const q = useRpc("denials.repeats", { client_id: clientId || undefined }, [clientId]);
   const [open, setOpen] = useState(null);
-  const d = q.data;
+  const d = q.data, flt = useAttnFilter(REPEAT_PICKS, false), ts = useTableSort(), ps = useTableSort(), claims = d ? ts.sortRows(flt.keep(d.claims)) : [];
   const worked = (wk, payer) => wk && wk.top.length ? <><span className="tiny muted">What led to payment {wk.any_payer ? "at this client (any payer)" : "with " + payer}:</span><div className="small">{wk.top.map((t) => <div key={t.action}><b>{t.action}</b> <span className="muted">paid {t.paid} of {t.tried}</span></div>)}</div></>
     : <span className="tiny muted">Nothing has led to payment for this reason yet: a team lead decides the next step.</span>;
   return (
     <div className="stack">
       {q.error ? <ErrorBox error={q.error} /> : !d ? <div className="card"><Loading label="Loading…" /></div> : <>
         <div className="card tight"><div className="row between" style={{ padding: "12px 14px 0" }}><h3 style={{ margin: 0 }}>Denied again for the same reason <span className="badge amber" style={{ marginLeft: 6 }}>{fmtInt(d.total != null ? d.total : d.claims.length)}</span></h3><span className="tiny muted">still being worked · last 12 months{d.total > d.claims.length ? ` · the latest ${fmtInt(d.claims.length)} of ${fmtInt(d.total)} listed` : ""}</span></div>
-          {!d.claims.length ? <Empty>No claim has been denied twice for the same reason.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>Client</th><th>Claim #</th><th>Payer</th><th>Reason</th><th className="r">Times</th><th>Last denied</th><th>Last action</th><th>What worked before</th><th>Biller</th><th></th></tr></thead>
-            <tbody>{d.claims.map((r) => <tr key={r.claim_id + r.reason}><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.payer || "–"}</td><td className="small"><b>{r.reason}</b></td>
+          {!d.claims.length ? <Empty>No claim has been denied twice for the same reason.</Empty> : <><div className="row attn-f" style={{ padding: "10px 14px 0" }}>{flt.find}{flt.boxes(d.claims)}{flt.clear()}<span className="small muted">{claims.length} of {d.claims.length}</span></div>{!claims.length && <Empty>{ATTN_NO_MATCH}</Empty>}<div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr>{ts.Th("client_name", "Client")}{ts.Th("claim_no", "Claim #")}{ts.Th("payer", "Payer")}{ts.Th("reason", "Reason")}{ts.Th("times", "Times", "r", { first: "desc" })}{ts.Th("last_at", "Last denied", "", { first: "desc" })}{ts.Th("last_action", "Last action")}<th>What worked before</th>{ts.Th("biller", "Biller")}<th></th></tr></thead>
+            <tbody>{claims.map((r) => <tr key={r.claim_id + r.reason}><td className="small">{r.client_name}</td><td className="mono small">{r.claim_no || "–"}</td><td className="small">{r.payer || "–"}</td><td className="small"><b>{r.reason}</b></td>
               <td className="num"><span className="badge red">{r.times}×</span></td><td className="small">{fmtWhen(r.last_at)}</td><td className="small">{r.last_action || "–"}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td><td className="small">{r.biller || "–"}</td>
-              <td className="r"><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button></td></tr>)}</tbody></table></div>}</div>
+              <td className="r"><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button></td></tr>)}</tbody></table></div></>}</div>
         <div className="card tight"><div className="row between" style={{ padding: "12px 14px 0" }}><h3 style={{ margin: 0 }}>Same payer and reason, 3 or more claims in 30 days <span className="badge amber" style={{ marginLeft: 6 }}>{d.patterns.length}</span></h3><span className="tiny muted">fix it at the source: a setup, a code, a payer rule</span></div>
-          {!d.patterns.length ? <Empty>No payer and reason repeats on 3 or more claims in the last 30 days.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>Client</th><th>Payer</th><th>Reason</th><th className="r">Claims</th><th className="r">Balance</th><th>Last</th><th>What worked before</th></tr></thead>
-            <tbody>{d.patterns.map((r) => <tr key={r.client_id + r.payer + r.reason}><td className="small">{r.client_name}</td><td className="small"><b>{r.payer || "–"}</b></td><td className="small">{r.reason}</td><td className="num">{fmtInt(r.claims)}</td><td className="num">{fmtMoney(r.bal)}</td><td className="small">{fmtWhen(r.last_at)}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td></tr>)}</tbody></table></div>}</div>
+          {!d.patterns.length ? <Empty>No payer and reason repeats on 3 or more claims in the last 30 days.</Empty> : <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr>{ps.Th("client_name", "Client")}{ps.Th("payer", "Payer")}{ps.Th("reason", "Reason")}{ps.Th("claims", "Claims", "r", { first: "desc" })}{ps.Th("bal", "Balance", "r", { first: "desc" })}{ps.Th("last_at", "Last", "", { first: "desc" })}<th>What worked before</th></tr></thead>
+            <tbody>{ps.sortRows(d.patterns).map((r) => <tr key={r.client_id + r.payer + r.reason}><td className="small">{r.client_name}</td><td className="small"><b>{r.payer || "–"}</b></td><td className="small">{r.reason}</td><td className="num">{fmtInt(r.claims)}</td><td className="num">{fmtMoney(r.bal)}</td><td className="small">{fmtWhen(r.last_at)}</td><td style={{ minWidth: 220 }}>{worked(r.worked, r.payer)}</td></tr>)}</tbody></table></div>}</div>
       </>}
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => { setOpen(null); q.reload(); }} onChanged={() => q.reload()} />}
     </div>
@@ -10048,6 +10095,14 @@ function DigestDashboard({ params, go }) {
 }
 /* Sent back by Posting / Submission / Rejections with "Need assistance from AR": the AR team lead sees what came back, why, and
    whether the biller has picked it up. A row leaves once AR saves a work entry on the claim. */
+const attnClient = (r) => [r.client_name, r.location_name].filter(Boolean).join(" · "), ATTN_OLD = "Press for the oldest first, press again for the newest", ATTN_SMALL = "Press for the smallest first, press again for the largest";
+const BACK_PICKS = [{ k: "dept", label: "Department", ph: "All", get: (r) => r.dept_label }, { k: "reason", label: "Why AR is needed", ph: "All reasons", width: 210, get: (r) => r.reason },
+  { k: "by", label: "Sent back by", ph: "Anyone", get: (r) => r.done_by_name }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller_name || "Not on a desk" }, ATTN_PAYER, ATTN_LOC,
+  { k: "returns", label: "Times returned", ph: "Any", more: true, get: (r) => (r.returns >= 3 ? "3 or more" : r.returns === 2 ? "2 times" : "Once") }];
+const ASK_PICKS = [{ k: "reason", label: "What is needed", ph: "Anything", width: 210, get: (r) => r.reason }, { k: "dept", label: "Department", ph: "All", get: (r) => r.dept_label },
+  { k: "by", label: "Asked by", ph: "Anyone", get: (r) => r.asked_by }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.biller_name || "Nobody" }, ATTN_PAYER, ATTN_LOC];
+const FLAG_PICKS = [{ k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.escalated_by_name || r.assigned_name }, ATTN_PAYER, { k: "status", label: "Last status", ph: "Any status", width: 190, get: (r) => r.last_status_code },
+  { k: "sub", label: "Last sub-status", ph: "Any sub-status", width: 210, more: true, get: (r) => r.last_sub_status }, { k: "flag", label: "Returned by a desk", ph: "Any", width: 210, more: true, get: (r) => r.flag_label }, ATTN_LOC];
 const ADMIN_RETURN_UI = "Returned to AR by the admin";
 const deskCatOf = (r) => (r.reason === ADMIN_RETURN_UI ? "admin" : r.dept === "subcheck" ? "submission" : r.dept);
 function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, recv, setRecv, onHold, onTat, only = "" }) {
@@ -10055,37 +10110,35 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
   const [open, setOpen] = useState(null);
   const [review, setReview] = useState(null);
   // filters and bulk give for review (2.123.1): the department, the reason, who sent it, the biller, and reviewed or not
-  const [f, setF] = useState({ dept: "", reason: "", by: "", biller: "", show: "todo" });
+  const [show, setShow] = useState("todo"), flt = useAttnFilter(only ? BACK_PICKS.filter((p) => p.k !== "dept") : BACK_PICKS), ts = useTableSort();
   const [sel, setSel] = useState(() => new Set());
   const [give, setGive] = useState(null);
   const all = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }).filter((r) => !only || deskCatOf(r) === only);
-  const opts = (k) => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort();
-  const rows = all.filter((r) => recvOn(r.done_at, recv) && (!f.dept || r.dept === f.dept) && (!f.reason || r.reason === f.reason) && (!f.by || r.done_by_name === f.by) && (!f.biller || (r.biller_name || "") === f.biller)
-    && (f.show === "all" || (f.show === "todo" ? !r.reviewed : r.reviewed)));
+  const base = all.filter((r) => recvOn(r.done_at, recv) && (show === "all" || (show === "todo" ? !r.reviewed : r.reviewed)));
+  const rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance) });
   const pickable = rows.filter((r) => !r.reviewed), chosen = pickable.filter((r) => sel.has(r.claim_id));
   const toggle = (id) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   return (
     <>
-      {rows.some((r) => r.late && !r.held) && <div className="alert err"><b>{rows.filter((r) => r.late && !r.held).length} waiting more than 48 working hours</b> since the department sent them back (at the top). Make sure the biller picks them up.</div>}
+      {rows.some((r) => r.late && !r.held) && <div className="alert err"><b>{rows.filter((r) => r.late && !r.held).length} waiting more than 48 working hours</b> since the department sent them back ({ts.s.key ? "in red" : "at the top"}). Make sure the biller picks them up.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
         <div className="row from-desks-filters" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 8 }}>
           <RecvFilter recv={recv} setRecv={setRecv} />
-          {!only && <Field label="Department"><Combo sm value={f.dept} onChange={(v) => setF({ ...f, dept: v })} placeholder="All" options={opts("dept").map((d) => ({ id: d, label: DEPT_NAME[d] || d }))} /></Field>}
-          <Field label="Why AR is needed"><Combo sm width={230} value={f.reason} onChange={(v) => setF({ ...f, reason: v })} placeholder="All reasons" options={opts("reason").map((x) => ({ id: x, label: x }))} /></Field>
-          <Field label="Sent back by"><Combo sm value={f.by} onChange={(v) => setF({ ...f, by: v })} placeholder="Anyone" options={opts("done_by_name").map((x) => ({ id: x, label: x }))} /></Field>
-          <Field label="Biller"><Combo sm value={f.biller} onChange={(v) => setF({ ...f, biller: v })} placeholder="Any biller" options={opts("biller_name").map((x) => ({ id: x, label: x }))} /></Field>
-          <div className="seg2">{[["todo", "To review"], ["done", "Reviewed"], ["all", "All"]].map(([k, l]) => <button key={k} type="button" className={f.show === k ? "on" : ""} onClick={() => setF({ ...f, show: k })}>{l}</button>)}</div>
+          {flt.find}{flt.boxes(base)}{flt.moreBtn}
+          <div className="seg2">{[["todo", "To review"], ["done", "Reviewed"], ["all", "All"]].map(([k, l]) => <button key={k} type="button" className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l}</button>)}</div>
+          {flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}
           <span className="small muted">{rows.length} of {all.length}</span>
           <AttnCsv rows={rows} name={(only ? "sent-back-by-" + only : "sent-back-every-desk") + ".csv"} cols={[{ label: "Sent back", get: (r) => fmtWhen(r.done_at) }, { key: "done_by_name", label: "Sent back by" }, { key: "dept_label", label: "Department" }, ...ATTN_CSV_BASE,
             { key: "location_name", label: "Location" }, { key: "reason", label: "Why AR is needed" }, { key: "note", label: "Note" }, { key: "biller_name", label: "Biller" }, { label: "Returned (times)", get: (r) => r.returns || "" },
-            { label: "Reviewed", get: (r) => (r.reviewed ? "Yes" + (r.reviewed_by_name ? " (" + r.reviewed_by_name + ")" : "") : "No") }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }]} />
+            { label: "Reviewed", get: (r) => (r.reviewed ? "Yes" + (r.reviewed_by_name ? " (" + r.reviewed_by_name + ")" : "") : "No") }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} />
         </div>
+        {flt.moreRow(base)}
         {chosen.length > 0 && <div className="bulk-give row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 10, marginBottom: 8, background: "var(--card2)" }}>
           <b>{chosen.length} picked</b><button className="btn sm" onClick={() => setSel(new Set())}>Clear</button>
           <button className="btn sm primary" onClick={() => setGive({ user_id: "", note: "" })}>Give for review…</button></div>}
-        <div className="table-wrap"><table className="t"><thead><tr><th><input type="checkbox" aria-label="Pick all shown" checked={pickable.length > 0 && chosen.length === pickable.length} onChange={(e) => setSel(e.target.checked ? new Set(pickable.map((r) => r.claim_id)) : new Set())} /></th><th>Sent back</th><th>Department</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Why AR is needed</th><th>Biller</th><th></th></tr></thead>
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr><th><input type="checkbox" aria-label="Pick all shown" checked={pickable.length > 0 && chosen.length === pickable.length} onChange={(e) => setSel(e.target.checked ? new Set(pickable.map((r) => r.claim_id)) : new Set())} /></th>{ts.Th("done_at", "Sent back", "", { title: ATTN_OLD })}{ts.Th("dept_label", "Department")}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("reason", "Why AR is needed")}{ts.Th("biller_name", "Biller")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.late && !r.held ? "tat-missed" : ""}>
               <td>{!r.reviewed && <input type="checkbox" aria-label={"Pick claim " + (r.claim_no || "")} checked={sel.has(r.claim_id)} onChange={() => toggle(r.claim_id)} />}</td>
@@ -10093,11 +10146,12 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
               <td><span className={"badge " + (r.dept === "posting" ? "purple" : r.dept === "rejection" ? "red" : "blue")}>{r.dept_label}</span>{r.returns >= 2 && <div><span className={"badge " + (r.returns >= 3 ? "red" : "amber")} style={{ marginTop: 3 }}>Returned {r.returns}×</span></div>}</td>
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
               <td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td>
+              <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td className="small" style={{ maxWidth: 320 }}><b>{r.reason || "–"}</b>{r.note ? <div className="tiny muted" title={r.note}>“{r.note.length > 140 ? r.note.slice(0, 140) + "…" : r.note}”</div> : null}</td>
               <td className="small">{r.biller_name || <span className="muted">not on a desk</span>}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}>{r.reviewed && <span className="badge green" title={"Reviewed by " + r.reviewed_by_name + ". It stays here until a biller saves an entry on the claim."}>Reviewed</span>} <button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.reviewed && <> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.dept_label + " sent it back: " + (r.reason || "need assistance from AR"), review_context: r.note })}>Review</button></>}</td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{recv.k && all.length ? RECV_NONE : attnEmpty(pick, "sent back", "Nothing sent back by Posting, Submission or Rejections is waiting on AR.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={11}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "sent back", "Nothing sent back by Posting, Submission or Rejections is waiting on AR.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {give && <BulkGiveModal n={chosen.length} people={q.data ? q.data.people : []} give={give} setGive={setGive} onClose={() => setGive(null)}
         onSend={async () => { const r = await rpc("attention.bulkGive", { ids: chosen.map((x) => x.claim_id), user_id: give.user_id, note: give.note, today: todayISO() });
@@ -10131,7 +10185,8 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, recv
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const every = attnRows(q.data ? q.data.rows : [], "handoff", { clientId, pick, tat, dow }), all = every.filter((r) => recvOn(r.asked_at, recv)), lateN = all.filter((r) => r.late && !r.held).length;
-  const rows = all.filter((r) => (show === "to_send" ? !r.client_sent_at : r.client_sent_at));
+  const flt = useAttnFilter(ASK_PICKS), ts = useTableSort(), base = all.filter((r) => (show === "to_send" ? !r.client_sent_at : r.client_sent_at));
+  const rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance), last: (r) => (show === "sent" ? r.client_sent_at : r.biller_name) });
   const save = async () => {
     setBusy(true);
     try { await rpc("attention.clientSent", { id: sent.row.id, how: sent.how, note: sent.note }); toast("Marked sent to the client. The department chases it in 3 working days."); setSent(null); q.reload(); onChanged && onChanged(); }
@@ -10140,30 +10195,32 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, recv
   };
   return (
     <>
-      {lateN > 0 && <div className="alert err"><b>{lateN} not sent within 48 working hours.</b> They are at the top: send these to the client first.</div>}
+      {lateN > 0 && <div className="alert err"><b>{lateN} not sent within 48 working hours.</b> They are {ts.s.key ? "in red" : "at the top"}: send these to the client first.</div>}
       <div className="row between" style={{ alignItems: "flex-end" }}>
-        <RecvFilter recv={recv} setRecv={setRecv} />
         <div className="seg2">{[["to_send", "To send", all.filter((r) => !r.client_sent_at).length], ["sent", "Sent, waiting for the client", all.filter((r) => r.client_sent_at).length]].map(([k, l, n]) => <button key={k} className={show === k ? "on" : ""} onClick={() => setShow(k)}>{l} {n}</button>)}</div>
         <div className="small muted">The TAT keeps running; the department chases the client 3 working days after it is sent.</div>
         <AttnCsv rows={rows} name={show === "sent" ? "client-requests-sent.csv" : "client-requests-to-send.csv"} style={{ marginLeft: 0 }} cols={[{ label: "Asked", get: (r) => fmtWhen(r.asked_at) }, { key: "asked_by", label: "Asked by" }, ...ATTN_CSV_BASE,
           { key: "location_name", label: "Location" }, { key: "dept_label", label: "Department" }, { key: "reason", label: "What is needed from the client" }, { key: "note", label: "Note" }, { key: "biller_name", label: "Biller" },
-          { label: "Sent", get: (r) => (r.client_sent_at ? fmtWhen(r.client_sent_at) : "") }, { key: "client_sent_by_name", label: "Sent by" }, { key: "client_sent_how", label: "Sent how" }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }]} />
+          { label: "Sent", get: (r) => (r.client_sent_at ? fmtWhen(r.client_sent_at) : "") }, { key: "client_sent_by_name", label: "Sent by" }, { key: "client_sent_how", label: "Sent how" }, { label: "Past 48 working hours", get: (r) => (r.late && !r.held ? "Yes" : "") }, { key: "payer", label: "Payer" }, { key: "balance", label: "Balance" }]} />
       </div>
       <div className="card tight">
+        <div className="row attn-f"><RecvFilter recv={recv} setRecv={setRecv} />{flt.find}{flt.boxes(base)}{flt.moreBtn}{flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}<span className="small muted">{rows.length} of {base.length}</span></div>
+        {flt.moreRow(base)}
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
-        <div className="table-wrap"><table className="t"><thead><tr><th>Asked</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Department</th><th>What is needed from the client</th><th>{show === "sent" ? "Sent" : "Biller"}</th><th></th></tr></thead>
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr>{ts.Th("asked_at", "Asked", "", { title: ATTN_OLD })}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("dept_label", "Department")}{ts.Th("reason", "What is needed from the client")}{ts.Th("last", show === "sent" ? "Sent" : "Biller")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.late && !r.held ? "tat-missed" : ""}>
               <td className="small">{r.late && !r.held ? <span className="badge red">not sent · {fmtWhen(r.asked_at)}</span> : fmtWhen(r.asked_at)}<div className="tiny muted">by {r.asked_by || "the department"}</div>{attnHold("handoff", r, { tat, onHold, onTat })}</td>
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
               <td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td>
+              <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td><span className={"badge " + (r.dept === "posting" ? "purple" : r.dept === "rejection" ? "red" : "blue")}>{r.dept_label}</span></td>
               <td className="small" style={{ maxWidth: 360 }}><b>{r.reason}</b>{r.note ? <div className="tiny">{r.note}</div> : null}</td>
               <td className="small">{show === "sent" ? <>{r.client_sent_by_name}<div className="tiny muted">{fmtWhen(r.client_sent_at)} · {r.client_sent_how}</div>{r.chase ? <span className="badge amber">chase the client</span> : <div className="tiny muted">chase {fmtWhen(r.chase_at)}</div>}</> : r.biller_name || "–"}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.client_sent_at && <> <button className="btn sm primary" onClick={() => setSent({ row: r, how: "Email", note: "" })}>Mark sent to client</button></>}</td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={8}><Empty>{recv.k && every.length ? RECV_NONE : attnEmpty(pick, "here", show === "to_send" ? "Nothing to send. Requests arrive here when Posting, Submission or Rejections mark a claim Need client assistance." : "Nothing waiting on a client.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={10}><Empty>{flt.on && base.length ? ATTN_NO_MATCH : recv.k && every.length ? RECV_NONE : attnEmpty(pick, "here", show === "to_send" ? "Nothing to send. Requests arrive here when Posting, Submission or Rejections mark a claim Need client assistance." : "Nothing waiting on a client.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
       {sent && (
@@ -10314,7 +10371,8 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
   const [answer, setAnswer] = useState(null);
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
-  const all = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat, dow }), rows = all.filter((r) => recvOn(r.escalated_at, recv)), late = rows.filter((r) => r.overdue && !r.held).length;
+  const all = attnRows(q.data ? q.data.rows : [], "flag", { clientId, pick, tat, dow }), flt = useAttnFilter(FLAG_PICKS), ts = useTableSort(), base = all.filter((r) => recvOn(r.escalated_at, recv)),
+    rows = ts.sortRows(flt.keep(base), { client: attnClient, balance: (r) => attnMoney(r.balance), biller: (r) => r.escalated_by_name || r.assigned_name, last: (r) => [r.last_status_code, r.last_sub_status, r.last_note].filter(Boolean).join(" ") }), late = rows.filter((r) => r.overdue && !r.held).length;
   const send = async () => {
     setBusy(true);
     try { const r = await rpc("attention.answer", { id: answer.row.id, comment: answer.text, send_back: answer.back }); toast(r.pool ? "Answered. " + (answer.row.assigned_name || "The biller") + " no longer works this client, so it went to the pool, first in the next allocation." : r.sent_back ? "Answered and back on " + (answer.row.assigned_name || "the biller") + "'s list today." : "Answered."); setAnswer(null); q.reload(); refreshAttention && refreshAttention(); }
@@ -10324,14 +10382,15 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
   return (
     <>
       <div><div className="sub">Review within {q.data ? q.data.tat_hours : 48} working hours (Monday to Friday): write why it came, what you reviewed, your findings and the next action, then give it to the biller who sent it, another biller, or back to the department; after that they turn red and a reminder stays at the top of every screen until they are answered.</div></div>
-      {late > 0 && <div className="alert err"><b>{late} past the {q.data.tat_hours}-hour TAT.</b> They are at the top: answer these first.</div>}
+      {late > 0 && <div className="alert err"><b>{late} past the {q.data.tat_hours}-hour TAT.</b> They are {ts.s.key ? "in red" : "at the top"}: answer these first.</div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
         {q.loading && !q.data && <Loading />}
-        <div className="row" style={{ marginBottom: 8, alignItems: "flex-end" }}><RecvFilter recv={recv} setRecv={setRecv} /><span className="small muted">{rows.length} of {all.length}</span><AttnCsv rows={rows} name="flagged-by-billers.csv" cols={[{ label: "Waiting", get: (r) => fmtWait(r.waiting_ms) }, { label: "Flagged on", get: (r) => fmtWhen(r.escalated_at) }, ...ATTN_CSV_BASE,
+        <div className="row attn-f"><RecvFilter recv={recv} setRecv={setRecv} />{flt.find}{flt.boxes(base)}{flt.moreBtn}{flt.clear(recv.k && (() => setRecv({ k: "", a: "", b: "" })))}<span className="small muted">{rows.length} of {all.length}</span><AttnCsv rows={rows} name="flagged-by-billers.csv" cols={[{ label: "Waiting", get: (r) => fmtWait(r.waiting_ms) }, { label: "Flagged on", get: (r) => fmtWhen(r.escalated_at) }, ...ATTN_CSV_BASE,
           { key: "location_name", label: "Location" }, { key: "payer", label: "Carrier" }, { key: "plan", label: "Plan" }, { key: "balance", label: "Balance" }, { label: "Biller", get: (r) => r.escalated_by_name || r.assigned_name || "" }, { key: "flag_label", label: "Flag" },
           { label: "Last SAAG", get: (r) => [r.last_status_code, r.last_sub_status].filter(Boolean).join(" › ") }, { key: "last_note", label: "Last note" }, { label: "TAT missed", get: (r) => (r.overdue && !r.held ? "Yes" : "") }]} /></div>
-        <div className="table-wrap"><table className="t"><thead><tr><th>Waiting</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Payer</th><th className="r">Balance</th><th>Biller</th><th>Last entry</th><th></th></tr></thead>
+        {flt.moreRow(base)}
+        <div className="table-wrap"><table className="t desk-t attn-t"><thead><tr>{ts.Th("waiting_ms", "Waiting", "", { first: "desc", title: "Press for the longest first, press again for the newest" })}{ts.Th("claim_no", "Claim #")}{ts.Th("patient", "Patient")}{ts.Th("client", "Client")}{ts.Th("payer", "Payer")}{ts.Th("balance", "Balance", "r", { title: ATTN_SMALL })}{ts.Th("biller", "Biller")}{ts.Th("last", "Last entry")}<th></th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.overdue && !r.held ? "tat-missed" : ""}>
               <td>{r.overdue && !r.held ? <span className="badge red">TAT missed · {fmtWait(r.waiting_ms)}</span> : <span className={"badge " + (r.waiting_ms > (q.data.tat_hours - 8) * 3600000 ? "amber" : "gray")}>{fmtWait(r.waiting_ms)}</span>}<div className="tiny muted">since {fmtWhen(r.escalated_at)}</div>{attnHold("flag", r, { tat, onHold, onTat })}</td>
@@ -10340,7 +10399,7 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
               <td className="small" style={{ maxWidth: 340 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}<div className="tiny" style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{r.last_note}</div></td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.flag_label ? r.flag_label + " (Need assistance from AR)" : "Escalated by " + (r.sent_by_name || "the biller") + (r.last_status_code ? " (" + r.last_status_code + (r.last_sub_status ? " › " + r.last_sub_status : "") + ")" : ""), review_context: r.last_note })}>Review</button></td>
             </tr>))}
-            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{recv.k && all.length ? RECV_NONE : attnEmpty(pick, "flagged", "Nothing flagged. Billers flag a claim for their team lead from the work form.")}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={9}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "flagged", "Nothing flagged. Billers flag a claim for their team lead from the work form.")}</Empty></td></tr>}</tbody></table></div>
       </div>
       {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => setOpen(null)} onChanged={() => q.reload()} />}
       {review && <ReviewModal row={review} people={q.data ? q.data.people : []} onClose={() => setReview(null)} onDone={() => { setReview(null); q.reload(); refreshAttention && refreshAttention(); }} />}
@@ -11325,6 +11384,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const [file, setFile] = useState(null), [pv, setPv] = useState(null), [done, setDone] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState("");
   const [g, setG] = useState([]), [payer, setPayer] = useState(""), [find, setFind] = useState(""), [by, setBy] = useState("payer"), [sel, setSel] = useState(new Set()), [to, setTo] = useState(new Map()), [who, setWho] = useState(""), [rest, setRest] = useState(true), [max, setMax] = useState(SUBLED_SHOW), [typ, setTyp] = useState(""), [stOpen, setStOpen] = useState(false), [dw, setDw] = useState({ k: "", a: "", b: "" }), [conso, setConso] = useState(null);
   const meta = useRpc("subledger.meta", { client_id: clientId }, [clientId]);
+  const asort = useTableSort();
   const M = meta.data, inputRef = useRef(null), masterRef = useRef(null), turn = useRef(0), client = ctx.clients.find((c) => c.id === clientId) || {};
   const send = (more) => ({ client_id: clientId, file: file.name, pick: true, ...more, rows: file.rows.map(({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign, raw }) => ({ row, uid, claim_no, account_no, patient, dos, payer, plan, type, balance, location, office, assign, ...(more && more.picks ? { raw } : {}) })) });
   const check = async () => {
@@ -11365,7 +11425,8 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
   const base = all.filter(inFlt), shown = base.filter((x) => !g.length || g.includes(x.g)), can = shown.filter((x) => x.can);
   const payers = [...new Map(all.map((x) => [x.f.payer, 0]))].map(([p]) => [p, all.filter((x) => x.f.payer === p).length]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const keyOf = (x) => (by === "payer" ? x.f.payer : by === "patient" ? x.f.patient : by === "status" ? SUBLED_UI[x.g][0] : by === "type" ? x.ctype || "Type not known" : by === "dow" ? (x.day ? "DOW " + fmtDate(x.day) : "Not worked yet") : "") || "–";
-  const groups = []; { const m = new Map(); for (const x of shown) { const k = by ? keyOf(x) : ""; if (!m.has(k)) { m.set(k, []); groups.push([k, m.get(k)]); } m.get(k).push(x); } if (by) groups.sort((a, b) => (by === "dow" ? (a[1][0].day || "9").localeCompare(b[1][0].day || "9") : a[0].localeCompare(b[0]))); }
+  const balOf = (x) => { const v = x.f.balance, n = Number(String(v == null ? "" : v).replace(/[$,]/g, "")); return v === "" || v == null || !isFinite(n) ? "" : n; };
+  const groups = []; { const m = new Map(); for (const x of asort.sortRows(shown, { claim_no: (x) => x.claim_no, patient: (x) => x.f.patient, dos: (x) => x.f.dos, payer: (x) => x.f.payer, balance: balOf, label: (x) => x.label, to: (x) => (nameOf.get(to.get(x.row)) || {}).name || "" })) { const k = by ? keyOf(x) : ""; if (!m.has(k)) { m.set(k, []); groups.push([k, m.get(k)]); } m.get(k).push(x); } if (by) groups.sort((a, b) => (by === "dow" ? (a[1][0].day || "9").localeCompare(b[1][0].day || "9") : a[0].localeCompare(b[0]))); }
   const tick = (xs) => { const ok = xs.filter((x) => x.can), on = ok.length && ok.every((x) => sel.has(x.row)), s = new Set(sel); ok.forEach((x) => (on ? s.delete(x.row) : s.add(x.row))); setSel(s); };
   // a changed filter clears the ticks, so nothing out of sight is given to anyone
   const flt = (fn) => (v) => { fn(v); setSel(new Set()); setMax(SUBLED_SHOW); };
@@ -11455,7 +11516,7 @@ function SubLedgerUploadBox({ ctx, onClose, clientId }) {
           {per.size > 0 && <span className="small" style={{ marginLeft: "auto" }}>{[...per].map(([id, n]) => (nameOf.get(id) || {}).name + ": " + n).join(" · ")}</span>}</div>
         {again > 0 && <div className="alert warn small">{plural(again, "claim")} you gave out {again === 1 ? "is" : "are"} submitted or closed already. Only do this to submit again.</div>}
         <div className="table-wrap" style={{ maxHeight: 440 }}><table className="t"><thead><tr><th style={{ width: 28 }}><input type="checkbox" checked={can.length > 0 && can.every((x) => sel.has(x.row))} onChange={() => tick(can)} aria-label="Pick every claim shown" /></th>
-          <th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="num">Balance</th><th title="Date of work: the last day somebody worked the claim">DOW</th><th>Old status and notes</th><th>Goes to</th></tr></thead><tbody>
+          {asort.Th("claim_no", "Claim #")}{asort.Th("patient", "Patient")}{asort.Th("dos", "DOS")}{asort.Th("payer", "Payer")}{asort.Th("balance", "Balance", "num")}{asort.Th("day", "DOW", "", { title: "Date of work: the last day somebody worked the claim. Press to sort" })}{asort.Th("label", "Old status and notes")}{asort.Th("to", "Goes to")}</tr></thead><tbody>
           {groups.map(([k, xs]) => { if (room <= 0) return null; const part = xs.slice(0, room); room -= part.length;
             return <React.Fragment key={k || "all"}>{by && <tr style={{ background: "var(--soft)" }}><td><input type="checkbox" checked={xs.some((x) => x.can) && xs.filter((x) => x.can).every((x) => sel.has(x.row))} disabled={!xs.some((x) => x.can)} onChange={() => tick(xs)} aria-label={"Pick all of " + k} /></td><td colSpan={8} className="small"><b>{k}</b> <span className="muted">{plural(xs.length, "claim")}</span></td></tr>}{part.map(line)}</React.Fragment>; })}
           {!shown.length && <tr><td colSpan={9}><Empty>No claim matches.</Empty></td></tr>}</tbody></table></div>
@@ -12300,10 +12361,14 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked 
     && (!f.asgst || (r.as_user && !r.as_done))
     && (!f.eob || (f.eob === "missing" ? ledgerEobMissing(r) : (r.eobs || []).length > 0))
     && (!qn || [r.claim_no, r.uid, r.patient, r.payer, r.problem, r.result, ledgerD(r, "Check / EFT #"), ledgerD(r, "Comment"), r.answer].some((x) => String(x || "").toLowerCase().includes(qn))));
-  // the rows still to work come first, the longest waiting on top (owner, 24 Dec 2026); the Waiting heading puts the sheet's order back
-  const [oldest, setOldest] = useState(true);
+  // the rows still to work come first, the longest waiting on top (owner, 24 Dec 2026); every heading sorts, Z to A on a second press (owner,
+  // 30 Dec 2026: "need filetrs in all these headers to sort a to z or vuce versA"); Row is the sheet's own order
+  const lsort = useTableSort("wait", "desc");
   const rowsT = f.tab ? base.filter((r) => ledgerOn(r, f.tab)) : base;
-  const rows = oldest && rowsT.some((r) => r.wait) ? [...rowsT].sort((a, b) => (a.wait ? a.wait.from : Infinity) - (b.wait ? b.wait.from : Infinity) || a.row_no - b.row_no) : rowsT;
+  const lNum = (v) => { const n = ledgerNum(v); return n == null ? "" : n; };
+  const rows = lsort.sortRows(rowsT, { wait: (r) => (r.wait ? -r.wait.from : ""), claim_no: (r) => r.claim_no, amt: (r) => lNum(ledgerD(r, posting ? "Paid" : "Billed")), reason: (r) => ledgerD(r, "Reason") || ledgerD(r, "Comment"), sup: (r) => r.sup_dec || "",
+    result: (r) => r.result || LEDGER_STATUS_UI[r.status] || "", eob: (r) => ((r.eobs || []).length ? "Uploaded" : ledgerEobMissing(r) ? "Missing" : ""), ar: (r) => (r.ar && [r.ar.label, r.ar.text].filter(Boolean).join(" ")) || "",
+    emp: (r) => r.emp_name || r.emp_id || "", as: (r) => r.as_name || (r.can_work && (r.emp_name || r.emp_id)) || "" });
   const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && !(supReg && !whole && ["arsub", "regsub"].includes(k)) && !(noAr && (["arsub", "regsub"].includes(k) || (mv !== "all" && ["mine", "submitted", "pending"].includes(k) && !(mv === "done" && k === "submitted")))) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
     .map(([k, l, c]) => { const xs = base.filter((r) => ledgerOn(r, k)); return { k, l, c, n: xs.length, amt: xs.reduce((a, r) => a + ledgerAmt(r, posting), 0) }; });
   const eobMissing = rows0.filter(ledgerEobMissing).length;
@@ -12433,7 +12498,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked 
           {rq.loading && !rq.data && <Loading />}
           <div className="table-wrap mt8"><table className="t"><thead><tr>
             <th style={{ width: 28 }}><input type="checkbox" checked={allOn} onChange={pickAll} aria-label="Pick every kept-open row shown" title={canAssign ? "Pick every row shown that can be assigned or decided" : "Pick every kept-open, to-check or on-hold row shown"} /></th>
-            <th>Row</th><th>Claim # / Invoice</th>{showCat && <th>Category</th>}{hasCat && <th><button type="button" className="btn link sm b" style={{ padding: 0 }} aria-pressed={oldest} onClick={() => setOldest(!oldest)} title={oldest ? "The longest waiting is on top. Press for the sheet's own order" : "Press to put the longest waiting on top"}>Waiting {oldest ? "▾" : "↕"}</button></th>}<th>Patient name</th><th>DOS</th><th>Payer</th><th>{amtWord}</th><th>Next step</th><th>Reason</th>{showDec && <th style={{ minWidth: sup && rows.some(pickable) ? 200 : 130 }}>Supervisor decision</th>}<th>Brahmastra result</th>{posting && <th style={{ minWidth: 150 }}>EOB</th>}<th>In AR inventory</th><th>{byWord}</th><th>Assigned to</th><th>AR / TL answer</th></tr></thead>
+            {lsort.Th("row_no", "Row", "", { title: "The sheet's own order. Press again to turn it round" })}{lsort.Th("claim_no", "Claim # / Invoice")}{showCat && lsort.Th("category", "Category")}{hasCat && lsort.Th("wait", "Waiting", "", { first: "desc", title: "The longest waiting on top. Press again for the newest" })}{lsort.Th("patient", "Patient name")}{lsort.Th("dos", "DOS")}{lsort.Th("payer", "Payer")}{lsort.Th("amt", amtWord)}{lsort.Th("next_step", "Next step")}{lsort.Th("reason", "Reason")}{showDec && lsort.Th("sup", "Supervisor decision", "", { style: { minWidth: sup && rows.some(pickable) ? 200 : 130 } })}{lsort.Th("result", "Brahmastra result")}{posting && lsort.Th("eob", "EOB", "", { style: { minWidth: 150 } })}{lsort.Th("ar", "In AR inventory")}{lsort.Th("emp", byWord)}{lsort.Th("as", "Assigned to")}{lsort.Th("answer", "AR / TL answer")}</tr></thead>
             <tbody>{rows.slice(0, 1000).map((r) => { const ar = r.ar || {}, ui = LEDGER_AR_UI[ar.key] || ["", "arx"];
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{canPick(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
@@ -12663,7 +12728,7 @@ function LedgerFaxLines({ m }) {
 /* On All clients only a small button per client with a Fax entry ledger (owner, 24 Dec 2026: with two clients, REC's box on top of
    everyone's numbers was confusing); the box itself opens once that client is picked, or when it is their only client. */
 function FaxLedgerStrip({ clientId, only, onPick, old }) {
-  const q = useRpc("ledger.faxBoard", { client_id: clientId || undefined }, [clientId]);
+  const q = useRpc("ledger.faxBoard", { client_id: clientId || undefined }, [clientId]), fsort = useTableSort();
   const [open, setOpen] = useState({});
   const [busy, setBusy] = useState(false);
   // a submitter works a two-sheet ledger on Regular submissions, as every client's; only who typed rows keeps their counts here (2.305.0)
@@ -12707,8 +12772,8 @@ function FaxLedgerStrip({ clientId, only, onPick, old }) {
         <div className="row between mt8"><b className="small">{l.all ? "Rows to fix (all)" : "My rows to fix"}</b>
           <CsvBtn rows={l.fix} name={word + " rows to fix - " + l.client_name + " - " + l.title} make={(x) => ({ Row: x.row, "Entered by": x.emp, Patient: x.patient, "What to fix": x.problem })} /></div>
         {!l.fix.length ? <div className="tiny muted mt8">Nothing to fix.</div> :
-        <div className="mt8" style={{ overflowX: "auto" }}><table className="t"><thead><tr><th>Row</th>{l.all && <th>Entered by</th>}<th>Patient</th><th>What to fix</th></tr></thead>
-          <tbody>{l.fix.map((x) => <tr key={x.row}><td>{x.row}</td>{l.all && <td className="mono">{x.emp || "–"}</td>}<td>{x.patient || "–"}</td><td className="small">{x.problem}</td></tr>)}</tbody></table></div>}
+        <div className="mt8" style={{ overflowX: "auto" }}><table className="t"><thead><tr>{fsort.Th("row", "Row")}{l.all && fsort.Th("emp", "Entered by")}{fsort.Th("patient", "Patient")}{fsort.Th("problem", "What to fix")}</tr></thead>
+          <tbody>{fsort.sortRows(l.fix).map((x) => <tr key={x.row}><td>{x.row}</td>{l.all && <td className="mono">{x.emp || "–"}</td>}<td>{x.patient || "–"}</td><td className="small">{x.problem}</td></tr>)}</tbody></table></div>}
         {l.fix_n > l.fix.length && <div className="tiny muted mt8">Showing the first {l.fix.length} of {l.fix_n}. The Problem column in the ledger has every one.</div>}
       </>}
     </div>;
@@ -12926,7 +12991,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
               <td className="r">{!h.kept && <HandoffActions h={h} canClose={isOpen && h.can_close && !recheckLater(h)} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} />}{isOpen && typedDesk(typedOn, h.id) && <NotFinished />}</td>
             </tr>); })}
             {q.data && !rows.length && <tr><td colSpan={11}><Empty>{fltOn.length ? "No claim matches these filters." : view === "openall" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
-        {q.data && q.data.total > q.data.page_size && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="tiny muted">Rows {fmtInt((q.data.page - 1) * q.data.page_size + 1)} to {fmtInt((q.data.page - 1) * q.data.page_size + all0.length)} of {fmtInt(q.data.total)}, {DESK_PAGE} a page in the desk's order. The counts above count every one.</span>
+        {q.data && q.data.total > q.data.page_size && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="tiny muted">Rows {fmtInt((q.data.page - 1) * q.data.page_size + 1)} to {fmtInt((q.data.page - 1) * q.data.page_size + all0.length)} of {fmtInt(q.data.total)}, {DESK_PAGE} a page in the desk's order; a heading sorts this page. The counts above count every one.</span>
           <Pager page={q.data.page} pageSize={q.data.page_size} total={q.data.total} onPage={(n) => setPg({ k: fkey, n })} /></div>}
       </div>
       {act && <HandoffCloseModal act={act} onClose={() => setAct(null)} onDone={() => { setAct(null); changed(); }} />}
@@ -12971,12 +13036,13 @@ function LedgerReviewCard({ data, c, me, ro, onChanged }) {
 }
 /* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (a completed posting closes its claim: 2.260.0) */
 const LEDGER_REVIEW_KINDS = [["posted", "Posted · to close"], ["balance", "Balance left · AR review"], ["denial", "Denial · pending biller review"], ["credit", "Credit · AR review"], ["ar", "With team lead"]];
+const LEDGER_BACK_PICKS = [ATTN_PAYER, { k: "from", label: "From the ledger", ph: "Anything", width: 200, get: (r) => (r.ledger_review || {}).label }, { k: "biller", label: "Biller", ph: "Any biller", get: (r) => r.assigned_name || "Not given" }, ATTN_LOC];
 function LedgerReviewsView({ ctx, me, clientId }) {
-  const [kind, setKind] = useState("any"), [openId, setOpenId] = useState("");
+  const [kind, setKind] = useState("any"), [openId, setOpenId] = useState(""), rsort = useTableSort(), flt = useAttnFilter(LEDGER_BACK_PICKS);
   const base = clientId ? { client_id: clientId } : {};
   const counts = useRpc("ledger.reviewCounts", base, [clientId || ""]);
   const q = useRpc("claims.list", { ...base, ledger_review: kind, page_size: 200, sort: "balance" }, [clientId || "", kind]);
-  const rows = (q.data && q.data.rows) || [], cn = (counts.data && counts.data.counts) || {};
+  const got = (q.data && q.data.rows) || [], rows = flt.keep(got), cn = (counts.data && counts.data.counts) || {};
   const days = (at) => Math.max(0, Math.floor((Date.now() - at) / 86400000));
   return <div className="stack">
     <div className="card tight"><div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -12985,11 +13051,13 @@ function LedgerReviewsView({ ctx, me, clientId }) {
       {(cn.late || 0) > 0 && <span className="chip-btn arr">Over 2 working days: <b>{fmtInt(cn.late)}</b></span>}</div>
       <div className="tiny muted mt8">A claim Payment posting completed is closed and not here. These still need AR. Each tag clears when the biller closes, keeps open or works the claim.</div></div>
     <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
-      <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Payer</th><th>DOS</th><th>Balance</th><th>From the ledger</th><th>Biller</th><th>Waiting</th></tr></thead><tbody>
-        {rows.map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
+      <div className="row attn-f">{flt.find}{flt.boxes(got)}{flt.moreBtn}{flt.clear()}<span className="small muted">{rows.length} of {got.length}{q.data && q.data.total > got.length ? " shown (the largest balances of " + fmtInt(q.data.total) + ")" : ""}</span></div>
+      {flt.moreRow(got)}
+      <div className="table-wrap"><table className="t"><thead><tr>{rsort.Th("claim_no", "Claim #")}{rsort.Th("payer", "Payer")}{rsort.Th("dos", "DOS")}{rsort.Th("balance", "Balance")}{rsort.Th("from", "From the ledger")}{rsort.Th("assigned_name", "Biller")}{rsort.Th("wait", "Waiting", "", { first: "desc" })}</tr></thead><tbody>
+        {rsort.sortRows(rows, { from: (r) => (r.ledger_review || {}).label, wait: (r) => (r.ledger_review ? days(r.ledger_review.at) : "") }).map((r) => <tr key={r.id} className="click" onClick={() => setOpenId(r.id)}><td className="mono small">{r.claim_no}</td><td className="small">{r.payer}</td><td className="small">{fmtDate(r.dos)}</td><td>{fmtMoney(r.balance, 2)}</td>
           <td><LedgerReviewTag rv={r.ledger_review} /></td><td className="small">{r.assigned_name || <span className="muted">not given</span>}</td>
           <td>{r.ledger_review ? <span className={"badge " + (days(r.ledger_review.at) > 2 ? "red" : "")}>{plural(days(r.ledger_review.at), "day")}</span> : ""}</td></tr>)}
-        {q.data && !rows.length && <tr><td colSpan={7}><Empty>Nothing from the ledgers is waiting for AR.</Empty></td></tr>}</tbody></table></div></div>
+        {q.data && !rows.length && <tr><td colSpan={7}><Empty>{flt.on && got.length ? ATTN_NO_MATCH : "Nothing from the ledgers is waiting for AR."}</Empty></td></tr>}</tbody></table></div></div>
     {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => { q.reload(); counts.reload(); }} />}
   </div>;
 }

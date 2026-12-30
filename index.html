@@ -236,7 +236,7 @@ table.t{width:100%;border-collapse:collapse}
 .combo-opts{overflow:auto}
 .combo-item{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:7px;cursor:pointer;font:inherit;font-size:13.5px}
 .combo-item:hover{background:var(--hover)}.combo-item.on{background:var(--soft);font-weight:600}.combo-empty{padding:8px 10px}
-.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}.t th.sort:hover{color:var(--ink)}
+.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}.t th.sort:hover{color:var(--ink)}.t th.sort[aria-sort="none"]::after{content:" ↕";opacity:.5}.t th.sort:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:-2px}
 .tat-bar.soon,.tat-bar.soon:hover{background:var(--amber);color:#1A1400}.tat-bar{background:var(--red);color:var(--on-ink);font-weight:600;font-size:13.5px;text-align:center;padding:9px 16px;cursor:pointer}.tat-bar:hover{background:var(--red)}
 tr.tat-missed td{background:var(--red-soft)}tr.tat-missed td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 /* the desk list's buttons stay in view when the table is wider than the window (the row's own colour stays under them) */
@@ -577,7 +577,7 @@ tr.row-sug td{background:color-mix(in srgb,var(--amber,#f59e0b) 7%,transparent)}
 .client-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.client-tile{border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:8px;padding:7px 10px;background:var(--card2)}
 .client-tile .l{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--slate)}.client-tile .v{font-weight:700;margin-top:2px}.client-tile.ok{border-left-color:var(--green-ink)}.client-tile.warn{border-left-color:var(--amber)}.client-tile.bad{border-left-color:var(--red-ink)}
 @media (max-width:600px){.drange .seg2{flex-wrap:wrap;height:auto}.dow-f{flex-wrap:wrap}}
-.recv-f{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}.recv-c{display:inline-flex;gap:6px;align-items:center}
+.recv-f{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}.recv-c{display:inline-flex;gap:6px;align-items:center}.attn-f,.attn-more{gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px}.attn-find{width:170px}.attn-num{width:84px}.attn-find,.attn-more .input.sm{min-height:31.5px}.attn-t td:last-child .btn{display:block;width:100%}.attn-t td:last-child .btn+.btn,.attn-t td:last-child .badge+.btn{margin-top:4px}
 .dow-on{border-color:var(--accent);font-weight:600}.dow-f .chip{white-space:nowrap}
 .audit-tabs{margin:2px 0 6px}.audit-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 details.fold{border:1px solid var(--line);border-radius:10px;margin-top:8px;padding:0 12px}details.fold>summary{cursor:pointer;padding:8px 0;display:flex;gap:10px;justify-content:space-between;list-style:none}details.fold>summary::-webkit-details-marker{display:none}details.fold>summary b:before{content:"▸ ";color:var(--slate)}details.fold[open]>summary b:before{content:"▾ "}details.fold[open]{padding-bottom:10px}
@@ -1068,4 +1068,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=62b071c93f"></script></body></html>
+<script src="app/app.js?v=286b876c04"></script></body></html>

@@ -1,5 +1,5 @@
 /* Pictures + checks of Manage > Workflow test (owner, 30 Dec 2026; run by hand). First the runs, as the server saves them:
-   mkdir -p /tmp/wft && WFT_DUMP=/tmp/wft node tools/tests/suite271.mjs   then   DUMP=/tmp/wft node tools/browser/shot-wftest.cjs
+   mkdir -p /tmp/wft && WFT_DUMP=/tmp/wft node tools/tests/suite272.mjs   then   DUMP=/tmp/wft node tools/browser/shot-wftest.cjs
    Made-up people and claims only. */
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");

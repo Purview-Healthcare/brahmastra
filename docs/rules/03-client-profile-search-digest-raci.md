@@ -27,6 +27,14 @@ if that person leaves, the next save gives it to the biller).
 - **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
   to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
   whole desk, counted on its own) and **Every desk together**.
+- **Filters and sorting on every Needs attention list (owner, 30 Dec 2026, page 2.339.0: "need more filter option & a filter
+  direclty in tab to A to z").** Named biller can't take it, Flagged by billers, every Sent back list, Client requests, From ledger
+  and Repeat denials: Search (claim #, account, patient, payer, note), Payer, Biller and the list's own (why, who sent it, last
+  status). More filters: Location, DOS from / to, Balance from / to, Times returned; one with nothing to choose between is not
+  shown. The number at a choice is the rows left with the other filters on. Clear filters takes all off, the Received date too.
+  Every heading sorts, A to Z, then Z to A (dates and amounts: smallest first); empty cells are last both ways; until a heading is
+  pressed the oldest is on top. Sent back and Client requests also show Payer and Balance. The CSV has the rows shown, in that
+  order; the counts on the left stay the whole list. (Tests: suite271, shot-attnfilters.cjs.)
 - **3+ follow-ups, still open is a Claims filter (owner, 21 Dec 2026, server 2.201.0 / page 2.217.0):** "Remove 3+ follow up claim
   tab from need attention tab & add this to filter in Claim tab" and "one drop down where they can see claims follow with 3, 4, 5
   and can enter their number". Claims has a Follow-ups box for team leads: Any, 3+, 4+, 5+ follow-ups, still open, or Type a

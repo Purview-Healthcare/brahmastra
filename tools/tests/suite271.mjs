@@ -1,124 +1,23 @@
-/* Suite 271 (owner, 30 Dec 2026; server 2.290.0): the workflow test walks made-up claims through every role, for each way clients work, and takes
-   everything away again. Here with a fake OneDrive and the every-minute job; on the live site it runs by itself after every release.
-   Also: when something is really wrong, the test says so. Made-up people and patients only. */
+/* Suite 271 (page 2.339.0; owner, 30 Dec 2026): more filters on Needs attention, and headings that sort A to Z. The filter logic is run as it is in app.jsx. */
 import fs from "fs"; import path from "path";
-import { makeRig, REPO } from "./rig.mjs";
-const results = []; let section = "";
-const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 1500))); };
-const IST = 330 * 60000, atIST = (iso, hm) => Date.parse(iso + "T" + hm + ":00Z") - IST;
-let NOW = atIST(process.argv[2] || "2027-01-12", "11:00"); const realNow = Date.now; Date.now = () => ++NOW;
-const W = fs.readFileSync(path.join(REPO, "worker.js"), "utf8");
-const LAYOUT = JSON.parse(W.match(/const LEDGER_LAYOUT = (\{.*?\});\n/)[1]), TWO = JSON.parse(W.match(/const LEDGER_TWO = (\{.*?\});\n/)[1]), TPL2 = W.match(/two: "([^"]+)"/)[1];
-// ---- a fake OneDrive: folders, files, and the ledger workbooks (Ledger and Lists sheets by name) ----
-const OD = { items: new Map(), seq: 0, books: new Map(), calls: [] };
-const mk = (name, parent, kind) => { const id = "it" + (++OD.seq); const it = { id, name, parent, kind, webUrl: "https://od.example/" + id }; OD.items.set(id, it);
-  if (kind === "file") { const k = /^Posting Ledger/.test(name) ? "posting" : /^Submission Ledger/.test(name) ? "submission" : /^Fax Entry Ledger/.test(name) ? "fax" : "";
-    OD.books.set(id, k ? { kind: k, protected: true, sheets: { Ledger: [["group"], LAYOUT[k].map((c) => c.h + (c.need ? " *" : ""))], Lists: [] } } : { sheets: { Sheet1: [] } }); }
-  return it; };
-const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === parent && x.name.toLowerCase() === name.toLowerCase());
-const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
-const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-const graph = async (url, init) => {
-  const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
-  OD.calls.push(m + " " + pth);
-  if (OD.busy && m === "PATCH") return J({ error: { message: "The file is locked" } }, 423);
-  let r;
-  if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
-  if (m === "GET" && (r = pth.match(/^\/users\/[^/]+\/drive\/root:\/(.+)$/))) { const it = child("root", r[1]); return it ? J(out(it)) : J({}, 404); }
-  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/children$/))) { const b = JSON.parse(init.body); if (child(r[1], b.name)) return J({}, 409); return J(out(mk(b.name, r[1], "folder")), 201); }
-  if (m === "POST" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/createLink$/))) return J({ link: { webUrl: "https://purview.sharepoint.example/share/" + r[1] } });
-  if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); const bk = OD.books.get(it.id); bk.bytes = init.body;
-    // the two-sheet template, known by its bytes: the two sheets, their headers in row 2
-    if (Buffer.from(init.body).toString("base64") === TPL2 && bk.kind === "submission") { bk.two = true; bk.sheets = { [TWO.fresh.name]: [["group"], TWO.fresh.cols.map((c) => c.h + (c.need ? " *" : ""))], [TWO.ar.name]: [["group"], TWO.ar.cols.map((c) => c.h + (c.need ? " *" : ""))], Lists: [] }; } return J(out(it), 201); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
-  if (m === "DELETE" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { if (!OD.items.has(r[1])) return J({}, 404); if (OD.busyDelete) { OD.busyDelete--; return J({}, 423); } const gone = [r[1]]; while (gone.length) { const id = gone.pop(); for (const x of OD.items.values()) if (x.parent === id) gone.push(x.id); OD.items.delete(id); OD.books.delete(id); } return new Response(null, { status: 204 }); }
-  if (m === "GET" && /^\/drives\/d1\/items\/[^/]+\/children$/.test(pth)) return J({ value: [...OD.items.values()].filter((x) => x.parent === pth.split("/")[4]).map(out) });
-  const sheetOf = (id, nm) => { const b = OD.books.get(id); if (!b) return null; if (b.two && !b.sheets[nm]) return null; if (!b.sheets[nm]) b.sheets[nm] = []; return b.sheets[nm]; };
-  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/protection\/(protect|unprotect)$/))) { OD.books.get(r[1]).protected = r[3] === "protect"; return J({}, 204); }
-  if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/usedRange/))) {
-    const rows = sheetOf(r[1], r[2]); if (!rows) return J({ error: { code: "ItemNotFound" } }, 404); let n = rows.length; while (n > 0 && !(rows[n - 1] || []).some((v) => v !== "" && v != null)) n--;
-    const w = Math.max(1, ...rows.slice(0, n).map((x) => (x || []).length));
-    return J({ rowCount: Math.max(1, n), address: r[2] + "!A1:" + colL(w) + Math.max(1, n), values: n ? rows.slice(0, n).map((x) => Array.from({ length: w }, (_, i) => (x && x[i] != null ? x[i] : ""))) : [[""]] }); }
-  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+):([A-Z]+)'\)\/format\/protection$/))) {
-    const b = OD.books.get(r[1]); if (b.protected) return J({ error: { message: "The sheet is protected" } }, 400); (b.locked = b.locked || new Set()).add(r[3]); return J({}); }
-  if (m === "PATCH" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d+):[A-Z]+\d+'\)$/))) {
-    const b = OD.books.get(r[1]); const rows = sheetOf(r[1], r[2]), at = Number(r[4]) - 1, c0 = colNum(r[3]) - 1, body = JSON.parse(init.body);
-    // the Next step formula cells are never written; locked columns only while the sheet is unprotected
-    if (b.two && r[2] !== "Lists") { const S0 = r[2] === TWO.ar.name ? TWO.ar : TWO.fresh, w = (body.values || body.formulas)[0].length, hit = S0.cols.slice(c0, c0 + w); if (hit.some((c) => c.kind === "next")) { OD.formulaHit = (OD.formulaHit || 0) + 1; }
-      if (b.protected && hit.some((c) => c.g === "back" || c.g === "sup")) return J({ error: { message: "protected" } }, 400); }
-    if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
-    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
-  return J({ error: "fake graph: no route " + m + " " + pth }, 404);
-};
-const mails = [], fetchMock = async (url, init) => {
-  if (url.includes("login.microsoftonline.com")) return J({ access_token: "t" });
-  if (url.includes("graph.microsoft.com")) return graph(url, init);
-  if (url.includes("resend.com")) { mails.push(init.body); return J({ id: "m" }); }
-  return J({ ok: false }, 404);
-};
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest|OneDrive|5 PM|Ledger|Report columns|EV folders|Demo|Desk claims|Workflow test|Month files|Posting audit|NAEC)/.test(String(a[0]))) { if (process.env.V) _log(...a); return; } _log(...a); };
-const rig = await makeRig({ envExtra: { MS_TENANT_ID: "t", MS_CLIENT_ID: "c", MS_CLIENT_SECRET: "s", EMAIL_PROVIDER: "resend", EMAIL_API_KEY: "k", REPORTS_AUTO: "off", WORKFLOW_TEST: "on" }, fetchMock });
-const { as, tryOp, sha, app } = rig, DB = rig.backend.env.DB, rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
-await app.seedDemo(() => {});
-rig.liveEnv.DEMO = false;
-const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
-const cron = async () => { const ps = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
-const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).map((t) => t.name).filter((t) => !["settings", "audit_log", "sessions", "op_speed"].includes(t)), sum = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, JSON.stringify(await rows(`SELECT * FROM ${t}`))])));
-const walk = async (max = 90) => { let n = 0, g; for (; n < max; n++) { await cron(); NOW += 60000; g = await A("wft.get"); if (!g.run) break; } return { g, n }; };
-// WFT_DUMP=<folder>: the runs as saved, for the pictures (tools/browser/shot-wftest.cjs)
-const dump = async (key, name) => { if (process.env.WFT_DUMP) fs.writeFileSync(path.join(process.env.WFT_DUMP, name + ".json"), (await rows("SELECT value_json FROM settings WHERE key = ?", key))[0].value_json); };
-const show = (r) => r.ways.map((w) => `${w.key}: ${w.stopped ? "stopped at " + w.stopped + "; " : ""}${w.bad.map((b) => `${b.patient} (${b.claim}) ${b.col}: want ${b.want}, got ${b.got}`).join(" | ")} ## ${w.checks.filter((c) => !c.ok).map((c) => c.name + ": " + c.note).join(" | ")}`).join("\n     ");
-
-S("1. A new release starts it by itself; every claim goes through every role");
-const before = await sum(); let mid = null;
-{
-  await cron(); NOW += 60000; mid = await A("wft.get"); ok("it is on, for this version, by itself", mid.run && mid.run.version === mid.version && mid.run.why === "release" && mid.run.ways.length === 3, mid);
-  const cl = (await A("clients.list")).clients.filter((c) => /^wft-/.test(c.id)); ok("three test clients, with test people only", cl.length === 3 && cl.every((c) => /^Test client/.test(c.name)), cl.map((c) => c.name));
-  const twice = await tryOp(() => A("wft.start", {})); ok("a second one cannot be started", !twice.ok && /already/.test(twice.e), twice);
-  for (let i = 0; process.env.WFT_DUMP && i < 4; i++) { await cron(); NOW += 60000; } if (process.env.WFT_DUMP) await dump("wft_run", "running");
-  const { g, n } = await walk(); await dump("wft_last", "passed"); ok("it ends, in under 40 minutes", !g.run && g.last && n < 40, [n, g.run]);
-  for (const w of g.last.ways) { ok(`${w.label}: all steps, nothing wrong`, !w.stopped && w.step === w.steps.length && !w.bad.length && w.checks.length > 15 && w.checks.every((c) => c.ok), [w.stopped, w.bad, w.checks.filter((c) => !c.ok)]);
-    const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && a.audit.t === "Audited", a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
-  ok("the result: passed and clean", g.last.state === "passed" && g.last.clean === true && g.last.failed === 0 && g.hist.length === 1, g.last.state);
-}
-
-S("2. Nothing is left, nothing real is touched");
-{
-  const after = await sum(), diff = tables.filter((t) => before[t] !== after[t]); ok("every table is as it was before", !diff.length, diff);
-  ok("no test person, client or sign-in is left", !(await rows("SELECT id FROM users WHERE id LIKE 'wft-%' UNION SELECT id FROM clients WHERE id LIKE 'wft-%' UNION SELECT user_id FROM sessions WHERE user_id LIKE 'wft-%'")).length);
-  ok("no test folder or file is left in OneDrive", ![...OD.items.values()].some((x) => /Test client/.test(x.name)), [...OD.items.values()].map((x) => x.name));
-  ok("the audit log keeps what was done", (await rows("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'wft.done'"))[0].n === 1 && (await rows("SELECT COUNT(*) AS n FROM audit_log WHERE user_name LIKE 'Test %'"))[0].n > 5);
-  ok("no email went to anyone", !mails.length, mails.length); for (let i = 0; i < 3; i++) await cron(); ok("the same release is not tried again", !(await A("wft.get")).run);
-}
-
-S("3. Only the admin");
-{
-  const signIn = async (u) => { rig.liveEnv.DEMO = true; await DB.prepare("UPDATE users SET pass_hash = '', pass_salt = '' WHERE id = ?").bind(u.id).run(); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); const r = await as(null)("auth.login", { email: u.email, passHash: await sha("pw-" + u.email) }); rig.liveEnv.DEMO = false; return r; };
-  const no = []; for (const role of ["user", "supervisor"]) { const u = (await rows("SELECT id, email FROM users WHERE role = ? AND active = 1 LIMIT 1", role))[0]; if (!u) continue; const l = as((await signIn(u)).token); ok(role + " is signed in", !!(await l("auth.me")).user);
-    for (const op of ["wft.get", "wft.start", "wft.real"]) { const r = await tryOp(() => l(op, {})); no.push(!r.ok && /Admin|Supervisor/.test(r.e)); } }
-  ok("others cannot open or start it", no.length >= 3 && no.every(Boolean), no);
-}
-
-S("4. When something is wrong, it says so, and still cleans up");
-{
-  const before4 = await sum();
-  await A("wft.start", {}); let g = await A("wft.get"), swapped = false; ok("the button starts it, with the admin's name", g.run.why === "button" && !!g.run.by, g.run); OD.busyDelete = 2;
-  for (let n = 0; n < 90 && g.run; n++) { await cron(); NOW += 60000; if (!swapped && (await rows("SELECT id FROM clients WHERE id = 'wft-rec'")).length) { swapped = true; await DB.prepare("UPDATE clients SET resp_team_json = '{\"posting\":[\"wft-u-po\"],\"submission\":[\"wft-u-s2\"]}' WHERE id = 'wft-rec'").run(); }   // as if the wrong person got the claims
-    g = await A("wft.get"); }
-  await dump("wft_last", "failed");
-  const rec = g.last.ways[0], naec = g.last.ways[1]; ok("claims with the wrong person: named, with who should have them", g.last.state === "failed" && rec.bad.length >= 5 && rec.bad.some((b) => b.patient === "Testpatient Delta" && b.col === "sub" && /Responsible/.test(b.want)), rec.bad);
-  const pub = JSON.stringify((await (await rig.worker.default.fetch(new Request("https://x.test/health"), { ...rig.backend.env, ...rig.liveEnv, DB })).json()).workflow_test); ok("the public health line: state and what is wrong, no names, no reasons", /"state":"failed"/.test(pub) && /rec: No claim number, sub/.test(pub) && !/Test Submitter|Row 3|wft-/.test(pub), pub);
-  ok("the other ways are not blamed", !naec.bad.length && naec.checks.every((c) => c.ok), naec.bad); ok("a busy OneDrive folder: tried again until it is gone", g.last.clean && ![...OD.items.values()].some((x) => /Test client/.test(x.name)), g.last.left);
-  const bell = await rows("SELECT text FROM user_notices WHERE text LIKE 'Workflow test of%'"); ok("the admin gets a bell line", bell.length >= 1 && /wrong/.test(bell[0].text), bell); await DB.prepare("DELETE FROM user_notices WHERE text LIKE 'Workflow test of%'").run();
-  const after = await sum(), diff = tables.filter((t) => before4[t] !== after[t]); ok("everything is as it was before", !diff.length, diff);
-}
-
-S("5. The real clients, only read");
-{
-  const b0 = await sum(), r = await A("wft.real", {}), b1 = await sum(); ok("counts for each client, no patient", r.clients.length > 0 && r.clients.every((c) => typeof c.open === "number" && !("patient" in c)), r); ok("nothing is written", tables.every((t) => b0[t] === b1[t]));
-}
-console.log(`\n==== ${results.length} checks, ${results.filter((r) => !r.pass).length} failed ====`);
-process.exit(results.some((r) => !r.pass) ? 1 : 0);
+import { REPO } from "./rig.mjs";
+const results = [];
+const ok = (name, cond, info) => { results.push({ name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info))); };
+const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error("not found: " + a); return src.slice(i, j); };
+const { attnKeep, attnChoices } = new Function("fmtInt", cut("const SORT_WORDS", "function useTableSort") + cut("const ATTN_PAYER", "const ATTN_RANGE") + "return { attnKeep, attnChoices };")(String);
+const P = [{ k: "payer", get: (r) => r.payer }, { k: "biller", get: (r) => r.biller || "Not on a desk" }];
+const rows = [{ claim_no: "T-10", patient: "Test One", payer: "Payer B", biller: "Demo A", balance: 100, dos: "2026-11-02" }, { claim_no: "T-9", patient: "Test Two", payer: "payer a", biller: "", balance: 0, dos: "2026-12-05", note: "EOB missing" },
+  { claim_no: "T-2", patient: "Test Three", payer: "Payer B", biller: "", balance: null, dos: "" }];
+const n = (f) => rows.filter((r) => attnKeep(r, f, P)).map((r) => r.claim_no).join();
+ok("no filter: every row", n({}) === "T-10,T-9,T-2");
+ok("search: claim #, patient, note, small letters too", n({ q: "t-9" }) === "T-9" && n({ q: "test three" }) === "T-2" && n({ q: " eob " }) === "T-9");
+ok("payer and biller together, and the claims with no biller", n({ payer: "Payer B" }) === "T-10,T-2" && n({ payer: "Payer B", biller: "Not on a desk" }) === "T-2");
+ok("DOS, both ends in; a claim with no DOS is not in any dates", n({ dos_a: "2026-11-02", dos_b: "2026-12-05" }) === "T-10,T-9" && n({ dos_a: "2026-11-03" }) === "T-9");
+ok("balance: 0 counts as 0, no balance is not in any range", n({ bal_a: "0" }) === "T-10,T-9" && n({ bal_b: "50" }) === "T-9");
+const c = attnChoices(rows, { biller: "Not on a desk", payer: "" }, P[0], P);
+ok("choices A to Z, with the rows left by the other filters", c.map((x) => x.label + x.sub).join() === "payer a1,Payer B1", c);
+ok("the picked choice stays in the list with 0 left", attnChoices(rows, { payer: "payer a", q: "T-10" }, P[0], P).some((x) => x.id === "payer a" && x.sub === "0"));
+const lists = { FromDesksView: "BACK_PICKS", ClientRequestsView: "ASK_PICKS", EscalationsView: "FLAG_PICKS", TflNamedView: "NAMED_PICKS", RepeatDenialsView: "REPEAT_PICKS", LedgerReviewsView: "LEDGER_BACK_PICKS" };
+for (const [fn, picks] of Object.entries(lists)) { const t = cut("function " + fn + "(", "\nfunction "); ok(fn + ": filters, and rows sorted by the headings", t.includes("useAttnFilter(") && t.includes(picks) && /flt\.keep\(/.test(t) && /sort\.sortRows\(|ts\.sortRows\(/.test(t)); }
+const bad = results.filter((r) => !r.pass); console.log(`\n==== ${results.length - bad.length} passed, ${bad.length} failed`); process.exit(bad.length ? 1 : 0);
