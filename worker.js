@@ -12688,7 +12688,7 @@ async function ledgerTwoWrite(tok, lg, key, recs, once = false) {
         else if (c.kind === "money") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
         else out[c.at] = String(v); } return out; });
   let emps = []; const ec = cols.find((c) => LEDGER_EMP.test(c.h));
-  if (once) { const x = ledgerNotThere(made(recs), g.vals.map((r, i) => ({ row: g.top + i, r })).slice(g.hi + 1), cols.filter((c) => !LEDGER_EMP.test(c.h)).map((c) => c.at), ec ? ec.at : -1); recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
+  if (once) { const x = ledgerNotThere(made(recs), g.vals.map((r, i) => ({ row: g.top + i, r })).slice(g.hi + 1), cols.filter((c) => c.g !== "back" && !LEDGER_EMP.test(c.h)).map((c) => c.at), ec ? ec.at : -1); recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
   await ledgerProtect(tok, g.base, false);
   try {
     for (const e of emps) { const l = colLetter(ec.at + 1); await writeRange(tok, g.base + `/range(address='${l}${e.row}:${l}${e.row}')`, [[e.v]]); }
