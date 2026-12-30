@@ -60,21 +60,22 @@ if that person leaves, the next save gives it to the biller).
 - **The rest is folded** (a click opens it): People and desks (change who works it, AR billers, sharing), Files (OneDrive,
   production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
   itself when a link points to it.
-- **Edit profile has every setting**, 9 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
-  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
-  8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
+- **Edit profile has every setting**, 11 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
+  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Report columns,
+  7 Workflow, 8 Quality & Audit, 9 Files, 10 Sharing, 11 Emails. Report columns and Workflow are their own steps since 30 Dec 2026 (page 2.334.0,
+  owner, with a picture of the two on Add client: "this is not availble for exsting clients"); on a client that is there they are not a must. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
 - **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
   with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from
   Purview Shastra until changed). **Accountable** (Must): the team lead and two backups of each desk.
   **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
-- **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
+- **An auditor for each scope** (step 8, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
   "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. **Submission lists every
   team member too, its own people included** (owner, 29 Dec 2026, server 2.263.0): a member picked gets an Audit tab with the Submission
   claims, rebuttals and rework of that client, no dashboard and no PIP column, and can never audit a claim they worked. For Payment
   posting, Rejections and EV an auditor is an SME or above; (Check: suite245.) an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
   are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit
   before still can. The "also audit" tick boxes are off the page; what a client had saved stays. (Check: suite211.)
-- **Files is one step** (step 7; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
+- **Files is one step** (step 9; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
   each line with what it is in plain words, if this month is ready (✓) or needs someone (!), Open, and ⋯ (Sync now, Copy path, Edit,
   ledger steps). "More for EV" has a location's own folder and next month's links.
 - **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.240.0; replaces the numbered step list of 2.174.0 on Add
@@ -94,7 +95,7 @@ if that person leaves, the next save gives it to the biller).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
   later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
-  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 7
+  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 9
   have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
 - **Posting QA sheet (owner, 17 Dec 2026, server 2.179.0):** a client with Payment posting also gets **QA › QA Posting**. Each
   month Brahmastra makes "QA - <Client> - Posting - <Mon YYYY>.xlsx" there and writes the posting audits into it every hour
@@ -316,7 +317,7 @@ Submission, Rejections, Eligibility Verification), drawn from the client card, s
   here. It goes by email to the people set to receive feedback (and to their Feedback inbox)." **See the standard workflow** opens the chart
   for the work ticked. Pick **Standard workflow, no changes** or **Changes needed** with a few words; the change is sent when
   Create client is pressed. Create client stays off until one is picked, and until the change has words.
-- **Client card:** a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
+- **Client card:** **Report columns** (badge Standard columns, or how many reports are changed), then a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
   **Standard + changes done**. Inside: every change asked (who, when, done by), **Open the workflow**, **Ask a change** (team leads and up who
   can edit the client), and **Mark done** / **Open it again** (only the feedback people and the admin).
 - **The email** goes to the feedback people (Settings › Feedback, else Shreya and Sweety): "Workflow change asked: <client>", the scopes,
