@@ -462,6 +462,9 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Owner: "after updateing submitted & adding notes it's taking too much time to save the data". ledger.work keeps the status, answers at once, and then reads and writes the Excel and tells AR (it took 8 to 12 seconds). If the Excel is busy it goes in with the next minute's run. A row that still needs fixing: the person gets a notice, and the list reads itself again after 15 seconds.
 - Owner: "unable to save? why added note alredy". While Save is off, a red line next to it says what is missing (SaveNeeds), and the empty Reason box says it too: the ledger's Update status, every box of the Submission, Payment posting and Rejections desks, and Return to poster.
 
+## A status is for its own claim only (owner, 30 Dec 2026, server 2.289.0)
+- Owner: "i added ar assistance on one claim it applied all these". A row with no Claim # is tied to AR by patient and DOS, and the name match left numbers out: Test3 to Test10 on one DOS were one claim, so all showed its AR status. Nothing was written on the other rows. Now names with different numbers are different people (ledgerNameOff), a wrong tie made before goes at the next sync, and on a two-sheet ledger a claim already sent for another row with another DOB or Type is not this row's: it asks for the Claim #. (Check: suite237, 6c.)
+
 ## Typing kept safe in a power cut (owner, 30 Dec 2026, page 2.324.0)
 - What a person types on one claim (Update status on the ledger; Completed, Pending, Need assistance and the others on the desk) is kept in that browser as they type, under their own id. The claim shows *Not finished*; the same box opens with the typing and *Restored what you were typing*.
 - It goes with Save, Cancel, Start again and Sign out (not the idle sign-out), and by itself after 3 days. It is never sent anywhere. Files and the "I checked it" ticks are not kept, and many claims at once are not.

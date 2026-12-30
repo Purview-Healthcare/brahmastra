@@ -69,6 +69,7 @@ const JAN = Date.parse("2027-01-05T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate((id) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger&client_id=" + id; }, tok.sun); await t(3000);
   await p.click('[aria-label="Desk board"] button:nth-child(2)'); await t(2500);
+  if (await p.locator('.chip:has-text("Whole ledger")').count()) { await p.locator('.chip:has-text("Whole ledger")').first().click(); await t(600); }
   const shot = (n) => p.screenshot({ path: path.join(OUT, n + ".png") }), bodyT = () => p.innerText("body");
   const T1 = await bodyT(); ok("both sheets on the board, AR's notes and the fax details", /AR sheet/.test(T1) && /Fresh sheet/.test(T1) && /AR notes:/.test(T1) && /modifier 25/.test(T1) && /Ins ID: INS-55/.test(T1) && await p.locator("table.t tbody tr").count() === 9, T1.slice(0, 1500));
   await shot("2-ledger-board"); await p.locator(".table-wrap table.t").first().evaluate((el) => el.scrollIntoView()); await t(400); await shot("3-rows");
@@ -85,7 +86,10 @@ const JAN = Date.parse("2027-01-05T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   const tabs = p.locator('[aria-label="Desk board"] button'), nm = (await tabs.allInnerTexts()).join("|"), seg = () => p.locator('[aria-label="My claims"]').innerText(); console.log("     tabs", nm, JSON.stringify(await seg()));
   ok("two tabs with counts, as NAEC's", /^AR claims 3\|Regular submissions 3$/.test(nm), nm); ok("Pending: the new claims, given by themselves; Completed: the two with a Status", /Pending 3[\s\S]*Completed 2/.test(await seg()));
   await shot("6-submitter-pending");
-  await p.locator('tr:has-text("Testpatient Fax3") button:has-text("Update status")').click(); await t(500); const um = p.locator(".modal").last(); await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator("textarea").fill("Sent on the payer portal"); await um.locator('button:has-text("Save")').click(); await t(4000);
+  await p.locator('tr:has-text("Testpatient Fax3") button:has-text("Update status")').click(); await t(500); const um = p.locator(".modal").last(); // what is missing, in red, while Save is off (owner, 30 Dec 2026)
+  await um.locator('[aria-label="Need AR assistance"]').check(); await um.locator("textarea").fill("Please check the eligibility"); const need = await um.innerText(); ok("Save is off and the box says why", /Can't save yet: pick a reason\./.test(need) && /Pick a reason\. The comment alone is not enough/.test(need) && await um.locator('button:has-text("Save")').isDisabled(), need); await shot("9-status-box-needs");
+  await um.locator('[aria-label="Reason"]').selectOption({ index: 1 }); ok("the reason picked: Save is on, no red line", await um.locator('button:has-text("Save")').isEnabled() && !/Can't save yet/.test(await um.innerText()));
+  await um.locator('[aria-label="Submitted"]').check(); await um.locator('[aria-label="Mode"]').selectOption("Portal"); await um.locator("textarea").fill("Sent on the payer portal"); await um.locator('button:has-text("Save")').click(); await t(4000);
   ok("a claim with a Status and a comment moves to Completed", /Pending 2[\s\S]*Completed 3/.test(await seg()), await seg());
   await p.locator('[aria-label="My claims"] .chip:has-text("Completed")').click(); await t(500); ok("it is there with the comment", /Testpatient Fax3[\s\S]*Sent on the payer portal/.test(await bodyT())); await shot("7-submitter-completed");
   await tabs.nth(0).click(); await t(2500); ok("AR claims: the claims AR sent", await p.locator("table.t tbody tr").count() >= 3); await p.screenshot({ path: path.join(OUT, "8-submitter-ar-claims.png"), fullPage: true });

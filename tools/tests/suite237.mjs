@@ -226,6 +226,21 @@ S("6b. Claims go to the client card's Submission person by themselves; what they
   const w = (await rows("SELECT next_step, emp_id, work_day FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND next_step <> ''", LG.id)); ok("every worked row has an Emp ID and a day for the stack", w.length >= 4 && w.every((r) => r.emp_id && r.work_day), w);
 }
 
+S("6c. A status is for its own claim only (2.289.0, owner, 30 Dec 2026)");
+{
+  const same = { DOS: serial("2026-12-02") }, T = [1, 2, 3].map((n) => put("fresh", fresh(40 + n, { ...same, "Patient name": "Testpatient" + n, "Submitted by (Emp ID)": "U1" }))); await sync();
+  const id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT rid, claim_id, claim_no, status, next_step, row_no FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0];
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(T[0])], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); await sync();
+  const [r1, r2, r3] = [await of(T[0]), await of(T[1]), await of(T[2])]; ok("names that differ by a number: only the one row is sent to AR", r1.status === "sent" && !!r1.claim_id && !r2.claim_id && !r3.claim_id && r2.status === "todo" && r3.status === "todo", [r1, r2, r3]);
+  const seen = (await U.U1.as("ledger.rows", { id: LG.id })).rows.filter((x) => [id(T[1]), id(T[2])].includes(x.rid)); ok("the others say nothing of it: no Worked before, no AR", seen.length === 2 && seen.every((x) => !x.before && !x.claim_id && !x.next_step), seen);
+  await rows("UPDATE ledger_rows SET claim_id = ?, claim_no = ? WHERE ledger_id = ? AND rid = ?", r1.claim_id, r1.claim_no, LG.id, id(T[1])); await sync(); ok("a wrong tie made before goes at the next sync", !(await of(T[1])).claim_id && !(await of(T[1])).claim_no, await of(T[1]));
+  // the same name and DOS: another DOB or Type is another claim
+  const v = put("fresh", fresh(51, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 29000, "Submitted by (Emp ID)": "U1" })); await sync();
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(v)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync();
+  const w = put("fresh", fresh(52, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 29000, Type: "Medical", "Submitted by (Emp ID)": "U1" })), y = put("fresh", fresh(53, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 31000, "Submitted by (Emp ID)": "U1" })); await sync();
+  ok("another Type, another DOB: not tied to the claim sent", !!(await of(v)).claim_id && !(await of(w)).claim_id && !(await of(y)).claim_id, [await of(v), await of(w), await of(y)]);
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(w)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); ok("its own status asks for the Claim #, the other claim is left alone", /has this patient and DOS with another DOB or Type: type the Claim #/.test(cell(w, "fresh", "Problem")) && (await of(v)).status === "sent", cell(w, "fresh", "Problem"));
+}
 S("7. When something is wrong with the file");
 {
   const keep = book().sheets[TWO.ar.name]; delete book().sheets[TWO.ar.name];

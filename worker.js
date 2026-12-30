@@ -11827,14 +11827,23 @@ async function ledgerClaimIndex(env, clientId, kind) {
 /* 2.253.0 (owner, 29 Dec 2026): two different real claim numbers are two claims, also for one patient on one DOS. The number in the row is
    another one than the claim's own (a BR- number is made up, it is none; the account number typed as the Claim # is not another one) */
 const ledgerOtherNo = (f, c) => { const a = normText(f.claim_no), b = normText(c.claim_no); return /\d/.test(a) && /\d/.test(b) && a !== b && a !== normText(c.account_no) && !isGeneratedNo(c) && (altKeyOf(f.claim_no) || a) !== (c.alt_key || b); };
+/* 2.289.0 (owner, 30 Dec 2026: "i added ar assistance on one claim it applied all these"): the name match leaves numbers out, so Test3 and Test4 on
+   one DOS were one claim. Two names with different numbers are two people. */
+const nameNums = (s) => (String(s || "").match(/\d+/g) || []).sort().join(" ");
+const ledgerNameOff = (f, c) => { const a = nameNums(f.patient), b = nameNums(c.patient); return !!a && !!b && a !== b; };
+/* and a claim that already is another row's (acted on), of a patient with another DOB or for another Type, is not this row's (a two-sheet ledger,
+   no Claim # typed): ix.mine, claim id -> its row */
+const ledgerRowDob = (f) => xlIso((f.more || {}).DOB) || "", ledgerRowType = (f) => xlStr((f.more || {}).Type).toLowerCase();
+const ledgerClash = (ix, f, c) => { const m = ix.mine && f.two === "fresh" && !f.claim_no ? ix.mine.get(c.id) : null; if (!m || m.rids.has(f.rid)) return 0;
+  const d = ledgerRowDob(f), t = ledgerRowType(f); return (d && m.dob && d !== m.dob) || (t && m.type && t !== m.type) ? m.row : 0; };
 /* Claim # first (as typed, or its digits-only form), then Account # + DOS, then the patient and DOS (in any name order). Submission (ix.own):
    those two never give a claim that has another real number */
 function ledgerFind(ix, f) {
   const tries = [];
   if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
   if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
-  if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push(ix.nm.get(nameKey(f.patient) + "|" + f.dos)); }
-  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) return t.length === 1 ? { claim: t[0] } : { many: t.length }; }
+  if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push((ix.nm.get(nameKey(f.patient) + "|" + f.dos) || []).filter((c) => !ledgerNameOff(f, c))); }
+  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; return k ? { clash: k } : t.length === 1 ? { claim: t[0] } : { many: t.length }; } }
   return {};
 }
 /* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
@@ -11933,6 +11942,7 @@ function ledgerJudgeRow(kind, f, ctx) {
   for (const [v, list, name, id] of [[f.pstatus, L.pstatus, "Payment status", "pstatus"], [f.resp, L.resp, "Responsibility", "resp"], [f.ckind, L.kinds, "Claim kind", "ckind"]]) if (v && list && !list.includes(v) && !own(id, v)) P.push(`${name} "${v}" is not in the list`);
   const found = ledgerFind(ctx.ix, f), c = found.claim || null;
   if (found.many) P.push(`${found.many} claims in Brahmastra match this row: type the Claim # to pick one`);
+  if (found.clash) P.push(`Row ${found.clash} has this patient and DOS with another DOB or Type: type the Claim # on this row`);
   if (!f.claim_no && !(f.patient && f.dos)) P.push("Type the Claim # (or the Patient name and DOS)");
   const futureOr = (iso, raw, label) => { if (!iso) { P.push(raw ? `${label} is not a date` : `${label} missing`); return false; } if (iso > today) { P.push(`${label} is in the future`); return false; } return true; };
   const nums = ["billed", "allowed", "paid", "adj", "ded", "coins", "copay", "pr", "wo", "days"].filter((k) => Number.isNaN(f[k]));
@@ -12948,6 +12958,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (withPlan) { const planOf = await subledPlans(env, lg.client_id); for (const x of rows) x.plan = xlStr(x.oldPl) || planOf(x.f.claim_no, xlStr(x.team.Payer)) || "";
       if (g.plAt == null && rows.some((x) => x.plan)) { g.plNew = true; g.plAt = w++; } }
   }
+  if (two) { ix.mine = new Map(); for (const x of rows) if (x.f.two === "fresh" && x.prev && x.prev.claim_id && x.prev.acted_hash && !x.prev.gone) { const c = ix.id.get(x.prev.claim_id); if (c && ledgerNameOff(x.f, c)) continue;
+    const m = ix.mine.get(x.prev.claim_id); if (m) m.rids.add(x.rid); else ix.mine.set(x.prev.claim_id, { rids: new Set([x.rid]), row: x.sheetRow, dob: ledgerRowDob(x.f), type: ledgerRowType(x.f) }); } }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
   for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
   // what to do now: Live acts once per version of a row (acted_hash); Test mode only says what it would do
@@ -12977,7 +12989,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   for (const x of rows) {
     const p = x.prev, j = x.j, { catAt, typAt, backIdx } = x.g;
     // tied before 2.253.0 to the patient's other claim, and nothing sent on it: the tie goes
-    const pc = p && p.claim_id && !p.acted_hash && ix.own && !/^From AR/.test(x.f.comment) ? ix.id.get(p.claim_id) : null, untie = !!pc && ledgerOtherNo(x.f, pc);
+    const pc = p && p.claim_id && !p.acted_hash && ix.own && !/^From AR/.test(x.f.comment) ? ix.id.get(p.claim_id) : null, untie = !!pc && (ledgerOtherNo(x.f, pc) || (!x.f.claim_no && !!x.f.patient && (ledgerNameOff(x.f, pc) || !!ledgerFind(ix, x.f).clash)));
     const claimId = (x.claimId || (j.claim && j.claim.id) || (!untie && p && p.claim_id)) || null;
     const actedAt = x.actedAt || (p && p.acted_at) || null;
     const cat = two ? LEDGER_DESK.submission[x.g.key === "ar" ? "ar" : "reg"] : withCat ? ledgerCategory(lg.kind, x.f.comment, claimId, p ? p.first_at : now, p && !untie ? p.category : "", ar) : "";
