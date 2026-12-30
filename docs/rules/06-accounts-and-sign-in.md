@@ -244,6 +244,8 @@ Save, and deploy if the editor asks.
   one lights it, the button lights all four one after the other; the fuse burns, it goes off, and a fresh one comes back. No sound. **Big (owner, 30 Dec 2026, page 2.315.0: "crackers are so small", "small effect, difficult to notice"):** on a computer the box stands higher so the crackers get
   a big place; sparks and fireworks are drawn in front of the box and over the whole page, and clicks and typing go through them. They hide while there is no room under the box (a long
   list of names, a small phone) and are not shown with reduce motion.
+  **Day of the year (owner, 30 Dec 2026, page 2.327.0: "364/365"):** big between 2026 and 2027: "364/365" on 30 Dec, "365/365" on 31 Dec, "days of 2026" under it (India time). At midnight the clock goes and "1/365", "days of 2027"
+  stands over the box. On a phone it is in the line over the clock ("Day 364/365"). dayOf() in lib/newyear.js.
   **Lantern sky (owner, 28 Dec 2026):** behind the page is a lake at night with paper lanterns that rise slowly, 26 Dec to 1 Jan, in every theme. They fade out behind words.
   **Wish lantern on 1 January (owner, 28 Dec 2026, server 2.243.0):** under the box a lantern stands with "Make a wish for 2027" (60 letters). "Let it go" sends it up to the others. The wish waits in that tab and is saved to
   the account of the person who signs in (wish.save, table ny_wishes; the last wish counts). Only its own person sees it: no page or op shows it to a lead or the admin. From 31 Dec 2027 to 7 Jan 2028
