@@ -1,0 +1,31 @@
+/* Suite 260 (page 2.326.0; owner, 30 Dec 2026: "like AR allocation logic create a logic card for submission & posting. for AR desk & regular
+   allcoation"): the two cards of each desk say what the server does. When a rule changes there, this fails until the card is changed too. */
+import fs from "fs"; import vm from "vm";
+import { makeRig, REPO } from "./rig.mjs";
+const results = []; const S = (n) => console.log("\n## " + n);
+const ok = (name, cond, info) => { results.push(!!cond); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + JSON.stringify(info).slice(0, 600))); };
+const { app } = await makeRig({});
+const X = (n) => vm.runInContext(n, app), logic = X("deskLogic");
+X("React.createElement = (t, p, ...c) => ({ t, props: p, children: c })");
+const src = fs.readFileSync(REPO + "/app/app.jsx", "utf8"), srv = fs.readFileSync(REPO + "/worker.js", "utf8");
+const text = (n) => n == null || typeof n === "boolean" ? "" : Array.isArray(n) ? n.map(text).join("") : typeof n === "object" ? text(n.children) : String(n);
+const flat = (c) => [c.t, c.tag, c.sub, ...c.parts.flatMap(([h, r]) => [h, ...r.map(text)])].join("\n");
+const body = (name) => { const i = srv.indexOf("function " + name + "("); const j = srv.indexOf("\n}\n", i); return i < 0 ? "" : srv.slice(i, j); };
+S("Two cards a desk");
+const [sa, sr] = logic("submission"), [pa, pr] = logic("posting"), all = [sa, sr, pa, pr].map(flat);
+ok("AR claims and Regular submission", sa.t === "AR claims" && sr.t === "Regular submission", [sa.t, sr.t]);
+ok("AR posting and Regular posting", pa.t === "AR posting" && pr.t === "Regular posting", [pa.t, pr.t]);
+ok("each has who gets it and which to work first", [sa, sr, pa, pr].every((c) => c.parts.length === 3 && c.parts[0][0] === "Who gets it" && c.parts[1][0] === "Which one to work first" && c.parts.every(([, r]) => r.length)));
+ok("the text is there, no long dash", all.every((t) => t.length > 400 && !/[\u2013\u2014]|undefined|\[object/.test(t)), all.map((t) => t.length));
+ok("rejections, rechecks and NAEC only on Submission", /Rejections go to/.test(all[0]) && /recheck/.test(all[0]) && /NAEC/.test(all[1]) && !/Rejection|recheck|NAEC|Submi/.test(all[2] + all[3]), all[2]);
+ok("Submitted by / Posted by", /Submitted by/.test(all[1]) && /Posted by/.test(all[3]));
+S("They say what the server does");
+const run = body("deskShareRun"), plan = body("ledgerSharePlan");
+ok("AR's: fewest today, then fewest open", /a\.today - b\.today \|\| a\.open - b\.open/.test(run) && /fewest today/.test(all[0]) && /fewer open/.test(all[0]));
+ok("AR's: only who is in, all when nobody is", /here\.length \? here : g\.ids/.test(run) && /only who is in today|Only who is in today/.test(all[2]) && /nobody is in, all of them/.test(all[2]));
+ok("AR's: only claims nobody has", /assigned_to IS NULL/.test(run) && /stays with them/.test(all[0]));
+ok("regular: longest waiting first, fewest to work gets the odd one", /first\(a\) - first\(b\)/.test(plan) && /load\.get\(a\.emp_id\)/.test(plan) && /waiting the longest/.test(all[1]) && /odd one/.test(all[3]));
+ok("regular: at most 300 at a time", /300/.test(all[1]) && /300/.test(srv.slice(srv.indexOf("// share: the rows go evenly") - 3000, srv.indexOf("// share: the rows go evenly") + 1500)));
+S("The page");
+ok("the button is on the desk page, for its desk", /<DeskLogicButton desk=\{desk\} \/>/.test(src));
+const bad = results.filter((x) => !x).length; console.log(bad ? `\n${bad} FAILED of ${results.length}` : `\nAll ${results.length} passed`); process.exit(bad ? 1 : 0);

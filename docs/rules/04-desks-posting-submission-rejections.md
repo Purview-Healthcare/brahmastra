@@ -455,3 +455,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 ## Typing kept safe in a power cut (owner, 30 Dec 2026, page 2.324.0)
 - What a person types on one claim (Update status on the ledger; Completed, Pending, Need assistance and the others on the desk) is kept in that browser as they type, under their own id. The claim shows *Not finished*; the same box opens with the typing and *Restored what you were typing*.
 - It goes with Save, Cancel, Start again and Sign out (not the idle sign-out), and by itself after 3 days. It is never sent anywhere. Files and the "I checked it" ticks are not kept, and many claims at once are not.
+
+## The allocation logic card of the desks (owner, 30 Dec 2026, page 2.326.0)
+- Owner: "like AR allocation logic create a logic card for submission & posting. for AR desk & regular allcoation". *See allocation logic*, next to the client box on Submission and Payment posting, for everyone on the desk. One card for AR's claims (given out by themselves), one for the regular ones (the team lead gives them): who gets it, which one to work first, what happens then. Someone with both desks picks the desk on top.
+- It only explains the rules (deskLogic in app.jsx). When a rule of the sharing changes, change its line there too. (Check: suite260, shot-desklogic.cjs.)
