@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.270.0";
+const VERSION = "2.271.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -11570,6 +11570,38 @@ const subledSamePayer = (a, b) => {
   const bc = (x) => x.includes("bcbs") || (x.includes("blue") && x.includes("cross")); if (bc(A) && bc(B)) return true;
   const weak = /^(the|united|new|health|american|national|first|blue|superior|empire|local|nyc|vision|general)$/; return A[0] === B[0] && !weak.test(A[0]);
 };
+/* 2.271.0 (owner, 30 Dec 2026, NAEC: "this claim is showing as Versant in Brahmastra but in PMS BCBS", then "reading plan name as an insurance name
+   instead of carrier name"). NAEC's inventory file has two names a row, CarrierName and PlanName, and its CarrierName is not always the PMS's Carrier:
+   it can be an old insurance, a plan's name, or empty. pmsNames gives what the claim's payer must be, "" when it is right already:
+   1. the submission file's Carrier (or the Master Conso's insurance) of this claim, when the PlanName is that insurance or one of its plans;
+   2. the same, when the PlanName is no Carrier of the PMS at all (HealthPlus is a plan of Blue Cross) and the
+      claim was filed to one insurance only;
+   3. the one Carrier the submission files give for that plan; 4. the PlanName, when it is another insurance than the CarrierName.
+   COMMERCIAL says nothing (General Vision Services, Vision Screening): the name stays. A file with a Carrier column of its own is the PMS's: as it is. */
+const PMS_PAIRS = [[/davis/i, /^fidelis$/i], [/eyemed/i, /humana/i], [/superior|versant/i, /superior|versant/i], [/^(uhc|united health)/i, /^umr\b/i], [/^medicare/i, /^medicare/i], [/^cps$/i, /^comprehensive professional/i]];
+const noPayer = (p) => /^\s*(#?n\/?a|null|none)?\s*$/i.test(String(p || ""));
+const pmsPair = (carrier, plan) => PMS_PAIRS.some(([a, b]) => a.test(String(carrier).trim()) && b.test(String(plan).trim()));
+const pmsOwnCarrier = (raw) => !!raw && typeof raw === "object" && Object.keys(raw).some((k) => k.trim().toLowerCase() === "carrier");
+async function pmsNames(env, clientId, claimNos) {
+  const keys = new Set(claimNos.map((n) => subledKey(n)).filter(Boolean)), of = new Map(), plans = new Map(), names = new Map();
+  const real = (n) => { const x = String(n || "").replace(/\s+/g, " ").trim(); return noPayer(x) || /^commercial$/i.test(x) ? "" : x; };
+  const pair = (c, p) => { const k = normText(p); if (!real(c)) return; names.set(normText(c), c); if (k) { if (!plans.has(k)) plans.set(k, new Map()); plans.get(k).set(normText(c), c); } };
+  const add = (k, n, day) => { if (keys.has(k) && real(n)) of.set(k, [...(of.get(k) || []), { n: real(n), day }]); };
+  for (const r of await all(env, "SELECT carrier, plan FROM subled_names WHERE client_id = ?", clientId)) pair(r.carrier, r.plan);
+  for (const r of await all(env, `SELECT ckey, at, json_extract(raw_json, '$.Carrier') AS c, json_extract(raw_json, '$.Plan') AS p FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)`, clientId)) if (real(r.c)) { pair(real(r.c), r.p); add(subledSplitKey(r.ckey)[0], r.c, isoDate(new Date(r.at).toISOString())); }
+  for (const r of await all(env, "SELECT DISTINCT payer FROM subled_master WHERE client_id = ? AND payer <> ''", clientId)) pair(r.payer, "");
+  for (const [k, ms] of await subledMasterRows(env, clientId, [...keys])) for (const m of ms) add(k, m.payer, m.day || "");
+  for (const xs of of.values()) xs.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  const isPlanOf = (c, p) => subledSamePayer(c, p) || pmsPair(c, p) || !!(plans.get(normText(p)) || new Map()).has(normText(c));
+  return (payer, plan, claimNo) => {
+    const p = String(plan || "").replace(/\s+/g, " ").trim(); if (noPayer(p)) return "";
+    const xs = of.get(subledKey(claimNo)) || [], own = noPayer(payer) ? "" : String(payer).trim(), give = (n) => (own && (subledSamePayer(own, n) || pmsPair(own, n)) ? "" : n.slice(0, 160));
+    const hit = xs.find((x) => isPlanOf(x.n, p)); if (hit) return give(hit.n);
+    if (xs.length && xs.every((x) => subledSamePayer(x.n, xs[0].n)) && ![...names.values()].some((n) => subledSamePayer(n, p))) return give(xs[0].n);
+    const one1 = [...(plans.get(normText(p)) || new Map()).values()]; if (one1.length === 1) return give(one1[0]);
+    return own && isPlanOf(own, p) ? "" : give(p);
+  };
+}
 const subledSplitKey = (ck) => { const j = ck.lastIndexOf("|ins:"); return j < 0 ? [ck, ""] : [ck.slice(0, j), ck.slice(j + 5)]; };
 const subledUs = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" + iso.slice(0, 4) : "");
 /* the row's Comment: the old status and the old notes go with the claim, so who gets it sees what was done before */
@@ -17669,7 +17701,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -17682,6 +17714,8 @@ const OPS = {
     // it is not in the pool, and comes back into it on that date.
     const today = isoDate(payload.today) || isoToday();
     const WAITS = "Worked before: back in the pool on its follow-up date";
+    const pms = subCountClient(client) ? await pmsNames(env, client.id, rows.map((c) => str(c.claim_no, 80))) : null;
+    const pmsOf = (c, plan) => (pms && !pmsOwnCarrier(c.raw) ? pms(str(c.payer, 160), plan, str(c.claim_no, 80)) : "");
     // Assign To (Emp ID or name, 2.147.0): who the file names for the claim; the last part gives them out (namedGive)
     const namedOf = rows.some((c) => str(c.assign_to, 80).trim()) ? await namedResolver(env) : null;
     const nameStmt = (id, c) => { const raw = namedOf ? str(c.assign_to, 80).trim() : ""; if (!raw) return null; const u = namedOf(raw);
@@ -17694,7 +17728,7 @@ const OPS = {
       if (c._num) altSeen.set(c._num, [...(altSeen.get(c._num) || []), c.claim_no]);
       let ex = byMatch.get(key) || (c._num && altHit(c)) || null;
       // Patient + DOS (and the payer, when both have one) only when one side has no claim number of its own.
-      if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && samePayer(f.payer, c.payer)) || null;
+      if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && (samePayer(f.payer, c.payer) || (pms && samePayer(f.payer, pmsOf(c, str(c.plan, 200)) || c.payer)))) || null;
       if (ex && taken.has(ex.id)) ex = null; // two rows of one file cannot both refresh the same claim
       if (ex) taken.add(ex.id);
       // a made-up number never replaces a claim's real one; a real one replaces a made-up one, with its key
@@ -17712,6 +17746,9 @@ const OPS = {
         file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
         priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: rawText(c.raw || {}),
       };
+      // NAEC: the file's CarrierName is not always the Carrier of the PMS (2.271.0); the carrier column keeps what the file said.
+      // A later file with no PlanName that gives the same old name again does not bring it back.
+      if (pms) { const p = pmsOf(c, vals.plan || (ex && ex.plan && normText(ex.carrier) === normText(vals.payer) ? ex.plan : "")); if (p) { if (!vals.carrier && !noPayer(vals.payer)) vals.carrier = vals.payer; vals.payer = p; } }
       const lastWorked = rk === "worked" ? isoDate(c.last_worked_on) : "";
       const followUp = rk === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
       // Each upload's own copy of what the file said (status, action, comment, who worked it and when), so a claim in both the
@@ -17904,6 +17941,32 @@ const OPS = {
       await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "state", `Balance set to the charge: $${Number(c.billed).toFixed(2)}`, { changes: { balance: [0, c.billed] } })), 50);
       await audit(env, user, "inventory.zeroBalance", cid, `${done.length} claim${done.length === 1 ? "" : "s"} at $0.00 took the charge as balance`);
       try { await snapshotClients(env); } catch (e) {}
+    }
+    return { fixed: done.length, skipped: ids.length - done.length };
+  },
+  /* NAEC claims already loaded whose payer is not the insurance of the PMS (pmsNames above). The team lead sees them on
+     Upload inventory and puts them right (fix: true). The old name stays as the claim's carrier and in its history. Closed claims are left. */
+  "inventory.pmsPayer": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (payload.fix) editableOr(user, cid);
+    if (!subCountClient(await one(env, "SELECT code, name FROM clients WHERE id = ?", cid))) return { count: 0, rows: [], ids: [] };
+    const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
+    if (ids && !ids.length) throw bad("Pick the claims.");
+    const all1 = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.carrier, c.dos, c.balance, CASE WHEN json_valid(c.raw_json) THEN json_type(c.raw_json, '$.Carrier') END AS own_carrier, u.name AS assigned_name,
+        COALESCE(NULLIF(TRIM(c.plan), ''), CASE WHEN json_valid(c.raw_json) THEN TRIM(COALESCE(CAST(json_extract(c.raw_json, '$.PlanName') AS TEXT), '')) ELSE '' END) AS plan
+      FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+      WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state <> 'closed'${ids ? ` AND c.id IN ${IN_LIST}` : ""} ORDER BY c.balance DESC`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
+    const pms = await pmsNames(env, cid, all1.map((c) => c.claim_no));
+    const rows = all1.map((c) => ({ ...c, to: c.own_carrier ? "" : pms(c.payer, c.plan, c.claim_no) })).filter((c) => c.to).slice(0, 5000);
+    if (!ids) return { count: rows.length, rows: rows.slice(0, 200).map(({ id, claim_no, patient, payer, dos, to, assigned_name }) => ({ id, claim_no, patient, payer, dos, to, assigned_name })), ids: rows.map((c) => c.id) };
+    const now = Date.now();
+    const res = await batchAll(env, rows.map((c) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN carrier = '' THEN ? ELSE carrier END, plan = CASE WHEN plan = '' THEN ? ELSE plan END, payer = ?, updated_at = ? WHERE id = ? AND payer = ? AND state <> 'closed' RETURNING id")
+      .bind(noPayer(c.payer) ? "" : c.payer, c.plan, c.to, now, c.id, c.payer)), 40);
+    const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
+    if (done.length) {
+      await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "insurance", "Insurance as in the PMS", { changes: { payer: [c.payer, c.to] } })), 50);
+      await audit(env, user, "inventory.pmsPayer", cid, `${done.length} claim${done.length === 1 ? "" : "s"} took the insurance of the PMS`);
     }
     return { fixed: done.length, skipped: ids.length - done.length };
   },

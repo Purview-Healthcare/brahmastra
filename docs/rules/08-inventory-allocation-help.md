@@ -122,6 +122,14 @@ the sheet's other columns (birth date, notes...) are kept with each row and are 
 for a client whose page shows no patient names. Kept by their format, so not every column: the PMS report into the EV sheet and the
 Master Conso into the past ledgers (fixed Excel columns).
 
+**NAEC: the claim's payer is the insurance the PMS has** (owner, 30 Dec 2026, server 2.271.0 / page 2.315.0: "this claim is showing as Versant in
+Brahmastra but in PMS BCBS"; "reading plan name as an insurance name instead of carrier name"). The payer is the PMS's Carrier. NAEC's inventory file has two names
+a row, CarrierName and PlanName, and its CarrierName can be old, empty, #N/A or a plan's name. So, in this order (pmsNames): the claim's Carrier in the
+submission file or Master Conso, when the PlanName is that insurance or its plan, or is no Carrier at all (HealthPlus is a plan of BCBS); the one Carrier the submission files
+give for that plan (Fidelis is Davis Vision's); the PlanName, when it is another insurance than the CarrierName. The claim's Carrier field keeps the old name. The same
+insurance under two names is not changed. COMMERCIAL is no name (General Vision Services and Vision Screening stay). A file with a column named Carrier is the PMS's own: read as it is. Claims loaded before: Upload inventory, with NAEC picked, shows **N claims show another insurance than the PMS** with See them and Use the
+PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed claims are left as they are. Other clients are not touched.
+
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
 gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an
