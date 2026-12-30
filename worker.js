@@ -13483,11 +13483,11 @@ const OPS = {
     const u = await one(env, "SELECT * FROM users WHERE id = ? AND active = 1", str(payload.user_id, 60));
     if (!u || u.role === "admin") throw bad("Pick your name from the list first.");
     if (!isHash(payload.passHash)) throw bad("Set a password.");
-    await newPassOk(env, payload.pass, payload.passHash);
     if (u.pass_hash) throw bad("You already have a password. Sign in with it, or use Forgot it? to reset it.");
     // Live: the first password always needs a one-time code (to the official email, or from the team lead). Demo only skips it.
     if (!env.DEMO) throw bad("First time here: we send a one-time code to your official email (or your team lead gives you one) before you choose a password.");
     await nameSignInOk(env, u);
+    await newPassOk(env, payload.pass, payload.passHash);
     const salt = randomHex(16);
     const hash = await makeHash(env, salt, payload.passHash);
     const r = await run(env, "UPDATE users SET pass_salt = ?, pass_hash = ?, must_change = 0 WHERE id = ? AND pass_hash = ''", salt, hash, u.id);
