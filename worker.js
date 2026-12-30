@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.277.0";
+const VERSION = "2.278.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -656,7 +656,9 @@ const EXTRA_COLUMNS = {
     // Payment posting and Submission TAT for this client, in working hours (set on the client profile; 24 when not set).
     ["posting_tat_hours", "INTEGER"], ["submission_tat_hours", "INTEGER"], ["subcheck_hours", "INTEGER"],
     // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
-    ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"]],
+    ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
+    // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
+    ["files_show_json", "TEXT NOT NULL DEFAULT ''"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
     // finished is 0 from an upload's first part until its last part is in (an upload stopped half way stays 0); part_at: its latest part
     ["finished", "INTEGER NOT NULL DEFAULT 1"], ["part_at", "INTEGER"]],
@@ -1635,8 +1637,8 @@ function handoffFilter(user, payload) {
   // each tab and card by the rule the Claims filter uses too (deskStateSql); Assigned to me is the person's own
   const [vsql, vargs2] = view === "mine" ? ["h.status IN ('pending','assigned') AND h.assigned_to = ?", [user.id]] : deskStateSql(view, now, hideClient) || deskStateSql("open", now, hideClient);
   let vw = " AND " + vsql; const vwArgs = [...vargs2];
-  // NAEC's submitters: finished claims of earlier days are a count only (subCountIds, read by the caller into user.count_ids)
-  if (["done", "assist", "closed", "all"].includes(view) && user.count_ids && user.count_ids.length) { vw += " AND NOT (h.client_id IN (SELECT value FROM json_each(?)) AND h.status NOT IN ('pending','assigned','client') AND COALESCE(h.done_at, 0) < ?)"; vwArgs.push(JSON.stringify(user.count_ids), istDayStart(today)); }
+  // a team that sees no earlier work: finished claims of earlier days are a count only (deskCutKeys, put by the caller into user.count_ids)
+  if (["done", "assist", "closed", "all"].includes(view) && user.count_ids && user.count_ids.length) { vw += " AND NOT (h.dept || '|' || h.client_id IN (SELECT value FROM json_each(?)) AND h.status NOT IN ('pending','assigned','client') AND COALESCE(h.done_at, 0) < ?)"; vwArgs.push(JSON.stringify(user.count_ids), istDayStart(today)); }
   return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 };
 }
 /* The desk list's filters (owner, 16 Dec 2026), on alias h (handoffs), with no join so the counts query can use them too. Exact
@@ -2070,11 +2072,23 @@ async function keptForList(env, user, payload, F) {
    submitter sees only the claims still to work and what they did today; the days before are counts by date (subwork.mine, on My work).
    Not for who runs the client's desk (its card's lead and backups), team leads and the admin. Returns the client ids it holds for. */
 const subCountClient = (c) => !!c && /\bNAEC\b/i.test((c.code || "") + " " + (c.name || ""));
-async function subCountIds(env, user) {
-  if (!user || user.is_admin || user.role === "supervisor" || deskOf(user) !== "submission") return [];
-  return (await all(env, "SELECT id, code, name FROM clients")).filter((c) => subCountClient(c) && !(user.resp_clients && user.resp_clients.has(c.id)) && ledgerKindsFor(user, c.id).includes("submission")).map((c) => c.id);
-}
-const keptShown = (user, kept, F) => { const ids = user.count_ids || []; return ids.length ? kept.filter((r) => !ids.includes(r.client_id) || r.done_at >= istDayStart(F.today)) : kept; };
+/* 2.278.0 (owner, 30 Dec 2026: "supervisor's requirement is that user should not be able to see previous conso of their work", then "this
+   should scope wise"): the client card says, for each scope, whether its team sees the ledger and the production files. No: they see their
+   claims to work and today's work, earlier days as a count by date (subwork.mine). Not answered: as it always was, and NAEC's Submission is No.
+   Rejections not asked follow Submission: the same desk does them. Never for leads, backups, team leads or the admin (showFor). */
+const SHOW_SCOPES = ["ar", "posting", "submission", "rejection"];
+const showOf = (c) => { const m = jsonObj(c && c.files_show_json), v = (k) => (m[k] === "yes" || m[k] === "no" ? m[k] : ""), sub = v("submission") || (subCountClient(c) ? "no" : ""); return { ar: v("ar"), posting: v("posting"), submission: sub, rejection: v("rejection") || sub }; };
+const showScopesOf = (user) => { const d = deskOf(user); return d === "both" ? ["posting", "submission", "rejection"] : d === "submission" ? ["submission", "rejection"] : d ? [d] : ["ar"]; };
+const showLead = (user, cid) => !user || !!user.is_admin || !!user.access_all || user.role === "supervisor" || !!(user.resp_clients && user.resp_clients.has(cid)) || (user.lead_clients || []).includes(cid);
+const showFor = (user, cid, scope) => (showLead(user, cid) || evOnly(user) || !showScopesOf(user).includes(scope) ? "" : ((user.files_show && user.files_show.get(cid)) || {})[scope] || "");
+const cutIds = (user, scope) => (user && user.files_show ? [...user.files_show.keys()].filter((id) => showFor(user, id, scope) === "no") : []);
+const cutAny = (user, cid) => SHOW_SCOPES.some((k) => showFor(user, cid, k) === "no");
+// a ledger of a client whose team sees no earlier work: only the claims to work and today's; the Excel's link too, but not where the
+// team has to type in the Excel itself (Payment posting, the data entry sheets, a ledger Brahmastra can only read)
+const cutLedger = (user, lg) => (deskOf(user) ? ["posting", "submission"].includes(lg.kind) && showFor(user, lg.client_id, lg.kind) === "no" : showFor(user, lg.client_id, "ar") === "no");
+const cutLedgerLink = (user, lg) => cutLedger(user, lg) && (!deskOf(user) || (lg.kind === "submission" && !ledgerIsTwo(lg) && !jsonObj(lg.sync_json).read_only));
+const deskCutKeys = (user) => SHOW_SCOPES.slice(1).flatMap((k) => cutIds(user, k).flatMap((id) => (k === "submission" ? ["submission|" + id, "subcheck|" + id] : [k + "|" + id])));
+const keptShown = (user, kept, F) => { const ks = new Set(user.count_ids || []); return ks.size ? kept.filter((r) => !ks.has(r.scope + "|" + r.client_id) || r.done_at >= istDayStart(F.today)) : kept; };
 const keptInView = (kept, view) => (["closed", "all"].includes(view) ? kept.filter((r) => ["complete", "rejected", "back", "assistance"].includes(r.status)) : view === "done" ? kept.filter((r) => ["complete", "rejected"].includes(r.status)) : view === "assist" ? kept.filter((r) => ["back", "assistance"].includes(r.status)) : []);
 const FILE_SCOPES = ["ar", "posting", "submission", "rejection"];
 const FILE_LABEL = { ar: "AR", posting: "Posting", submission: "Submission", rejection: "Rejections" };
@@ -2087,8 +2101,9 @@ function filesScopesFor(user, clientId) {
   if (user.is_admin) return FILE_SCOPES;
   if (evOnly(user)) return null;   // AR, posting and submission files hold patients' rows that are not EV's
   const desk = deskOf(user);
-  if (desk) { if (!(user.resp_clients && user.resp_clients.has(clientId))) return null; return desk === "both" ? ["posting", "submission"] : [desk]; }
-  if (!inScope(user, clientId)) return null;
+  if (desk) { const ks = desk === "both" ? ["posting", "submission"] : [desk]; if (user.resp_clients && user.resp_clients.has(clientId)) return ks;
+    const yes = canEditClient(user, clientId) ? ks.filter((k) => showFor(user, clientId, k) === "yes") : []; return yes.length ? yes : null; }   // the team, when the client card says Yes (2.278.0)
+  if (!inScope(user, clientId) || showFor(user, clientId, "ar") === "no") return null;
   return FILE_SCOPES;
 }
 /* When a client's folders or production file cannot be written, its AR person and team leads hear about it once a day. */
@@ -6393,6 +6408,17 @@ async function newClientTeam(env, sent, scope) {
   if (ids.some((id) => !nm.has(id))) throw bad("Someone picked as responsible is not active. Open the list again.");
   return { ar: scope.includes("ar") ? get("ar") : [], desks: Object.fromEntries(scope.filter((k) => k !== "ar").map((k) => [k, get(k)])), said: scope.map((k) => SERVICE_NAME[k] + ": " + get(k).map((id) => nm.get(id)).join(", ")).join("; ") };
 }
+/* Show the ledger and production files to the team (2.278.0): "yes" or "no" for each scope of the client but EV (verifiers work in the sheet).
+   New client: every one is a must. had: what the client has; a scope not sent keeps it. Returns { json, said } or null (nothing sent). */
+function checkShow(sent, scope, isNew, had = {}) {
+  if (sent === undefined) return null;
+  const t = sent && typeof sent === "object" && !Array.isArray(sent) ? sent : {}, out = { ...had }, said = [], none = [];
+  for (const k of SHOW_SCOPES) { if (!scope.includes(k)) continue; const v = t[k] === "yes" || t[k] === "no" ? t[k] : "";
+    if (!v) { if (isNew) none.push(SERVICE_NAME[k]); continue; }
+    if (out[k] !== v) said.push(`${SERVICE_NAME[k]}: ledger and production files ${v === "yes" ? "shown to" : "hidden from"} the team`); out[k] = v; }
+  if (none.length) throw bad(`To create this client, say whether the team sees the ledger and production files: ${andList(none)}.`);
+  return { json: JSON.stringify(out), said };
+}
 /* "Payment posting: Snail Post (backup Paula PostLead)" for the change history. */
 async function describeProfile(env, c) {
   const names = await namesOf(env, RESP_PEOPLE.map(([, l]) => c[l]));
@@ -6460,7 +6486,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json FROM clients`;
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
@@ -6477,6 +6503,7 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   // a client's QA people (2.139.0) get the client: they audit its billers' work
   const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id)).map((c) => c.id);
   user.resp_clients = new Set(resp);
+  user.files_show = new Map(cls.map((c) => [c.id, showOf(c)]).filter(([, m]) => SHOW_SCOPES.some((k) => m[k])));
   // picked as the auditor of a scope other than AR (2.227.0): they read the client (view only unless it is theirs) and audit that scope
   user.audit_picks = auditPicksOf(cls, user.id);
   const picked = [...new Set([].concat(...Object.values(user.audit_picks).map((s) => [...s])))];
@@ -14157,7 +14184,9 @@ const OPS = {
     const people = await all(env, "SELECT id, name, active FROM users");
     const nm = new Map(people.map((u) => [u.id, u.name])), activeIds = new Set(people.filter((u) => u.active).map((u) => u.id));
     const wfAsks = await all(env, "SELECT id, client_id, at, user_name, text, status, done_by_name, done_at FROM client_wf_asks ORDER BY at DESC LIMIT 2000");
-    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map((c) => ({ ...shape(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    // a team that does not see the files gets no link to the client's folders (2.278.0)
+    const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
@@ -17721,18 +17750,22 @@ const OPS = {
         if (moved.length && !commentOk(targetWhy)) throw bad(TG_WHY);
         if (!moved.length) targetWhy = "";
       }
+      // only what differs from what the client shows now is kept, so NAEC's own No stays unwritten until someone changes it
+      const show = p ? checkShow(payload.profile.show, p.scope, false, showOf(ex)) : null;
       const changes = [];
       if (ex.name !== name) changes.push(`name ${ex.name} → ${name}`);
       if ((ex.code || "") !== code) changes.push(`code ${ex.code || "none"} → ${code || "none"}`);
       if (Number(ex.follow_up_days) !== fu) changes.push(`default follow-up ${ex.follow_up_days} → ${fu} day${fu === 1 ? "" : "s"}`);
       if (!!ex.active !== !!active) changes.push(active ? "made active" : "made inactive");
       if (link != null && (ex.workbook_link || "") !== link) changes.push(link ? "production file link set to " + link : "production file link removed (Brahmastra keeps it by itself)");
+      if (show && show.said.length) changes.push(...show.said);
       if (targetWhy) changes.push(`target changed: "${targetWhy}"`);
       const sets = p ? Object.keys(p.cols) : [];
       const before = p ? await describeProfile(env, ex) : null;
       await env.DB.batch([
         env.DB.prepare("UPDATE clients SET name = ?, code = ?, follow_up_days = ?, active = ?, workbook_link = CASE WHEN ? IS NULL THEN workbook_link ELSE ? END WHERE id = ?").bind(name, code, fu, active, link, link, ex.id),
         ...(p ? [env.DB.prepare(`UPDATE clients SET scope_json = ?, targets_json = ?, ${sets.map((k) => k + " = ?").join(", ")} WHERE id = ?`).bind(JSON.stringify(p.scope), JSON.stringify(p.targets), ...sets.map((k) => p.cols[k]), ex.id)] : []),
+        ...(show && show.said.length ? [env.DB.prepare("UPDATE clients SET files_show_json = ? WHERE id = ?").bind(show.json, ex.id)] : []),
       ]);
       if (p) {
         for (const d of ["posting", "submission", "rejection"]) { const [, l, b] = RESP_COLS[d]; if (p.cols[l]) await followHandoffs(env, ex.id, d, p.cols[l], p.cols[b]); }
@@ -17752,14 +17785,14 @@ const OPS = {
     // A new client needs its whole profile: scope of work, locations, targets, the people responsible.
     const locNames = (Array.isArray(payload.locations) ? payload.locations : []).map((x) => str(x, 160).trim()).filter((x, i, a) => x && a.findIndex((y) => plainName(y) === plainName(x)) === i).slice(0, 50);
     const p = await checkProfile(env, payload.profile, { isNew: true, locations: locNames.length });
-    const team = await newClientTeam(env, payload.profile && payload.profile.team, p.scope);
+    const team = await newClientTeam(env, payload.profile && payload.profile.team, p.scope), show = checkShow(payload.profile && payload.profile.show, p.scope, true);
     if ((await all(env, "SELECT name FROM clients")).some((c) => plainName(c.name) === plainName(name))) throw bad("A client with that name already exists.");
     { const twin = odTwin(await all(env, "SELECT name, od_name FROM clients"), name); if (twin) throw bad(odTwinMsg(twin, name)); }
     const id = uuid(), now = Date.now();
     const sets = Object.keys(p.cols);
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO clients (id, name, code, active, follow_up_days, created_by, created_at, workbook_link, scope_json, targets_json, team_json, resp_team_json, ${sets.join(", ")}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,${sets.map(() => "?").join(",")})`)
-        .bind(id, name, code, active, fu, user.id, now, link || "", JSON.stringify(p.scope), JSON.stringify(p.targets), JSON.stringify(team.ar), JSON.stringify(team.desks), ...sets.map((k) => p.cols[k])),
+      env.DB.prepare(`INSERT INTO clients (id, name, code, active, follow_up_days, created_by, created_at, workbook_link, scope_json, targets_json, team_json, resp_team_json, files_show_json, ${sets.join(", ")}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,${sets.map(() => "?").join(",")})`)
+        .bind(id, name, code, active, fu, user.id, now, link || "", JSON.stringify(p.scope), JSON.stringify(p.targets), JSON.stringify(team.ar), JSON.stringify(team.desks), show ? show.json : "", ...sets.map((k) => p.cols[k])),
       ...locNames.map((l) => env.DB.prepare("INSERT INTO locations (id, client_id, name, active, created_at) VALUES (?,?,?,1,?)").bind(uuid(), id, l, now)),
       ...(user.scope ? [env.DB.prepare("INSERT INTO client_access (id, client_id, user_id, level, granted_by, granted_by_name, at) VALUES (?,?,?,'edit',?,?,?)").bind(uuid(), id, user.id, user.id, user.name || "", now)] : []),
     ]);
@@ -17767,7 +17800,7 @@ const OPS = {
     let created = await one(env, "SELECT * FROM clients WHERE id = ?", id);
     try { created = (await ensureClientFolders(env, id)) || created; } catch (e) { /* recorded on the client; the hourly job tries again */ }
     await noticeResponsibility(env, user, created, {}, created);
-    await audit(env, user, "client.save", id, `created with locations ${locNames.join(", ")}; production file ${link ? link : "kept by Brahmastra"}; ` + (await describeProfile(env, created)).join("; ") + (team.said ? "; who does the work: " + team.said : ""));
+    await audit(env, user, "client.save", id, `created with locations ${locNames.join(", ")}; production file ${link ? link : "kept by Brahmastra"}; ` + (await describeProfile(env, created)).join("; ") + (team.said ? "; who does the work: " + team.said : "") + (show ? "; " + show.said.join("; ") : ""));
     // the EV folders the setup carries (whole client, or a location by its name): a folder that does not open is said, the client stays
     const evWarn = [];
     if (p.scope.includes("ev") && Array.isArray(payload.ev_folders) && payload.ev_folders.length) {
@@ -19154,6 +19187,7 @@ const OPS = {
     const from = num(payload.day_from_ms, 0);
     const where = ["c.assigned_to = ?", "(c.state IN ('assigned','in_progress') OR (c.state IN ('completed','closed','in_process') AND c.completed_at >= ?))"];
     const params = [user.id, from];
+    const cutAr = cutIds(user, "ar"); if (cutAr.length) { where.push(`(c.state IN ('assigned','in_progress') OR c.completed_at >= ? OR c.client_id NOT IN (SELECT value FROM json_each(?)))`); params.push(istDayStart(isoToday()), JSON.stringify(cutAr)); }   // a team that sees no earlier work (2.278.0)
     // only claims of a client they may work (as Next claim opens them)
     if (editScope(user) != null) { where.push(`c.client_id IN ${IN_LIST}`); params.push(...editScopeArgs(user)); }
     if (payload.q) { const q = likeAny(str(payload.q, 80).trim()); where.push(`(c.claim_no LIKE ?${LIKE_ESC} OR c.patient LIKE ?${LIKE_ESC} OR c.account_no LIKE ?${LIKE_ESC})`); params.push(q, q, q); }
@@ -19240,11 +19274,11 @@ const OPS = {
     return { ok: true, comment, closed, handoff };
   },
   "history.mine": async ({ env, user, payload }) => {
-    const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), cut = await subCountIds(env, user);   // NAEC's submitters: counts by date instead (subwork.mine)
+    const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), cut = [...new Set(SHOW_SCOPES.slice(1).flatMap((k) => cutIds(user, k)))], cutAr = cutIds(user, "ar"), day0 = istDayStart(isoToday());   // a team that sees no earlier work: counts by date instead (subwork.mine); AR keeps today
     const rows = await all(env, `SELECT nt.id AS note_id, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.created_at, nt.status, nt.sub_status, nt.action, nt.bucket, nt.effective, nt.note_action, nt.edited_at,
         c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
-      WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ?${cut.length ? " AND c.client_id NOT IN (SELECT value FROM json_each(?))" : ""} ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to, ...(cut.length ? [JSON.stringify(cut)] : []));
+      WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ?${cut.length ? " AND c.client_id NOT IN (SELECT value FROM json_each(?))" : ""}${cutAr.length ? " AND NOT (nt.created_at < ? AND c.client_id IN (SELECT value FROM json_each(?)))" : ""} ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to, ...(cut.length ? [JSON.stringify(cut)] : []), ...(cutAr.length ? [day0, JSON.stringify(cutAr)] : []));
     // Where each claim stands with Payment posting / Submission now (the latest hand-off), so the biller sees it the moment the desk acts.
     const ids = [...new Set(rows.map((x) => x.claim_id))];
     const latest = new Map();
@@ -19260,23 +19294,34 @@ const OPS = {
      the Submission ledger rows (Date worked), and the claims finished on the desk that are not on the ledger that day. production is the
      number their target and stack use (tgWork: submitted 1, any other half). */
   "subwork.mine": async ({ env, user, payload }) => {
-    const ids = await subCountIds(env, user), today = isoToday(), to = isoDate(payload.to) || today, from = isoDate(payload.from) || to;
-    if (!ids.length) return { on: false, days: [] };
+    const subIds = cutIds(user, "submission"), rejIds = cutIds(user, "rejection"), ids = [...new Set([...subIds, ...rejIds])], today = isoToday(), to = isoDate(payload.to) || today, from = isoDate(payload.from) || to;
+    const postIds = cutIds(user, "posting"), arIds = cutIds(user, "ar");
+    if (!ids.length && !postIds.length && !arIds.length) return { on: false, days: [], more: [] };
     if (from > to || addDays(from, 366) < to) throw bad("Pick at most a year.");
+    // Payment posting and AR (2.278.0): the claims worked each day, a number only
+    const more = [], plain = async (desk, cids, pairs) => { const by = new Map(); for (const [d, k] of pairs) if (d && d >= from && d <= to) { if (!by.has(d)) by.set(d, new Set()); by.get(d).add(k); }
+      more.push({ desk, clients: (await all(env, `SELECT name FROM clients WHERE id IN ${IN_LIST} ORDER BY name`, listArg(cids))).map((x) => x.name), days: [...by].map(([day, x]) => ({ day, total: x.size })).sort((a, b) => (a.day < b.day ? 1 : -1)) }); };
+    if (postIds.length) { const e = String(user.emp_id || "").trim().toUpperCase();
+      const lr = e ? await all(env, `SELECT r.rid, r.claim_id, r.work_day FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE r.gone = 0 AND l.kind = 'posting' AND l.active = 1 AND l.client_id IN ${IN_LIST} AND UPPER(TRIM(r.emp_id)) = ? AND r.work_day >= ? AND r.work_day <= ?`, listArg(postIds), e, from, to) : [];
+      const hs = await all(env, `SELECT claim_id, done_at FROM handoffs WHERE dept = 'posting' AND status IN ('complete','rejected','assistance','back') AND done_by = ? AND client_id IN ${IN_LIST} AND done_at >= ? AND done_at <= ?`, user.id, listArg(postIds), istDayStart(from), istDayEnd(to));
+      await plain("posting", postIds, [...lr.map((x) => [x.work_day, x.claim_id || "r" + x.rid]), ...hs.map((h) => [istISO(h.done_at), h.claim_id])]); }
+    if (arIds.length) await plain("ar", arIds, (await all(env, `SELECT nt.claim_id, nt.created_at FROM notes nt JOIN claims c ON c.id = nt.claim_id WHERE nt.user_id = ? AND nt.kind = 'work' AND nt.created_at >= ? AND nt.created_at <= ? AND c.client_id IN ${IN_LIST}`, user.id, istDayStart(from), istDayEnd(to), listArg(arIds))).map((x) => [istISO(x.created_at), x.claim_id]));
+    if (!ids.length) return { on: true, clients: [], today, days: [], more };
     const emp = String(user.emp_id || "").trim().toUpperCase(), days = new Map(), seen = new Set(), names = await all(env, `SELECT name FROM clients WHERE id IN ${IN_LIST} ORDER BY name`, listArg(ids));
     const add = (day, k, n = 1) => { if (!day || day < from || day > to) return; const x = days.get(day) || { day, submitted: 0, notsub: 0, ar: 0, client: 0, supervisor: 0, other: 0, total: 0, production: 0 }; x[k] += n; if (k !== "production") x.total += n; days.set(day, x); };
     const kindOf = (next, st) => (/^Submitted/.test(next || "") || (!next && /^(Submitted|Accepted)/.test(st || "")) ? "submitted" : ({ [LEDGER_NOT_SUB]: "notsub", "Need AR assistance": "ar", "Need client assistance": "client", [LEDGER_ASK_SUP]: "supervisor" })[next] || "other");
     if (emp) for (const r of await all(env, `SELECT r.claim_id, r.work_day, r.next_step, r.work_json, r.data_json FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
-        WHERE r.gone = 0 AND l.kind = 'submission' AND l.active = 1 AND l.client_id IN ${IN_LIST} AND UPPER(TRIM(r.emp_id)) = ? AND ((r.work_day >= ? AND r.work_day <= ?) OR r.work_json <> '')`, listArg(ids), emp, from, to)) {
+        WHERE r.gone = 0 AND l.kind = 'submission' AND l.active = 1 AND l.client_id IN ${IN_LIST} AND UPPER(TRIM(r.emp_id)) = ? AND ((r.work_day >= ? AND r.work_day <= ?) OR r.work_json <> '')`, listArg(subIds), emp, from, to)) {
       const wk = r.work_json ? jsonObj(r.work_json) : null, day = wk && wk.at ? istISO(wk.at) : r.work_day;
       add(day, kindOf(wk ? wk.step : r.next_step, wk ? "" : xlStr(jsonObj(r.data_json).Status))); if (r.claim_id) seen.add(day + "|" + r.claim_id);
     }
-    for (const h of await all(env, `SELECT claim_id, status, done_at FROM handoffs WHERE dept IN ('submission','rejection') AND status IN ('complete','rejected','assistance','back') AND done_by = ? AND client_id IN ${IN_LIST} AND done_at >= ? AND done_at <= ? ORDER BY done_at DESC`, user.id, listArg(ids), istDayStart(from), istDayEnd(to))) {
+    for (const h of await all(env, `SELECT claim_id, client_id, dept, status, done_at FROM handoffs WHERE dept IN ('submission','rejection') AND status IN ('complete','rejected','assistance','back') AND done_by = ? AND client_id IN ${IN_LIST} AND done_at >= ? AND done_at <= ? ORDER BY done_at DESC`, user.id, listArg(ids), istDayStart(from), istDayEnd(to))) {
+      if (!(h.dept === "rejection" ? rejIds : subIds).includes(h.client_id)) continue;
       const day = istISO(h.done_at), k = day + "|" + h.claim_id; if (seen.has(k)) continue; seen.add(k);
       add(day, h.status === "complete" ? "submitted" : h.status === "rejected" ? "notsub" : "ar");
     }
     for (const [d, x] of (await tgWork(env, "submission", from, to)).get(user.id) || []) if (days.has(d)) for (const [c, n] of x.by) if (ids.includes(c)) add(d, "production", n);
-    return { on: true, clients: names.map((x) => x.name), today, days: [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1)) };
+    return { on: true, more, clients: names.map((x) => x.name), today, days: [...days.values()].sort((a, b) => (a.day < b.day ? 1 : -1)) };
   },
   "notes.add": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT id, client_id, assigned_to, last_worked_by, state, handoff_status FROM claims WHERE id = ?", payload.claim_id);
@@ -19676,7 +19721,7 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
-    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = await subCountIds(env, user); user.free_set = await deskFreeSet(env, user);
+    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 } = F;
     // finished work whose hand-off was cleared with an old inventory still counts (keptDeskWork), after the others in the list
     const kept = await keptForList(env, user, payload, F), keptRows = keptInView(keptShown(user, kept, F), view);
@@ -19754,7 +19799,7 @@ const OPS = {
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
-    user.desk_set = await deskSetFor(env, user); user.count_ids = await subCountIds(env, user); user.free_set = await deskFreeSet(env, user);
+    user.desk_set = await deskSetFor(env, user); user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, now } = F;
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
@@ -21469,9 +21514,8 @@ const OPS = {
     const cid = str(payload.client_id, 60);
     const ls = await all(env, `SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1${cid ? " AND l.client_id = ?" : ""} ORDER BY c.name, l.kind, l.month DESC`, ...(cid ? [cid] : []));
     const mine = ls.filter((l) => ledgerKindsFor(user, l.client_id).includes(l.kind));
-    // NAEC's submitters: no past ledgers in Brahmastra (2.266.0). The month's Excel stays open to them: what they type there comes in (owner, 29 Dec 2026)
-    const cutIds = await subCountIds(env, user);
-    for (let i = mine.length - 1; i >= 0; i--) if (mine[i].history && mine[i].kind === "submission" && cutIds.includes(mine[i].client_id)) mine.splice(i, 1);
+    // a team that sees no earlier work: no past ledgers in Brahmastra (2.266.0 NAEC, 2.278.0 the client card's answer)
+    for (let i = mine.length - 1; i >= 0; i--) if (mine[i].history && cutLedger(user, mine[i])) mine.splice(i, 1);
     const counts = new Map();
     for (const part of chunks(mine.map((l) => l.id), 80)) {
       if (!part.length) continue;
@@ -21489,8 +21533,8 @@ const OPS = {
     // no Fax entry ledger to make for a client whose Submission ledger has the two sheets (REC, from January 2027)
     const noFax = !!cid && isoToday().slice(0, 7) >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", cid));
     return { no_fax: noFax, month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
-      ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: l.path,
-        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
+      ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: cutLedgerLink(user, l) ? "" : l.path,
+        web_url: cutLedgerLink(user, l) ? "" : l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
         supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
   },
   /* 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page: the ledger link, counts, rows entered and
@@ -21804,6 +21848,7 @@ const OPS = {
     const c = await one(env, `SELECT id, od_prod_json FROM clients WHERE id = ?${scopeSql(user, "id")}`, str(payload.client_id, 60), ...scopeArgs(user));
     if (!c) throw bad("Unknown client.");
     const prod = {}, sc = jsonObj(c.od_prod_json);
+    if (cutAny(user, c.id)) return { prod };   // the client card says not to show this team the files (2.278.0)
     for (const k of Object.keys(SCOPE_FOLDER)) {
       if (!(sc[k] && sc[k].id)) continue;
       const v = await getSetting(env, await prodFileKey(env, c.id, Date.now(), k), null);
@@ -21833,14 +21878,15 @@ const OPS = {
   "ledger.rows": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
-    const cut = lg.kind === "submission" && (await subCountIds(env, user)).includes(lg.client_id), cutDay = isoToday(), cutEmp = String(user.emp_id || "").trim().toUpperCase();
+    const cut = cutLedger(user, lg), noLink = cutLedgerLink(user, lg), cutDay = isoToday(), cutEmp = String(user.emp_id || "").trim().toUpperCase();
     let rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.uid, r.alloc_day, r.emp_set, r.work_json, r.first_at,
         r.gone, r.updated_at, r.work_day, c.last_status_code AS c_st, c.last_sub_status AS c_sub, c.last_action_code AS c_act, c.file_status AS c_fst, c.file_sub_status AS c_fsub, c.file_action AS c_fact, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
         cu.name AS claim_biller, lr.kind AS rv_kind, lr.at AS rv_at, lr.cleared_at AS rv_cleared, lr.cleared_how AS rv_how, lr.cleared_name AS rv_by, lr.code AS rv_code, lr.reason AS rv_reason,
         la.user_id AS as_user, la.user_name AS as_name, la.note AS as_note, la.due_at AS as_due, la.by_name AS as_by, la.at AS as_at, la.done_at AS as_done, la.done_note AS as_done_note, la.back_n AS as_back
       FROM ledger_rows r LEFT JOIN claims c ON c.id = r.claim_id LEFT JOIN users cu ON cu.id = c.assigned_to LEFT JOIN ledger_reviews lr ON lr.claim_id = r.claim_id
       LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
-    // NAEC's submitters: their own claims to work or to fix, and the ones they did today; the days before are counts on My work
+    if (cut && lg.history) throw denied("Earlier work is not shown on this client. Your count by date is on My work.");
+    // a team that sees no earlier work: their own claims to work or to fix, and the ones they did today; the days before are counts on My work
     if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done)));
     const eobBy = new Map();
     if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, item_id, name, web_url, size, at FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) {
@@ -21868,7 +21914,7 @@ const OPS = {
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
     return { counts_only: cut, can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
       own_cols: own, can_cols: ["posting", "submission"].includes(lg.kind) && !lg.history && await colsMay(env, user, lg.client_id, lg.kind),
-      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
+      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: noLink ? "" : lg.web_url, path: noLink ? "" : lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
