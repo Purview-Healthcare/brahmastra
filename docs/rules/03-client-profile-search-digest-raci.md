@@ -80,7 +80,9 @@ if that person leaves, the next save gives it to the biller).
 - **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.240.0; replaces the numbered step list of 2.174.0 on Add
   client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
   target or TAT, its team lead and **who does the work (responsible), at least one person for every scope** (owner, 29 Dec 2026, page
-  2.307.0: without them the client cannot be created; the server refuses it too; backups optional). An empty needed box is red. A bar
+  2.307.0: without them the client cannot be created; the server refuses it too; backups optional). Under the
+  desks: **Show the ledger and production files to the team?**, Yes or No for every scope but EV, nothing picked at first (owner, 30 Dec
+  2026, page 2.324.0; docs/rules/04, end; later in Edit profile, step 2). An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
   left. Under the box, **1. Report columns** and then **2. Workflow** are needed too (owner, 29 Dec 2026, page 2.313.0: "this workflow &
   report column is must & first report column should come"): red till done. Every report file of the ticked work needs a yes (Keep it as it

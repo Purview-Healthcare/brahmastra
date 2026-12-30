@@ -122,7 +122,7 @@ S("2. The submitter: today's work in detail, earlier days as counts");
   const rid = async (i) => (await lrow(N(i))).rid, work = async (i, step) => T1("ledger.work", { id: LG.id, rids: [await rid(i)], step, comment: "Sent on the portal", mode: "Portal", reason: "Other" });
   await work(1, "submitted"); await work(2, "ar"); await sync(LG.id);
   let b = await board(T1); ok("the same day: done and still to work, only their own", b.counts_only && b.rows.map((r) => r.claim_no).sort().join() === [1, 2, 3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
-  ok("the month's Excel opens; no past ledgers", !!b.ledger.web_url && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.history));
+  ok("2.278.0: no Excel link and no past ledgers (NAEC's Submission is No)", !b.ledger.web_url && !b.ledger.path && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.web_url && !l.path) && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.history));
   NOW += 86400000; await work(3, "submitted"); await sync(LG.id);
   b = await board(T1); ok("the next day yesterday's claims are gone from the list", b.rows.map((r) => r.claim_no).sort().join() === [3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
   const m = await T1("subwork.mine", { from: "2026-12-01", to: "2026-12-24" });

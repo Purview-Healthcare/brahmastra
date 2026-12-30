@@ -557,8 +557,11 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
     await pick(row("AR follow-up"), "Tina Lead");
     const doer = async (k, name) => { await m.locator("#need-team-" + k + " .combo-ctl").click(); await t(200); await p.keyboard.type(name); await t(250); await p.locator('.combo-item:has-text("' + name + '")').first().click(); await t(250); };
-    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^5 still needed: AR follow-up responsible \(who does the work\) Payment posting team lead Payment posting responsible \(who does the work\) Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()), await left());
+    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^7 still needed: AR follow-up responsible \(who does the work\) AR follow-up: show or hide the files Payment posting team lead Payment posting responsible \(who does the work\) Payment posting: show or hide the files Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()), await left());
     await doer("ar", "Arun Agent"); await doer("posting", "Cara Agent");
+    // owner, 30 Dec 2026: a must for each scope, nothing picked at first
+    ok("show the ledger and production files to the team? is asked for each scope, with the people's names", (await m.locator(".files-show-row").count()) === 2 && (await m.locator(".files-show-row input:checked").count()) === 0 && /Cara Agent/.test(await m.locator("#need-see-posting").innerText()), await m.locator(".files-show-box").innerText());
+    await m.locator('#need-see-ar label:has-text("Yes, show")').click(); await m.locator('#need-see-posting label:has-text("No, hide")').click(); await t(200);
     ok("a name in the bar goes to its box", /^3 still needed: Payment posting team lead Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()) && (await m.locator(".need-chip").first().click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
     await pick(row("Payment posting"), "Snail Post");
     await mustSteps(m, 3);
@@ -579,7 +582,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1 && (await after.locator(".profile-nav .must-tag").count()) === 4 && (await after.locator(".need-box").count()) === 0, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
     const made = (await rpc("clients.list")).clients.find((c) => c.name === "Dr. Montella Eye Care") || {};
     ok("the AR biller and the quality target typed before Create client are saved", (made.team || []).length === 1 && Math.abs((made.qa_target || 0) - 0.97) < 0.001, { team: made.team, qa_target: made.qa_target });
-    ok("shared with Leo (can edit), the digest off, and who does the posting saved, all with Create client", (made.access || []).some((a) => a.name === "Leo Lead" && a.level === "edit") && (made.mails_off || []).join() === "digest"
+    ok("shared with Leo (can edit), the digest off, and who does the posting saved, all with Create client", (made.access || []).some((a) => a.name === "Leo Lead" && a.level === "edit") && (made.mails_off || []).join() === "digest" && made.files_show.ar === "yes" && made.files_show.posting === "no"
       && ((await rpc("raci.list")).rows.find((r) => r.client_id === made.id).desks.find((d) => d.key === "posting").r || []).map((x) => x.name).join() === "Cara Agent", { access: made.access, off: made.mails_off });
     await after.locator('button:has-text("Cancel")').click(); await t(400);
     await as("snail");
