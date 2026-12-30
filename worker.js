@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.291.0";
+const VERSION = "2.293.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5216,7 +5216,25 @@ function alPlan({ claims, users, strategy }) {
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
 // (a claim a ledger posted before 2.260.0 and AR had not closed yet is posted: never given out)
-const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND (${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
+// 2.293.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
+// for it too (one the ledger submitted, or one a biller had while it waited and that was returned to the pool)
+const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND ((${p}state = 'open' AND COALESCE(${p}follow_up_on, '') = '') OR (${p}state IN ('open','completed') AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
+/* 2.293.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
+   in the pool on their date. Every hour, and the first minute after this version. */
+async function poolWaits(env) {
+  return changesOf(await run(env, "UPDATE claims SET state = 'completed', state_reason = 'Back in the pool on its follow-up date', updated_at = ? WHERE state = 'open' AND assigned_to IS NULL AND follow_up_on > ?", Date.now(), istISO(Date.now())));
+}
+/* Once (owner, 30 Dec 2026: "this closed claim still came to allocation"): the closed claims an upload before 2.260.0 had opened are closed
+   again by themselves, the ones "Close them again" on Upload inventory lists; nobody had pressed it. */
+async function closedBackOnce(env) {
+  if (await getSetting(env, "closed_back_done", 0)) return;
+  for (const c of await all(env, "SELECT id FROM clients")) {
+    const { rows } = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id } });
+    if (rows.length) { const x = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id, close: true, ids: rows.map((y) => y.id) } }); console.log(`Closed again: ${x.closed}`); }
+  }
+  await poolWaits(env);
+  await setSetting(env, "closed_back_done", 1);
+}
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
 async function eligibleClaims(env, clientId, locationId, today) {
@@ -13444,8 +13462,8 @@ async function ledgerAct(env, lg, cl, todo, today) {
       if (!c) { c = newBy.get(ledgerNewKey(x.f)); x.claimId = c.id; }
       const fu = workingDayOnOrAfter(addDays(today, act.days));
       stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', follow_up_on = ?, last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END,
-          last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state = 'in_process' THEN 'open' ELSE state END,
-          state_reason = CASE WHEN state = 'in_process' THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
+          last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state IN ('open','assigned','in_process') THEN 'completed' ELSE state END,
+          state_reason = CASE WHEN state IN ('open','assigned','in_process') THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, 2000), now));
@@ -19253,7 +19271,7 @@ const OPS = {
     // the claims are counted (RETURNING), not D1's changes: D1 also counts the trigger that stamps closed_at, so 3 closed read 6
     for (const chunk of chunks(todo, 60)) {
       const r = await all(env, `UPDATE claims SET state = ?, state_reason = ?, assigned_to = CASE WHEN ? = 'open' THEN NULL ELSE assigned_to END, assigned_at = CASE WHEN ? = 'open' THEN NULL ELSE assigned_at END,
-        skipped_at = NULL, escalated = CASE WHEN ? = 'open' THEN escalated ELSE 0 END, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")})${editScopeSql(user, "client_id")} RETURNING id`, state, reason, state, state, state, now, ...chunk, ...editScopeArgs(user));
+        follow_up_on = CASE WHEN ? = 'open' THEN '' ELSE follow_up_on END, skipped_at = NULL, escalated = CASE WHEN ? = 'open' THEN escalated ELSE 0 END, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")})${editScopeSql(user, "client_id")} RETURNING id`, state, reason, state, state, state, state, now, ...chunk, ...editScopeArgs(user));
       changed += r.length;
     }
     // at_desk / posted: how many of the claims picked were left as they are because a desk has them, or Posting closed them
@@ -24571,6 +24589,7 @@ const WORKER = {
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
+      try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
@@ -24595,6 +24614,7 @@ const WORKER = {
       return;
     }
     ctx.waitUntil((async () => {
+      try { await ensureReady(env); await poolWaits(env); } catch (e) { console.log("Claims waiting for their date: " + errText(e)); }
       try { await ensureReady(env); await loadHolidays(env); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) { console.log("Snapshot: " + errText(e)); }
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + errText(e)); } }
