@@ -7466,7 +7466,7 @@ async function autoAllocate({ client, loc }) {
    short: what autoAllocate returns (total claims, people with target / limit / given today / got). after: the even split is on
    their lists already (the allocation after an upload): Apply moves the claims (alloc.resplit) and onDone gets the new counts.
    Otherwise nothing is assigned yet (Allocate): onUse gets the numbers for the preview. editing: opens on the numbers. */
-/* 2.340.0 (owner, 30 Dec 2026: "clicked on preview allocation but nothing is coming"): the people in today when nobody has room
+/* 2.341.0 (owner, 30 Dec 2026: "clicked on preview allocation but nothing is coming"): the people in today when nobody has room
    left, in the shape of alloc.plan's short, so the page can say why and the team lead can type their own numbers. */
 const allocFull = (team, total) => (team.length && total > 0 && !sum(team, roomOf) ? { full: true, total, room: 0,
   people: team.map((m) => ({ id: m.id, name: m.name, target: m.target, cap: m.cap, given: m.given_today || 0, room: roomOf(m), got: 0 })) } : null);
@@ -13725,7 +13725,7 @@ function AllocateView({ ctx, params, go, embedded }) {
     finally { setPlanning(false); }
   };
   const planWith = async (numbers) => { const r = await askPlan(numbers); if (r) setPlan(r.plan); };
-  // nobody has room left today: said on the page with each person's numbers, not an empty preview (2.340.0)
+  // nobody has room left today: said on the page with each person's numbers, not an empty preview (2.341.0)
   const full = allocFull(teamIn, filtered.length);
   const preview = async () => {
     const r = await askPlan(manual);
