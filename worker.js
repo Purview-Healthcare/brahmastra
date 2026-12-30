@@ -8166,13 +8166,15 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
       try { await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/font`, { bold: true, color: "#FFFFFF" }); await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/fill`, { color: "#111B4D" });
         await graphCall(tok, "PATCH", base + `/range(address='${whole}')/format`, { columnWidth: 96 }); } catch (e) {}
     }
-    // one column at a time, and one that is refused never stops the rest (31 Dec 2026, a real client's ledger: the first single column was hidden,
-    // nothing after it was done). Refused: its width goes to nothing, which looks the same in Excel. What still fails is tried again
+    // one column at a time, and through ONE cell of it (its header), never "B:B" (31 Dec 2026, a real client's ledger): OneDrive answers a change of a whole
+    // column with the million cells in it, which is more than the server can hold, so the run died there without an error, the sheet stayed unprotected
+    // and nothing after the first column was done, at every try. Hiding one cell's column hides the whole column. One that is refused, or did not take,
+    // never stops the rest: its width goes to nothing, which looks the same in Excel. What still fails is tried again
     let bad1 = null;
     for (const c of [...want.keys()].sort((x, y) => x - y)) {
-      const l = colLetter(c + 1), at1 = base + `/range(address='${l}:${l}')`, hide = want.get(c);
-      try { await graphCall(tok, "PATCH", at1, { columnHidden: hide }); }
-      catch (e) { try { await graphCall(tok, "PATCH", at1 + "/format", { columnWidth: hide ? 0 : 84 }); } catch (e2) { bad1 = bad1 || e; } }
+      const l = colLetter(c + 1), hide = want.get(c);
+      try { const r = await graphCall(tok, "PATCH", base + `/range(address='${l}${hi + 1}:${l}${hi + 1}')`, { columnHidden: hide }); if (r && r.columnHidden === !hide) throw new ApiError(502, `Excel did not ${hide ? "hide" : "show"} column ${l}.`); }
+      catch (e) { try { await graphCall(tok, "PATCH", base + `/range(address='${l}:${l}')/format`, { columnWidth: hide ? 0 : 84 }); } catch (e2) { bad1 = bad1 || e; } }
     }
     if (bad1) throw bad1;
   } finally { if (isLedger) await ledgerProtect(tok, base, true); }
@@ -14268,7 +14270,7 @@ async function ledgerMonthMake(env, month, limit, early) {
    (REC: two sheets; NAEC: upload and assign; all others: one sheet), and walks the claims from the Excel in OneDrive to the audit, each
    step as that role's person, through the same door the page uses (handleRequest), with the real automatic sync. Then it takes away
    everything it made. It writes, and deletes, ONLY what belongs to the ids below: a real client, claim or person is never touched. */
-const WFT_ID = "wft-", WFT_LIMIT_MS = 75 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
+const WFT_ID = "wft-", WFT_LIMIT_MS = 100 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
 const WFT_WAYS = { rec: { id: "wft-rec", name: "Test client REC way", code: "TREC", label: "REC way: two sheets" }, naec: { id: "wft-naec", name: "Test client NAEC way", code: "TNAEC", label: "NAEC way: upload and assign" },
   one: { id: "wft-one", name: "Test client one sheet", code: "TONE", label: "All other clients: one sheet" } };
 const WFT_PEOPLE = { al: ["Test AR Lead", "supervisor", "AR", "Team Lead"], bi: ["Test Biller", "user", "AR", "Agent"], sl: ["Test Submission Lead", "supervisor", "Submission", "Team Lead"], sb: ["Test Submission Backup", "supervisor", "Submission", "Team Lead"],
@@ -14597,7 +14599,7 @@ const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, 
   if (c.todo && Date.now() - X.w.cols < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
   X.check("The Excel has the changed columns", !c.todo, c.error || "still waiting"); if (c.todo) return;
   const top = await colsHeads(tok, ledgerSheetBase(lg, "Ledger"), colsLayout("submission")), L = (h) => colLetter(top.at.get(h) + 1), off = [];
-  for (const h of ["Account # / MRN", "Payer ID", "CPT", "Claim kind"]) { const r = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L(h)}:${L(h)}')?$select=columnHidden`); if (!r || r.columnHidden !== true) off.push(h); }
+  for (const h of ["Account # / MRN", "Payer ID", "CPT", "Claim kind"]) { const r = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== true) off.push(h); }
   const li = await graphCall(tok, "GET", ledgerSheetBase(lg, "Lists") + "/range(address='C2:C20')?$select=values"), modes = ((li && li.values) || []).map((r) => xlStr(r[0]));
   X.check("All four columns are hidden", !off.length, off); X.check("The new Mode choice is in, the one taken off is out", modes.includes("Test mode") && !modes.includes("Fax"), modes);
   X.check("Both new columns are there", top.at.has("Test list") && top.at.has("Test yes no"), [...top.at.keys()].slice(-3));
