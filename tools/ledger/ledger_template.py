@@ -140,7 +140,7 @@ def build(kind, cols, nexts, reasons, modes, readme):
     layout = [{"h": h, "g": groups[h], "need": bool(req), "kind": k, "col": i, **({"opt": True} if h in NEW_COLS else {})} for i, (h, w, req, k, lst) in enumerate(flat, 1)]
     return base64.b64encode(data).decode(), layout
 
-COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 2 minutes (or press Sync now in Brahmastra).",
+COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 5 minutes (or press Sync now in Brahmastra).",
   "Pick from the dropdowns. Emp ID: pick your own Emp ID. Brahmastra writes your name from Shastra in the purple columns.",
   "Purple and Supervisor columns are Brahmastra's, and so is Balance left (a formula). They are locked: you cannot type there.",
   "The purple columns show what Brahmastra did with the row and the AR / team lead's answer.",
@@ -166,7 +166,7 @@ sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission
   "ASSIGNED", "The Submission team lead assigns rows in Brahmastra (Ledger board, Assign to). The person's Emp ID is then in Submitted by (Emp ID)."])
 fb, fl = build("fax", FAX, FAX_TYPES, [], [], ["Fax entry ledger", "", "HOW IT WORKS (one row = one claim from a fax)",
   "Data entry: type each fax claim on the Ledger sheet (navy columns). Columns with * are a must. Entered By = your own Emp ID.",
-  "Brahmastra reads the sheet every 2 minutes and puts each new row on the client's Submission desk (as for every client).",
+  "Brahmastra reads the sheet every 5 minutes and puts each new row on the client's Submission desk (as for every client).",
   "The Submission person works the claim in Brahmastra and picks: Submitted, Need Client Assistance, Need AR Assistance or Pending.",
   "Brahmastra then fills the purple columns by itself: Submission status, date, comment, the submitter's Emp ID and where the claim is now.",
   "Purple columns are Brahmastra's and locked: nobody types there.", "",
@@ -231,7 +231,7 @@ def two_sheets():
       "SUBMISSION TEAM", "Fill Submission date, Submission Mode, Status, Submission Comments, your Emp ID and Date worked. Next step fills by itself from Status.",
       "Submitted: Brahmastra checks the row and AR gets the claim back for follow up (15 days if Follow up after is empty). A fresh claim is added to AR by itself.",
       "Need AR assistance / Need client assistance: the claim goes to the AR team lead. Write what is needed in Submission Comments.", "Not submitted: stays with you. Write why in Submission Comments.", "",
-      "HOW IT WORKS", "Brahmastra reads both sheets every 2 minutes (or press Sync now). Columns with * are a must. Grey columns are locked: nobody types there.",
+      "HOW IT WORKS", "Brahmastra reads both sheets every 5 minutes (or press Sync now). Columns with * are a must. Grey columns are locked: nobody types there.",
       "The Problem column says what to fix. Do not delete a row after Brahmastra acted on it. Deleting it undoes nothing."]: rm.append([l])
     rm["A1"].font = Font(bold=True, size=14)
     for row in rm.iter_rows(min_row=2):
