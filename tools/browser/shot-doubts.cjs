@@ -4,7 +4,7 @@ const fs = require("fs"), path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots", SUN = "Sunrise Eye Care";
 const P = (emp_id, name, position, department, reports_to) => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: SUN, also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2024-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
-const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("A1", "Arun Lead", "Team Lead", "AR", "Joseph Manager"), P("A2", "Tara Trainee", "Agent", "AR", "Arun Lead"), P("O1", "Paula Postlead", "Team Lead", "Posting", "Joseph Manager"), P("O2", "Percy Poster", "Agent", "Posting", "Paula Postlead"), P("E1", "Eli Verifier", "Agent", "Eligibility Verification", "Joseph Manager")];
+const FEED = [P("V1", "Vera Vice", "Vice President", "AR", ""), P("M1", "Joseph Manager", "Manager", "AR", "Vera Vice"), P("A1", "Arun Lead", "Team Lead", "AR", "Joseph Manager"), P("A2", "Tara Trainee", "Agent", "AR", "Arun Lead"), P("O1", "Paula Postlead", "Team Lead", "Posting", "Joseph Manager"), P("O2", "Percy Poster", "Agent", "Posting", "Paula Postlead"), P("E1", "Eli Verifier", "Agent", "Eligibility Verification", "Joseph Manager")];
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const PORT = Number(process.env.PORT || 8791); await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
@@ -36,6 +36,11 @@ const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("A1", "Arun Lead
   await p.click('button:has-text("Send up to Joseph Manager")'); await t(1200); ok("gone from the team lead's list", /No doubts waiting/.test(await p.innerText(".main")));
   await p.click('button:has-text("Ask my manager")'); await t(300); ok("the team lead asks the manager", /Send to Joseph Manager/.test(await p.innerText(".dq"))); await shot("5-lead-asks");
   await as("M1", "#/doubts"); await shot("6-manager"); await p.fill('textarea[aria-label="Your answer"]', "Corrected claim."); await p.click('button:has-text("Send answer")'); await t(1200);
+  // a manager asks anyone (30 Dec 2026)
+  await p.click('.chip:has-text("I asked")'); await t(300); ok("a manager gets every user", /Your team \(5\)/.test(await p.innerText(".dq")) && /Everyone else/.test(await p.innerText(".dq")), await p.innerText(".dq")); ok("the person above is picked first", /Send to Vera Vice/.test(await p.innerText(".dq"))); await p.click('button:has-text("General")'); await t(4000); await shot("10-manager-everyone");
+  await p.fill('input[aria-label="Search all users"]', "posting"); await t(300); await shot("11-manager-search"); await p.click('.dq-all .dq-per:has-text("Percy Poster")'); await p.fill('textarea[aria-label="Your doubt"]', "Is the November EOB batch posted?"); await t(200); await shot("12-manager-picked");
+  await p.click('button:has-text("Send to Percy Poster")'); await t(1200); ok("sent to a user", /With Percy Poster/.test(await p.innerText(".dq")));
+  await as("O2", "#/doubts", "navy"); ok("the user has it to answer", /Asked to me 1/.test(await p.innerText(".main")) && /Joseph Manager asked/.test(await p.innerText(".main")), await p.innerText(".main")); await shot("13-user-answers"); await p.fill('textarea[aria-label="Your answer"]', "Yes, on Monday."); await p.click('button:has-text("Send answer")'); await t(1200);
   for (const th of ["", "navy", "gold"]) { await as("A2", "#/doubts", th); await shot("7-answered-" + (th || "light")); } ok("the answer, and the number on the tab", /New answer/.test(await p.innerText(".dq")) && /1/.test(await badge()));
   await p.setViewportSize({ width: 390, height: 844 }); await t(500); await shot("8-phone"); ok("phone: nothing wider than the screen", await p.evaluate(() => document.documentElement.scrollWidth <= 391), await p.evaluate(() => document.documentElement.scrollWidth)); await p.setViewportSize({ width: 1440, height: 900 });
   await p.click('button:has-text("Got it")'); await t(1000); ok("closed, no number left", !/\d/.test(await badge()));

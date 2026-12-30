@@ -3854,7 +3854,9 @@ const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pen
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
   : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
-const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
+/* 2.283.0 (owner, 30 Dec 2026): a claim sent to Payment posting is in the bucket Purview until Posting completes it, then Closed. When the
+   client has no Payment posting person nothing is sent: bucket Closed, as before (postingBucket). AR's part is closed either way (CLOSED_EFFECTIVE). */
+const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Purview", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const mmdd = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : (iso || ""));
 const FINDINGS_MAX = 4000;
@@ -8696,6 +8698,14 @@ async function entryDesk(env, clientId, saag) {
   if (dept === "submission" && /reject/i.test(saag.status) && (await deskPeople(env, cl, "rejection"))) dept = "rejection";
   return { dept, cl, people: cl && cl[dept + "_mode"] === "person" ? await deskPeople(env, cl, dept) : null };
 }
+const postingBucket = async (env, clientId, saag) => { if (saag.effective === "AR Closed-Pending Posting" && !((await entryDesk(env, clientId, saag)).people || {}).lead) saag.bucket = "Closed"; };
+/* Once: the claims with Payment posting now, sent before 2.283.0, take the bucket Purview too. */
+async function postingBucketBefore(env) {
+  if (await getSetting(env, "posting_bucket_filled", 0)) return;
+  await run(env, `UPDATE claims SET last_bucket = 'Purview' WHERE last_bucket = 'Closed' AND last_effective = 'AR Closed-Pending Posting' AND state = '${IN_PROCESS}'
+    AND EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = claims.id AND h.dept = 'posting' AND h.status IN ('pending','assigned','client'))`);
+  await setSetting(env, "posting_bucket_filled", 1);
+}
 /* Send claims to the desk their entry names (a saved entry, or an entry edited into such an action): a hand-off to the person
    set on the client, and the claim is In process for AR (off the biller's list, no follow-up) until the desk is done; or a line
    in the history that nobody does it for this client. A claim already open with that desk keeps the hand-off it has.
@@ -10653,10 +10663,12 @@ function bellScopes(user, x) {
 /* ---------- Ask a doubt (owner, 26 Dec 2026: "ask doubt to supervisors ... hierarchy should be followed", "users can't ask managers") ----------
    A biller, poster, submitter or verifier asks their own team lead in Shastra, or the team lead and the backups of their desk on the
    clients they work: never a manager or above. A team lead or SME asks the person they report to; a manager too. With nobody set above
-   them, a team lead or manager gets the Vice President. Whoever has the doubt answers it, or sends it up to the person above them. */
+   them, a team lead or manager gets the Vice President. Whoever has the doubt answers it, or sends it up to the person above them.
+   A manager and above may ask every user too (owner, 30 Dec 2026: "want all the users, as I am manager"): opt.any adds them after the
+   person above, their own team first. Sending up never uses that list. */
 const DOUBT_KINDS = ["claim", "workflow", "general"], DOUBT_LATE_H = 4;
 const DOUBT_MOVED = "This doubt has moved on meanwhile. Open the page again.", DOUBT_NOBODY = "No team lead is set for you. Ask your manager to put it right in Shastra.";
-async function doubtTo(env, user) {
+async function doubtTo(env, user, opt = {}) {
   const rows = (await all(env, "SELECT * FROM users WHERE active = 1 ORDER BY name")).map(publicUser), by = new Map(rows.map((u) => [u.id, u])), me = by.get(user.id), out = new Map();
   if (!me) return [];
   const put = (u, why) => { if (u && u.id !== me.id && !out.has(u.id)) out.set(u.id, { id: u.id, name: u.name, why }); }, boss = by.get(me.reports_to || "");
@@ -10672,6 +10684,12 @@ async function doubtTo(env, user) {
     for (const c of cls) if (!scope || scope.includes(c.id)) for (const k of d) { if (c[k + "_mode"] !== "person") continue; add(lead, c[k + "_lead"], c); add(back, c[k + "_backup"], c); add(back, c[k + "_backup2"], c); }
     const on = (s) => { const l = [...s]; return l.slice(0, 2).join(", ") + (l.length > 2 ? " and " + (l.length - 2) + " more" : ""); };
     for (const [m, w] of [[lead, "Team lead on "], [back, "Backup on "]]) for (const [id, s] of m) { const u = by.get(id); if (u && !isBossUp(u)) put(u, w + on(s)); }
+  }
+  if (opt.any && me.role === "supervisor" && isBossUp(me)) {
+    const kids = new Map(); for (const u of rows) if (u.reports_to) { if (!kids.has(u.reports_to)) kids.set(u.reports_to, []); kids.get(u.reports_to).push(u.id); }
+    const team = new Set([me.id]); for (const x of team) for (const k of kids.get(x) || []) team.add(k);
+    const rest = rows.filter((u) => u.id !== me.id && !out.has(u.id)).sort((a, b) => team.has(b.id) - team.has(a.id));
+    for (const u of rest) out.set(u.id, { id: u.id, name: u.name, why: [...new Set([u.designation || u.position, u.department])].filter(Boolean).join(" · "), any: team.has(u.id) ? "team" : "all" });
   }
   const people = [...out.values()]; if (!people.length) return people;
   const gone = new Set((await all(env, `SELECT user_id FROM attendance WHERE day = ? AND status = 'out' AND user_id IN ${IN_LIST}`, isoToday(), listArg(people.map((p) => p.id)))).map((r) => r.user_id));
@@ -14083,7 +14101,7 @@ const OPS = {
   },
   /* ---- Ask a doubt (rules: docs/rules/02 "Ask a doubt") ---- */
   // who this person may ask
-  "doubts.to": async ({ env, user }) => ({ people: await doubtTo(env, user) }),
+  "doubts.to": async ({ env, user }) => ({ people: await doubtTo(env, user, { any: true }) }),
   // the claims a typed number or a pasted link means, of the ones this person may open; no patient name goes back
   "doubts.claim": async ({ env, user, payload }) => {
     const id = str(payload.id, 60).trim(), q = str(payload.q, 80).trim();
@@ -14115,7 +14133,7 @@ const OPS = {
     const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write your doubt, a few words at least.");
     const claims = await doubtPicked(env, user, payload.claims), more = await doubtPicked(env, user, payload.links);
     if (payload.kind === "claim" && !claims.length) throw bad("Pick the claim your doubt is about.");
-    const to = (await doubtTo(env, user)).find((u) => u.id === payload.to); if (!to) throw denied("You can ask only the people on your list.");
+    const to = (await doubtTo(env, user, { any: true })).find((u) => u.id === payload.to); if (!to) throw denied("You can ask only the people on your list.");
     const n = await one(env, "SELECT COUNT(*) AS n FROM doubts WHERE user_id = ? AND at > ?", user.id, Date.now() - 86400000);
     if (n && n.n >= 60) throw bad("That is a lot of doubts for one day. Please talk to " + to.name + ".");
     const id = uuid(), now = Date.now();
@@ -14147,7 +14165,7 @@ const OPS = {
     const d = await one(env, "SELECT d.*, h.active AS to_active FROM doubts d LEFT JOIN users h ON h.id = d.to_id WHERE d.id = ? AND d.user_id = ?", str(payload.id, 60), user.id); if (!d) throw bad("That doubt is not yours, or it is gone.");
     if (d.status === "waiting" && d.to_active) throw bad("It is already waiting for " + d.to_name + ".");
     const text = str(payload.text).trim(); if (!commentOk(text)) throw bad("Write what is still not clear, a few words at least.");
-    const people = await doubtTo(env, user), to = people.find((u) => u.id === d.first_to) || people[0]; if (!to) throw bad(DOUBT_NOBODY);
+    const people = await doubtTo(env, user, { any: true }), to = people.find((u) => u.id === d.first_to) || people.find((u) => !u.any); if (!to) throw bad(people.length ? d.to_name + " is not in Brahmastra now. Send a new doubt to someone else." : DOUBT_NOBODY);
     const links = await doubtPicked(env, user, payload.links), files = doubtFiles(payload.files), now = Date.now();
     const r = await one(env, "UPDATE doubts SET status = 'waiting', done_at = NULL, first_to = ?1, to_id = ?1, to_name = ?2, to_at = ?3, chain = ?4 WHERE id = ?5 AND status = ?6 AND to_at = ?7 RETURNING id",
       to.id, to.name, now, d.chain.includes("|" + to.id + "|") ? d.chain : d.chain + to.id + "|", d.id, d.status, d.to_at); if (!r) throw bad(DOUBT_MOVED);
@@ -18423,7 +18441,7 @@ const OPS = {
         AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > e.at)
         AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
-        AND (c.last_bucket = 'Closed' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
+        AND (c.last_bucket = 'Closed' OR c.last_effective = 'AR Closed-Pending Posting' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
     // posted in a ledger before 2.260.0 and still open for AR to close, with nothing done on it since
     const seen = new Set(rows.map((c) => c.id));
@@ -19336,7 +19354,7 @@ const OPS = {
     if (payload.desk && !(c.state === "in_progress" && c.assigned_to === user.id)) throw bad("This claim was already saved, or it is no longer open on your desk.");
     // A repeat of your own save (a stale tab): only a new entry asked for on purpose from the claim (rework) is added.
     if (!payload.rework && c.state === "completed" && c.last_worked_by === user.id) throw bad("You already saved this claim. Open it again to add another entry.");
-    const saag = validateWork(payload);
+    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
     const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     // 2.268.0: the columns the client's lead added to its AR report, typed with the note
@@ -19366,7 +19384,7 @@ const OPS = {
       targets.push(...sibs);
     }
     const newState = closed ? "closed" : "completed";
-    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" ? "" : " (bucket " + saag.bucket + ")") : "";
+    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
     const stmts = [];
     // an entry that needs its document (EOB, appeal or reconsideration letter), applied to the patient's other claims: each of them
     // gets the file attached to the first one, so Payment posting (or whoever works it next) finds the EOB on every claim; the data is
@@ -19476,7 +19494,7 @@ const OPS = {
     if (deskOf(user) && !(await canSeeClaim(env, user, c))) throw denied("This claim is not in your queue.");
     if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): its notes can no longer be edited.");
     if (n.created_at <= (await postedLockAt(env, c))) throw bad("Posting closed this claim (the payment was posted) before an upload reopened it: the entries from before can no longer be edited.");
-    const saag = validateWork(payload);
+    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
     const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     let oldRemit = null; try { const was = JSON.parse(n.fields_json || "{}"); oldRemit = was.remit || null; if (was.x) fields.x = was.x; } catch (e) { oldRemit = null; }
@@ -24263,6 +24281,7 @@ const WORKER = {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
+      try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns

@@ -120,7 +120,7 @@ function saagOfFile(t, look) {
   return { status: st || t.status, sub_status: sub || t.sub_status, action: act || t.action, tl, mapped };
 }
 const EFFECTIVE_BUCKET = { "Pending-Collectible Insurance": "Payer", "Pending-Client Assistance": "Client", "Pending-Collectible Patient": "Client", "Pending-Purview internal review": "Purview", "Processing-Closed": "Closed", "Payment-Cash In Bank": "Closed",
-  "AR Closed-Pending Posting": "Closed", "Pending-Submission": "Purview", "Posting Closed": "Closed" };
+  "AR Closed-Pending Posting": "Purview", "Pending-Submission": "Purview", "Posting Closed": "Closed" };
 /* The owner's rule: a claim's follow-up is due 15 days after the date it was worked (DOW + 15), for every client and status,
    moved to the next working day when it falls on a weekend; a biller may pick another date when the payer gives one. */
 const FOLLOW_UP_DAYS = 15;
@@ -139,7 +139,7 @@ const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(
 function DeskNote({ action, desk, noEob }) {
   const r = ROUTED_EFFECTIVE(action);
   if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the {desk || "Submission"} desk when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
-  if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."}</div></div>;
+  if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."} Bucket Purview until the payment is posted, then Closed.</div></div>;
   if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client refiles or sends this claim.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   return null;
 }
@@ -2609,7 +2609,7 @@ const HELP_TOPICS = [
     s: ["Open Manage, then Feedback inbox.", "Press Respond under the feedback and write your answer.", "Press Send and mark done, or Send to keep it open.", "It goes to the person by email and in their To do."], to: [["feedback"]] },
   { id: "doubt", t: "Get a doubt answered (Ask a doubt tab)", k: "ask doubt question team lead manager help stuck confused not sure claim link workflow answer send up", who: "Everyone", f: "b l d dl",
     s: ["Press Ask a doubt on the top bar, beside To do.", "Pick what it is about: a claim, workflow or general. For a claim, paste its link or type its number. Copy link on a claim gives you the link.", "Type your doubt, pick who to ask, and press Send.",
-      "The answer comes on the same page and in To do. Press Got it, or Ask again.", "Team leads: your team's doubts are on From my team. Send the answer, or send it up to your manager."], to: [["doubts"]] },
+      "The answer comes on the same page and in To do. Press Got it, or Ask again.", "Team leads: your team's doubts are on From my team. Send the answer, or send it up to your manager.", "Managers: you can ask any user. Type a name in Search all users."], to: [["doubts"]] },
   { id: "mynote", t: "My note (your own sticky note)", k: "sticky note notepad notes memo jot write down scratch pad personal reminder paper", who: "Everyone", f: "b l d dl",
     s: ["Press the My note tab, below Feedback, on the right edge of the page.", "Type. There is no Save button: it saves by itself, and says Saved at the bottom.", "Drag it by its top to move it. It stays open when you go to another page.",
       "Press ✕ to put it away. Your words are there when you open it again, on any computer.", "Only you can see it. Your team lead and the admin can't."], to: [] },
@@ -13204,7 +13204,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   useEffect(() => { if (onChange) onChange({ saag, note }); }, [saag.sub_status, saag.action]);
   const pickStatus = (v) => { setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" }); if (v !== REMIT_PAID) setNote((n) => (n.remit ? { ...n, remit: null } : n)); };
   const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); if (REMIT_EOB_SUBS.test(v)) setNote((n) => (n.remit && n.remit.mode === "no_eob" ? { ...n, remit: { ...n.remit, mode: "eob" } } : n)); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
-  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = ROUTED_EFFECTIVE(v) || (a ? a.effective : ""); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: EFFECTIVE_BUCKET[eff] || s.bucket || "" })); };
+  const bucketOf = (eff) => (eff === "AR Closed-Pending Posting" && !claim.desk_posting ? "Closed" : EFFECTIVE_BUCKET[eff]);
+  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = ROUTED_EFFECTIVE(v) || (a ? a.effective : ""); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketOf(eff) || s.bucket || "" })); };
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
@@ -13214,7 +13215,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickSug = (x) => {
     const a = saagActions(x.status, x.sub_status).find((y) => y.action === x.action);
     const eff = ROUTED_EFFECTIVE(x.action) || (a ? a.effective : "");
-    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: EFFECTIVE_BUCKET[eff] || x.bucket || "" });
+    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketOf(eff) || x.bucket || "" });
     setNote((n) => ({ ...n, remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
   };
   const insertTpl = (id) => { const tt = ((tpl.data && tpl.data.rows) || []).find((x) => x.id === id); if (tt) setNote((n) => ({ ...n, findings: (n.findings ? n.findings.replace(/\s+$/, "") + " " : "") + tt.text })); };
@@ -14242,10 +14243,20 @@ const DoubtAbout = ({ d, go }) => <span className="small muted">{DOUBT_KIND[d.ki
 const DOUBT_SAID = { ask: "asked", again: "asked again", answer: "answered" };
 const DoubtTalk = ({ msgs, go }) => <>{msgs.map((m) => <div key={m.id} className={"dq-msg" + (m.kind === "answer" ? " ans" : "")}><div className="small muted">{m.mine ? "You" : m.by_name} {m.kind === "up" ? "sent it up to " + m.to_name : DOUBT_SAID[m.kind]} · {fmtWhen(m.at)}</div><DoubtText m={m} go={go} /></div>)}</>;
 const DOUBT_ABOUT = { kind: "claim", claims: [] };
+/* Who to ask. The people above come first; a manager and above also gets every user under a search box, their own team first (2.331.0). */
+function DoubtWho({ people, who, setTo }) {
+  const [q, setQ] = useState(""), above = people.filter((p) => !p.any), any = people.filter((p) => p.any), w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = any.filter((p) => { const t = (p.name + " " + p.why).toLowerCase(); return w.every((x) => t.includes(x)); }), per = (p) => <button key={p.id} type="button" role="radio" aria-checked={who === p} className={"dq-per" + (who === p ? " on" : "")} onClick={() => setTo(p.id)}><i /><span><b>{p.name}</b><span className="small muted">{p.why}</span></span>{p.out && <span className="badge amber">Out today</span>}</button>;
+  return <div role="radiogroup" aria-label="Who do you want to ask?">{above.map(per)}{who && who.any && per(who)}
+    {any.length > 0 && <><input className="input" style={{ width: "100%", marginTop: 10 }} type="search" aria-label="Search all users" placeholder="Search all users by name, team or role" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="dq-all">{[["team", "Your team"], ["all", "Everyone else"]].map(([k, l]) => { const g = hit.filter((p) => p.any === k && p !== who); return g.length > 0 && <React.Fragment key={k}><div className="dq-l dq-gh">{l} ({g.length})</div>{g.map(per)}</React.Fragment>; })}
+        {!hit.length && <div className="small muted" style={{ padding: "12px 2px" }}>No user with that name, team or role.</div>}</div></>}</div>;
+}
 function DoubtNew({ me, people, go, onSent }) {
   const [about, setAbout] = useDoubtDraft(me.id + ":about", DOUBT_ABOUT), { kind, claims } = about, setKind = (k) => setAbout((x) => ({ ...x, kind: k })), setClaims = (f) => setAbout((x) => ({ ...x, claims: typeof f === "function" ? f(x.claims) : f }));
   const [v, setV] = useDoubtDraft(me.id + ":new", DOUBT_EMPTY), [to, setTo] = useState(""), [busy, setBusy] = useState(false);
-  const who = people.find((p) => p.id === to) || people.find((p) => !p.out) || people[0], ok = who && v.text.trim().length >= 8 && v.text.length <= 2000 && (kind !== "claim" || claims.length > 0);
+  // only someone above is picked by itself, never one of all the users
+  const above = people.filter((p) => !p.any), who = people.find((p) => p.id === to) || above.find((p) => !p.out) || above[0], ok = who && v.text.trim().length >= 8 && v.text.length <= 2000 && (kind !== "claim" || claims.length > 0);
   const send = async () => { setBusy(true); try { const r = await rpc("doubts.ask", { kind, to: who.id, claims: kind === "claim" ? claims.map((c) => c.id) : [], ...(await doubtSend(v)) }); toast("Sent to " + r.to + "."); setV(DOUBT_EMPTY); setAbout(DOUBT_ABOUT); onSent(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   // the admin and the Vice President have nobody above them: no form that cannot be sent (2.279.0)
   if (!people.length && me.role === "supervisor") return <div className="card"><h2 style={{ marginBottom: 8 }}>New doubt</h2><div className="small muted">{me.is_admin || me.access_all ? "Nobody is above you to ask. Your team's doubts come to From my team." : "Nobody is set above you in Shastra. Ask the admin to put it right there."}</div></div>;
@@ -14255,7 +14266,7 @@ function DoubtNew({ me, people, go, onSent }) {
       {claims.length < 10 && <DoubtClaimFind skip={claims.map((c) => c.id)} label={claims.length ? "Paste a claim link, or type a claim number, to add one more" : "Paste a claim link, or type a claim number"} onPick={(c) => setClaims((x) => (x.some((y) => y.id === c.id) ? x : [...x, c]))} />}</div>}
     <div className="dq-f"><div className="dq-l">Your doubt</div><DoubtBox v={v} set={setV} label="Your doubt" placeholder="What are you not sure about?" max={2000} busy={busy} /></div>
     <div className="dq-f"><div className="row between" style={{ gap: 10 }}><div className="dq-l">Who do you want to ask?</div><div className="small muted" style={{ marginBottom: 7 }}>If they cannot answer, they send it up.</div></div>
-      <div role="radiogroup" aria-label="Who do you want to ask?">{people.map((p) => <button key={p.id} type="button" role="radio" aria-checked={who === p} className={"dq-per" + (who === p ? " on" : "")} onClick={() => setTo(p.id)}><i /><span><b>{p.name}</b><span className="small muted">{p.why}</span></span>{p.out && <span className="badge amber">Out today</span>}</button>)}</div>
+      <DoubtWho people={people} who={who} setTo={setTo} />
       {!people.length && <div className="alert warn">No team lead is set for you. Ask your manager to put it right in Shastra.</div>}</div>
     <div className="row" style={{ justifyContent: "flex-end" }}><button type="button" className="btn primary" disabled={!ok || busy} onClick={send}>{busy ? "Sending…" : who ? "Send to " + who.name : "Send"}</button></div></div>;
 }
@@ -14268,7 +14279,7 @@ function DoubtMine({ rows, go, reload, openId }) {
     {list.map((d) => { const [tone, word] = doubtBadge(d), full = open === d.id || d.status === "answered", ask = again === d.id; return <div key={d.id} className={"dq-it" + (d.status === "answered" ? " on" : "")}>
       <div className="row between" style={{ gap: 8 }}><DoubtAbout d={d} go={go} /><span className={"badge " + tone}>{word}</span></div>
       {full ? <DoubtTalk msgs={d.msgs} go={go} /> : <div className="dq-q">{d.msgs[0] ? d.msgs[0].text : ""}</div>}
-      <div className="small muted">{d.gone ? d.to_name + " is not in Brahmastra now. Ask again to send it to your team lead." : d.status === "waiting" ? "With " + d.to_name + " since " + fmtWhen(d.to_at) : "Answered " + fmtWhen(d.done_at)}</div>
+      <div className="small muted">{d.gone ? d.to_name + " is not in Brahmastra now. Ask again, or send a new doubt to someone else." : d.status === "waiting" ? "With " + d.to_name + " since " + fmtWhen(d.to_at) : "Answered " + fmtWhen(d.done_at)}</div>
       {ask ? <div style={{ marginTop: 10 }}><DoubtBox v={v} set={setV} label="What is still not clear" placeholder="What is still not clear?" max={2000} busy={busy} /><div className="row" style={{ gap: 8, marginTop: 10 }}><button type="button" className="btn sm primary" disabled={busy || v.text.trim().length < 8} onClick={async () => act("doubts.again", { id: d.id, ...(await doubtSend(v)) }, (r) => "Sent to " + r.to + ".")}>Send</button><button type="button" className="btn sm" onClick={() => setAgain("")}>Cancel</button></div></div>
         : <div className="row" style={{ gap: 8, marginTop: 8 }}>{d.status === "answered" && <button type="button" className="btn sm primary" disabled={busy} onClick={() => act("doubts.close", { id: d.id }, () => "Closed.")}>Got it</button>}{(d.status !== "waiting" || d.gone) && <button type="button" className="btn sm" onClick={() => { setAgain(d.id); setV(DOUBT_EMPTY); }}>Ask again</button>}{d.status !== "answered" && <button type="button" className="btn link sm" aria-expanded={full} onClick={() => setOpen(full ? "" : d.id)}>{full ? "Show less" : "Show all"}</button>}</div>}</div>; })}</div>;
 }
@@ -14288,15 +14299,15 @@ function DoubtsView({ me, go, params, refreshTasks }) {
   useEffect(() => { const h = setInterval(() => { if (document.visibilityState === "visible") again.current(); }, 60000); return () => clearInterval(h); }, []);
   const reload = async () => { q.reload(); if (refreshTasks) refreshTasks(); };
   if (!d || !t.data) return <><ErrorBox error={q.error || t.error} />{!q.error && !t.error && <Loading label="Loading…" />}</>;
-  if (!first.current) first.current = !d.wait.length && d.mine.some((x) => x.status === "answered") ? "ask" : "wait";   // it opens on what is new: a doubt waiting, else their own answer
+  if (!first.current) first.current = !d.wait.length && (me.role !== "supervisor" || d.mine.some((x) => x.status === "answered")) ? "ask" : "wait";   // it opens on what is new: a doubt waiting, else their own answer
   // someone doubts come to: every team lead and up, and anyone (a backup who is a biller) who has or had one
-  const lead = me.role === "supervisor" || d.wait.length > 0 || d.past.length > 0, on = !lead ? "ask" : ["wait", "ask", "past"].includes(tab) ? tab : first.current, cur = d.wait.find((x) => x.id === sel) || d.wait[0], up = people.filter((p) => p.name !== (cur && cur.user_name));
-  const mgr = people[0] && people[0].why === "Your manager";
-  return <div className="stack"><div className="row between" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}><div><h1>Ask a doubt</h1><div className="sub">{lead ? "Your team's doubts, and your own to the person above you." : "Stuck on a claim or a step? Ask your team lead. You see the answer here and in To do."}</div></div>{lead && on !== "ask" && people.length > 0 && <button type="button" className="btn primary" onClick={() => setTab("ask")}>{mgr ? "Ask my manager" : "Ask a doubt"}</button>}</div>
-    {lead && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{[["wait", "From my team", d.wait.length], ["ask", "I asked", d.mine.length], ["past", "Answered", d.past.length]].map(([k, l, n]) => <button key={k} type="button" aria-pressed={on === k} className={"chip" + (on === k ? " on" : "")} onClick={() => setTab(k)}>{l} {n}</button>)}</div>}
+  const lead = me.role === "supervisor" || d.wait.length > 0 || d.past.length > 0, on = !lead ? "ask" : ["wait", "ask", "past"].includes(tab) ? tab : first.current, cur = d.wait.find((x) => x.id === sel) || d.wait[0], up = people.filter((p) => !p.any && p.name !== (cur && cur.user_name)), all = people.some((p) => p.any);
+  const mgr = !all && people[0] && people[0].why === "Your manager", boss = me.role === "supervisor";
+  return <div className="stack"><div className="row between" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}><div><h1>Ask a doubt</h1><div className="sub">{all ? "Your team's doubts, and your own to anyone in Brahmastra." : boss ? "Your team's doubts, and your own to the person above you." : lead ? "Doubts asked to you, and your own to your team lead." : "Stuck on a claim or a step? Ask your team lead. You see the answer here and in To do."}</div></div>{lead && on !== "ask" && people.length > 0 && <button type="button" className="btn primary" onClick={() => setTab("ask")}>{mgr ? "Ask my manager" : "Ask a doubt"}</button>}</div>
+    {lead && <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>{[["wait", boss ? "From my team" : "Asked to me", d.wait.length], ["ask", "I asked", d.mine.length], ["past", "Answered", d.past.length]].map(([k, l, n]) => <button key={k} type="button" aria-pressed={on === k} className={"chip" + (on === k ? " on" : "")} onClick={() => setTab(k)}>{l} {n}</button>)}</div>}
     {on === "ask" ? <div className="dq ask"><DoubtNew me={me} people={people} go={go} onSent={reload} /><DoubtMine rows={d.mine} go={go} reload={reload} openId={params && params.id} /></div>
       : on === "past" ? <div className="card">{!d.past.length && <div className="small muted">Nothing answered yet.</div>}{d.past.map((x) => <div key={x.id} className="dq-it"><div className="row between" style={{ gap: 8 }}><DoubtAbout d={x} go={go} /><span className={"badge " + (x.status === "waiting" ? "blue" : "green")}>{x.status === "waiting" ? "With " + x.to_name : "Answered"}</span></div><div className="small muted">{x.user_name}</div><DoubtTalk msgs={x.msgs} go={go} /></div>)}</div>
-      : !d.wait.length ? <div className="card"><b>No doubts waiting for you.</b><div className="small muted" style={{ marginTop: 4 }}>When someone on your team asks, it comes here and in To do.</div></div>
+      : !d.wait.length ? <div className="card"><b>No doubts waiting for you.</b><div className="small muted" style={{ marginTop: 4 }}>When someone asks you, it comes here and in To do.</div></div>
       : <div className="dq ans"><div className="card"><div className="row between" style={{ marginBottom: 10 }}><h2>Waiting for you</h2><span className="small muted">Oldest first</span></div>{d.wait.map((x) => { const last = [...x.msgs].reverse().find((m) => m.kind === "ask" || m.kind === "again") || {}; return <button key={x.id} type="button" className={"dq-it pick" + (x === cur ? " on" : "")} aria-pressed={x === cur} onClick={() => setSel(x.id)}><span className="row between" style={{ gap: 8 }}><span className="small muted">{DOUBT_KIND[x.kind]} {x.claims.map((c) => c.no).join(", ")}</span><span className={"badge " + (x.hours >= d.late_h ? "red" : x.hours >= 1 ? "amber" : "")} title="Working hours it has waited for you">{doubtWait(x.hours)}</span></span><span className="dq-q">{last.text}</span><span className="small muted">{x.user_name}</span></button>; })}</div>
         <DoubtAnswer key={cur.id + cur.to_at} me={me} d={cur} up={up} go={go} reload={reload} /></div>}</div>;
 }
@@ -16514,7 +16525,7 @@ function SaagView({ me }) {
           {sub && <div className="table-wrap"><table className="t"><thead><tr><th>Action</th><th>Effective matrix</th><th>Bucket</th></tr></thead><tbody>{acts.map((a) => { const l = saagLanding(a); return <tr key={a.action}><td>{a.action}</td><td className="small">{l.effective || "–"}{l.routed ? <span className="badge gray" style={{ marginLeft: 6 }} title={"Purview's workflow for the desks; the workbook says " + (a.effective || "nothing")}>workflow</span> : null}</td><td><span className={"badge " + (l.bucket === "Closed" ? "green" : "teal")}>{l.bucket || "–"}</span></td></tr>; })}</tbody></table></div>}</div>
       </div>
       <FileLabelsCard me={me} />
-      <div className="card tight small muted">Bucket mapping: Pending-Collectible Insurance → Payer · Pending-Client Assistance and Pending-Collectible Patient → Client · Pending-Purview internal review → Purview · Processing-Closed and Payment-Cash In Bank → Closed. Purview's workflow for the desks: Need to Post/Posting Correction → AR Closed-Pending Posting (Closed; Posting Closed once posted) · Need to submit, Need to Resubmit and Correction, Resubmission &amp; Reprocessing → Pending-Submission (Purview; with the payer for AR's follow-up once submitted). A biller can change the bucket on other entries. When the workbook changes, regenerate <span className="mono">lib/saag.js</span> (see README) and the whole team gets the new matrix on the next refresh.</div>
+      <div className="card tight small muted">Bucket mapping: Pending-Collectible Insurance → Payer · Pending-Client Assistance and Pending-Collectible Patient → Client · Pending-Purview internal review → Purview · Processing-Closed and Payment-Cash In Bank → Closed. Purview's workflow for the desks: Need to Post/Posting Correction → AR Closed-Pending Posting (Purview while Posting has it; Closed once posted) · Need to submit, Need to Resubmit and Correction, Resubmission &amp; Reprocessing → Pending-Submission (Purview; with the payer for AR's follow-up once submitted). A biller can change the bucket on other entries. When the workbook changes, regenerate <span className="mono">lib/saag.js</span> (see README) and the whole team gets the new matrix on the next refresh.</div>
     </div>
   );
 }
