@@ -5787,13 +5787,13 @@ const WATCH_WRONG = 40, WATCH_LOCKS = 5;
    the name, and an email with none. At most once in six hours for each person. */
 const WATCH_OPENS = 250, WATCH_FILES = 40;
 async function unusualWatch(env) {
-  const now = Date.now(), rows = await all(env, `SELECT a.user_id, u.name, SUM(a.action = 'claim.view') AS opens, SUM(a.action LIKE 'export.%' OR a.action = 'file.open') AS files FROM audit_log a JOIN users u ON u.id = a.user_id
+  const now = Date.now(), rows = await all(env, `SELECT a.user_id, u.name, SUM(a.action IN ('claim.view', 'file.open')) AS opens, SUM(a.action LIKE 'export.%') AS files FROM audit_log a JOIN users u ON u.id = a.user_id
     WHERE a.at > ? AND (a.action IN ('claim.view', 'file.open') OR a.action LIKE 'export.%') AND COALESCE(u.source, '') <> 'test' GROUP BY a.user_id, u.name HAVING opens >= ? OR files >= ?`, now - 3600000, WATCH_OPENS, WATCH_FILES);
   const told = jsonObj(JSON.stringify(await getSetting(env, "unusual_told", {}))), fresh = rows.filter((r) => now - (Number(told[r.user_id]) || 0) > 6 * 3600000);
   if (!fresh.length) return { told: 0 };
   await setSetting(env, "unusual_told", Object.fromEntries([...Object.entries(told).filter(([, at]) => now - at < 86400000), ...fresh.map((r) => [r.user_id, now])]));
   for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) for (const r of fresh.slice(0, 10))
-    await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, kind) VALUES (?,?,?,?,'audit','security')", uuid(), a.id, now, `Please check: ${r.name} opened ${r.opens} claims and took ${r.files} files in the last hour. See the Audit trail.`.slice(0, 300));
+    await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, kind) VALUES (?,?,?,?,'audit','security')", uuid(), a.id, now, `Please check: ${r.name} opened ${r.opens} claims and claim files, and downloaded or printed ${r.files}, in the last hour. See the Audit trail.`.slice(0, 300));
   try { await tellAdmins(env, "Brahmastra: unusual use of one account", `In the last hour ${fresh.length === 1 ? "one person" : fresh.length + " people"} opened or downloaded far more than usual. If you do not know why, open Brahmastra: the bell says who, and the Audit trail says what.`); } catch (e) { console.log("Unusual use, email: " + errText(e)); }
   return { told: fresh.length };
 }

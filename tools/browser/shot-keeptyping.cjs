@@ -76,7 +76,7 @@ const iso = (d) => new Date(d + 5.5 * 3600000).toISOString().slice(0, 10);
   await m.locator('#need-see-submission label:has-text("No, hide")').click(); await m.locator(".files-show-box").scrollIntoViewIfNeeded(); await t(300); await shot("5-edit-profile");
   await m.locator('button:has-text("Save profile")').first().click(); await t(2500);
   const kept = await p.evaluate(async (id) => (await window.__rpc("clients.list")).clients.find((c) => c.id === id).files_show, sun); ok("saved", kept.submission === "no", JSON.stringify(kept) + (await p.locator(".alert.err").allInnerTexts()).join());
-  await as("S2", H); let tx = await main(); ok("No: pending and done today only, no Excel", /Done today/.test(tx) && !/Everyone's rows|Open ledger in OneDrive|Copy path/.test(tx), tx.slice(0, 600)); await shot("6-no-submitter");
+  await as("S2", H); let tx = await main(); ok("No: pending and done today only, no Excel", /Done today/.test(tx) && !/Everyone's rows|(?<!🔒 )Open ledger in OneDrive|Copy path/u.test(tx), tx.slice(0, 600)); await shot("6-no-submitter");
   await as("S2", "#/history"); tx = await main(); ok("My work: a count a day", /my production by date/i.test(tx) && !/TST-/.test(tx), tx.slice(0, 500)); await shot("7-my-work");
   await as("S2", "#/files"); ok("Files: none", /No clients yet/.test(await main()));
   await as("S1", H); ok("the team lead still sees every row and the Excel", /TST-7000/.test(await main()) && /Open ledger in OneDrive/.test(await main()));

@@ -29,7 +29,7 @@ const hourly = async () => { const wait = []; await worker.default.scheduled({ c
 const told = () => all("SELECT user_id, text FROM user_notices WHERE kind = 'security'");
 const opens = async (id, n) => { for (let i = 0; i < n; i++) await run("INSERT INTO audit_log (id, at, user_id, user_name, action, detail) VALUES (?,?,?,?,'claim.view',?)", id + i + Math.random(), Date.now() - 60000, id, id, "c" + i); };
 await opens("uma", 200); await opens("wft-u-bi", 300); await hourly(); ok("a busy hour is not unusual, and the test's people are not counted", !(await told()).length, await told());
-await opens("uma", 60); await hourly(); let t = await told(); ok("the admin is told who, and how much", t.length === 1 && /Uma Biller opened 260 claims/.test(t[0].text), t);
+await opens("uma", 60); await hourly(); let t = await told(); ok("the admin is told who, and how much", t.length === 1 && /Uma Biller opened 260 claims and claim files/.test(t[0].text), t);
 await hourly(); ok("not again the next hour", (await told()).length === 1);
 
 console.log("\n## The sign-in page");
