@@ -239,10 +239,14 @@ await part("D3: Submission, Rejections and the recheck", async () => {
   const h0 = await openH(ids[0], "submission");
   ok("a resubmission goes to Quin (Submission)", h0 && h0.lead_id === U("Quin Submit").id, h0);
   ok("the Submission TAT of 24 working hours: due Wednesday 09:00", h0.due_at === IST(2026, 11, 11, 9, 0) + (h0.created_at - IST(2026, 11, 10, 9, 0)), { due: new Date(h0.due_at + 19800000).toISOString(), made: new Date(h0.created_at + 19800000).toISOString() });
-  let r = await ASSIST(QU, h0.id, "complete", { proof: { date: "2026-11-10" } });
-  ok("Submission Completed with no batch / claim ID is refused", !r.ok && r.status === 400, r);
+  let r = await ASSIST(QU, h0.id, "complete", { proof: { ref: "B-7" } });
+  ok("Submission Completed with no submitted date is refused", !r.ok && r.status === 400, r);
   r = await ASSIST(QU, h0.id, "complete", { proof: { date: "2026-11-10", ref: "B-7", mode: "Portal" }, note: "Sent" });
   ok("Submission Completed with the date and a batch ID is saved", r.ok, r);
+  // owner, 30 Dec 2026: the batch or claim ID is optional (Submission and Rejections)
+  r = await ASSIST(QU, (await openH(ids[1], "submission")).id, "complete", { proof: { date: "2026-11-10" } });
+  ok("Submission Completed with no batch / claim ID is saved", r.ok, r);
+  ok("...and its recheck opens, with nothing after Submitted", ((await openH(ids[1], "subcheck")) || {}).saag_action === "Submitted", await openH(ids[1], "subcheck"));
   const c0 = await claim(ids[0]);
   ok("the claim is back with the biller: Payer bucket, 15-day follow-up (Nov 25), state completed", c0.state === "completed" && c0.last_bucket === "Payer" && c0.follow_up_on === "2026-11-25" && c0.last_effective === "Pending-Collectible Insurance", await brief(ids[0]));
   const rc = await openH(ids[0], "subcheck");
@@ -273,8 +277,10 @@ await part("D3: Submission, Rejections and the recheck", async () => {
   ok("marking the same recheck again is refused", !r.ok, r);
   r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12", ref: "B-8", code: "Not a code" } });
   ok("Rejections must pick a rejection code from the list", !r.ok && r.status === 400, r);
-  r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12", ref: "B-8", code: "Taxonomy missing" } });
-  ok("Rejections Completed with a code is saved", r.ok, r);
+  r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12" } });
+  ok("Rejections Completed with no rejection code is refused", !r.ok && /rejection code/.test(r.e), r);
+  r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12", code: "Taxonomy missing" } });
+  ok("Rejections Completed with a code and no batch / claim ID is saved", r.ok, r);
   const rc2 = await openH(ids[0], "subcheck");
   ok("a new recheck opens after the resubmission", rc2 && rc2.id !== rc.id && rc2.available_at > Date.now(), rc2);
 });

@@ -1,4 +1,4 @@
-/* Suite 251 (owner, 30 Dec 2026, security check points 2, 5 and 6; 2.270.0 / page 2.316.0): the server itself refuses a short password, wherever one is
+/* Suite 251 (owner, 30 Dec 2026, security check points 2, 5 and 6; 2.272.0 / page 2.318.0): the server itself refuses a short password, wherever one is
    set; wrong tries of the current password are counted and lock the account, as at sign-in; the Microsoft sign-in is kept for the tab only.
    Made-up people only. */
 import fs from "fs";
