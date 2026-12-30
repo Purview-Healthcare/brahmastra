@@ -122,7 +122,8 @@ how many rows became how many claims, with examples.
 - **Money:** each CPT's amount is added. When 9 of 10 joined claims (three at least) have one same amount on all their rows, the file repeats the
   claim's total: it counts once. The team lead sees which one it is and can change it.
 - Every CPT stays on the claim (CPT box and Lines, with its own amount and whatever its row says that the first does not).
-- Words in a cell with a date format are read as words (Hagion's heading DOS From was "Invalid Date"). Work date wins over DOW when a file has both.
+- Words in a cell with a date format are read as words (Hagion's heading DOS From was "Invalid Date"). A file with both Work date and DOW: Work date is
+  the date worked, DOW fills in where it is empty (owner, 31 Dec 2026), but not when DOW only repeats the DOS or the claim is marked untouched.
   (Check: suite278; pictures: shot-cptjoin.cjs.)
 **Data entry's ledgers** (Fax entry, Submission): every filled column goes on the claim the ledger adds, also a column the team added to the
 sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a

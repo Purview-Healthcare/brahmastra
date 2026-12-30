@@ -65,7 +65,11 @@ S("4b. An Excel file whose column names sit in cells with a date format (Hagion'
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
   const t = app.tableFromSheet(app.readWorkbook(XLSX.write(wb, { type: "array", bookType: "xlsx" }), "f.xlsx")[0].rows), mapping = app.autoMap(t.headers), b = app.buildClaims({ rows: t.rows, mapping, kind: "mixed", today: TODAY, join: NUM });
   ok("the names are read as words, the DOS is found", mapping.dos === "DOS From" && mapping.claim_no === "Invoice" && b.claims.length === 1 && b.claims[0].dos === "2026-11-12" && b.claims[0].balance === 12, [t.headers, b.claims]);
-  const m = app.autoMap(["Invoice", "Patient Name", "DOS From", "Balance", "DOW", "Work date"]); ok("Work date is the date worked, not DOW", m.date_worked === "Work date", m);
+  const m = app.autoMap(["Invoice", "Patient Name", "DOS From", "Balance", "DOW", "Work date"]); ok("Work date is the date worked before DOW", m.date_worked === "Work date", m);
+  const H = ["Invoice", "Patient Name", "DOS From", "Balance", "Status", "Comment", "DOW", "Work date"], L = (no, dow, wd, st = "Denied") => Object.fromEntries(H.map((h, i) => [h, [no, "Testpatient " + no, "11/03/2026", "10", st, st === "Denied" ? "called" : "Untouch", dow, wd][i]]));
+  const w = app.buildClaims({ rows: [L("IN-h1", "12/01/2026", "12/20/2026"), L("IN-h2", "12/02/2026", ""), L("IN-h3", "11/03/2026", "#N/A"), L("IN-h4", "12/02/2026", "Untouch ", "Untouch")], mapping: app.autoMap(H), kind: "mixed", today: TODAY, join: NUM }).claims, on = (no) => w.find((c) => c.claim_no === no).last_worked_on;
+  ok("both are read: Work date first, DOW where Work date is empty", on("IN-h1") === "2026-12-20" && on("IN-h2") === "2026-12-02", w.map((c) => [c.claim_no, c.last_worked_on]));
+  ok("a DOW that only repeats the DOS, or an untouched claim, is no work", on("IN-h3") === "" && on("IN-h4") === "" && w.find((c) => c.claim_no === "IN-h4").worked_before === 0, w.map((c) => [c.claim_no, c.last_worked_on, c.worked_before]));
 }
 S("5. Off: read as before");
 {

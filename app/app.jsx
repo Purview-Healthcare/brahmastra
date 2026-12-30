@@ -1029,6 +1029,11 @@ function buildClaims({ rows, mapping, kind, today, saagMap, join }) {
   const nameCols = nameColumns(Object.keys(rows[0] || {}), mapping);
   // each date column is read in one day / month order, decided from the whole column
   const dateOf = Object.fromEntries(["dos", "date_worked", "follow_up"].map((f) => [f, dateReader(mapping[f] ? rows.map((r) => r[mapping[f]]) : [])]));
+  // a file with two date worked columns, Work date and DOW (owner, 31 Dec 2026: "work date as the date worked and dow as well"): the mapped one counts, the
+  // other fills its empty cells. Not for a claim marked untouched, nor when it only repeats the DOS (Hagion's DOW mostly does).
+  const taken = new Set(Object.values(mapping)), dowCols = mapping.date_worked ? Object.keys(rows[0] || {}).filter((h) => !taken.has(h) && HEADER_RULES.date_worked[0].includes(normHeader(h))).map((h) => [h, dateReader(rows.map((r) => r[h]))]) : [];
+  const workedOn = (r, dos) => { const cell = get(r, "date_worked"), d = dateOf.date_worked(cell); if (d || UNTOUCHED_RE.test(cell)) return d;
+    for (const [h, read] of dowCols) { const x = read(r[h]); if (x && x !== dos) return x; } return ""; };
   // a date cell that has something in it but cannot be read (26-Oct with no year, N/A) is left empty and counted, so the screen says so
   let datesUnread = 0;
   // an amount cell with something in it that is no amount, and a claim with a charge whose Balance cell is empty: said on the screen, never a silent $0
@@ -1052,7 +1057,7 @@ function buildClaims({ rows, mapping, kind, today, saagMap, join }) {
       claim_no, patient, dos, payer, carrier: txt(get(r, "carrier")), plan: txt(get(r, "plan")), account_no: txt(get(r, "account_no")), cpt, provider: txt(get(r, "provider")),
       billed: mapping.billed ? parseMoney(get(r, "billed")) : null, balance: hasBalance ? parseMoney(get(r, "balance")) : null,
       status: txt(get(r, "status")), sub_status: txt(get(r, "sub_status")), action: txt(get(r, "action")), comments: txt(get(r, "comments")),
-      date_worked: dateOf.date_worked(get(r, "date_worked")), follow_up: dateOf.follow_up(get(r, "follow_up")), file_bucket: txt(get(r, "file_bucket")), location: txt(get(r, "location")), assign_to: txt(get(r, "assign_to")), raw: r, idx: i,
+      date_worked: workedOn(r, dos), follow_up: dateOf.follow_up(get(r, "follow_up")), file_bucket: txt(get(r, "file_bucket")), location: txt(get(r, "location")), assign_to: txt(get(r, "assign_to")), raw: r, idx: i,
     };
     amountsUnread += amtUnread("billed")(r) + amtUnread("balance")(r);
     datesUnread += unread(get(r, "dos"), dos) + (usesWorkedCols(kind) ? unread(get(r, "date_worked"), line.date_worked) + unread(get(r, "follow_up"), line.follow_up) : 0);
