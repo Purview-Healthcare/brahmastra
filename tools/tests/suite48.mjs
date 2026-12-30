@@ -437,7 +437,7 @@ S("K-03: the SAAG reference shows where the four desk actions really land");
   const plain = L("EOB not Available/Requested EOB", "Pending-Collectible Insurance");
   // owner, 14 Dec 2026 (2.143.0): only Need to Resubmit goes to Submission; a paper claim is the client's (Client); Correction,
   // Resubmission & Reprocessing is a sub-status now, not an action, so it routes nowhere
-  ok("K-03: Need to Post/Posting Correction lands in AR Closed-Pending Posting (Purview until posted, 2.281.0); Need to Resubmit in Pending-Submission (Purview); Need to Submit Paper Claim in Pending-Client Assistance (Client)",
+  ok("K-03: Need to Post/Posting Correction lands in AR Closed-Pending Posting (Purview until posted, 2.283.0); Need to Resubmit in Pending-Submission (Purview); Need to Submit Paper Claim in Pending-Client Assistance (Client)",
     post.effective === "AR Closed-Pending Posting" && post.bucket === "Purview" && post.routed && resub.effective === "Pending-Submission" && resub.bucket === "Purview" && resub.routed
     && paper.effective === "Pending-Client Assistance" && paper.bucket === "Client" && paper.routed && !corr.routed, { post, paper, corr, resub });
   ok("K-03: every other action still shows the workbook's effective matrix and bucket", plain.effective === "Pending-Collectible Insurance" && plain.bucket === "Payer" && !plain.routed, plain);

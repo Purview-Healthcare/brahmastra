@@ -28,7 +28,9 @@ S("Who may ask whom");
   const p = await names(P.Percy); ok("a poster: Payment posting's lead only", p.join() === "Paula Postlead", p);
   const e = await names(P.Eli); ok("a verifier with no EV lead set: nobody, never the manager", e.length === 0, e);
   ok("a team lead: their manager", (await names(P.Tina)).join() === "Mona Manager", await names(P.Tina));
-  ok("a manager: the Vice President", (await names(P.Mona)).join() === "Vera Vice", await names(P.Mona));
+  const m = (await P.Mona("doubts.to")).people, k = m.findIndex((x) => x.any === "all"), act = (await rows("SELECT COUNT(*) AS n FROM users WHERE active = 1"))[0].n;
+  ok("a manager: the Vice President first, then every user, their own team before the rest", m[0].name === "Vera Vice" && !m[0].any && m.length === act - 1 && m.slice(1, k).every((x) => x.any === "team") && m.slice(k).every((x) => x.any === "all") && ["Arun Agent", "Percy Poster", "Eli Verifier"].every((n) => m.slice(1, k).some((x) => x.name === n)), m);
+  ok("the Vice President: every user", (await P.Vera("doubts.to")).people.length === act - 1);
   for (const n of ["Mona Manager", "Vera Vice", "Percy Poster"]) ok("the server refuses an agent asking " + n, !(await tryOp(() => P.Arun("doubts.ask", { kind: "general", text: "Do we work on 1 January?", to: id(n) }))).ok);
   await run("INSERT INTO attendance (user_id, day, status, at) VALUES (?, ?, 'out', 1)", id("Bela Backup"), new Date(Date.now() + 19800000).toISOString().slice(0, 10));
   ok("someone out today is marked", (await P.Arun("doubts.to")).people.find((x) => x.name === "Bela Backup").out === true);
@@ -62,6 +64,16 @@ const todo = async (p) => (await p("notify.list")).items.filter((x) => x.view ==
   ok("a one word answer is fine; both are told", (await todo(P.Arun)).some((x) => /answered your doubt/.test(x.text)) && (await todo(P.Tina)).some((x) => /you sent up/.test(x.text)));
   const m = (await P.Arun("doubts.list")).mine[0]; ok("answered, with every message in order", m.status === "answered" && m.msgs.map((x) => x.kind).join() === "ask,up,answer" && (await P.Arun("notify.list")).doubts.answers === 1, m);
   ok("the team lead reads the answer too", (await P.Tina("doubts.list")).past[0].msgs.length === 3);
+}
+S("A manager asks a user");
+{
+  const g = await P.Mona("doubts.ask", { kind: "claim", claims: [c1.id], text: "Which box has the auth number?", to: id("Percy Poster") }), l = (await P.Percy("doubts.list")).wait;
+  ok("it reaches them; a claim they may not open is its number only", g.to === "Percy Poster" && l.length === 1 && l[0].claims[0].no === c1.claim_no && !l[0].claims[0].id, l);
+  await P.Percy("doubts.answer", { id: g.id, text: "Box 23" }); ok("the answer comes back", (await P.Mona("doubts.list")).mine[0].status === "answered");
+  ok("asked again: the same user", (await P.Mona("doubts.again", { id: g.id, text: "And on the paper form?" })).to === "Percy Poster"); await P.Percy("doubts.up", { id: g.id });
+  ok("they may send it to their team lead", (await P.Paula("doubts.list")).wait.length === 1); await P.Paula("doubts.answer", { id: g.id, text: "The same box" }); await P.Mona("doubts.close", { id: g.id });
+  const u = await P.Tina("doubts.ask", { kind: "general", text: "Do we work on 1 January?", to: id("Mona Manager") }); ok("a manager sends up only to the person above, never to a user", !(await tryOp(() => P.Mona("doubts.up", { id: u.id, to: id("Arun Agent") }))).ok && (await P.Mona("doubts.up", { id: u.id })).to === "Vera Vice");
+  ok("the Vice President has nobody to send it up to", !(await tryOp(() => P.Vera("doubts.up", { id: u.id }))).ok); await P.Vera("doubts.answer", { id: u.id, text: "No" });
 }
 S("Asked again, closed");
 {

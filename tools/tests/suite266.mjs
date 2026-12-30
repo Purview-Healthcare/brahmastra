@@ -1,4 +1,4 @@
-/* Suite 262 (server 2.281.0 / page 2.330.0; feedback of 30 Dec 2026): the bucket of a claim sent to Payment posting is Purview until it is
+/* Suite 266 (server 2.283.0 / page 2.332.0; feedback of 30 Dec 2026): the bucket of a claim sent to Payment posting is Purview until it is
    posted, then Closed. Made-up people and patients only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -100,7 +100,7 @@ await part("1: sent to Payment posting: bucket Purview, AR's part closed; posted
   await save(AR, id2, SAAG.post);
   await call(PI, "handoffs.close", { id: (await openH(id2, "posting")).id, outcome: "back", reason: "Missing or wrong information from AR", note: "The EOB is for another claim" });
   ok("sent back by Posting: still Purview, not closed", (await claim(id2)).last_bucket === "Purview" && (await claim(id2)).state !== "closed", await brief(id2));
-  // a claim sent before 2.281.0 is moved once by the every-minute run
+  // a claim sent before 2.283.0 is moved once by the every-minute run
   await save(AR, id3, SAAG.post); await sql("UPDATE claims SET last_bucket = 'Closed' WHERE id = ?", id3); await sql("DELETE FROM settings WHERE key = 'posting_bucket_filled'");
   const cron = async () => { const ps = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, { ...rig.backend.env }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
   await cron();
