@@ -17,7 +17,7 @@ COLS = [("Appointment Date", 16, "date", None), ("Time", 10, "time", None), ("Lo
         ("Verifier's EMP ID", 16, "", None), ("DOW", 12, "date", None), ("Urgent", 9, "", ["Yes", "No"]), ("Notes", 30, "", None),
         ("Auditor EMP ID", 15, "", None), ("Audit Comments", 28, "", None), ("Audit Date", 12, "date", None)]
 
-wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Sheet1"
+wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Sheet1"; li = wb.create_sheet("Lists"); li.sheet_state = "hidden"; n = 0
 wb.properties.creator = "Brahmastra"; wb.properties.lastModifiedBy = "Brahmastra"
 HEAD = PatternFill("solid", fgColor="1F4E78")
 for i, (h, w, k, lst) in enumerate(COLS, 1):
@@ -25,7 +25,10 @@ for i, (h, w, k, lst) in enumerate(COLS, 1):
     ws.column_dimensions[L(i)].width = w
     rng = f"{L(i)}2:{L(i)}{ROWS + 1}"
     if lst:
-        dv = DataValidation(type="list", formula1='"' + ",".join(lst) + '"', allow_blank=True, showErrorMessage=True, errorTitle="Pick from the list", error="Pick a value from the list.")
+        # 2.286.0 (owner, 30 Dec 2026): the choices sit on the hidden Lists tab, so a client's own choices can go in (Report columns)
+        n += 1; li.cell(1, n, h).font = Font(bold=True); li.column_dimensions[L(n)].width = 24
+        for r, v in enumerate(lst, 2): li.cell(r, n, v)
+        dv = DataValidation(type="list", formula1=f"=Lists!${L(n)}$2:${L(n)}$200", allow_blank=True, showErrorMessage=True, errorTitle="Pick from the list", error="Pick a value from the list.")
         dv.add(rng); ws.add_data_validation(dv)
     if k in ("date", "time"):
         for r in range(2, ROWS + 2): ws.cell(r, i).number_format = "mm/dd/yyyy" if k == "date" else "h:mm AM/PM"

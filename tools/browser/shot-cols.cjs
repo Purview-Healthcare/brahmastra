@@ -1,11 +1,11 @@
 /* Pictures + checks of each client's own report columns: Add client, a lead changing them later, the boxes where the team works, and
    the Excel files as they come out (page 2.313.0; owner, 29 Dec 2026; run by hand). Made-up people and patients only. OneDrive is the
-   fake of tests/suite249, which opens the real blank files. */
+   fake of tests/suite270, which opens the real blank files. */
 const { chromium } = require("playwright"); const XLSX = require("xlsx");
 const fs = require("fs"), path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
 const OUT = process.env.OUT || "/tmp/shots", REPO = path.resolve(__dirname, "..", ".."); fs.mkdirSync(OUT, { recursive: true });
-const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite249.mjs"), "utf8").match(/\/\* ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
+const fake = fs.readFileSync(path.join(REPO, "tools", "tests", "suite270.mjs"), "utf8").match(/\/\* ---- a fake OneDrive[\s\S]*?\n(?=const P = )/)[0];
 const { graph, OD } = new Function("XLSX", "Response", fake.replace("st === 204 ? null : JSON.stringify(o), { status: st", "JSON.stringify(o), { status: st === 204 ? 200 : st") + "\nreturn { graph, OD };")(XLSX, Response);
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
 const SUN = "Sunrise Eye Care", mail = (n) => n.toLowerCase().replace(" ", ".") + "@purview-healthcare.com";
@@ -42,7 +42,7 @@ const xl = (b, { title, note, from = 0, to = 99, fresh = [], date = [], money = 
     const us = (await rpc("users.list")).users, U = (n) => us.find((u) => u.name === n).id, sun = (await rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
     await sql("UPDATE clients SET scope_json = '[\"ar\",\"posting\",\"submission\"]' WHERE id = ?", sun.id);
     for (const [d, n] of [["ar", "Tina Lead"], ["posting", "Pat Postlead"], ["submission", "Quin Submitlead"]]) await rpc("clients.saveResponsibility", { client_id: sun.id, dept: d, mode: "person", lead: U(n) });
-    await rpc("ledger.create", { client_id: sun.id });
+    for (const file of ["posting", "submission"]) await rpc("columns.save", { client_id: sun.id, file, hide: [], add: [], seen: 0, keep: true }); await rpc("ledger.create", { client_id: sun.id });
     const cs = (await rpc("claims.list", { client_id: sun.id, state: "open", page_size: 60 })).rows.filter((c) => c.claim_no && !c.assigned_to).slice(0, 3); await rpc("alloc.apply", { client_id: sun.id, assignments: cs.map((c) => ({ id: c.id, user_id: U("Bea Biller") })) });
     await window.__flush(); return { ...out, sun: sun.id, claim: cs[0].id };
   }, FEED);
@@ -50,6 +50,7 @@ const xl = (b, { title, note, from = 0, to = 99, fresh = [], date = [], money = 
   const M = () => p.locator(".overlay .modal").last(), step = (s) => M().locator('.cols-steps button:has-text("' + s + '")');
   const chip = (h) => M().locator(".cols-body label.col-chip").filter({ has: p.locator("span", { hasText: new RegExp("^" + h.replace(/[()/$#.]/g, "\\$&") + "$") }) }).first();
   const addCol = async (h, k, o) => { await M().locator('input[placeholder="e.g. Referring doctor"]').fill(h); await M().locator('.field:has-text("What goes in it") select').selectOption(k); if (o) await M().locator('input[placeholder="High, Medium, Low"]').fill(o); await M().locator('button:has-text("+ Add column")').click(); await t(150); };
+  if (process.env.ONLY !== "choices") {
   // 1. Add client, as the AR team lead
   await as("T1", "#/clients"); await p.click('button:has-text("Add client")'); await t(800);
   await M().locator('input[placeholder^="e.g. Dr. Montella"]').fill("Demo Vision Center");
@@ -78,6 +79,34 @@ const xl = (b, { title, note, from = 0, to = 99, fresh = [], date = [], money = 
   await M().locator('.profile-nav > button:has-text("Workflow")').click(); await t(1500); ok("Workflow is open too, with Ask a change", await M().locator('#pstep-wf button:has-text("Ask a change")').isVisible()); await shot("e5-edit-profile-workflow");
   await M().locator('#pstep-wf button:has-text("Open the workflow")').click(); await t(1500); await shot("e6-workflow-chart");
   if (process.env.ONLY === "existing") { ok("no page errors", !errs.length, errs); await b.close(); process.exit(bad ? 1 : 0); }
+  }
+  // 1c. no locks, a ledger that waits, and the drop down choices (page 2.335.0; owner, 30 Dec 2026)
+  {
+    const NEW = "Demo Vision Center"; await as("T1", "#/clients");
+    await p.evaluate(async (name) => { const rpc = window.__rpc, us = (await rpc("users.list")).users, U = (n) => us.find((u) => u.name === n).id;
+      await rpc("clients.save", { name, locations: ["Main"], profile: { scope: ["posting", "submission"], targets: {}, tat: { posting: 24, submission: 24 }, resp: { posting: { lead: U("Pat Postlead") }, submission: { lead: U("Quin Submitlead") }, subcheck: { mode: "biller" } } } }); await window.__flush(); }, NEW);
+    await p.reload(); await t(4000); await p.evaluate(() => document.documentElement.setAttribute("data-theme", "gold"));
+    const card = p.locator(".client-card", { has: p.locator('h2:has-text("' + NEW + '")') }).first(), cols = card.locator("details.cols-line");
+    ok("the card says which ledgers wait", /Posting ledger, Submission ledger not made yet/.test(await cols.locator("summary").innerText()), await cols.innerText()); ok("no sheet yet", ![...OD.items.values()].some((x) => /Ledger - Demo Vision/.test(x.name)));
+    await cols.locator("summary").evaluate((e) => e.scrollIntoView({ block: "center" })); await t(300); await shot("c1-card-waits", card);
+    await cols.locator("summary").click(); await t(1500); await cols.locator('.cols-steps button:has-text("Submission")').first().click(); await t(400); await shot("c2-ledger-waits", cols);
+    ok("no lock anywhere", !/🔒|cannot be removed/.test(await cols.innerText()) && !(await cols.locator(".cols-body label.col-chip input:disabled").count()));
+    const cc = (h) => cols.locator(".cols-body label.col-chip").filter({ has: p.locator("span", { hasText: new RegExp("^" + h.replace(/[()/$#.]/g, "\\$&") + "$") }) }).first();
+    for (const c of ["Payer ID", "Clearinghouse batch #", "Submission type", "Responsibility"]) await cc(c).click(); await cols.locator('input[placeholder="e.g. Referring doctor"]').fill("Portal used"); await cols.locator('button:has-text("+ Add column")').click();
+    const box = (n) => cols.locator('.choice-box[aria-label="Choices of ' + n + '"]'), put = async (n, v) => { await box(n).locator("input.choice-new").fill(v); await box(n).locator('button:has-text("+ Add")').click(); await t(100); };
+    await box("Mode").locator('label:has-text("Fax")').click(); await put("Mode", "Clearinghouse"); await put("Reason", "Waiting for the doctor"); await put("Status", "Sent again");
+    await put("Mode", "portal"); ok("a choice that is there is said", /already there/.test(await box("Mode").innerText())); await box("Mode").locator("input.choice-new").fill(""); await t(200);
+    ok("the step says it all", /4 off, 1 added, 3 dropdowns changed/.test(await cols.locator(".cols-steps").innerText()) || /Not made yet/.test(await cols.locator(".cols-steps").innerText()), await cols.locator(".cols-steps").innerText()); await p.addStyleTag({ content: ".noshot{display:none!important}" }); await p.evaluate(() => { for (const e of document.querySelectorAll("body *")) { const s = getComputedStyle(e).position; if ((s === "fixed" || s === "sticky") && !e.closest(".client-card")) e.classList.add("noshot"); } }); await t(200);
+    await shot("c3a-columns", cols.locator(".cols-body .stack > div").nth(0)); await shot("c3b-choices", cols.locator(".cols-body .stack > div").nth(2)); await shot("c3-changed", cols);
+    await cols.locator('button:has-text("Save and make the ledger")').click(); await t(5000); await cols.locator('.cols-steps button:has-text("Submission")').first().click(); await t(6000);
+    ok("made", [...OD.items.values()].some((x) => /^Submission Ledger - Demo Vision/.test(x.name)) && /In the Excel files/.test(await cols.locator(".cols-body").innerText()), await cols.locator(".cols-body").innerText());
+    const b1 = book(/^Submission Ledger - Demo Vision/, "Ledger"), li = book(/^Submission Ledger - Demo Vision/, "Lists"), H = b1.rows[1].map(clean); ok("with the change in it", ["Payer ID", "Clearinghouse batch #", "Submission type", "Responsibility"].every((h) => b1.hidden.has(H.indexOf(h))) && H.includes("Portal used"));
+    await cols.locator("summary").click(); await cols.locator("summary").evaluate((e) => e.scrollIntoView({ block: "center" })); await t(400); ok("only Posting waits now", /^Report columns\s*Posting ledger not made yet/.test(await cols.locator("summary").innerText()), await cols.locator("summary").innerText()); await shot("c4-card-after", card);
+    const vals = (l) => li.rows.slice(1).map((r) => r[l.charCodeAt(0) - 65]).filter((v) => v), drop = (h, l, nw) => `<div class="dd"><div class="dh">${esc(h)} &#9662;</div>${vals(l).slice(0, 30).map((v) => `<div class="${nw.includes(v) ? "nw" : ""}">${esc(v)}</div>`).join("")}</div>`;
+    const pg = await ctx.newPage(); await pg.setContent(`<style>body{font:14px Segoe UI,Arial,sans-serif;margin:22px;color:#1b2430;background:#fff;display:inline-block}.t{font-size:18px;font-weight:700;margin:18px 0 2px}.n{color:#5b6673;margin-bottom:8px}.bar{background:#107C41;color:#fff;padding:6px 12px;font-size:13px;border-radius:6px 6px 0 0}table{border-collapse:collapse;font-size:12px}td,th{border:1px solid #cfd6dd;padding:5px 9px;white-space:nowrap;height:16px}th{background:#1F3A5F;color:#fff}.l td,.r{background:#f1f3f5;color:#5b6673;text-align:center}th.f{background:#0F766E}.dds{display:flex;gap:18px;align-items:flex-start;margin-top:8px}.dd{border:1px solid #9aa5b1;font-size:13px;min-width:190px}.dd div{padding:4px 10px}.dh{background:#1F3A5F;color:#fff;font-weight:700}.nw{background:#d8f5ea;font-weight:700}</style>${xl(b1, { title: "The Submission ledger, start", note: "Payer ID is off.", to: 12, blank: 1 })}${xl(b1, { title: "...and the rest", note: "Submission type, Clearinghouse batch # and Responsibility are off. Portal used is the new column.", from: 12, fresh: ["Portal used"], blank: 1 })}<div class="t">What the team picks from in the Excel</div><div class="n">Green = added by the lead. Fax is gone from Mode.</div><div class="dds">${drop("Mode", "C", ["Clearinghouse"])}${drop("Status", "J", ["Sent again"])}${drop("Reason", "B", ["Waiting for the doctor"])}</div>`);
+    await pg.locator("body").screenshot({ path: path.join(OUT, "c5-excel.png") }); await pg.close();
+    if (process.env.ONLY === "choices") { ok("no page errors", !errs.length, errs); await b.close(); process.exit(bad ? 1 : 0); }
+  }
   // 2. the same on a client that is there: AR's team lead
   await p.evaluate(async (id) => { const rpc = window.__rpc; const g = async (f) => (await rpc("columns.get", { client_id: id })).files.find((x) => x.file === f).seen;
     await rpc("columns.save", { client_id: id, file: "ar", hide: ["CPT", "Start Time", "End Time", "Total Duration"], add: [{ h: "Referring doctor", k: "text" }, { h: "Priority level", k: "list", o: ["High", "Medium", "Low"] }, { h: "Promise date", k: "date" }], seen: await g("ar") });
