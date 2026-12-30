@@ -207,7 +207,7 @@ S("Purview's workflow: posting closes the claim for AR; submission does not");
   ok("the work form knows this client has a Posting and a Submission person, and no Rejections person", ob.claim.desk_posting === true && ob.claim.desk_submission === true && ob.claim.desk_rejection === false, [ob.claim.desk_posting, ob.claim.desk_submission, ob.claim.desk_rejection]);
   const sp = await AR("queue.complete", { id: wid, desk: true, saag: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: nt, today });
   let c = await row("SELECT state, last_effective, last_bucket FROM claims WHERE id = ?", wid);
-  ok("sent for posting: AR closed (AR Closed-Pending Posting), bucket Purview until posted (2.280.0), with Posting now", sp.closed && c.last_effective === "AR Closed-Pending Posting" && c.last_bucket === "Purview" && c.state === "in_process" && /EFFECTIVE: AR Closed-Pending Posting/.test(sp.comment), [sp.closed, c]);
+  ok("sent for posting: AR closed (AR Closed-Pending Posting), bucket Purview until posted (2.281.0), with Posting now", sp.closed && c.last_effective === "AR Closed-Pending Posting" && c.last_bucket === "Purview" && c.state === "in_process" && /EFFECTIVE: AR Closed-Pending Posting/.test(sp.comment), [sp.closed, c]);
   const hp = await row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')", wid);
   await PI("handoffs.close", { id: hp.id, outcome: "complete", proof: { date: today, ref: "EFT-77", amount: 120 } });
   c = await row("SELECT state, last_effective, last_bucket FROM claims WHERE id = ?", wid);

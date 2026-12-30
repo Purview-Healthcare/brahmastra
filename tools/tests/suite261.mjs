@@ -1,119 +1,32 @@
-/* Suite 261 (server 2.280.0 / page 2.328.0; feedback of 30 Dec 2026): the bucket of a claim sent to Payment posting is Purview until it is
-   posted, then Closed. Made-up people and patients only. */
+/* Suite 261 (server 2.280.0 / page 2.328.0; owner, 30 Dec 2026: "give option to share the tasks to all the team"): share a To do task with the team. Made-up people only. */
 import { makeRig } from "./rig.mjs";
-const results = []; let section = "";
-const S = (n) => { section = n; console.log("\n## " + n); };
-const ok = (name, cond, info) => { results.push({ section, name, pass: !!cond }); console.log((cond ? "  PASS " : "  FAIL ") + name + (cond || info === undefined ? "" : "  -> " + (typeof info === "string" ? info : JSON.stringify(info)).slice(0, 700))); };
-const part = async (name, fn) => { S(name); try { await fn(); } catch (e) { ok(name.split(":")[0] + ": the section ran to its end", false, String((e && e.stack) || e).slice(0, 700)); } finally { setNow(null); } };
-const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
-const SUN = "Sunrise Eye Care", LAKE = "Lakeview Dental Group";
-const feed = [
-  P({ emp_id: "M1", name: "Mona Manager", position: "Manager", project: SUN, also_on_projects: LAKE, email: "mona@purview-healthcare.com" }),
-  P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: SUN, reports_to: "Mona Manager", email: "tina@purview-healthcare.com" }),
-  P({ emp_id: "T2", name: "Lara Lead", position: "Team Lead", project: LAKE, reports_to: "Mona Manager", email: "lara@purview-healthcare.com" }),
-  P({ emp_id: "A1", name: "Arun Agent", project: SUN, reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
-  P({ emp_id: "A2", name: "Bela Agent", project: SUN, reports_to: "Tina Lead", email: "bela@purview-healthcare.com" }),
-  P({ emp_id: "A4", name: "Dev Agent", project: SUN, reports_to: "Tina Lead", email: "dev@purview-healthcare.com" }),
-  P({ emp_id: "A3", name: "Cyra Agent", project: LAKE, reports_to: "Lara Lead", email: "cyra@purview-healthcare.com" }),
-  P({ emp_id: "A5", name: "Eli Agent", project: LAKE, reports_to: "Lara Lead", email: "eli@purview-healthcare.com" }),
-  P({ emp_id: "D1", name: "Pia Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "pia@purview-healthcare.com" }),
-  P({ emp_id: "D2", name: "Otto Poster", department: "Posting", project: SUN, reports_to: "Pat Postlead", email: "otto@purview-healthcare.com" }),
-  P({ emp_id: "D3", name: "Pat Postlead", position: "Team Lead", department: "Posting", project: SUN, reports_to: "Mona Manager", email: "pat@purview-healthcare.com" }),
-  P({ emp_id: "D4", name: "Quin Submit", department: "Submission", project: SUN, reports_to: "Mona Manager", email: "quin@purview-healthcare.com" }),
-  P({ emp_id: "D5", name: "Rex Reject", department: "Submission", project: SUN, reports_to: "Mona Manager", email: "rex@purview-healthcare.com" }),
-  P({ emp_id: "D6", name: "Lex Lakepost", department: "Posting", project: LAKE, reports_to: "Mona Manager", email: "lex@purview-healthcare.com" }),
-  P({ emp_id: "D7", name: "Sam Submitlake", department: "Submission", project: LAKE, reports_to: "Mona Manager", email: "sam@purview-healthcare.com" }),
-];
-const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
-const HOLS = [];
-const fetchMock = async (url, init) => {
-  if (url.includes("brahmastra_roster")) return J({ ok: true, rows: feed });
-  if (url.includes("brahmastra_holidays")) return J({ ok: true, today: "2026-11-08", holidays: HOLS.map((d) => ({ date: d, name: "Holiday " + d })) });
-  if (url.includes("brahmastra_wfm") || url.includes("brahmastra_live") || url.includes("brahmastra_floor")) return J({ ok: false, error: "not here" }, 404);
-  return new Response("nope", { status: 500 });
-};
-const _log = console.log; console.log = (...a) => { if (/^(Snapshot|Folders|Shastra|TAT|Escalation|Digest)/.test(String(a[0]))) return; _log(...a); };
-const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock });
-const { as, tryOp, sha } = rig; const T = (fn) => tryOp(fn);
-const DB = rig.backend.env.DB; const sql = (q, ...a) => DB.prepare(q).bind(...a).run();
-const rows = async (q, ...a) => (await DB.prepare(q).bind(...a).all()).results;
-const row1 = async (q, ...a) => (await rows(q, ...a))[0];
-await rig.app.seedDemo(() => {});
-const login = async (email, pw) => as(null)("auth.login", { email, passHash: await sha(pw) });
-const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo")).token);
-await A("roster.syncShastra");
-const users = (await A("users.list")).users; const U = (n) => { const u = users.find((x) => x.name === n); if (!u) throw new Error("no user " + n); return u; };
-await sql("UPDATE sessions SET expires_at = expires_at + ?", 400 * 86400000);
-const firstIn = async (name) => { const u = U(name); await as(null)("auth.firstPassword", { user_id: u.id, passHash: await sha("pw-" + u.email) }); const tok = (await login(u.email, "pw-" + u.email)).token;
-  await sql("UPDATE sessions SET expires_at = expires_at + ? WHERE token = ?", 400 * 86400000, await sha("session:" + tok)); return as(tok); };
-const clients = (await A("clients.list")).clients; const sun = clients.find((c) => /Sunrise/.test(c.name)), lake = clients.find((c) => /Lakeview/.test(c.name));
-// the clock: IST wall time; every read ticks 1 ms so two steps never share a millisecond (as on a real server)
-const IST = (y, mo, d, h = 0, mi = 0) => Date.UTC(y, mo - 1, d, h, mi) - 330 * 60000;
-const real = Date.now; let tick = 0;
-const setNow = (ms) => { if (ms == null) { Date.now = real; return; } tick = ms; Date.now = () => tick++; };
-const nowIso = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
-const call = (Pf, op, p = {}) => Pf(op, { today: nowIso(), ...p });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const [dept, lead, backup] of [["posting", "Pia Poster", "Otto Poster"], ["submission", "Quin Submit", null], ["rejection", "Rex Reject", null]]) {
-  const r = await T(() => A("clients.saveResponsibility", { client_id: sun.id, dept, mode: "person", lead: U(lead).id, backup: backup ? U(backup).id : null })); if (!r.ok) console.log("responsibility", dept, r.e);
-}
-const AR = await firstIn("Arun Agent"), BE = await firstIn("Bela Agent"), CY = await firstIn("Cyra Agent"), TI = await firstIn("Tina Lead");
-const PI = await firstIn("Pia Poster"), OT = await firstIn("Otto Poster"), QU = await firstIn("Quin Submit"), RX = await firstIn("Rex Reject"), LX = await firstIn("Lex Lakepost");
-let LLtok = null; const LL0 = () => LLtok;
-const SAAG = {
-  post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" },
-  resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
-  rej: { status: "Claim Rejected", sub_status: "Other rejection Reason", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
-  fu: { status: "Claim In Process", sub_status: "Need to allow some time", action: "EOB not Available/Requested EOB", bucket: "Payer", effective: "Pending-Collectible Insurance" },
-};
-const NOTE = (t = "Checked the payer portal, claim on file") => ({ source: "Portal", findings: t });
-const PDF = Buffer.from("%PDF-1.4 made-up eob\n%%EOF").toString("base64");
-const claim = (id) => row1("SELECT * FROM claims WHERE id = ?", id);
-// the fields a failed check prints
-const brief = async (id) => { const c = await claim(id); return c && { state: c.state, handoff_status: c.handoff_status, bucket: c.last_bucket, effective: c.last_effective, first_up: c.first_up, follow_up_on: c.follow_up_on, assigned_to: c.assigned_to, state_reason: c.state_reason }; };
-const hos = (id) => rows("SELECT * FROM handoffs WHERE claim_id = ? ORDER BY created_at, rowid", id);
-const openH = async (id, dept) => (await hos(id)).filter((h) => h.dept === dept && ["pending", "assigned", "client"].includes(h.status)).slice(-1)[0];
-// open claims of a client given to a biller (a fresh set each time)
-let used = 0;
-const give = async (name, n, client = sun) => { const pool = (await A("claims.list", { client_id: client.id, state: "open", page_size: 300 })).rows.filter((c) => !c.assigned_to).slice(0, n);
-  await A("alloc.apply", { client_id: client.id, assignments: pool.map((c) => ({ id: c.id, user_id: U(name).id })) }); used += n; return pool.map((c) => c.id); };
-// a biller's entry from My day (open, then save)
-const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open", { id }); return call(who, "queue.complete", { id, saag, note: NOTE(extra.findings), desk: true, ...extra }); };
-const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
-const submitIt = async (who, id, dept = "submission") => call(who, "handoffs.close", { id: (await openH(id, dept)).id, outcome: "complete", proof: { date: nowIso(), ref: "B-1", mode: "Portal", ...(dept === "rejection" ? { code: "Taxonomy missing" } : {}) }, note: "Sent" });
-const DE = await firstIn("Dev Agent"), LA = await firstIn("Lara Lead"), PAT = await firstIn("Pat Postlead");
-const ASSIST = async (who, hid, outcome, extra = {}) => T(() => call(who, "handoffs.close", { id: hid, outcome, ...extra }));
-await part("1: sent to Payment posting: bucket Purview, AR's part closed; posted: Closed", async () => {
-  setNow(IST(2026, 11, 10, 10, 0));
-  const [id, id2, id3] = await give("Arun Agent", 3);
-  for (const x of [id, id2, id3]) await call(AR, "attachments.add", { claim_id: x, name: "eob.pdf", type: "application/pdf", data: PDF });
-  const r = await save(AR, id, SAAG.post), c = await claim(id);
-  ok("the claim says Purview, whatever the page sent", c.last_bucket === "Purview" && c.state === "in_process" && c.handoff_status === "with_posting", await brief(id));
-  ok("AR's part still counts as closed, with no follow-up", r.closed === true && c.last_effective === "AR Closed-Pending Posting" && !c.follow_up_on, r);
-  const n = await row1("SELECT bucket, comment FROM notes WHERE claim_id = ? AND kind = 'work'", id);
-  ok("the note says the same", n.bucket === "Purview" && /BUCKET: Purview/.test(n.comment), n);
-  const f = async (b) => (await A("claims.list", { client_id: sun.id, saag_bucket: b, page_size: 300 })).rows.some((x) => x.id === id);
-  ok("the bucket filter finds it under Purview, not Closed", (await f("Purview")) && !(await f("Closed")));
-  await postIt(id);
-  ok("posted: closed, bucket Closed", (await claim(id)).last_bucket === "Closed" && (await claim(id)).state === "closed", await brief(id));
-  ok("...and the filter follows", (await f("Closed")) && !(await f("Purview")));
-  await save(AR, id2, SAAG.post);
-  await call(PI, "handoffs.close", { id: (await openH(id2, "posting")).id, outcome: "back", reason: "Missing or wrong information from AR", note: "The EOB is for another claim" });
-  ok("sent back by Posting: still Purview, not closed", (await claim(id2)).last_bucket === "Purview" && (await claim(id2)).state !== "closed", await brief(id2));
-  // a claim sent before 2.280.0 is moved once by the every-minute run
-  await save(AR, id3, SAAG.post); await sql("UPDATE claims SET last_bucket = 'Closed' WHERE id = ?", id3); await sql("DELETE FROM settings WHERE key = 'posting_bucket_filled'");
-  const cron = async () => { const ps = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, { ...rig.backend.env }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
-  await cron();
-  ok("a claim already with Posting takes Purview", (await claim(id3)).last_bucket === "Purview", await brief(id3));
-  ok("a posted claim stays Closed", (await claim(id)).last_bucket === "Closed");
-  await sql("UPDATE claims SET last_bucket = 'Closed' WHERE id = ?", id3); await cron();
-  ok("only once", (await claim(id3)).last_bucket === "Closed");
-});
-await part("2: a client with no Payment posting person: nothing is sent, the claim closes", async () => {
-  setNow(IST(2026, 11, 11, 10, 0));
-  await sql("UPDATE clients SET posting_mode = '', posting_lead = NULL, posting_backup = NULL WHERE id = ?", sun.id);
-  const [id] = await give("Arun Agent", 1); await call(AR, "attachments.add", { claim_id: id, name: "eob.pdf", type: "application/pdf", data: PDF });
-  await save(AR, id, SAAG.post);
-  ok("bucket Closed, state closed", (await claim(id)).last_bucket === "Closed" && (await claim(id)).state === "closed", await brief(id));
-});
-const bad = results.filter((r) => !r.pass); console.log(`\n==== ${results.length - bad.length} passed, ${bad.length} failed of ${results.length}`); process.exit(bad.length ? 1 : 0);
+let n = 0, bad = 0; const ok = (name, c, x) => { n++; if (!c) bad++; console.log((c ? "  PASS " : "  FAIL ") + name + (c || x === undefined ? "" : "  -> " + JSON.stringify(x).slice(0, 600))); };
+const F = (emp_id, name, department, reports_to, position = "Agent") => ({ emp_id, name, position, function: "Operations", department, also_in_departments: "", status: "Working", project: "Sunrise Eye Care", also_on_projects: "", reports_to, shift: "", location: "Pune", doj: "2024-01-05", email: name.toLowerCase().replace(/ /g, ".") + "@purview-healthcare.com" });
+const FEED = [F("M1", "Mona Manager", "AR", "", "Manager"), F("T1", "Tina Lead", "AR", "Mona Manager", "Team Lead"), F("T2", "Bela Lead", "AR", "Mona Manager", "Team Lead"), F("A1", "Arun Agent", "AR", "Tina Lead"), F("A2", "Dora Agent", "AR", "Tina Lead"), F("B1", "Omar Other", "AR", "Bela Lead"), F("P2", "Paula Postlead", "Posting", "Mona Manager", "Team Lead"), F("P1", "Percy Poster", "Posting", "Paula Postlead")];
+const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
+const rig = await makeRig({ envExtra: { SHASTRA_FEED_KEY: "k".repeat(48) }, fetchMock: async (url) => (String(url).includes("brahmastra_roster") ? J({ ok: true, rows: FEED }) : J({ ok: true, rows: [], holidays: [] })) }), { as, sha, app } = rig, DB = rig.backend.env.DB, run = (q, ...a) => DB.prepare(q).bind(...a).run();
+await app.seedDemo(() => {});
+const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token); await A("roster.syncShastra");
+const users = (await A("users.list")).users, id = (x) => users.find((u) => u.name.startsWith(x)).id, P = {};
+for (const f of FEED) { await as(null)("auth.firstPassword", { user_id: id(f.name), passHash: await sha("pw") }); P[f.name.split(" ")[0]] = as((await as(null)("auth.login", { email: f.email, passHash: await sha("pw") })).token); }
+const { Mona, Tina, Bela, Arun, Dora, Omar, Paula, Percy } = P, line = async (X, t) => (await X("notify.list")).items.find((x) => x.id && x.text === t), err = async (f) => { try { await f(); return ""; } catch (e) { return e.message; } }, team = async (X) => (await X("bell.team")).people, mine = async (X) => (await team(X)).map((p) => p.name).join();
+ok("a team lead: their own people are the team", (await mine(Tina)) === "Arun Agent,Dora Agent", await team(Tina)); ok("never the manager above them, nor themselves", !(await team(Tina)).some((p) => /Mona|Tina/.test(p.name)), await team(Tina));
+ok("a poster lead: posting's people only", (await team(Paula)).map((p) => p.name).join() === "Percy Poster", await team(Paula)); ok("a manager: team leads and their people, each with the lead", (await mine(Mona)).split(",").length === 7 && (await team(Mona)).find((p) => p.name === "Omar Other").lead === "Bela Lead", await mine(Mona)); ok("the admin: everyone", (await team(A)).length >= 8);
+ok("a team lead with nobody under them: users only", await (async () => { await run("UPDATE users SET reports_to = ? WHERE id = ?", id("Tina"), id("Omar")); const l = await team(Bela); await run("UPDATE users SET reports_to = ? WHERE id = ?", id("Bela"), id("Omar")); return l.length > 0 && !l.some((p) => /Lead|Mona/.test(p.name)); })());
+ok("an agent can't share", /team leads/.test(await err(() => Arun("bell.team"))) && !!(await err(() => Arun("bell.add", { text: "Do my work", share: [id("Dora")] }))) && !(await line(Arun, "Do my work")) && !(await line(Dora, "Do my work")));
+ok("not to someone outside the team, and nothing is saved", !!(await err(() => Tina("bell.add", { text: "Up", share: [id("Arun"), id("Mona")] }))) && !(await line(Tina, "Up")) && !(await line(Arun, "Up"))); ok("nobody ticked", /Pick who/.test(await err(() => Tina("bell.add", { text: "None", share: [] }))));
+const all = (await team(Tina)).map((p) => p.id), T = "Send the leave plan", r = await Tina("bell.add", { text: T, share: all }); let a = await line(Arun, T), d = await line(Dora, T), t = await line(Tina, T);
+ok("the whole team has it, with the name of who gave it", r.shared === 2 && a && d && a.from === "Tina Lead" && a.held === true && !a.shared && a.cat === "todo", [r, a, d]); ok("others do not", !(await line(Omar, T)) && !(await line(Bela, T))); ok("the giver sees 0 of 2", t.shared.n === 2 && t.shared.done === 0 && !t.from, t);
+ok("a person can't delete it or stop it", /Tina Lead gave you/.test(await err(() => Arun("bell.set", { id: a.id, del: true }))) && !!(await err(() => Arun("bell.set", { id: a.id, stop: true }))) && !!(await line(Arun, T)));
+await Arun("bell.set", { id: a.id, done: true }); t = await line(Tina, T); ok("one done: 1 of 2, still on the other's list", t.shared.done === 1 && !(await line(Arun, T)) && !!(await line(Dora, T)), t); const w = (await Tina("bell.shared", { id: t.id })).people; ok("who has done it", w.length === 2 && w.find((p) => p.name === "Arun Agent").done && !w.find((p) => p.name === "Dora Agent").done, w);
+ok("Done says who gave it", (await Arun("bell.done")).rows.find((x) => x.text === T).from === "Tina Lead"); ok("nobody else can see who", !!(await err(() => Bela("bell.shared", { id: t.id }))) && !!(await err(() => Dora("bell.shared", { id: d.id })))); ok("shared again: nobody gets it twice", (await Tina("bell.share", { id: t.id, to: all })).shared === 0);
+await Tina("bell.set", { id: t.id, remind: "tomorrow" }); d = await line(Dora, T); ok("a new time goes to who has not done it", d.cat === "remind" && d.remind_at === (await line(Tina, T)).remind_at, d); ok("they can move their own reminder, not take the time off", !(await err(() => Dora("bell.set", { id: d.id, remind: "hour" }))) && !!(await err(() => Dora("bell.set", { id: d.id })))); ok("and that does not move the giver's", (await line(Tina, T)).remind_at !== (await line(Dora, T)).remind_at);
+await Tina("bell.set", { id: t.id, del: true }); ok("deleted by the giver: off who has not done it, kept in Done of who has", !(await line(Dora, T)) && (await Arun("bell.done")).rows.some((x) => x.text === T)); await Tina("bell.set", { id: t.id, undel: true }); ok("Undo: back for both, 1 of 2", !!(await line(Dora, T)) && (await line(Tina, T)).shared.done === 1 && !(await line(Arun, T)));
+await Dora("bell.set", { id: d.id, done: true }); ok("all done", (await line(Tina, T)).shared.done === 2);
+const own = (await Tina("bell.add", { text: "Own first" })).id; ok("a task on the list is shared later", (await Tina("bell.share", { id: own, to: [id("Dora")] })).shared === 1 && !!(await line(Dora, "Own first")) && !(await line(Arun, "Own first"))); ok("then with more", (await Tina("bell.share", { id: own, to: all })).shared === 1 && (await line(Tina, "Own first")).shared.n === 2);
+const m = (await Mona("bell.add", { text: "From the manager", share: [id("Tina")] })).id; ok("a team lead can't pass on or delete the manager's task", !!m && !!(await err(async () => Tina("bell.share", { id: (await line(Tina, "From the manager")).id, to: all }))) && !!(await err(async () => Tina("bell.set", { id: (await line(Tina, "From the manager")).id, del: true }))));
+const no = (await Tina("notify.list")).items.find((x) => !x.id); if (no) { const k = (await Tina("bell.add", { key: no.key, text: no.text, view: no.view || "live" })).id; ok("a line kept from a notification is not shared", !!(await err(() => Tina("bell.share", { id: k, to: all })))); }
+await Tina("bell.add", { text: "Daily count", remind: "tomorrow", repeat: "day", share: [id("Arun")] }); a = await line(Arun, "Daily count"); await Arun("bell.set", { id: a.id, done: true }); const nx = await line(Arun, "Daily count"); ok("a repeating one: the next one comes, and today counts as done", nx && nx.remind_at > a.remind_at && nx.from === "Tina Lead" && (await line(Tina, "Daily count")).shared.done === 1, nx);
+await run("UPDATE user_todos SET remind_at = ? WHERE id = ?", Date.now() - 60000, nx.id); ok("its next time passed and not done: not done", (await line(Tina, "Daily count")).shared.done === 0 && (await line(Tina, "Daily count")).shared.n === 1); await Tina("bell.set", { id: (await line(Tina, "Daily count")).id, stop: true }); ok("Stop repeating stops it for the team", (await line(Arun, "Daily count")).repeat === "");
+await run("UPDATE users SET active = 0 WHERE id = ?", id("Tina")); a = await line(Arun, "Own first"); ok("the giver has left: the person can delete it", a.held === false && !(await err(() => Arun("bell.set", { id: a.id, del: true }))));
+console.log(`\n==== suite261: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
