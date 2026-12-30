@@ -3309,7 +3309,8 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const has = (s) => String(s || "").toLowerCase().includes(needle);
   const can = (k) => pages.some(([p]) => p === k);
   const results = [];
-  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
+  const named = ([, l]) => (needle && l.toLowerCase() === needle ? 0 : 1);   // the page with exactly the typed name comes first
+  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).sort((a, b) => named(a) - named(b)).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
   if (needle && me.role === "supervisor" && can("live") && !deptDesk(me).desk) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
