@@ -236,7 +236,7 @@ table.t{width:100%;border-collapse:collapse}
 .combo-opts{overflow:auto}
 .combo-item{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:7px;cursor:pointer;font:inherit;font-size:13.5px}
 .combo-item:hover{background:var(--hover)}.combo-item.on{background:var(--soft);font-weight:600}.combo-empty{padding:8px 10px}
-.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}.t th.sort:hover{color:var(--ink)}
+.t th.sort{cursor:pointer;user-select:none;white-space:nowrap}.t th.sort:hover{color:var(--ink)}.t th.sort[aria-sort="none"]::after{content:" ↕";opacity:.5}.t th.sort:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:-2px}
 .tat-bar.soon,.tat-bar.soon:hover{background:var(--amber);color:#1A1400}.tat-bar{background:var(--red);color:var(--on-ink);font-weight:600;font-size:13.5px;text-align:center;padding:9px 16px;cursor:pointer}.tat-bar:hover{background:var(--red)}
 tr.tat-missed td{background:var(--red-soft)}tr.tat-missed td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 /* the desk list's buttons stay in view when the table is wider than the window (the row's own colour stays under them) */
@@ -1067,4 +1067,4 @@ tr.inv-risk td{background:color-mix(in srgb,var(--sc-r) 4%,var(--card))}
 .desk-filters2 .field>.input.sm,.au-filters .field>.input.sm{min-height:31.5px}
 </style>
 </head><body><div id="root"></div>
-<script src="app/app.js?v=b3da7e5f02"></script></body></html>
+<script src="app/app.js?v=c4cc2dabf6"></script></body></html>
