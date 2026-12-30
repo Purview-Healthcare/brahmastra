@@ -426,6 +426,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Not for the client card's Submission person and backups, team leads and the admin: they see all as before. Other clients: no change.
 - Owner, from an email about the ledger: NAEC's Submission ledger has two more columns after the last one, kept by Brahmastra: **Unique ID** (claim number, insurance, client: the inventory's own, else the Master Conso's, else made the same way) and **Allocation date** (the day the claim was given to the person in Submitted by; given to someone else, the new day). One typed in the Excel stays; an emptied cell is filled again. Rows from before get the day assigned in Brahmastra, else the inventory's day, else the day first read. Not on past ledgers.
 - Both ways (owner: "if someone is entering data in the excel it should get updated in Brahmastra"): the Excel is read about every 2 minutes (Sync now reads it at once). Status, reason, comment, Emp ID, dates and new rows typed there come in.
+- **Plan** is one more column after Allocation date (owner, 30 Dec 2026, 2.277.0: Carrier and Plan both). On the page a plan's name in Payer shows as its Carrier with the Plan under it; the cell in the Excel is not changed.
 - No separate daily Excel for each biller: their own screen does that job from one ledger. (Check: suite246, shot-subdays.cjs, shot-subledger.cjs.)
 
 ## The Submission tab is the same for everyone (owner, 30 Dec 2026, server 2.274.0 / page 2.320.0)

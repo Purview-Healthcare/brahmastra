@@ -111,6 +111,13 @@ the file should be updated".
 - **When:** this month's file changes right after the save, and every new file has them from the start. Older months stay. A file that
   is busy (open and locked) is tried again by itself.
 - **EV clients whose team keeps its own sheets** change their own blank sheet; Brahmastra copies it.
+- **Carrier and Plan are two columns** (owner, 30 Dec 2026, server 2.277.0 / page 2.323.0: "better to have carrier name & plan name both
+  separately ... this is why we are asking supervisors to select row names of all the scopes of report while creating client card"). Every
+  download has Carrier and Plan side by side where it had one Payer or Insurance. With one client picked, a desk's Download CSV follows
+  that client's report columns: taken off is out, own columns come last. In the OneDrive production files Payer / Insurance keeps its
+  title (the team's lookups read it) and Plan is a standard column after the last one; a lead can take it off, and a client's own older
+  Plan column stays theirs. Rows written before this have no Plan. The Third Eye and Drishti feeds, the check-wise posting CSV, the
+  client report and the Submission QA tracker keep one name. (Check: suite256.)
 - Code: COLS_FILES, colsLayout, colsApply, colsCron in worker.js; ops columns.get / save / added; tables client_columns and
   client_column_files; page ReportColumns, OwnCols. Tests: suite249, shot-cols.cjs.
 
