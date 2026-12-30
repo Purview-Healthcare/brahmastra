@@ -1,0 +1,5 @@
+Kept in the app instead of loaded from a script library site. The checks (tools/tests/suite76.mjs) compare them with the npm packages in tools/.
+react-18.2.0.min.js, react-dom-18.2.0.min.js   MIT, Copyright (c) Facebook, Inc. and its affiliates
+html2canvas-1.4.1.min.js                       MIT, Copyright (c) 2012 Niklas von Hertzen
+sql-wasm.js, sql-wasm.wasm (sql.js 1.15.0)     MIT, Copyright (c) 2017 sql.js authors; SQLite is in the public domain
+xlsx-0.20.3.full.min.js                        Apache-2.0, see xlsx-LICENSE.txt

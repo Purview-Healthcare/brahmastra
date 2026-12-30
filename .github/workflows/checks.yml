@@ -6,6 +6,9 @@ on:
   push:
     branches: [main, "claude/**"]
   pull_request:
+# reads the code only: a check can change nothing (security check point 10)
+permissions:
+  contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
