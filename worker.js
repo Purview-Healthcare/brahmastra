@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.283.0";
+const VERSION = "2.284.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -243,7 +243,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS client_wf_asks (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '',
      text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', done_by_name TEXT NOT NULL DEFAULT '', done_at INTEGER, feedback_id TEXT)`,
   `CREATE INDEX IF NOT EXISTS idx_client_wf_asks ON client_wf_asks (client_id, at)`,
-  // 2.283.0 (owner, 30 Dec 2026): what the feedback people answered; it goes back to the person who sent the feedback
+  // 2.284.0 (owner, 30 Dec 2026): what the feedback people answered; it goes back to the person who sent the feedback
   `CREATE TABLE IF NOT EXISTS feedback_replies (id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL, at INTEGER NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, email_error TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS idx_feedback_replies ON feedback_replies (feedback_id, at)`,
   `CREATE TABLE IF NOT EXISTS feedback_files (id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)`,
@@ -11915,7 +11915,8 @@ async function ledgerMake(env, user, clientId, kind, month, opt = {}) {
     id, clientId, kind, month, label, drive, it.id, it.name, path, link, opt.history ? "would" : ((await one(env, "SELECT mode FROM ledgers WHERE client_id = ? AND kind = ? AND history = 0 ORDER BY month DESC LIMIT 1", clientId, kind)) || {}).mode || "would",
     opt.history ? 1 : 0, now, (user && user.name) || "Brahmastra"))) return { ledger: await one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND month = ?", clientId, kind, month), made: false };
   if (two) {
-    await run(env, "UPDATE ledgers SET layout = 'two' WHERE id = ?", id);
+    // the January Fax entry ledger it replaces was Live (owner, 22 Dec 2026: "make it live now"): so is this one
+    await run(env, "UPDATE ledgers SET layout = 'two', mode = CASE WHEN EXISTS (SELECT 1 FROM ledgers f WHERE f.client_id = ? AND f.kind = 'fax' AND f.month = ? AND f.active = 1 AND f.mode = 'live') THEN 'live' ELSE mode END WHERE id = ?", clientId, month, id);
     // its Fax entry ledger of the month, when nobody typed in it: switched off (the OneDrive file stays)
     if (changesOf(await run(env, "UPDATE ledgers SET active = 0 WHERE client_id = ? AND kind = 'fax' AND month >= ? AND active = 1 AND NOT EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id)", clientId, LEDGER_TWO_FROM)))
       await audit(env, user, "ledger.remove", clientId, "Empty Fax entry ledger switched off: the Submission ledger has a Fresh Claim Submission sheet now. The OneDrive file stays.");
@@ -13822,14 +13823,22 @@ async function ledgerCron(env) {
 /* every hour: this month's ledgers still missing, for every client that has had ledgers (the 1st of a month), and since 2.262.0 for every
    client with Submission / Payment posting in its scope (a new client whose ledger could not be made at once, or a scope added later).
    Clients that had ledgers go first; the rest in any order, so one that keeps failing does not hold up the others */
+/* 2.281.0 (owner, 30 Dec 2026: "for posting & submission create 5 days before"): the next month's Posting and Submission ledgers are made from 5
+   days before its 1st, so the team can open them; the reading by itself starts on the 1st (ledgerCron). Fax entry ledgers: on the 1st, as before. */
+const LEDGER_EARLY_DAYS = 5;
+const ledgerNextMonth = (today = isoToday()) => { const [y, m] = today.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
 async function ledgerMonthStart(env) {
   if (!env.MS_CLIENT_SECRET) return;
-  const month = isoToday().slice(0, 7);
+  await ledgerMonthMake(env, isoToday().slice(0, 7), 4);
+  const next = ledgerNextMonth();
+  if (isoToday() >= addDays(next + "-01", -LEDGER_EARLY_DAYS)) await ledgerMonthMake(env, next, 10, true);
+}
+async function ledgerMonthMake(env, month, limit, early) {
   const want = await all(env, `SELECT w.client_id, w.kind, MAX(w.had) AS had FROM (
-      SELECT l.client_id, l.kind, 1 AS had FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0
+      SELECT l.client_id, l.kind, 1 AS had FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE c.active = 1 AND l.history = 0${early ? " AND l.kind <> 'fax'" : ""}
       ${LEDGER_KINDS.map((k) => `UNION ALL SELECT id, '${k}', 0 FROM clients WHERE active = 1 AND scope_json LIKE '%"${k}"%'`).join(" ")}) w
     WHERE NOT EXISTS (SELECT 1 FROM ledgers n WHERE n.client_id = w.client_id AND n.kind = w.kind AND n.month = ?)
-    GROUP BY w.client_id, w.kind ORDER BY had DESC, RANDOM() LIMIT 4`, month);
+    GROUP BY w.client_id, w.kind ORDER BY had DESC, RANDOM() LIMIT ${limit}`, month);
   for (const w of want) { if (w.kind === "fax" && month >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", w.client_id))) continue;
     try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + errText(e)); } }
 }
@@ -21778,7 +21787,7 @@ const OPS = {
     const noFax = !!cid && isoToday().slice(0, 7) >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", cid));
     return { no_fax: noFax, month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
       ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: cutLedgerLink(user, l) ? "" : l.path,
-        web_url: cutLedgerLink(user, l) ? "" : l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
+        web_url: cutLedgerLink(user, l) ? "" : l.web_url, mode: l.mode, history: !!l.history, next: !l.history && l.month > isoToday().slice(0, 7), last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
         supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
   },
   /* 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page: the ledger link, counts, rows entered and
@@ -22115,6 +22124,8 @@ const OPS = {
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write why, a few words at least.");
     await run(env, "UPDATE ledgers SET mode = ?, last_sync_at = NULL WHERE id = ?", mode, lg.id);
+    // this month's: the next month's ledger, made early, takes the same mode (2.281.0)
+    if (!lg.history && lg.month === isoToday().slice(0, 7)) await run(env, "UPDATE ledgers SET mode = ? WHERE client_id = ? AND kind = ? AND history = 0 AND month > ?", mode, lg.client_id, lg.kind, lg.month);
     await audit(env, user, "ledger.setMode", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${mode === "live" ? "Live (Brahmastra acts)" : "Test mode (nothing changes in AR)"}. ${note}`);
     return { id: lg.id, mode };
   },
@@ -23664,7 +23675,8 @@ const OPS = {
       const ledgers = lgs.filter((l) => l.client_id === c.id).map((l) => {
         const sy = jsonObj(l.sync_json), n = cnt.get(l.id) || {}, error = sy.ok === false ? String(sy.error || "The last read failed.").slice(0, 300) : "";
         // a past ledger is read once; a working one is read by itself, so a day with no read is worth a look
-        const old = !l.history && (!l.last_sync_at || now - l.last_sync_at > OLD);
+        // (the next month's, made early, is read from the 1st)
+        const old = !l.history && l.month <= isoToday().slice(0, 7) && (!l.last_sync_at || now - l.last_sync_at > OLD);
         return { id: l.id, kind: l.kind, month: l.month, title: l.title, mode: l.mode, history: !!l.history, web_url: l.web_url, last_sync_at: l.last_sync_at || null, error, old,
           rows: n.n || 0, problem: n.problem || 0, no_emp: n.no_emp || 0, unknown_emp: n.unknown_emp || 0, bad: !!error || old || (n.unknown_emp || 0) > 0 };
       });

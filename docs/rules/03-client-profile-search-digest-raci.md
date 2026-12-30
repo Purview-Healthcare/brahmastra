@@ -186,7 +186,7 @@ team leads and up first, at the email on their Brahmastra account), and kept in 
 If an email does not go out, the feedback is still in the inbox and says so. Only an admin changes who gets
 it, from the inbox.
 
-**The response goes back (owner, 30 Dec 2026, server 2.283.0 / page 2.332.0: "give option respond to feedback & feedback response should be sent
+**The response goes back (owner, 30 Dec 2026, server 2.284.0 / page 2.333.0: "give option respond to feedback & feedback response should be sent
 back").** Each card in the inbox has **Respond**: write it, then **Send and mark done**, or **Send** to keep it open. It can be answered more than
 once, also when done. The person who sent the feedback gets it by email and as a line in To do, and reads it on **My feedback › What I
 reported** (all they sent, with Waiting, Responded or Done). The Feedback window links there. Only the people who read the inbox can respond;
