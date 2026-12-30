@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.284.0";
+const VERSION = "2.285.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -14394,9 +14394,12 @@ const OPS = {
     const people = await all(env, "SELECT id, name, active FROM users");
     const nm = new Map(people.map((u) => [u.id, u.name])), activeIds = new Set(people.filter((u) => u.active).map((u) => u.id));
     const wfAsks = await all(env, "SELECT id, client_id, at, user_name, text, status, done_by_name, done_at FROM client_wf_asks ORDER BY at DESC LIMIT 2000");
+    // the reports whose columns a lead changed, for the card's Report columns line (2.285.0)
+    const colRows = await all(env, "SELECT client_id, file FROM client_columns WHERE hide_json <> '[]' OR add_json <> '[]'");
+    const colsChanged = (c) => { const sc = jsonList(c.scope_json), on = sc.length ? sc : ["ar"]; return Object.entries(COLS_FILES).filter(([file, F]) => on.includes(F.scope) && colRows.some((r) => r.client_id === c.id && r.file === file)).map(([, F]) => F.label); };
     // a team that does not see the files gets no link to the client's folders (2.278.0)
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
-    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
