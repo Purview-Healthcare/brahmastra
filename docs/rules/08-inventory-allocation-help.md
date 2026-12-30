@@ -375,7 +375,7 @@ types it. The same line stands under Who works it before Preview is pressed. (Ch
 **A waiting claim waits, whatever its state (owner, 30 Dec 2026, server 2.291.0).** A claim with a follow-up date still to come is never in
 the pool: not one the Submission ledger marked submitted, nor one returned to the pool from a biller's list while it waited. It stands as
 Worked on nobody's list and is back on its date. A team lead's Reopen clears the date, so the claim is in the pool at once. The closed
-claims an upload had opened before 2.260.0 are closed again by themselves, once. (Check: suite271.)
+claims an upload had opened before 2.260.0 are closed again by themselves, once. (Check: suite275.)
 
 **AR follow-up after submission.** When Submission submits a claim it comes back to AR 15 days later. On that
 day it joins the pool like any follow-up due (the same points), its priority reason says "AR follow-up after
