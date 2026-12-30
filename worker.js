@@ -8166,9 +8166,15 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
       try { await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/font`, { bold: true, color: "#FFFFFF" }); await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/fill`, { color: "#111B4D" });
         await graphCall(tok, "PATCH", base + `/range(address='${whole}')/format`, { columnWidth: 96 }); } catch (e) {}
     }
-    const cols = [...want.keys()].sort((a, b) => a - b), runs = [];
-    for (const c of cols) { const l = runs[runs.length - 1]; if (l && l.b === c - 1 && l.hide === want.get(c)) l.b = c; else runs.push({ a: c, b: c, hide: want.get(c) }); }
-    for (const x of runs) await graphCall(tok, "PATCH", base + `/range(address='${colLetter(x.a + 1)}:${colLetter(x.b + 1)}')`, { columnHidden: x.hide });
+    // one column at a time, and one that is refused never stops the rest (31 Dec 2026, a real client's ledger: the first single column was hidden,
+    // nothing after it was done). Refused: its width goes to nothing, which looks the same in Excel. What still fails is tried again
+    let bad1 = null;
+    for (const c of [...want.keys()].sort((x, y) => x - y)) {
+      const l = colLetter(c + 1), at1 = base + `/range(address='${l}:${l}')`, hide = want.get(c);
+      try { await graphCall(tok, "PATCH", at1, { columnHidden: hide }); }
+      catch (e) { try { await graphCall(tok, "PATCH", at1 + "/format", { columnWidth: hide ? 0 : 84 }); } catch (e2) { bad1 = bad1 || e; } }
+    }
+    if (bad1) throw bad1;
   } finally { if (isLedger) await ledgerProtect(tok, base, true); }
 }
 const colsBook = (t) => `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook/worksheets`;
@@ -8297,8 +8303,8 @@ async function colsToFile(env, tok, t, clientId, file, cfg0, layout, lockMs = LE
     const at0 = Date.now(), now = at0 - LEDGER_LOCK_MS + lockMs;
     if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", now, t.ledger.id, at0 - LEDGER_LOCK_MS))) throw colsLater("The ledger is being synced.");
     try { const two = ledgerIsTwo(t.ledger), names = two ? [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name] : ["Ledger"], li = ledgerSheetBase(t.ledger, "Lists");
-      if (!(await half())) { await graphSession(tok, t, async (tk) => { for (const s of names) await colsToSheet(tk, ledgerSheetBase(t.ledger, s), cfg, layout, true);
-        await colsListsToFile(tk, li, colsLists(file, { two }), cfg.lists, 600); await colsSlotsToFile(tk, li, colsDrops(cfg)); }); await halfDone(); }
+      if (!(await half())) { await graphSession(tok, t, async (tk) => { await colsListsToFile(tk, li, colsLists(file, { two }), cfg.lists, 600); await colsSlotsToFile(tk, li, colsDrops(cfg));
+        for (const s of names) await colsToSheet(tk, ledgerSheetBase(t.ledger, s), cfg, layout, true); }); await halfDone(); }
       await colsDropsToFile(tok, t, li, names.map((n) => ({ name: n, base: ledgerSheetBase(t.ledger, n) })), cfg, layout); }
     finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", t.ledger.id, now); }
   } else if (F.prod) { const d = deskSheetOf(F.prod); await colsToSheet(tok, (await deskSheetReady(tok, t, d.header, d.sheet)).ws, cfg, layout, false); }
@@ -8310,8 +8316,8 @@ async function colsToFile(env, tok, t, clientId, file, cfg0, layout, lockMs = LE
     const s = (file === "ev" && l.find((x) => x.name === "EV Log")) || l.find((x) => !x.visibility || x.visibility === "Visible") || l[0];
     if (!s) throw new ApiError(400, "The workbook has no worksheet.");
     const li = l.find((x) => x.name === "Lists"), month = l.some((x) => x.name === "EV Log"), sb = colsBook(t) + "/" + encodeURIComponent(s.id), lb = li ? colsBook(t) + "/" + encodeURIComponent(li.id) : "";
-    if (!(await half())) { await colsToSheet(tok, sb, cfg, layout, false);
-      if (li) { await colsListsToFile(tok, lb, colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200); await colsSlotsToFile(tok, lb, colsDrops(cfg)); } await halfDone(); }
+    if (!(await half())) { if (li) { await colsListsToFile(tok, lb, colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200); await colsSlotsToFile(tok, lb, colsDrops(cfg)); }
+      await colsToSheet(tok, sb, cfg, layout, false); await halfDone(); }
     if (li) await colsDropsToFile(tok, t, lb, [{ name: s.name, base: sb }], cfg, layout);
   }
   await run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, file, t.itemId, colsFileV(file, cfg.v), Date.now());
@@ -14586,12 +14592,15 @@ const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_D
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
   const lg = await X.lg(), tok = await graphAppToken(env);
   if (!X.w.cols) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0];
-    await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", hide: ["CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }, { h: "Test yes no", k: "yesno" }], lists: {}, seen: f.seen }); X.w.cols = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+    await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", hide: ["Account # / MRN", "Payer ID", "CPT", "Claim kind"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }, { h: "Test yes no", k: "yesno" }], lists: { mode: { off: ["Fax"], add: ["Test mode"] } }, seen: f.seen }); X.w.cols = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
   const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
   if (c.todo && Date.now() - X.w.cols < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
   X.check("The Excel has the changed columns", !c.todo, c.error || "still waiting"); if (c.todo) return;
-  const top = await colsHeads(tok, ledgerSheetBase(lg, "Ledger"), colsLayout("submission")), L = (h) => colLetter(top.at.get(h) + 1), off = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L("CPT")}:${L("CPT")}')?$select=columnHidden`);
-  X.check("CPT is hidden", off && off.columnHidden === true, off); X.check("Both new columns are there", top.at.has("Test list") && top.at.has("Test yes no"), [...top.at.keys()].slice(-3));
+  const top = await colsHeads(tok, ledgerSheetBase(lg, "Ledger"), colsLayout("submission")), L = (h) => colLetter(top.at.get(h) + 1), off = [];
+  for (const h of ["Account # / MRN", "Payer ID", "CPT", "Claim kind"]) { const r = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L(h)}:${L(h)}')?$select=columnHidden`); if (!r || r.columnHidden !== true) off.push(h); }
+  const li = await graphCall(tok, "GET", ledgerSheetBase(lg, "Lists") + "/range(address='C2:C20')?$select=values"), modes = ((li && li.values) || []).map((r) => xlStr(r[0]));
+  X.check("All four columns are hidden", !off.length, off); X.check("The new Mode choice is in, the one taken off is out", modes.includes("Test mode") && !modes.includes("Fax"), modes);
+  X.check("Both new columns are there", top.at.has("Test list") && top.at.has("Test yes no"), [...top.at.keys()].slice(-3));
   const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
   X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
 }];

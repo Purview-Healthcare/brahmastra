@@ -64,6 +64,8 @@ const graph = async (url, init) => {
   if (m === "GET") return J({ values: Array.from({ length: Number(a[4]) - r0 }, (_, i) => Array.from({ length: c1 - c0 + 1 }, (_x, k) => { const v = (s.rows[r0 + i] || [])[c0 + k]; return v == null ? "" : v; })) });
   if (a[5] === "/format/protection") { if (s.prot) return J({ error: { message: "The sheet is protected" } }, 400); for (let c = c0; c <= c1; c++) body.locked ? s.unlocked.delete(c) : s.unlocked.add(c); return J({}); }
   if (a[5]) return J({});
+  if (OD.oneOnly && c1 > c0 && body.columnHidden !== undefined) return J({ error: { message: "one column only" } }, 400);
+  if (OD.noHideAt === a[1] && body.columnHidden !== undefined) return J({ error: { message: "refused" } }, 400);
   if (body.columnHidden !== undefined) { if (OD.noHide) return J({ error: { message: "not now" } }, 503); if (r0 != null) return J({ error: { message: "whole columns only" } }, 400); if (s.prot) return J({ error: { message: "protected" } }, 400); for (let c = c0; c <= c1; c++) body.columnHidden ? s.hidden.add(c) : s.hidden.delete(c); return J({}); }
   if (!body.values || body.values.some((x) => x.length !== c1 - c0 + 1) || (body.numberFormat && body.numberFormat.some((x) => x.length !== c1 - c0 + 1))) return J({ error: { message: "The range and the values do not match" } }, 400);
   body.values.forEach((row, i) => { const cur = s.rows[r0 + i] || []; row.forEach((v, k) => { if (typeof v === "object" && v !== null) throw new Error("an object in a cell"); cur[c0 + k] = v; }); s.rows[r0 + i] = Array.from(cur, (v) => (v == null ? "" : v)); });
@@ -147,6 +149,13 @@ S("5. The run after a save is cut off (Cloudflare gives it 30 seconds)");
   OD.dead = false; ok("nothing is in yet, and it is still to do", !colVals(OD.books.get(F3).sheets.Lists, "I").includes("Dropdown Test1") && (await waiting(C1)).todo === 1);
   await minute(); const L = OD.books.get(F3).sheets.Lists; ok("the very next minute has it all: columns off, choices in", !seen(s1()).includes("Payer ID") && colVals(L, "I").includes("Dropdown Test1") && colVals(L, "C").includes("Dropdown Test 2") && !colVals(L, "C").includes("Fax") && !(await waiting(C1)).error, [await waiting(C1), colVals(L, "C"), colVals(L, "I")]);
   ok("many writes in one session, closed again", OD.inSess > 5 && OD.sess.filter((x) => x === "create").length >= OD.sess.filter((x) => x === "close").length && OD.sess.includes("close"), OD.sess);
+}
+S("6. OneDrive refuses to hide a column (a real client's ledger, 31 Dec 2026)");
+{
+  const g = await get("submission", A, C1); OD.oneOnly = true; OD.noHideAt = "G"; OD.calls.length = 0;
+  await A("columns.save", { client_id: C1, file: "submission", hide: ["Account # / MRN", "Payer ID", "CPT", "Claim kind"], add: g.add, lists: { ...g.choices, type: { off: [], add: ["Dropdown Test9"] } }, seen: g.seen }); await settle(); await minute(); await minute();
+  const h = seen(s1()); ok("the others are hidden all the same", !["Account # / MRN", "CPT", "Claim kind"].some((x) => h.includes(x)), h); ok("the refused one gets no width instead", OD.calls.some((x) => /range\(address='G:G'\)\/format$/.test(x)));
+  ok("the choices are in", colVals(OD.books.get(F1).sheets.Lists, "I").includes("Dropdown Test9") && (await waiting(C1)).todo === 0, await waiting(C1)); OD.oneOnly = false; OD.noHideAt = "";
 }
 S("4. The appointment sheet");
 {

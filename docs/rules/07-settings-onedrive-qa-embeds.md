@@ -120,7 +120,7 @@ the file should be updated".
 - **In the Excel soon, and a real drop down** (owner, 30 Dec 2026, on a real client: "it didn't get updated in the excel file"; server 2.296.0):
   the run right after a save has 30 seconds (Cloudflare); cut off, it left the ledger locked for 5 minutes. Now the lock ends with it, the
   every-minute job goes on with it before it reads the ledgers, all writes of a file go in one Graph session (`graphSession`), two files at a
-  time. An added List or Yes / No column gets its drop down in the file itself (`colsDropsToFile`): choices on the Lists tab from column O, the
+  time, the choices first, then one column at a time: a refused one never stops the rest, and the page says why. An added List or Yes / No column gets its drop down in the file itself (`colsDropsToFile`): choices on the Lists tab from column O, the
   rule in the .xlsx, only when nobody changed the file for a minute and only over the version that was read. A header's filter arrow never
   shows the choices: they are in the cells. (Checks: suite277; live: the workflow test's last step, `WFT_COLS`.)
 - **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
