@@ -1,4 +1,4 @@
-/* Suite 256 (server 2.277.0; owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt
+/* Suite 256 (server 2.279.0; owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt
    accountable person's account", "this is for all the scopes"). Made-up people only. */
 import vm from "vm"; import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";

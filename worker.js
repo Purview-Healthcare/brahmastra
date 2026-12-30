@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.277.0";
+const VERSION = "2.279.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -400,7 +400,7 @@ const SCHEMA = [
   // Everyone's own tasks (2.230.0): kept from a notification, or typed; remind_at is the task's time, when it has one
   `CREATE TABLE IF NOT EXISTS user_todos (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, view TEXT NOT NULL DEFAULT '', params TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, remind_at INTEGER, done_at INTEGER)`,
   `CREATE INDEX IF NOT EXISTS idx_user_todos ON user_todos (user_id, done_at)`,
-  // 2.277.0: who was taken off a desk (or AR) of a client card, as its person or backup ('lead') or as one who works it ('resp'), and when their claims moved on (roleLeft)
+  // 2.279.0: who was taken off a desk (or AR) of a client card, as its person or backup ('lead') or as one who works it ('resp'), and when their claims moved on (roleLeft)
   `CREATE TABLE IF NOT EXISTS role_left (client_id TEXT NOT NULL, user_id TEXT NOT NULL, desk TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'lead', at INTEGER NOT NULL, moved_at INTEGER, by_name TEXT NOT NULL DEFAULT '', PRIMARY KEY (client_id, user_id, desk))`,
   `CREATE INDEX IF NOT EXISTS idx_role_left_user ON role_left (user_id)`,
   // Feedback (2.230.0): a row a person and period (day, week) or one-on-one, due, sent, read or missed; the supervisors' comments; the
@@ -8662,7 +8662,7 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
   return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
 }
-/* ---- 2.277.0 (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable
+/* ---- 2.279.0 (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable
    person's account", "this is for all the scopes") ----
    Someone taken off a client card (as the person or a backup of a desk or of AR, or as one who works the desk) is kept in role_left, and
    their open claims of that client and desk move on at once: to the person the card names now. Who only worked the desk (Responsible):
@@ -8749,6 +8749,7 @@ async function moveLeftClaims(env, cl, r, users, byId, name) {
   }
   if (moved.size) {
     await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), to.id, now, str(`${moved.size} open ${SERVICE_NAME[r.desk]} claim${moved.size === 1 ? "" : "s"} of ${cl.name} moved from ${name || "someone"}, who was taken off the client.`, 300), r.desk === "ar" ? "queue" : "handoffs", cl.id);
+    if (byId.has(P)) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), P, now, str(`${moved.size} open ${SERVICE_NAME[r.desk]} claim${moved.size === 1 ? " was" : "s were"} taken off your list: you were taken off ${cl.name}, so ${moved.size === 1 ? "it" : "they"} went to ${r.role === "resp" ? "who works it now" : to.name}.`, 300), r.desk === "ar" ? "queue" : "handoffs", cl.id);
     await audit(env, who, "client.claimsMoved", cl.id, `${SERVICE_NAME[r.desk]}: ${moved.size} open claims of ${name} moved to ${r.role === "resp" ? "who works it now" : to.name}`);
   }
   return moved.size;
@@ -24043,7 +24044,7 @@ const WORKER = {
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
-      // 2.277.0: the claims of someone taken off a client card first (one still to move, and once those from before)
+      // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
