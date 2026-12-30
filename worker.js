@@ -8287,7 +8287,7 @@ async function graphSession(tok, t, fn) {
 async function colsToFile(env, tok, t, clientId, file, cfg0, layout, lockMs = LEDGER_LOCK_MS) {
   const F = COLS_FILES[file], cfg = COLS_PLANNED(file) && !cfg0.hide.has(PLAN_COL) && !colsOwnPlan(cfg0.add) ? { ...cfg0, add: [{ h: PLAN_COL, k: "text" }, ...cfg0.add] } : cfg0;
   // the columns and choices are in, only a drop down is left: not written again each time (that would keep the file from being still)
-  const step = file + "#cols", half = () => one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, step, t.itemId, cfg.v),
+  const step = file + "#cols", half = async () => (F.kind || file === "ev") && one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, step, t.itemId, cfg.v),
     halfDone = () => run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, step, t.itemId, cfg.v, Date.now());
   if (t.ledger) {
     // never while the ledger's own sync writes in it
