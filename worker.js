@@ -14429,6 +14429,25 @@ const WFT_OLD_AGAIN = ["The same inventory is uploaded again: closed and waiting
   X.cell("l", "ar", o.l && !p.ids.includes(o.l.id) && o.l.state !== "open" ? "Waits for its day" : "Offered for allocation", !!o.l && !p.ids.includes(o.l.id) && o.l.state !== "open", "Not in allocation before its follow-up date");
   X.check("Allocation offers no closed and no waiting claim", !p.ids.length, p.names.join(", ")); X.check("An empty preview says why", !!p.ids.length || !!p.reason, "no reason given");
 }];
+const wftAuditErr = async (X, env, want) => {
+  const e = (await qaErrors(env))[0], ents = (await X.as("al", "qaa.claims", { client_id: X.cid, day_from: addDays(X.today, -1), day_to: X.today })).rows;
+  for (const [k, c] of Object.entries(want)) { const r = ents.find((x) => c && x.claim_id === c.id); X.cell(k, "audit", r ? "On AR's audit list" : "Not on AR's audit list", !!r, "The biller's work is on Audit › Claims");
+    if (r) await X.as("al", "qaa.save", { note_id: r.note_id || r.id, errors: [{ key: e.key, note: "Test: the note is not complete" }], qa_note: "Test: please look at this claim again", suggestion: "Test: correct the note", submit: true }); }
+};
+// the auditor's count and the biller's list, claim by claim: the same, wherever the claim is now
+const wftSameRework = async (X, want, when) => {
+  const n = Object.keys(want).length, open = (await X.as("al", "qaa.rework", {})).rows.filter((r) => r.client_id === X.cid && !r.done_at), q = (await X.as("bi", "qaa.myRework", {})).rows.filter((r) => r.client_id === X.cid), me = (await X.as("bi", "qaa.mine", {})).rows.filter((r) => r.client_id === X.cid && r.rework_open);
+  const on = (c) => !!c && q.some((x) => x.claim_id === c.id), has = Object.values(want).filter(on).length;
+  X.check(`${when}: the auditor and the biller count the same rework`, open.length === n && me.length === n && has === n, `auditor ${open.length}, My quality ${me.length}, the biller's list ${has}, audited ${n}`);
+  for (const [k, c] of Object.entries(want)) X.cell(k, "audit", on(c) ? "Rework, on the biller's list" : "Rework, not on the biller's list", on(c), "On the biller's list, as the auditor counts it");
+};
+const WFT_REWORK_DESK = ["Audit errors on claims at Posting and Submission: the biller sees them", async (X, env) => { const ar = await X.claims(), want = { a: (ar.a || [])[0], b: (ar.b || [])[0] }; await wftAuditErr(X, env, want); await wftSameRework(X, want, "At the desks"); }];
+const WFT_REWORK = ["Audit errors: the biller has every rework claim the auditor counts", async (X, env) => {
+  const o = await X.old(), ar = await X.claims(), want = { a: (ar.a || [])[0], b: (ar.b || [])[0], j: o.j, k: o.k }; await wftAuditErr(X, env, { j: o.j, k: o.k }); await wftSameRework(X, want, "In the end");
+  // taking work back never drops a claim that waits for rework, and it is not offered to another biller
+  const q = await X.mine(); await X.as("al", "alloc.unassign", { client_id: X.cid, user_id: wftUid("bi") }); const q2 = await X.mine(), p = await wftPool(X, "k"), gone = Object.entries(want).filter(([k, c]) => c && q.some((x) => x.id === c.id) && !q2.some((x) => x.id === c.id)).map(([k]) => WFT_ALL[k][0]);
+  X.check("Taking claims back leaves the rework with the biller", !gone.length, "lost: " + gone.join(", ")); X.check("A rework claim is not offered in allocation", !Object.values(want).some((c) => c && p.ids.includes(c.id)), p.names.join(", "));
+}];
 const WFT_AUDIT = ["The audit", async (X, env) => {
   const from = addDays(X.today, -1), s = await X.as("sl", "sqa.list", { client_id: X.cid, from, to: X.today }), by = X.byKey(s.rows.slice().sort((a, b) => a.row_no - b.row_no));
   for (const k of ["a", "c", "d"]) X.cell(k, "audit", by[k] ? "On the audit list" : "Not on the audit list", !!by[k], "On Audit › Submission of the team lead");
@@ -14480,7 +14499,7 @@ const WFT_NEXT = ["Next month's ledger", async (X, env) => {
   const next = ledgerNextMonth(), { ledger } = await ledgerMake(env, null, X.cid, "submission", next), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === ledger.id);
   X.check("Next month's ledger is made, the team can open it, in the same mode", !!l && l.next === true && l.mode === "live" && !!l.web_url, l && { next: l.next, mode: l.mode, link: !!l.web_url });
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_LAST];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
 const WFT_WALK = {
   rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],

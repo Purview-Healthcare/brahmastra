@@ -81,7 +81,7 @@ const before = await sum(); let mid = null;
   for (let i = 0; process.env.WFT_DUMP && i < 4; i++) { await cron(); NOW += 60000; } if (process.env.WFT_DUMP) await dump("wft_run", "running");
   const { g, n } = await walk(); await dump("wft_last", "passed"); ok("it ends, in under 40 minutes", !g.run && g.last && n < 40, [n, g.run]);
   for (const w of g.last.ways) { ok(`${w.label}: all steps, nothing wrong`, !w.stopped && w.step === w.steps.length && !w.bad.length && w.checks.length > 15 && w.checks.every((c) => c.ok), [w.stopped, w.bad, w.checks.filter((c) => !c.ok)]);
-    const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && a.audit.t === "Audited", a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
+    const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && /^(Audited|Rework, on)/.test(a.audit.t), a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
   ok("the result: passed and clean", g.last.state === "passed" && g.last.clean === true && g.last.failed === 0 && g.hist.length === 1, g.last.state);
 }
 
