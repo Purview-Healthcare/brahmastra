@@ -112,6 +112,18 @@ is written as the date. A claim with several rows keeps, under each service line
 200,000 characters gets only its longest cells shortened, never a column dropped. A file loaded again brings its own columns; the patient
 details added by hand ("Details · ...") and what data entry typed in a ledger stay beside them. The same for the patient details file and the
 desk upload. Claims loaded before keep what was kept then: load the file again to get the rest.
+**One row per CPT** (owner, 30 Dec 2026, server 2.297.0 / page 2.347.0, "specifically this is the scene for this client"): Hagion's file has as many
+rows as the claim has CPTs. Upload inventory has the tick **<client>'s file has one row per CPT: join them into one claim** (on for Hagion from the
+start, off for every other client; kept for the client, changed by who may edit it). With it on a file never loads at once: the page first shows
+how many rows became how many claims, with examples.
+- **Which rows are one claim:** the same claim number. A row with an empty number, or with only its CPT, goes to the claim it stands under, or to the
+  file's one claim of that patient, DOS and payer. Two claim numbers of one patient and DOS stay two claims (Hagion's own cleaned files keep them
+  apart, with different statuses), and the page says how many. Second choice, for a file that numbers every CPT: same patient, DOS and payer.
+- **Money:** each CPT's amount is added. When 9 of 10 joined claims (three at least) have one same amount on all their rows, the file repeats the
+  claim's total: it counts once. The team lead sees which one it is and can change it.
+- Every CPT stays on the claim (CPT box and Lines, with its own amount and whatever its row says that the first does not).
+- Words in a cell with a date format are read as words (Hagion's heading DOS From was "Invalid Date"). Work date wins over DOW when a file has both.
+  (Check: suite278; pictures: shot-cptjoin.cjs.)
 **Data entry's ledgers** (Fax entry, Submission): every filled column goes on the claim the ledger adds, also a column the team added to the
 sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a
 line on the timeline; never a second claim. Only claims the ledger added, Live, not closed or posted. A cell made empty, a DOS that is no

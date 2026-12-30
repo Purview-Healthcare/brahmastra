@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.294.0";
+const VERSION = "2.297.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -666,7 +666,9 @@ const EXTRA_COLUMNS = {
     // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
-    ["files_show_json", "TEXT NOT NULL DEFAULT ''"]],
+    ["files_show_json", "TEXT NOT NULL DEFAULT ''"],
+    // 2.297.0 (owner, 30 Dec 2026): the client's inventory file has one row per CPT (joinOf): {"on":true,"by":"number","money":"auto"}
+    ["inv_join_json", "TEXT NOT NULL DEFAULT ''"]],
   // 2.286.0 (owner, 30 Dec 2026): the client's own drop down choices, by list (colsLists): { id: { off: [], add: [] } }
   client_columns: [["lists_json", "TEXT NOT NULL DEFAULT '{}'"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
@@ -2092,6 +2094,10 @@ const subCountClient = (c) => !!c && /\bNAEC\b/i.test((c.code || "") + " " + (c.
    should scope wise"): the client card says, for each scope, whether its team sees the ledger and the production files. No: they see their
    claims to work and today's work, earlier days as a count by date (subwork.mine). Not answered: as it always was, and NAEC's Submission is No.
    Rejections not asked follow Submission: the same desk does them. Never for leads, backups, team leads or the admin (showFor). */
+/* 2.297.0 (owner, 30 Dec 2026, "specifically this is the scene for this client"): Hagion's inventory file has one row per CPT, so the upload page
+   joins them into one claim (buildClaims in app.jsx). On for Hagion until someone changes it; any other client can switch it on. */
+const joinOf = (c) => { const j = jsonObj(c && c.inv_join_json), on = typeof j.on === "boolean" ? j.on : /^hagion\b|^hagion_/i.test(String((c && c.name) || "").trim());
+  return { on, by: j.by === "visit" ? "visit" : "number", money: j.money === "add" || j.money === "once" ? j.money : "auto" }; };
 const SHOW_SCOPES = ["ar", "posting", "submission", "rejection"];
 const showOf = (c) => { const m = jsonObj(c && c.files_show_json), v = (k) => (m[k] === "yes" || m[k] === "no" ? m[k] : ""), sub = v("submission") || (subCountClient(c) ? "no" : ""); return { ar: v("ar"), posting: v("posting"), submission: sub, rejection: v("rejection") || sub }; };
 const showScopesOf = (user) => { const d = deskOf(user); return d === "both" ? ["posting", "submission", "rejection"] : d === "submission" ? ["submission", "rejection"] : d ? [d] : ["ar"]; };
@@ -15086,7 +15092,7 @@ const OPS = {
     const colsWaiting = (c) => (c.active ? LEDGER_KINDS.filter((k) => jsonList(c.scope_json).includes(k) && ![...colAll, ...hadLg].some((r) => r.client_id === c.id && r.file === k)).map((k) => LEDGER_LABEL[k]) : []);
     // a team that does not see the files gets no link to the client's folders (2.278.0)
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
-    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), inv_join: joinOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
@@ -19100,6 +19106,16 @@ const OPS = {
   /* Closed claims an upload opened again before 2.260.0, still on a list or in the pool with nothing done on them since: the team lead sees
      them on Upload inventory and closes them again (close: true, only the ids shown). Also the claims Posting completed: opened by an upload, or left
      open for AR by a ledger. Never a claim only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
+  "inventory.joinCpt": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, inv_join_json FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Pick a client.");
+    editableOr(user, c.id);
+    if (typeof payload.on !== "boolean") throw bad("Say if the file has one row per CPT: on or off.");
+    const was = joinOf(c), j = joinOf({ inv_join_json: JSON.stringify({ on: payload.on, by: payload.by, money: payload.money }) });
+    await run(env, "UPDATE clients SET inv_join_json = ? WHERE id = ?", JSON.stringify(j), c.id);
+    if (JSON.stringify(was) !== JSON.stringify(j)) await audit(env, user, "inventory.joinCpt", c.id, j.on ? `on: ${j.by === "visit" ? "same patient, DOS and payer" : "same claim number"}; amounts ${{ add: "added up", once: "counted once", auto: "read from the file" }[j.money]}` : "off");
+    return { ok: true, inv_join: j };
+  },
   "inventory.cameBack": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");
