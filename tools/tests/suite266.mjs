@@ -109,6 +109,11 @@ S("The team can open it");
   ok("the poster gets January's Posting ledger", p && p.kind === "posting" && p.next === true && /^https/.test(p.web_url), p);
   ok("December's is not marked next", dec && dec.next === false, dec);
 }
+S("The newest month is on top");
+{
+  const ls = (await A("ledger.list", {})).ledgers.filter((l) => l.client_id === rec.id && l.kind === "submission");
+  ok("January 2027, then December 2026", ls.length > 1 && ls[0].month === "2027-01" && ls[1].month === "2026-12", ls.map((l) => l.month));
+}
 S("REC: two sheets, Live as the Fax entry ledger it replaces");
 {
   const [l] = await rows("SELECT * FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2027-01'", rec.id), [f] = await rows("SELECT active FROM ledgers WHERE id = 'fx1'");
@@ -120,7 +125,7 @@ S("REC: two sheets, Live as the Fax entry ledger it replaces");
 S("Until the 1st");
 {
   for (let i = 0; i < 4; i++) { NOW += 130000; await minute(); }
-  ok("Brahmastra does not read January's by itself, it reads December's", (await rows("SELECT COUNT(*) AS n FROM ledgers WHERE month = '2027-01' AND active = 1 AND last_sync_at IS NOT NULL"))[0].n === 0 && (await rows("SELECT COUNT(*) AS n FROM ledgers WHERE month = '2026-12' AND last_sync_at IS NOT NULL"))[0].n > 0);
+  ok("Brahmastra reads January's by itself too, and December's (2.288.0)", (await rows("SELECT COUNT(*) AS n FROM ledgers WHERE month = '2027-01' AND active = 1 AND last_sync_at IS NULL"))[0].n === 0 && (await rows("SELECT COUNT(*) AS n FROM ledgers WHERE month = '2026-12' AND last_sync_at IS NOT NULL"))[0].n > 0);
   const h = (await A("health.data", {})).clients.find((c) => c.name === "Hilltop Eye Care");
   ok("Data health does not call it old", h.ledgers.filter((x) => x.month === "2027-01").every((x) => !x.old && !x.bad), h && h.ledgers);
   const d = (await rows("SELECT id FROM ledgers WHERE client_id = ? AND kind = 'submission' AND month = '2026-12'", hill.id))[0];
