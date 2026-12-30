@@ -1,4 +1,4 @@
-/* Suite 251 (owner, 30 Dec 2026; server 2.271.0 / page 2.315.0): NAEC's claims take the insurance the PMS has (the file's PlanName) when the file's
+/* Suite 251 (owner, 30 Dec 2026; server 2.271.0 / page 2.316.0): NAEC's claims take the insurance the PMS has (the file's PlanName) when the file's
    CarrierName is another one or empty; claims loaded before are put right from Upload inventory. Made-up people and claims only. */
 import { S, ok, done, setup, SUN_B } from "./qa_common.mjs";
 const T = await setup();
@@ -75,6 +75,12 @@ S("5. The submission file and the Master Conso say the Carrier");
   const d = await TI("inventory.pmsPayer", { client_id: sun.id }); await TI("inventory.pmsPayer", { client_id: sun.id, fix: true, ids: d.ids }); r = right(await look());
   ok("the button gives the same names", d.count === 4 && Object.values(r).every(Boolean), [d.rows, r]);
   ok("and nothing is left", (await TI("inventory.pmsPayer", { client_id: sun.id })).count === 0);
+}
+S("5b. Carrier and Plan stay two names");
+{
+  const r = (await TI("claims.list", { client_id: sun.id, state: "open", page_size: 50 })).rows.find((x) => x.claim_no === "880002");
+  ok("the Claims list has both", r && /^BLUE CROSS/.test(r.payer) && r.plan === "HealthPlus", r);
+  const c = await claim(2); ok("so does the claim, with the file's own name", c.plan === "HealthPlus" && c.carrier === "HealthPlus" && /^BLUE CROSS/.test(c.payer), c);
 }
 S("6. A file with the PMS's own Carrier and Plan columns");
 {

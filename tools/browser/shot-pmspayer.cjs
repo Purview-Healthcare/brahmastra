@@ -14,13 +14,18 @@ const OUT = process.env.OUT || "/tmp/shots"; require("fs").mkdirSync(OUT, { recu
   const no = await p.evaluate(async () => {
     const cl = (await window.__rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name)), list = (await window.__rpc("claims.list", { client_id: cl.id, state: "open", page_size: 200 })).rows;
     await window.__sql("UPDATE clients SET name = 'NAEC (demo)' WHERE id = ?", cl.id);
-    const P = [["Versant Health", "Blue Cross Blue Shield of New York Central"], ["", "Eyemed Manual Plan"], ["Aetna", "Emblem Health"], ["UHC", "Spectera - Vision Only"]];
-    for (let i = 0; i < P.length; i++) await window.__sql("UPDATE claims SET claim_no = ?, patient = ?, payer = ?, carrier = ?, plan = ? WHERE id = ?", "DEMO-100" + (i + 1), "Testpatient " + (i + 1), P[i][0], P[i][0], P[i][1], list[i].id);
+    await window.__sql("INSERT INTO subled_master (client_id, uid, ckey, payer, day, at) VALUES (?, 'DEMO-1002-X', 'claim:demo-1002', 'BLUE CROSS BLUE SHIELD OF NEW YORK EMPIRE', '2026-11-20', 1)", cl.id);
+    const P = [["Versant Health", "Blue Cross Blue Shield of New York Central"], ["HealthPlus", "HealthPlus"], ["Aetna", "Emblem Health"], ["UHC", "Spectera - Vision Only"]];
+    for (let i = 0; i < P.length; i++) await window.__sql("UPDATE claims SET claim_no = ?, patient = ?, payer = ?, carrier = ?, plan = ?, priority = 999 - ? WHERE id = ?", "DEMO-100" + (i + 1), "Testpatient " + (i + 1), P[i][0], P[i][0], P[i][1], i, list[i].id);
     return list[0].id;
   });
   await t(9000); // the New Year show after sign-in
   await p.reload(); await t(5000);
-  const claimShot = async (n) => { await p.evaluate((id) => { location.hash = "#/claims/" + id; }, no); await t(4000); await p.screenshot({ path: path.join(OUT, n) }); };
+  const claimShot = async (n) => {
+    await p.evaluate(() => { location.hash = "#/claims"; }); await t(3500);
+    await p.screenshot({ path: path.join(OUT, n.replace(".png", "-list.png")) });
+    await p.locator('tr.click:has-text("DEMO-1002")').first().click(); await t(3000); await p.screenshot({ path: path.join(OUT, n) }); await p.keyboard.press("Escape"); await t(500);
+  };
   await claimShot("1-claim-before.png");
   await p.evaluate(() => { location.hash = "#/inventory"; }); await t(2500);
   await p.locator(".main .combo-ctl").first().click(); await t(200); await p.keyboard.type("NAEC"); await t(250); await p.locator('.combo-item:has-text("NAEC")').first().click(); await t(9000);

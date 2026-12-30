@@ -11685,6 +11685,14 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
+// the PlanName of a claim, for the Submission ledger page: the submission file's, else the claim's in AR
+async function subledPlans(env, clientId) {
+  const own = new Map(), ar = new Map();
+  for (const r of await all(env, "SELECT ckey, COALESCE(json_extract(raw_json, '$.Plan'), json_extract(raw_json, '$.PlanName')) AS p, COALESCE(json_extract(raw_json, '$.Carrier'), json_extract(raw_json, '$.CarrierName')) AS c FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)", clientId)) {
+    const k = subledSplitKey(r.ckey)[0]; if (r.p) own.set(k, [...(own.get(k) || []), [String(r.p).trim(), r.c]]); }
+  for (const r of await all(env, "SELECT claim_no, plan, payer FROM claims WHERE client_id = ? AND plan <> ''", clientId)) ar.set(subledKey(r.claim_no), [[r.plan, r.payer]]);
+  return (claimNo, payer) => { const k = subledKey(claimNo), hit = (xs) => (xs || []).find(([, c]) => subledSamePayer(c, payer)); return ((k && (hit(own.get(k)) || hit(ar.get(k)))) || [""])[0]; };
+}
 /* 2.270.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
    remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
    (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
@@ -18150,7 +18158,7 @@ const OPS = {
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const w = where.length ? "WHERE " + where.join(" AND ") : "";
     const total = (await one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(c.balance),0) AS amt FROM claims c ${w}`, ...params)) || { n: 0, amt: 0 };
-    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.billed, c.lines, c.age_days, c.bucket, c.tier,
+    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.balance, c.billed, c.lines, c.age_days, c.bucket, c.tier,
         c.status_class, c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.last_worked_on, c.follow_up_on, c.priority, c.priority_reason, c.priority_set, c.priority_set_label, c.state, c.state_reason,
         c.assigned_to, c.assigned_at, c.completed_at, c.skips, c.escalated, c.touches, c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action,
         c.last_note, c.updated_at, c.handoff_status, u.name AS assigned_name, l.name AS location_name${followupsMin(payload) ? ", " + FOLLOWUPS_N_COL : ""}
@@ -21571,6 +21579,8 @@ const OPS = {
     const before = await ledgerBefore(env, lg, rs);
     // 2.270.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
     const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
+    // the plan beside the carrier (owner, 30 Dec 2026: keep both), from the submission file, else from the claim in AR
+    const planOf = lg.kind === "submission" ? await subledPlans(env, lg.client_id) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
@@ -21581,6 +21591,7 @@ const OPS = {
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
+        if (planOf) { const p = planOf(r.claim_no, o.Payer || r.payer); if (p) rr.plan = p; }
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
         // SAAG the AR biller saved on the claim (or, before any entry, the SAAG in the client's file)
         const cb = lg.kind === "posting" && (xlNum(d.Paid) < 0 || /charge\s*-?\s*back|take\s*-?\s*back|recoup/i.test(xlStr(d["Payment type"]) + " " + xlStr(d.Comment)));
