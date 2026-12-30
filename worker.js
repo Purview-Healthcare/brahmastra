@@ -11595,11 +11595,19 @@ async function pmsNames(env, clientId, claimNos) {
   const isPlanOf = (c, p) => subledSamePayer(c, p) || pmsPair(c, p) || !!(plans.get(normText(p)) || new Map()).has(normText(c));
   return (payer, plan, claimNo) => {
     const p = String(plan || "").replace(/\s+/g, " ").trim(); if (noPayer(p)) return "";
-    const xs = of.get(subledKey(claimNo)) || [], own = noPayer(payer) ? "" : String(payer).trim(), give = (n) => (own && (subledSamePayer(own, n) || pmsPair(own, n)) ? "" : n.slice(0, 160));
+    const xs = of.get(subledKey(claimNo)) || [], own = noPayer(payer) ? "" : String(payer).trim(), own1 = normText(own);
+    // the entire name (owner, 30 Dec 2026: "read entire name from inventory"): BCBS, UHC or a name cut at 18 letters is written in full; one that is full already stays
+    const give = (n) => (own && (normText(n) === own1 || (names.has(own1) && subledSamePayer(own, n))) ? "" : n.slice(0, 160));
+    // the one Carrier of the PMS a plan's name says (VSP Signature: VSP); Blue Cross has many, so never a guess there
+    const known = (...more) => { if (names.has(normText(p))) return names.get(normText(p)); if (/blue|bcbs/i.test(p)) return ""; const m = [...names.values()].filter((n) => [p, ...more].every((x) => subledSamePayer(n, x))); return m.length === 1 ? m[0] : ""; };
+    const whole = () => { if (names.has(own1)) return ""; const n1 = known(own); if (n1) return give(n1);
+      return subledSamePayer(own, p) && (/^(bcbs|uhc|cps)$/i.test(own) || (own.length >= SUBLED_CUT && normText(p).startsWith(own1))) ? give(p) : ""; };
+    // the PlanName is itself a Carrier of the PMS, and the claim was filed to that insurance
+    if (names.has(normText(p)) && xs.some((x) => subledSamePayer(x.n, p))) return give(names.get(normText(p)));
     const hit = xs.find((x) => isPlanOf(x.n, p)); if (hit) return give(hit.n);
     if (xs.length && xs.every((x) => subledSamePayer(x.n, xs[0].n)) && ![...names.values()].some((n) => subledSamePayer(n, p))) return give(xs[0].n);
     const one1 = [...(plans.get(normText(p)) || new Map()).values()]; if (one1.length === 1) return give(one1[0]);
-    return own && isPlanOf(own, p) ? "" : give(p);
+    return own && isPlanOf(own, p) ? whole() : give(known() || p);
   };
 }
 /* NAEC's open claims whose payer is not the PMS's carrier, each with the right name (to). user: only what they may edit; none: the system itself. */
@@ -11631,6 +11639,12 @@ async function pmsCron(env) {
     const mark = `1:${t.m}:${t.u}`, key = "pms_payer:" + c.id;
     if ((await getSetting(env, key, "")) === mark) continue;
     fixed += await pmsPutRight(env, c.id, { id: null, name: "Brahmastra" }, await pmsWrong(env, c.id, null, null));
+    // the TFL and AFL days saved under the short name also count for the same insurance's full name
+    const lim = new Map((await all(env, "SELECT payer_key, tfl_days, afl_days, note FROM payer_limits WHERE client_id = ?", c.id)).map((l) => [l.payer_key, l]));
+    if (lim.size) for (const r of await all(env, "SELECT DISTINCT payer, carrier FROM claims WHERE client_id = ? AND carrier <> '' AND payer <> carrier", c.id)) {
+      const l = lim.get(payerKey(r.carrier)), k = payerKey(r.payer); if (!l || !k || lim.has(k) || !subledSamePayer(r.payer, r.carrier)) continue;
+      lim.set(k, l); await run(env, "INSERT INTO payer_limits (client_id, payer_key, payer, tfl_days, afl_days, note, source, updated_at, updated_by_name) VALUES (?,?,?,?,?,?,'full name',?,'Brahmastra') ON CONFLICT DO NOTHING", c.id, k, r.payer, l.tfl_days, l.afl_days, l.note, Date.now());
+    }
     await setSetting(env, key, mark);
   }
   return { fixed };
@@ -18272,6 +18286,9 @@ const OPS = {
       one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(balance),0) AS amt FROM claims ${(where.length ? w + " AND " : "WHERE ")} state = 'completed' AND follow_up_on <> '' AND follow_up_on <= ?`, ...params, today),
       one(env, `SELECT COUNT(*) AS n FROM claims ${(where.length ? w + " AND " : "WHERE ")} escalated = 1 AND state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("claims")}`, ...params),
     ]);
+    // the plans under each carrier (owner, 30 Dec 2026: "both carrier & in sub mention plan")
+    const plansOf = new Map(); for (const r of await all(env, `SELECT payer, plan, COUNT(*) AS n FROM claims ${ww} AND plan <> '' GROUP BY payer, plan ORDER BY n DESC`, ...params)) plansOf.set(r.payer, [...(plansOf.get(r.payer) || []), { plan: r.plan, n: r.n }]);
+    for (const r of payers) { const ps = plansOf.get(r.payer) || []; r.plans = ps.slice(0, 3); r.plans_more = Math.max(0, ps.length - 3); }
     // Follow-up date passed and nobody has touched the claim since: these need a biller again.
     const overdue = await one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(balance),0) AS amt FROM claims ${(where.length ? w + " AND " : "WHERE ")} state = 'completed' AND follow_up_on <> '' AND follow_up_on < ? AND ${INV_NO_OPEN_HO.replace("c.id", "claims.id")}`, ...params, today);
     const [workBuckets, saagStatuses, byLocation] = await Promise.all([
@@ -18947,7 +18964,7 @@ const OPS = {
     if (payload.state) { where.push("c.state = ?"); params.push(str(payload.state, 20)); }
     if (payload.client_id) { where.push("c.client_id = ?"); params.push(str(payload.client_id, 60)); }
     if (payload.location_id) { where.push("c.location_id = ?"); params.push(str(payload.location_id, 60)); }
-    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.age_days, c.bucket, c.tier, c.status_class,
+    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.balance, c.age_days, c.bucket, c.tier, c.status_class,
         c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.follow_up_on, c.priority, c.priority_reason, c.state, c.assigned_at, c.started_at, c.completed_at, c.skips, c.escalated,
         c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action, c.last_worked_on, c.handoff_status, cl.name AS client_name, l.name AS location_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
@@ -19022,7 +19039,7 @@ const OPS = {
   "history.mine": async ({ env, user, payload }) => {
     const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), cut = await subCountIds(env, user);   // NAEC's submitters: counts by date instead (subwork.mine)
     const rows = await all(env, `SELECT nt.id AS note_id, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.created_at, nt.status, nt.sub_status, nt.action, nt.bucket, nt.effective, nt.note_action, nt.edited_at,
-        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
+        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ?${cut.length ? " AND c.client_id NOT IN (SELECT value FROM json_each(?))" : ""} ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to, ...(cut.length ? [JSON.stringify(cut)] : []));
     // Where each claim stands with Payment posting / Submission now (the latest hand-off), so the biller sees it the moment the desk acts.
@@ -19160,7 +19177,7 @@ const OPS = {
     const paged = payload.page != null, size = paged ? Math.max(1, Math.min(5000, Math.round(num(payload.page_size, 5000)))) : 5000;
     const page = paged ? Math.max(1, Math.round(num(payload.page, 1))) : 1;
     const rows = await all(env, `SELECT nt.created_at, nt.user_name, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.status, nt.sub_status, nt.action, nt.bucket AS work_bucket, nt.effective, nt.note_action, nt.fields_json, nt.edited_at,
-        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider,
+        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider,
         c.balance, c.billed, c.age_days, c.bucket, c.tier, c.status_class, c.state, c.inventory_kind, c.worked_before, c.file_status, c.file_sub_status, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")} ORDER BY ${paged ? "nt.created_at, nt.id" : "nt.created_at DESC, nt.id"} LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size);
     const total = ((await one(env, `SELECT COUNT(*) AS n FROM notes nt JOIN claims c ON c.id = nt.claim_id WHERE ${where.join(" AND ")}`, ...params)) || {}).n || 0;

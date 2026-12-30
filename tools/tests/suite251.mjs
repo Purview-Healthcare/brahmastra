@@ -25,13 +25,13 @@ S("2. Claims loaded before");
 {
   await sql("UPDATE claims SET state = 'closed' WHERE client_id = ? AND claim_no = '880009'", sun.id);
   const d = await TI("inventory.pmsPayer", { client_id: sun.id }), nos = d.rows.map((r) => r.claim_no).sort().join();
-  ok("the list has the wrong and the empty ones only, no closed one", nos === "880001,880002,880003", d.rows);
+  ok("the list has the wrong and the empty ones only, no closed one", nos === "880001,880002,880003,880005", d.rows);
   ok("the list shows the old and the PMS name", (d.rows.find((r) => r.claim_no === "880001") || {}).to === BC);
   let no = null; try { await as(TOK[SUN_B[0]])("inventory.pmsPayer", { client_id: sun.id, fix: true, ids: d.ids }); } catch (e) { no = e; } ok("a biller cannot change them", !!no);
   no = null; try { await LE("inventory.pmsPayer", { client_id: sun.id, fix: true, ids: d.ids }); } catch (e) { no = e; } ok("nor another client's lead", !!no);
   ok("still as they were", (await claim(1)).payer === "Versant Health");
   const all = await q("SELECT id FROM claims WHERE client_id = ?", sun.id), r = await TI("inventory.pmsPayer", { client_id: sun.id, fix: true, ids: all.map((x) => x.id) });
-  ok("only the wrong ones change", r.fixed === 3 && r.skipped === all.length - 3, r);
+  ok("only the wrong ones change", r.fixed === 4 && r.skipped === all.length - 4, r);
   const c = await claim(1); ok("the PMS name is the payer, the old one stays as carrier", c.payer === BC && c.carrier === "Versant Health", c);
   ok("an empty one is filled", (await claim(3)).payer === "Davis Vision - Manual Plan");
   ok("the claim's history says it", (await q("SELECT * FROM claim_events WHERE claim_id = ? AND kind = 'insurance'", c.id)).length === 1);
@@ -44,7 +44,7 @@ S("3. A new upload");
   ok("another insurance: the PMS one", p[1] === BC && p[9] === "Emblem Health", p);
   ok("#N/A or empty: the PMS one", p[2] === "Eyemed Manual Plan" && p[3] === "Davis Vision - Manual Plan", p);
   ok("a known pair keeps the carrier", p[4] === "Davis Vision - Man" && p[6] === "UHC" && p[7] === "Medicare", p);
-  ok("one insurance, two names: the carrier's; no plan: as in the file", p[5] === "BCBS" && p[8] === "Aetna", p);
+  ok("BCBS is written in full; no plan: as in the file", p[5] === "Blue Cross Blue Shield of New York Empire" && p[8] === "Aetna", p);
   ok("the old name is kept as carrier", (await claim(1)).carrier === "Versant Health");
   await up(FILE); ok("the same file again: same claims, same names", (await claim(1)).payer === BC && (await q("SELECT id FROM claims WHERE client_id = ?", sun.id)).length === 9);
   const cut = FILE.slice(0, 1).map((r) => r.filter((_, i) => i !== 3)); await up(cut, NOPLAN);
@@ -66,14 +66,14 @@ S("5. The submission file and the Master Conso say the Carrier");
   await sql("INSERT INTO subled_claims (client_id, ckey, at, raw_json) VALUES (?,?,?,?)", sun.id, "claim:880007|ins:x", now, JSON.stringify({ Carrier: EMP, Plan: "HEALTHPLUS" }));
   const F2 = [row(1, BC, "Versant Health"), row(2, "HealthPlus", "HealthPlus"), row(3, "Fidelis", "Fidelis"), row(4, "General Vision Services", "General Vision Ser"), row(5, "Emblem Health", "Emblem Health"), row(6, "Oxnard Plan", "Oxnard Plan"), row(7, "HealthPlus", "HealthPlus")];
   const look = async () => { const p = {}; for (let i = 1; i <= 7; i++) p[i] = (await claim(i)).payer; return p; };
-  const right = (p) => ({ old: p[1] === BC, plan: p[2] === EMP && p[7] === EMP, fid: p[3] === "DAVIS VISION", gvs: p[4] === "General Vision Ser", second: p[5] === "Emblem Health", two: p[6] === "Oxnard Plan" });
+  const right = (p) => ({ old: p[1] === BC, plan: p[2] === EMP && p[7] === EMP, fid: p[3] === "DAVIS VISION", gvs: p[4] === "General Vision Services", second: p[5] === "Emblem Health", two: p[6] === "Oxnard Plan" });
   await up(F2); let r = right(await look());
   ok("an old filing does not win over the PMS's insurance", r.old); ok("a plan's name (HealthPlus) becomes its Carrier, from the conso or the submission file", r.plan, await look());
-  ok("Fidelis is Davis Vision's plan", r.fid); ok("COMMERCIAL is no name", r.gvs); ok("an earlier claim to Medicare does not change a real insurance", r.second); ok("filed to two insurances: left as it is", r.two);
+  ok("Fidelis is Davis Vision's plan", r.fid); ok("COMMERCIAL is no name, and a cut name is written in full", r.gvs); ok("an earlier claim to Medicare does not change a real insurance", r.second); ok("filed to two insurances: left as it is", r.two);
   ok("nothing to put right after it", (await TI("inventory.pmsPayer", { client_id: sun.id })).count === 0);
   await sql("UPDATE claims SET payer = carrier WHERE client_id = ?", sun.id);
   const d = await TI("inventory.pmsPayer", { client_id: sun.id }); await TI("inventory.pmsPayer", { client_id: sun.id, fix: true, ids: d.ids }); r = right(await look());
-  ok("the button gives the same names", d.count === 4 && Object.values(r).every(Boolean), [d.rows, r]);
+  ok("the button gives the same names", d.count === 5 && Object.values(r).every(Boolean), [d.rows, r]);
   ok("and nothing is left", (await TI("inventory.pmsPayer", { client_id: sun.id })).count === 0);
 }
 S("5b. Carrier and Plan stay two names");
@@ -86,12 +86,18 @@ S("5c. The current inventory is put right by itself");
 {
   const cron = async () => { const w = []; await T.rig.worker.default.scheduled({ cron: "* * * * *" }, { ...T.rig.backend.env, ...T.rig.liveEnv, DEMO: false, DB: T.DB }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); };
   const back = () => sql("UPDATE claims SET payer = carrier WHERE client_id = ?", sun.id), n = async () => (await TI("inventory.pmsPayer", { client_id: sun.id })).count;
+  await sql("INSERT INTO payer_limits (client_id, payer_key, payer, tfl_days, updated_at) VALUES (?, 'generalvisionser', 'General Vision Ser', 120, 1)", sun.id);
   await back(); await sql("UPDATE claims SET state = 'closed' WHERE client_id = ? AND claim_no = '880003'", sun.id);
-  const had = await n(); await cron(); ok("the every-minute run puts them right", had === 3 && (await n()) === 0, [had, await n()]);
+  const had = await n(); await cron(); ok("the every-minute run puts them right", had === 4 && (await n()) === 0, [had, await n()]);
   ok("a closed claim is left", (await claim(3)).payer === "Fidelis");
+  ok("the TFL days saved for the short name count for the full one", ((await q1("SELECT tfl_days FROM payer_limits WHERE client_id = ? AND payer_key = 'generalvisionservices'", sun.id)) || {}).tfl_days === 120);
   const e = await q("SELECT user_name FROM claim_events WHERE claim_id = ? AND kind = 'insurance' ORDER BY at DESC", (await claim(1)).id); ok("its history names Brahmastra", e[0] && e[0].user_name === "Brahmastra", e);
-  await back(); await cron(); ok("only once", (await n()) === 3);
+  await back(); await cron(); ok("only once", (await n()) === 4);
   await sql("INSERT INTO subled_masters (client_id, file_name, rows_n, at) VALUES (?, 'conso.xlsx', 1, ?)", sun.id, Date.now()); await cron(); ok("again after a new Master Conso", (await n()) === 0);
+}
+S("5d. The dashboard: the plans under each carrier");
+{
+  const d = await TI("claims.stats", { client_id: sun.id }), r = d.payers.find((x) => /EMPIRE/.test(x.payer)); ok("HealthPlus stands under Blue Cross", r && r.n === 2 && r.plans.length === 1 && r.plans[0].plan === "HealthPlus" && r.plans[0].n === 2, d.payers);
 }
 S("6. A file with the PMS's own Carrier and Plan columns");
 {

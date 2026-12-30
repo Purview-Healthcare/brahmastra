@@ -128,7 +128,8 @@ a row, CarrierName and PlanName, and its CarrierName can be old, empty, #N/A or 
 submission file or Master Conso, when the PlanName is that insurance or its plan, or is no Carrier at all (HealthPlus is a plan of BCBS); the one Carrier the submission files
 give for that plan (Fidelis is Davis Vision's); the PlanName, when it is another insurance than the CarrierName. The claim's Carrier field keeps the old name. The same
 insurance under two names is not changed. **Carrier and Plan are kept as two names** (owner, 30 Dec 2026: "read both separately, carrier & plan, keep both"): the claim shows Carrier (the payer; the file's
-other name beside it) and Plan, the Claims list and the Submission ledger show the Plan under the Carrier. COMMERCIAL is no name (General Vision Services and Vision Screening stay). A file with a column named Carrier is the PMS's own: read as it is. Claims loaded before are put right by
+other name beside it) and Plan, the Claims list, a biller's list and entries, the desks, the Submission ledger and Payer concentration on the dashboard show the Plan under the Carrier.
+**The entire name** (owner, same day): a short or cut name (BCBS, UHC, "General Vision Ser") is written in full, as the submission file or the PlanName has it. TFL and AFL days saved under the short name are copied to the full one (pmsCron). COMMERCIAL is no name (General Vision Services and Vision Screening stay). A file with a column named Carrier is the PMS's own: read as it is. Claims loaded before are put right by
 themselves (owner: "do this for current inventory"; pmsCron): once after the release, and again after each Master Conso or submission upload. If any is left, Upload inventory, with NAEC picked, shows **N claims show another insurance than the PMS** with See them and Use the
 PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed claims are left as they are. Other clients are not touched.
 
