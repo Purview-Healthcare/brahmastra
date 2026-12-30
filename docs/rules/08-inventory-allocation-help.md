@@ -152,6 +152,16 @@ presses Reopen. The same for a claim Payment posting completed: open for audit o
 only an earlier file had closed and one that was excluded. Claims open again from before this: Upload inventory, with the client picked, shows **N closed claims came back** with
 See them and Close them again (op inventory.cameBack; only claims with nothing done since). (Check: suite239.)
 
+**An upload that cannot load says why (owner, 30 Dec 2026, page 2.328.0: "i want this message that why unable to load").** A red box
+stays on the page until it is put right or closed; it is not a message that fades. With no client picked, the file is not opened: "Pick a
+client first. Nothing was loaded.", and the client box turns red. The same on the patient details report and Apply a review file. Other
+reasons, each with what to do: not an Excel or CSV file (a PDF, Word file, picture, ZIP folder, email), a password, a damaged file, 0 KB, no
+rows, a file moved or still syncing, more than one file dropped, a drop with no file in it (dragged from an email). Once the file is read,
+"Not loaded yet. Still needed" lists what is left: the client, the Claim # column, the Location column for a split, or that no claim is to
+work with what was left out; the same words are next to Load. A bad file picked in OneDrive says so in the OneDrive window, where another
+can be picked. The words live in UploadStop, uploadNeeds, readWorkbook and fileSay (app.jsx); the submission inventory, past ledgers, the
+urgent list, the PMS report and the EV files use the same ones. (Check: suite265; pictures: shot-uploadwhy.cjs.)
+
 **Upload history** lists every batch. **Undo** removes the claims that upload added which nobody has
 opened or worked yet (no entry, never opened, no note, attachment or hand-off), also when the upload had already
 handed them to a biller, who is told in the bell; claims already opened or worked stay, so no work is lost. A claim
