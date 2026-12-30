@@ -43,6 +43,27 @@ The owner sent a list of 32 app improvements: "Add whatever you can add, and if 
   pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
   (Check: suite226.)
 
+## Every workflow change is tried live (owner, 30 Dec 2026, server 2.290.0 / page 2.338.0)
+
+The owner: "if any workflow is added, that should be implemented on real claim and real time telling". Tests on demo data went page by
+page and missed what breaks between two roles.
+
+- **The rule:** a workflow added or changed is added to the workflow test in the same change (`WFT_WALK`, `WFT_CLAIMS` in
+  worker.js; suite271 runs all of it on a pretend OneDrive). After the merge the live site runs the test by itself. The owner is told "it's
+  live" only when that live run says **All right**. When it says something is wrong: fix, merge, and the whole test runs again.
+- **What it does:** three test clients (REC way: two sheets; NAEC way: upload and assign; all others: one sheet), made-up people and
+  made-up patients called "Testpatient". Real Excel files in OneDrive, the real 5 minute read, and each step done as that person: submitter,
+  Submission team lead, AR, Posting, audit. After each step: is the claim with the right person, does everyone see the same count, does a
+  person without access see nothing.
+- **Real claims are never touched.** Every write is on a row whose id starts with `wft-` or belongs to a test client. At the end all of it
+  goes away, the Excel files too; only the audit log lines stay. No email is sent to a test person.
+- **When:** by itself within a minute of a new server release, or Manage > Workflow test > Run it now (admin only). 20 to 40 minutes. A
+  wrong result rings the bell of the admins. `WORKFLOW_TEST=off` in the Worker's variables stops it.
+- **Real clients** at the end of the page: open claims with nobody, with someone who left, or with someone not on the client card, and people
+  on the card who cannot open the client. Only read.
+- **What it cannot see:** how a screen looks. A changed screen is still opened once in the browser.
+  (Check: suite271.)
+
 ## Development on this PC
 
 `dev/serve.ps1` serves the folder on http://localhost:8787 and

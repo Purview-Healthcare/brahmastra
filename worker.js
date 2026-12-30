@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.289.0";
+const VERSION = "2.290.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -742,7 +742,9 @@ function splitFrom(from) { const m = String(from || "").match(/^\s*(.*?)\s*<([^>
 async function sendEmail(env, { to, cc, subject, text, html, attachments }) {
   const att = Array.isArray(attachments) ? attachments : [];
   // to: one address or a list; cc: an optional list (the day summary, 2.132.0)
-  const toL = (Array.isArray(to) ? to : [to]).filter(Boolean), ccL = (Array.isArray(cc) ? cc : []).filter((x) => x && !toL.includes(x));
+  // the workflow test's made-up people (wftMake) have addresses that cannot exist: nothing is ever sent to them (2.290.0)
+  const real = (x) => x && !/\.invalid$/i.test(String(x)), toL = (Array.isArray(to) ? to : [to]).filter(real), ccL = (Array.isArray(cc) ? cc : []).filter((x) => real(x) && !toL.includes(x));
+  if (!toL.length && (Array.isArray(to) ? to : [to]).filter(Boolean).length) return;
   const provider = String(env.EMAIL_PROVIDER || "").toLowerCase().trim();
   if (!provider) throw new ApiError(503, "Email is not set up on the server yet (EMAIL_PROVIDER). A team lead can give you a sign-in code from the Team screen instead.");
   const from = splitFrom(env.EMAIL_FROM || "Brahmastra <no-reply@purview-healthcare.com>");
@@ -9559,7 +9561,7 @@ const PUBLIC_OPS = new Set(["auth.login", "auth.sendOtp", "auth.verifyOtp", "aut
 const DESK_READ_OPS = /^claims\.(list|stats|summary)$/;
 const respOnly = (user) => { if (user.role === "supervisor") return null; const ids = [...(user.resp_clients || [])]; if (!ids.length) throw denied("Supervisor access is needed for this."); return ids; };
 const SUPERVISOR_OPS = /^(daysum\.|tat\.|denials\.|escalations\.|coach\.|digest\.|portfolio\.|audit\.|client\.|monthend\.|users\.|clients\.save|clients\.saveTeam|clients\.delete|clients\.access|raci\.|locations\.|settings\.save|inventory\.|claims\.(list|stats|summary|eligible|setState|setPriority|priorityLog)|attention\.|alloc\.|reports\.|qa\.|supervisor\.|email\.|demo\.|projects\.|team\.|roster\.|payers\.)/;
-const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$|health\.)/;
+const ADMIN_OPS = /^(roster\.|claims\.setFileSaag$|claims\.setInsurance$|saag\.saveFileMap$|ledger\.(import|setMode|reset|remove)$|health\.|wft\.)/;
 const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|edit|decide|assign|reviewClose|reviewKeep)$|qa\.(make|read)$|escalations\.(save|reason)|client\.log(Add|Delete)|monthend\.(set|mark)|clients\.(save|delete|access(Save|Remove))|locations\.|inventory\.(upload|undoBatch|dedupe|enrich\b)|alloc\.|claims\.set|attention\.(answer|clientSent|review)|payers\.saveLimit|reports\.saveArInventory|raci\.save|team\.saveToday)/;
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
@@ -14013,6 +14015,361 @@ async function ledgerMonthMake(env, month, limit, early) {
     try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + errText(e)); } }
 }
 
+/* ------------------------------------------------------------ the workflow test on the live site (2.290.0)
+   Owner, 30 Dec 2026: "if any workflow is added, that should be implemented on real claim and real time telling". After every release (and on
+   the admin's Run it now) the every-minute job makes three test clients with made-up people and claims, one for each way clients work
+   (REC: two sheets; NAEC: upload and assign; all others: one sheet), and walks the claims from the Excel in OneDrive to the audit, each
+   step as that role's person, through the same door the page uses (handleRequest), with the real automatic sync. Then it takes away
+   everything it made. It writes, and deletes, ONLY what belongs to the ids below: a real client, claim or person is never touched. */
+const WFT_ID = "wft-", WFT_LIMIT_MS = 75 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
+const WFT_WAYS = { rec: { id: "wft-rec", name: "Test client REC way", code: "TREC", label: "REC way: two sheets" }, naec: { id: "wft-naec", name: "Test client NAEC way", code: "TNAEC", label: "NAEC way: upload and assign" },
+  one: { id: "wft-one", name: "Test client one sheet", code: "TONE", label: "All other clients: one sheet" } };
+const WFT_PEOPLE = { al: ["Test AR Lead", "supervisor", "AR", "Team Lead"], bi: ["Test Biller", "user", "AR", "Agent"], sl: ["Test Submission Lead", "supervisor", "Submission", "Team Lead"], sb: ["Test Submission Backup", "supervisor", "Submission", "Team Lead"],
+  s1: ["Test Submitter One", "user", "Submission", "Agent"], s2: ["Test Submitter Two", "user", "Submission", "Agent"], pl: ["Test Posting Lead", "supervisor", "Payment Posting", "Team Lead"], po: ["Test Poster", "user", "Payment Posting", "Agent"], no: ["Test Outsider", "user", "Submission", "Agent"] };
+const wftUid = (k) => WFT_ID + "u-" + k, wftEmp = (k) => "WFT" + k.toUpperCase(), wftIds = () => Object.values(WFT_WAYS).map((w) => w.id);
+// the made-up claims: patient, what is tried
+const WFT_CLAIMS = { a: ["Testpatient Alpha", "A normal claim, all the way to paid"], b: ["Testpatient Sam 1", "Name differs only by a number: 1"], c: ["Testpatient Sam 2", "Name differs only by a number: 2"], d: ["Testpatient Delta", "No claim number"],
+  e: ["Testpatient Echo", "No Emp ID"], f: ["Testpatient Foxtrot", "Date of service in the future"], g: ["Testpatient Alpha", "The first claim typed twice"], h: ["Testpatient Hotel", "Needs the client"], i: ["Testpatient India", "Needs the supervisor"] };
+const wftNo = (k) => ({ a: "WFT-1001", b: "WFT-1002", c: "WFT-1003", d: "", e: "WFT-1005", f: "WFT-1006", g: "WFT-1001", h: "WFT-1008", i: "WFT-1009" }[k]);
+const wftDos = (k, today) => (k === "f" ? addDays(today, 20) : addDays(today, { a: -9, g: -9, d: -7, e: -6, h: -5, i: -4 }[k] || -8));
+const WFT_PAYER = "Test Payer", WFT_LOC = "Test Office", WFT_WAIT = (why) => ({ wait: why });
+const wftLedgerMonth = (way) => { const m = isoToday().slice(0, 7); return way === "rec" && m < LEDGER_TWO_FROM ? LEDGER_TWO_FROM : m; };
+
+/* one way's walk: what a step can do. Calls go in as the person, with a sign-in made for this call only. */
+function wftKit(env, run0, way) {
+  const w = run0.ways[way], W = WFT_WAYS[way], cid = W.id, toks = new Map(), pend = [];
+  const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
+  const X = { w, way, W, cid, today: isoToday(), now: Date.now() };
+  X.as = async (who, op, payload = {}) => {
+    if (!toks.has(who)) { const t = randomHex(24); await run(env, "INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,'test')", await sessionKeyOf(t), wftUid(who), Date.now(), Date.now() + 10 * 60000); toks.set(who, t); }
+    const r = await handleRequest(new Request("https://brahmastra.test/api", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + toks.get(who) }, body: JSON.stringify({ op, payload }) }), env, ctx);
+    const j = await r.json(); while (pend.length) await pend.shift();   // what the page does not wait for is waited for here
+    if (!r.ok) { const e = new Error(`${WFT_PEOPLE[who][0]}: ${j.error || "error " + r.status}`); e.status = r.status; throw e; }
+    return j;
+  };
+  X.no = async (who, op, payload) => { try { const r = await X.as(who, op, payload); return { ok: true, r }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
+  // a cell of the page's table; a wrong one is a problem of its own
+  X.cell = (k, col, t, good = true, want = "") => { const c = (w.claims[k] = w.claims[k] || {}); c[col] = { t: String(t).slice(0, 80), ok: !!good }; if (!good) w.bad.push({ claim: k, col, want: String(want).slice(0, 200), got: String(t).slice(0, 200) }); };
+  X.check = (name, good, note = "") => { w.checks.push({ name, ok: !!good, note: good ? "" : String(typeof note === "string" ? note : JSON.stringify(note)).slice(0, 300) }); };
+  X.lg = async (kind = "submission", month = wftLedgerMonth(way)) => one(env, "SELECT * FROM ledgers WHERE client_id = ? AND kind = ? AND month = ? AND history = 0", cid, kind, month);
+  X.excel = async (lg) => { const tok = await graphAppToken(env), out = [];
+    const read = (vals, hi, sheet) => { const h = vals[hi].map((v) => xlStr(v).replace(/\s*\*$/, "")); for (const r of vals.slice(hi + 1)) { const o = Object.fromEntries(h.map((n, i) => [LEDGER_TWO_AS[n] || n, r[i]])); if (/^Testpatient/.test(xlStr(o["Patient name"]))) out.push({ ...o, sheet }); } };
+    if (ledgerIsTwo(lg)) for (const key of ["fresh", "ar"]) { const g = await ledgerTwoSheet(tok, lg, key); read(g.vals, g.hi, key); }
+    else { const u = await graphCall(tok, "GET", ledgerBase(lg) + "/worksheets/Ledger/usedRange(valuesOnly=true)?$select=address,values"), vals = (u && u.values) || [], hi = vals.findIndex((r) => r.some((v) => /^Claim # \/ Invoice/.test(xlStr(v)))); if (hi >= 0) read(vals, hi, ""); }
+    return out; };
+  // which made-up claim a row is: the patient's name, and for the first claim typed twice the later row
+  X.key = (rows, r) => { const p = r.patient || xlStr(r["Patient name"]), k = Object.keys(WFT_CLAIMS).find((x) => WFT_CLAIMS[x][0] === p); return k === "a" && rows.filter((x) => (x.patient || xlStr(x["Patient name"])) === p).indexOf(r) > 0 ? "g" : k; };
+  X.byKey = (rows) => { const o = {}; for (const r of rows) { const k = X.key(rows, r); if (k && !o[k]) o[k] = r; } return o; };
+  X.rows = async (who, lg) => X.byKey((await X.as(who, "ledger.rows", { id: lg.id })).rows.filter((r) => !r.gone));
+  // waits for the ledger's own 5 minute read, as the team does; too long is a failure of its own
+  X.autoRead = async (lg, after, what) => { const s = jsonObj(lg.sync_json);
+    if (lg.last_sync_at && lg.last_sync_at > after && s.ok) return { mins: Math.max(1, Math.round((lg.last_sync_at - after) / 60000)) };
+    if (Date.now() - after > WFT_READ_MS) throw new Error(`The ledger was not read by itself in ${Math.round(WFT_READ_MS / 60000)} minutes (${what})${s.error ? ": " + s.error : ""}`);
+    return null; };
+  X.claims = async (who = "al") => { const o = {}; for (const c of (await X.as(who, "claims.list", { client_id: cid, page_size: 100 })).rows) { const k = Object.keys(WFT_CLAIMS).find((x) => WFT_CLAIMS[x][0] === c.patient); if (k) (o[k] = o[k] || []).push(c); } return o; };
+  X.mine = async () => (await X.as("bi", "queue.list", {})).rows.filter((c) => c.client_id === cid);
+  X.done = async () => { for (const t of toks.values()) await run(env, "DELETE FROM sessions WHERE token = ?", await sessionKeyOf(t)); };
+  return X;
+}
+
+/* the three clients' people and cards: made-up, with ids of their own */
+async function wftMake(env, way) {
+  const W = WFT_WAYS[way], now = Date.now(), st = [], u = wftUid;
+  for (const [k, [name, role, dept, position]] of Object.entries(WFT_PEOPLE)) st.push(env.DB.prepare(`INSERT INTO users (id, email, name, role, active, created_at, source, emp_id, department, position, designation, reports_to, projects_json, roster_status) VALUES (?,?,?,?,1,?,'test',?,?,?,?,?,?,'Working')
+      ON CONFLICT (id) DO UPDATE SET active = 1, role = excluded.role, department = excluded.department, emp_id = excluded.emp_id`)
+    .bind(u(k), `${WFT_ID}${k}@brahmastra-test.invalid`, name, role, now, wftEmp(k), dept, position, position, { bi: u("al"), s1: u("sl"), s2: u("sl"), po: u("pl") }[k] || null, k === "no" ? "[]" : JSON.stringify(Object.values(WFT_WAYS).map((w) => ({ name: w.name })))));
+  st.push(env.DB.prepare(`INSERT INTO clients (id, name, code, active, follow_up_days, created_by, created_at, team_json, auto_allocate, scope_json, targets_json, ar_mode, ar_lead, posting_mode, posting_lead, submission_mode, submission_lead, submission_backup, submission_check_mode,
+      roster_names_json, resp_team_json, files_show_json, mails_off_json, posting_tat_hours, submission_tat_hours) VALUES (?,?,?,1,30,?,?,?,0,'["ar","posting","submission"]','{"ar":40}','person',?,'person',?,'person',?,?,'biller',?,?,?,?,24,24) ON CONFLICT (id) DO UPDATE SET active = 1`)
+    .bind(W.id, W.name, W.code, u("sl"), now, JSON.stringify([u("bi")]), u("al"), u("pl"), u("sl"), u("sb"), JSON.stringify([W.name]), JSON.stringify({ posting: [u("po")], submission: way === "rec" ? [u("s1")] : [u("s1"), u("s2")] }),
+      JSON.stringify(way === "naec" ? { ar: "yes", posting: "yes", submission: "no" } : { ar: "yes", posting: "yes", submission: "yes" }), JSON.stringify(MAIL_KINDS.map((m) => m[0]))));
+  st.push(env.DB.prepare("INSERT INTO locations (id, client_id, name, active, created_at) VALUES (?,?,?,1,?) ON CONFLICT (id) DO NOTHING").bind(W.id + "-loc", W.id, WFT_LOC, now));
+  for (const f of ["posting", "submission"]) st.push(env.DB.prepare("INSERT INTO client_columns (client_id, file, at) SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM client_columns WHERE client_id = ? AND file = ?)").bind(W.id, f, W.id, f));
+  await batchAll(env, st, 40);
+}
+/* everything of the test clients and people goes: every table with a client, claim, ledger or person column, by the test ids only. The audit
+   log stays (it is never deleted from), and so do the settings. Then the clients' own folders in OneDrive. */
+async function wftWipe(env) {
+  const left = [], ids = wftIds(), people = Object.keys(WFT_PEOPLE).map(wftUid), cls = await all(env, `SELECT id, name, od_drive_id, od_folder_id FROM clients WHERE id IN ${IN_LIST}`, listArg(ids));
+  if (env.MS_CLIENT_SECRET) for (const c of cls) if (c.od_drive_id && c.od_folder_id) {
+    // only a folder that has the test client's own name
+    try { const tok = await graphAppToken(env), at = `/drives/${encodeURIComponent(c.od_drive_id)}/items/${encodeURIComponent(c.od_folder_id)}`; let it = null;
+      try { it = await graphCall(tok, "GET", at + "?$select=id,name"); } catch (e) { if (!/\(404/.test(String(e.message))) throw e; }
+      if (it) { if (it.name !== odName(c.name) || !Object.values(WFT_WAYS).some((w) => w.name === c.name)) throw new Error("the folder has another name: left as it is"); await graphCall(tok, "DELETE", at); } }
+    catch (e) { if (!/\(404/.test(String(e.message))) left.push(`OneDrive folder of ${c.name}: ${errText(e)}`); }
+  }
+  if (left.length) return left;   // tried again at the next minute; the client's row knows where its folder is
+  const tables = (await all(env, "SELECT name, sql FROM sqlite_master WHERE type = 'table'")).filter((t) => /^[a-z][a-z0-9_]*$/.test(t.name) && !/^(sqlite_|_cf_|d1_|audit_log$|settings$|users$|clients$)/.test(t.name));
+  const has = (t, c) => new RegExp("[(,\\s\"]" + c + "\"?\\s+(TEXT|INTEGER)", "i").test(String(t.sql || "")), st = [], CL = `SELECT id FROM claims WHERE client_id IN ${IN_LIST}`, LG = `SELECT id FROM ledgers WHERE client_id IN ${IN_LIST}`;
+  const own = [], last = [];
+  for (const t of tables) {
+    const n = t.name;
+    if (has(t, "claim_id")) own.push([`DELETE FROM ${n} WHERE claim_id IN (${CL})`, listArg(ids)]);
+    if (has(t, "ledger_id")) own.push([`DELETE FROM ${n} WHERE ledger_id IN (${LG})`, listArg(ids)]);
+    if (has(t, "client_id")) (n === "claims" || n === "ledgers" ? last : own).push([`DELETE FROM ${n} WHERE client_id IN ${IN_LIST}`, listArg(ids)]);
+    if (has(t, "user_id")) own.push([`DELETE FROM ${n} WHERE user_id IN ${IN_LIST}`, listArg(people)]);
+  }
+  if (tables.some((t) => t.name === "attachment_parts") && has(tables.find((t) => t.name === "attachment_parts"), "attachment_id")) st.push(["DELETE FROM attachment_parts WHERE attachment_id IN (SELECT id FROM attachments WHERE claim_id IN (" + CL + "))", listArg(ids)]);
+  for (const [sql, arg] of [...st, ...own, ...last, [`DELETE FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)], [`DELETE FROM users WHERE id IN ${IN_LIST} AND source = 'test'`, listArg(people)], ["DELETE FROM auth_hits WHERE substr(k, 1, ?) = 'list:" + WFT_ID + "u-'", 5 + WFT_ID.length + 2]]) await run(env, sql, arg);
+  for (const [n, c, l] of [["claims", "client_id", ids], ["ledgers", "client_id", ids], ["handoffs", "client_id", ids], ["clients", "id", ids], ["users", "id", people]]) { const r = await one(env, `SELECT COUNT(*) AS n FROM ${n} WHERE ${c} IN ${IN_LIST}`, listArg(l)); if (r.n) left.push(`${r.n} rows in ${n}`); }
+  return left;
+}
+
+/* ---- the steps ---- */
+const wftRec = (way, k, today) => {   // a row as the team types it
+  const [patient] = WFT_CLAIMS[k], no = wftNo(k), o = { "Claim # / Invoice": no, "Account # / MRN": "TA-" + k.toUpperCase(), "Patient name": patient, DOS: wftDos(k, today), Location: WFT_LOC, Payer: WFT_PAYER, CPT: "92014", Billed: 100 };
+  if (way === "rec") return { ...o, DOB: "1980-05-06", "Entry Date": today, "Fax Date": today, "Entered By (Emp ID)": k === "e" ? "" : wftEmp("s1"), Type: "Vision", "File Name/Location": "Test fax " + k + ".pdf", "Page No.": "1", "Primary Ins ID#": "TESTINS" + k.toUpperCase() };
+  const step = { b: "Need AR assistance", h: "Need client assistance", i: LEDGER_ASK_SUP }[k] || "Submitted - AR follow up", sent = /^Submitted/.test(step);
+  return { ...o, "Next step": step, Status: sent ? "Submitted" : "Not submitted", ...(sent ? { "Submission date": today, "Submission type": "Fresh claim", Mode: "Electronic" } : { Reason: "Missing claim data" }), Comment: wftSay(k), "Submitted by (Emp ID)": k === "e" ? "" : wftEmp("s1"), "Date worked": today };
+};
+const wftSay = (k) => ({ b: "Test: the member ID is missing", h: "Test: the client must send the card", i: "Test: is this claim ours to send" }[k] || "Test: sent in the morning batch");
+const wftAsk = { a: "submitted", c: "submitted", d: "submitted", g: "submitted", b: "ar", h: "client", i: "supervisor" };
+const wftWork = async (X, who, lg, rids, step, k) => X.as(who, "ledger.work", { id: lg.id, rids, step, reason: step === "submitted" || step === "supervisor" ? "" : "Missing claim data", comment: wftSay(k), mode: "Electronic", sub_date: X.today });
+
+const WFT_MAKE = [
+  ["Make the test client and its ledger", async (X, env) => {
+    await wftMake(env, X.way);
+    const { ledger } = await ledgerMake(env, null, X.cid, "submission", wftLedgerMonth(X.way));
+    X.check("The Submission ledger is made in OneDrive", !!ledger.item_id, ledger);
+    if (X.way === "one") { const p = await ledgerMake(env, null, X.cid, "posting", wftLedgerMonth(X.way)); await run(env, "UPDATE ledgers SET mode = 'live' WHERE id = ?", p.ledger.id); }
+  }],
+];
+const WFT_TYPE = ["Type the claims in the Excel", async (X, env) => {
+  const lg = await X.lg(), ks = Object.keys(WFT_CLAIMS);
+  // typed once, whatever is tried again after it; OneDrive can take a moment to show what was written
+  if (!X.w.wrote) { X.w.wrote = Date.now(); await ledgerWriteRows(env, await graphAppToken(env), lg, ks.map((k) => wftRec(X.way, k, X.today))); }
+  const ex = await X.excel(lg), by = X.byKey(ex); if (ex.length < ks.length && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
+  for (const k of ks) X.cell(k, "typed", by[k] ? "Typed" : "Not in the Excel", !!by[k], "The row is in the Excel");
+  X.w.typed = ex.length; X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+}];
+const wftCounts = async (X, env, lg, name) => {
+  const ex = await X.excel(lg), sl = await X.as("sl", "ledger.rows", { id: lg.id }), sb = await X.as("sb", "ledger.rows", { id: lg.id }), n = (r) => r.rows.filter((x) => !x.gone).length;
+  if (!(ex.length === n(sl) && n(sl) === n(sb)) && Date.now() - (X.w.uneven = X.w.uneven || Date.now()) < 6 * 60000) throw Object.assign(new Error("The counts are not the same yet"), { again: true });
+  X.w.uneven = 0; X.w.counts = { excel: ex.length, lead: n(sl), backup: n(sb) }; X.check(name + ": the Excel, the team lead and the backup show the same count", ex.length === n(sl) && n(sl) === n(sb), `Excel ${ex.length}, team lead ${n(sl)}, backup ${n(sb)}`);
+  return { ex: X.byKey(ex), sl: X.byKey(sl.rows.filter((x) => !x.gone)) };
+};
+const wftAutoRead = (what, then) => ["The ledger is read by itself (every 5 minutes)", async (X, env) => {
+  const lg = await X.lg(), r = await X.autoRead(lg, X.w.since, what); if (!r) return WFT_WAIT("Waiting for the automatic read");
+  X.w.read_mins = r.mins; X.check("The ledger was read by itself", true); if (then) return then(X, env, lg);
+}];
+const wftOutsider = async (X, lg) => { const o = await X.no("no", "ledger.rows", { id: lg.id }), l = await X.no("no", "ledger.list", { client_id: X.cid }); X.check("Someone not on the client sees none of it", !o.ok && (!l.ok || !l.r.ledgers.length), o.ok ? "the rows opened" : "the ledger is listed"); };
+
+// REC: everything starts with the Responsible, blank Emp ID too
+const WFT_REC_WHO = async (X, env, lg) => {
+  const { sl } = await wftCounts(X, env, lg, "After the first read"), all1 = (await X.as("s1", "ledger.rows", { id: lg.id })).rows.filter((x) => !x.gone && x.mine), s1 = X.byKey(all1);
+  X.w.counts.submitter = all1.length;
+  for (const k of Object.keys(WFT_CLAIMS)) { X.cell(k, "sub", s1[k] ? (sl[k] && sl[k].status === "problem" ? "Has it, to fix" : "Has it") : "Not on their list", !!s1[k], "The Responsible person of the client card has the claim"); X.cell(k, "lead", sl[k] ? "Sees it" : "Missing", !!sl[k], "The team lead sees the claim"); }
+  X.check("The submitter's number is the count in the Excel", all1.length === X.w.typed, `submitter ${all1.length}, Excel ${X.w.typed}`);
+  X.check("No Entered By: the row says so", /Entered By/.test((sl.e || {}).problem || ""), (sl.e || {}).problem); X.check("Date of service in the future: the row says so", /DOS is in the future/.test((sl.f || {}).problem || ""), (sl.f || {}).problem);
+  const l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === lg.id); X.check("The submitter's tab has the same number, and the Excel link", l && l.mine_n === all1.length && !!l.web_url && !l.locked, l && { n: l.mine_n, link: !!l.web_url });
+  await wftOutsider(X, lg);
+};
+const WFT_TEST_MODE = ["Test mode: nothing goes to AR", async (X, env) => {
+  const lg = await X.lg(), s1 = await X.rows("s1", lg); if (!X.w.sent) { await wftWork(X, "s1", lg, [s1.a.rid], "submitted", "a"); X.w.sent = 1; }
+  const now = await X.rows("sl", lg); if (now.a.status !== "would") { if (++X.w.sent < 8) return WFT_WAIT("Waiting for the status to be saved"); }
+  X.check("Test mode: the row says what would happen", now.a.status === "would", now.a.status + ": " + now.a.result); X.check("Test mode: no claim in AR", !Object.keys(await X.claims()).length);
+  await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); X.w.sent = 0;
+}];
+const wftWorkAll = (who) => ["The submitter saves each claim's status", async (X, env) => {
+  const lg = await X.lg(), groups = {}; X.w.step_n = X.w.step_n || 0;
+  for (const [k, s] of Object.entries(wftAsk)) if (!(k === "a" && X.way === "rec") && !(k === "g" && X.way === "naec")) (groups[s] = groups[s] || []).push(k);
+  const list = Object.entries(groups); if (X.w.step_n >= list.length) { X.w.step_n = 0; X.w.since = Date.now(); return; }
+  const [s, ks] = list[X.w.step_n], by = {}; for (const p of who) { const m = await X.rows(p, lg); for (const k of ks) if (m[k] && m[k].mine && !by[k]) by[k] = [p, m[k].rid]; }
+  for (const p of who) { const mine = ks.filter((k) => by[k] && by[k][0] === p); if (mine.length) await wftWork(X, p, lg, mine.map((k) => by[k][1]), s, mine[0]); }
+  for (const k of ks) if (!by[k]) X.cell(k, "sub", "Cannot be worked", false, "The submitter can save the status");
+  X.w.step_n++; return X.w.step_n < list.length ? { again: true } : (X.w.step_n = 0, X.w.since = Date.now(), undefined);
+}];
+const WFT_AFTER_WORK = ["AR gets what it should, nobody else's claim changes", async (X, env) => {
+  const lg = await X.lg(), sl = await X.rows("sl", lg);
+  // what was saved and is not in the Excel yet waits for the next read
+  if (Object.values(sl).some((r) => r.work_wait || r.status === "would")) { if (Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for the statuses to be in the Excel"); X.check("The saved statuses are in the Excel", false, "still waiting"); }
+  const { ex } = await wftCounts(X, env, lg, "After the work"), ar = await X.claims();
+  if (Object.keys(ex).some((k) => sl[k] && xlStr(ex[k]["Brahmastra result"]) !== xlStr(sl[k].result)) && Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to show the results");
+  const say = { a: "Submitted", b: "Need AR", c: "Submitted", d: "Submitted", h: "Need client", i: "Waits for the supervisor" }, okSt = { a: ["submitted"], b: ["sent"], c: ["submitted"], d: ["submitted"], h: ["sent", "hold", "client"], i: ["check"] };
+  for (const k of Object.keys(say)) { const r = sl[k] || {}, good = okSt[k].includes(r.status); X.cell(k, k === "i" ? "lead" : "sub", good ? say[k] : `${r.result || "nothing"}${r.problem ? ": " + r.problem : ""}`, good, say[k]);
+    if (ex[k] && r.result != null) X.check(`${WFT_CLAIMS[k][0]}: the Excel and the screen say the same`, xlStr(ex[k]["Brahmastra result"]) === xlStr(r.result), `Excel "${xlStr(ex[k]["Brahmastra result"])}", screen "${r.result}"`); }
+  X.cell("i", "sub", "Asked the supervisor");
+  for (const k of ["a", "c", "d"]) { const c = (ar[k] || [])[0]; X.cell(k, "ar", c ? `In AR, follow up ${mdy(c.follow_up_on)}` : "Not in AR", !!c && c.handoff_status === "submitted" && !!c.follow_up_on, "In AR as submitted, with a follow-up date"); }
+  X.check("The claim typed twice is one claim in AR", (ar.a || []).length === 1, `${(ar.a || []).length} claims`); X.check("The one with no claim number is one claim in AR", (ar.d || []).length === 1, `${(ar.d || []).length} claims`);
+  const rv = (await X.as("al", "claims.list", { client_id: X.cid, ledger_review: "any", page_size: 100 })).rows; X.cell("b", "ar", rv.some((r) => r.patient === WFT_CLAIMS.b[0]) ? "With the AR team lead" : "Not on the AR team lead's list", rv.some((r) => r.patient === WFT_CLAIMS.b[0]), "On Needs attention › From ledger of the AR team lead");
+  X.check("Sam 2 did not get Sam 1's status", !rv.some((r) => r.patient === WFT_CLAIMS.c[0]) && (ar.c || []).length === 1, rv.map((r) => r.patient));
+  X.check("Nothing else came to AR", !ar.f && !ar.e, Object.keys(ar));
+}];
+const WFT_SUPERVISOR = ["The supervisor decides", async (X, env) => {
+  const lg = await X.lg(), sl = await X.rows("sl", lg); if (!sl.i) throw new Error("The supervisor does not see the claim that waits for them");
+  const n = await X.no("s1", "ledger.decide", { id: lg.id, rids: [sl.i.rid], decision: "Send to AR", comment: "Test: AR to check the insurance" }); X.check("A submitter cannot decide", !n.ok);
+  const d = await X.as("sl", "ledger.decide", { id: lg.id, rids: [sl.i.rid], decision: "Send to AR", comment: "Test: AR to check the insurance" }), ar = await X.claims();
+  X.cell("i", "lead", d.done === 1 ? "Sent to AR" : "Not saved", d.done === 1, "The decision is saved"); X.cell("i", "ar", (ar.i || []).length ? "With the AR team lead" : "Not in AR", (ar.i || []).length === 1, "With the AR team lead");
+}];
+const WFT_GIVE = ["The AR team lead gives claims to the biller", async (X, env) => {
+  const ar = await X.claims(), a = (ar.a || [])[0], b = (ar.b || [])[0]; if (!a || !b) throw new Error("The claims to give are not in AR");
+  // a submitted claim waits for its follow-up day; the test cannot wait 14 days, so that day is today (this test claim only)
+  const early = await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [{ id: a.id, user_id: wftUid("bi") }] }); X.check("A submitted claim is not given out before its follow-up day", early.applied === 0, early);
+  await run(env, "UPDATE claims SET follow_up_on = ? WHERE id = ? AND client_id = ?", X.today, a.id, X.cid);
+  const r = await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [{ id: a.id, user_id: wftUid("bi") }] });
+  const g = await X.as("al", "attention.bulkGive", { ids: [b.id], user_id: wftUid("bi"), note: "Test: find the member ID and send it back" }), q = await X.mine();
+  for (const [k, c, why] of [["a", a, r.message], ["b", b, (g.skipped[0] || {}).why]]) X.cell(k, "ar", q.some((x) => x.id === c.id) ? "With the biller" : "Not on the biller's list", q.some((x) => x.id === c.id), "On the biller's My day" + (why ? " (" + why + ")" : ""));
+  X.check("The biller has only these two", q.length === 2, q.length);
+}];
+const WFT_SAAG = { post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" } };
+const WFT_BILLER = ["The biller works them: one to Posting, one back to Submission", async (X, env) => {
+  const q = await X.mine(), by = (k) => q.find((c) => c.patient === WFT_CLAIMS[k][0]), a = by("a"), b = by("b"); if (!a || !b) throw new Error("The biller does not have the claims");
+  await X.as("bi", "queue.open", { id: a.id }); await X.as("bi", "attachments.add", { claim_id: a.id, name: "test EOB.pdf", type: "application/pdf", data: btoa("%PDF-1.4 made-up test EOB\n%%EOF") });
+  await X.as("bi", "queue.complete", { id: a.id, saag: WFT_SAAG.post, note: { source: "Portal", findings: "Test: paid, the EOB is attached", remit: { mode: "eob" } }, desk: true });
+  await X.as("bi", "queue.open", { id: b.id }); await X.as("bi", "queue.complete", { id: b.id, saag: WFT_SAAG.resub, note: { source: "Portal", findings: "Test: the member ID is corrected, send it again" }, desk: true });
+  X.cell("a", "ar", "Sent to Posting"); X.cell("b", "ar", "Sent to Submission"); X.w.since = Date.now();
+}];
+const wftDesk = async (X, who, dept) => (await X.as(who, "handoffs.list", { client_id: X.cid, dept, view: "open" })).rows;
+const WFT_DESKS = ["They go to the people of the client card by themselves", async (X, env) => {
+  const hs = await all(env, "SELECT h.*, c.patient FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE h.client_id = ? AND h.status IN ('pending','assigned') AND h.dept IN ('posting','submission')", X.cid);
+  if (hs.some((h) => !h.assigned_to) && Date.now() - X.w.since < 5 * 60000) return WFT_WAIT("Waiting for the claims to be given out (every minute)");
+  const po = await wftDesk(X, "po", "posting"), s = [...await wftDesk(X, "s1", "submission"), ...(X.way === "rec" ? [] : await wftDesk(X, "s2", "submission"))], lead = await wftDesk(X, "pl", "posting"), sub = await wftDesk(X, "sl", "submission"), out = await X.no("no", "handoffs.list", { client_id: X.cid, view: "open" });
+  X.cell("a", "post", po.some((h) => h.patient === WFT_CLAIMS.a[0] && h.assigned_to === wftUid("po")) ? "With the poster" : "Not with the poster", po.some((h) => h.patient === WFT_CLAIMS.a[0] && h.assigned_to === wftUid("po")), "With the Responsible person of Payment posting");
+  const b = s.find((h) => h.patient === WFT_CLAIMS.b[0] && h.assigned_to); X.cell("b", "sub", b ? "Has it again" : "Not with the submitter", !!b, "Back with the Responsible person of Submission");
+  X.check("The team leads see the same claims as their people", lead.length === po.length && lead.length === 1 && sub.length === 1, `posting: poster ${po.length}, team lead ${lead.length}; submission: team lead ${sub.length}`);
+  X.check("Someone not on the client sees none of these", !out.ok || !out.r.rows.length, out.ok ? out.r.rows.length : "");
+}];
+const WFT_AR_ROWS = ["AR's claims are in the ledgers too", async (X, env) => {
+  // an AR claim goes in the current month's ledger only: REC's first two-sheet ledger is January 2027
+  const lg = await X.lg(); if (lg.month !== X.today.slice(0, 7)) { X.w.notes.push("AR's sheet is tried from January 1: this month has no two-sheet ledger."); return; }
+  const has = async (kind, k) => { const l = await X.lg(kind); return !l || (await X.excel(l)).filter((r) => xlStr(r["Patient name"]) === WFT_CLAIMS[k][0] && (/^From AR/.test(xlStr(r.Comment)) || r.sheet === "ar")).length === 1; };
+  const s = await has("submission", "b"), p = X.way === "one" ? await has("posting", "a") : true;
+  if (!(s && p) && Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for AR's claims to be in the ledgers");
+  X.check("The claim AR sent back is in the Submission ledger, once", s); if (X.way === "one") X.check("The claim AR sent to Posting is in the Posting ledger, once", p);
+}];
+const WFT_CLOSE = ["The poster posts, the submitter sends it again", async (X, env) => {
+  const a = (await wftDesk(X, "po", "posting")).find((h) => h.patient === WFT_CLAIMS.a[0]); if (!a) throw new Error("The poster does not have the claim");
+  const bal = Number(a.balance) || 100; await X.as("po", "handoffs.close", { id: a.id, outcome: "complete", note: "Test: posted", proof: { date: X.today, ref: "TEST-EFT-1", check_date: X.today, pay_type: "EFT", allowed: bal, paid: bal } });
+  let b = null, who = ""; for (const p of ["s1", "s2"]) if (!b && !(p === "s2" && X.way === "rec")) { b = (await wftDesk(X, p, "submission")).find((h) => h.patient === WFT_CLAIMS.b[0] && h.assigned_to === wftUid(p)); who = p; }
+  if (!b) throw new Error("The submitter does not have the claim AR sent back"); await X.as(who, "handoffs.close", { id: b.id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, ref: "TEST-BATCH-1", mode: "Electronic" } });
+  const ar = await X.claims(), ca = (ar.a || [])[0] || {}, cb = (ar.b || [])[0] || {};
+  X.cell("a", "post", ca.state === "closed" ? "Posted, closed" : `Posted, but the claim is ${ca.state}`, ca.state === "closed", "The claim is closed"); X.cell("b", "sub", cb.handoff_status === "submitted" ? "Sent again" : cb.handoff_status || "nothing", cb.handoff_status === "submitted", "Submitted again, AR follows up");
+  X.check("Nothing is left with the poster", !(await wftDesk(X, "po", "posting")).length);
+}];
+const WFT_AUDIT = ["The audit", async (X, env) => {
+  const from = addDays(X.today, -1), s = await X.as("sl", "sqa.list", { client_id: X.cid, from, to: X.today }), by = X.byKey(s.rows.slice().sort((a, b) => a.row_no - b.row_no));
+  for (const k of ["a", "c", "d"]) X.cell(k, "audit", by[k] ? "On the audit list" : "Not on the audit list", !!by[k], "On Audit › Submission of the team lead");
+  if (by.a) { await X.as("sl", "sqa.save", { items: [{ ledger_id: by.a.ledger_id, rid: by.a.rid }], wrong: [], remarks: "Test: all right" }); const t = (await X.as("sl", "sqa.list", { client_id: X.cid, from, to: X.today })).rows.find((r) => r.rid === by.a.rid); X.cell("a", "audit", t && t.audit ? "Audited" : "The audit is not saved", !!(t && t.audit), "The audit is saved"); }
+  const q = await X.as("al", "qaa.claims", { client_id: X.cid, day_from: from, day_to: X.today }), ps = q.rows.map((r) => r.patient); X.cell("b", "audit", ps.includes(WFT_CLAIMS.b[0]) ? "On AR's audit list" : "Not on AR's audit list", ps.includes(WFT_CLAIMS.b[0]), "The biller's work is on Audit › Claims");
+  const n = await X.no("s1", "sqa.save", { items: by.c ? [{ ledger_id: by.c.ledger_id, rid: by.c.rid }] : [], wrong: [] }); X.check("A submitter cannot audit", !n.ok);
+}];
+const WFT_LAST = ["One more automatic read: nothing moves", async (X, env) => {
+  const lg = await X.lg(); if (!X.w.last_at) { X.w.last_at = Date.now(); X.w.before = Object.fromEntries(Object.entries(await X.rows("sl", lg)).map(([k, r]) => [k, r.status + "|" + r.emp_id])); return WFT_WAIT("Waiting for one more automatic read"); }
+  if (!(await X.autoRead(lg, X.w.last_at, "the last read"))) return WFT_WAIT("Waiting for one more automatic read");
+  const sl = await X.rows("sl", lg), moved = Object.keys(X.w.before).filter((k) => k !== "b" && (!sl[k] || sl[k].status + "|" + sl[k].emp_id !== X.w.before[k]));
+  X.check("Another read changes nothing", !moved.length, moved.map((k) => `${WFT_CLAIMS[k][0]}: ${X.w.before[k]} → ${sl[k] ? sl[k].status + "|" + sl[k].emp_id : "gone"}`).join("; ")); await wftCounts(X, env, lg, "At the end"); X.check("AR still has one of each claim", Object.values(await X.claims()).every((x) => x.length === 1));
+}];
+// NAEC: the team lead uploads and picks the person for each claim
+const WFT_UPLOAD = ["The team lead uploads the inventory and picks who gets each claim", async (X, env) => {
+  const ks = Object.keys(WFT_CLAIMS), rows = ks.map((k, i) => ({ row: i + 2, claim_no: wftNo(k), account_no: "TA-" + k.toUpperCase(), patient: WFT_CLAIMS[k][0], dos: wftDos(k, X.today), payer: WFT_PAYER, plan: "", type: "Vision", balance: 100, location: WFT_LOC, office: "", assign: "" })), base = { client_id: X.cid, file: "Test inventory.xlsx", rows, pick: true };
+  if (X.w.wrote) { const lg = await X.lg(), ex = X.byKey(await X.excel(lg)); X.w.typed = Object.keys(ex).length; if (X.w.typed < ks.length - 1 && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
+    X.check("The picked claims are in the Excel", X.w.added === ks.length - 1 && X.w.typed === ks.length - 1, `${X.w.added} added, ${X.w.typed} in the Excel`);
+    for (const k of ks) X.cell(k, "typed", k === "g" ? "Left out: twice in the file" : ex[k] ? "Uploaded" : "Not in the Excel", k === "g" ? !ex.g : !!ex[k], k === "g" ? "Left out" : "In the Excel");
+    X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); return; }
+  const c = await X.as("sl", "subledger.check", base), can = c.every.filter((x) => x.can), n = await X.no("s2", "subledger.check", base); X.check("A submitter cannot upload", !n.ok);
+  X.check("The claim twice in the file comes in once", can.length === ks.length - 1 && !can.some((x) => x.row === 2 + ks.indexOf("g")), can.length); X.check("Every claim is fresh", can.every((x) => x.g === "fresh"), can.map((x) => x.g));
+  const picks = {}; for (const x of can) { const k = ks[x.row - 2]; if (k !== "e") picks[x.row] = { u: wftUid(["b", "h"].includes(k) ? "s2" : "s1"), g: x.g }; }
+  X.w.wrote = Date.now(); X.w.added = (await X.as("sl", "subledger.add", { ...base, picks, rest: true })).add; return { again: true };
+}];
+const WFT_NAEC_WHO = async (X, env, lg) => {
+  const { sl } = await wftCounts(X, env, lg, "After the first read"), S = {}; for (const p of ["s1", "s2"]) { const l = (await X.as(p, "ledger.rows", { id: lg.id })); S[p] = X.byKey(l.rows.filter((r) => !r.gone)); if (p === "s1") X.check("\"No, hide\": no Excel link for the submitter, and the page says so", l.ledger.locked === true && !l.ledger.web_url, l.ledger); }
+  for (const k of Object.keys(WFT_CLAIMS)) { if (k === "g") continue; const want = k === "e" ? "" : ["b", "h"].includes(k) ? "s2" : "s1", at = ["s1", "s2"].filter((p) => S[p][k]).join();
+    X.cell(k, "sub", at === want ? (want ? WFT_PEOPLE[want][0].replace("Test ", "") + " has it" : "Nobody yet") : at ? "With " + at.split(",").map((p) => WFT_PEOPLE[p][0]).join(" and ") : "With nobody", at === want, want ? WFT_PEOPLE[want][0] : "Nobody, the team lead gives it"); X.cell(k, "lead", sl[k] ? "Sees it" : "Missing", !!sl[k], "The team lead sees the claim"); }
+  X.w.counts.submitter = Object.keys(S.s1).length + Object.keys(S.s2).length; X.check("The submitters' numbers and the ones with nobody add up to the Excel", X.w.counts.submitter + 1 === X.w.typed, `${Object.keys(S.s1).length} + ${Object.keys(S.s2).length} + 1, Excel ${X.w.typed}`);
+  await wftOutsider(X, lg);
+};
+const WFT_ASSIGN = ["The team lead gives the one nobody has", async (X, env) => {
+  const lg = await X.lg(), sl = await X.rows("sl", lg); await X.as("sl", "ledger.assign", { id: lg.id, rids: [sl.e.rid], user_id: wftUid("s2") });
+  const s2 = await X.rows("s2", lg), s1 = await X.rows("s1", lg); X.cell("e", "sub", s2.e ? "Submitter Two has it" : "Not on their list", !!s2.e && !s1.e, "With Submitter Two only");
+}];
+// one sheet: the submitters type everything in the Excel, the status too
+const WFT_ONE_WHO = async (X, env, lg) => {
+  const { sl } = await wftCounts(X, env, lg, "After the first read"), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === lg.id);
+  for (const k of Object.keys(WFT_CLAIMS)) X.cell(k, "lead", sl[k] ? "Sees it" : "Missing", !!sl[k], "The team lead sees the claim");
+  for (const k of ["a", "b", "c", "d", "h", "i"]) X.check(`${WFT_CLAIMS[k][0]}: the submitter's row has their name`, sl[k] && sl[k].emp_id === wftEmp("s1"), sl[k] && sl[k].emp_id);
+  X.cell("e", "sub", (sl.e || {}).status === "problem" ? "To fix: Emp ID" : "Not asked for", /Emp ID missing/.test((sl.e || {}).problem || ""), "The row asks for the Emp ID"); X.check("The submitter has the Excel link", l && !!l.web_url && !l.locked);
+  X.check("Test mode: nothing went to AR", !Object.keys(await X.claims()).length && (sl.a || {}).status === "would", (sl.a || {}).status);
+  X.cell("f", "sub", (sl.f || {}).problem || (sl.f || {}).result || "nothing"); X.cell("g", "sub", "Same claim"); await wftOutsider(X, lg);
+  await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); X.w.since = Date.now();
+};
+const WFT_NEXT = ["Next month's ledger", async (X, env) => {
+  const next = ledgerNextMonth(), { ledger } = await ledgerMake(env, null, X.cid, "submission", next), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === ledger.id);
+  X.check("Next month's ledger is made, the team can open it, in the same mode", !!l && l.next === true && l.mode === "live" && !!l.web_url, l && { next: l.next, mode: l.mode, link: !!l.web_url });
+}];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_AUDIT, WFT_LAST];
+const WFT_WALK = {
+  rec: [...WFT_MAKE, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
+  one: [...WFT_MAKE, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT],
+};
+
+/* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
+async function wftReal(env) {
+  const cls = await all(env, "SELECT * FROM clients WHERE active = 1 ORDER BY name"), users = await all(env, "SELECT * FROM users"), act = new Map(users.map((u) => [u.id, !!u.active])), emps = new Set(users.filter((u) => u.active && u.emp_id).map((u) => String(u.emp_id).trim().toUpperCase())), out = [];
+  const hs = await all(env, "SELECT client_id, dept, assigned_to, COUNT(*) AS n FROM handoffs WHERE status IN ('pending','assigned') AND dept IN ('posting','submission','rejection') AND claim_id IN (SELECT id FROM claims) GROUP BY client_id, dept, assigned_to");
+  const ls = await all(env, `SELECT l.client_id, l.kind, UPPER(TRIM(COALESCE(NULLIF(r.emp_set, ''), r.emp_id))) AS emp, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND l.history = 0 AND l.kind IN ('posting','submission') AND r.gone = 0 AND r.next_step = '' AND r.status IN ('todo','problem') GROUP BY l.client_id, l.kind, emp`);
+  const cs = await all(env, "SELECT client_id, assigned_to, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_to IS NOT NULL GROUP BY client_id, assigned_to");
+  // who the card has as Responsible and who cannot open the client (no project, no share): they would never see the claims
+  const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
+  const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
+  for (const c of cls) {
+    if (String(c.id).startsWith(WFT_ID)) continue;
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [] };
+    for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
+    for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept)]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
+    for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
+    for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
+    if (r.open || r.blind.length) out.push(r);
+  }
+  return { at: Date.now(), clients: out };
+}
+
+/* the every-minute job: starts by itself for a release not tried yet, goes on with a run that is on, takes everything away at the end */
+const wftNew = (why, by) => ({ id: uuid(), version: VERSION, state: "running", at: Date.now(), why, by: by || "", ways: Object.fromEntries(Object.keys(WFT_WAYS).map((k) => [k, { step: 0, claims: {}, checks: [], bad: [], notes: [], doing: "" }])) });
+const wftFailed = (r) => Object.values(r.ways).reduce((n, w) => n + w.bad.length + w.checks.filter((c) => !c.ok).length, 0);
+async function wftCron(env0) {
+  const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
+  if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
+  let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
+  if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
+  // one at a time: two runs of the job can overlap
+  const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
+  try {
+    r = await getSetting(env, "wft_run", null); if (!r) return null;
+    if (r.state === "running" && r.version !== VERSION) { r.state = "cleaning"; r.stopped = `A new release (${VERSION}) came in the middle: it starts again.`; }
+    if (r.state === "running" && now - r.at > WFT_LIMIT_MS) { r.state = "cleaning"; for (const k of Object.keys(r.ways)) if (r.ways[k].step < WFT_WALK[k].length) r.ways[k].checks.push({ name: "The walk ends in time", ok: false, note: "Stopped after " + Math.round(WFT_LIMIT_MS / 60000) + " minutes, at: " + WFT_WALK[k][r.ways[k].step][0] }); }
+    if (r.state === "running") {
+      let n = 0; const waits = new Set();
+      while (n < WFT_STEPS_A_RUN && Date.now() - now < WFT_STOP_MS && cnt.counter.n < WFT_QUERIES) {
+        const way = Object.keys(WFT_WALK).filter((k) => r.ways[k].step < WFT_WALK[k].length && !waits.has(k)).sort((a, b) => r.ways[a].step - r.ways[b].step)[0]; if (!way) break;
+        const w = r.ways[way], [title, fn] = WFT_WALK[way][w.step], X = wftKit(env, r, way); n++;
+        const nc = w.checks.length, nb = w.bad.length, undo = () => { w.checks.length = nc; w.bad.length = nb; };   // a step done again later says its checks once
+        try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } }
+        // OneDrive busy for a moment, or the numbers still moving: the step is tried again at the next minute
+        catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; continue; }
+          w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.step = WFT_WALK[way].length; w.doing = ""; }
+        finally { await X.done(); }
+        await setSetting(env, "wft_run", r);
+      }
+      if (Object.keys(WFT_WALK).every((k) => r.ways[k].step >= WFT_WALK[k].length)) { try { r.real = await wftReal(env); } catch (e) { console.log("Workflow test, real clients: " + errText(e)); } r.state = "cleaning"; r.walked = Date.now(); }
+      await setSetting(env, "wft_run", r); return { state: r.state };
+    }
+    // first off, so the other jobs leave them alone; taken away at the next minute
+    if (!r.off) { r.off = true; await run(env, `UPDATE ledgers SET active = 0 WHERE client_id IN ${IN_LIST}`, listArg(wftIds())); await run(env, `UPDATE clients SET active = 0 WHERE id IN ${IN_LIST}`, listArg(wftIds())); await setSetting(env, "wft_run", r); return { state: "cleaning" }; }
+    const left = await wftWipe(env); r.tries = (r.tries || 0) + 1;
+    if (left.length && r.tries < 30) { r.left = left; await setSetting(env, "wft_run", r); return { state: "cleaning", left }; }
+    r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
+    const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
+    if (r.state !== "stopped") await setSetting(env, "wft_last", r);
+    await run(env, "DELETE FROM settings WHERE key = 'wft_run'");
+    await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
+    if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
+    return { state: r.state };
+  } finally { await run(env, "DELETE FROM settings WHERE key = 'wft_lock' AND value_json = ?", String(now)); }
+}
+const wftShow = (r) => r && { id: r.id, version: r.version, state: r.state, at: r.at, done: r.done || null, why: r.why, by: r.by, clean: r.clean === undefined ? null : r.clean, left: r.left || [], failed: wftFailed(r) + (r.done && !r.clean ? 1 : 0), real: r.real || null,
+  ways: Object.keys(WFT_WAYS).map((k) => { const w = r.ways[k], steps = WFT_WALK[k]; return { key: k, label: WFT_WAYS[k].label, step: w.step, steps: steps.map((s) => s[0]), doing: w.doing || "", stopped: w.stopped || "", counts: w.counts || null, typed: w.typed || 0, read_mins: w.read_mins || null, notes: w.notes,
+    claims: Object.keys(WFT_CLAIMS).filter((c) => w.claims[c]).map((c) => ({ key: c, patient: WFT_CLAIMS[c][0], what: WFT_CLAIMS[c][1], cells: w.claims[c] })), bad: w.bad.map((b) => ({ ...b, patient: WFT_CLAIMS[b.claim][0], what: WFT_CLAIMS[b.claim][1] })), checks: w.checks }; }) };
 const OPS = {
   // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after
   // sign-in (2.121.0)
@@ -23834,6 +24191,17 @@ const OPS = {
   "roster.syncShastra": async ({ env, user }) => syncShastra(env, user.name || user.email),
   /* Data health (owner, 23 Dec 2026), admin only: each client's ledgers and EV folders on one page, with the last read, the
      error of that read, the rows with a problem and the rows whose Emp ID is not in Shastra. Counts only, no patient names. */
+  /* Manage › Workflow test (the admin): the run that is on, the last one, and the ones before */
+  "wft.get": async ({ env }) => ({ version: VERSION, ready: !!env.MS_CLIENT_SECRET && env.WORKFLOW_TEST !== "off", run: wftShow(await getSetting(env, "wft_run", null)), last: wftShow(await getSetting(env, "wft_last", null)), hist: await getSetting(env, "wft_hist", []) }),
+  "wft.start": async ({ env, user }) => {
+    if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") throw bad("The workflow test needs OneDrive, so it runs on the live site only.");
+    if (await getSetting(env, "wft_run", null)) throw bad("A test is on already.");
+    await wftWipe(env); const r = wftNew("button", user.name);
+    if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_run', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(r)))) throw bad("A test is on already.");
+    await audit(env, user, "wft.start", null, "Workflow test started"); return { ok: true, run: wftShow(r) };
+  },
+  /* the real clients, only read: open claims nobody has, or with someone who left or is not on the card */
+  "wft.real": async ({ env }) => wftReal(env),
   "health.data": async ({ env }) => {
     const now = Date.now(), from = prevMonthISO(isoToday().slice(0, 7)), OLD = 24 * 3600000;
     const cls = await all(env, "SELECT id, name FROM clients WHERE active = 1 ORDER BY name");
@@ -24448,6 +24816,8 @@ const WORKER = {
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + errText(e)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute
       if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + errText(e)); } }
+      // 2.290.0: the workflow test: by itself for a new release, then a few steps a minute until it is done
+      if (!env.DEMO) { try { const r = await wftCron(env); if (r && r.state && r.state !== "running") console.log("Workflow test: " + r.state); } catch (e) { console.log("Workflow test: " + errText(e)); } }
       if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + errText(e)); } }
       // 10:00 IST on a working day: the daily task reminder (2.134.2), on the dot; the hourly runs retry a failed send
       if (env.EMAIL_PROVIDER && !env.DEMO && taskMailStart(Date.now())) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + errText(e)); } }
