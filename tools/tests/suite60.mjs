@@ -60,7 +60,7 @@ S("The Completed box at Submission: the client's recheck time");
 }
 
 S("Upload with no location picked: split by the file's Location column");
-{ ok("reading a file with a Location column while no location is picked chooses the split by the file's locations", /const afterPick = \(m\) => \{ if \(m\.location && !locId\) setLocMode\("file"\);/.test(src));
+{ ok("reading a file with a Location column while no location is picked chooses the split by the file's locations", /const afterPick = \(\{ m, n \}\) => \{ if \(m\.location && !locId\) setLocMode\("file"\);/.test(src));
   ok("a location that is picked is kept: picking one switches the split off, as before", (src.match(/setLocId=\{\(v\) => \{ setLocId\(v\); if \(v\) setLocMode\("pick"\); \}\}/g) || []).length === 2);
   // what the page then does: one upload per location of the file, each into its own location (never "(no location)")
   const locs = sun.locations.filter((l) => l.active);
