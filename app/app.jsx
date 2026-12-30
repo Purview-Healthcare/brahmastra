@@ -13776,7 +13776,7 @@ let H2C_P = null;
 function loadHtml2canvas() {
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   if (!H2C_P) H2C_P = new Promise((res, rej) => {
-    const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    const sc = document.createElement("script"); sc.src = "lib/html2canvas-1.4.1.min.js"; sc.integrity = "sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==";
     sc.onload = () => res(window.html2canvas); sc.onerror = () => { H2C_P = null; rej(new Error("The screenshot tool could not load. Paste a snippet instead: Win+Shift+S, then Ctrl+V.")); };
     document.head.appendChild(sc);
   });

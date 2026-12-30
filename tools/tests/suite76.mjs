@@ -248,17 +248,19 @@ S("5. CORS: only the app's own address (and this computer)");
 S("6. The library scripts carry their integrity hash (from the exact files)");
 {
   const html = fs.readFileSync(path.join(REPO, "index.html"), "utf8"), N = path.join(REPO, "tools", "node_modules");
-  const files = [["react/18.2.0/umd/react.production.min.js", "react/umd/react.production.min.js"], ["react-dom/18.2.0/umd/react-dom.production.min.js", "react-dom/umd/react-dom.production.min.js"]];
+  const files = [["lib/react-18.2.0.min.js", "react/umd/react.production.min.js"], ["lib/react-dom-18.2.0.min.js", "react-dom/umd/react-dom.production.min.js"]];
   for (const [cdn, local] of files) {
     const want = "sha512-" + crypto.createHash("sha512").update(fs.readFileSync(path.join(N, local))).digest("base64");
-    const tag = (html.match(new RegExp(`<script src="https://cdnjs\\.cloudflare\\.com/ajax/libs/${cdn.replace(/[./]/g, (c) => "\\" + c)}"[^>]*>`)) || [""])[0];
-    ok(`${cdn}: integrity is the file's SHA-512, crossorigin anonymous`, tag.includes(`integrity="${want}"`) && tag.includes('crossorigin="anonymous"'), tag);
+    const tag = (html.match(new RegExp(`<script src="${cdn.replace(/[./]/g, (c) => "\\" + c)}"[^>]*>`)) || [""])[0];
+    ok(`${cdn}: the very file of tools' package, with its SHA-512`, tag.includes(`integrity="${want}"`) && fs.readFileSync(path.join(REPO, cdn)).equals(fs.readFileSync(path.join(N, local))), tag);
   }
   // page 2.314.0: SheetJS is kept in the app itself (0.18.5 on cdnjs has known holes), the very file of tools' package
   const xl = fs.readFileSync(path.join(REPO, "lib", "xlsx-0.20.3.full.min.js")), xlTag = (html.match(/<script src="lib\/xlsx-0\.20\.3\.full\.min\.js"[^>]*>/) || [""])[0];
   ok("SheetJS 0.20.3 from Brahmastra's own lib, with its hash, the same file as in tools", xlTag.includes(`integrity="sha512-${crypto.createHash("sha512").update(xl).digest("base64")}"`) && xl.equals(fs.readFileSync(path.join(N, "xlsx/dist/xlsx.full.min.js"))), xlTag);
   ok("the old SheetJS is gone from the page", !/xlsx\/0\.18/.test(html));
-  ok("no cdnjs script without one", (html.match(/<script[^>]*cdnjs[^>]*>/g) || []).every((t) => /integrity="sha512-/.test(t)));
+  const h2 = fs.readFileSync(path.join(REPO, "lib/html2canvas-1.4.1.min.js")), page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("the picture tool is kept in the app too, with its hash (2.317.0)", h2.equals(fs.readFileSync(path.join(N, "html2canvas/dist/html2canvas.min.js"))) && page.includes(`sc.integrity = "sha512-${crypto.createHash("sha512").update(h2).digest("base64")}"`));
+  ok("nothing is loaded from a script library site any more", !/cdnjs|unpkg|jsdelivr/.test(html + page + fs.readFileSync(path.join(REPO, "lib/local-backend.js"), "utf8")));
 }
 
 S("7. meta.info: the allowed domains and the sender mailbox only for the signed-in");

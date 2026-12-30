@@ -7,7 +7,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 (async () => {
   const PORT = Number(process.env.BROWSER_PORT) || 8793, srv = await serve(PORT), base = "http://localhost:" + PORT; const url = prepareDemo({ base });
   const root = REPO || path.resolve(__dirname, "..", ".."), f = path.join(root, "demo-test.html");
-  fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/MS_REDIRECT_URI: "[^"]*"/, `MS_REDIRECT_URI: "${url}"`).replace("window.__flush =", "window.__ms = msx; window.__flush ="));
+  fs.writeFileSync(f, require("../csp.cjs").stampCsp(fs.readFileSync(f, "utf8").replace(/MS_REDIRECT_URI: "[^"]*"/, `MS_REDIRECT_URI: "${url}"`).replace("window.__flush =", "window.__ms = msx; window.__flush =")));
   const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), ctx = await b.newContext(), p = await ctx.newPage(); await routeCdn(p);
   const L = "https://login.microsoftonline.com", M = `${L}/${TID}`, nonces = {}; let n = 0, asked = 0;
   await ctx.route(L + "/**", (r) => {
