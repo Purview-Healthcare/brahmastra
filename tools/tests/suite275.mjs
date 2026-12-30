@@ -1,4 +1,4 @@
-/* Suite 275 (owner, 30 Dec 2026; server 2.291.0): "this closed claim still came to allocation, also within 15 days". A claim waiting for its
+/* Suite 275 (owner, 30 Dec 2026; server 2.293.0): "this closed claim still came to allocation, also within 15 days". A claim waiting for its
    follow-up date is never in the pool, and the closed claims an old upload had opened are closed again by themselves. Made-up data only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";

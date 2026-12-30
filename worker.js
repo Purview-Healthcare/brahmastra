@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.291.0";
+const VERSION = "2.293.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5216,10 +5216,10 @@ function alPlan({ claims, users, strategy }) {
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
 // (a claim a ledger posted before 2.260.0 and AR had not closed yet is posted: never given out)
-// 2.291.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
+// 2.293.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
 // for it too (one the ledger submitted, or one a biller had while it waited and that was returned to the pool)
 const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND ((${p}state = 'open' AND COALESCE(${p}follow_up_on, '') = '') OR (${p}state IN ('open','completed') AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
-/* 2.291.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
+/* 2.293.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
    in the pool on their date. Every hour, and the first minute after this version. */
 async function poolWaits(env) {
   return changesOf(await run(env, "UPDATE claims SET state = 'completed', state_reason = 'Back in the pool on its follow-up date', updated_at = ? WHERE state = 'open' AND assigned_to IS NULL AND follow_up_on > ?", Date.now(), istISO(Date.now())));
@@ -11709,8 +11709,10 @@ function ledgerTwoNext(vals, hi, pos) {
   for (let i = hi + 1; i < vals.length; i++) { const st = xlStr(vals[i][si]); vals[i][ni] = LEDGER_TWO_NEXT[st] || st; }
 }
 /* the checks of a new fax claim nobody worked yet: without the first ones it cannot be worked; the rest are said in Problem */
+// 2.291.0 (owner, 30 Dec 2026: "page number, dob is must for submission. If anything is missing, then won't be able to submit the claim"): all of them are a
+// must; a column the client's lead took off the sheet is not asked for
 function ledgerTwoNew(f, ctx) {
-  const x = f.more || {}, hard = [], soft = [], miss = (list, on) => { for (const [h, v] of list) if (xlStr(v) === "") on.push(h + " missing"); };
+  const x = f.more || {}, hard = [], soft = hard, off = [...(ctx.hid || [])].map((h) => h.replace(/ \(Emp ID\)$/, "") + " "), miss = (list, on) => { for (const [h, v] of list) if (xlStr(v) === "") on.push(h + " missing"); };
   miss([["Entered By (Emp ID)", x["Entered By (Emp ID)"]], ["Patient name", f.patient], ["DOS", f.dos_raw], ["Payer", f.payer], ["Type", x.Type], ["Location", f.location]], hard);
   miss([...["Entry Date", "Fax Date", "DOB", "File Name/Location", "Page No.", "Primary Ins ID#"].map((h) => [h, x[h]]), ["Billed", f.billed]], soft);
   const by = xlStr(x["Entered By (Emp ID)"]).toUpperCase(); if (by && !ctx.users.has(by)) hard.push(`Entered By ${by} is not in Shastra`);
@@ -11719,7 +11721,7 @@ function ledgerTwoNew(f, ctx) {
   for (const h of ["Entry Date", "Fax Date", "DOB"]) if (xlStr(x[h]) && !xlDay(h, x[h])) soft.push(h + " is not a date");
   if (xlIso(x["Fax Date"]) > ctx.today) soft.push("Fax Date is in the future");
   if (Number.isNaN(f.billed)) soft.push("Billed is not a number");
-  return { hard, soft };
+  return hard.filter((m) => !off.some((h) => m.startsWith(h)));
 }
 /* what AR wrote on the claims, for AR Notes: the last 3 notes of the people who worked it, newest first (Brahmastra's own lines left out) */
 async function ledgerArNotes(env, claimIds) {
@@ -11934,7 +11936,7 @@ function ledgerJudgeRow(kind, f, ctx) {
   if (!f.next && f.two && f.comment) return { status: "problem", result: "Needs fixing", problems: ["Pick the Status (Submission Comments is written)", ...P], act: null, claim: ledgerFind(ctx.ix, f).claim || null, emp };
   if (!f.next && f.two === "fresh") {
     const n = ledgerTwoNew(f, ctx), c = ledgerFind(ctx.ix, f).claim || null, E = P.filter((x) => /is not in Shastra$/.test(x));
-    return { status: n.hard.length ? "problem" : "todo", result: n.hard.length ? "Needs fixing" : "New claim: to work", problems: [...n.hard, ...n.soft, ...E], act: null, claim: c, emp };
+    return { status: n.length ? "problem" : "todo", result: n.length ? "Needs fixing" : "New claim: to work", problems: [...n, ...E], act: null, claim: c, emp };
   }
   if (!f.next && (/^From AR/.test(f.comment) || f.two === "ar")) {
     const c = ledgerFind(ctx.ix, f).claim || null, d = c && ctx.arDone ? ctx.arDone.get(c.id) : "";
@@ -12005,16 +12007,18 @@ function ledgerJudgeRow(kind, f, ctx) {
     if (f.next === "Credit / overpayment") { needReason("the credit"); return done("sent", "Sent to AR team lead (credit)", route("Credit / overpayment", note)); }
   } else {
     if (f.next === "Submitted - AR follow up") {
+      // 2.291.0: a fax claim typed as Submitted in the Excel with something missing waits too (one Brahmastra acted on before stays as it is)
+      const lack = f.two === "fresh" && !f.acted && !ctx.history ? ledgerTwoNew(f, ctx) : [], lacks = (h) => lack.some((m) => m.startsWith(h.replace(/ \(.*/, "") + " missing")); P.push(...lack);
       // 2.200.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && (f.sub_type === "Fresh claim" || (!f.sub_type && hid.has("Submission type")));
       if (isNew && !addIt) P.push(ctx.add ? "Claim not in Brahmastra: only a Fresh claim is added by itself. Pick Need AR assistance to add it" : "Claim not in Brahmastra: pick Need AR assistance to add it");
       if (addIt) {
-        const miss = [!f.patient && "Patient name", !f.dos && !f.dos_raw && "DOS", !f.payer && "Payer", (f.billed == null || (!Number.isNaN(f.billed) && f.billed <= 0)) && "Billed (more than $0)"].filter(Boolean);
-        if (f.dos_raw && !f.dos) P.push("DOS is not a date");
+        const miss = [!f.patient && "Patient name", !f.dos && !f.dos_raw && "DOS", !f.payer && "Payer", (f.billed == null || (!Number.isNaN(f.billed) && f.billed <= 0)) && "Billed (more than $0)"].filter((h) => h && !lacks(h));
+        if (f.dos_raw && !f.dos && !lack.length) P.push("DOS is not a date");
         if (miss.length) P.push("A new claim needs " + miss.join(", "));
-        if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase())) P.push(`Location "${f.location}" is not one of the client's`);
+        if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase()) && !lack.some((m) => m.startsWith("Location "))) P.push(`Location "${f.location}" is not one of the client's`);
         if (f.sub_date && ctx.seenChecks) { const k = "new|" + ledgerNewKey(f) + "|sub|" + f.sub_date; if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push("This claim is already submitted on this day in another row"); else ctx.seenChecks.set(k, f.rid); }
       }
       if (futureOr(f.sub_date, f.sub_raw, "Submission date") && f.dos && f.sub_date < f.dos) P.push("Submission date is before the DOS");
@@ -12695,15 +12699,18 @@ async function ledgerWriteWork(tok, base, vals, hi, top, pos, old, two = false) 
     const rid = xlStr(vals[i][ri]), p = rid && !seen.has(rid) ? old.get(rid) : null; if (rid) seen.add(rid);
     if (!p || !p.work_json) continue;
     const w = jsonObj(p.work_json), now = xlStr(vals[i][ni]), typed = now !== (w.was || "") && now !== w.step;
-    out.push({ rid, json: p.work_json, typed: typed ? now || "empty" : "" });
+    // the details typed in Brahmastra (2.291.0, w.had: what each cell held): a cell someone changed in the sheet meanwhile stays as it is
+    const had = w.had || {}, same = (h) => { const v = xlStr(vals[i][pos.get(h)]); return v === "" || v === xlStr(had[h]); }, det = Object.keys(had).filter((h) => pos.has(h)), kept = det.filter((h) => !same(h) && xlStr(vals[i][pos.get(h)]) !== xlStr((w.set || {})[h]));
+    out.push({ rid, json: p.work_json, typed: typed && !w.fix ? now || "empty" : "", kept });
     // someone changed the Next step in the sheet meanwhile: the sheet stays as it is
-    if (!typed) rowsIn.push({ i, set: Object.entries(w.set || {}).filter(([h]) => pos.has(h) && (h !== "Submitted by (Emp ID)" || xlStr(vals[i][pos.get(h)]) === "")) });
+    const set = Object.entries(w.set || {}).filter(([h]) => pos.has(h) && (ownKey(had, h) ? !kept.includes(h) : !typed && !w.fix && (h !== "Submitted by (Emp ID)" || xlStr(vals[i][pos.get(h)]) === "")));
+    if (set.length) rowsIn.push({ i, set });
   }
   if (!rowsIn.length) return out;
   // the client's own columns (after the purple ones) are written on their own, so nothing in between is touched
   const mineOf = new Map(rowsIn.map((r) => [r, r.set.filter(([h]) => !LEDGER_SET.has(h))])); for (const r of rowsIn) r.set = r.set.filter(([h]) => LEDGER_SET.has(h));
   const at = rowsIn.flatMap((r) => r.set.map(([h]) => pos.get(h))), a = Math.min(...at), b = Math.max(...at);
-  const runs = []; for (const r of rowsIn) { const x = runs[runs.length - 1]; if (x && x[x.length - 1].i === r.i - 1) x.push(r); else runs.push([r]); }
+  const runs = []; for (const r of rowsIn) { if (!r.set.length) continue; const x = runs[runs.length - 1]; if (x && x[x.length - 1].i === r.i - 1) x.push(r); else runs.push([r]); }
   await ledgerProtect(tok, base, false);
   try {
     // two sheets: Next step is a formula of Status, so Status takes the step and the columns on each side of the formula are written
@@ -12922,7 +12929,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const workDone = [];
   for (const { base, vals, hi, top, pos } of withCat && !ro ? parts : []) {
     try { empDone.push(...await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind, two)); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); }
-    if (lg.kind === "submission") { try { workDone.push(...await ledgerWriteWork(tok, base, vals, hi, top, pos, old, two)); } catch (e) { console.log("Ledger statuses: " + errText(e)); } }
+    if (LEDGER_DESK[lg.kind]) { try { workDone.push(...await ledgerWriteWork(tok, base, vals, hi, top, pos, old, two)); } catch (e) { console.log("Ledger statuses: " + errText(e)); } }
   }
   // 2.268.0: the columns the client's lead added: read as they are (never part of a row's version, so nothing is acted on again)
   const ownC = lg.history || lg.kind === "fax" ? { add: [], hide: new Set(), lists: {} } : await colsOf(env, lg.client_id, lg.kind), own = ownC.add;
@@ -12945,7 +12952,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") { if (c.opt && (rec[c.h] == null || xlStr(rec[c.h]) === "")) continue; team[c.h] = c.g === "sup" || rec[c.h] == null ? "" : rec[c.h]; }
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
-    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date", ...(withPlan ? ["Plan"] : [])] : null); if (two) { f.two = g.key; f.more = more;
+    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date", ...(withPlan ? ["Plan"] : [])] : null); if (two) { f.two = g.key; f.more = more; f.acted = !!(old.get(rid) || {}).acted_hash;
       // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
       if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
@@ -13042,7 +13049,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   }
   // an assignment is settled once the sheet has it (a newer one, given while this sync ran, stays)
   for (const w of workDone) { stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = '' WHERE ledger_id = ? AND rid = ? AND work_json = ?").bind(lg.id, w.rid, w.json));
-    if (w.typed) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: the Next step was changed in the Excel sheet meanwhile (${w.typed})`, "Brahmastra", {}, now)); }
+    if (w.typed) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: the Next step was changed in the Excel sheet meanwhile (${w.typed})`, "Brahmastra", {}, now));
+    if (w.kept && w.kept.length) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: ${w.kept.join(", ")} was changed in the Excel sheet meanwhile`, "Brahmastra", {}, now)); }
   for (const [rid, emp] of empDone) stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = '' WHERE ledger_id = ? AND rid = ? AND emp_set = ?").bind(lg.id, rid, emp));
   // 2.259.0 (owner, 29 Dec 2026, REC: "those claims should be reflected to the person who is assigned as a submitter"): a claim to work with
   // nobody on it goes to the client card's Responsible for Submission (a claim AR sent and the desk gave to someone: to them). The Emp ID goes
@@ -13612,6 +13620,62 @@ const ledgerCanSet = (r, user, lg, lead) => lg.kind === "submission" && !lg.hist
 /* what goes into the sheet for a status set in Brahmastra */
 const ledgerWorkSet = (d, o) => Object.assign({ "Next step": LEDGER_WORK_STEPS[o.kind], Reason: o.reason || "", Comment: o.comment, Status: o.kind === "submitted" ? "Submitted" : "Not submitted", "Date worked": xlSerial(o.today) },
   o.kind === "submitted" ? { "Submission date": xlSerial(o.day), Mode: o.mode, "Submission type": xlStr(d["Submission type"]) || "Fresh claim" } : {});
+/* 2.291.0 (owner, 30 Dec 2026: "If anything is missing, give responsible person to edit option in Brahmastra, so that when they add these details, it will also
+   update in the Excel sheet"): the claim's own columns of a ledger row, typed in Brahmastra. They wait in work_json (had: what the cells held) until the sheet has them. */
+const ledgerCanFix = (r, user, lg) => !!LEDGER_DESK[lg.kind] && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold", "review"].includes(r.status)
+  && (ledgerSupervisorOk(user, lg.client_id, lg.kind) || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
+/* the row as it will be once the details waiting for the sheet are in it */
+function ledgerPending(r) { const d = jsonObj(r.data_json), w = r.work_json ? jsonObj(r.work_json) : null, had = (w && w.had) || {}; return { w, had, d: Object.assign({}, d, ...Object.keys(had).map((h) => ({ [h]: w.set[h] }))) }; }
+async function ledgerDetailCols(env, lg, d) {
+  const ownC = await colsOf(env, lg.client_id, lg.kind), two = ledgerIsTwo(lg), key = two && d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh";
+  const base = two ? LEDGER_TWO[key].cols.filter((c) => ["fax", "match"].includes(c.g)) : LEDGER_LAYOUT[lg.kind].filter((c) => c.g === "match" || (lg.kind === "posting" && c.g === "work"));
+  const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((l) => l.name);
+  return base.filter((c) => !["lock", "formula"].includes(c.kind) && !ownC.hide.has(c.h)).map((c) => ({ h: c.h, need: !!c.need, kind: c.kind, options: c.h === "Type" ? [...new Set([...LEDGER_LISTS.fax.types, ...colsListAdd(ownC.lists, "ftype")])] : c.h === "Location" && locs.length ? locs
+    : c.h === "Payment status" ? [...new Set([...LEDGER_LISTS.posting.pstatus, ...colsListAdd(ownC.lists, "pstatus")])] : null }));
+}
+/* which of these columns a problem of the row is about */
+const ledgerAbout = (h, m) => { const n = h.replace(/ \(Emp ID\)$/, ""); return m.startsWith(n + " missing") || m.startsWith(n + " is ") || m.startsWith(n + " $") || m.startsWith(n + ' "') || (h === "Entered By (Emp ID)" && m.startsWith("Entered By ")) || (h === "Type" && m.startsWith("Type must be"))
+  || (h === "Claim # / Invoice" && /type the Claim #/i.test(m)) || (/^A new claim needs /.test(m) && m.slice(18).split(", ").some((x) => x.replace(/ \(.*/, "") === n)) || (["Paid", "Adjustment", "Write-off"].includes(h) && /^Balance left is/.test(m)) || (h === "Check / EFT #" && /^Check \/ EFT # .* is already/.test(m)); };
+const ledgerDetailShow = (c, v) => (c.kind === "date" || c.kind === "dob" ? xlDay(c.h, v) : xlStr(v));
+/* what was typed, checked, as Excel cells: { set, had }. An empty or unchanged one is left out */
+async function ledgerDetailSet(env, cols, d, fix) {
+  const set = {}, had = {}, today = isoToday();
+  for (const c of cols) {
+    if (!fix || typeof fix !== "object" || !ownKey(fix, c.h)) continue;
+    const v = str(fix[c.h], 200).replace(/\s+/g, " ").trim(); if (!v || v === ledgerDetailShow(c, d[c.h])) continue;
+    if (c.kind === "date" || c.kind === "dob") { const iso = isoDate(v); if (!iso || iso < "1900-03-01") throw bad(`${c.h}: pick a date.`); if (iso > today) throw bad(`${c.h} is in the future.`); set[c.h] = xlSerial(iso); }
+    else if (c.kind === "money") { const n = Number(v.replace(/[$,\s]/g, "")); if (!isFinite(n) || (c.h === "Billed" && n <= 0)) throw bad(`${c.h} must be a number${c.h === "Billed" ? " above $0" : ""}.`); set[c.h] = r2(n); }
+    else if (c.kind === "whole") { if (!/^\d{1,6}$/.test(v)) throw bad(`${c.h} must be a whole number.`); set[c.h] = Number(v); }
+    else if (c.options) { const o = c.options.find((x) => x.toLowerCase() === v.toLowerCase()); if (!o) throw bad(`${c.h}: pick one from the list.`); set[c.h] = o; }
+    else if (c.h === "Entered By (Emp ID)") { const u = v.toUpperCase(); if (!(await one(env, "SELECT id FROM users WHERE UPPER(TRIM(emp_id)) = ?", u))) throw bad(`Entered By ${u} is not in Shastra.`); set[c.h] = u; }
+    else { if (/^[=+@]/.test(v)) throw bad(`${c.h} can't start with ${v[0]}.`); set[c.h] = v; }
+    had[c.h] = d[c.h] == null ? "" : d[c.h];
+  }
+  return { set, had };
+}
+async function ledgerFixRow(env, user, payload) {
+  const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60)); if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
+  const r = await one(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid = ?", lg.id, str(payload.rid, 20)); if (!r) throw bad("This claim is not in the ledger any more. Refresh the page.");
+  if (!ledgerCanFix(r, user, lg) && !ledgerCanSet(r, user, lg, await ledgerWorkOk(env, user, lg))) throw denied(`Row ${r.row_no} is not yours to update, or Brahmastra has acted on it already.`);
+  return { lg, r };
+}
+/* 2.289.0 (owner, 30 Dec 2026: "it's taking too much time to save the data"): what was set is safe in work_json, so the answer goes out at once; the Excel
+   is read and written, and AR told, after it (it took 8 to 12 seconds). What is left over waits for the every-minute run. */
+async function ledgerPush(env, ctx, lg, user, rids) {
+  await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+  const later = !env.DEMO && !!(ctx && ctx.waitUntil), rowsNow = () => all(env, "SELECT row_no, claim_no, status, result, problem, work_json FROM ledger_rows WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
+  const intoSheet = async () => { try { return await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger status: " + errText(e)); return {}; } };
+  let after = [];
+  if (!later) { await intoSheet(); after = await rowsNow(); }
+  else ctx.waitUntil((async () => {
+    let rs = [];
+    for (let i = 0; i < 4; i++) { const s = await intoSheet(); rs = await rowsNow(); if (!s.busy || !rs.some((r) => r.work_json)) break; await new Promise((ok) => setTimeout(ok, 4000)); }
+    if (rs.some((r) => r.work_json)) await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    const fix = rs.filter((r) => !r.work_json && r.status === "problem");
+    if (fix.length) await ledgerNotice(env, user.id, `Saved, but ${plural5(fix.length, "claim needs", "claims need")} fixing · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${fix.slice(0, 5).map((r) => (r.claim_no || "row " + r.row_no) + ": " + r.problem).join("; ")}`, lg.client_id);
+  })().catch((e) => console.log("Ledger status: " + errText(e))));
+  return { later, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
+}
 /* 2.290.0 (owner, 30 Dec 2026: "if no issue in the claim only then anyone would be able to submit", "it should be sent back to supervisior to fix it"):
    the ledger's own checks on these rows as if they were submitted now, before anything is saved. Map rid -> what is wrong; a clean claim is not in it. */
 async function ledgerSubmitIssues(env, lg, rows, user, o = {}) {
@@ -13629,9 +13693,9 @@ async function ledgerSubmitIssues(env, lg, rows, user, o = {}) {
     const m = ix.mine.get(x.claim_id); if (m) m.rids.add(x.rid); else ix.mine.set(x.claim_id, { rids: new Set([x.rid]), row: x.row_no, dob: ledgerRowDob(f), type: ledgerRowType(f) });
   }
   for (const r of rows) {
-    const d0 = jsonObj(r.data_json), d = { ...d0, ...ledgerWorkSet(d0, { kind: "submitted", comment: o.comment || "Submitted today", mode: o.mode || LEDGER_LISTS.submission.modes[0], day: o.day || today, today }) };
+    const d0 = { ...ledgerPending(r).d, ...(o.fix || {}) }, d = { ...d0, ...ledgerWorkSet(d0, { kind: "submitted", comment: o.comment || "Submitted today", mode: o.mode || LEDGER_LISTS.submission.modes[0], day: o.day || today, today }) };
     if (!xlStr(d["Submitted by (Emp ID)"])) d["Submitted by (Emp ID)"] = String(r.emp_set || r.emp_id || (user && user.emp_id) || "").trim().toUpperCase();
-    const f = fieldsOf(r, d), j = ledgerJudge(lg.kind, f, ctx), hard = f.two === "fresh" ? ledgerTwoNew(f, ctx).hard : f.dos && f.dos > today ? ["DOS is in the future"] : [], early = hard.includes("DOS is in the future");
+    const f = fieldsOf(r, d), j = ledgerJudge(lg.kind, f, ctx), hard = f.two === "fresh" ? ledgerTwoNew(f, ctx) : f.dos && f.dos > today ? ["DOS is in the future"] : [], early = hard.includes("DOS is in the future");
     const why = [...new Set([...hard, ...(j.status === "problem" ? j.problems : [])])].filter((x) => !(early && x === "Submission date is before the DOS"));
     if (why.length) out.set(r.rid, why.join("; "));
   }
@@ -22392,8 +22456,9 @@ const OPS = {
         const mine = hasCat && !!myEmp && !r.work_json && ledgerToWork(r, lg.kind) && String(rr.emp_id || "").trim().toUpperCase() === myEmp;
         // 2.252.0: set in Brahmastra, on its way to the sheet
         const wk = r.work_json ? jsonObj(r.work_json) : null; rr.work_json = undefined;
+        if (wk && wk.had) for (const h of Object.keys(wk.had)) { d[h] = wk.set[h]; if (pick.includes(h)) o[h] = wk.set[h]; }
         if (wk) { rr.next_step = wk.step; rr.result = "Saved, going into the sheet"; rr.problem = ""; for (const k of ["Reason", "Comment", "Status", "Mode"]) if (wk.set && wk.set[k] !== undefined) o[k] = wk.set[k]; }
-        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), can_fix: ledgerCanFix(r, user, lg), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
           eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
@@ -22573,36 +22638,46 @@ const OPS = {
     const lead = await ledgerWorkOk(env, user, lg), rows = await all(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
     const no = rows.filter((r) => !ledgerCanSet(r, user, lg, lead));
     if (no.length || rows.length !== rids.length) throw denied(no.length ? `Row ${no[0].row_no} is not yours to update, or Brahmastra has acted on it already.` : "One of these claims is not in the ledger any more. Refresh the page.");
+    // 2.291.0: the missing details typed in the same box, for one claim
+    const p1 = rows.length === 1 ? ledgerPending(rows[0]) : null, typedD = p1 && payload.fix ? await ledgerDetailSet(env, await ledgerDetailCols(env, lg, p1.d), p1.d, payload.fix) : { set: {}, had: {} };
     // 2.290.0: only a claim with no issue can be submitted; nothing is saved when one has an issue
-    if (kind === "submitted") { const bads = await ledgerSubmitIssues(env, lg, rows, user, { mode, day, comment }), b = rows.filter((r) => bads.has(r.rid));
-      if (b.length) throw bad(`${b.length === 1 ? "This claim can't be submitted" : b.length + " claims can't be submitted"}. ${b.slice(0, 5).map((r) => `Row ${r.row_no}: ${bads.get(r.rid)}`).join(". ")}. ${ledgerSupervisorOk(user, lg.client_id, lg.kind) ? "Fix it in the Excel ledger first, then press Sync now." : "Send it to your supervisor to fix."}`); }
+    if (kind === "submitted") { const bads = await ledgerSubmitIssues(env, lg, rows, user, { mode, day, comment, fix: typedD.set }), b = rows.filter((r) => bads.has(r.rid));
+      if (b.length) throw bad(`${b.length === 1 ? "This claim can't be submitted" : b.length + " claims can't be submitted"}. ${b.slice(0, 5).map((r) => `Row ${r.row_no}: ${bads.get(r.rid)}`).join(". ")}. ${ledgerSupervisorOk(user, lg.client_id, lg.kind) ? "Add the details first, or ask AR or the client." : "Add the details, or ask AR, the client or your supervisor."}`); }
     const now = Date.now(), stmts = [];
     for (const r of rows) {
-      const d = jsonObj(r.data_json), set = ledgerWorkSet(d, { kind, reason: why ? reason : "", comment, mode, day, today });
+      const { d, had, w } = ledgerPending(r), set = ledgerWorkSet(d, { kind, reason: why ? reason : "", comment, mode, day, today });
       for (const [h, v] of own) set[h] = v;
       if (!r.emp_id && !r.emp_set && user.emp_id) set["Submitted by (Emp ID)"] = String(user.emp_id).trim().toUpperCase();
-      stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: r.next_step || "", step, set, at: now }), lg.id, r.rid));
+      const had2 = { ...typedD.had, ...had }; for (const h of Object.keys(had)) set[h] = w.set[h]; Object.assign(set, typedD.set);
+      stmts.push(env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: r.next_step || "", step, set, at: now, ...(Object.keys(had2).length ? { had: had2 } : {}) }), lg.id, r.rid));
+      if (Object.keys(typedD.set).length) stmts.push(ledgerEventStmt(env, lg.id, r.rid, "update", "Details added: " + Object.keys(typedD.set).join(", "), user.name, {}, now));
       stmts.push(ledgerEventStmt(env, lg.id, r.rid, "update", `${step}${set.Reason ? " · " + reason : ""} · ${comment}${xlStr(d.Comment) ? " (Comment before: " + xlStr(d.Comment) + ")" : ""}`, user.name, { step }, now));
       stmts.push(env.DB.prepare("UPDATE ledger_assign SET done_at = COALESCE(done_at, ?), done_note = CASE WHEN done_at IS NULL THEN ? ELSE done_note END WHERE ledger_id = ? AND rid = ? AND user_id = ?").bind(now, comment.slice(0, 300), lg.id, r.rid, user.id));
     }
     await batchAll(env, stmts, 40);
-    await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
-    // 2.289.0 (owner, 30 Dec 2026: "it's taking too much time to save the data"): the status is safe in work_json now, so the answer goes out at once;
-    // the Excel is read and written, and AR told, after it (it took 8 to 12 seconds). What is left over waits for the every-minute run.
-    const later = !env.DEMO && !!(ctx && ctx.waitUntil), rowsNow = () => all(env, "SELECT row_no, claim_no, status, result, problem, work_json FROM ledger_rows WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
-    const intoSheet = async () => { try { return await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger status: " + errText(e)); return {}; } };
-    let after = [];
-    if (!later) { await intoSheet(); after = await rowsNow(); }
-    else ctx.waitUntil((async () => {
-      let rs = [];
-      for (let i = 0; i < 4; i++) { const s = await intoSheet(); rs = await rowsNow(); if (!s.busy || !rs.some((r) => r.work_json)) break; await new Promise((ok) => setTimeout(ok, 4000)); }
-      if (rs.some((r) => r.work_json)) await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
-      const fix = rs.filter((r) => !r.work_json && r.status === "problem");
-      if (fix.length) await ledgerNotice(env, user.id, `Saved, but ${plural5(fix.length, "claim needs", "claims need")} fixing · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${fix.slice(0, 5).map((r) => (r.claim_no || "row " + r.row_no) + ": " + r.problem).join("; ")}`, lg.client_id);
-    })().catch((e) => console.log("Ledger status: " + errText(e))));
+    const sent = await ledgerPush(env, ctx, lg, user, rids);
     if (kind === "supervisor") for (const id of ((x) => (x.length ? x : [user.reports_to].filter(Boolean)))((await ledgerDeskLeads(env, lg.client_id, lg.kind)).filter((id) => id !== user.id))) await ledgerNotice(env, id, `${user.name} needs your help on ${plural5(rows.length, "claim", "claims")} · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${rows.map((r) => r.claim_no || "row " + r.row_no).join(", ").slice(0, 90)} · ${comment}`, lg.client_id);
     await audit(env, user, "ledger.work", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${plural5(rows.length, "row", "rows")} set to ${step}`);
-    return { done: rows.length, step, later, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
+    return { done: rows.length, step, ...sent };
+  },
+  /* the claim's own details of one ledger row, for the boxes to fill in (2.291.0): bad: what a problem is about; loose: the problems no box here can fix */
+  "ledger.details": async ({ env, user, payload }) => {
+    const { lg, r } = await ledgerFixRow(env, user, payload), { d } = ledgerPending(r), cols = await ledgerDetailCols(env, lg, d);
+    const why = lg.kind === "submission" ? (await ledgerSubmitIssues(env, lg, [r], user)).get(r.rid) || "" : r.status === "problem" ? r.problem : "", ms = why.split("; ").filter(Boolean);
+    return { cols: cols.map((c) => ({ ...c, value: ledgerDetailShow(c, d[c.h]), bad: ms.filter((m) => ledgerAbout(c.h, m)) })), why: ms, loose: ms.filter((m) => !cols.some((c) => ledgerAbout(c.h, m))) };
+  },
+  "ledger.saveDetails": async ({ env, user, payload, ctx }) => {
+    const { lg, r } = await ledgerFixRow(env, user, payload); writableOr(user, lg.client_id);
+    const { d, w, had } = ledgerPending(r), t = await ledgerDetailSet(env, await ledgerDetailCols(env, lg, d), d, payload.fix), names = Object.keys(t.set), now = Date.now(); if (!names.length) throw bad("Type at least one detail.");
+    // a status waiting for the sheet keeps its place; the first value of a cell is what the sheet still holds
+    const next = w ? { ...w, set: { ...w.set, ...t.set }, had: { ...t.had, ...had }, at: now } : { was: r.next_step || "", step: r.next_step || "", fix: true, set: t.set, had: t.had, at: now };
+    await batchAll(env, [env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify(next), lg.id, r.rid), ledgerEventStmt(env, lg.id, r.rid, "update", "Details added: " + names.join(", "), user.name, {}, now)], 40);
+    const left = lg.kind === "submission" ? (await ledgerSubmitIssues(env, lg, [{ ...r, work_json: JSON.stringify(next) }], user)).get(r.rid) || "" : "", sent = await ledgerPush(env, ctx, lg, user, [r.rid]);
+    // fixed by the supervisor: the submitter is told it can be submitted now
+    const emp = String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase(), who = !left && lg.kind === "submission" && emp && emp !== String(user.emp_id || "").trim().toUpperCase() ? await one(env, "SELECT id FROM users WHERE active = 1 AND UPPER(TRIM(emp_id)) = ?", emp) : null;
+    if (who) await ledgerNotice(env, who.id, `${user.name} added the missing details: ${r.claim_no || "row " + r.row_no} can be submitted now · ${LEDGER_LABEL[lg.kind]} ${lg.title}`, lg.client_id);
+    await audit(env, user, "ledger.saveDetails", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}, row ${r.row_no}: ${names.join(", ")}`);
+    return { saved: names, left, ...sent };
   },
   /* before a status is saved: which of these claims cannot be submitted, and why (2.290.0) */
   "ledger.workCheck": async ({ env, user, payload }) => {
