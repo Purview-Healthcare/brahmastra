@@ -1365,7 +1365,7 @@ const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.clai
 /* a rework's claim the biller can open and work from their own list, and where it is when they cannot */
 const reworkOnList = (a, user) => a.assigned_to === user.id && ["assigned", "in_progress", "completed"].includes(a.claim_state);
 const reworkWhere = (a) => a.claim_state === "in_process" ? (/^With /.test(a.state_reason || "") ? a.state_reason : /_back$/.test(a.handoff_status || "") ? "With the team lead (" + (DEPT_LABEL[a.handoff_status.replace(/_back$/, "")] || "desk") + ")" : "With a desk")
-  : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
+  : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" || !a.assigned_to ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
 /* An audit's rework is still to do (2.292.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
    not marked fixed, and no entry of that biller on the claim since. a: the qa_audits row. */
 const REWORK_OPEN = (a = "a") => `${a}.state = 'submitted' AND ${a}.rework = 1 AND ${a}.fixed_at IS NULL AND COALESCE(${a}.rb_state, '') NOT IN ('raised','reviewed')
@@ -1376,7 +1376,7 @@ const REWORK_HELD = (c = "claims") => `EXISTS (SELECT 1 FROM qa_audits rwa WHERE
    work the client. The allocation never gives it to someone else as a fresh claim. */
 async function reworkHome(env) {
   const list = await all(env, `SELECT c.id, c.client_id, a.biller_id, a.biller_name FROM qa_audits a JOIN claims c ON c.id = a.claim_id
-    WHERE c.state = 'open' AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at DESC LIMIT 500`);
+    WHERE (c.state = 'open' OR (c.state = 'completed' AND c.assigned_to IS NULL)) AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at DESC LIMIT 500`);
   const seen = new Set(), who = AUTO_ALLOC_WHO; let back = 0;
   for (const x of list) {
     if (seen.has(x.id)) continue;
@@ -1384,7 +1384,7 @@ async function reworkHome(env) {
     if (!b || joinsLater(b, isoToday())) continue;
     seen.add(x.id);
     const now = Date.now();
-    if (!changesOf(await run(env, "UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = 'Back for QA rework', follow_up_on = ?, first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ? AND state = 'open'", b.id, now, isoToday(), now, x.id))) continue;
+    if (!changesOf(await run(env, "UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = 'Back for QA rework', follow_up_on = ?, first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ? AND (state = 'open' OR (state = 'completed' AND assigned_to IS NULL))", b.id, now, isoToday(), now, x.id))) continue;
     await claimEvent(env, x.id, who, "assigned", x.biller_name || b.name, { via: "rework" }).run();
     back++;
   }

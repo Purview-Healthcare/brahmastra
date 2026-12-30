@@ -71,10 +71,12 @@ ok("the same for ticked claims", un2.changed === 0 && un2.kept === 1, un2);
 S("Rework already in the pool goes back to its biller");
 await sql("UPDATE claims SET assigned_to = NULL, state = 'open', first_up = 0 WHERE id IN (?, ?)", on.claim_id, cls[14].id);
 ok("until then it still shows", /^In the pool/.test((await AR("qaa.myRework")).rows.find((r) => r.id === on.id).where));
+await sql("UPDATE claims SET assigned_to = NULL, state = 'completed', follow_up_on = '2027-01-14' WHERE id = ?", s2.claim_id);
 const w = []; const said = console.log; console.log = () => {};
 await rig.worker.default.scheduled({ cron: "10 * * * *" }, { ...env, DEMO: undefined }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); console.log = said;
 const hm = await one("SELECT assigned_to, state, first_up FROM claims WHERE id = ?", on.claim_id);
 ok("the hourly run puts it first on their list", hm.assigned_to === arun && hm.state === "assigned" && hm.first_up === 1, hm);
+{ const x = await one("SELECT assigned_to, state FROM claims WHERE id = ?", s2.claim_id); ok("one waiting on nobody's list for its follow-up date too", x.assigned_to === arun && x.state === "assigned", x); }
 ok("a plain claim stays in the pool", (await one("SELECT state FROM claims WHERE id = ?", cls[14].id)).state === "open");
 
 S("The page");
