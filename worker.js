@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.273.0";
+const VERSION = "2.274.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1589,6 +1589,8 @@ function handoffFilter(user, payload) {
     // the desks this person is set on (deskSetFor, read by the caller into user.desk_set): that desk's whole queue for the client
     // (one list, however many clients: one variable a pair hit D1's limit for someone on 118 clinics)
     if (user.desk_set && user.desk_set.size) { or.push("(h.client_id || '|' || h.dept) IN (SELECT value FROM json_each(?))"); vargs.push(JSON.stringify([...user.desk_set])); }
+    // the clients whose Submission this person works: the claims given to nobody yet too (deskFreeSet)
+    if (user.free_set && user.free_set.size) { or.push("(h.status IN ('pending','assigned','client') AND h.assigned_to IS NULL AND (h.client_id || '|' || h.dept) IN (SELECT value FROM json_each(?)))"); vargs.push(JSON.stringify([...user.free_set])); }
     if (user.role === "supervisor" && user.scope && user.scope.length) { or.push(`h.client_id IN ${IN_LIST}`); vargs.push(listArg(user.scope)); }
     vis = "(" + or.join(" OR ") + ")";
   }
@@ -1624,7 +1626,7 @@ function handoffFilter(user, payload) {
   const [vsql, vargs2] = view === "mine" ? ["h.status IN ('pending','assigned') AND h.assigned_to = ?", [user.id]] : deskStateSql(view, now, hideClient) || deskStateSql("open", now, hideClient);
   let vw = " AND " + vsql; const vwArgs = [...vargs2];
   // NAEC's submitters: finished claims of earlier days are a count only (subCountIds, read by the caller into user.count_ids)
-  if (["done", "assist"].includes(view) && user.count_ids && user.count_ids.length) { vw += " AND NOT (h.client_id IN (SELECT value FROM json_each(?)) AND COALESCE(h.done_at, 0) < ?)"; vwArgs.push(JSON.stringify(user.count_ids), istDayStart(today)); }
+  if (["done", "assist", "closed", "all"].includes(view) && user.count_ids && user.count_ids.length) { vw += " AND NOT (h.client_id IN (SELECT value FROM json_each(?)) AND h.status NOT IN ('pending','assigned','client') AND COALESCE(h.done_at, 0) < ?)"; vwArgs.push(JSON.stringify(user.count_ids), istDayStart(today)); }
   return { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 };
 }
 /* The desk list's filters (owner, 16 Dec 2026), on alias h (handoffs), with no join so the counts query can use them too. Exact
@@ -1671,6 +1673,10 @@ function deskStateSql(state, now, hideClient = false) {
   const month = now - 30 * 86400000, held = deskHeldSql(istISO(now)), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
   switch (state) {
     case "open": return hideClient ? ["h.status IN ('pending','assigned')", []] : ["(h.status IN ('pending','assigned') OR (h.status = 'client' AND h.chase_at <= ?))", [now]];
+    // the desk page's cards (owner, 30 Dec 2026): Total = Open (with the desk or waiting on the client) + Closed (finished in the last 30 days)
+    case "openall": return [`h.status IN (${onDesk})`, []];
+    case "closed": return ["h.status IN ('complete','assistance','rejected','back') AND h.done_at > ?", [month]];
+    case "all": return [`(h.status IN (${onDesk}) OR (h.status IN ('complete','assistance','rejected','back') AND h.done_at > ?))`, [month]];
     case "pending": return ["h.status = 'pending'", []];
     case "assigned": return ["h.status = 'assigned'", []];
     case "late": return [`h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${held}`, [now]];
@@ -2059,7 +2065,7 @@ async function subCountIds(env, user) {
   return (await all(env, "SELECT id, code, name FROM clients")).filter((c) => subCountClient(c) && !(user.resp_clients && user.resp_clients.has(c.id)) && ledgerKindsFor(user, c.id).includes("submission")).map((c) => c.id);
 }
 const keptShown = (user, kept, F) => { const ids = user.count_ids || []; return ids.length ? kept.filter((r) => !ids.includes(r.client_id) || r.done_at >= istDayStart(F.today)) : kept; };
-const keptInView = (kept, view) => (view === "done" ? kept.filter((r) => ["complete", "rejected"].includes(r.status)) : view === "assist" ? kept.filter((r) => ["back", "assistance"].includes(r.status)) : []);
+const keptInView = (kept, view) => (["closed", "all"].includes(view) ? kept.filter((r) => ["complete", "rejected", "back", "assistance"].includes(r.status)) : view === "done" ? kept.filter((r) => ["complete", "rejected"].includes(r.status)) : view === "assist" ? kept.filter((r) => ["back", "assistance"].includes(r.status)) : []);
 const FILE_SCOPES = ["ar", "posting", "submission", "rejection"];
 const FILE_LABEL = { ar: "AR", posting: "Posting", submission: "Submission", rejection: "Rejections" };
 const fileLayout = (scope) => (scope === "ar" ? { header: WORKBOOK_HEADER, fmt: AR_FMT } : deskSheetOf(scope));
@@ -8519,6 +8525,72 @@ const deskSetOn = (cl, dept) => !cl ? [] : dept === "subcheck" ? [cl.submission_
    Submission team (the Submission tab lists it): the client's Submission person and backups act on its Rejections claims too
    (owner, 18 Dec 2026, 2.186.0: a team lead saw a Rejections claim with no buttons, so it could not go back to AR). */
 const deskActOn = (cl, dept) => (dept === "rejection" ? [...new Set([...deskSetOn(cl, "rejection"), ...deskSetOn(cl, "submission")])] : deskSetOn(cl, dept));
+/* 2.274.0 (owner, 30 Dec 2026: the only Responsible person on NAEC's Submission saw 13 claims, the supervisor 70): who works a client's
+   Submission (Responsible on its card) sees and works its open claims that are not given to anyone yet, not only the ones given to them.
+   Returns "client|dept"; only the clients that have such a claim are read. Submission and Rejections; Payment posting stays as it was. */
+const DESK_FREE = "status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('submission','rejection','subcheck')";
+async function deskFreeSet(env, user) {
+  const out = new Set();
+  if (!user || user.is_admin || user.role === "supervisor" || !["submission", "both"].includes(deskOf(user))) return out;
+  const ids = (await all(env, `SELECT DISTINCT client_id FROM handoffs WHERE ${DESK_FREE}`)).map((r) => r.client_id).filter((id) => canEditClient(user, id));
+  if (!ids.length) return out;
+  const cls = await all(env, `SELECT * FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)), users = await all(env, "SELECT * FROM users WHERE active = 1");
+  for (const cl of cls) {
+    if (deskResponsible(cl, "submission", users).ids.includes(user.id)) for (const d of ["submission", "rejection", "subcheck"]) out.add(cl.id + "|" + d);
+    else if (deskResponsible(cl, "rejection", users).ids.includes(user.id)) out.add(cl.id + "|rejection");
+  }
+  return out;
+}
+/* 2.274.0 (owner, 30 Dec 2026: "Send the submission and posting claims of AR to responsible person. If has two person assign them equal divide them"):
+   every minute the open claims AR sent to Payment posting or Submission (Rejections and rechecks with it) that nobody has go to the people who
+   work that desk on the client card (Responsible). Two or more: the next claim goes to who was given the fewest today, so each gets the same
+   number; a tie goes to who has fewer open. Only the ones in today share, all of them when nobody is in. Nobody Responsible: it waits for the
+   team lead as before. New claims from an inventory (no AR biller) are left to the upload and the ledger, which pick their person. */
+const DESK_SHARE_MAX = 100;
+async function deskShareRun(env, now = Date.now()) {
+  const list = await all(env, `SELECT id, claim_id, client_id, dept FROM handoffs WHERE status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('posting','submission','rejection','subcheck')
+      AND NOT (biller_id IS NULL AND saag_action = 'Need to submit') AND claim_id IN (SELECT id FROM claims) ORDER BY due_at, id LIMIT 5000`);
+  if (!list.length) return { given: 0 };
+  const cls = new Map((await all(env, `SELECT * FROM clients WHERE active = 1 AND id IN ${IN_LIST}`, listArg([...new Set(list.map((h) => h.client_id))]))).map((c) => [c.id, c]));
+  const users = await all(env, "SELECT * FROM users WHERE active = 1"), byId = new Map(users.map((u) => [u.id, u])), groups = new Map();
+  for (const h of list) {
+    const cl = cls.get(h.client_id); if (!cl) continue;
+    let ids = deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
+    if (!ids.length && h.dept === "rejection") ids = deskResponsible(cl, "submission", users).ids;
+    if (!ids.length) continue;
+    const kind = h.dept === "posting" ? "posting" : "submission", k = h.client_id + "|" + kind + "|" + ids.slice().sort().join();
+    if (!groups.has(k)) groups.set(k, { cid: h.client_id, kind, ids, hs: [] });
+    groups.get(k).hs.push(h);
+  }
+  if (!groups.size) return { given: 0 };
+  const everyone = [...new Set([...groups.values()].flatMap((g) => g.ids))], outs = await pteamOutToday(env, everyone, istISO(now));
+  let live = null; try { live = await shastraLive(env); } catch (e) { live = null; }
+  const isIn = (id) => !outs.has(id) && !(live && live.state === "ok" && (liveState(live.byUser.get(id), byId.get(id), now) || {}).off);
+  const who = { id: AUTO_ALLOC_BY, name: "Brahmastra" }, plan = [];
+  for (const g of groups.values()) {
+    const here = g.ids.filter(isIn), people = here.length ? here : g.ids;
+    const depts = g.kind === "posting" ? "'posting'" : "'submission','rejection','subcheck'";
+    const had = new Map((await all(env, `SELECT assigned_to, SUM(CASE WHEN assigned_at >= ? THEN 1 ELSE 0 END) AS today, SUM(CASE WHEN status IN ('pending','assigned','client') THEN 1 ELSE 0 END) AS open_n
+      FROM handoffs WHERE assigned_to IN ${IN_LIST} AND client_id = ? AND dept IN (${depts}) GROUP BY assigned_to`, istDayStart(istISO(now)), listArg(people), g.cid)).map((r) => [r.assigned_to, r]));
+    const n = new Map(people.map((id) => [id, { id, today: (had.get(id) || {}).today || 0, open: (had.get(id) || {}).open_n || 0, name: byId.get(id).name || "" }]));
+    for (const h of g.hs) {
+      if (plan.length >= DESK_SHARE_MAX) break;
+      const w = [...n.values()].sort((a, b) => a.today - b.today || a.open - b.open || a.name.localeCompare(b.name))[0];
+      w.today++; w.open++; plan.push({ h, to: w });
+    }
+  }
+  let given = 0;
+  for (const { h, to } of plan) {
+    // only while nobody has it: a team lead who gives it at the same moment wins
+    const r = await run(env, "UPDATE handoffs SET status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END, assigned_to = ?, assigned_at = ? WHERE id = ? AND assigned_to IS NULL AND status IN ('pending','assigned','client')", to.id, now, h.id);
+    if (!changesOf(r)) continue;
+    given++;
+    await claimEvent(env, h.claim_id, who, "handoff_assigned", to.name, { dept: h.dept }).run();
+    await ledgerEmpFollow(env, h, to.id);
+  }
+  return { given };
+}
+const isFree = (user, h) => !h.assigned_to && ["pending", "assigned", "client"].includes(h.status) && !!user.free_set && user.free_set.has(h.client_id + "|" + h.dept);
 /* "client|dept" for every desk this person is set on (person, backup 1 or backup 2): on those hand-offs they have the
    department lead's powers (assign, close, the claim), whoever of them the hand-off itself names (owner, 15 Dec 2026). */
 async function deskSetFor(env, user) {
@@ -8842,10 +8914,11 @@ async function reviewPeople(env, user) {
 const isRecheckBiller = (user, h, c) => !!user && (h.biller_id === user.id || (!!c && (c.assigned_to === user.id || c.last_worked_by === user.id)));
 /* Who may see and act on a claim through a hand-off: the department lead, the backup, and the person it is assigned to. */
 async function handoffRole(env, user, claimId) {
-  const rows = await all(env, "SELECT lead_id, backup_id, assigned_to, client_id, dept FROM handoffs WHERE claim_id = ?", claimId);
+  const rows = await all(env, "SELECT lead_id, backup_id, assigned_to, client_id, dept, status FROM handoffs WHERE claim_id = ?", claimId);
   if (rows.some((h) => h.lead_id === user.id || h.backup_id === user.id)) return "lead";
   if (rows.length) { const set = await deskSetFor(env, user); if (rows.some((h) => set.has(h.client_id + "|" + h.dept))) return "lead"; }
   if (rows.some((h) => h.assigned_to === user.id)) return "member";
+  if (rows.some((h) => !h.assigned_to && ["pending", "assigned", "client"].includes(h.status))) { user.free_set = user.free_set || (await deskFreeSet(env, user)); if (rows.some((h) => isFree(user, h))) return "member"; }
   return "";
 }
 /* an auditor of the client (its QA people, team leads, SMEs: the Audit tab) may read its claims to audit them, read only (2.142.0):
@@ -19573,7 +19646,7 @@ const OPS = {
 
   /* ---- payment posting & submission: the departments' queue ---- */
   "handoffs.list": async ({ env, user, payload }) => {
-    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = await subCountIds(env, user);
+    const deskSet = await deskSetFor(env, user); user.desk_set = deskSet; user.count_ids = await subCountIds(env, user); user.free_set = await deskFreeSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, view, dept, cid, now, month, hideClient, today, onDesk, heldSql, base0, bargs0 } = F;
     // finished work whose hand-off was cleared with an old inventory still counts (keptDeskWork), after the others in the list
     const kept = await keptForList(env, user, payload, F), keptRows = keptInView(keptShown(user, kept, F), view);
@@ -19586,7 +19659,7 @@ const OPS = {
         a.name AS assigned_name, l.name AS lead_name, b.name AS backup_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
       LEFT JOIN users a ON a.id = h.assigned_to LEFT JOIN users l ON l.id = h.lead_id LEFT JOIN users b ON b.id = h.backup_id
-      WHERE ${base}${vw} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 ELSE 1 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`, ...bargs, ...vwArgs, size, (page - 1) * size);
+      WHERE ${base}${vw} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`, ...bargs, ...vwArgs, size, (page - 1) * size);
     // due soon and the time left are in working hours, as the TAT is (a task due Monday 02:00 is due soon on Friday 23:00)
     const soonCut = addWorkingHours(now, DUE_SOON_HOURS);
     const whLeft = (h) => { const st0 = h.dept === "subcheck" && h.available_at ? h.available_at : h.created_at;
@@ -19607,7 +19680,7 @@ const OPS = {
       can_hold: user.role === "supervisor" && canEditClient(user, h.client_id),
       due_soon: open && !held && now <= h.due_at && h.due_at <= soonCut && !(h.dept === "subcheck" && h.available_at && now < h.available_at),
       chase: h.status === "client" && !!h.chase_at && now >= h.chase_at,
-      can_assign: user.is_admin || deskLead(h), can_close: user.is_admin || deskLead(h) || h.assigned_to === user.id,
+      can_assign: user.is_admin || deskLead(h), can_close: user.is_admin || deskLead(h) || h.assigned_to === user.id || isFree(user, h),
       tat_hours: tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), recheck_hours: subcheckHours({ subcheck_hours: h.cl_subcheck_hours }),
       cl_posting_tat: undefined, cl_submission_tat: undefined, cl_subcheck_hours: undefined }; });
     if (keptRows.length) { const start = Math.max(0, (page - 1) * size - totalH);
@@ -19618,6 +19691,7 @@ const OPS = {
     // Open counts what the Open list shows: on the desk, plus the ones waiting on the client once it is time to chase them
     const st = await one(env, `SELECT SUM(CASE WHEN h.status IN ('pending','assigned')${hideClient ? "" : ` OR (h.status = 'client' AND h.chase_at <= ${now})`} THEN 1 ELSE 0 END) AS open_n, SUM(CASE WHEN h.status IN (${onDesk}) AND h.due_at < ? AND NOT ${heldSql} THEN 1 ELSE 0 END) AS overdue,
         SUM(CASE WHEN h.status IN ('pending','assigned','client') AND ${heldSql} THEN 1 ELSE 0 END) AS held_n,
+        SUM(CASE WHEN h.status IN (${onDesk}) THEN 1 ELSE 0 END) AS openall_n, SUM(CASE WHEN h.status IN (${onDesk}) AND h.assigned_to IS NULL THEN 1 ELSE 0 END) AS free_n,
         SUM(CASE WHEN h.status = 'client' THEN 1 ELSE 0 END) AS client_n, SUM(CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 1 ELSE 0 END) AS rejection_n,
         SUM(CASE WHEN h.status IN ('pending','assigned','client') AND h.due_at >= ${now} AND h.due_at <= ${addWorkingHours(now, DUE_SOON_HOURS)} AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ${now}) AND NOT ${heldSql} THEN 1 ELSE 0 END) AS due_soon_n,
         SUM(CASE WHEN h.dept = 'subcheck' AND h.status IN ('pending','assigned') AND COALESCE(h.available_at, 0) <= ${now} THEN 1 ELSE 0 END) AS recheck_now_n,
@@ -19650,7 +19724,7 @@ const OPS = {
      (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
-    user.desk_set = await deskSetFor(env, user); user.count_ids = await subCountIds(env, user);
+    user.desk_set = await deskSetFor(env, user); user.count_ids = await subCountIds(env, user); user.free_set = await deskFreeSet(env, user);
     const F = handoffFilter(user, payload), { base, bargs, vw, vwArgs, now } = F;
     const W = `${base}${vw} AND h.dept IN (${L.depts.map(() => "?").join(",")})`, a = [...bargs, ...vwArgs, ...L.depts];
     const size = Math.max(10, Math.min(5000, Math.round(num(payload.page_size, 5000))));
@@ -19663,7 +19737,7 @@ const OPS = {
         ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
       LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
-      WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 ELSE 1 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
+      WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
       ...a, size, (page - 1) * size);
     const out = hs.map((h, i) => exportRow(scope, h, (page - 1) * size + i + 1, now)), start = Math.max(0, (page - 1) * size - totalH);
     // work kept from a cleared inventory: its saved production row as it is; who sent it and its TAT are not known
@@ -19794,6 +19868,14 @@ const OPS = {
           AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...dset]), user.id, user.id, user.id, nowc);
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
+    // and who works a client's Submission counts its claims given to nobody yet, as their list shows them (2.274.0)
+    const fset = await deskFreeSet(env, user);
+    if (fset.size) {
+      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
+        FROM handoffs WHERE ${DESK_FREE} AND (client_id || '|' || dept) IN (SELECT value FROM json_each(?)) AND (client_id || '|' || dept) NOT IN (SELECT value FROM json_each(?)) AND NOT (lead_id IS ? OR backup_id IS ?)
+          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...fset]), JSON.stringify([...dset]), user.id, user.id, nowc);
+      if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
+    }
     const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev' LIMIT 1", user.id, user.id, user.id);
     // EV's claim checks (2.189.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
     // (asked only of EV people and anyone set on a client's EV: the open EV steps by their status index, few at any time)
@@ -19849,6 +19931,20 @@ const OPS = {
     if (!["pending", "assigned", "client"].includes(h.status)) throw bad("This hand-off is already closed.");
     const c = await one(env, "SELECT * FROM claims WHERE id = ?", h.claim_id);
     const mine = user.is_admin || h.lead_id === user.id || h.backup_id === user.id || h.assigned_to === user.id || (await deskSetFor(env, user)).has(h.client_id + "|" + h.dept);
+    // given to nobody yet, and this person works the client's Submission: it becomes theirs with this step, and stays on their list and count.
+    // Two people at once: only the first one gets it.
+    if (!mine && !h.assigned_to) { user.free_set = await deskFreeSet(env, user);
+      if (isFree(user, h)) {
+        writableOr(user, h.client_id);
+        const took = await run(env, "UPDATE handoffs SET status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END, assigned_to = ?, assigned_at = ? WHERE id = ? AND assigned_to IS NULL AND status = ?", user.id, Date.now(), h.id, h.status);
+        if (!changesOf(took)) throw new ApiError(409, "Someone else just took this claim. Open the list again to see the latest.");
+        // saved as their own claim; when the save is refused (a date missing) the claim goes back to nobody
+        let r; try { r = await OPS["handoffs.close"]({ env, user, payload, ctx }); }
+        catch (e) { await run(env, "UPDATE handoffs SET status = ?, assigned_to = NULL, assigned_at = NULL WHERE id = ? AND assigned_to = ? AND status IN ('assigned','client')", h.status, h.id, user.id); throw e; }
+        await claimEvent(env, h.claim_id, user, "handoff_assigned", user.name, { dept: h.dept }).run();
+        await ledgerEmpFollow(env, h, user.id);
+        return r;
+      } }
     // After a resubmission the recheck (accepted or rejected again?) can also be marked by the biller who worked the claim,
     // the Submission and Rejections people of the client, and the client's AR team leads.
     if (!mine) {
@@ -21348,11 +21444,15 @@ const OPS = {
     const mineN = new Map(), emp = String(user.emp_id || "").trim().toUpperCase(), subs = emp ? mine.filter((l) => l.kind === "submission" && !l.history).map((l) => l.id) : [];
     for (const part of chunks(subs, 80)) if (part.length) for (const r of await all(env, `SELECT ledger_id, status, next_step, category, gone, work_json FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND (next_step = '' OR status = 'problem') AND UPPER(TRIM(COALESCE(NULLIF(emp_set, ''), emp_id))) = ?`, ...part, emp))
       if (!r.work_json && (r.next_step ? r.status === "problem" : !/^AR /.test(r.category || "") && ledgerToWork(r, "submission"))) mineN.set(r.ledger_id, (mineN.get(r.ledger_id) || 0) + 1);
+    // the whole team's regular claims to work, for the number on a supervisor's tab (owner, 30 Dec 2026)
+    const regN = new Map(), supSubs = mine.filter((l) => l.kind === "submission" && !l.history && l.month === isoToday().slice(0, 7) && ledgerSupervisorOk(user, l.client_id, l.kind)).map((l) => l.id);
+    for (const part of chunks(supSubs, 80)) if (part.length) for (const r of await all(env, `SELECT ledger_id, status, next_step, category, gone, work_json FROM ledger_rows WHERE ledger_id IN (${part.map(() => "?").join(",")}) AND gone = 0 AND next_step = ''`, ...part))
+      if (!r.work_json && !/^AR /.test(r.category || "") && ledgerToWork(r, "submission")) regN.set(r.ledger_id, (regN.get(r.ledger_id) || 0) + 1);
     // no Fax entry ledger to make for a client whose Submission ledger has the two sheets (REC, from January 2027)
     const noFax = !!cid && isoToday().slice(0, 7) >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", cid));
     return { no_fax: noFax, month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
       ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: l.path,
-        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, two: ledgerIsTwo(l),
+        web_url: l.web_url, mode: l.mode, history: !!l.history, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
         supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
   },
   /* 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page: the ledger link, counts, rows entered and
@@ -23815,7 +23915,10 @@ const WORKER = {
   async scheduled(event, env, ctx) {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
-    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
+    if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
+      // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
+      if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
+      try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)

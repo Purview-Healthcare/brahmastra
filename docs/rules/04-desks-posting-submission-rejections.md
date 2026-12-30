@@ -36,7 +36,7 @@ the entries and files it had before stay locked. When the claim was on a biller'
 A claim AR closed itself (not posted) stays with its own people.
 
 **Past TAT, inside the tabs (no separate page).** Each tab shows its own reminders: **Posting & submission** has
-cards for Open, Past TAT, On hold, Done, Within TAT and Waiting on client (a card filters the list; the client
+cards for Total, Past TAT, Open and Closed, and On hold and Waiting on client when there is one (30 Dec 2026, last part of this file) (a card filters the list; the client
 filter and the dates narrow the cards too), and **Needs attention** has one client filter for all its lists, its tab
 counts and its cards for Past 48 working hours, Due in the next 4 hours and On hold. Every Needs attention list has **Download CSV** (the rows shown, filters on; owner, 17 Dec 2026).
 Flagged by billers, every Sent back list and Client requests have a **Received date** box (owner, 29 Dec 2026, page 2.294.0): the day the
@@ -427,3 +427,14 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Owner, from an email about the ledger: NAEC's Submission ledger has two more columns after the last one, kept by Brahmastra: **Unique ID** (claim number, insurance, client: the inventory's own, else the Master Conso's, else made the same way) and **Allocation date** (the day the claim was given to the person in Submitted by; given to someone else, the new day). One typed in the Excel stays; an emptied cell is filled again. Rows from before get the day assigned in Brahmastra, else the inventory's day, else the day first read. Not on past ledgers.
 - Both ways (owner: "if someone is entering data in the excel it should get updated in Brahmastra"): the Excel is read about every 2 minutes (Sync now reads it at once). Status, reason, comment, Emp ID, dates and new rows typed there come in.
 - No separate daily Excel for each biller: their own screen does that job from one ledger. (Check: suite246, shot-subdays.cjs, shot-subledger.cjs.)
+
+## The Submission tab is the same for everyone (owner, 30 Dec 2026, server 2.274.0 / page 2.320.0)
+- Owner: "it should be same for everyone so that no one could get confused". Supervisors have the submitters' two tabs, **AR claims** and **Regular submissions** (were Desk and Ledger). A supervisor's numbers are the team's, a submitter's their own.
+- A supervisor's Regular submissions opens on **Regular claims** (AR's rows that need fixing or a decision stay in it); **Whole ledger, with AR's claims** has every row. Payment posting and the combined page of AR leads and the admin keep Desk and Ledger.
+- **Who works the client's Submission (Responsible on its card) sees its open claims given to nobody yet**, with the ones given to them: on the list, the cards, the CSV and the tab's number (deskFreeSet). Before, only the desk's lead and backups saw them (NAEC: supervisor 70, the only Responsible person 13).
+  Working one makes it theirs; a refused save gives it back; two people at once: the first one gets it. A claim given to another person stays with that person. More than one Responsible: each of them sees the claims given to nobody. Submission, its rechecks and Rejections; not Payment posting.
+- **Cards (owner: "total claim, then past TAT in that, then ... close claims and open claims ... cards little smaller")**, all desks: Total = Open + Closed; Past TAT is part of Open; Open = with the desk or waiting on the client, and says how many are not given to anyone yet; Closed = completed, rejected or sent back in the last 30 days, with the share within TAT.
+  On hold and Waiting on client are part of Open and show only when there is one. Each card lists exactly what it counts (views openall, closed, all). (Check: suite254, shot-subcards.cjs.)
+- **AR's claims go to the Responsible person by themselves (owner, 30 Dec 2026: "Send the submission and posting claims of AR to responsible person. If has two person assign them equal divide them").** Every minute (deskShareRun), Payment posting, Submission, Rejections and rechecks, the claims already waiting too, 100 a minute.
+  Two or more Responsible: the same number each a day, counted by client and desk (who was given the fewest today is next). Only who is in today shares; when nobody is in, all of them. Nobody Responsible: it waits for the team lead. A claim someone has is never moved; the team lead can still give it to another person. Its ledger row takes the person's Emp ID.
+  Not the new claims from an inventory: the upload and the ledger pick their person. (Check: suite255.)
