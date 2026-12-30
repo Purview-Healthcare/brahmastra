@@ -126,6 +126,15 @@ S("2. Submission: No");
   await relog("U1"); const b = await U.U1.as("ledger.rows", { id: "LS" });
   ok("claims to work and today's only", b.counts_only && b.rows.map((x) => x.claim_no).sort().join() === [N(4), N(5)].join(), b.rows.map((x) => x.claim_no));
   ok("no Excel link", !b.ledger.web_url && !b.ledger.path && !/od\.example/.test(JSON.stringify(await U.U1.as("ledger.list", { client_id: cl.id }))));
+  // 2.289.0 (owner: "selected hide still showing??"): the Fax entry ledger, a two-sheet ledger and the next month's have no link either
+  const nx = (() => { const [y, m] = T0.slice(0, 7).split("-").map(Number); return m === 12 ? (y + 1) + "-01" : y + "-" + String(m + 1).padStart(2, "0"); })();
+  for (const [id, kind, month, layout] of [["LF", "fax", T0.slice(0, 7), ""], ["LN", "submission", nx, "two"]])
+    await DB.prepare("INSERT INTO ledgers (id, client_id, kind, month, title, mode, web_url, path, layout, created_at) VALUES (?,?,?,?,'x','live',?,?,?,?)").bind(id, cl.id, kind, month, "https://od.example/" + id, "Brahmastra Clients/" + id, layout, NOW).run();
+  await DB.prepare("UPDATE clients SET resp_team_json = ? WHERE id = ?").bind(JSON.stringify({ submission: [U.U1.id] }), cl.id).run(); await relog("U1"); await relog("Q1");
+  const lst = await U.U1.as("ledger.list", { client_id: cl.id }); ok("the next month's two-sheet ledger: no link", lst.ledgers.some((l) => l.id === "LN" && l.locked) && !/od\.example/.test(JSON.stringify(lst)), lst.ledgers);
+  await put("LF", "LF1", 3, "", "", "U1"); const fb = (await U.U1.as("ledger.faxBoard", { client_id: cl.id })).ledgers; ok("the Fax entry ledger's box: locked, no link", fb.some((l) => l.id === "LF" && l.locked) && !/od\.example/.test(JSON.stringify(fb)) && !fb[0].web_url && !fb[0].path, fb);
+  ok("the lead still has both links", (await U.Q1.as("ledger.faxBoard", { client_id: cl.id })).ledgers.some((l) => l.web_url) && /od\.example\/LN/.test(JSON.stringify(await U.Q1.as("ledger.list", { client_id: cl.id }))));
+  await DB.prepare("DELETE FROM ledgers WHERE id IN ('LF','LN')").run(); await DB.prepare("DELETE FROM ledger_rows WHERE ledger_id = 'LF'").run();
   ok("no link to the client's folders", !/od\.example/.test(JSON.stringify(await get(U.U1.as))));
   ok("no files", !(await U.U1.as("files.tree")).clients.length && !(await T(() => U.U1.as("files.rows", { client_id: cl.id, month: T0.slice(0, 7), scope: "submission" }))).ok);
   const m = await U.U1.as("subwork.mine", { from: Y, to: T0 }); ok("earlier days as counts", m.on && m.days.map((d) => d.day + d.total).join() === T0 + "1," + Y + "1" && !m.more.length, m);
@@ -140,7 +149,7 @@ S("3. Payment posting: Yes, then No");
   ok("not the Submission's", !(await T(() => U.X1.as("files.rows", { client_id: cl.id, month: T0.slice(0, 7), scope: "submission" }))).ok);
   await setShow({ posting: "no", submission: "no" }); await relog("X1"); b = await U.X1.as("ledger.rows", { id: "LP" });
   ok("No: to work and today's only", b.counts_only && b.rows.map((x) => x.claim_no).sort().join() === [N(4), N(5)].join(), b.rows.map((x) => x.claim_no));
-  ok("No: the month's Excel still opens, payments are typed in it", !!b.ledger.web_url);
+  ok("No: no link to the posting Excel either (2.289.0)", !b.ledger.web_url && !b.ledger.path && !/od\.example/.test(JSON.stringify(await U.X1.as("ledger.list", { client_id: cl.id }))));
   ok("No: no files", !(await U.X1.as("files.tree")).clients.length);
   const m = await U.X1.as("subwork.mine", { from: Y, to: T0 }), p = m.more.find((x) => x.desk === "posting"); ok("counts by date", !!p && p.days.map((d) => d.day + d.total).join() === T0 + "1," + Y + "1" && !m.clients.length, m);
 }

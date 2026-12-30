@@ -36,7 +36,7 @@ const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("S1", "Quin Subm
   for (const [k, tab, word] of [["S1", "Submission", "Submitted"], ["T1", "Payment posting", "Posted"]]) {
     await as(k, "#/handoffs");
     const n = await bar(); ok(tab + " lead: own desk first, no Claims on the bar", n.replace(/\s*▾/g, "").startsWith(tab + "|Work|Audit|Live|SLA|Reports|To do|Ask a doubt|Manage"), n);
-    const bd = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok(tab + ": two tabs only", (k === "S1" ? /^AR claims( \d+)?\|Regular submissions( \d+)?$/ : /^Desk\|.*Ledger$/).test(bd), bd);
+    const bd = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok(tab + ": two tabs only", (k === "S1" ? /^AR claims( \d+)?\|Regular submissions( \d+)?$/ : /^AR claims( \d+)?\|Regular postings( \d+)?$/).test(bd), bd);
     const tx = await p.innerText(".main"); ok(tab + ": the team's numbers over the list", /Team numbers/.test(tx) && new RegExp("Received \\d+ · " + word + " \\d+").test(tx) && /Within TAT/i.test(tx), tx.slice(0, 600));
     await p.screenshot({ path: path.join(OUT, k + "-1-desk.png") });
     await p.locator('button:has-text("By day, person, client")').click(); await t(600); const t2 = await p.innerText(".main"); ok(tab + ": the numbers open", /By person/.test(t2) && /By client/.test(t2) && /Why claims needed AR/.test(t2));
@@ -47,6 +47,8 @@ const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("S1", "Quin Subm
     await p.evaluate(() => { location.hash = "#/dashboard?tab=desk"; }); await t(2500); ok(tab + ": the old Dashboard link opens the numbers", /By person/.test(await p.innerText(".main")));
   }
   await as("A1", "#/claims"); const n = await bar(); ok("AR lead: unchanged, Claims on the bar", /^Work\s*▾?\|(▾\|)?Claims\|Audit/.test(n), n);
+  await p.evaluate(() => { location.hash = "#/handoffs"; }); await t(3000); const cb = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok("the combined page has the same titles, no Desk or Ledger", /^AR claims( \d+)?\|Regular claims( \d+)?$/.test(cb), cb);
+  await p.screenshot({ path: path.join(OUT, "A1-1-both-desks.png"), clip: { x: 0, y: 0, width: 1440, height: 560 } });
   ok("no page error", !errs.length, errs.join(" | "));
   await b.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })();

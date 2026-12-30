@@ -66,7 +66,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   }, FEED);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate((id) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger&client_id=" + id; }, tok.sun); await t(3000);
-  await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
+  await p.click('[aria-label="Desk board"] button:nth-child(2)'); await t(2500);
   const shot = (n) => p.screenshot({ path: path.join(OUT, n + ".png") }), bodyT = () => p.innerText("body");
   const rowsN = () => p.locator("table.t tbody tr").count();
   ok("12 rows; 3 AR submission, 9 Regular submission", await rowsN() === 12 && await p.locator('table.t tbody .badge:text-is("AR submission")').count() === 3 && await p.locator('table.t tbody .badge:has-text("Regular submission")').count() === 9);
@@ -95,7 +95,7 @@ const FEED = [P({ emp_id: "M1", name: "Joseph Manager", position: "Manager", ema
   // Payment posting
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); }, tok.pia); await p.reload(); await t(3500);
   await p.evaluate((id) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger&client_id=" + id; }, tok.sun); await t(3000);
-  if (await p.locator('.seg2 button:has-text("Ledger")').count()) { await p.click('.seg2 button:has-text("Ledger")'); await t(2500); }
+  if (await p.locator('[aria-label="Desk board"] button:nth-child(2)').count()) { await p.click('[aria-label="Desk board"] button:nth-child(2)'); await t(2500); }
   const T5 = await bodyT();
   ok("posting: 5 AR posting rows with the days waiting, late ones red", await rowsN() === 5 && await p.locator('table.t tbody .badge:text-is("AR posting")').count() === 5 && await p.locator('table.t tbody .badge.red:has-text("late")').count() >= 1, T5.slice(0, 1500));
   await p.click('input[aria-label="Pick every kept-open row shown"]'); await t(300); await p.click('button:has-text("Assign to…")'); await t(400);
