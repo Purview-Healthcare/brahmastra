@@ -910,13 +910,13 @@ const patientOf = (r, cols, cell) => { if (!cols) return cell; const t = (v) => 
 // every column of the file's row, as it is (owner, 29 Dec 2026: "I want all the data"; until page 2.312.0 the first 60 columns, 200 characters each)
 function compactRaw(r) {
   const out = {};
-  for (const k in r) { const v = rawCell(r, k); if (v !== "") out[k] = v.slice(0, 8000); }
+  for (const k in r) { const v = rawCell(r, k); if (v !== "") out[k] = v.slice(0, 32767); }
   return out;
 }
 /* a claim with several rows in the file: what a row says that the first one does not, kept with its service line */
 function lineOther(first, r, mapping) {
   const skip = new Set(["cpt", "dos", "billed", "balance", "claim_no"].map((f) => mapping[f]).filter(Boolean)), out = {};
-  for (const k in r) { const v = rawCell(r, k).trim(); if (v && !skip.has(k) && v !== rawCell(first, k).trim()) out[k] = v.slice(0, 8000); }
+  for (const k in r) { const v = rawCell(r, k).trim(); if (v && !skip.has(k) && v !== rawCell(first, k).trim()) out[k] = v.slice(0, 32767); }
   return out;
 }
 /* Mixed inventory (owner, 15 Dec 2026): one file with fresh and worked claims together, each claim sorted on its own. A claim
@@ -8483,12 +8483,19 @@ function DeskLogicButton({ desk }) {
       </div></Modal>}
   </>;
 }
+/* A note in a list (owner, 30 Dec 2026: "Brahmastra is displaying only partial notes"): its start, and one press opens all of it in place.
+   Nothing is ever cut without the button. */
+function NoteText({ t, max = 140, quote }) {
+  const [open, setOpen] = useState(false), s = String(t || ""), long = s.length > max + 20;
+  return <span className="note-text">{quote ? "“" : ""}{long && !open ? s.slice(0, max).trimEnd() + "…" : s}{quote ? "”" : ""}{long && <> <button type="button" className="btn link tiny note-more" aria-expanded={open}
+    onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>{open ? "Show less" : "Show full note"}</button></>}</span>;
+}
 /* The latest entry on a claim: SAAG status › sub-status, action, bucket and the comment. */
 function SaagCell({ r }) {
   if (!r.last_status_code && !r.last_note) return <span className="muted">–</span>;
   return <div style={{ maxWidth: 300 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}
     {r.last_action_code || r.last_bucket ? <div className="tiny muted">{[r.last_action_code, r.last_bucket].filter(Boolean).join(" · ")}</div> : null}
-    {r.last_note ? <div className="tiny saag-note" title={r.last_note}>{r.last_note}</div> : null}</div>;
+    {r.last_note ? <div className="tiny saag-note"><NoteText t={r.last_note} max={100} /></div> : null}</div>;
 }
 /* The cards above the Claims list (owner, 21 Dec 2026): count and $ of each, by the filters below; a card filters the list.
    Overdue (owner): assigned but the biller did not complete it, given before today and still on their list. */
@@ -10160,7 +10167,7 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td>
               <td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td>
               <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
-              <td className="small" style={{ maxWidth: 320 }}><b>{r.reason || "–"}</b>{r.note ? <div className="tiny muted" title={r.note}>“{r.note.length > 140 ? r.note.slice(0, 140) + "…" : r.note}”</div> : null}</td>
+              <td className="small" style={{ maxWidth: 320 }}><b>{r.reason || "–"}</b>{r.note ? <div className="tiny muted"><NoteText t={r.note} quote /></div> : null}</td>
               <td className="small">{r.biller_name || <span className="muted">not on a desk</span>}</td>
               <td className="r" style={{ whiteSpace: "nowrap" }}>{r.reviewed && <span className="badge green" title={"Reviewed by " + r.reviewed_by_name + ". It stays here until a biller saves an entry on the claim."}>Reviewed</span>} <button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.reviewed && <> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.dept_label + " sent it back: " + (r.reason || "need assistance from AR"), review_context: r.note })}>Review</button></>}</td>
             </tr>))}
@@ -10409,7 +10416,7 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
               <td>{r.overdue && !r.held ? <span className="badge red">TAT missed · {fmtWait(r.waiting_ms)}</span> : <span className={"badge " + (r.waiting_ms > (q.data.tat_hours - 8) * 3600000 ? "amber" : "gray")}>{fmtWait(r.waiting_ms)}</span>}<div className="tiny muted">since {fmtWhen(r.escalated_at)}</div>{attnHold("flag", r, { tat, onHold, onTat })}</td>
               <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td><td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td className="small">{r.escalated_by_name || r.assigned_name || "–"}{r.flag_label && <div className="tiny amber-ink">{r.flag_label}</div>}</td>
-              <td className="small" style={{ maxWidth: 340 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}<div className="tiny" style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{r.last_note}</div></td>
+              <td className="small" style={{ maxWidth: 340 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}<div className="tiny"><NoteText t={r.last_note} max={160} /></div></td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.flag_label ? r.flag_label + " (Need assistance from AR)" : "Escalated by " + (r.sent_by_name || "the biller") + (r.last_status_code ? " (" + r.last_status_code + (r.last_sub_status ? " › " + r.last_sub_status : "") + ")" : ""), review_context: r.last_note })}>Review</button></td>
             </tr>))}
             {q.data && !rows.length && <tr><td colSpan={9}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "flagged", "Nothing flagged. Billers flag a claim for their team lead from the work form.")}</Empty></td></tr>}</tbody></table></div>
@@ -10605,7 +10612,7 @@ function ClaimInfo({ c, siblings, notes }) {
             <dt>Provider</dt><dd>{c.provider || "–"}</dd><dt>Assigned to</dt><dd>{c.assigned_name || "–"}{c.assigned_at ? <div className="tiny muted" style={{ fontWeight: 400 }}>{fmtWhen(c.assigned_at)}</div> : null}</dd>
             <dt>Other claims</dt><dd>{c.view_only ? <span className="muted">not shown (read only)</span> : siblings && siblings.length ? `${siblings.length} open for this patient` : "none open"}</dd><dt>Suggested</dt><dd style={{ fontWeight: 400 }}>{STATUS_ACTION[c.status_class] || STATUS_ACTION.unknown}</dd>
           </dl>
-          <div className="small mt8"><span className="tiny muted b">FROM THE FILE </span>{!more && c.file_comments ? <span className="muted">{String(c.file_comments).slice(0, 160)}{String(c.file_comments).length > 160 ? "…" : ""}</span> : null}
+          <div className="small mt8"><span className="tiny muted b">FROM THE FILE </span>{!more && c.file_comments ? <span className="muted"><NoteText t={c.file_comments} max={160} /></span> : null}
             <button className="btn sm link" onClick={() => setMore(!more)}>{more ? "Less" : "Full claim details ▾"}</button></div>
           {c.state_reason && <div className="tiny muted mt8">State note: {c.state_reason}</div>}
         </div>
@@ -12541,7 +12548,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked,
               {showCat && <td className="small">{r.category ? <span className={"badge " + (/^AR /.test(r.category) ? "purple" : "gray")}>{r.category}</span> : "–"}</td>}
               {hasCat && <td className="small nowrap">{r.wait ? <span className={r.wait.late ? "badge red" : ""} title={"In since " + fmtWhen(r.wait.from) + (r.wait.late ? ": past the client's TAT" : "") + ". Weekends and holidays are not counted."}>{r.wait.days < 1 ? "Today" : plural(r.wait.days, "day")}{r.wait.late ? " · late" : ""}</span> : "–"}</td>}
               <td className="small">{r.patient}<LedgerFaxLines m={r.more} />{(r.own || []).map(([h, v]) => <div key={h} className="tiny muted">{h}: {v}</div>)}</td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
-              <td className="small"><Ins r={r} />{r.ctype && <div className="tiny"><span className={"badge " + (r.ctype === "Vision" ? "blue" : "purple")}>{r.ctype}</span></div>}</td><td className="small">{ledgerNum(ledgerD(r, amtWord)) != null ? fmtMoney(ledgerNum(ledgerD(r, amtWord)), 2) : "–"}</td><td className="small" style={r.before ? { minWidth: 190 } : r.can_set ? { minWidth: 130 } : undefined}>{r.next_step}<WorkedBefore b={r.before} note={!/ · Before: /.test(ledgerD(r, "Comment"))} />{r.can_set && <div className={r.next_step || r.before ? "mt4" : ""}><button type="button" className={"btn sm" + (r.mine ? " primary" : "")} onClick={() => setUpd([r])}>{r.next_step ? "Change status" : "Update status"}</button>{typedOn.has("ledger|" + lg.id + "|" + r.rid) && <NotFinished />}</div>}{r.can_fix && !r.can_set && r.status === "problem" && <div className="mt4"><button type="button" className="btn sm primary" onClick={() => setDetRow(r)}>Add details</button></div>}</td><td className="small" style={ledgerD(r, "Comment").length > 60 ? { minWidth: 260, maxWidth: 320 } : { maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}{r.more && r.more["AR Notes"] && <div className="tiny" style={{ minWidth: 200 }} title={r.more["AR Notes"]}><b>AR notes:</b> {r.more["AR Notes"].length > 160 ? r.more["AR Notes"].slice(0, 160) + "…" : r.more["AR Notes"]}</div>}</td>
+              <td className="small"><Ins r={r} />{r.ctype && <div className="tiny"><span className={"badge " + (r.ctype === "Vision" ? "blue" : "purple")}>{r.ctype}</span></div>}</td><td className="small">{ledgerNum(ledgerD(r, amtWord)) != null ? fmtMoney(ledgerNum(ledgerD(r, amtWord)), 2) : "–"}</td><td className="small" style={r.before ? { minWidth: 190 } : r.can_set ? { minWidth: 130 } : undefined}>{r.next_step}<WorkedBefore b={r.before} note={!/ · Before: /.test(ledgerD(r, "Comment"))} />{r.can_set && <div className={r.next_step || r.before ? "mt4" : ""}><button type="button" className={"btn sm" + (r.mine ? " primary" : "")} onClick={() => setUpd([r])}>{r.next_step ? "Change status" : "Update status"}</button>{typedOn.has("ledger|" + lg.id + "|" + r.rid) && <NotFinished />}</div>}{r.can_fix && !r.can_set && r.status === "problem" && <div className="mt4"><button type="button" className="btn sm primary" onClick={() => setDetRow(r)}>Add details</button></div>}</td><td className="small" style={ledgerD(r, "Comment").length > 60 ? { minWidth: 260, maxWidth: 320 } : { maxWidth: 220 }}>{ledgerD(r, "Reason")}{ledgerD(r, "Comment") && <div className="tiny muted">"{ledgerD(r, "Comment")}"</div>}{r.more && r.more["AR Notes"] && <div className="tiny" style={{ minWidth: 200 }}><b>AR notes:</b> <NoteText t={r.more["AR Notes"]} max={160} /></div>}</td>
               {showDec && <td className="small" style={{ maxWidth: 240 }}>{!(sup && pickable(r)) ? r.sup_dec ? <>{r.sup_dec}{r.sup_note && <div className="tiny muted">"{r.sup_note}"</div>}</> : <span className="tiny muted">{pickable(r) ? "Not decided yet" : "–"}</span> : <div className="ledger-act">
                 <select className="input sm" value={actOf(r)} onChange={(e) => setAct(r, "d", e.target.value)} aria-label={"Action for row " + r.row_no}>
                   {r.status !== "review" && <option value="">Pick an action…</option>}
@@ -12641,7 +12648,7 @@ function WorkedBefore({ b, note = true }) {
   if (!b) return null;
   return <div style={{ marginTop: 3, maxWidth: 280 }}><span className="badge amber" title="This claim was worked before">Worked before{b.n > 1 ? " " + b.n + "×" : ""}</span>
     <div className="tiny" style={{ marginTop: 2 }}><b>{b.label}</b>{b.day || b.by ? <span className="muted"> · {[b.day && "DOW " + fmtDate(b.day), b.by].filter(Boolean).join(" · ")}</span> : null}</div>
-    {note && b.note && <div className="tiny muted wrap-any" title={b.note}>{b.note.length > 140 ? b.note.slice(0, 140) + "…" : b.note}</div>}</div>;
+    {note && b.note && <div className="tiny muted wrap-any"><NoteText t={b.note} /></div>}</div>;
 }
 /* why Save is off, in red next to it (2.337.0, owner, 30 Dec 2026: "unable to save? why added note alredy"). left: what is still missing, in plain words */
 const SaveNeeds = ({ left }) => (left.length ? <span className="small red-ink save-needs" role="status" style={{ marginRight: "auto", maxWidth: 420, textAlign: "left" }}>Can't save yet: {left.join(", ")}.</span> : null);
@@ -13058,12 +13065,12 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
                 {h.status === "client" && <div className="tiny" style={{ marginTop: 3, maxWidth: 230 }}>{h.client_sent_at ? <span className="muted">Sent to client by {h.client_sent_by_name} · {fmtWhen(h.client_sent_at)} · {h.client_sent_how}</span> : <span style={{ color: "var(--amber-ink)" }}>Not sent to the client yet (AR team lead)</span>}</div>}
                 {h.sup_review && isOpen && h.status !== "client" ? <div style={{ marginTop: 3 }}><span className="badge amber">Supervisor review: amounts</span> <span className="tiny muted">{h.pending_by_name} · {fmtWhen(h.pending_at)}</span></div>
                 : h.pending_at && isOpen && h.status !== "client" ? <div style={{ marginTop: 3 }}><span className={"badge " + (h.desk_state === "in_process" ? "blue" : h.desk_state === "other" ? "amber" : h.desk_state === "ev" || h.desk_state === "ev_done" ? "teal" : "gray")}>{h.desk_state === "in_process" ? "In process" : h.desk_state === "other" ? "Other" + (h.reason ? ": " + h.reason : "") : h.desk_state === "ev" ? "With EV" : h.desk_state === "ev_done" ? "EV answered" : "Pending"}</span> <span className="tiny muted">{h.pending_by_name} · {fmtWhen(h.pending_at)}</span></div> : null}
-                {h.note && (isOpen || h.status === "back" || h.status === "assistance") ? <div className="tiny muted" style={{ maxWidth: 220, marginTop: 3 }} title={h.note}>“{h.note.length > 90 ? h.note.slice(0, 90) + "…" : h.note}”</div> : null}</td>
+                {h.note && (isOpen || h.status === "back" || h.status === "assistance") ? <div className="tiny muted" style={{ maxWidth: 220, marginTop: 3 }}><NoteText t={h.note} max={90} quote /></div> : null}</td>
               <td className="mono small">{h.claim_no || "–"}</td><td>{h.patient}</td><td className="small">{h.client_name}{h.location_name ? " · " + h.location_name : ""}</td><td className="small"><Ins r={h} /></td><td className="num">{fmtMoney(h.balance)}</td>
               <td className="small">{h.kept ? <div className="tiny muted" style={{ maxWidth: 220 }}>From an older inventory that was cleared: the work still counts, the claim cannot be opened.</div> : <>{h.created_by_name}<div className="tiny muted">{h.saag_action}</div>
                 {/* AR's own entry on the row (2.123.1): the SAAG status and sub-status, and the biller's comment, so the desk reads why without opening the claim */}
                 {!h.biller_id && /^New submission claim/.test(h.last_note || "") ? <div className="tiny" style={{ marginTop: 3 }}><span className="badge blue">New submission file</span></div> : h.last_status_code ? <div className="tiny desk-saag" style={{ marginTop: 3 }}><span className="badge ink">{h.last_status_code}</span>{h.last_sub_status ? <span className="muted"> › {h.last_sub_status}</span> : null}</div> : <div className="tiny" style={{ marginTop: 3, color: "var(--red-ink)" }}>No SAAG from AR</div>}
-                {!h.biller_id && /^New submission claim/.test(h.last_note || "") ? null : h.last_note ? <div className="tiny muted desk-arnote" style={{ maxWidth: 260, marginTop: 3 }} title={h.last_note}>AR: {h.last_note.length > 140 ? h.last_note.slice(0, 140) + "…" : h.last_note}</div> : <div className="tiny" style={{ color: "var(--red-ink)" }}>No comment from AR</div>}</>}</td>
+                {!h.biller_id && /^New submission claim/.test(h.last_note || "") ? null : h.last_note ? <div className="tiny muted desk-arnote" style={{ maxWidth: 260, marginTop: 3 }}>AR: <NoteText t={h.last_note} /></div> : <div className="tiny" style={{ color: "var(--red-ink)" }}>No comment from AR</div>}</>}</td>
               <td className="small">{isOpen && h.can_assign ? <Combo sm width={170} value={h.assigned_to || ""} onChange={(v) => assign(h, v)} placeholder="Assign to team…" disabled={busy}
                   options={[...team(h), ...ctx.users.filter((u) => u.id === me.id), ...(h.assigned_to && h.assigned_name ? [{ id: h.assigned_to, name: h.assigned_name }] : [])].filter((u, i, a) => a.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, label: u.id === me.id ? u.name + " (me)" : u.name }))} />
                 : h.assigned_name || (isOpen ? <span className="muted">with {h.lead_name}</span> : h.done_by_name)}
@@ -13254,7 +13261,7 @@ function ClaimFacts({ c }) {
       <div className="card tight">
         <div className="row between"><div className="b small">From the inventory file</div><button className="btn sm link" onClick={() => setMore(!more)}>{more ? "Less" : "Full claim details"}</button></div>
         <div className="small mt8"><b>{c.file_status || "–"}</b>{c.file_sub_status ? <span className="muted"> · {c.file_sub_status}</span> : null}{c.file_action ? <span className="muted"> · {c.file_action}</span> : null}{c.last_worked_on && c.worked_before ? <span className="muted"> · worked {fmtDate(c.last_worked_on)}</span> : null}</div>
-        {!more && c.file_comments && <div className="small muted mt8" style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{c.file_comments}</div>}
+        {!more && c.file_comments && <div className="small muted mt8"><NoteText t={c.file_comments} max={160} /></div>}
         {more && (
           <>
             <dl className="kv mt8">
@@ -16963,7 +16970,7 @@ function devRead(bytes, name, kind) {
   const dowOf = map.dow ? dateReader(t.rows.map((x) => x[map.dow])) : null;
   const rows = [], taken = new Set(Object.values(map)); let flagged = 0;
   // every other column of the row, as the sheet has it (page 2.312.0; the server keeps the same for a sheet read from OneDrive)
-  const colsOf = (x) => { const o = {}; for (const h in x) if (!taken.has(h)) { const v = rawCell(x, h).trim(); if (v) o[h.slice(0, 200)] = v.slice(0, 8000); } return Object.keys(o).length ? { extra: { cols: o } } : {}; };
+  const colsOf = (x) => { const o = {}; for (const h in x) if (!taken.has(h)) { const v = rawCell(x, h).trim(); if (v) o[h.slice(0, 200)] = v.slice(0, 32767); } return Object.keys(o).length ? { extra: { cols: o } } : {}; };
   for (const x of t.rows) {
     const day = (map.day && dayOf(x[map.day])) || "", emp_id = txt(x, "emp_id", 40), verifier = txt(x, "verifier", 120);
     const dow = dowOf ? { has_dow: true, dow: dowOf(x[map.dow]) || txt(x, "dow", 40) } : {};
