@@ -367,7 +367,7 @@ strategy, preview, assign.
 - **Patient batching**: one touch resolves several claims.
 - **Straight priority, round robin** and **Balance the dollars**.
 
-**Everyone at today's limit (owner, 30 Dec 2026, page 2.340.0).** When nobody who is in has room left (daily target and 10 more, less
+**Everyone at today's limit (owner, 30 Dec 2026, page 2.341.0).** When nobody who is in has room left (daily target and 10 more, less
 what they were given today), the preview is never an empty table: it says "No claims can go out: everyone is at today's limit", with
 each person's target, limit, given today and room, and **Set the numbers myself**, which goes on top of the limit as the team lead
 types it. The same line stands under Who works it before Preview is pressed. (Check: shot-allocfull.cjs.)
