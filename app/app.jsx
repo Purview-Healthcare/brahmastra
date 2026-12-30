@@ -1891,7 +1891,7 @@ function LoginScreen({ onSignedIn }) {
               <Field label="Your name"><input className="input" value={nameQ} onChange={(e) => setNameQ(e.target.value)} placeholder="e.g. Pawan" autoFocus autoComplete="off" /></Field>
               {matches && matches.length > 0 && <div className="stack" style={{ gap: 6 }}>
                 {matches.map((m) => <button key={m.id} type="button" className="btn" style={{ justifyContent: "space-between", display: "flex", width: "100%", textAlign: "left" }} onClick={() => pickPerson(m)}>
-                  <span><b>{m.name}</b><div className="tiny muted">{m.email_hint || "no email on file"}</div></span>
+                  <span><b>{m.name}</b>{m.designation && <span className="muted"> · {m.designation}</span>}<div className="tiny muted">{m.email_hint || "no email on file"}</div></span>
                   {m.admin && <span className="badge purple" style={{ alignSelf: "center" }}>admin · code</span>}
                 </button>)}
               </div>}

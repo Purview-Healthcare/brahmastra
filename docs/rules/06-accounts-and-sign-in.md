@@ -207,7 +207,7 @@ Save, and deploy if the editor asks.
 - **The lock is for the network (point 7, 2.273.0).** Five wrong passwords lock the account for an hour on the network they came from; the person
   signs in from another as usual, and Email code works everywhere. 25 wrong ones in an hour from all networks together lock it everywhere.
   One IPv6 network (/64) counts as one address. This replaces "five wrong passwords lock the account" wherever it is said below.
-- **The name search shows less (point 8, 2.273.0).** To anyone: the name and a part of the email. An Emp ID finds its person only typed whole.
+- **The name search shows less (point 8, 2.273.0).** To anyone: the name, the designation (owner, 30 Dec 2026, 2.275.0) and a part of the email. An Emp ID finds its person only typed whole.
   Whether a password is set is not shown: everyone sees the password box and "First time here, or forgot it?".
 - **Company domains come from Shastra (point 14, 2.273.0).** Of the addresses `ALLOWED_DOMAINS` lets in with a `*`, only the domains two or more
   working people have in the roster are taken (kept at every sync, shown on the Roster screen). Anyone else: Extra sign-in emails.
