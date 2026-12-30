@@ -14284,11 +14284,18 @@ function wftKit(env, run0, way) {
   const w = run0.ways[way], W = WFT_WAYS[way], cid = W.id, toks = new Map(), pend = [];
   const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
   const X = { w, way, W, cid, run: run0, today: isoToday(), now: Date.now() };
+  // what each call of this step answered is kept as it goes: a step done again after a stop takes those answers and does not press the button twice
+  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step", kept); };
   X.as = async (who, op, payload = {}) => {
+    if (!kept) kept = X.redo ? await getSetting(env, "wft_step", []) : [];
+    const key = `${who} ${op} ${JSON.stringify(payload).slice(0, 2000)}`;
+    if (at < kept.length) { const x = kept[at++]; if (x.key === key) { if (x.e) { const e = new Error(x.e); e.status = x.status; throw e; } return x.r; } kept = kept.slice(0, at - 1); }
+    at++;
     if (!toks.has(who)) { const t = randomHex(24); await run(env, "INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,'test')", await sessionKeyOf(t), wftUid(who), Date.now(), Date.now() + 10 * 60000); toks.set(who, t); }
     const r = await handleRequest(new Request("https://brahmastra.test/api", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + toks.get(who) }, body: JSON.stringify({ op, payload }) }), env, ctx);
-    const j = await r.json(); while (pend.length) await pend.shift();   // what the page does not wait for is waited for here
-    if (!r.ok) { const e = new Error(`${WFT_PEOPLE[who][0]}: ${j.error || "error " + r.status}`); e.status = r.status; throw e; }
+    const j = await r.json(), err = `${WFT_PEOPLE[who][0]}: ${j.error || "error " + r.status}`; if (r.ok) await keep({ key, r: j }); else if (r.status < 500) await keep({ key, e: err, status: r.status });
+    while (pend.length) await pend.shift();   // what the page does not wait for is waited for here
+    if (!r.ok) { const e = new Error(err); e.status = r.status; throw e; }
     return j;
   };
   X.no = async (who, op, payload) => { try { const r = await X.as(who, op, payload); return { ok: true, r }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
@@ -14424,12 +14431,12 @@ const wftWorkAll = (who) => ["The submitter saves each claim's status", async (X
   const lg = await X.lg(), groups = {}; X.w.step_n = X.w.step_n || 0;
   for (const [k, s] of Object.entries(wftAsk)) if (!(k === "a" && X.way === "rec") && k !== "g") (groups[s] = groups[s] || []).push(k);
   const list = Object.entries(groups); if (X.w.step_n >= list.length) { X.w.step_n = 0; X.w.since = Date.now(); return; }
-  const [s, ks] = list[X.w.step_n], by = {}; for (const p of who) { const m = await X.rows(p, lg); for (const k of ks) if (m[k] && m[k].mine && !by[k]) by[k] = [p, m[k].rid]; }
+  const [s, ks] = list[X.w.step_n], by = {}, saved = new Set(); for (const p of who) { const m = await X.rows(p, lg); for (const k of ks) { if (m[k] && m[k].mine && !by[k]) by[k] = [p, m[k].rid]; if (m[k] && (m[k].work_wait || m[k].next_step)) saved.add(k); } }
   for (const p of who) { const mine = ks.filter((k) => by[k] && by[k][0] === p); if (mine.length) await wftWork(X, p, lg, mine.map((k) => by[k][1]), s, mine[0]); }
   // a claim with an issue cannot be submitted: the one typed twice is refused, in words
   if (X.way === "rec" && s === "submitted") { const g = (await X.rows("s1", lg)).g, n = g ? await X.no("s1", "ledger.work", { id: lg.id, rids: [g.rid], step: "submitted", reason: "", comment: "Test: typed twice", mode: "Electronic", sub_date: X.today }) : { ok: true };
     X.check("The claim typed twice cannot be submitted again", !n.ok, g ? "it was saved" : "not on the submitter's list"); X.cell("g", "sub", n.ok ? "Submitted twice" : "Not submitted twice", !n.ok, "Refused: it is submitted already"); }
-  for (const k of ks) if (!by[k]) X.cell(k, "sub", "Cannot be worked", false, "The submitter can save the status");
+  for (const k of ks) if (!by[k] && !(X.redo && saved.has(k))) X.cell(k, "sub", "Cannot be worked", false, "The submitter can save the status");
   X.w.step_n++; return X.w.step_n < list.length ? { again: true } : (X.w.step_n = 0, X.w.since = Date.now(), undefined);
 }];
 const WFT_AFTER_WORK = ["AR gets what it should, nobody else's claim changes", async (X, env) => {
@@ -14662,10 +14669,12 @@ async function wftCron(env0) {
       while (n < WFT_STEPS_A_RUN && Date.now() - now < WFT_STOP_MS && cnt.counter.n < WFT_QUERIES) {
         const way = Object.keys(WFT_WALK).filter((k) => r.ways[k].step < WFT_WALK[k].length && !waits.has(k)).sort((a, b) => r.ways[a].step - r.ways[b].step)[0]; if (!way) break;
         const w = r.ways[way], [title, fn] = WFT_WALK[way][w.step], X = wftKit(env, r, way); n++;
-        const nc = w.checks.length, nb = w.bad.length, undo = () => { w.checks.length = nc; w.bad.length = nb; };   // a step done again later says its checks once
-        try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } }
+        const nc = w.checks.length, nb = w.bad.length, undo = () => { w.checks.length = nc; w.bad.length = nb; w.on = ""; };   // a step done again later says its checks once
+        // 2.299.0: kept before the step begins. Still there at the next minute = the server was stopped in the middle, and the step is done a second time
+        const on = `${w.step}.${w.step_n || 0}`; X.redo = w.on === on; const cut = `Cut off in the middle, done again: ${title}`; if (X.redo && !w.notes.includes(cut)) w.notes.push(cut); w.on = on; await setSetting(env, "wft_run", r);
+        try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else { w.on = ""; if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } } }
         // OneDrive busy for a moment, or the numbers still moving: the step is tried again at the next minute
-        catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; continue; }
+        catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; await setSetting(env, "wft_run", r); continue; }
           w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.step = WFT_WALK[way].length; w.doing = ""; }
         finally { await X.done(); }
         await setSetting(env, "wft_run", r);
@@ -14680,7 +14689,7 @@ async function wftCron(env0) {
     r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
     const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
     if (r.state !== "stopped") await setSetting(env, "wft_last", r);
-    await run(env, "DELETE FROM settings WHERE key = 'wft_run'");
+    await run(env, "DELETE FROM settings WHERE key IN ('wft_run', 'wft_step')");
     await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
     if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
     return { state: r.state };

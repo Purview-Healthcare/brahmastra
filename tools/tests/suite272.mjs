@@ -126,6 +126,16 @@ S("4b. The server is stopped after the rows are in the Excel, before Brahmastra 
   OD.cut = null; DB.prepare = prep;
 }
 
+S("4c. The server is stopped after a step's work, before the step is kept (30 Dec 2026, on the live site): every step, once");
+for (const way of ["rec", "naec", "one"]) {
+  await A("wft.start", {}); let g = await A("wft.get"), dead = false, kills = []; const prep = DB.prepare, seen = new Map();
+  // the write that keeps a finished step is the one that does not get through, the first time
+  DB.prepare = function (sql) { if (dead) throw new Error("stopped"); const st = prep.call(DB, sql); if (!/INTO settings/.test(sql)) return st;
+    const bind = st.bind.bind(st); return { ...st, bind: (...a) => { if (a[0] === "wft_run") { const w = JSON.parse(a[1]).ways[way], at = w.step + "." + (w.step_n || 0); if (!w.on && seen.has("on") && seen.get("on") !== at && !seen.has(at)) { seen.set(at, 1); kills.push(at); dead = true; throw new Error("stopped"); } if (w.on) seen.set("on", w.on); } return bind(...a); } }; };
+  for (let n = 0; n < 150 && g.run; n++) { await cron().catch(() => {}); if (dead) { dead = false; await prep.call(DB, "DELETE FROM settings WHERE key = 'wft_lock'").run(); } NOW += 60000; g = await A("wft.get"); }
+  DB.prepare = prep; ok(`${way}: every step cut off once and done again: passed`, kills.length >= 12 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
+}
+
 S("5. The real clients, only read");
 {
   const b0 = await sum(), r = await A("wft.real", {}), b1 = await sum(); ok("counts for each client, no patient", r.clients.length > 0 && r.clients.every((c) => typeof c.open === "number" && !("patient" in c)), r); ok("nothing is written", tables.every((t) => b0[t] === b1[t]));
