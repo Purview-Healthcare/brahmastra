@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.298.0";
+const VERSION = "2.299.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -11784,6 +11784,7 @@ const LEDGER_KINDS_ALL = [...LEDGER_KINDS, "fax"];
 const LEDGER_TWO_FROM = "2027-01";
 const ledgerTwoClient = (c) => !!c && /\bREC\b/i.test((c.code || "") + " " + (c.name || ""));
 const ledgerIsTwo = (lg) => lg.kind === "submission" && lg.layout === "two";
+const LEDGER_EMP = /^(Submitted|Posted) by \(Emp ID\)$/;
 const LEDGER_TWO_AS = { "Submission Mode": "Mode", "Submission Comments": "Comment" };
 const LEDGER_TWO_TYPE = { fresh: "Fresh claim", ar: "Resubmission" };
 const LEDGER_TWO_MORE = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Type", "File Name/Location", "Page No.", "Auth#", "Primary Ins ID#", "DOB", "AR Notes"];
@@ -12606,7 +12607,7 @@ async function subledRun(env, user, payload, write) {
     // 2.270.0: the file's insurance names are kept, so AR's short ones can be written in full
     const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
     if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
-    try { await ledgerWriteRows(env, tok, lg, recs); }
+    try { await ledgerWriteRows(env, tok, lg, recs, { once: true }); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
     const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, uid, raw_json) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET uid = excluded.uid, raw_json = excluded.raw_json, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, r.claim_no && r.uid.startsWith(r.claim_no.toUpperCase() + "-") ? r.uid : "", rawText(r.raw)));
@@ -12626,9 +12627,19 @@ async function subledRun(env, user, payload, write) {
 }
 /* rows typed by Brahmastra into a new ledger (the admin's import of a client's past ledgers, or AR sending a claim to a desk):
    the team columns only, after the last row with anything in it */
-async function ledgerWriteRows(env, tok, lg, recs) {
+/* 2.299.0 (found by the live workflow test, 30 Dec 2026): the server stopped, or OneDrive answered too late, after the rows were in the Excel and before
+   Brahmastra kept that; pressing again put every claim in twice. once: a row that is there already just as Brahmastra writes it, and that nobody touched, is not
+   written again (only its Emp ID, when another person was picked now). rows: the made cells of recs; have: the sheet's rows [{ row, r }]; emp: the Emp ID column */
+function ledgerNotThere(rows, have, cols, emp) {
+  const cell = (v) => xlStr(v).replace(/^'/, ""), sig = (r) => cols.map((i) => cell(r[i])).join("\u0001"), by = new Map(), left = [], emps = [];
+  for (const h of have) { const k = sig(h.r); if (!by.has(k)) by.set(k, []); by.get(k).push(h); }
+  rows.forEach((r, i) => { const same = by.get(sig(r)); if (!same || !same.length) { left.push(i); return; }
+    const at = Math.max(0, same.findIndex((h) => cell(h.r[emp]) === cell(r[emp]))), h = same.splice(at, 1)[0]; if (cell(r[emp]) && cell(h.r[emp]) !== cell(r[emp])) emps.push({ row: h.row, v: r[emp] }); });
+  return { left, emps };
+}
+async function ledgerWriteRows(env, tok, lg, recs, { once = false } = {}) {
   // two sheets: AR's claims (they carry AR Notes) on AR Submission, any other row on Fresh Claim Submission
-  if (ledgerIsTwo(lg)) { let n = 0; for (const [key, list] of [["ar", recs.filter((r) => "AR Notes" in r)], ["fresh", recs.filter((r) => !("AR Notes" in r))]]) if (list.length) n += await ledgerTwoWrite(tok, lg, key, list); return n; }
+  if (ledgerIsTwo(lg)) { let n = 0; for (const [key, list] of [["ar", recs.filter((r) => "AR Notes" in r)], ["fresh", recs.filter((r) => !("AR Notes" in r))]]) if (list.length) n += await ledgerTwoWrite(tok, lg, key, list, once); return n; }
   const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
   const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
   const vals = (used && used.values) || [];
@@ -12641,16 +12652,21 @@ async function ledgerWriteRows(env, tok, lg, recs) {
   let lastRow = Math.max(2, hi >= 0 ? top + hi : 2);
   vals.forEach((r, i) => { if (top + i > 2 && i > hi && cols.some((c) => c.kind !== "formula" && xlStr(r[c.at]) !== "")) lastRow = top + i; });
   let at = lastRow + 1;
-  await ledgerProtect(tok, base, false);
-  try {
-  for (const part of chunks(recs, 400)) {
-    const rows = part.map((rec, k) => { const out = Array.from({ length: width }, () => ""); for (const c of cols) {
+  const made = (part) => part.map((rec, k) => { const out = Array.from({ length: width }, () => ""); for (const c of cols) {
       if (c.kind === "formula") { const r = at + k; out[c.at] = `=IF(${L("Billed")}${r}="","",${L("Billed")}${r}-N(${L("Paid")}${r})-N(${L("Adjustment")}${r})-N(${L("Write-off")}${r})-N(${L("Patient resp")}${r}))`; continue; }
       const v = rec[c.h]; if (v == null || v === "") continue;
       if (c.kind === "date") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
       else if (c.kind === "money" || c.kind === "days") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
       else out[c.at] = String(v);
     } return out; });
+  let emps = [];
+  if (once) { const x = ledgerNotThere(made(recs), vals.map((r, i) => ({ row: top + i, r })).filter((h) => h.row > Math.max(2, top + hi)), cols.filter((c) => c.kind !== "formula" && !LEDGER_EMP.test(c.h)).map((c) => c.at), (cols.find((c) => LEDGER_EMP.test(c.h)) || { at: -1 }).at);
+    recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
+  await ledgerProtect(tok, base, false);
+  try {
+  for (const e of emps) { const l = colLetter(cols.find((c) => LEDGER_EMP.test(c.h)).at + 1); await writeRange(tok, base + `/range(address='${l}${e.row}:${l}${e.row}')`, [[e.v]]); }
+  for (const part of chunks(recs, 400)) {
+    const rows = made(part);
     // writeRange keeps typed text from becoming a formula; the Balance left formula (the template's own, posting only) goes in its own column after
     const fc0 = cols.find((c) => c.kind === "formula"), fj = fc0 ? fc0.at : -1;
     await writeRange(tok, base + `/range(address='A${at}:${last}${at + rows.length - 1}')`, rows.map((r) => r.map((v, j) => (j === fj ? "" : v))));
@@ -12661,19 +12677,23 @@ async function ledgerWriteRows(env, tok, lg, recs) {
   return at - lastRow - 1;
 }
 /* new rows on one of the two sheets, after its last filled row: up to the last column that has something, so the Next step formula stays */
-async function ledgerTwoWrite(tok, lg, key, recs) {
+async function ledgerTwoWrite(tok, lg, key, recs, once = false) {
   const g = await ledgerTwoSheet(tok, lg, key), cols = LEDGER_TWO[key].cols.map((c) => ({ ...c, h: LEDGER_TWO_AS[c.h] || c.h })).filter((c) => c.kind !== "next").map((c) => ({ ...c, at: g.pos.get(c.h) }));
   const has = cols.filter((c) => recs.some((r) => r[c.h] != null && r[c.h] !== "")); if (!has.length) return 0;
   const width = Math.max(...has.map((c) => c.at)) + 1; let lastRow = Math.max(2, g.top + g.hi);
   g.vals.forEach((r, i) => { if (i > g.hi && cols.some((c) => xlStr(r[c.at]) !== "")) lastRow = g.top + i; });
   let at = lastRow + 1;
-  await ledgerProtect(tok, g.base, false);
-  try {
-    for (const part of chunks(recs, 400)) {
-      const rows = part.map((rec) => { const out = Array.from({ length: width }, () => ""); for (const c of has) { const v = rec[c.h]; if (v == null || v === "") continue;
+  const made = (part) => part.map((rec) => { const out = Array.from({ length: width }, () => ""); for (const c of has) { const v = rec[c.h]; if (v == null || v === "") continue;
         if (c.kind === "date" || c.kind === "dob") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
         else if (c.kind === "money") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
         else out[c.at] = String(v); } return out; });
+  let emps = []; const ec = cols.find((c) => LEDGER_EMP.test(c.h));
+  if (once) { const x = ledgerNotThere(made(recs), g.vals.map((r, i) => ({ row: g.top + i, r })).slice(g.hi + 1), cols.filter((c) => !LEDGER_EMP.test(c.h)).map((c) => c.at), ec ? ec.at : -1); recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
+  await ledgerProtect(tok, g.base, false);
+  try {
+    for (const e of emps) { const l = colLetter(ec.at + 1); await writeRange(tok, g.base + `/range(address='${l}${e.row}:${l}${e.row}')`, [[e.v]]); }
+    for (const part of chunks(recs, 400)) {
+      const rows = made(part);
       await writeRange(tok, g.base + `/range(address='A${at}:${colLetter(width)}${at + rows.length - 1}')`, rows);
       at += rows.length;
     }
@@ -12873,7 +12893,7 @@ async function ledgerFlushOut(env, tok, lg) {
   const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
     CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note, ...jsonObj(o.rec_json), ...more(o) }));
   if (lg.kind === "submission") { const full = await subledFullNames(env, lg.client_id, recs.map((r) => ({ claim_no: r["Claim # / Invoice"], payer: r.Payer }))); for (const r of recs) r.Payer = full(r.Payer, r["Claim # / Invoice"]); }
-  await ledgerWriteRows(env, tok, lg, recs);
+  await ledgerWriteRows(env, tok, lg, recs, { once: true });
   await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
   return outs.length;
 }
@@ -14263,7 +14283,7 @@ const wftLedgerMonth = (way) => { const m = isoToday().slice(0, 7); return way =
 function wftKit(env, run0, way) {
   const w = run0.ways[way], W = WFT_WAYS[way], cid = W.id, toks = new Map(), pend = [];
   const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
-  const X = { w, way, W, cid, today: isoToday(), now: Date.now() };
+  const X = { w, way, W, cid, run: run0, today: isoToday(), now: Date.now() };
   X.as = async (who, op, payload = {}) => {
     if (!toks.has(who)) { const t = randomHex(24); await run(env, "INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,'test')", await sessionKeyOf(t), wftUid(who), Date.now(), Date.now() + 10 * 60000); toks.set(who, t); }
     const r = await handleRequest(new Request("https://brahmastra.test/api", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + toks.get(who) }, body: JSON.stringify({ op, payload }) }), env, ctx);
@@ -14361,9 +14381,10 @@ const WFT_MAKE = [
 const WFT_TYPE = ["Type the claims in the Excel", async (X, env) => {
   const lg = await X.lg(), ks = Object.keys(WFT_CLAIMS);
   // typed once, whatever is tried again after it; OneDrive can take a moment to show what was written
-  if (!X.w.wrote) { X.w.wrote = Date.now(); await ledgerWriteRows(env, await graphAppToken(env), lg, ks.map((k) => wftRec(X.way, k, X.today))); }
+  if (!X.w.wrote) { await ledgerWriteRows(env, await graphAppToken(env), lg, ks.map((k) => wftRec(X.way, k, X.today)), { once: true }); X.w.wrote = Date.now(); }
   const ex = await X.excel(lg), by = X.byKey(ex); if (ex.length < ks.length && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
   for (const k of ks) X.cell(k, "typed", by[k] ? "Typed" : "Not in the Excel", !!by[k], "The row is in the Excel");
+  X.check("Each typed row is in the Excel once", ex.length === ks.length, `${ks.length} typed, ${ex.length} in the Excel`);
   X.w.typed = ex.length; X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
 }];
 const wftCounts = async (X, env, lg, name) => {
@@ -14522,14 +14543,17 @@ const WFT_LAST = ["One more automatic read: nothing moves", async (X, env) => {
 // NAEC: the team lead uploads and picks the person for each claim
 const WFT_UPLOAD = ["The team lead uploads the inventory and picks who gets each claim", async (X, env) => {
   const ks = Object.keys(WFT_CLAIMS), rows = ks.map((k, i) => ({ row: i + 2, claim_no: wftNo(k), account_no: "TA-" + k.toUpperCase(), patient: WFT_CLAIMS[k][0], dos: wftDos(k, X.today), payer: WFT_PAYER, plan: "", type: "Vision", balance: 100, location: WFT_LOC, office: "", assign: "" })), base = { client_id: X.cid, file: "Test inventory.xlsx", rows, pick: true };
-  if (X.w.wrote) { const lg = await X.lg(), ex = X.byKey(await X.excel(lg)); X.w.typed = Object.keys(ex).length; if (X.w.typed < ks.length - 1 && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
+  if (X.w.wrote) { const lg = await X.lg(), all1 = await X.excel(lg), ex = X.byKey(all1); X.w.typed = all1.length; if (X.w.typed < ks.length - 1 && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
     X.check("The picked claims are in the Excel", X.w.added === ks.length - 1 && X.w.typed === ks.length - 1, `${X.w.added} added, ${X.w.typed} in the Excel`);
     for (const k of ks) X.cell(k, "typed", k === "g" ? "Left out: twice in the file" : ex[k] ? "Uploaded" : "Not in the Excel", k === "g" ? !ex.g : !!ex[k], k === "g" ? "Left out" : "In the Excel");
     X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
     await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); return; }
+  // the server was stopped in the middle of the upload: the team lead presses again, and no claim may be in the Excel twice
+  if (X.w.begun) { try { await X.as("sl", "subledger.add", { ...base, picks: X.w.begun, rest: true }); } catch (e) { if (/right now/.test(String(e.message))) return WFT_WAIT("The upload was cut off, pressed again in a minute"); if (!/Pick at least one|changed since/.test(String(e.message))) throw e; } X.w.wrote = Date.now(); X.w.added = ks.length - 1; X.w.notes.push("The upload was cut off once and pressed again"); return { again: true }; }
   const c = await X.as("sl", "subledger.check", base), can = c.every.filter((x) => x.can), n = await X.no("s2", "subledger.check", base); X.check("A submitter cannot upload", !n.ok);
   X.check("The claim twice in the file comes in once", can.length === ks.length - 1 && !can.some((x) => x.row === 2 + ks.indexOf("g")), can.length); X.check("Every claim is fresh", can.every((x) => x.g === "fresh"), can.map((x) => x.g));
   const picks = {}; for (const x of can) { const k = ks[x.row - 2]; if (k !== "e") picks[x.row] = { u: wftUid(["b", "h"].includes(k) ? "s2" : "s1"), g: x.g }; }
+  X.w.begun = picks; await setSetting(env, "wft_run", X.run);
   X.w.wrote = Date.now(); X.w.added = (await X.as("sl", "subledger.add", { ...base, picks, rest: true })).add; return { again: true };
 }];
 const WFT_NAEC_WHO = async (X, env, lg) => {
