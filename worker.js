@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.283.0";
+const VERSION = "2.284.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -243,6 +243,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS client_wf_asks (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '',
      text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', done_by_name TEXT NOT NULL DEFAULT '', done_at INTEGER, feedback_id TEXT)`,
   `CREATE INDEX IF NOT EXISTS idx_client_wf_asks ON client_wf_asks (client_id, at)`,
+  // 2.284.0 (owner, 30 Dec 2026): what the feedback people answered; it goes back to the person who sent the feedback
+  `CREATE TABLE IF NOT EXISTS feedback_replies (id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL, at INTEGER NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, email_error TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS idx_feedback_replies ON feedback_replies (feedback_id, at)`,
   `CREATE TABLE IF NOT EXISTS feedback_files (id TEXT PRIMARY KEY, feedback_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL,
      client_id TEXT, detail TEXT NOT NULL DEFAULT '')`,
@@ -4264,7 +4267,7 @@ const TYPED_MAX = {
   "monthend.set": { note: [300, "The note"] },
   "team.setOut": { reason: [120, "The reason"] },
   "team.saveNote": { comment: [500, "The comment"] },
-  "feedback.send": { message: [4000, "Your message"] },
+  "feedback.send": { message: [4000, "Your message"] }, "feedback.respond": { text: [2000, "Your response"] },
   "clients.wfAsk": { text: [2000, "The change"] },
   "clients.save": { name: [160, "The client's name"], code: [12, "The short code"], locations: [160, "A location's name"] },
   "locations.save": { name: [160, "The location's name"] },
@@ -4420,7 +4423,7 @@ const RATE_MSG = "Too many requests in one minute. Wait a minute, then try again
 /* Saves that would count twice when sent twice. The page sends each with its own key (idem). A key seen before is not run again: it gets
    the first answer, or "still being saved". Kept two hours. A save that failed frees its key. */
 const ONCE_OPS = new Set(["notes.add", "queue.complete", "handoffs.close", "attachments.add", "escalations.save", "tasks.create", "tasks.update", "bell.add", "doubts.ask", "doubts.again", "doubts.answer",
-  "doubts.up", "feedback.send", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add", "export.log"]);
+  "doubts.up", "feedback.send", "feedback.respond", "coach.noteAdd", "client.logAdd", "people.fbSend", "people.fbMany", "people.fbOne", "people.fbComment", "inventory.upload", "desk.typeClaim", "desk.toAR", "subledger.add", "evappt.add", "export.log"]);
 const ONCE_KEEP_MS = 2 * 3600000, ONCE_MAX_CHARS = 200000;
 async function runOnce(env, ctx, user, op, idem, work) {
   if (!user || !ONCE_OPS.has(op) || typeof idem !== "string" || !/^[\w-]{8,64}$/.test(idem)) return work();
@@ -6337,6 +6340,19 @@ function feedbackHtml({ kind, message, page, user, files, ctx, at }) {
 <div style="white-space:pre-wrap;background:#F5F7F9;border:1px solid #DFE4EA;border-radius:8px;padding:12px 14px">${htmlEsc(message)}</div>
 <table style="margin-top:14px;font-size:13px;border-collapse:collapse">${row("From", (user.name || "") + " <" + (user.email || "") + ">")}${row("Page", page)}${row("When", new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC")}${row("Version", ctx.version)}${row("Screen", ctx.screen)}${row("Browser", ctx.agent)}</table>
 <p style="font-size:13px;color:#3B4A55">${files.length ? files.length + " file" + (files.length > 1 ? "s" : "") + " attached: " + files.map((f) => htmlEsc(f.name)).join(", ") + "." : "No files attached."} It is also in the Feedback inbox in Brahmastra (Manage › Feedback).</p></div>`;
+}
+/* The answers on these feedback items, oldest first: feedback id -> [answer]. */
+async function feedbackReplies(env, ids) {
+  const out = new Map(); if (!ids.length) return out;
+  for (const x of await all(env, `SELECT * FROM feedback_replies WHERE feedback_id IN ${IN_LIST} ORDER BY at`, listArg(ids))) { if (!out.has(x.feedback_id)) out.set(x.feedback_id, []); out.get(x.feedback_id).push({ id: x.id, at: x.at, by_name: x.by_name, text: x.text, emailed: !!x.emailed, email_error: x.email_error }); }
+  return out;
+}
+const feedbackKindLabel = (k) => FEEDBACK_KINDS[k] || (k === "workflow" ? "Workflow change for a client" : k);
+async function feedbackSetStatus(env, user, id, done) {
+  const by = done ? user.name || "" : "", at = done ? Date.now() : null;
+  await run(env, "UPDATE feedback SET status = ?, done_by_name = ?, done_at = ? WHERE id = ?", done ? "done" : "new", by, at, id);
+  // a workflow change (2.234.0) is the same item as the line on the client card: done in one place is done in both
+  await run(env, "UPDATE client_wf_asks SET status = ?, done_by_name = ?, done_at = ? WHERE feedback_id = ?", done ? "done" : "open", by, at, id);
 }
 async function getSetting(env, key, fallback) { const r = await one(env, "SELECT value_json FROM settings WHERE key = ?", key); if (!r) return fallback; try { return JSON.parse(r.value_json); } catch { return fallback; } }
 const setSetting = (env, key, value) => run(env, "INSERT INTO settings (key, value_json) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json", key, JSON.stringify(value));
@@ -15086,10 +15102,50 @@ const OPS = {
     await feedbackReader(env, user);
     const show = payload.show === "done" ? "done" : payload.show === "all" ? "all" : "new";
     const rows = await all(env, `SELECT * FROM feedback${show === "all" ? "" : " WHERE status = ?"} ORDER BY at DESC LIMIT 200`, ...(show === "all" ? [] : [show]));
+    const replies = await feedbackReplies(env, rows.map((r) => r.id));
     const counts = await one(env, "SELECT SUM(status = 'new') AS n_new, SUM(status = 'done') AS n_done FROM feedback");
-    return { rows: rows.map((r) => ({ id: r.id, at: r.at, user_name: r.user_name, user_email: r.user_email, kind: r.kind, kind_label: FEEDBACK_KINDS[r.kind] || (r.kind === "workflow" ? "Workflow change for a client" : r.kind), message: r.message, page: r.page,
+    return { rows: rows.map((r) => ({ id: r.id, at: r.at, user_name: r.user_name, user_email: r.user_email, kind: r.kind, kind_label: feedbackKindLabel(r.kind), replies: replies.get(r.id) || [], message: r.message, page: r.page,
       context: jsonObj(r.context_json), files: jsonList(r.files_json), emailed_to: r.emailed_to, email_error: r.email_error, status: r.status, done_by_name: r.done_by_name, done_at: r.done_at })),
       counts: { new: (counts && counts.n_new) || 0, done: (counts && counts.n_done) || 0 }, recipients: (await feedbackRecipients(env)).map((u) => ({ id: u.id, name: u.name })) };
+  },
+  /* The answer to a feedback (owner, 30 Dec 2026: "give option respond to feedback & feedback response should be sent back"): kept on the
+     feedback, and sent to the person who gave it: by email, in To do, and on their My feedback page. done: marked done with it. */
+  "feedback.respond": async ({ env, user, payload, ctx: run_ctx }) => {
+    await feedbackReader(env, user);
+    const f = await one(env, "SELECT * FROM feedback WHERE id = ?", str(payload.id, 60)); if (!f) throw bad("That feedback is no longer there.");
+    const text = str(payload.text, 2000).trim(); if (text.length < 2) throw bad("Write your response first.");
+    const who = f.user_id ? await one(env, "SELECT id, name, email, email_missing FROM users WHERE id = ? AND active = 1", f.user_id) : null;
+    if (!who) throw bad((f.user_name || "The person who sent this") + " is not in Brahmastra now, so a response cannot reach them.");
+    const id = uuid(), now = Date.now(), short = f.message.replace(/\s+/g, " ").slice(0, 60);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO feedback_replies (id, feedback_id, at, by_id, by_name, text) VALUES (?,?,?,?,?,?)").bind(id, f.id, now, user.id, user.name || "", text),
+      env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,'myfeedback',NULL,'fbreply')").bind(uuid(), who.id, now, `${user.name || "The feedback team"} responded to your feedback: ${short}${f.message.length > 60 ? "…" : ""}`.slice(0, 300))]);
+    if (payload.done === true) await feedbackSetStatus(env, user, f.id, true);
+    await audit(env, user, "feedback.respond", null, "to " + who.name);
+    const can = !!env.EMAIL_PROVIDER && !!who.email && !who.email_missing && mailOk(who.email);
+    const mail = async () => {
+      let error = !env.EMAIL_PROVIDER ? "Email is not set up on the server." : "No email address on the account.";
+      if (can) try {
+        const done = payload.done === true;
+        await sendEmail(env, { to: who.email, subject: "Response to your Brahmastra feedback",
+          text: `${user.name || "The feedback team"} responded to your feedback${done ? " and marked it done" : ""}:\n\n${text}\n\nYou wrote:\n${f.message}\n\nIt is also in Brahmastra: My feedback, What I reported.`,
+          html: `<div style="font:14px/1.5 Segoe UI,Arial,sans-serif;color:#0F1B24;max-width:640px"><p style="margin:0 0 10px"><b>${htmlEsc(user.name || "The feedback team")}</b> responded to your feedback${done ? " and marked it done" : ""}.</p>
+<div style="white-space:pre-wrap;background:#F5F7F9;border:1px solid #DFE4EA;border-radius:8px;padding:12px 14px">${htmlEsc(text)}</div>
+<p style="margin:14px 0 4px;color:#627079;font-size:13px">You wrote:</p><div style="white-space:pre-wrap;color:#3B4A55;font-size:13px">${htmlEsc(f.message)}</div>
+<p style="font-size:13px;color:#3B4A55">It is also in Brahmastra: My feedback, What I reported.</p></div>` }); error = "";
+      } catch (e) { error = String((e && e.message) || e).slice(0, 300); }
+      await run(env, "UPDATE feedback_replies SET emailed = ?, email_error = ? WHERE id = ?", error ? 0 : 1, error, id);
+      return !error;
+    };
+    // saved already: on the live server the email goes out after the answer, so nobody waits on the mail server
+    if (can && !env.DEMO && run_ctx && run_ctx.waitUntil) { run_ctx.waitUntil(mail().catch(() => {})); return { ok: true, id, to: who.name, emailed: true }; }
+    return { ok: true, id, to: who.name, emailed: await mail() };
+  },
+  /* What this person sent from the Feedback tab, with the answers. */
+  "feedback.mine": async ({ env, user }) => {
+    const rows = await all(env, "SELECT id, at, kind, message, status, done_at FROM feedback WHERE user_id = ? ORDER BY at DESC LIMIT 60", user.id), replies = await feedbackReplies(env, rows.map((r) => r.id));
+    return { rows: rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, kind_label: feedbackKindLabel(r.kind), message: r.message, status: r.status, done_at: r.done_at,
+      replies: (replies.get(r.id) || []).map((x) => ({ id: x.id, at: x.at, by_name: x.by_name, text: x.text })) })) };
   },
   "feedback.file": async ({ env, user, payload }) => {
     await feedbackReader(env, user);
@@ -15099,10 +15155,7 @@ const OPS = {
   },
   "feedback.setStatus": async ({ env, user, payload }) => {
     await feedbackReader(env, user);
-    const done = payload.status === "done";
-    await run(env, "UPDATE feedback SET status = ?, done_by_name = ?, done_at = ? WHERE id = ?", done ? "done" : "new", done ? user.name || "" : "", done ? Date.now() : null, str(payload.id, 60));
-    // a workflow change (2.234.0) is the same item as the line on the client card: done in one place is done in both
-    await run(env, "UPDATE client_wf_asks SET status = ?, done_by_name = ?, done_at = ? WHERE feedback_id = ?", done ? "done" : "open", done ? user.name || "" : "", done ? Date.now() : null, str(payload.id, 60));
+    await feedbackSetStatus(env, user, str(payload.id, 60), payload.status === "done");
     return { ok: true };
   },
   "feedback.count": async ({ env, user }) => {
@@ -16845,7 +16898,7 @@ const OPS = {
     // (a notice about a client's profile opens that profile: a rejected recheck with nobody set for Rejections or Submission); the 5 PM allocation's line opens Allocate on its client
     for (const n of await all(env, "SELECT id, text, view, client_id, at, kind FROM user_notices WHERE user_id = ? AND at > ? ORDER BY at DESC LIMIT 10", user.id, now - 14 * 86400000))
       items.push({ key: "notice:" + n.id, tone: "info", n: 1, text: n.text, view: n.view, params: n.view === "escalations" && n.client_id ? { client_id: n.client_id } : n.kind === "profile" && n.client_id ? { client_id: n.client_id, focus: "profile" }
-        : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : n.kind === "ledger" && n.view === "handoffs" && n.client_id ? { client_id: n.client_id, board: "ledger" } : n.kind === "doubt" ? { tab: / your doubt\b/.test(n.text) ? "ask" : "past" } : null, at: n.at });
+        : n.kind === "alloc5" && n.client_id ? { clientId: n.client_id } : n.kind === "ledger" && n.view === "handoffs" && n.client_id ? { client_id: n.client_id, board: "ledger" } : n.kind === "fbreply" ? { tab: "sent" } : n.kind === "doubt" ? { tab: / your doubt\b/.test(n.text) ? "ask" : "past" } : null, at: n.at });
     if (user.role === "supervisor") items.push(...(await fbTodo(env, user, now)));
     const doubts = await doubtTodo(env, user, now); items.push(...doubts.items);
     const ho = await OPS["handoffs.count"]({ env, user });
