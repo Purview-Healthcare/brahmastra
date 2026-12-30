@@ -68,14 +68,14 @@ const JAN = Date.parse("2027-01-05T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   await p.evaluate(async (id) => { await window.__sql("UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", id); await window.__rpc("ledger.sync", { id }); }, tok.lg);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate((id) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger&client_id=" + id; }, tok.sun); await t(3000);
-  await p.click('.seg2 button:has-text("Ledger")'); await t(2500);
+  await p.click('[aria-label="Desk board"] button:nth-child(2)'); await t(2500);
   const shot = (n) => p.screenshot({ path: path.join(OUT, n + ".png") }), bodyT = () => p.innerText("body");
   const T1 = await bodyT(); ok("both sheets on the board, AR's notes and the fax details", /AR sheet/.test(T1) && /Fresh sheet/.test(T1) && /AR notes:/.test(T1) && /modifier 25/.test(T1) && /Ins ID: INS-55/.test(T1) && await p.locator("table.t tbody tr").count() === 9, T1.slice(0, 1500));
   await shot("2-ledger-board"); await p.locator(".table-wrap table.t").first().evaluate((el) => el.scrollIntoView()); await t(400); await shot("3-rows");
   await p.locator('tr:has-text("AR notes:") button:has-text("Update status")').first().click(); await t(700); const m = p.locator(".modal").last(); ok("the submitter reads AR's notes in the box", /AR notes/i.test(await m.innerText())); await shot("4-update-status"); await m.locator('button:has-text("Cancel")').click();
   await p.evaluate(() => { location.hash = "#/handoffs"; }); await t(1500); await p.reload(); await t(3500);
   const pick = p.locator('.fax-pick button'); if (await pick.count()) { await pick.first().click(); await t(2500); }
-  if (await p.locator('.seg2 button:has-text("Desk")').count()) { await p.locator('.seg2 button:has-text("Desk")').first().click(); await t(2500); }
+  if (await p.locator('[aria-label="Desk board"] button:nth-child(1)').count()) { await p.locator('[aria-label="Desk board"] button:nth-child(1)').first().click(); await t(2500); }
   if (await p.locator(".fax-strip").count()) { await p.click('.fax-strip button:has-text("Show counts")'); await t(900); const F = await p.locator(".fax-strip").first().innerText(); ok("counts by Entered By", /Submission ledger/.test(F) && /PHC303/.test(F) && /Rows entered/i.test(F), F); await p.locator(".fax-strip").first().screenshot({ path: path.join(OUT, "5-counts.png") }); } else ok("the counts box is there", false, await bodyT());
   // the submitter's own screen, as NAEC's: AR claims | Regular submissions, then Pending and Completed
   await p.evaluate(async ([sun, id]) => { const q = window.__sql; await q("UPDATE handoffs SET lead_id = (SELECT id FROM users WHERE name = 'Sia Submitter') WHERE client_id = ? AND dept = 'submission'", sun);
