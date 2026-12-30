@@ -132,6 +132,8 @@ other name beside it) and Plan, the Claims list, a biller's list and entries, th
 **The entire name** (owner, same day): a short or cut name (BCBS, UHC, "General Vision Ser") is written in full, as the submission file or the PlanName has it. TFL and AFL days saved under the short name are copied to the full one (pmsCron). COMMERCIAL is no name (General Vision Services and Vision Screening stay). A file with a column named Carrier is the PMS's own: read as it is. Claims loaded before are put right by
 themselves (owner: "do this for current inventory"; pmsCron): once after the release, and again after each Master Conso or submission upload. If any is left, Upload inventory, with NAEC picked, shows **N claims show another insurance than the PMS** with See them and Use the
 PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed claims are left as they are. Other clients are not touched.
+With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
+BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
 
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)

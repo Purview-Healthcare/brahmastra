@@ -187,7 +187,7 @@ S("7. The allocation CSV");
   const lst = ctx.rows; console.log("   claims.list rows:", lst.length, "has assigned_name:", lst[0] && lst[0].assigned_name);
   const csv = app.allocationCSV(lst, { biller: true }); const lines = csv.split("\r\n");
   const hdr = lines[0].split(",");
-  ok("header: Biller first, then Claim #, Account #, Patient, Payer, DOS, CPT, Balance, Age, File status, Due and the 16 note columns", hdr[0] === "Biller" && hdr.slice(1, 11).join() === "Claim #,Account #,Patient,Payer,DOS,CPT,Balance,Age,File status,Due" && hdr.length === 27, hdr);
+  ok("header: Biller first, then Claim #, Account #, Patient, Carrier, Plan, DOS, CPT, Balance, Age, File status, Due and the 16 note columns", hdr[0] === "Biller" && hdr.slice(1, 12).join() === "Claim #,Account #,Patient,Carrier,Plan,DOS,CPT,Balance,Age,File status,Due" && hdr.length === 28, hdr);
   ok("one line per claim", lines.length === 13 || lines.length === 1 + lst.length, lines.length);
   ok("every line has a biller name", lst.every((r) => r.assigned_name), lst.slice(0, 2));
   ok("a formula-looking payer is made safe (no leading =)", !/(^|,)"?=cmd/.test(csv), lines.find((l) => /cmd/.test(l)));

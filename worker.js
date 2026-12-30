@@ -1316,7 +1316,7 @@ async function qaStages(env, ids, today) {
 }
 /* work entries of these clients on one IST day */
 const qaEntriesSql = () => `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
-    c.client_id, c.claim_no, c.payer, c.balance, c.dos, c.patient, c.provider, c.account_no, c.location_id, (SELECT lo.name FROM locations lo WHERE lo.id = c.location_id) AS location
+    c.client_id, c.claim_no, c.payer, c.plan, c.balance, c.dos, c.patient, c.provider, c.account_no, c.location_id, (SELECT lo.name FROM locations lo WHERE lo.id = c.location_id) AS location
   FROM notes n JOIN claims c ON c.id = n.claim_id
   WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST}`;
 /* sampling picks for a past day: each biller's target share (the lower end) of their entries, picked the same way every time */
@@ -1350,9 +1350,9 @@ const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.clai
   nonfatal: a.nonfatal, deduction: a.deduction, score: a.score, qa_status: a.qa_status, qa_note: a.qa_note, suggestion: a.suggestion, rework: !!a.rework, state: a.state,
   submitted_at: a.submitted_at, accepted_at: a.accepted_at, rb_state: a.rb_state, rb_keys: jsonList(a.rb_keys_json), rb_reason: a.rb_reason, rb_at: a.rb_at, rb_tl_name: a.rb_tl_name,
   rb_tl_note: a.rb_tl_note, rb_by_name: a.rb_by_name, rb_verdict_note: a.rb_verdict_note, rb_verdict_at: a.rb_verdict_at, before: a.orig_errors_json ? jsonListAny(a.orig_errors_json) : null,
-  claim_no: a.claim_no, payer: a.payer, client_name: a.client_name });
+  claim_no: a.claim_no, payer: a.payer, plan: a.plan, client_name: a.client_name });
 const jsonListAny = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-const QA_AUDIT_SQL = `SELECT a.*, c.claim_no, c.payer, cl.name AS client_name FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id`;
+const QA_AUDIT_SQL = `SELECT a.*, c.claim_no, c.payer, c.plan, cl.name AS client_name FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id`;
 /* the timeline line of an audit: No error and the score, or each error with its deduction, the score, the QA note and suggestion */
 function qaTimelineData(a, errs) { return { score: a.score, qa_status: a.qa_status, audit_type: a.audit_type, errors: errs.map((e) => ({ name: e.name, crit: e.crit, weight: e.weight, note: e.note || "" })),
   deduction: a.deduction, qa_note: a.qa_note, suggestion: a.suggestion, rework: !!a.rework }; }
@@ -1550,6 +1550,16 @@ const EXPORT_LAYOUT = {
 const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note"];
 // the AR entry behind a hand-off: the claim's last SAAG entry saved up to two minutes after the hand-off was made (the same save)
 const AR_ENTRY_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at <= h.created_at + 120000 ORDER BY n.created_at DESC LIMIT 1)`;
+/* 2.277.0 (owner, 30 Dec 2026: "still getting insurance name, better to have carrier name & plan name both separately"): in a download the insurance is two
+   columns, Carrier and Plan, side by side. The OneDrive files keep their Payer / Insurance title (the team's lookups) and get Plan after the last column. */
+const PLAN_COL = "Plan", CARRIER_COL = "Carrier";
+function carrierPlan(header, rows, plans, fmt) {
+  const i = header.findIndex((h) => h === "Payer" || h === "Insurance"); if (i < 0) return { header, rows, fmt };
+  const cut = (xs, two) => [...xs.slice(0, i), ...two, ...xs.slice(i + 1)];
+  return { header: cut(header, [CARRIER_COL, PLAN_COL]), rows: rows.map((x, k) => cut(x, [x[i] == null ? "" : x[i], plans[k] || ""])), fmt: fmt && cut(fmt, [fmt[i], "General"]) };
+}
+/* a downloaded production file as the client's report columns say: the ones taken off are left out, the added ones come last */
+const colsPick = (cols, header0) => { const keys = colsKeys(header0), keep = keys.map((k, i) => (cols.hide.has(k) ? -1 : i)).filter((i) => i >= 0); return { keep, header: keep.map((i) => header0[i]) }; };
 const exportExtra = (scope) => (scope === "rejection" ? EXPORT_EXTRA.filter((x) => !/^(Desk status|Sent by \(AR\)|Within TAT)$/.test(x)) : EXPORT_EXTRA);
 // the hand-off's status in words, as the desk's own steps name it in the saved file
 function deskStatusOf(h) {
@@ -1971,7 +1981,7 @@ async function clientProductionFile(env, tok, clientId, ms, scope = "ar") {
 }
 /* Every action a Payment posting / Submission / Rejections desk takes on a hand-off is a row in that scope's file. */
 async function deskProduction(env, user, handoffId, outcome = "") {
-  const h = await one(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
+  const h = await one(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
       cl.name AS client_name, cl.code AS client_code, l.name AS location_name
     FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE h.id = ?`, handoffId);
   if (!h || h.dept === "ev") return;
@@ -1987,7 +1997,7 @@ async function deskProduction(env, user, handoffId, outcome = "") {
   // Submission (with its rechecks) in the team's Conso layout, Payment posting with the amounts, Rejections as before
   const row = scope === "submission" ? submissionRow(h, user, proof, action, now, comment) : scope === "posting" ? postingRow(h, user, proof, action, now, comment)
     : rejectionRow(h, user, proof, action, now);
-  const cols = await colsOf(env, h.client_id, COLS_PROD[scope]), more = colsExtra(cols.add, proof.x, h.raw_json);
+  const cols = await colsOf(env, h.client_id, COLS_PROD[scope]), more = planExtra(h.plan, colsExtra(cols.add, proof.x, h.raw_json));
   if (more.length) row.push({ x: more });
   return deskRowOut(env, { id: "desk:" + handoffId + ":" + step + ":" + now, client_id: h.client_id, scope, at: now, claim_no: h.claim_no, by_name: user.name || "", row });
 }
@@ -3348,7 +3358,7 @@ async function syncEntryToWorkbook(env, claimId, by, extra) {
   // The Team Lead column: the person the biller reports to, when the session did not carry the name.
   if (by && by.reports_to && !by.reports_to_name) { const r = await one(env, "SELECT name FROM users WHERE id = ?", by.reports_to); if (r) by = { ...by, reports_to_name: r.name }; }
   const row = productionRow(c, by, extra);
-  { const more = colsExtra((await colsOf(env, c.client_id, "ar")).add, extra && extra.fields && extra.fields.x, c.raw_json); if (more.length) row.push({ x: more }); }
+  { const more = colsExtra((await colsOf(env, c.client_id, "ar")).add, extra && extra.fields && extra.fields.x, c.raw_json); const all1 = planExtra(c.plan, more); if (all1.length) row.push({ x: all1 }); }
   const at = (extra && extra.ended_at) || Date.now();
   // kept in Brahmastra first (the Files page), whatever happens with OneDrive
   await keepProdRow(env, { id: "ar:" + claimId + ":" + at, client_id: c.client_id, scope: "ar", at, claim_no: c.claim_no, by_name: (by && by.name) || "", row });
@@ -7913,6 +7923,8 @@ function colsExtra(add, typed, raw) {
   return add.map((a) => [a.h, m.has(a.h) ? m.get(a.h) : colsRaw(a.k, r, a.h), a.k]).filter(([, v]) => v !== "" && v != null);
 }
 // a kept row is its cells, and last { x: [[name, value, kind]] } when the client has columns of its own
+const planExtra = (plan, more) => (plan && !more.some(([h]) => normKey(h) === "plan") ? [[PLAN_COL, str(plan, 160), "text"], ...more] : more);
+const planOfRow = (row) => (colsSplit(row)[1].find(([h]) => h === PLAN_COL) || ["", ""])[1];
 function colsSplit(row) { const l = row.length ? row[row.length - 1] : null; return l && typeof l === "object" && Array.isArray(l.x) ? [row.slice(0, -1), l.x] : [row, []]; }
 /* the row as wide as the sheet needs it: each added value under its own header */
 function colsRow(heads, values, fmt, extra) {
@@ -7931,7 +7943,11 @@ async function colsEvMode(env, clientId) {
   return !f.length ? "daily" : f.some((x) => x.found_by === "pms") ? "month" : "own";
 }
 /* the file's standard columns: { k, h, g: the group, kind, lock: why it cannot be taken off } */
-function colsLayout(file, { evMode = "daily", two = false } = {}) {
+const COLS_PLANNED = (file) => file === "ar" || !!(COLS_FILES[file] && COLS_FILES[file].prod);
+// a file that got its columns before 2.277.0 has no Plan yet: it is done once more
+const colsFileV = (file, v) => (COLS_PLANNED(file) ? v + 1000000 : v);
+const colsOwnPlan = (add) => (add || []).some((a) => normKey(a.h) === "plan");
+function colsLayout(file, { evMode = "daily", two = false } = {}, add = []) {
   const F = COLS_FILES[file];
   if (F.kind) {
     const src = two ? [...LEDGER_TWO.fresh.cols, ...LEDGER_TWO.ar.cols] : LEDGER_LAYOUT[F.kind], by = new Map();
@@ -7946,19 +7962,20 @@ function colsLayout(file, { evMode = "daily", two = false } = {}) {
   }
   const heads = file === "ev" ? (evMode === "month" ? EVM_HEADERS : APT_TPL_HEADERS) : fileLayout(F.prod || "ar").header, fmt = file === "ev" ? [] : fileLayout(F.prod || "ar").fmt;
   const lock = COLS_LOCK[file === "ev" && evMode === "month" ? "evm" : file], keys = colsKeys(heads);
-  return heads.map((h, i) => ({ k: keys[i], h: h.trim(), g: "", kind: /yy/.test(fmt[i] || "") || /\bdate\b|^DOS$|^DOB$/i.test(h) ? "date" : /0\.00/.test(fmt[i] || "") ? "money" : "text", lock: lock[keys[i]] || "" }));
+  const planCol = COLS_PLANNED(file) && !colsOwnPlan(add) ? [{ k: PLAN_COL, h: PLAN_COL, g: "", kind: "text", lock: "" }] : [];
+  return heads.map((h, i) => ({ k: keys[i], h: h.trim(), g: "", kind: /yy/.test(fmt[i] || "") || /\bdate\b|^DOS$|^DOB$/i.test(h) ? "date" : /0\.00/.test(fmt[i] || "") ? "money" : "text", lock: lock[keys[i]] || "" })).concat(planCol);
 }
 /* a name an added column cannot have: one the file has, or one Brahmastra reads as another column */
 function colsTaken(file, layout) {
   const t = new Set(["category", "claimtype", "sheet", ...layout.map((c) => normKey(c.h))]);
   if (COLS_FILES[file].kind) for (const c of LEDGER_LAYOUT[COLS_FILES[file].kind]) t.add(normKey(c.h));
-  if (COLS_FILES[file].kind === "submission") { t.add(normKey("Unique ID")); t.add(normKey("Allocation date")); }   // Brahmastra keeps these two itself (NAEC)
+  if (COLS_FILES[file].kind === "submission") { t.add(normKey("Unique ID")); t.add(normKey("Allocation date")); t.add("plan"); }   // Brahmastra keeps these two itself (NAEC)
   if (file === "ev") for (const [, names] of EV_PROD_COLS) for (const n of names) t.add(normKey(n));
   return t;
 }
 const COLS_BAD_NAME = /^(tostring|valueof|constructor|__proto__|hasownproperty|\d+)$/i;
-function colsReadAdd(file, layout, list) {
-  const taken = colsTaken(file, layout), out = [];
+function colsReadAdd(file, layout, list, had = []) {
+  const taken = colsTaken(file, layout), out = []; if (colsOwnPlan(had)) taken.delete("plan");   // a Plan column of the client's own, added before 2.277.0, stays
   if ((Array.isArray(list) ? list : []).length > COLS_MAX) throw bad(`Add at most ${COLS_MAX} columns.`);
   for (const a of Array.isArray(list) ? list : []) {
     const h = colsHead(str(a && a.h, 200).replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[=+\-@'\s]+/, "")), k = a && ownKey(COLS_KIND, a.k) ? a.k : "text";
@@ -8013,8 +8030,8 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
 }
 const colsBook = (t) => `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook/worksheets`;
 /* one Excel file gets the client's columns (its first tab, the desk's own tab, or the ledger's sheets) */
-async function colsToFile(env, tok, t, clientId, file, cfg, layout) {
-  const F = COLS_FILES[file];
+async function colsToFile(env, tok, t, clientId, file, cfg0, layout) {
+  const F = COLS_FILES[file], cfg = COLS_PLANNED(file) && !cfg0.hide.has(PLAN_COL) && !colsOwnPlan(cfg0.add) ? { ...cfg0, add: [{ h: PLAN_COL, k: "text" }, ...cfg0.add] } : cfg0;
   if (t.ledger) {
     // never while the ledger's own sync writes in it
     const now = Date.now();
@@ -8027,7 +8044,7 @@ async function colsToFile(env, tok, t, clientId, file, cfg, layout) {
     if (!s) throw new ApiError(400, "The workbook has no worksheet.");
     await colsToSheet(tok, colsBook(t) + "/" + encodeURIComponent(s.id), cfg, layout, false);
   }
-  await run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, file, t.itemId, cfg.v, Date.now());
+  await run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, file, t.itemId, colsFileV(file, cfg.v), Date.now());
 }
 /* the files to change: this month's, and later ones already made. Past months are never touched */
 async function colsTargets(env, tok, clientId, file, ctx) {
@@ -8059,7 +8076,7 @@ async function colsApply(env, clientId, file, { max = 12, tok = null } = {}) {
     const ctx = await colsCtx(env, clientId, file), layout = colsLayout(file, ctx);
     if (file === "ev" && ctx.evMode === "own") throw new ApiError(409, "This client uses its own sheets.");
     tok = tok || await graphAppToken(env);
-    const done = new Set((await all(env, "SELECT item_id FROM client_column_files WHERE client_id = ? AND file = ? AND v = ?", clientId, file, cfg.v)).map((r) => r.item_id));
+    const done = new Set((await all(env, "SELECT item_id FROM client_column_files WHERE client_id = ? AND file = ? AND v = ?", clientId, file, colsFileV(file, cfg.v))).map((r) => r.item_id));
     for (const t of await colsTargets(env, tok, clientId, file, ctx)) {
       if (done.has(t.itemId)) continue;
       if (n >= max) { left++; continue; }
@@ -8085,7 +8102,7 @@ async function colsCron(env) {
 async function colsReady(env, tok, loc, clientId, scope, row) {
   const file = COLS_PROD[scope]; if (!colsSplit(row)[1].length) return;
   const cfg = await colsOf(env, clientId, file);
-  if (await one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, file, loc.itemId, cfg.v)) return;
+  if (await one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, file, loc.itemId, colsFileV(file, cfg.v))) return;
   try { await colsToFile(env, tok, loc, clientId, file, cfg, colsLayout(file)); }
   catch (e) { console.log("Report columns: " + errText(e)); await colsTodo(env, clientId, [file]); }
 }
@@ -11856,6 +11873,11 @@ const PMS_PAIRS = [[/davis/i, /^fidelis$/i], [/eyemed/i, /humana/i], [/superior|
 const noPayer = (p) => /^\s*(#?n\/?a|null|none)?\s*$/i.test(String(p || ""));
 const pmsPair = (carrier, plan) => PMS_PAIRS.some(([a, b]) => a.test(String(carrier).trim()) && b.test(String(plan).trim()));
 const pmsOwnCarrier = (raw) => !!raw && typeof raw === "object" && Object.keys(raw).some((k) => k.trim().toLowerCase() === "carrier");
+/* 2.277.0: Carrier and the plans it has, as in the owner's NAEC submission file (12.14.2026) and PMS, so a plan's name (HealthPlus, Versant Health) is never
+   shown as the insurance before a file with its Carrier is uploaded. Fidelis (Davis Vision there) is also an insurance of its own: only an upload says so. An upload that gives the plan another Carrier wins. */
+const PMS_KNOWN = [["BLUE CROSS BLUE SHIELD OF NEW YORK EMPIRE", ["HEALTHPLUS"]], ["SUPERIOR VISION SERVICES", ["VERSANT HEALTH", "SUPERIOR VISION SERVICES MANUAL PLAN", "SUPERIOR VISION SERVICES - MEDICAID"]],
+  ["COMPREHENSIVE PROFESSIONAL SYSTEMS INC.", ["CONSOLIDATED EDISON LOCAL 1-2 UTILITY WORKERS", "LOCAL 831 UNIFORMED SANITATION'S ASSOC BENEFIT FUND", "UNITED FEDERATION OF TEACHERS"]],
+  ["EYEMED", ["EYEMED MANUAL PLAN", "HUMANA - MANUAL PLAN"]], ["DAVIS VISION", ["DAVIS VISION - MANUAL PLAN"]], ["VSP", ["VSP ESSENTIAL MEDICAL EYE CARE", "VSP CHOICE PLAN", "VSP SIGNATURE"]], ["AETNA", ["AETNA CHOICE POS II"]], ["HUMANA", ["HUMANA GOLD PLUS"]]];
 async function pmsNames(env, clientId, claimNos) {
   const keys = new Set(claimNos.map((n) => subledKey(n)).filter(Boolean)), of = new Map(), plans = new Map(), names = new Map();
   const real = (n) => { const x = String(n || "").replace(/\s+/g, " ").trim(); return noPayer(x) || /^commercial$/i.test(x) ? "" : x; };
@@ -11865,6 +11887,7 @@ async function pmsNames(env, clientId, claimNos) {
   for (const r of await all(env, `SELECT ckey, at, json_extract(raw_json, '$.Carrier') AS c, json_extract(raw_json, '$.Plan') AS p FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)`, clientId)) if (real(r.c)) { pair(real(r.c), r.p); add(subledSplitKey(r.ckey)[0], r.c, isoDate(new Date(r.at).toISOString())); }
   for (const r of await all(env, "SELECT DISTINCT payer FROM subled_master WHERE client_id = ? AND payer <> ''", clientId)) pair(r.payer, "");
   for (const [k, ms] of await subledMasterRows(env, clientId, [...keys])) for (const m of ms) add(k, m.payer, m.day || "");
+  for (const [c, ps] of PMS_KNOWN) { if (!names.has(normText(c))) names.set(normText(c), c); for (const p of ps) if (!plans.has(normText(p))) pair(c, p); }
   for (const xs of of.values()) xs.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   const isPlanOf = (c, p) => subledSamePayer(c, p) || pmsPair(c, p) || !!(plans.get(normText(p)) || new Map()).has(normText(c));
   return (payer, plan, claimNo) => {
@@ -11910,7 +11933,7 @@ async function pmsCron(env) {
   let fixed = 0;
   for (const c of (await all(env, "SELECT id, code, name FROM clients WHERE active = 1")).filter(subCountClient)) {
     const t = await one(env, "SELECT (SELECT COALESCE(MAX(at), 0) FROM subled_masters WHERE client_id = ?1) AS m, (SELECT COALESCE(MAX(at), 0) FROM subled_uploads WHERE client_id = ?1) AS u", c.id);
-    const mark = `1:${t.m}:${t.u}`, key = "pms_payer:" + c.id;
+    const mark = `2:${t.m}:${t.u}`, key = "pms_payer:" + c.id;
     if ((await getSetting(env, key, "")) === mark) continue;
     fixed += await pmsPutRight(env, c.id, { id: null, name: "Brahmastra" }, await pmsWrong(env, c.id, null, null));
     // the TFL and AFL days saved under the short name also count for the same insurance's full name
@@ -12011,7 +12034,7 @@ async function subledPlans(env, clientId) {
   const own = new Map(), ar = new Map();
   for (const r of await all(env, "SELECT ckey, COALESCE(json_extract(raw_json, '$.Plan'), json_extract(raw_json, '$.PlanName')) AS p, COALESCE(json_extract(raw_json, '$.Carrier'), json_extract(raw_json, '$.CarrierName')) AS c FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)", clientId)) {
     const k = subledSplitKey(r.ckey)[0]; if (r.p) own.set(k, [...(own.get(k) || []), [String(r.p).trim(), r.c]]); }
-  for (const r of await all(env, "SELECT claim_no, plan, payer FROM claims WHERE client_id = ? AND plan <> ''", clientId)) ar.set(subledKey(r.claim_no), [[r.plan, r.payer]]);
+  for (const r of await all(env, "SELECT claim_no, plan, payer, carrier FROM claims WHERE client_id = ? AND plan <> ''", clientId)) ar.set(subledKey(r.claim_no), [[r.plan, r.payer], ...(noPayer(r.carrier) ? [] : [[r.plan, r.carrier]])]);   // carrier: the name the claim had before
   return (claimNo, payer) => { const k = subledKey(claimNo), hit = (xs) => (xs || []).find(([, c]) => subledSamePayer(c, payer)); return ((k && (hit(own.get(k)) || hit(ar.get(k)))) || [""])[0]; };
 }
 /* 2.270.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
@@ -12613,7 +12636,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (lastBack - firstBack !== back.length - 1) throw new ApiError(409, "The purple columns were moved apart: put them back together as the template has them.");
     supIdx = ledgerSupCols(lg.kind).map((c) => pos.get(c.h));
   }
-  parts.push({ key: "", name: "", base, vals, top, hi, pos, backIdx, supIdx, catAt: null, typAt: null, uidAt: null, alAt: null });
+  parts.push({ key: "", name: "", base, vals, top, hi, pos, backIdx, supIdx, catAt: null, typAt: null, uidAt: null, alAt: null, plAt: null });
   }
   const users = new Map(), names = new Map();
   for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> '' OR active = 1")).map(publicUser)) { names.set(u.id, u.name); if (u.emp_id && (u.active || !users.has(u.emp_id.toUpperCase()))) users.set(u.emp_id.toUpperCase(), u); }
@@ -12629,6 +12652,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const withTyp = withCat && lg.kind === "submission"; if (withTyp && !ro && !two) parts[0].typAt = parts[0].pos.get("Claim type");
   // 2.266.0: NAEC's Unique ID and Allocation date
   const withKey = withTyp && !ro && !two && subCountClient(cl); if (withKey) { parts[0].uidAt = parts[0].pos.get("Unique ID"); parts[0].alAt = parts[0].pos.get("Allocation date"); }
+  // 2.277.0: and its Plan, beside the Payer (the Carrier). Not when the client's lead has a Plan column of their own
   const workDone = [];
   for (const { base, vals, hi, top, pos } of withCat && !ro ? parts : []) {
     try { empDone.push(...await ledgerWriteEmps(tok, base, vals, hi, top, pos, old, lg.kind, two)); } catch (e) { console.log("Ledger Emp IDs: " + errText(e)); }
@@ -12636,6 +12660,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   }
   // 2.268.0: the columns the client's lead added: read as they are (never part of a row's version, so nothing is acted on again)
   const own = lg.history || lg.kind === "fax" ? [] : (await colsOf(env, lg.client_id, lg.kind)).add;
+  const withPlan = withKey && !colsOwnPlan(own); if (withPlan) parts[0].plAt = parts[0].pos.get("Plan");
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro, arDone: ar ? ar.done : null };
   if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
   for (const g of parts) for (let i = g.hi + 1; i < g.vals.length; i++) {
@@ -12654,11 +12679,11 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") { if (c.opt && (rec[c.h] == null || xlStr(rec[c.h]) === "")) continue; team[c.h] = c.g === "sup" || rec[c.h] == null ? "" : rec[c.h]; }
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
-    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date"] : null); if (two) { f.two = g.key; f.more = more;
+    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date", ...(withPlan ? ["Plan"] : [])] : null); if (two) { f.two = g.key; f.more = more;
       // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
       if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
-    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, ...(f.ex || {}), Sheet: g.name } : { ...team, ...(f.ex || {}) }), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], oldUid: g.uidAt == null ? "" : r[g.uidAt], oldAl: g.alAt == null ? "" : r[g.alAt], prev: old.get(rid) || null });
+    rows.push({ i, g, sheet: g.name, sheetRow: top + i, rid, team, data: JSON.stringify(two ? { ...team, ...more, ...(f.ex || {}), Sheet: g.name } : { ...team, ...(f.ex || {}) }), hash, f, oldBack: backIdx.map((j) => (j == null || r[j] == null ? "" : r[j])), oldSup: supIdx.map((j) => (r[j] == null ? "" : r[j])), oldCat: catAt == null ? "" : r[catAt], oldTyp: typAt == null ? "" : r[typAt], oldUid: g.uidAt == null ? "" : r[g.uidAt], oldAl: g.alAt == null ? "" : r[g.alAt], oldPl: g.plAt == null ? "" : r[g.plAt], prev: old.get(rid) || null });
   }
   if (rows.length > LEDGER_ROWS_MAX) throw new ApiError(413, `The ledger has ${rows.length} rows: at most ${LEDGER_ROWS_MAX}. Start a new ledger for the rest.`);
   if (lg.mode === "live" && lg.kind === "submission" && !lg.history && await ledgerFollow(env, lg, rows, today)) Object.assign(ix, await ledgerClaimIndex(env, lg.client_id, lg.kind));
@@ -12682,6 +12707,8 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const g = parts[0]; let w = g.vals[g.hi].length; while (w > 0 && xlStr(g.vals[g.hi][w - 1]) === "") w--; w = Math.max(w, g.catNew ? g.catAt + 1 : 0, g.typNew ? g.typAt + 1 : 0);
     if (g.uidAt == null && rows.some((x) => x.uid)) { g.uidNew = true; g.uidAt = w++; }
     if (g.alAt == null && rows.some((x) => x.alloc)) { g.alNew = true; g.alAt = w++; }
+    if (withPlan) { const planOf = await subledPlans(env, lg.client_id); for (const x of rows) x.plan = xlStr(x.oldPl) || planOf(x.f.claim_no, xlStr(x.team.Payer)) || "";
+      if (g.plAt == null && rows.some((x) => x.plan)) { g.plNew = true; g.plAt = w++; } }
   }
   // judge every row (in sheet order, so a repeated Check / EFT # or a second submission on a day is the later row's problem)
   for (const x of rows) x.j = ledgerJudge(lg.kind, x.f, ctx);
@@ -12727,8 +12754,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     // the two name columns stay in the file (so older files still sync) but are kept empty: everything is tracked by Emp ID (owner, 17 Dec 2026)
     const vals6 = [x.result, x.problem, "", "", ans];
     const same = vals6.every((v, k) => backIdx[k] == null || xlStr(v) === xlStr(x.oldBack[k])) && xlStr(x.oldBack[6]) === x.rid && supV.every((v, k) => xlStr(v) === xlStr(x.oldSup[k])) && (catAt == null || cat === xlStr(x.oldCat)) && (typAt == null || (x.typ || "") === xlStr(x.oldTyp))
-      && (x.g.uidAt == null || (x.uid || "") === xlStr(x.oldUid)) && (x.g.alAt == null || (x.alloc || "") === (xlStr(x.oldAl) === "" ? "" : xlIso(x.oldAl) || "?"));
-    outBack.push({ g: x.g, row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", uid: x.uid || "", alloc: x.alloc ? xlSerial(x.alloc) : "", same });
+      && (x.g.uidAt == null || (x.uid || "") === xlStr(x.oldUid)) && (x.g.alAt == null || (x.alloc || "") === (xlStr(x.oldAl) === "" ? "" : xlIso(x.oldAl) || "?"))
+      && (x.g.plAt == null || (x.plan || "") === xlStr(x.oldPl));
+    outBack.push({ g: x.g, row: x.sheetRow, v: [...vals6, same ? x.oldBack[5] : ledgerStamp(now), x.rid], sup: supV, cat, typ: x.typ || "", uid: x.uid || "", alloc: x.alloc ? xlSerial(x.alloc) : "", plan: x.plan || "", same });
     counts[x.status] = (counts[x.status] || 0) + 1;
     const acted_hash = x.actedKey || (p ? p.acted_hash : "");
     const dirty = !p || untie || (legacy && legacy["Supervisor decision"]) || p.hash !== x.hash || p.status !== x.status || p.result !== x.result || p.problem !== x.problem || p.answer !== ans || p.row_no !== x.sheetRow || p.gone || acted_hash !== (p && p.acted_hash) || (p.emp_name || "") !== empName || (p.category || "") !== cat || (p.ctype || "") !== (x.typ || "") || (withKey && ((p.uid || "") !== (x.uid || "") || (p.alloc_day || "") !== (x.alloc || ""))) || ((two || own.length || x.f.ex) && p.data_json !== x.data);
@@ -12774,7 +12802,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   // an older file: its Supervisor and Balance left columns are locked once (2.171.0)
   let wrote = 0;
   for (const g of ro ? [] : parts) {
-  const { base, top, hi, pos, backIdx, supIdx, catAt, typAt, catNew, typNew, uidAt, alAt, uidNew, alNew } = g, mine = outBack.filter((o) => o.g === g);
+  const { base, top, hi, pos, backIdx, supIdx, catAt, typAt, catNew, typNew, uidAt, alAt, uidNew, alNew, plAt, plNew } = g, mine = outBack.filter((o) => o.g === g);
   const needLock = !two && (lg.locked_v || 0) < LEDGER_LOCK_V, needWrite = mine.some((o) => !o.same);
   if (needWrite || needLock) {
     await ledgerProtect(tok, base, false);
@@ -12783,10 +12811,10 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
         const first = mine[0].row, lastRow = mine[mine.length - 1].row, byRow = new Map(mine.map((o) => [o.row, o]));
         if (catNew) await writeRange(tok, base + `/range(address='${colLetter(catAt + 1)}${top + hi}:${colLetter(catAt + 1)}${top + hi}')`, [["Category"]]);
         if (typNew) await writeRange(tok, base + `/range(address='${colLetter(typAt + 1)}${top + hi}:${colLetter(typAt + 1)}${top + hi}')`, [["Claim type"]]);
-        for (const [c, on, h] of [[uidAt, uidNew, "Unique ID"], [alAt, alNew, "Allocation date"]]) if (on) { await writeRange(tok, base + `/range(address='${colLetter(c + 1)}${top + hi}:${colLetter(c + 1)}${top + hi}')`, [[h]]);
+        for (const [c, on, h] of [[uidAt, uidNew, "Unique ID"], [alAt, alNew, "Allocation date"], [plAt, plNew, "Plan"]]) if (on) { await writeRange(tok, base + `/range(address='${colLetter(c + 1)}${top + hi}:${colLetter(c + 1)}${top + hi}')`, [[h]]);
           // the sheet is protected: these two can be typed in
           try { await graphCall(tok, "PATCH", base + `/range(address='${colLetter(c + 1)}:${colLetter(c + 1)}')/format/protection`, { locked: false }); } catch (e) { console.log("Ledger unlock: " + errText(e)); } }
-        const cells = [...(catAt == null ? [] : [{ c: catAt, v: (o) => o.cat }]), ...(typAt == null ? [] : [{ c: typAt, v: (o) => o.typ }]), ...(uidAt == null ? [] : [{ c: uidAt, v: (o) => o.uid }]), ...(alAt == null ? [] : [{ c: alAt, v: (o) => o.alloc }]), ...supIdx.map((c, k) => ({ c, v: (o) => o.sup[k] })), ...backIdx.map((c, k) => ({ c, v: (o) => o.v[k] })).filter((x) => x.c != null)].sort((p1, p2) => p1.c - p2.c);
+        const cells = [...(catAt == null ? [] : [{ c: catAt, v: (o) => o.cat }]), ...(typAt == null ? [] : [{ c: typAt, v: (o) => o.typ }]), ...(uidAt == null ? [] : [{ c: uidAt, v: (o) => o.uid }]), ...(alAt == null ? [] : [{ c: alAt, v: (o) => o.alloc }]), ...(plAt == null ? [] : [{ c: plAt, v: (o) => o.plan }]), ...supIdx.map((c, k) => ({ c, v: (o) => o.sup[k] })), ...backIdx.map((c, k) => ({ c, v: (o) => o.v[k] })).filter((x) => x.c != null)].sort((p1, p2) => p1.c - p2.c);
         const runs = []; for (const x of cells) { const r1 = runs[runs.length - 1]; if (r1 && r1[r1.length - 1].c === x.c - 1) r1.push(x); else runs.push([x]); }
         for (const run1 of runs) {
           const block = []; for (let r = first; r <= lastRow; r++) { const o = byRow.get(r); block.push(run1.map((x) => (o ? x.v(o) : ""))); }
@@ -14273,7 +14301,7 @@ const OPS = {
     const last = new Map(c ? (await all(env, "SELECT * FROM client_columns WHERE client_id = ?", cid)).map((r) => [r.file, r]) : []);
     for (const [file, F] of Object.entries(COLS_FILES)) {
       if (!scope.includes(F.scope) || (payload.file && payload.file !== file)) continue;
-      const ctx = c ? await colsCtx(env, cid, file) : { evMode: "daily", two: false }, own = file === "ev" && ctx.evMode === "own", r = last.get(file), cfg = r ? { hide: jsonList(r.hide_json), add: jsonListAny(r.add_json) } : { hide: [], add: [] }, layout = own ? [] : colsLayout(file, ctx);
+      const ctx = c ? await colsCtx(env, cid, file) : { evMode: "daily", two: false }, own = file === "ev" && ctx.evMode === "own", r = last.get(file), cfg = r ? { hide: jsonList(r.hide_json), add: jsonListAny(r.add_json) } : { hide: [], add: [] }, layout = own ? [] : colsLayout(file, ctx, cfg.add);
       files.push({ file, scope: F.scope, scope_name: SERVICE_NAME[F.scope] || F.scope, label: file === "ev" && ctx.evMode === "month" ? "Month's EV sheet" : F.label, what: own ? "" : file === "ev" && ctx.evMode === "month" ? "The month's one sheet, filled from the PMS report." : F.what,
         own: own ? "This client's team keeps its own appointment sheets. Add or hide the column in your blank sheet: Brahmastra copies it for each new day." : "",
         columns: layout, hide: cfg.hide.filter((k) => layout.some((x) => x.k === k)), add: cfg.add, seen: r ? r.v : 0, by: r ? r.by_name : "", at: r ? r.at : null, can_edit: !own && (!cid || await colsMay(env, user, cid, file)),
@@ -14289,11 +14317,11 @@ const OPS = {
     const F = COLS_FILES[file], ctx = await colsCtx(env, cid, file);
     if (!((s) => (s.length ? s : ["ar"]))(jsonList(c.scope_json)).includes(F.scope)) throw bad(`${SERVICE_NAME[F.scope] || F.scope} is not in this client's scope of work.`);
     if (file === "ev" && ctx.evMode === "own") throw bad("This client's team keeps its own appointment sheets: change the column in its blank sheet.");
-    const layout = colsLayout(file, ctx), was = await colsOf(env, cid, file);
+    const was = await colsOf(env, cid, file), layout = colsLayout(file, ctx, was.add);
     if (was.v !== num(payload.seen, 0)) throw new ApiError(409, `${(was.row && was.row.by_name) || "Someone"} changed these columns meanwhile. Look at them again, then save.`);
     const hide = [...new Set(colsNames(payload.hide))];
     for (const k of hide) { const x = layout.find((y) => y.k === k); if (!x) throw bad(`"${k}" is not a column of this file.`); if (x.lock) throw bad(`"${x.h}" cannot be taken off. ${x.lock}`); }
-    const add = colsReadAdd(file, layout, payload.add), names = new Set(add.map((a) => a.h));
+    const add = colsReadAdd(file, layout, payload.add, was.add), names = new Set(add.map((a) => a.h));
     // a column taken off again is hidden, never deleted; the same name added later shows it again
     const gone = [...new Set([...was.gone, ...was.add.map((a) => a.h)])].filter((h) => !names.has(h)), hid = [...new Set([...was.hid, ...hide])];
     const nameOf = (k) => (layout.find((x) => x.k === k) || { h: k }).h, diff = [["Taken off", hide.filter((k) => !was.hide.has(k)).map(nameOf)], ["Put back", [...was.hide].filter((k) => !hide.includes(k)).map(nameOf)],
@@ -14467,7 +14495,7 @@ const OPS = {
         score: fAll.score, audits_month: fAll.audits, rebuttals: (rb && rb.n) || 0 },
       billers,
       claims: ents.map((e) => { const a = byNote.get(e.note_id); return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name,
-        payer: e.payer, balance: e.balance, saag: [e.status, e.sub_status, e.action].filter(Boolean).join(" › "), worked_at: e.worked_at, picked: picks.get(e.note_id) === 1, own: e.biller_id === user.id,
+        payer: e.payer, plan: e.plan, balance: e.balance, saag: [e.status, e.sub_status, e.action].filter(Boolean).join(" › "), worked_at: e.worked_at, picked: picks.get(e.note_id) === 1, own: e.biller_id === user.id,
         dos: e.dos, comment: e.comment, status: qaStatusOf(a),
         // 2.169.0: the Dashboard shows each claim's errors and notes under its biller, and downloads them
         audit: a ? { id: a.id, state: a.state, score: a.score, errors: a.fatal + a.major + a.nonfatal, rb_state: a.rb_state,
@@ -14534,7 +14562,7 @@ const OPS = {
       const a = auds.get(e.note_id), done = !!(a && a.state === "submitted"), day = istISO(e.worked_at), st = stages.get(e.biller_id) || { label: QA_STAGES.prod_exp[0], min: 5, max: 10 };
       const stagePick = day === today ? live.has(e.note_id) : picks.get(e.note_id) === 1;
       const reasons = []; if (stagePick) reasons.push({ kind: "stage", text: `Sampling: ${st.label} needs ${st.min}${st.max !== st.min ? "-" + st.max : ""}% of their work audited${day === today ? " (today so far)" : ""}` });
-      return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name, payer: e.payer, balance: e.balance,
+      return { note_id: e.note_id, claim_id: e.claim_id, claim_no: e.claim_no, client_id: e.client_id, biller_id: e.biller_id, biller_name: e.biller_name, payer: e.payer, plan: e.plan, balance: e.balance,
         saag: saagOf(e), worked_at: e.worked_at, day, own: e.biller_id === user.id, risk: done ? "" : riskOf(e), reasons,
         // for the filters (owner, 17 Dec 2026): patient, provider, location, account and the SAAG parts
         patient: e.patient || "", provider: e.provider || "", account_no: e.account_no || "", location_id: e.location_id || "", location: e.location || "", dos: e.dos || "",
@@ -14574,7 +14602,7 @@ const OPS = {
     if (!ids.length || !want.length) return { rows: [] };
     const rows = [];
     for (const part of chunks(want, 400)) rows.push(...await all(env, `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
-        c.client_id, c.claim_no, c.payer, c.balance, c.dos, cl.name AS client_name, a.id AS audit_id, a.state, a.score, a.errors_json, a.qa_status, a.qa_note, a.suggestion, a.rework, a.submitted_at, a.auditor_name, a.audit_type,
+        c.client_id, c.claim_no, c.payer, c.plan, c.balance, c.dos, cl.name AS client_name, a.id AS audit_id, a.state, a.score, a.errors_json, a.qa_status, a.qa_note, a.suggestion, a.rework, a.submitted_at, a.auditor_name, a.audit_type,
         a.category, a.rb_state, a.rb_reason, a.rb_verdict_note, a.rb_by_name,
         (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
       FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN qa_audits a ON a.note_id = n.id
@@ -14583,7 +14611,7 @@ const OPS = {
       const errs = r.state === "submitted" ? jsonListAny(r.errors_json) : [], wait = r.rb_state === "reviewed" || r.rb_state === "raised";
       const status = !r.audit_id ? "not" : r.state !== "submitted" ? "draft" : wait ? "rebuttal" : !errs.length ? "noerror" : r.rework && !r.rework_at ? "rework" : "fixed";
       return { note_id: r.note_id, claim_id: r.claim_id, claim_no: r.claim_no, client_id: r.client_id, client_name: r.client_name, biller_id: r.biller_id, biller_name: r.biller_name, worked_at: r.worked_at,
-        payer: r.payer, balance: r.balance, dos: r.dos, saag: [r.status, r.sub_status, r.action].filter(Boolean).join(" › "), comment: r.comment, own: r.biller_id === user.id, status,
+        payer: r.payer, plan: r.plan, balance: r.balance, dos: r.dos, saag: [r.status, r.sub_status, r.action].filter(Boolean).join(" › "), comment: r.comment, own: r.biller_id === user.id, status,
         audit: r.state === "submitted" ? { score: r.score, qa_status: r.qa_status, errors: errs.map((e) => ({ name: e.name, group: e.group, crit: e.crit, weight: e.weight, note: e.note || "" })),
           qa_note: r.qa_note, suggestion: r.suggestion, rework: !!r.rework, rework_at: r.rework_at || null, auditor_name: r.auditor_name, audit_type: r.audit_type, category: r.category,
           submitted_at: r.submitted_at, rb_state: r.rb_state || "", rb_reason: r.rb_reason || "", rb_verdict_note: r.rb_verdict_note || "", rb_by_name: r.rb_by_name || "" } : null };
@@ -19549,6 +19577,7 @@ const OPS = {
         row[0] = skip + i + 1; row[iDos] = n.dos || ""; row[iWorked] = istISO(n.worked_at);
         return row;
       });
+      if (payload.carrier_plan) { const cp = carrierPlan(WORKBOOK_HEADER, rows, notes.map((n) => n.plan)); return { scope, header: cp.header, rows: cp.rows, ...info }; }
       return { scope, header: WORKBOOK_HEADER, rows, ...info };
     }
     const dept = scope === "pp" ? "posting" : "submission";
@@ -19639,7 +19668,8 @@ const OPS = {
       row[iDos] = c.dos || "";
       return row;
     });
-    return { header: WORKBOOK_HEADER, rows: out, total, page: first };
+    const cp = payload.carrier_plan ? carrierPlan(WORKBOOK_HEADER, out, rows.map((c) => c.plan)) : { header: WORKBOOK_HEADER, rows: out };
+    return { header: cp.header, rows: cp.rows, total, page: first };
   },
   /* Drishti without a second sign-in: Brahmastra mints Drishti's own session token for the signed-in team lead, so the
      Drishti page inside My day & reports opens already signed in. Needs the Worker secret DRISHTI_TOKEN_SECRET (the same
@@ -19864,12 +19894,19 @@ const OPS = {
       LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
       WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
       ...a, size, (page - 1) * size);
-    const out = hs.map((h, i) => exportRow(scope, h, (page - 1) * size + i + 1, now)), start = Math.max(0, (page - 1) * size - totalH);
+    let out = hs.map((h, i) => exportRow(scope, h, (page - 1) * size + i + 1, now)); const start = Math.max(0, (page - 1) * size - totalH), plans = hs.map((h) => h.plan || "");
     // work kept from a cleared inventory: its saved production row as it is; who sent it and its TAT are not known
-    for (const k of kept.slice(start, start + size - hs.length)) { const row = L.header.map((_, i) => (k.row[i] == null ? "" : k.row[i])); L.dates.forEach((d) => { const i = L.header.indexOf(d); if (i >= 0) row[i] = serialMDY(row[i]); });
+    const keptNow = kept.slice(start, start + size - hs.length);
+    for (const k of keptNow) { plans.push(planOfRow(k.row)); const row = L.header.map((_, i) => (k.row[i] == null ? "" : k.row[i])); L.dates.forEach((d) => { const i = L.header.indexOf(d); if (i >= 0) row[i] = serialMDY(row[i]); });
       out.push([...row, ...exportExtra(scope).map((x) => (x === "Desk status" ? deskStatusOf(k) : ""))]); }
     await auditFile(env, user, "export.desk", L.name, rowsWord(total) + (total > size ? ", part " + page + " of " + Math.ceil(total / size) : ""), payload.client_id ? [payload.client_id] : [...hs.map((h) => h.client_id), ...kept.map((k) => k.client_id)]);
-    return { scope, name: L.name, header: [...L.header, ...exportExtra(scope)], rows: out, total, page, page_size: size };
+    // the client's own report columns (2.277.0), when one client is picked
+    const own = payload.client_id ? await colsOf(env, str(payload.client_id, 60), COLS_PROD[scope]) : { hide: new Set(), add: [] }, ex = exportExtra(scope), pk = colsPick(own, L.header);
+    if (own.hide.has(PLAN_COL)) plans.fill("");
+    out = out.map((x, i) => { const h = hs[i], had = own.add.length ? new Map((h ? colsExtra(own.add, jsonObj(h.proof_json).x, h.raw_json) : colsSplit(keptNow[i - hs.length].row)[1]).map(([n, v, k]) => [n, colsShow(k, colsCell(k, v))])) : null;
+      return [...pk.keep.map((j) => x[j]), ...x.slice(L.header.length), ...own.add.map((a) => (had.has(a.h) ? had.get(a.h) : ""))]; });
+    const cp = carrierPlan([...pk.header, ...ex, ...own.add.map((a) => a.h)], out, plans);
+    return { scope, name: L.name, header: cp.header, rows: cp.rows, total, page, page_size: size };
   },
   /* For the tab badge and the red reminder: open hand-offs this person answers for, and how many are past their TAT. */
   /* The Payment posting / Submission dashboard: what came in, what was done and how fast, by client, person and day. */
@@ -21092,8 +21129,9 @@ const OPS = {
     const total = await one(env, `SELECT COUNT(*) AS n ${base}${extra}`, ...args, ...ea);
     const rows = await all(env, `SELECT r.ledger_id, r.rid, r.row_no, r.data_json, r.claim_no, r.next_step, r.work_day, upper(r.emp_id) AS emp, r.emp_name, l.client_id, a.id AS audit_id ${base}${extra} ORDER BY r.work_day DESC, r.ledger_id, r.row_no LIMIT 200 OFFSET ?`, ...args, ...ea, (page - 1) * 200);
     const au = new Map((await all(env, `SELECT * FROM sqa_audits WHERE id IN ${IN_LIST}`, listArg(rows.map((r) => r.audit_id).filter(Boolean)))).map((a) => [a.id, a])), cn = new Map(cls.map((c) => [c.id, c.name]));
+    const planBy = new Map(); for (const id of new Set(rows.map((r) => r.client_id))) planBy.set(id, await subledPlans(env, id));
     return { from, to, page, pages: Math.max(1, Math.ceil(total.n / 200)), total: total.n, people: people.map((p) => { const u = by.get(p.emp); return { ...p, name: u ? u.name : p.name || p.emp }; }).sort((a, b) => a.name.localeCompare(b.name)),
-      rows: rows.map((r) => { const u = by.get(r.emp), a = au.get(r.audit_id); return { ledger_id: r.ledger_id, rid: r.rid, client_id: r.client_id, client: cn.get(r.client_id) || "", claim_no: r.claim_no, work_day: r.work_day, emp: r.emp, name: u ? u.name : r.emp_name || r.emp, own: !!u && u.id === user.id, ...sqaRow(r), audit: a ? sqaShow(a) : null }; }) };
+      rows: rows.map((r) => { const u = by.get(r.emp), a = au.get(r.audit_id); return { ledger_id: r.ledger_id, rid: r.rid, client_id: r.client_id, client: cn.get(r.client_id) || "", claim_no: r.claim_no, work_day: r.work_day, emp: r.emp, name: u ? u.name : r.emp_name || r.emp, own: !!u && u.id === user.id, ...sqaRow(r), plan: planBy.get(r.client_id)(r.claim_no, sqaRow(r).payer), audit: a ? sqaShow(a) : null }; }) };
   },
   /* save an audit: one row, right or wrong on each parameter; or many rows at once when all of them are right */
   "sqa.save": async ({ env, user, payload }) => {
@@ -21949,7 +21987,9 @@ const OPS = {
     // 2.270.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
     const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
     // the plan beside the carrier (owner, 30 Dec 2026: keep both), from the submission file, else from the claim in AR
-    const planOf = lg.kind === "submission" ? await subledPlans(env, lg.client_id) : null;
+    const planOf = LEDGER_KINDS.includes(lg.kind) ? await subledPlans(env, lg.client_id) : null;
+    // NAEC: a plan's name in the sheet (HealthPlus) shows as its Carrier with the Plan beside it, as on the claim; the sheet's own cell is not changed
+    const pms = lg.kind === "submission" && subCountClient(await one(env, "SELECT code, name FROM clients WHERE id = ?", lg.client_id)) ? await pmsNames(env, lg.client_id, rs.map((r) => str(r.claim_no, 80))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
@@ -21960,7 +22000,7 @@ const OPS = {
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
-        if (planOf) { const p = planOf(r.claim_no, o.Payer || r.payer); if (p) rr.plan = p; }
+        if (planOf) { let p = planOf(r.claim_no, o.Payer || r.payer); if (pms && o.Payer) { const to = pms(o.Payer, p || o.Payer, r.claim_no); if (to) { p = p || o.Payer; o.Payer = to; } } if (p) rr.plan = p; }
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
         // SAAG the AR biller saved on the claim (or, before any entry, the SAAG in the client's file)
         const cb = lg.kind === "posting" && (xlNum(d.Paid) < 0 || /charge\s*-?\s*back|take\s*-?\s*back|recoup/i.test(xlStr(d["Payment type"]) + " " + xlStr(d.Comment)));
@@ -22591,15 +22631,17 @@ const OPS = {
     const month = /^\d{4}-\d{2}$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7);
     const lay0 = fileLayout(scope), MAX = 20000;
     // 2.268.0: the client's own columns, as in its Excel file
-    const cols = await colsOf(env, cl.id, COLS_PROD[scope]), keep = colsKeys(lay0.header).map((k, i) => (cols.hide.has(k) ? -1 : i)).filter((i) => i >= 0);
+    const cols = await colsOf(env, cl.id, COLS_PROD[scope]), { keep } = colsPick(cols, lay0.header);
     const lay = { header: [...keep.map((i) => lay0.header[i]), ...cols.add.map((a) => a.h)], fmt: [...keep.map((i) => lay0.fmt[i]), ...cols.add.map((a) => colsFmt(a.k))] };
     const rs = await all(env, "SELECT source, row_json FROM prod_rows WHERE client_id = ? AND month = ? AND scope = ? ORDER BY at, id LIMIT ?", cl.id, month, scope, MAX + 1);
     await auditFile(env, user, "export.file", fileNameOf(cl, scope, month), rowsWord(Math.min(rs.length, MAX)), [cl.id]);
-    let sr = 0;
+    let sr = 0; const plans = [];
     const rows = rs.slice(0, MAX).map((r) => { let v = []; try { v = JSON.parse(r.row_json); } catch (e) {} if (!Array.isArray(v)) v = [];
       const [base, extra] = colsSplit(v), nos = base.map((x) => (x === SR_NO ? ++sr : x)), xm = new Map(extra.map(([h, x, k]) => [h, colsCell(k, x)]));
+      plans.push(cols.hide.has(PLAN_COL) ? "" : xm.get(PLAN_COL) || "");
       return [r.source === "manual" ? "Manual" : "Brahmastra", ...keep.map((i) => (nos[i] == null ? "" : nos[i])), ...cols.add.map((a) => (xm.has(a.h) ? xm.get(a.h) : ""))]; });
-    return { name: fileNameOf(cl, scope, month), sheet: FILE_LABEL[scope], header: ["Source", ...lay.header], fmt: ["General", ...lay.fmt], rows, more: rs.length > MAX };
+    const cp = carrierPlan(["Source", ...lay.header], rows, plans, ["General", ...lay.fmt]);
+    return { name: fileNameOf(cl, scope, month), sheet: FILE_LABEL[scope], header: cp.header, fmt: cp.fmt, rows: cp.rows, more: rs.length > MAX };
   },
   "desk.toAR": async ({ env, user, payload }) => {
     const cl = await one(env, "SELECT id, name, active FROM clients WHERE id = ?", str(payload.client_id, 60));
