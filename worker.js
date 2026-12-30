@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.291.0";
+const VERSION = "2.292.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -5218,7 +5218,25 @@ function alPlan({ claims, users, strategy }) {
    a worked claim is never given before its follow-up date, the automatic one or a date the biller set. p: the table's prefix. */
 // a claim the inventory names for a biller (Assign To, 2.147.0) that still waits for them is not in the pool for anyone else
 // (a claim a ledger posted before 2.260.0 and AR had not closed yet is posted: never given out)
-const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND (${p}state = 'open' OR (${p}state = 'completed' AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
+// 2.291.0 (owner, 30 Dec 2026: "also came to allocation within 15 days"): an unassigned claim with a follow-up date still to come waits
+// for it too (one the ledger submitted, or one a biller had while it waited and that was returned to the pool)
+const POOL_SQL = (p = "") => `(NOT (${p}handoff_status = 'posted' AND ${p}state_reason LIKE 'Posted: AR to review and close%') AND ((${p}state = 'open' AND COALESCE(${p}follow_up_on, '') = '') OR (${p}state IN ('open','completed') AND ${p}follow_up_on <> '' AND ${p}follow_up_on <= ?)) AND ${p}named_raw = '')`;
+/* 2.291.0: those claims stand as Worked on nobody's list, as any other that waits (so every count says Waiting for follow-up), and are back
+   in the pool on their date. Every hour, and the first minute after this version. */
+async function poolWaits(env) {
+  return changesOf(await run(env, "UPDATE claims SET state = 'completed', state_reason = 'Back in the pool on its follow-up date', updated_at = ? WHERE state = 'open' AND assigned_to IS NULL AND follow_up_on > ?", Date.now(), istISO(Date.now())));
+}
+/* Once (owner, 30 Dec 2026: "this closed claim still came to allocation"): the closed claims an upload before 2.260.0 had opened are closed
+   again by themselves, the ones "Close them again" on Upload inventory lists; nobody had pressed it. */
+async function closedBackOnce(env) {
+  if (await getSetting(env, "closed_back_done", 0)) return;
+  for (const c of await all(env, "SELECT id FROM clients")) {
+    const { rows } = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id } });
+    if (rows.length) { const x = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id, close: true, ids: rows.map((y) => y.id) } }); console.log(`Closed again: ${x.closed}`); }
+  }
+  await poolWaits(env);
+  await setSetting(env, "closed_back_done", 1);
+}
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
 async function eligibleClaims(env, clientId, locationId, today) {
@@ -13438,8 +13456,8 @@ async function ledgerAct(env, lg, cl, todo, today) {
       if (!c) { c = newBy.get(ledgerNewKey(x.f)); x.claimId = c.id; }
       const fu = workingDayOnOrAfter(addDays(today, act.days));
       stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', follow_up_on = ?, last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END,
-          last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state = 'in_process' THEN 'open' ELSE state END,
-          state_reason = CASE WHEN state = 'in_process' THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
+          last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state IN ('open','assigned','in_process') THEN 'completed' ELSE state END,
+          state_reason = CASE WHEN state IN ('open','assigned','in_process') THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
         .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, 2000), now));
@@ -14043,7 +14061,7 @@ async function ledgerMonthMake(env, month, limit, early) {
     try { await ledgerMake(env, null, w.client_id, w.kind, month); } catch (e) { console.log("Ledger month start: " + errText(e)); } }
 }
 
-/* ------------------------------------------------------------ the workflow test on the live site (2.291.0)
+/* ------------------------------------------------------------ the workflow test on the live site (2.292.0)
    Owner, 30 Dec 2026: "if any workflow is added, that should be implemented on real claim and real time telling". After every release (and on
    the admin's Run it now) the every-minute job makes three test clients with made-up people and claims, one for each way clients work
    (REC: two sheets; NAEC: upload and assign; all others: one sheet), and walks the claims from the Excel in OneDrive to the audit, each
@@ -14058,6 +14076,13 @@ const wftUid = (k) => WFT_ID + "u-" + k, wftEmp = (k) => "WFT" + k.toUpperCase()
 // the made-up claims: patient, what is tried
 const WFT_CLAIMS = { a: ["Testpatient Alpha", "A normal claim, all the way to paid"], b: ["Testpatient Sam 1", "Name differs only by a number: 1"], c: ["Testpatient Sam 2", "Name differs only by a number: 2"], d: ["Testpatient Delta", "No claim number"],
   e: ["Testpatient Echo", "No Emp ID"], f: ["Testpatient Foxtrot", "Date of service in the future"], g: ["Testpatient Alpha", "The first claim typed twice"], h: ["Testpatient Hotel", "Needs the client"], i: ["Testpatient India", "Needs the supervisor"] };
+// AR's own claims, from the team lead's upload of an old inventory (owner's list of 30 Dec 2026: rework claims missing on the biller's list, notes
+// cut short, closed and waiting claims back in allocation)
+const WFT_OLD = { j: ["Testpatient Juliet", "Old claim with a long AR note"], k: ["Testpatient Kilo", "Closed, then in the next upload again"], l: ["Testpatient Lima", "Worked before, follow-up in 15 days"] };
+const WFT_ALL = { ...WFT_CLAIMS, ...WFT_OLD };
+// a text of n letters that ends with a mark: when the end is missing, it was cut
+const wftLong = (n, mark) => { let t = "Test AR note: called the payer, the claim is in process, the reference is written down."; while (t.length < n) t += ` Line ${t.length}: the payer asked to wait and to call again.`; return t.slice(0, n - mark.length - 1) + " " + mark; };
+const WFT_LONG = { file: wftLong(1900, "END-OF-FILE-NOTE"), other: wftLong(1500, "END-OF-AR-COMMENT"), work: wftLong(1900, "END-OF-WORK-NOTE") };
 const wftNo = (k) => ({ a: "WFT-1001", b: "WFT-1002", c: "WFT-1003", d: "", e: "WFT-1005", f: "WFT-1006", g: "WFT-1001", h: "WFT-1008", i: "WFT-1009" }[k]);
 const wftDos = (k, today) => (k === "f" ? addDays(today, 20) : addDays(today, { a: -9, g: -9, d: -7, e: -6, h: -5, i: -4 }[k] || -8));
 const WFT_PAYER = "Test Payer", WFT_LOC = "Test Office", WFT_WAIT = (why) => ({ wait: why });
@@ -14095,7 +14120,8 @@ function wftKit(env, run0, way) {
     if (Date.now() - after > WFT_READ_MS) throw new Error(`The ledger was not read by itself in ${Math.round(WFT_READ_MS / 60000)} minutes (${what})${s.error ? ": " + s.error : ""}`);
     return null; };
   X.claims = async (who = "al") => { const o = {}; for (const c of (await X.as(who, "claims.list", { client_id: cid, page_size: 100 })).rows) { const k = Object.keys(WFT_CLAIMS).find((x) => WFT_CLAIMS[x][0] === c.patient); if (k) (o[k] = o[k] || []).push(c); } return o; };
-  X.mine = async () => (await X.as("bi", "queue.list", {})).rows.filter((c) => c.client_id === cid);
+  X.old = async () => { const o = {}; for (const c of (await X.as("al", "claims.list", { client_id: cid, page_size: 100, q: "Testpatient", state: "" })).rows) { const k = Object.keys(WFT_OLD).find((x) => WFT_OLD[x][0] === c.patient); if (k) o[k] = c; } return o; };
+  X.mine = async () => (await X.as("bi", "queue.list", { day_from_ms: Date.parse(X.today + "T00:00:00Z") - 19800000 })).rows.filter((c) => c.client_id === cid);
   X.done = async () => { for (const t of toks.values()) await run(env, "DELETE FROM sessions WHERE token = ?", await sessionKeyOf(t)); };
   return X;
 }
@@ -14191,10 +14217,15 @@ const WFT_REC_WHO = async (X, env, lg) => {
   const l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === lg.id); X.check("The submitter's tab has the same number, and the Excel link", l && l.mine_n === all1.length && !!l.web_url && !l.locked, l && { n: l.mine_n, link: !!l.web_url });
   await wftOutsider(X, lg);
 };
+// a claim that AR has in its inventory already, before Submission saves it as submitted: it must wait for its follow-up day too
+const WFT_HAD = ["AR has one of the claims in its inventory already", async (X, env) => {
+  await X.as("al", "inventory.upload", { client_id: X.cid, location_id: X.cid + "-loc", kind: "fresh", file_name: "Test AR inventory.xlsx", rows_read: 1, final: true, today: X.today, claims: [{ match_key: "claim:wft-1003", claim_no: wftNo("c"), account_no: "TA-C", patient: WFT_CLAIMS.c[0], dos: wftDos("c", X.today), payer: WFT_PAYER, balance: 100, billed: 100 }] });
+  X.check("AR's own claim is in the inventory", ((await X.claims()).c || []).length === 1);
+}];
 const WFT_TEST_MODE = ["Test mode: nothing goes to AR", async (X, env) => {
   const lg = await X.lg(), s1 = await X.rows("s1", lg); if (!X.w.sent) { await wftWork(X, "s1", lg, [s1.a.rid], "submitted", "a"); X.w.sent = 1; }
   const now = await X.rows("sl", lg); if (now.a.status !== "would") { if (++X.w.sent < 8) return WFT_WAIT("Waiting for the status to be saved"); }
-  X.check("Test mode: the row says what would happen", now.a.status === "would", now.a.status + ": " + now.a.result); X.check("Test mode: no claim in AR", !Object.keys(await X.claims()).length);
+  X.check("Test mode: the row says what would happen", now.a.status === "would", now.a.status + ": " + now.a.result); X.check("Test mode: no claim in AR", !Object.keys(await X.claims()).some((k) => k !== "c"));
   await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); X.w.sent = 0;
 }];
 const wftWorkAll = (who) => ["The submitter saves each claim's status", async (X, env) => {
@@ -14241,7 +14272,8 @@ const WFT_GIVE = ["The AR team lead gives claims to the biller", async (X, env) 
   for (const [k, c, why] of [["a", a, r.message], ["b", b, (g.skipped[0] || {}).why]]) X.cell(k, "ar", q.some((x) => x.id === c.id) ? "With the biller" : "Not on the biller's list", q.some((x) => x.id === c.id), "On the biller's My day" + (why ? " (" + why + ")" : ""));
   X.check("The biller has only these two", q.length === 2, q.length);
 }];
-const WFT_SAAG = { post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" } };
+const WFT_SAAG = { post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
+  wait: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need Follow Up", bucket: "Payer", effective: "Pending-Collectible Insurance" }, closed: { status: "Partially Paid", sub_status: "CPT Missing/Invalid", action: "Adjustment / Write-off", bucket: "Closed", effective: "Processing-Closed" } };
 const WFT_BILLER = ["The biller works them: one to Posting, one back to Submission", async (X, env) => {
   const q = await X.mine(), by = (k) => q.find((c) => c.patient === WFT_CLAIMS[k][0]), a = by("a"), b = by("b"); if (!a || !b) throw new Error("The biller does not have the claims");
   await X.as("bi", "queue.open", { id: a.id }); await X.as("bi", "attachments.add", { claim_id: a.id, name: "test EOB.pdf", type: "application/pdf", data: btoa("%PDF-1.4 made-up test EOB\n%%EOF") });
@@ -14275,6 +14307,33 @@ const WFT_CLOSE = ["The poster posts, the submitter sends it again", async (X, e
   const ar = await X.claims(), ca = (ar.a || [])[0] || {}, cb = (ar.b || [])[0] || {};
   X.cell("a", "post", ca.state === "closed" ? "Posted, closed" : `Posted, but the claim is ${ca.state}`, ca.state === "closed", "The claim is closed"); X.cell("b", "sub", cb.handoff_status === "submitted" ? "Sent again" : cb.handoff_status || "nothing", cb.handoff_status === "submitted", "Submitted again, AR follows up");
   X.check("Nothing is left with the poster", !(await wftDesk(X, "po", "posting")).length);
+}];
+// AR's old inventory: what comes to allocation, and what must not
+const wftOldRows = (today) => [["j", -20, "", "Need Follow Up"], ["k", -21, "", "Need Follow Up"], ["l", -1, addDays(today, 14), "Need Follow Up"]].map(([k, d, fu, act]) => ({ match_key: "claim:wft-old-" + k, claim_no: "WFT-20" + k.toUpperCase(), account_no: "TO-" + k.toUpperCase(), patient: WFT_OLD[k][0],
+  dos: addDays(today, -60), payer: WFT_PAYER, balance: 150, billed: 150, file_status: "Claim In Process", file_action: act, file_comments: WFT_LONG.file, last_worked_on: addDays(today, d), follow_up_on: fu || addDays(today, -2), raw: { "Worked By": "Test Biller", "AR Comment": WFT_LONG.other } }));
+const wftOldUp = (X, n) => X.as("al", "inventory.upload", { client_id: X.cid, location_id: X.cid + "-loc", kind: "worked", file_name: `Test old inventory ${n}.xlsx`, claims: wftOldRows(X.today), rows_read: 3, final: true, today: X.today });
+const wftPool = async (X, k) => { const c = (await X.old())[k] || {}, p = await X.as("al", "alloc.plan", { client_id: X.cid, today: X.today }), all = await X.claims();
+  const name = new Map(Object.entries(all).flatMap(([q, l]) => l.map((x) => [x.id, WFT_ALL[q][0]])).concat(Object.entries(await X.old()).map(([q, x]) => [x.id, WFT_ALL[q][0]]))); return { ids: p.plan.assignments.map((x) => x.id), names: p.plan.assignments.map((x) => name.get(x.id) || "another claim"), reason: p.reason, has: p.plan.assignments.some((x) => x.id === c.id) }; };
+const WFT_OLD_IN = ["The AR team lead uploads an old inventory", async (X, env) => {
+  const r = await wftOldUp(X, 1), o = await X.old(); for (const k of ["j", "k", "l"]) X.cell(k, "typed", o[k] ? "Uploaded" : "Not in Brahmastra", !!o[k], "The claim is in Brahmastra"); if (!o.j || !o.k || !o.l) throw new Error("The uploaded claims are not in Brahmastra: " + JSON.stringify(r).slice(0, 150));
+  const g = (await X.as("al", "claims.get", { id: o.j.id })).claim, seen = JSON.stringify(g.earlier_work), whole = (t) => seen.includes(JSON.stringify(t).slice(1, -1));   // the Earlier work card, as the page gets it
+  X.check("The file's comment is there to the last letter", whole(WFT_LONG.file), `${WFT_LONG.file.length} letters in the file, the end is missing`);
+  const p = await wftPool(X, "l"); X.cell("l", "ar", p.has ? "Offered for allocation" : "Waits for its day", !p.has, "Not in allocation before its follow-up date");
+  X.check("Allocation offers the two old claims that are due, and nothing that waits", p.names.length === 2 && [o.j.id, o.k.id].every((id) => p.ids.includes(id)), p.names.join(", ") || p.reason || "nothing");
+}];
+const WFT_OLD_WORK = ["The biller works the old claims, one is closed", async (X, env) => {
+  const o = await X.old(), g = await X.as("al", "alloc.apply", { client_id: X.cid, assignments: ["j", "k"].map((k) => ({ id: o[k].id, user_id: wftUid("bi") })) }), q = await X.mine();
+  for (const k of ["j", "k"]) if (!q.some((x) => x.id === o[k].id)) { X.cell(k, "ar", "Not on the biller's list", false, "On the biller's My day"); throw new Error("The biller did not get the old claims: " + (g.message || "")); }
+  await X.as("bi", "queue.open", { id: o.j.id }); await X.as("bi", "queue.complete", { id: o.j.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: WFT_LONG.work } });
+  await X.as("bi", "queue.open", { id: o.k.id }); await X.as("bi", "queue.complete", { id: o.k.id, saag: WFT_SAAG.closed, note: { source: "Portal", findings: "Test: written off, nothing left to do" } });
+  const seen = JSON.stringify([await X.as("al", "claims.get", { id: o.j.id }), await X.as("al", "claims.timeline", { id: o.j.id })]); X.check("The biller's long note is there to the last letter", seen.includes(WFT_LONG.work.slice(-300)), `${WFT_LONG.work.length} letters typed, the end is missing`);
+  const n = await X.old(); X.cell("j", "ar", n.j.state === "completed" ? "Worked" : `Worked, but ${n.j.state}`, n.j.state === "completed", "Worked, waits for its follow-up date"); X.cell("k", "ar", n.k.state === "closed" ? "Closed" : `Not closed: ${n.k.state}`, n.k.state === "closed", "Closed");
+}];
+const WFT_OLD_AGAIN = ["The same inventory is uploaded again: closed and waiting claims stay out of allocation", async (X, env) => {
+  await run(env, "UPDATE claims SET completed_at = completed_at - 172800000 WHERE client_id = ? AND completed_at IS NOT NULL", X.cid);   // worked two days ago, as when an audit comes later
+  await wftOldUp(X, 2); const o = await X.old(), p = await wftPool(X, "k"); X.cell("k", "ar", o.k.state === "closed" && !p.has ? "Stays closed" : `Came back: ${o.k.state}${p.has ? ", offered for allocation" : ""}`, o.k.state === "closed" && !p.has, "A closed claim stays closed after an upload");
+  X.cell("l", "ar", o.l && !p.ids.includes(o.l.id) && o.l.state !== "open" ? "Waits for its day" : "Offered for allocation", !!o.l && !p.ids.includes(o.l.id) && o.l.state !== "open", "Not in allocation before its follow-up date");
+  X.check("Allocation offers no closed and no waiting claim", !p.ids.length, p.names.join(", ")); X.check("An empty preview says why", !!p.ids.length || !!p.reason, "no reason given");
 }];
 const WFT_AUDIT = ["The audit", async (X, env) => {
   const from = addDays(X.today, -1), s = await X.as("sl", "sqa.list", { client_id: X.cid, from, to: X.today }), by = X.byKey(s.rows.slice().sort((a, b) => a.row_no - b.row_no));
@@ -14319,7 +14378,7 @@ const WFT_ONE_WHO = async (X, env, lg) => {
   for (const k of Object.keys(WFT_CLAIMS)) X.cell(k, "lead", sl[k] ? "Sees it" : "Missing", !!sl[k], "The team lead sees the claim");
   for (const k of ["a", "b", "c", "d", "h", "i"]) X.check(`${WFT_CLAIMS[k][0]}: the submitter's row has their name`, sl[k] && sl[k].emp_id === wftEmp("s1"), sl[k] && sl[k].emp_id);
   X.cell("e", "sub", (sl.e || {}).status === "problem" ? "To fix: Emp ID" : "Not asked for", /Emp ID missing/.test((sl.e || {}).problem || ""), "The row asks for the Emp ID"); X.check("The submitter has the Excel link", l && !!l.web_url && !l.locked);
-  X.check("Test mode: nothing went to AR", !Object.keys(await X.claims()).length && (sl.a || {}).status === "would", (sl.a || {}).status);
+  X.check("Test mode: nothing went to AR", !Object.keys(await X.claims()).some((k) => k !== "c") && (sl.a || {}).status === "would", (sl.a || {}).status);
   X.cell("f", "sub", (sl.f || {}).problem || (sl.f || {}).result || "nothing"); X.cell("g", "sub", "Same claim"); await wftOutsider(X, lg);
   await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); X.w.since = Date.now();
 };
@@ -14327,11 +14386,11 @@ const WFT_NEXT = ["Next month's ledger", async (X, env) => {
   const next = ledgerNextMonth(), { ledger } = await ledgerMake(env, null, X.cid, "submission", next), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === ledger.id);
   X.check("Next month's ledger is made, the team can open it, in the same mode", !!l && l.next === true && l.mode === "live" && !!l.web_url, l && { next: l.next, mode: l.mode, link: !!l.web_url });
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_AUDIT, WFT_LAST];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_LAST];
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14341,20 +14400,35 @@ async function wftReal(env) {
   const ls = await all(env, `SELECT l.client_id, l.kind, UPPER(TRIM(COALESCE(NULLIF(r.emp_set, ''), r.emp_id))) AS emp, COUNT(*) AS n FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND l.history = 0 AND l.kind IN ('posting','submission') AND r.gone = 0 AND r.next_step = '' AND r.status IN ('todo','problem') GROUP BY l.client_id, l.kind, emp`);
   const cs = await all(env, "SELECT client_id, assigned_to, COUNT(*) AS n FROM claims WHERE state IN ('assigned','in_progress') AND assigned_to IS NOT NULL GROUP BY client_id, assigned_to");
   // who the card has as Responsible and who cannot open the client (no project, no share): they would never see the claims
+  // the owner's list of 30 Dec 2026, looked for on the real claims each day: rework after an audit that is in the pool or with someone else;
+  // notes that end where an old limit was; closed or waiting claims that are open for allocation
+  const by1 = async (sql, ...a) => new Map((await all(env, sql, ...a)).map((r) => [r.client_id, r.n])), today = isoToday();
+  const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
+  const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
+  const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
   const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
   const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
   for (const c of cls) {
     if (String(c.id).startsWith(WFT_ID)) continue;
-    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [] };
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
     for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept)]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
-    if (r.open || r.blind.length) out.push(r);
+    if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
   }
   return { at: Date.now(), clients: out };
 }
 
+/* once a day (India time): the real clients again, kept for the page; the admins get a bell line when more is wrong than the day before */
+const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.blind.length;
+async function wftDaily(env) {
+  const day = isoToday(), old = await getSetting(env, "wft_real", null); if (old && old.day === day) return null;
+  if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_real_day', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE settings.value_json <> excluded.value_json", JSON.stringify(day)))) return null;
+  const r = await wftReal(env), n = r.clients.reduce((x, c) => x + wftRealBad(c), 0); await setSetting(env, "wft_real", { day, n, at: r.at });
+  if (n && (!old || n > old.n)) for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Daily check of the real claims: ${plural5(n, "thing is", "things are")} not right. See Manage › Workflow test.`, null);
+  return n;
+}
 /* the every-minute job: starts by itself for a release not tried yet, goes on with a run that is on, takes everything away at the end */
 const wftNew = (why, by) => ({ id: uuid(), version: VERSION, state: "running", at: Date.now(), why, by: by || "", ways: Object.fromEntries(Object.keys(WFT_WAYS).map((k) => [k, { step: 0, claims: {}, checks: [], bad: [], notes: [], doing: "" }])) });
 const wftFailed = (r) => Object.values(r.ways).reduce((n, w) => n + w.bad.length + w.checks.filter((c) => !c.ok).length, 0);
@@ -14400,12 +14474,12 @@ async function wftCron(env0) {
 }
 const wftShow = (r) => r && { id: r.id, version: r.version, state: r.state, at: r.at, done: r.done || null, why: r.why, by: r.by, clean: r.clean === undefined ? null : r.clean, left: r.left || [], failed: wftFailed(r) + (r.done && !r.clean ? 1 : 0), real: r.real || null,
   ways: Object.keys(WFT_WAYS).map((k) => { const w = r.ways[k], steps = WFT_WALK[k]; return { key: k, label: WFT_WAYS[k].label, step: w.step, steps: steps.map((s) => s[0]), doing: w.doing || "", stopped: w.stopped || "", counts: w.counts || null, typed: w.typed || 0, read_mins: w.read_mins || null, notes: w.notes,
-    claims: Object.keys(WFT_CLAIMS).filter((c) => w.claims[c]).map((c) => ({ key: c, patient: WFT_CLAIMS[c][0], what: WFT_CLAIMS[c][1], cells: w.claims[c] })), bad: w.bad.map((b) => ({ ...b, patient: WFT_CLAIMS[b.claim][0], what: WFT_CLAIMS[b.claim][1] })), checks: w.checks }; }) };
+    claims: Object.keys(WFT_ALL).filter((c) => w.claims[c]).map((c) => ({ key: c, patient: WFT_ALL[c][0], what: WFT_ALL[c][1], cells: w.claims[c] })), bad: w.bad.map((b) => ({ ...b, patient: WFT_ALL[b.claim][0], what: WFT_ALL[b.claim][1] })), checks: w.checks }; }) };
 /* for the live check on GitHub (.github/workflows/live-check.yml), seen without a sign-in: only the release, how it went and which step or
    test claim is wrong. No reason, no name, no number of a client */
 async function wftPublic(env) {
   const run = await getSetting(env, "wft_run", null), r = run || await getSetting(env, "wft_last", null); if (!r) return null;
-  const wrong = Object.entries(r.ways).flatMap(([k, w]) => [...w.bad.map((b) => `${k}: ${WFT_CLAIMS[b.claim][1]}, ${b.col}`), ...w.checks.filter((c) => !c.ok).map((c) => `${k}: ${c.name}`)]);
+  const wrong = Object.entries(r.ways).flatMap(([k, w]) => [...w.bad.map((b) => `${k}: ${WFT_ALL[b.claim][1]}, ${b.col}`), ...w.checks.filter((c) => !c.ok).map((c) => `${k}: ${c.name}`)]);
   return { version: r.version, state: r.state, clean: !!r.clean, wrong: wrong.slice(0, 20), steps: Object.entries(r.ways).map(([k, w]) => `${k} ${w.step}/${WFT_WALK[k].length}`).join(", ") };
 }
 const OPS = {
@@ -19556,7 +19630,7 @@ const OPS = {
     // the claims are counted (RETURNING), not D1's changes: D1 also counts the trigger that stamps closed_at, so 3 closed read 6
     for (const chunk of chunks(todo, 60)) {
       const r = await all(env, `UPDATE claims SET state = ?, state_reason = ?, assigned_to = CASE WHEN ? = 'open' THEN NULL ELSE assigned_to END, assigned_at = CASE WHEN ? = 'open' THEN NULL ELSE assigned_at END,
-        skipped_at = NULL, escalated = CASE WHEN ? = 'open' THEN escalated ELSE 0 END, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")})${editScopeSql(user, "client_id")} RETURNING id`, state, reason, state, state, state, now, ...chunk, ...editScopeArgs(user));
+        follow_up_on = CASE WHEN ? = 'open' THEN '' ELSE follow_up_on END, skipped_at = NULL, escalated = CASE WHEN ? = 'open' THEN escalated ELSE 0 END, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")})${editScopeSql(user, "client_id")} RETURNING id`, state, reason, state, state, state, state, now, ...chunk, ...editScopeArgs(user));
       changed += r.length;
     }
     // at_desk / posted: how many of the claims picked were left as they are because a desk has them, or Posting closed them
@@ -24874,6 +24948,7 @@ const WORKER = {
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
+      try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
@@ -24888,6 +24963,7 @@ const WORKER = {
       if (!env.DEMO) { try { const r = await demoClientRun(env); if (r && r.steps && r.state === "done" && r.steps.length) console.log("Demo client: " + r.steps.join(" · ")); } catch (e) { console.log("Demo client: " + errText(e)); } }
       // 2.290.0: the workflow test: by itself for a new release, then a few steps a minute until it is done
       if (!env.DEMO) { try { const r = await wftCron(env); if (r && r.state && r.state !== "running") console.log("Workflow test: " + r.state); } catch (e) { console.log("Workflow test: " + errText(e)); } }
+      if (!env.DEMO && env.WORKFLOW_TEST !== "off") { try { await wftDaily(env); } catch (e) { console.log("Daily check of real clients: " + errText(e)); } }
       if (!env.DEMO) { try { const r = await demoDataRun(env); if (r && r.steps) console.log("Demo data: " + r.steps.join(" · ")); } catch (e) { console.log("Demo data: " + errText(e)); } }
       // 10:00 IST on a working day: the daily task reminder (2.134.2), on the dot; the hourly runs retry a failed send
       if (env.EMAIL_PROVIDER && !env.DEMO && taskMailStart(Date.now())) { try { const r = await sendTaskReminders(env); if (r.sent || r.failed) console.log(`Task reminders ${r.day}: ${r.sent} sent, ${r.failed} failed`); } catch (e) { console.log("Task reminders: " + errText(e)); } }
@@ -24900,6 +24976,7 @@ const WORKER = {
       return;
     }
     ctx.waitUntil((async () => {
+      try { await ensureReady(env); await poolWaits(env); } catch (e) { console.log("Claims waiting for their date: " + errText(e)); }
       try { await ensureReady(env); await loadHolidays(env); await snapshotClients(env); await setSetting(env, "snap_at", Date.now()); } catch (e) { console.log("Snapshot: " + errText(e)); }
       // after 17:00 IST on a working day: the 5 PM allocation's clients still left (a smaller share of the run: the hourly job has its own work)
       if (!isDigestCron(event.cron)) { try { const r = await autoAllocRun(env, { budget: AUTO_ALLOC_BUDGET_HOURLY }); if (r.done || r.failed || r.left) console.log(`5 PM allocation ${r.day} (hourly): ${r.done} clients done, ${r.failed} failed, ${r.left} left`); } catch (e) { console.log("5 PM allocation: " + errText(e)); } }

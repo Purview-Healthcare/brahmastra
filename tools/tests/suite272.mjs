@@ -66,7 +66,7 @@ await app.seedDemo(() => {});
 rig.liveEnv.DEMO = false;
 const A = as((await as(null)("auth.login", { email: "supervisor@purview-healthcare.com", passHash: await sha("brahmastra-demo") })).token);
 const cron = async () => { const ps = []; await rig.worker.default.scheduled({ cron: "* * * * *" }, { ...rig.backend.env, ...rig.liveEnv, DEMO: false, DB }, { waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
-const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).map((t) => t.name).filter((t) => !["settings", "audit_log", "sessions", "op_speed"].includes(t)), sum = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, JSON.stringify(await rows(`SELECT * FROM ${t}`))])));
+const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")).map((t) => t.name).filter((t) => !["settings", "audit_log", "sessions", "op_speed", "client_snapshots", "inv_snapshots"].includes(t)), sum = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, JSON.stringify(await rows(`SELECT * FROM ${t}`))])));
 const walk = async (max = 90) => { let n = 0, g; for (; n < max; n++) { await cron(); NOW += 60000; g = await A("wft.get"); if (!g.run) break; } return { g, n }; };
 // WFT_DUMP=<folder>: the runs as saved, for the pictures (tools/browser/shot-wftest.cjs)
 const dump = async (key, name) => { if (process.env.WFT_DUMP) fs.writeFileSync(path.join(process.env.WFT_DUMP, name + ".json"), (await rows("SELECT value_json FROM settings WHERE key = ?", key))[0].value_json); };

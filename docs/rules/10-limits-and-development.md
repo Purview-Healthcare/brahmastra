@@ -43,7 +43,7 @@ The owner sent a list of 32 app improvements: "Add whatever you can add, and if 
   pictures; Outlook may not show it), showing a save before the server has it (claims and money: two people can act on one claim).
   (Check: suite226.)
 
-## Every workflow change is tried live (owner, 30 Dec 2026, server 2.291.0 / page 2.341.0)
+## Every workflow change is tried live (owner, 30 Dec 2026, server 2.292.0 / page 2.342.0)
 
 The owner: "if any workflow is added, that should be implemented on real claim and real time telling". Tests on demo data went page by
 page and missed what breaks between two roles.
@@ -60,8 +60,11 @@ page and missed what breaks between two roles.
 - **When:** by itself within a minute of a new server release, or Manage > Workflow test > Run it now (admin only). 20 to 40 minutes. A
   wrong result rings the bell of the admins, and turns the Live check on GitHub red (it reads `workflow_test` on `/health`: only the release,
   the state and which step is wrong; never a reason, a client or a person). `WORKFLOW_TEST=off` in the Worker's variables stops it.
-- **Real clients** at the end of the page: open claims with nobody, with someone who left, or with someone not on the client card, and people
-  on the card who cannot open the client. Only read.
+- **Real clients** at the end of the page, and by itself once a day: open claims with nobody, with someone who left, or with someone not on
+  the client card; people on the card who cannot open the client; rework that is in the pool or with someone else; closed or waiting claims
+  open for allocation; notes that end where an old limit was. Only read. A bell line to the admins when it is worse than the day before.
+- **A bug test finds and fixes** (owner, 30 Dec 2026). It always compares the same count on both people's pages, long texts to the last
+  letter, and what an upload does to closed and waiting claims.
 - **What it cannot see:** how a screen looks. A changed screen is still opened once in the browser.
   (Check: suite272.)
 

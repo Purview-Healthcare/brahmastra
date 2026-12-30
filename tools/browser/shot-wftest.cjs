@@ -24,7 +24,7 @@ const OUT = process.env.OUT || "/tmp/shots", DUMP = process.env.DUMP || "/tmp/wf
   x = await see(null, read("passed")); ok("all right", /All right\./.test(x) && !/✕/.test(x), x); await shot("2-all-right");
   for (const w of ["NAEC way", "All other clients"]) { await p.click(`.wft .chip:has-text("${w}")`); await t(400); x = await p.innerText(".wft"); ok(w + " opens", /Testpatient/.test(x)); } await shot("2b-one-sheet");
   x = await see(null, read("failed")); ok("something wrong: in red, who has it and who should", /Not reported as live/.test(x) && /What should happen/i.test(x) && /✕/.test(x), x); await shot("3-wrong");
-  ok("Real clients at the end", /Real clients: who has the open claims/.test(x) && !/Loading/.test(x));
+  ok("Real clients at the end", /Real clients: what is not right/.test(x) && !/Loading/.test(x));
   await p.setViewportSize({ width: 390, height: 844 }); await t(800); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok("fits a phone", w <= 1, w); await shot("4-phone");
   ok("no page error", !errs.length, errs.join(" | ")); await b.close(); console.log(bad ? bad + " failed" : "all passed"); process.exit(bad ? 1 : 0);
 })();
