@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.271.0";
+const VERSION = "2.272.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -379,6 +379,8 @@ const SCHEMA = [
      by_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', old_json TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL, PRIMARY KEY (client_id, uid))`,
   `CREATE INDEX IF NOT EXISTS idx_subled_master_key ON subled_master (client_id, ckey)`,
   `CREATE TABLE IF NOT EXISTS subled_masters (client_id TEXT PRIMARY KEY, file_name TEXT NOT NULL DEFAULT '', rows_n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
+  // 2.270.0 (owner, 29 Dec 2026): the insurance names of the submission allocations file, Carrier and Plan, written in full
+  `CREATE TABLE IF NOT EXISTS subled_names (client_id TEXT NOT NULL, carrier TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, PRIMARY KEY (client_id, carrier, plan))`,
   `CREATE TABLE IF NOT EXISTS subled_locks (client_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ev_batches (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, location_id TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', from_day TEXT NOT NULL,
      to_day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, by_name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
@@ -11481,7 +11483,12 @@ function ledgerJudgeRow(kind, f, ctx) {
 /* the Lists sheet's client columns: D Location, E Payer, F Emp ID, G Name (from Shastra), refreshed on create and every 6 hours */
 async function ledgerLists(env, tok, lg) {
   const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
-  const payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
+  let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
+  // 2.270.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
+  if (lg.kind === "submission") {
+    const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
+    payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
+  }
   const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
@@ -11563,6 +11570,85 @@ const subledSamePayer = (a, b) => {
   const bc = (x) => x.includes("bcbs") || (x.includes("blue") && x.includes("cross")); if (bc(A) && bc(B)) return true;
   const weak = /^(the|united|new|health|american|national|first|blue|superior|empire|local|nyc|vision|general)$/; return A[0] === B[0] && !weak.test(A[0]);
 };
+/* 2.272.0 (owner, 30 Dec 2026, NAEC: "this claim is showing as Versant in Brahmastra but in PMS BCBS", then "reading plan name as an insurance name
+   instead of carrier name"). NAEC's inventory file has two names a row, CarrierName and PlanName, and its CarrierName is not always the PMS's Carrier:
+   it can be an old insurance, a plan's name, or empty. pmsNames gives what the claim's payer must be, "" when it is right already:
+   1. the submission file's Carrier (or the Master Conso's insurance) of this claim, when the PlanName is that insurance or one of its plans;
+   2. the same, when the PlanName is no Carrier of the PMS at all (HealthPlus is a plan of Blue Cross) and the
+      claim was filed to one insurance only;
+   3. the one Carrier the submission files give for that plan; 4. the PlanName, when it is another insurance than the CarrierName.
+   COMMERCIAL says nothing (General Vision Services, Vision Screening): the name stays. A file with a Carrier column of its own is the PMS's: as it is. */
+const PMS_PAIRS = [[/davis/i, /^fidelis$/i], [/eyemed/i, /humana/i], [/superior|versant/i, /superior|versant/i], [/^(uhc|united health)/i, /^umr\b/i], [/^medicare/i, /^medicare/i], [/^cps$/i, /^comprehensive professional/i]];
+const noPayer = (p) => /^\s*(#?n\/?a|null|none)?\s*$/i.test(String(p || ""));
+const pmsPair = (carrier, plan) => PMS_PAIRS.some(([a, b]) => a.test(String(carrier).trim()) && b.test(String(plan).trim()));
+const pmsOwnCarrier = (raw) => !!raw && typeof raw === "object" && Object.keys(raw).some((k) => k.trim().toLowerCase() === "carrier");
+async function pmsNames(env, clientId, claimNos) {
+  const keys = new Set(claimNos.map((n) => subledKey(n)).filter(Boolean)), of = new Map(), plans = new Map(), names = new Map();
+  const real = (n) => { const x = String(n || "").replace(/\s+/g, " ").trim(); return noPayer(x) || /^commercial$/i.test(x) ? "" : x; };
+  const pair = (c, p) => { const k = normText(p); if (!real(c)) return; names.set(normText(c), c); if (k) { if (!plans.has(k)) plans.set(k, new Map()); plans.get(k).set(normText(c), c); } };
+  const add = (k, n, day) => { if (keys.has(k) && real(n)) of.set(k, [...(of.get(k) || []), { n: real(n), day }]); };
+  for (const r of await all(env, "SELECT carrier, plan FROM subled_names WHERE client_id = ?", clientId)) pair(r.carrier, r.plan);
+  for (const r of await all(env, `SELECT ckey, at, json_extract(raw_json, '$.Carrier') AS c, json_extract(raw_json, '$.Plan') AS p FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)`, clientId)) if (real(r.c)) { pair(real(r.c), r.p); add(subledSplitKey(r.ckey)[0], r.c, isoDate(new Date(r.at).toISOString())); }
+  for (const r of await all(env, "SELECT DISTINCT payer FROM subled_master WHERE client_id = ? AND payer <> ''", clientId)) pair(r.payer, "");
+  for (const [k, ms] of await subledMasterRows(env, clientId, [...keys])) for (const m of ms) add(k, m.payer, m.day || "");
+  for (const xs of of.values()) xs.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  const isPlanOf = (c, p) => subledSamePayer(c, p) || pmsPair(c, p) || !!(plans.get(normText(p)) || new Map()).has(normText(c));
+  return (payer, plan, claimNo) => {
+    const p = String(plan || "").replace(/\s+/g, " ").trim(); if (noPayer(p)) return "";
+    const xs = of.get(subledKey(claimNo)) || [], own = noPayer(payer) ? "" : String(payer).trim(), own1 = normText(own);
+    // the entire name (owner, 30 Dec 2026: "read entire name from inventory"): BCBS, UHC or a name cut at 18 letters is written in full; one that is full already stays
+    const give = (n) => (own && (normText(n) === own1 || (names.has(own1) && subledSamePayer(own, n))) ? "" : n.slice(0, 160));
+    // the one Carrier of the PMS a plan's name says (VSP Signature: VSP); Blue Cross has many, so never a guess there
+    const known = (...more) => { if (names.has(normText(p))) return names.get(normText(p)); if (/blue|bcbs/i.test(p)) return ""; const m = [...names.values()].filter((n) => [p, ...more].every((x) => subledSamePayer(n, x))); return m.length === 1 ? m[0] : ""; };
+    const whole = () => { if (names.has(own1)) return ""; const n1 = known(own); if (n1) return give(n1);
+      return subledSamePayer(own, p) && (/^(bcbs|uhc|cps)$/i.test(own) || (own.length >= SUBLED_CUT && normText(p).startsWith(own1))) ? give(p) : ""; };
+    // the PlanName is itself a Carrier of the PMS, and the claim was filed to that insurance
+    if (names.has(normText(p)) && xs.some((x) => subledSamePayer(x.n, p))) return give(names.get(normText(p)));
+    const hit = xs.find((x) => isPlanOf(x.n, p)); if (hit) return give(hit.n);
+    if (xs.length && xs.every((x) => subledSamePayer(x.n, xs[0].n)) && ![...names.values()].some((n) => subledSamePayer(n, p))) return give(xs[0].n);
+    const one1 = [...(plans.get(normText(p)) || new Map()).values()]; if (one1.length === 1) return give(one1[0]);
+    return own && isPlanOf(own, p) ? whole() : give(known() || p);
+  };
+}
+/* NAEC's open claims whose payer is not the PMS's carrier, each with the right name (to). user: only what they may edit; none: the system itself. */
+async function pmsWrong(env, cid, user, ids) {
+  const all1 = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.carrier, c.dos, c.balance, CASE WHEN json_valid(c.raw_json) THEN json_type(c.raw_json, '$.Carrier') END AS own_carrier, u.name AS assigned_name,
+      COALESCE(NULLIF(TRIM(c.plan), ''), CASE WHEN json_valid(c.raw_json) THEN TRIM(COALESCE(CAST(json_extract(c.raw_json, '$.PlanName') AS TEXT), '')) ELSE '' END) AS plan
+    FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+    WHERE c.client_id = ?${user ? editScopeSql(user, "c.client_id") : ""} AND c.state <> 'closed'${ids ? ` AND c.id IN ${IN_LIST}` : ""} ORDER BY c.balance DESC`, cid, ...(user ? editScopeArgs(user) : []), ...(ids ? [listArg(ids)] : []));
+  const pms = await pmsNames(env, cid, all1.map((c) => c.claim_no));
+  return all1.map((c) => ({ ...c, to: c.own_carrier ? "" : pms(c.payer, c.plan, c.claim_no) })).filter((c) => c.to).slice(0, 5000);
+}
+async function pmsPutRight(env, cid, user, rows) {
+  const now = Date.now();
+  const res = await batchAll(env, rows.map((c) => env.DB.prepare("UPDATE claims SET carrier = CASE WHEN carrier = '' THEN ? ELSE carrier END, plan = CASE WHEN plan = '' THEN ? ELSE plan END, payer = ?, updated_at = ? WHERE id = ? AND payer = ? AND state <> 'closed' RETURNING id")
+    .bind(noPayer(c.payer) ? "" : c.payer, c.plan, c.to, now, c.id, c.payer)), 40);
+  const done = rows.filter((c, i) => ((res[i] && res[i].results) || []).length);
+  if (done.length) {
+    await batchAll(env, done.map((c) => claimEvent(env, c.id, user, "insurance", "Insurance as in the PMS", { changes: { payer: [c.payer, c.to] } })), 50);
+    await audit(env, user, "inventory.pmsPayer", cid, `${done.length} claim${done.length === 1 ? "" : "s"} took the insurance of the PMS`);
+  }
+  return done.length;
+}
+/* The current inventory is put right by itself (owner, 30 Dec 2026: "do this for current inventory"): once after 2.272.0, and again after a new Master Conso
+   or submission upload, which say more claims' carriers. The old name stays as the claim's carrier and in its history. */
+async function pmsCron(env) {
+  let fixed = 0;
+  for (const c of (await all(env, "SELECT id, code, name FROM clients WHERE active = 1")).filter(subCountClient)) {
+    const t = await one(env, "SELECT (SELECT COALESCE(MAX(at), 0) FROM subled_masters WHERE client_id = ?1) AS m, (SELECT COALESCE(MAX(at), 0) FROM subled_uploads WHERE client_id = ?1) AS u", c.id);
+    const mark = `1:${t.m}:${t.u}`, key = "pms_payer:" + c.id;
+    if ((await getSetting(env, key, "")) === mark) continue;
+    fixed += await pmsPutRight(env, c.id, { id: null, name: "Brahmastra" }, await pmsWrong(env, c.id, null, null));
+    // the TFL and AFL days saved under the short name also count for the same insurance's full name
+    const lim = new Map((await all(env, "SELECT payer_key, tfl_days, afl_days, note FROM payer_limits WHERE client_id = ?", c.id)).map((l) => [l.payer_key, l]));
+    if (lim.size) for (const r of await all(env, "SELECT DISTINCT payer, carrier FROM claims WHERE client_id = ? AND carrier <> '' AND payer <> carrier", c.id)) {
+      const l = lim.get(payerKey(r.carrier)), k = payerKey(r.payer); if (!l || !k || lim.has(k) || !subledSamePayer(r.payer, r.carrier)) continue;
+      lim.set(k, l); await run(env, "INSERT INTO payer_limits (client_id, payer_key, payer, tfl_days, afl_days, note, source, updated_at, updated_by_name) VALUES (?,?,?,?,?,?,'full name',?,'Brahmastra') ON CONFLICT DO NOTHING", c.id, k, r.payer, l.tfl_days, l.afl_days, l.note, Date.now());
+    }
+    await setSetting(env, key, mark);
+  }
+  return { fixed };
+}
 const subledSplitKey = (ck) => { const j = ck.lastIndexOf("|ins:"); return j < 0 ? [ck, ""] : [ck.slice(0, j), ck.slice(j + 5)]; };
 const subledUs = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" + iso.slice(0, 4) : "");
 /* the row's Comment: the old status and the old notes go with the claim, so who gets it sees what was done before */
@@ -11646,6 +11732,41 @@ async function subledMasterRows(env, clientId, keys) {
 }
 // the console's row of a claim: the same unique ID, else the same claim number and insurance (the one worked last)
 const subledMasterOf = (ms, uid, payer) => { const xs = ms || []; return (uid && xs.find((m) => m.uid === uid)) || xs.filter((m) => subledSamePayer(m.payer, payer)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0] || null; };
+// the PlanName of a claim, for the Submission ledger page: the submission file's, else the claim's in AR
+async function subledPlans(env, clientId) {
+  const own = new Map(), ar = new Map();
+  for (const r of await all(env, "SELECT ckey, COALESCE(json_extract(raw_json, '$.Plan'), json_extract(raw_json, '$.PlanName')) AS p, COALESCE(json_extract(raw_json, '$.Carrier'), json_extract(raw_json, '$.CarrierName')) AS c FROM subled_claims WHERE client_id = ? AND json_valid(raw_json)", clientId)) {
+    const k = subledSplitKey(r.ckey)[0]; if (r.p) own.set(k, [...(own.get(k) || []), [String(r.p).trim(), r.c]]); }
+  for (const r of await all(env, "SELECT claim_no, plan, payer FROM claims WHERE client_id = ? AND plan <> ''", clientId)) ar.set(subledKey(r.claim_no), [[r.plan, r.payer]]);
+  return (claimNo, payer) => { const k = subledKey(claimNo), hit = (xs) => (xs || []).find(([, c]) => subledSamePayer(c, payer)); return ((k && (hit(own.get(k)) || hit(ar.get(k)))) || [""])[0]; };
+}
+/* 2.270.0 (owner, 29 Dec 2026: "full name of insurance which available in the allocations file same name is needed", "we won't delete or
+   remove any name"). AR's claims and the old ledgers have the insurance cut at 18 letters. The full name is the allocations file's: its Carrier
+   (the Master Conso's Insurance). rows: [{ claim_no, payer }]; the answer gives the full name of one, or the name as it is when more than one
+   could be meant. Never a guess. */
+const SUBLED_CUT = 16;
+async function subledFullNames(env, clientId, rows) {
+  const car = new Map(), plans = new Map(), put = (n) => { const k = normText(n); if (k && !car.has(k)) car.set(k, String(n).trim()); };
+  for (const r of await all(env, "SELECT carrier, plan FROM subled_names WHERE client_id = ? ORDER BY at DESC", clientId)) { put(r.carrier);
+    const k = normText(r.plan); if (k) { if (!plans.has(k)) plans.set(k, { name: r.plan, of: new Set() }); plans.get(k).of.add(normText(r.carrier)); } }
+  for (const r of await all(env, "SELECT DISTINCT payer FROM subled_master WHERE client_id = ? AND payer <> ''", clientId)) put(r.payer);
+  if (!car.size) return (p) => p;
+  const short = rows.filter((r) => r.payer && !car.has(normText(r.payer))), ms = short.length ? await subledMasterRows(env, clientId, short.map((r) => subledKey(r.claim_no))) : new Map();
+  return (p, claimNo) => {
+    const name = xlStr(p), k = normText(name); if (!k) return p;
+    if (car.has(k)) return car.get(k);
+    // the claim's own row in the Master Conso, when it has that insurance once
+    const own = [...new Set((ms.get(subledKey(claimNo)) || []).filter((m) => m.payer && subledSamePayer(m.payer, name)).map((m) => normText(m.payer)))];
+    if (own.length === 1) return car.get(own[0]);
+    // a cut name: the one name of the file that starts with it
+    const cut = name.length >= SUBLED_CUT, c = cut ? [...car.keys()].filter((x) => x.startsWith(k)) : [];
+    if (c.length) return c.length === 1 ? car.get(c[0]) : p;
+    // it is a Plan of the file: its Carrier when that is the same insurance, else the Plan's own full name
+    const pl = plans.has(k) ? [k] : cut ? [...plans.keys()].filter((x) => x.startsWith(k)) : [], of = [...new Set(pl.flatMap((x) => [...plans.get(x).of]))];
+    if (of.length === 1 && of[0] && subledSamePayer(car.get(of[0]), name)) return car.get(of[0]);
+    return pl.length === 1 ? plans.get(pl[0]).name : p;
+  };
+}
 /* a payer's usual type in the console, when nearly all its claims have it (9 of 10, at least 3): for a claim the console does not have */
 async function subledUsualTypes(env, clientId) {
   const by = new Map(), out = new Map();
@@ -11812,6 +11933,9 @@ async function subledRun(env, user, payload, write) {
     const recs = go.map((r) => ({ "Claim # / Invoice": r.claim_no, "Account # / MRN": r.account_no, "Patient name": r.patient, DOS: r.dos, Location: locOf(r.location, r.office), Payer: r.payer, Billed: r.billed == null || Number.isNaN(r.billed) ? "" : r.billed,
       "Submission type": r.st && r.st.g === "sent" && r.st.ar ? "Resubmission" : "Fresh claim", "Submitted by (Emp ID)": r.to ? r.to.emp_id : "",
       Comment: own ? subledComment(r, today) : `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}${r.back ? " · " + r.back : ""}: to work`.slice(0, 300) }));
+    // 2.270.0: the file's insurance names are kept, so AR's short ones can be written in full
+    const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
+    if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
     try { await ledgerWriteRows(env, tok, lg, recs); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
@@ -11819,7 +11943,7 @@ async function subledRun(env, user, payload, write) {
     st.push(env.DB.prepare("INSERT INTO subled_uploads (id, client_id, ledger_id, file_name, rows_n, added_n, already_n, repeat_n, unread_n, people_json, by_name, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id, cl.id, lg.id, str(payload.file, 200), n.rows, go.length, n.already + (add.length - go.length), n.repeat, n.unread, JSON.stringify(people.map(({ emp_id, name, n: c }) => ({ emp_id, name, n: c }))), user.name || user.email || "", now));
     await batchAll(env, st, 40);
-    await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+    await run(env, "UPDATE ledgers SET last_sync_at = NULL, lists_at = NULL WHERE id = ?", lg.id);
     await audit(env, user, "subledger.add", cl.id, `Submission inventory ${str(payload.file, 200)}: ${go.length} claims added to ${lg.name || "the Submission ledger"} (${people.map((p) => p.emp_id + " " + p.n).join(", ")}); ${n.already} in a ledger already`.slice(0, 500));
     const got = new Map(); for (const r of go) if (r.to && r.to.id !== user.id) got.set(r.to.id, (got.get(r.to.id) || 0) + 1);
     for (const [id, c] of got) await ledgerNotice(env, id, `${plural5(c, "claim", "claims")} to submit · Submission ledger ${ledgerMonthLabel(month)} · from the inventory, with the old notes in Comment`, cl.id);
@@ -12069,6 +12193,7 @@ async function ledgerFlushOut(env, tok, lg) {
     if (out.Type && !LEDGER_LISTS.fax.types.includes(out.Type)) delete out.Type; return out; };
   const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
     CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note, ...jsonObj(o.rec_json), ...more(o) }));
+  if (lg.kind === "submission") { const full = await subledFullNames(env, lg.client_id, recs.map((r) => ({ claim_no: r["Claim # / Invoice"], payer: r.Payer }))); for (const r of recs) r.Payer = full(r.Payer, r["Claim # / Invoice"]); }
   await ledgerWriteRows(env, tok, lg, recs);
   await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
   return outs.length;
@@ -17286,12 +17411,12 @@ const OPS = {
     const now = Date.now(), since = now - 30 * 86400000;
     const dayStart = (() => { const t = isoDate(payload.today); const off = Math.round(num(payload.tz_offset_min, IST_MIN)); return t ? Date.parse(t + "T00:00:00Z") - off * 60000 : istDayStart(isoToday()); })();
     if (kind === "ar") {
-      const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.balance, c.state, c.assigned_at, u.name AS who FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+      const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.balance, c.state, c.assigned_at, u.name AS who FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
         WHERE c.client_id = ? AND c.state IN ('assigned','in_progress') AND c.assigned_at IS NOT NULL AND c.assigned_at < ? ORDER BY c.assigned_at LIMIT 200`, clientId, dayStart);
       return { kind, rows };
     }
     const depts = kind === "posting" ? "('posting')" : "('submission','subcheck','rejection')";
-    const rows = await all(env, `SELECT h.id, h.dept, h.status, h.due_at, h.done_at, c.claim_no, c.patient, c.payer, c.balance, COALESCE(a.name, l.name, '') AS who
+    const rows = await all(env, `SELECT h.id, h.dept, h.status, h.due_at, h.done_at, c.claim_no, c.patient, c.payer, c.plan, c.balance, COALESCE(a.name, l.name, '') AS who
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN users a ON a.id = h.assigned_to LEFT JOIN users l ON l.id = h.lead_id
       WHERE h.client_id = ? AND h.dept IN ${depts} AND ((h.status IN ('pending','assigned','client') AND h.due_at < ?) OR (h.done_at IS NOT NULL AND h.done_at > h.due_at AND h.done_at >= ?))
       ORDER BY COALESCE(h.done_at, h.due_at) DESC LIMIT 200`, clientId, now, since);
@@ -17631,7 +17756,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -17644,6 +17769,8 @@ const OPS = {
     // it is not in the pool, and comes back into it on that date.
     const today = isoDate(payload.today) || isoToday();
     const WAITS = "Worked before: back in the pool on its follow-up date";
+    const pms = subCountClient(client) ? await pmsNames(env, client.id, rows.map((c) => str(c.claim_no, 80))) : null;
+    const pmsOf = (c, plan) => (pms && !pmsOwnCarrier(c.raw) ? pms(str(c.payer, 160), plan, str(c.claim_no, 80)) : "");
     // Assign To (Emp ID or name, 2.147.0): who the file names for the claim; the last part gives them out (namedGive)
     const namedOf = rows.some((c) => str(c.assign_to, 80).trim()) ? await namedResolver(env) : null;
     const nameStmt = (id, c) => { const raw = namedOf ? str(c.assign_to, 80).trim() : ""; if (!raw) return null; const u = namedOf(raw);
@@ -17656,7 +17783,7 @@ const OPS = {
       if (c._num) altSeen.set(c._num, [...(altSeen.get(c._num) || []), c.claim_no]);
       let ex = byMatch.get(key) || (c._num && altHit(c)) || null;
       // Patient + DOS (and the payer, when both have one) only when one side has no claim number of its own.
-      if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && samePayer(f.payer, c.payer)) || null;
+      if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && (samePayer(f.payer, c.payer) || (pms && samePayer(f.payer, pmsOf(c, str(c.plan, 200)) || c.payer)))) || null;
       if (ex && taken.has(ex.id)) ex = null; // two rows of one file cannot both refresh the same claim
       if (ex) taken.add(ex.id);
       // a made-up number never replaces a claim's real one; a real one replaces a made-up one, with its key
@@ -17674,6 +17801,9 @@ const OPS = {
         file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
         priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: rawText(c.raw || {}),
       };
+      // NAEC: the file's CarrierName is not always the Carrier of the PMS (2.272.0); the carrier column keeps what the file said.
+      // A later file with no PlanName that gives the same old name again does not bring it back.
+      if (pms) { const p = pmsOf(c, vals.plan || (ex && ex.plan && normText(ex.carrier) === normText(vals.payer) ? ex.plan : "")); if (p) { if (!vals.carrier && !noPayer(vals.payer)) vals.carrier = vals.payer; vals.payer = p; } }
       const lastWorked = rk === "worked" ? isoDate(c.last_worked_on) : "";
       const followUp = rk === "worked" ? (isoDate(c.follow_up_on) || (lastWorked ? addDays(lastWorked, FOLLOW_UP_DAYS) : "")) : "";
       // Each upload's own copy of what the file said (status, action, comment, who worked it and when), so a claim in both the
@@ -17800,7 +17930,7 @@ const OPS = {
     const ids = payload.close ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000) : null;
     if (ids && !ids.length) throw bad("Pick the claims to close.");
     const REOPEN = `e.kind = 'refreshed' AND e.data_json LIKE '%"state":["closed",%'`;
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
         c.last_worked_on, e.at AS back_at, e.text AS file_name, CASE WHEN c.handoff_status = 'posted' OR e.data_json LIKE '%"posted_closed":true%' THEN 1 ELSE 0 END AS posted
       FROM claims c JOIN claim_events e ON e.claim_id = c.id AND ${REOPEN} LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state IN ('open','assigned','completed')${ids ? ` AND c.id IN ${IN_LIST}` : ""}
@@ -17811,7 +17941,7 @@ const OPS = {
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
     // posted in a ledger before 2.260.0 and still open for AR to close, with nothing done on it since
     const seen = new Set(rows.map((c) => c.id));
-    for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+    for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
         c.last_worked_on, r.at AS back_at, r.title AS file_name, 1 AS posted, 1 AS ledger
       FROM ledger_reviews r JOIN claims c ON c.id = r.claim_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE r.client_id = ? AND r.kind = 'posted' AND r.cleared_at IS NULL AND c.handoff_status = 'posted' AND c.state IN ('open','assigned','completed')${editScopeSql(user, "c.client_id")}${ids ? ` AND c.id IN ${IN_LIST}` : ""}
@@ -17846,7 +17976,7 @@ const OPS = {
     if (payload.fix) editableOr(user, cid);
     const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
     if (ids && !ids.length) throw bad("Pick the claims.");
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.billed, c.age_days, c.status_class, c.worked_before, c.follow_up_on, c.state, u.name AS assigned_name
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.billed, c.age_days, c.status_class, c.worked_before, c.follow_up_on, c.state, u.name AS assigned_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.balance = 0 AND c.billed > 0 AND c.batch_id IS NOT NULL AND c.state NOT IN ('closed','excluded') AND c.handoff_status <> 'posted'${ids ? ` AND c.id IN ${IN_LIST}` : ""}
         AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(c.raw_json) THEN c.raw_json ELSE '{"balance":"?"}' END) k WHERE TRIM(COALESCE(k.value, '')) <> ''
@@ -17868,6 +17998,20 @@ const OPS = {
       try { await snapshotClients(env); } catch (e) {}
     }
     return { fixed: done.length, skipped: ids.length - done.length };
+  },
+  /* NAEC claims already loaded whose payer is not the insurance of the PMS (pmsNames above). The team lead sees them on
+     Upload inventory and puts them right (fix: true). The old name stays as the claim's carrier and in its history. Closed claims are left. */
+  "inventory.pmsPayer": async ({ env, user, payload }) => {
+    const cid = str(payload.client_id, 60);
+    if (!cid) throw bad("Pick a client.");
+    if (payload.fix) editableOr(user, cid);
+    if (!subCountClient(await one(env, "SELECT code, name FROM clients WHERE id = ?", cid))) return { count: 0, rows: [], ids: [] };
+    const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
+    if (ids && !ids.length) throw bad("Pick the claims.");
+    const rows = await pmsWrong(env, cid, user, ids);
+    if (!ids) return { count: rows.length, rows: rows.slice(0, 200).map(({ id, claim_no, patient, payer, dos, to, assigned_name }) => ({ id, claim_no, patient, payer, dos, to, assigned_name })), ids: rows.map((c) => c.id) };
+    const n = await pmsPutRight(env, cid, user, rows);
+    return { fixed: n, skipped: ids.length - n };
   },
   "inventory.batches": async ({ env, user, payload }) => {
     const range = payload.from_ms != null || payload.to_ms != null ? [num(payload.from_ms, 0), num(payload.to_ms, Date.now())] : [];
@@ -18049,7 +18193,7 @@ const OPS = {
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const w = where.length ? "WHERE " + where.join(" AND ") : "";
     const total = (await one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(c.balance),0) AS amt FROM claims c ${w}`, ...params)) || { n: 0, amt: 0 };
-    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.billed, c.lines, c.age_days, c.bucket, c.tier,
+    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.balance, c.billed, c.lines, c.age_days, c.bucket, c.tier,
         c.status_class, c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.last_worked_on, c.follow_up_on, c.priority, c.priority_reason, c.priority_set, c.priority_set_label, c.state, c.state_reason,
         c.assigned_to, c.assigned_at, c.completed_at, c.skips, c.escalated, c.touches, c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action,
         c.last_note, c.updated_at, c.handoff_status, u.name AS assigned_name, l.name AS location_name${followupsMin(payload) ? ", " + FOLLOWUPS_N_COL : ""}
@@ -18142,6 +18286,9 @@ const OPS = {
       one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(balance),0) AS amt FROM claims ${(where.length ? w + " AND " : "WHERE ")} state = 'completed' AND follow_up_on <> '' AND follow_up_on <= ?`, ...params, today),
       one(env, `SELECT COUNT(*) AS n FROM claims ${(where.length ? w + " AND " : "WHERE ")} escalated = 1 AND state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("claims")}`, ...params),
     ]);
+    // the plans under each carrier (owner, 30 Dec 2026: "both carrier & in sub mention plan")
+    const plansOf = new Map(); for (const r of await all(env, `SELECT payer, plan, COUNT(*) AS n FROM claims ${ww} AND plan <> '' GROUP BY payer, plan ORDER BY n DESC`, ...params)) plansOf.set(r.payer, [...(plansOf.get(r.payer) || []), { plan: r.plan, n: r.n }]);
+    for (const r of payers) { const ps = plansOf.get(r.payer) || []; r.plans = ps.slice(0, 3); r.plans_more = Math.max(0, ps.length - 3); }
     // Follow-up date passed and nobody has touched the claim since: these need a biller again.
     const overdue = await one(env, `SELECT COUNT(*) AS n, COALESCE(SUM(balance),0) AS amt FROM claims ${(where.length ? w + " AND " : "WHERE ")} state = 'completed' AND follow_up_on <> '' AND follow_up_on < ? AND ${INV_NO_OPEN_HO.replace("c.id", "claims.id")}`, ...params, today);
     const [workBuckets, saagStatuses, byLocation] = await Promise.all([
@@ -18335,7 +18482,7 @@ const OPS = {
   /* Every priority change with its reason, for reviewing how allocation can be better. */
   "claims.priorityLog": async ({ env, user, payload }) => {
     const since = Date.now() - Math.min(365, Math.max(1, Math.round(num(payload.days, 90)))) * 86400000;
-    const rows = await all(env, `SELECT e.at, e.user_name, e.text, e.data_json, c.id AS claim_id, c.claim_no, c.patient, c.payer, c.balance, c.age_days, c.state, cl.name AS client_name
+    const rows = await all(env, `SELECT e.at, e.user_name, e.text, e.data_json, c.id AS claim_id, c.claim_no, c.patient, c.payer, c.plan, c.balance, c.age_days, c.state, cl.name AS client_name
       FROM claim_events e JOIN claims c ON c.id = e.claim_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE e.kind = 'priority' AND e.at >= ?${scopeSql(user, "c.client_id")} ORDER BY e.at DESC LIMIT 1000`, since, ...scopeArgs(user));
     const out = rows.map((r) => { const d = jsonObj(r.data_json); return { ...r, data_json: undefined, level: d.level || "", category: d.category || "", comment: d.comment || "", from: d.from, to: d.to }; });
     const byCat = {};
@@ -18817,7 +18964,7 @@ const OPS = {
     if (payload.state) { where.push("c.state = ?"); params.push(str(payload.state, 20)); }
     if (payload.client_id) { where.push("c.client_id = ?"); params.push(str(payload.client_id, 60)); }
     if (payload.location_id) { where.push("c.location_id = ?"); params.push(str(payload.location_id, 60)); }
-    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.balance, c.age_days, c.bucket, c.tier, c.status_class,
+    const rows = await all(env, `SELECT c.id, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.balance, c.age_days, c.bucket, c.tier, c.status_class,
         c.file_status, c.file_sub_status, c.inventory_kind, c.worked_before, c.follow_up_on, c.priority, c.priority_reason, c.state, c.assigned_at, c.started_at, c.completed_at, c.skips, c.escalated,
         c.last_status_code, c.last_action_code, c.last_sub_status, c.last_bucket, c.last_effective, c.last_note_action, c.last_worked_on, c.handoff_status, cl.name AS client_name, l.name AS location_name,
         CASE WHEN c.state IN ('assigned','in_progress') AND ${URGENT("c.")} THEN 1 ELSE 0 END AS urgent, c.urgent_by_name,
@@ -18892,7 +19039,7 @@ const OPS = {
   "history.mine": async ({ env, user, payload }) => {
     const from = num(payload.from_ms, 0), to = num(payload.to_ms, Date.now()), cut = await subCountIds(env, user);   // NAEC's submitters: counts by date instead (subwork.mine)
     const rows = await all(env, `SELECT nt.id AS note_id, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.created_at, nt.status, nt.sub_status, nt.action, nt.bucket, nt.effective, nt.note_action, nt.edited_at,
-        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
+        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.provider, c.cpt, c.dos, c.balance, c.state, c.tier, c.bucket AS age_bucket, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE nt.user_id = ? AND nt.created_at BETWEEN ? AND ?${cut.length ? " AND c.client_id NOT IN (SELECT value FROM json_each(?))" : ""} ORDER BY nt.created_at DESC LIMIT 1000`, user.id, from, to, ...(cut.length ? [JSON.stringify(cut)] : []));
     // Where each claim stands with Payment posting / Submission now (the latest hand-off), so the biller sees it the moment the desk acts.
@@ -19030,7 +19177,7 @@ const OPS = {
     const paged = payload.page != null, size = paged ? Math.max(1, Math.min(5000, Math.round(num(payload.page_size, 5000)))) : 5000;
     const page = paged ? Math.max(1, Math.round(num(payload.page, 1))) : 1;
     const rows = await all(env, `SELECT nt.created_at, nt.user_name, nt.kind, nt.status_code, nt.action_code, nt.comment, nt.follow_up_on, nt.status, nt.sub_status, nt.action, nt.bucket AS work_bucket, nt.effective, nt.note_action, nt.fields_json, nt.edited_at,
-        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider,
+        c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider,
         c.balance, c.billed, c.age_days, c.bucket, c.tier, c.status_class, c.state, c.inventory_kind, c.worked_before, c.file_status, c.file_sub_status, cl.name AS client_name, l.name AS location_name
       FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")} ORDER BY ${paged ? "nt.created_at, nt.id" : "nt.created_at DESC, nt.id"} LIMIT ? OFFSET ?`, ...params, size, (page - 1) * size);
     const total = ((await one(env, `SELECT COUNT(*) AS n FROM notes nt JOIN claims c ON c.id = nt.claim_id WHERE ${where.join(" AND ")}`, ...params)) || {}).n || 0;
@@ -19056,7 +19203,7 @@ const OPS = {
     const paged = payload.page != null, size = paged ? Math.max(1, Math.min(5000, Math.round(num(payload.page_size, 5000)))) : 5000;
     const page = paged ? Math.max(1, Math.round(num(payload.page, 1))) : 1;
     const rows = await all(env, `${wkSql}
-      SELECT c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.priority, c.state, c.follow_up_on, c.assigned_to, c.assigned_at,
+      SELECT c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.priority, c.state, c.follow_up_on, c.assigned_to, c.assigned_at,
         c.escalated, u.name AS assigned_name, cl.name AS client_name, l.name AS location_name,
         wk.n AS entries, wk.skips, wk.last_at, nt.user_id AS by_id, nt.user_name AS by_name, nt.kind, nt.status, nt.sub_status, nt.action, nt.bucket AS work_bucket, nt.comment, nt.follow_up_on AS next_follow_up
       ${fromSql} LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
@@ -19089,7 +19236,7 @@ const OPS = {
     if (scope === "ar") {
       // only the claim fields a Production row uses: c.* (73 columns, the file's own row among them) took a month's entries past a
       // Worker's 128 MB on Cloudflare
-      const notes = await all(env, `SELECT c.claim_no, c.patient, c.payer, c.cpt, c.dos, c.age_days, c.billed, c.balance, cl.name AS client_name, l.name AS location_name,
+      const notes = await all(env, `SELECT c.claim_no, c.patient, c.payer, c.plan, c.cpt, c.dos, c.age_days, c.billed, c.balance, cl.name AS client_name, l.name AS location_name,
           nt.user_id, nt.user_name, nt.created_at AS worked_at, nt.comment, nt.status, nt.sub_status, nt.action,
           nt.bucket AS work_bucket, nt.fields_json FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
         WHERE nt.kind = 'work' AND nt.created_at BETWEEN ? AND ?${extra}${scopeSql(user, "c.client_id")} ORDER BY nt.created_at${paged ? ", nt.id LIMIT ? OFFSET ?" : " LIMIT 60000"}`,
@@ -19105,7 +19252,7 @@ const OPS = {
       return { scope, header: WORKBOOK_HEADER, rows, ...info };
     }
     const dept = scope === "pp" ? "posting" : "submission";
-    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.billed, c.balance${scope === "sub" ? ", c.raw_json" : ""}, cl.name AS client_name, l.name AS location_name
+    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.billed, c.balance${scope === "sub" ? ", c.raw_json" : ""}, cl.name AS client_name, l.name AS location_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE h.dept = ? AND h.status = 'complete' AND h.done_at BETWEEN ? AND ?${extra}${scopeSql(user, "c.client_id")} ORDER BY h.done_at${paged ? ", h.id LIMIT ? OFFSET ?" : " LIMIT 60000"}`,
       dept, from, to, ...args, ...scopeArgs(user), ...(paged ? [lim, skip] : []));
@@ -19283,7 +19430,7 @@ const OPS = {
     const loc = payload.location_id ? " AND c.location_id = ?" : "", locArgs = payload.location_id ? [str(payload.location_id, 60)] : [];
     // each claim aged by its date of service to the day the file is written (as Client 360 ages it), not the age it had at upload
     const today = isoDate(payload.today) || istISO(Date.now());
-    const rows = await all(env, `SELECT c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.billed, c.balance, ${AGE_SQL("c.")} AS age, c.state, c.file_status, c.file_sub_status, c.file_action,
+    const rows = await all(env, `SELECT c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.billed, c.balance, ${AGE_SQL("c.")} AS age, c.state, c.file_status, c.file_sub_status, c.file_action,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.file_comments, c.last_worked_on, l.name AS location_name
       FROM claims c LEFT JOIN locations l ON l.id = c.location_id WHERE c.client_id = ? AND c.state IN ${WORKABLE}${loc} ORDER BY age DESC LIMIT 60000`, today, clientId, ...locArgs);
     const header = ["Claim ID", "Account No", "Patient Name", "Payer", "Date of Service", "CPT", "Provider", "Location", "Charges", "Balance", "Aging Bucket", "Status", "Sub Status", "Action", "Comment", "Last Worked"];
@@ -19408,7 +19555,7 @@ const OPS = {
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const totalH = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
     const kept = keptInView(keptShown(user, await keptForList(env, user, payload, F), F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
-    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
+    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
         d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
         ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
@@ -20099,7 +20246,7 @@ const OPS = {
     return { ok: true };
   },
   "attention.list": async ({ env, user }) => {
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
         cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
@@ -20118,7 +20265,7 @@ const OPS = {
      lead's job; marking one Sent records how and when, and the department chases the client 3 working days later. */
   "attention.clientRequests": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.reason, h.note, h.paused_at AS asked_at, h.client_req_by_name AS asked_by, h.client_sent_at, h.client_sent_by_name, h.client_sent_how, h.client_sent_note,
-        h.chase_at, h.due_at, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
+        h.chase_at, h.due_at, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE h.status = 'client'${scopeSql(user, "h.client_id")} ORDER BY h.client_sent_at IS NOT NULL, h.paused_at`, ...scopeArgs(user));
     const now = Date.now();
@@ -20278,7 +20425,7 @@ const OPS = {
     return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
   },
   "attention.fromDesks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
@@ -21470,6 +21617,10 @@ const OPS = {
     // 2.229.0: rows nobody worked yet can be assigned by the team lead (and the card's person and backups of the desk)
     const mayWork = await ledgerWorkOk(env, user, lg), hasCat = !!LEDGER_DESK[lg.kind] && !lg.history;
     const before = await ledgerBefore(env, lg, rs);
+    // 2.270.0: a short insurance name is shown in full, as the allocations file has it (the sheet's own cell is not changed)
+    const full = lg.kind === "submission" ? await subledFullNames(env, lg.client_id, rs.map((r) => ({ claim_no: r.claim_no, payer: xlStr(jsonObj(r.data_json).Payer) }))) : null;
+    // the plan beside the carrier (owner, 30 Dec 2026: keep both), from the submission file, else from the claim in AR
+    const planOf = lg.kind === "submission" ? await subledPlans(env, lg.client_id) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
@@ -21478,7 +21629,9 @@ const OPS = {
       ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: lg.web_url, path: lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
+        if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
         const { c_st, c_sub, c_act, c_fst, c_fsub, c_fact, ...rr } = r;
+        if (planOf) { const p = planOf(r.claim_no, o.Payer || r.payer); if (p) rr.plan = p; }
         // a chargeback (2.138.0): Paid below 0, or the payment type or comment says chargeback / take-back / recoup. It shows the
         // SAAG the AR biller saved on the claim (or, before any entry, the SAAG in the client's file)
         const cb = lg.kind === "posting" && (xlNum(d.Paid) < 0 || /charge\s*-?\s*back|take\s*-?\s*back|recoup/i.test(xlStr(d["Payment type"]) + " " + xlStr(d.Comment)));
@@ -22683,14 +22836,14 @@ const OPS = {
   /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access. */
   "attention.fileTL": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
         ${FILE_TL_KIND} AS kind, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
       WHERE ${FILE_TL_WHERE}${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY c.balance DESC LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
     return { rows };
   },
   "attention.followUps": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
         f.n AS follow_ups, f.last_at, (SELECT n2.comment FROM notes n2 WHERE n2.claim_id = c.id AND n2.kind = 'work' ORDER BY n2.created_at DESC LIMIT 1) AS last_note
       FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE 1 = 1${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY f.n DESC, f.last_at ASC LIMIT 1000`, ...(cid ? [cid] : []), ...scopeArgs(user));
@@ -22927,7 +23080,7 @@ const OPS = {
   /* Resubmitted claims waiting on the recheck (accepted or rejected again?), for the biller who worked them, with the TAT. */
   "handoffs.myRechecks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.created_at, h.created_by_name, h.saag_action, h.due_at, h.available_at, h.from_dept, h.assigned_to, a.name AS check_name,
-        c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name
+        c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, cl.name AS client_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN users a ON a.id = h.assigned_to
       WHERE h.dept = 'subcheck' AND h.status IN ('pending','assigned','client') AND (h.biller_id = ? OR (h.biller_id IS NULL AND (c.assigned_to = ? OR c.last_worked_by = ?)))
       ORDER BY h.due_at ASC LIMIT 200`, user.id, user.id, user.id);
@@ -23563,6 +23716,8 @@ const WORKER = {
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => { try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
+      // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)
+      if (!env.DEMO) { try { const r = await pmsCron(env); if (r.fixed) console.log(`NAEC insurance names: ${r.fixed} put right`); } catch (e) { console.log("NAEC insurance names: " + errText(e)); } }
       // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await evFoldersDue(env); } catch (e) { console.log("EV folders: " + errText(e)); } }
       // once: the demo test client (owner, 16 Dec 2026); after that one settings read a minute
