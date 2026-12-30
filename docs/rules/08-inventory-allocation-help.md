@@ -135,7 +135,7 @@ PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed cla
 With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
 BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
 
-**A note is never cut** (owner, 30 Dec 2026, every client, server 2.293.0 / page 2.343.0: "Brahmastra is displaying only partial notes
+**A note is never cut** (owner, 30 Dec 2026, every client, server 2.295.0 / page 2.345.0: "Brahmastra is displaying only partial notes
 instead of the entire content"). A note is saved whole, up to what one Excel cell holds (32,767 letters): the file's comments, the AR
 Comment and other note columns, the claim's latest note, and AR notes sent to the Submission ledger. The claim and its history show all of
 it; a list shows the start and a **Show full note** button. Claims loaded before 29 Dec 2026 kept 200 letters of a column: the whole note
@@ -372,6 +372,16 @@ strategy, preview, assign.
 - **Payer batching**: fewest payers per person for the most money.
 - **Patient batching**: one touch resolves several claims.
 - **Straight priority, round robin** and **Balance the dollars**.
+
+**Everyone at today's limit (owner, 30 Dec 2026, page 2.343.0).** When nobody who is in has room left (daily target and 10 more, less
+what they were given today), the preview is never an empty table: it says "No claims can go out: everyone is at today's limit", with
+each person's target, limit, given today and room, and **Set the numbers myself**, which goes on top of the limit as the team lead
+types it. The same line stands under Who works it before Preview is pressed. (Check: shot-allocfull.cjs.)
+
+**A waiting claim waits, whatever its state (owner, 30 Dec 2026, server 2.293.0).** A claim with a follow-up date still to come is never in
+the pool: not one the Submission ledger marked submitted, nor one returned to the pool from a biller's list while it waited. It stands as
+Worked on nobody's list and is back on its date. A team lead's Reopen clears the date, so the claim is in the pool at once. The closed
+claims an upload had opened before 2.260.0 are closed again by themselves, once. (Check: suite275.)
 
 **AR follow-up after submission.** When Submission submits a claim it comes back to AR 15 days later. On that
 day it joins the pool like any follow-up due (the same points), its priority reason says "AR follow-up after

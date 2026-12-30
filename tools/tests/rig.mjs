@@ -29,7 +29,7 @@ export async function makeRig({ envExtra = {}, fetchMock = null, clockAt = null,
   const liveEnv = { DEMO: true, ADMIN_EMAILS: "supervisor@purview-healthcare.com", BOOTSTRAP_EMAIL: "supervisor@purview-healthcare.com", BOOTSTRAP_PASSWORD: "brahmastra-demo", ALLOWED_DOMAINS: "*purview*",
     // the tests move the clock by days: sessions as long as before (25 hours without use, no cap); suite98 checks the real defaults
     // the second sign-in check (2.271.0) has its own suite252; the others sign in with the password alone
-    SECOND_CHECK: "off", SESSION_IDLE_MIN: 25 * 60, SESSION_MAX_HOURS: 24 * 3650, ...envExtra };
+    SECOND_CHECK: "off", WORKFLOW_TEST: "off", SESSION_IDLE_MIN: 25 * 60, SESSION_MAX_HOURS: 24 * 3650, ...envExtra };
   const backend = await lib.createLocalBackend({ worker: worker.default, env: liveEnv, dbKey: "t" + Math.random() });
   // the page's code, as built by tools/build.mjs
   const code = fs.readFileSync(REPO + "/app/app.js", "utf8");
