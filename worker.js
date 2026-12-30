@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.285.0";
+const VERSION = "2.286.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -12882,14 +12882,20 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (w.typed) stmts.push(ledgerEventStmt(env, lg.id, w.rid, "update", `Not saved: the Next step was changed in the Excel sheet meanwhile (${w.typed})`, "Brahmastra", {}, now)); }
   for (const [rid, emp] of empDone) stmts.push(env.DB.prepare("UPDATE ledger_rows SET emp_set = '' WHERE ledger_id = ? AND rid = ? AND emp_set = ?").bind(lg.id, rid, emp));
   // 2.259.0 (owner, 29 Dec 2026, REC: "those claims should be reflected to the person who is assigned as a submitter"): a claim to work with
-  // nobody on it goes to the client card's Submission person (a claim AR sent and the desk gave to someone: to them). The Emp ID goes
+  // nobody on it goes to the client card's Responsible for Submission (a claim AR sent and the desk gave to someone: to them). The Emp ID goes
   // into the sheet at the next read; a name typed there or given by the supervisor stays
-  const free = two && !ro ? rows.filter((x) => x.status === "todo" && !x.f.next && !x.f.emp && !(x.prev && (x.prev.emp_set || x.prev.work_json))) : [];
+  // 2.286.0 (owner, 30 Dec 2026: "claims which are blank in ledger did not went to" the submitter): it is who works Submission on the card
+  // (Responsible; two or more share, the one with fewer open first), not the team lead, and a row that needs fixing goes too (once it has a patient)
+  const freeRow = (x) => (x.status === "todo" || (x.status === "problem" && !!xlStr(x.f.patient))) && !x.f.next;
+  const free = two && !ro ? rows.filter((x) => freeRow(x) && !x.f.emp && !(x.prev && (x.prev.emp_set || x.prev.work_json))) : [];
   if (free.length) {
-    const ppl = await deskPeople(env, await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id), "submission"), lead = ppl && [...users.values()].find((u) => u.id === ppl.lead && u.active);
-    const list = JSON.stringify(free.map((x) => x.rid));
-    stmts.push(env.DB.prepare(`UPDATE ledger_rows SET emp_set = COALESCE((SELECT UPPER(TRIM(u.emp_id)) FROM handoffs h JOIN users u ON u.id = h.assigned_to WHERE h.claim_id = ledger_rows.claim_id AND h.dept IN ${ledgerDeptsIn("submission")}
-        AND h.status IN ('pending','assigned') AND u.active = 1 AND u.emp_id <> '' ORDER BY h.created_at DESC LIMIT 1), ?) WHERE ledger_id = ? AND emp_set = '' AND rid IN (SELECT value FROM json_each(?))`).bind(lead ? lead.emp_id.trim().toUpperCase() : "", lg.id, list));
+    const card = await one(env, "SELECT * FROM clients WHERE id = ?", lg.client_id), all1 = await all(env, "SELECT * FROM users WHERE active = 1"), ppl = await deskPeople(env, card, "submission");
+    const byId = new Map(all1.map((u) => [u.id, String(u.emp_id || "").trim().toUpperCase()])), resp = deskResponsible(card, "submission", all1).ids.map((id) => byId.get(id)).filter(Boolean);
+    const to = resp.length ? resp : [(ppl && byId.get(ppl.lead)) || ""], load = new Map(to.map((e) => [e, 0])), give = new Map(to.map((e) => [e, []]));
+    for (const x of rows) { const e = freeRow(x) ? String((x.prev && x.prev.emp_set) || x.f.emp || "").trim().toUpperCase() : ""; if (load.has(e)) load.set(e, load.get(e) + 1); }
+    for (const x of free) { const e = to.reduce((m, k) => (load.get(k) < load.get(m) ? k : m), to[0]); load.set(e, load.get(e) + 1); give.get(e).push(x.rid); }
+    for (const [e, rids] of give) if (rids.length) stmts.push(env.DB.prepare(`UPDATE ledger_rows SET emp_set = COALESCE((SELECT UPPER(TRIM(u.emp_id)) FROM handoffs h JOIN users u ON u.id = h.assigned_to WHERE h.claim_id = ledger_rows.claim_id AND h.dept IN ${ledgerDeptsIn("submission")}
+        AND h.status IN ('pending','assigned') AND u.active = 1 AND u.emp_id <> '' ORDER BY h.created_at DESC LIMIT 1), ?) WHERE ledger_id = ? AND emp_set = '' AND rid IN (SELECT value FROM json_each(?))`).bind(e, lg.id, JSON.stringify(rids)));
   }
   // rows gone from the sheet: kept (marked deleted); one bell line to the team leads for rows Brahmastra had acted on
   const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
