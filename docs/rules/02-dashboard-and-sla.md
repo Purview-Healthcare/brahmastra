@@ -584,8 +584,8 @@ rules 01, 03 and 04 that say where a page sits.
   whose people are in more than one scope (people.scopes); a team lead of one scope never sees it. A manager sees everyone below them in every
   scope; a team lead only the people who report to them.
 - **Stack Rank**: one stack for AR and EV, one for Payment posting, one for Submission. *All my people* ranks everyone by percentage (the totals differ).
-- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, Posting and
-  Submission on the desk page. Never on My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
+- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, Posting on the desk page.
+  Submission has no card on its Submission tab, only My performance (owner, 30 Dec 2026, page 2.320.0: "remove this from submission tab", "keep in my performance"). Never on My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
   (op stack.mineLive, stackDraft), so a typed value can take that long to show.
 - **My performance, a tab for every user (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break ... do not add this in quality ... a separate tab", page 2.300.0).** AR, Submission
   and EV: a tab of its own (view mystack); Payment posting: *My stack* inside their My performance. The details (no boxes that repeat the table: owner, "why we need this if already above table is available"): the person's own row in the same table as the supervisor's Stack Rank (Posting: the Team status & Stack Rank table), no rank; a click shows how each point was worked out (owner, same day: "same format as supervisor").
