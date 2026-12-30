@@ -120,6 +120,8 @@ const parseCSV = (text) => { const out = []; let row = [], cur = "", q = false;
 const allExport = async (tok, payload) => { app.setToken(tok); return app.rpcAllPages("handoffs.export", payload, 5000); };
 const allList = async (who, payload) => { const out = []; let r; for (let page = 1; page < 50; page++) { r = await who("handoffs.list", { ...payload, page, page_size: 500 }); out.push(...r.rows); if (out.length >= r.total || !r.rows.length) break; } return { rows: out, total: r.total }; };
 const col = (r, name) => r.header.indexOf(name);
+// 2.277.0: in the download the insurance is two columns, Carrier and Plan; the saved file keeps its own title
+const DL = (hs) => hs.flatMap((h) => (h === "Insurance" || h === "Payer" ? ["Carrier", "Plan"] : [h]));
 const claimCol = (scope) => (scope === "rejection" ? "Claim #" : "Invoice");
 const mdyOfSerial = (v) => { if (typeof v !== "number") return v; const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000); return `${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}/${d.getUTCFullYear()}`; };
 const fileIn = (client, folder) => { const root = child("root", "Brahmastra Clients"), f = root && child(root.id, client.name), prod = f && child(f.id, "Production"), sc = prod && child(prod.id, folder);
@@ -161,17 +163,17 @@ const dayOf = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 10), bou
 S("The header is each desk's saved layout, column for column, then the desk's own columns");
 {
   const pp = await allExport(TOK["Pia Poster"], { view: "done", scope: "posting" });
-  ok("Payment posting: the Payment posting production file's columns in their order, then " + EXTRA.join(", "), JSON.stringify(pp.header) === JSON.stringify([...POST, ...EXTRA]), pp.header);
+  ok("Payment posting: the Payment posting production file's columns in their order, then " + EXTRA.join(", "), JSON.stringify(pp.header) === JSON.stringify([...DL(POST), ...EXTRA]), pp.header);
   const pt = tab(fileIn(sun, "Payment posting"), "Payment posting");
-  ok("...the same header the desk's rows are saved under in OneDrive", pt && POST.every((h, i) => pt.rows[0][i] === h) && pp.header.slice(0, POST.length).every((h, i) => h === pt.rows[0][i]), pt && pt.rows[0]);
+  ok("...the same header the desk's rows are saved under in OneDrive", pt && POST.every((h, i) => pt.rows[0][i] === h) && DL(POST).every((h, i) => h === pp.header[i]), pt && pt.rows[0]);
   const csv = parseCSV(csvOf(pp));
   ok("the CSV file's first line is that header", JSON.stringify(csv[0]) === JSON.stringify(pp.header), csv[0]);
   const sb = await allExport(TOK["Quin Submit"], { dept: "submission", view: "done", scope: "submission" });
-  ok("Submission: the team's Production Format Conso columns, spelling and spaces kept, then the desk's columns", JSON.stringify(sb.header) === JSON.stringify([...SUB, ...EXTRA]), sb.header);
+  ok("Submission: the team's Production Format Conso columns, spelling and spaces kept, then the desk's columns", JSON.stringify(sb.header) === JSON.stringify([...DL(SUB), ...EXTRA]), sb.header);
   const st = tab(fileIn(sun, "Submission"), "Submission");
   ok("...the same header the Submission rows are saved under", st && SUB.every((h, i) => st.rows[0][i] === h), st && st.rows[0]);
   const rj = await allExport(TOK["Rex Reject"], { dept: "rejection", view: "done", scope: "rejection" });
-  ok("Rejections: the Rejections file's columns, then the time it was sent and the TAT (its status, sender and Within TAT are in the layout already)", JSON.stringify(rj.header) === JSON.stringify([...DESK, ...REJ_EXTRA]), rj.header);
+  ok("Rejections: the Rejections file's columns, then the time it was sent and the TAT (its status, sender and Within TAT are in the layout already)", JSON.stringify(rj.header) === JSON.stringify([...DL(DESK), ...REJ_EXTRA]), rj.header);
   const rt = tab(fileIn(sun, "Rejections"), "Rejections");
   ok("...the same header the Rejections rows are saved under", rt && DESK.every((h, i) => rt.rows[0][i] === h), rt && rt.rows[0]);
   ok("no column name appears twice in any of the three", [pp, sb, rj].every((r) => new Set(r.header).size === r.header.length), [pp, sb, rj].map((r) => r.header.length));
@@ -183,7 +185,7 @@ S("A finished hand-off's row is the row saved in OneDrive (dates written mm/dd/y
   // the saved file holds dates as Excel date numbers (shown mm/dd/yyyy); the CSV writes them mm/dd/yyyy
   const DATES = { [POST.length]: ["Date", "Check / EFT date", "Posted date", "Allocation Date", "DOW"].map((h) => POST.indexOf(h)), [SUB.length]: ["Date", "Allocation Date", "DOW"].map((h) => SUB.indexOf(h)),
     [DESK.length]: ["Date", "DOS", "Proof date", "Sent at"].map((h) => DESK.indexOf(h)) };
-  const cmp = (label, saved, row, n, skip = []) => { const diff = [];
+  const cmp = (label, saved, row0, n, skip = []) => { const diff = [], pl = DL(n === POST.length ? POST : n === SUB.length ? SUB : DESK).indexOf("Plan"), row = row0.filter((_, i) => i !== pl);
     for (let i = 0; i < n; i++) { if (skip.includes(i) || !saved) continue; const sv = DATES[n].includes(i) ? mdyOfSerial(saved[i]) : saved[i];
       const a = String(sv == null ? "" : sv), b = String(row[i] == null ? "" : row[i]); if (a !== b) diff.push([i, a, b]); }
     ok(label, saved && !diff.length, diff.slice(0, 6)); };
