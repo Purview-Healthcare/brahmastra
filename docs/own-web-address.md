@@ -1,7 +1,7 @@
 # Brahmastra on its own web address (security check point 2, not done yet)
 
 Brahmastra, Sasha's Third Eye and Drishti share `purview-healthcare.github.io`, so the browser treats them as one site: a fault in one can
-read what another keeps in the browser. Since page 2.318.0 the Microsoft sign-in is no longer kept there; the address is still shared.
+read what another keeps in the browser. Since page 2.319.0 the Microsoft sign-in is no longer kept there; the address is still shared.
 
 ## What must change, in this order
 1. **Owner:** choose the address, for example `brahmastra.<company domain>`.

@@ -217,13 +217,13 @@ Save, and deploy if the editor asks.
   the claims' history in `claim_events_kept`, off the screens.
 - **The page's scripts (point 9, page 2.319.0)** all come from the app itself (`lib/`, see THIRD-PARTY.txt); the ones written in index.html are allowed
   by their hash, which `node tools/build.mjs` stamps. After any change to index.html, run it. This replaces what is said of cdnjs below.
-- **New passwords are checked by the server (owner, 30 Dec 2026, 2.272.0, security check point 5).** 8 to 200 characters, wherever one is
+- **New passwords are checked by the server (owner, 30 Dec 2026, 2.273.0, security check point 5).** 8 to 200 characters, wherever one is
   set: sign up, first password, change password, a temporary one from the admin. The page sends the new password with its hash, over
   https and only then (signing in still sends the hash only); the server checks the length and that the two match, and keeps and logs
   only the salted hash. A page opened before this version is told to reload. Older short passwords still sign in.
 - **Current password tries are counted (point 6).** In Change password, a wrong current password counts as a wrong one at sign-in does:
   the tries left are shown, five in a row lock the account for an hour, each is in the audit trail.
-- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.318.0).** It is kept in the tab's own storage: a reload keeps it, a new
+- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.319.0).** It is kept in the tab's own storage: a reload keeps it, a new
   tab or a closed one asks again, and Third Eye, Drishti and other pages on the same address do not find it in the shared storage. What an
   older version left there is removed on opening.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
