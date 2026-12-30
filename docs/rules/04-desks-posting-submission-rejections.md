@@ -21,7 +21,7 @@ themselves (the bucket is locked on the work form, with a "Workflow:" hint):
 
 **The bucket while Posting has it (owner, 30 Dec 2026, server 2.283.0 / page 2.332.0).** Purview until Posting marks it Completed, then Closed; sent back or
 a balance left: still Purview. Only the bucket changed: AR's part counts as closed as before (the effective status decides). Claims with Posting before the
-change were moved once (postingBucketBefore); earlier notes and rows already in OneDrive keep what they said. (Check: suite266, shot-postbucket.cjs.)
+change were moved once (postingBucketBefore); earlier notes and rows already in OneDrive keep what they said. (Check: suite267, shot-postbucket.cjs.)
 
 When the client has no active Posting person, nothing is sent: a posting entry closes the claim for AR, bucket Closed (the form says
 to ask the team lead to set one). When it has no active Submission person, the claim stays on the biller's
