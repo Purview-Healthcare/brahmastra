@@ -21,7 +21,7 @@ const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === 
 const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
 const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-// the .xlsx itself, for a drop down of the client's own (server 2.295.0): the made file with the header cells written since
+// the .xlsx itself, for a drop down of the client's own (server 2.296.0): the made file with the header cells written since
 const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "buffer" }), n = XLSX.CFB.find(z, "/xl/worksheets/sheet2.xml"); let x = Buffer.from(n.content).toString("utf8");
   const more = b.sheets.Ledger[1].map((v, c) => [v, colL(c + 1) + "2"]).filter(([v, a]) => v && !x.includes(` r="${a}"`)).map(([v, a]) => `<c r="${a}" t="inlineStr"><is><t>${v}</t></is></c>`).join("");
   if (!more) return Buffer.from(b.bytes); x = x.replace(/(<row [^>]*r="2"[^>]*>[\s\S]*?)<\/row>/, (m, y) => y + more + "</row>"); n.content = Buffer.from(x); n.size = n.content.length; return XLSX.CFB.write(z, { type: "buffer", fileType: "zip", compression: true }); };
