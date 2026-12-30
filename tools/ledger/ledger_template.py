@@ -206,7 +206,7 @@ def two_sheets():
             if lock: cd.fill = grey
             if k in fmt: cd.number_format = fmt[k]
             rng = f"{L(i)}3:{L(i)}{last}"; V = lambda **a: DataValidation(allow_blank=True, showErrorMessage=True, **a); dv = None
-            if lst: dv = V(type="list", formula1=f"=Lists!${lst[1]}$2:${lst[1]}$" + {"A": "3", "C": "5", "J": "5"}.get(lst[1], "600"), errorStyle="stop" if lst[0] == "!" else "warning", errorTitle="Pick from the list",
+            if lst: dv = V(type="list", formula1=f"=Lists!${lst[1]}$2:${lst[1]}$600", errorStyle="stop" if lst[0] == "!" else "warning", errorTitle="Pick from the list",
                            error="Pick a value from the list." if lst[0] == "!" else "This is not in the list. Press Yes to keep it anyway.")
             elif k in ("date", "dob"): dv = V(type="date", operator="between", formula1="DATE(1900,1,1)" if k == "dob" else "DATE(2000,1,1)", formula2="DATE(2100,12,31)", errorTitle="A date", error="Type a date, like 01/15/2027.")
             elif k == "money": dv = V(type="decimal", operator="between", formula1="-1000000", formula2="1000000", errorTitle="An amount", error="Type a number, like 125.50 (no $ or text).")

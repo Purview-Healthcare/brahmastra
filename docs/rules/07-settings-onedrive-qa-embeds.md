@@ -103,8 +103,20 @@ the file should be updated".
   the Ledger page's **Columns** button.
 - **Who:** the client's AR team lead (and backups) and admins every file; the lead of Payment posting, Submission (Rejections too) and EV
   their own files. The rest look only. Each change is in the change history and rings the other leads' bell.
-- **Removed is hidden, never deleted:** ticked on again, the column is back with its data. A column Brahmastra reads or fills itself
-  is locked, with the reason.
+- **Removed is hidden, never deleted:** ticked on again, the column is back with its data. **No locks** (owner,
+  30 Dec 2026, server 2.286.0 / page 2.335.0: "No locks has to be there because if anyone doesn't want certain columns they should be able to
+  remove it"): any column can go, only one must stay. The page says what Brahmastra uses it for. A ledger row is never "Needs fixing" for what
+  sits in a hidden column (`colsQuiet`); without Next step (REC: Status) a claim stays open; without Paid no claim closes by itself.
+- **A ledger waits for its columns** (owner, same day: "Incorporate edit changes to the sheet, without it sheet should not be created, which is
+  any sort of a ledger"): a client's first Posting or Submission ledger is made only after its columns are gone through, kept or changed
+  (`colsWait`), with the changes in it. Add client sends them with Create client. The client card says "not made yet"; the button there is
+  *Keep it as it is, make the ledger* or *Save and make the ledger*. A client that has had the ledger goes on every month as before.
+- **Dropdown choices** (owner, same day: "for whatever columns there are dropdowns ensure that that's also being shown in the same section"):
+  under the columns, every drop down of the file (`colsLists`): tick a choice off, add new ones, back to standard. They go in the Excel's
+  hidden Lists tab (`lists_json`), and Brahmastra's own Mode and Reason boxes offer the same. An added Next step (REC: Status) keeps the claim
+  open, to check. Not changed here: Location, Payer, Emp ID (filled by themselves) and AR's Status, Sub Status, Action (SAAG, the same for
+  every client). A day's EV sheet made before 30 Dec 2026, and REC's January 2027 ledger for Type, Mode and Status, keep their old choices
+  in the Excel. (Check: suite270, shot-cols.cjs ONLY=choices.)
 - **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
   ledger's Update status box. Never a must. Typed in the ledger's Excel, they show on the Ledger page. A List is a dropdown in
   Brahmastra only, not in Excel.

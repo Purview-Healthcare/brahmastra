@@ -201,9 +201,9 @@ S("6b. Claims go to the client card's Submission person by themselves; what they
   ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 2);
   await sync(); ok("then the Emp ID is in the sheet", cell(a, "fresh", "Submitted by (Emp ID)") === "U1");
   ok("a name typed in the sheet stays", cell(b, "fresh", "Submitted by (Emp ID)") === "U3" && (await mine(U.U3.as, b)).mine === true);
-  ok("a row that needs fixing goes to the submitter too (2.286.0)", cell(c, "fresh", "Submitted by (Emp ID)") === "U1" && (await mine(U.U1.as, c)).mine === true && /Payer missing/.test(cell(c, "fresh", "Problem")), c);
+  ok("a row that needs fixing goes to the submitter too (2.287.0)", cell(c, "fresh", "Submitted by (Emp ID)") === "U1" && (await mine(U.U1.as, c)).mine === true && /Payer missing/.test(cell(c, "fresh", "Problem")), c);
   c[at("fresh", "Payer")] = "VSP"; await sync(); ok("fixed: still theirs", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
-  // 2.286.0: the card's Responsible get them, not the team lead; two share
+  // 2.287.0: the card's Responsible get them, not the team lead; two share
   const card0 = (await rows("SELECT submission_lead AS l, resp_team_json AS r FROM clients WHERE id = ?", cl.id))[0];
   const card = (lead, ids) => DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(lead, JSON.stringify({ submission: ids }), cl.id).run();
   await card(U.Q1.id, [U.U2.id]); const d = put("fresh", fresh(16, { DOS: serial("2026-12-16") })), e = put("fresh", fresh(17, { DOS: serial("2026-12-17"), "Entered By (Emp ID)": "" })); await sync(); await sync();

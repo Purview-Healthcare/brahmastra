@@ -89,7 +89,7 @@ S("1. What each lead sees, for every scope");
   const g = await A("columns.get", { client_id: cl.id });
   ok("a file for every scope of work, in order", JSON.stringify(g.files.map((f) => f.file)) === JSON.stringify(["ar", "posting", "posting_prod", "submission", "submission_prod", "rejection", "ev"]), g.files.map((f) => f.file));
   ok("every file says its columns, all on, nothing added", g.files.every((f) => f.columns.length > 10 && !f.hide.length && !f.add.length));
-  ok("the columns Brahmastra needs are locked, with why", g.files.every((f) => f.columns.some((c) => c.lock) && f.columns.some((c) => !c.lock)));
+  ok("no column is locked (2.286.0); it says what Brahmastra uses one for", g.files.every((f) => f.columns.every((c) => !c.lock) && f.columns.some((c) => c.use) && f.columns.some((c) => !c.use)));
   ok("the AR file's two Bucket and two Status columns are two each", ["Bucket", "Bucket#2", "Status", "Status#2"].every((k) => g.files[0].columns.some((c) => c.k === k)));
   const std = await U.T1.as("columns.get", {}); ok("Add client: the standard columns, before there is a client", std.files.length === 7 && std.files.every((f) => f.can_edit) && !std.client);
   const may = async (u) => (await U[u].as("columns.get", { client_id: cl.id })).files.filter((f) => f.can_edit).map((f) => f.file).join();
@@ -104,7 +104,7 @@ S("1. What each lead sees, for every scope");
 S("2. What cannot be saved");
 {
   const bad = async (name, file, hide, add, re) => { const r = await T(() => A("columns.save", { client_id: cl.id, file, hide, add, seen: 0 })); ok(name, !r.ok && re.test(r.e), r); };
-  await bad("a locked column", "posting", ["Paid"], [], /cannot be taken off/); await bad("a column that is not there", "ar", ["Nope"], [], /not a column/);
+  await bad("every column taken off", "posting", (await get("posting")).columns.map((c) => c.k), [], /at least one/); await bad("a column that is not there", "ar", ["Nope"], [], /not a column/);
   await bad("a name the file has", "ar", [], [{ h: "patient name", k: "text" }], /already a column/); await bad("the same name twice", "ar", [], [{ h: "Tier", k: "text" }, { h: "tier ", k: "text" }], /already a column/);
   await bad("no name", "ar", [], [{ h: " ", k: "text" }], /a name/); await bad("a name that is an object word", "ar", [], [{ h: "toString", k: "text" }], /a name/);
   await bad("a list of one", "ar", [], [{ h: "Tier", k: "list", o: ["A"] }], /two choices/); await bad("a name Brahmastra reads as the verifier", "ev", [], [{ h: "Verified by", k: "text" }], /another name/);
@@ -143,6 +143,8 @@ let arClaim;
 S("4. Submission: the ledger, the Production file, and the desk's boxes");
 let LG;
 {
+  const early = await T(() => A("ledger.create", { client_id: cl.id, kind: "submission" })); ok("the first ledger waits for its columns (2.286.0)", !early.ok && /waits for its columns/.test(early.e), early);
+  await A("columns.save", { client_id: cl.id, file: "submission", hide: [], add: [], seen: 0, keep: true }); await settle();
   LG = (await A("ledger.create", { client_id: cl.id, kind: "submission" })).ledger || (await rows("SELECT * FROM ledgers WHERE kind = 'submission' AND client_id = ?", cl.id))[0];
   LG = (await rows("SELECT * FROM ledgers WHERE kind = 'submission' AND client_id = ? AND month = '2027-01'", cl.id))[0];
   const s = SH(/^Submission Ledger/, "Ledger"), H = headRow(s);
@@ -172,7 +174,7 @@ let LG;
 
 S("5. Payment posting: AR's lead sets it, the posting lead changes it later");
 {
-  await A("ledger.create", { client_id: cl.id, kind: "posting" }); const s = SH(/^Posting Ledger/, "Ledger");
+  await A("columns.save", { client_id: cl.id, file: "posting", hide: [], add: [], seen: 0, keep: true }); await settle(); await A("ledger.create", { client_id: cl.id, kind: "posting" }); const s = SH(/^Posting Ledger/, "Ledger");
   await save("posting", ["Allowed", "Write-off"], [{ h: "Lockbox no", k: "text" }], U.T1.as); ok("AR's team lead: two off, one added", !seen(s).includes("Allowed") && !seen(s).includes("Write-off") && seen(s).includes("Lockbox no"));
   const was = (await get("posting", U.P1.as)); ok("the posting lead sees who changed it", was.by === "Tina Lead" && was.can_edit);
   ok("and was told", (await rows("SELECT text FROM user_notices WHERE user_id = ?", U.P1.id)).some((n) => /Tina Lead changed the columns of .* Posting ledger/.test(n.text)));
