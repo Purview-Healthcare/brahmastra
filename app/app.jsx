@@ -1863,7 +1863,7 @@ function LoginScreen({ onSignedIn }) {
           {!second && mode === "name" && !person && (
             <div className="stack">
               <h2>Sign in</h2>
-              <div className="small muted">Type your name and pick yourself from the list. Everyone is already here from the roster.</div>
+              <div className="small muted">Type your name (or your whole Emp ID) and pick yourself from the list. Everyone is already here from the roster.</div>
               <Field label="Your name"><input className="input" value={nameQ} onChange={(e) => setNameQ(e.target.value)} placeholder="e.g. Pawan" autoFocus autoComplete="off" /></Field>
               {matches && matches.length > 0 && <div className="stack" style={{ gap: 6 }}>
                 {matches.map((m) => <button key={m.id} type="button" className="btn" style={{ justifyContent: "space-between", display: "flex", width: "100%", textAlign: "left" }} onClick={() => pickPerson(m)}>
