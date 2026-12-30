@@ -10,7 +10,6 @@ const N = path.join(REPO, "tools", "node_modules");
 const CDN = {
   "react/18.2.0/umd/react.production.min.js": "react/umd/react.production.min.js",
   "react-dom/18.2.0/umd/react-dom.production.min.js": "react-dom/umd/react-dom.production.min.js",
-  "xlsx/0.18.5/xlsx.full.min.js": "xlsx/dist/xlsx.full.min.js",
   "sql.js/1.15.0/sql-wasm.js": "sql.js/dist/sql-wasm.js",
   "sql.js/1.15.0/sql-wasm.wasm": "sql.js/dist/sql-wasm.wasm",
   "html2canvas/1.4.1/html2canvas.min.js": "html2canvas/dist/html2canvas.min.js",
@@ -30,7 +29,7 @@ function prepareDemo({ thirdEye, drishti, base = "http://localhost:8766" } = {})
   let app = fs.readFileSync(path.join(REPO, "app", "app.js"), "utf8");
   app = must(app, 'new URL("worker.js",document.baseURI)', 'new URL("worker-test.js",document.baseURI)');
   app = must(app, "env:{DEMO:true,", 'env:{SHASTRA_FEED_KEY:"test-key-for-local-demo-only-0000000000",DRISHTI_TOKEN_SECRET:"test-secret-for-local-demo-only",DEMO:true,');
-  fs.writeFileSync(path.join(REPO, "demo-test.html"), html);
+  fs.writeFileSync(path.join(REPO, "demo-test.html"), require("../csp.cjs").stampCsp(html));
   fs.writeFileSync(path.join(REPO, "app", "app-test.js"), app);
   fs.copyFileSync(path.join(REPO, "worker.js"), path.join(REPO, "worker-test.js"));
   return `${base}/demo-test.html`;

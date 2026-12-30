@@ -122,6 +122,25 @@ the sheet's other columns (birth date, notes...) are kept with each row and are 
 for a client whose page shows no patient names. Kept by their format, so not every column: the PMS report into the EV sheet and the
 Master Conso into the past ledgers (fixed Excel columns).
 
+**NAEC: the claim's payer is the insurance the PMS has** (owner, 30 Dec 2026, server 2.272.0 / page 2.318.0: "this claim is showing as Versant in
+Brahmastra but in PMS BCBS"; "reading plan name as an insurance name instead of carrier name"). The payer is the PMS's Carrier. NAEC's inventory file has two names
+a row, CarrierName and PlanName, and its CarrierName can be old, empty, #N/A or a plan's name. So, in this order (pmsNames): the claim's Carrier in the
+submission file or Master Conso, when the PlanName is that insurance or its plan, or is no Carrier at all (HealthPlus is a plan of BCBS); the one Carrier the submission files
+give for that plan (Fidelis is Davis Vision's); the PlanName, when it is another insurance than the CarrierName. The claim's Carrier field keeps the old name. The same
+insurance under two names is not changed. **Carrier and Plan are kept as two names** (owner, 30 Dec 2026: "read both separately, carrier & plan, keep both"): the claim shows Carrier (the payer; the file's
+other name beside it) and Plan, the Claims list, a biller's list and entries, the desks, the Submission ledger and Payer concentration on the dashboard show the Plan under the Carrier.
+**The entire name** (owner, same day): a short or cut name (BCBS, UHC, "General Vision Ser") is written in full, as the submission file or the PlanName has it. TFL and AFL days saved under the short name are copied to the full one (pmsCron). COMMERCIAL is no name (General Vision Services and Vision Screening stay). A file with a column named Carrier is the PMS's own: read as it is. Claims loaded before are put right by
+themselves (owner: "do this for current inventory"; pmsCron): once after the release, and again after each Master Conso or submission upload. If any is left, Upload inventory, with NAEC picked, shows **N claims show another insurance than the PMS** with See them and Use the
+PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed claims are left as they are. Other clients are not touched.
+With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
+BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
+
+**A note is never cut** (owner, 30 Dec 2026, every client, server 2.295.0 / page 2.345.0: "Brahmastra is displaying only partial notes
+instead of the entire content"). A note is saved whole, up to what one Excel cell holds (32,767 letters): the file's comments, the AR
+Comment and other note columns, the claim's latest note, and AR notes sent to the Submission ledger. The claim and its history show all of
+it; a list shows the start and a **Show full note** button. Claims loaded before 29 Dec 2026 kept 200 letters of a column: the whole note
+shows once the claim holds it (its comment, or a later load of the file). (Check: suite276.)
+
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
 gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an
@@ -138,6 +157,16 @@ later file still lists it; its file details are refreshed and the upload says ho
 presses Reopen. The same for a claim Payment posting completed: open for audit only, never in allocation. A file still opens a claim that
 only an earlier file had closed and one that was excluded. Claims open again from before this: Upload inventory, with the client picked, shows **N closed claims came back** with
 See them and Close them again (op inventory.cameBack; only claims with nothing done since). (Check: suite239.)
+
+**An upload that cannot load says why (owner, 30 Dec 2026, page 2.329.0: "i want this message that why unable to load").** A red box
+stays on the page until it is put right or closed; it is not a message that fades. With no client picked, the file is not opened: "Pick a
+client first. Nothing was loaded.", and the client box turns red. The same on the patient details report and Apply a review file. Other
+reasons, each with what to do: not an Excel or CSV file (a PDF, Word file, picture, ZIP folder, email), a password, a damaged file, 0 KB, no
+rows, a file moved or still syncing, more than one file dropped, a drop with no file in it (dragged from an email). Once the file is read,
+"Not loaded yet. Still needed" lists what is left: the client, the Claim # column, the Location column for a split, or that no claim is to
+work with what was left out; the same words are next to Load. A bad file picked in OneDrive says so in the OneDrive window, where another
+can be picked. The words live in UploadStop, uploadNeeds, readWorkbook and fileSay (app.jsx); the submission inventory, past ledgers, the
+urgent list, the PMS report and the EV files use the same ones. (Check: suite265; pictures: shot-uploadwhy.cjs.)
 
 **Upload history** lists every batch. **Undo** removes the claims that upload added which nobody has
 opened or worked yet (no entry, never opened, no note, attachment or hand-off), also when the upload had already
@@ -261,12 +290,12 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
   lead) and a rejected recheck sent to Submission to resubmit are never "by mistake" and never "no notes / no EOB". Before, the
   review's hand-off (action "Returned after supervisor review") came straight back as Sent back by Submission the moment a team
   lead opened Needs attention. Marked from_dept 'review' / 'subcheck' (older ones by their words). (Check: suite168.)
-- **A claim sent to a desk on purpose also goes on that desk's ledger** (REC item 5, owner 30 Dec 2026, server 2.268.0). "After review,
+- **A claim sent to a desk on purpose also goes on that desk's ledger** (REC item 5, owner 30 Dec 2026, server 2.296.0). "After review,
   claims are not going back to selected scope": Needs attention › Review › Back to the department, and Return to biller › Posting /
   Submission, made only the desk item, so a desk that works from its ledger never saw the claim. Now the claim also gets a new row on that
   desk's ledger this month, as a biller's entry does: Posting on the Posting ledger, Submission and Rejections on the Submission ledger
   (EV has no ledger). The row says "From review (<team lead>): <next action>" or "Returned by <team lead>: <what to do>". No live
-  ledger this month: the desk item is made as before. (Check: suite249.)
+  ledger this month: the desk item is made as before. (Check: suite277.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
@@ -349,6 +378,16 @@ strategy, preview, assign.
 - **Payer batching**: fewest payers per person for the most money.
 - **Patient batching**: one touch resolves several claims.
 - **Straight priority, round robin** and **Balance the dollars**.
+
+**Everyone at today's limit (owner, 30 Dec 2026, page 2.343.0).** When nobody who is in has room left (daily target and 10 more, less
+what they were given today), the preview is never an empty table: it says "No claims can go out: everyone is at today's limit", with
+each person's target, limit, given today and room, and **Set the numbers myself**, which goes on top of the limit as the team lead
+types it. The same line stands under Who works it before Preview is pressed. (Check: shot-allocfull.cjs.)
+
+**A waiting claim waits, whatever its state (owner, 30 Dec 2026, server 2.293.0).** A claim with a follow-up date still to come is never in
+the pool: not one the Submission ledger marked submitted, nor one returned to the pool from a biller's list while it waited. It stands as
+Worked on nobody's list and is back on its date. A team lead's Reopen clears the date, so the claim is in the pool at once. The closed
+claims an upload had opened before 2.260.0 are closed again by themselves, once. (Check: suite275.)
 
 **AR follow-up after submission.** When Submission submits a claim it comes back to AR 15 days later. On that
 day it joins the pool like any follow-up due (the same points), its priority reason says "AR follow-up after

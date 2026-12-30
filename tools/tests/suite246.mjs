@@ -93,11 +93,12 @@ const pay = (r, more = {}) => ({ client_id: cl.id, file: "Inventory.xlsx", pick:
 const sheetCol = (h) => bookOf().sheets.Ledger[1].indexOf(h), val = (cn, h) => (at(cn) || [])[sheetCol(h)], dayOf = (v) => new Date(Date.UTC(1899, 11, 30) + Number(v) * 86400000).toISOString().slice(0, 10);
 S("1. Unique ID and Allocation date in the Excel");
 {
-  const F = [1, 2, 3, 4, 5].map((i) => ({ ...inv(i, i === 2 ? "AETNA" : "EYEMED"), uid: i === 5 ? "" : N(i) + "-" + (i === 2 ? "AETNA" : "EYEMED") + "-NAEC" }));
+  const F = [1, 2, 3, 4, 5].map((i) => ({ ...inv(i, i === 2 ? "AETNA" : "EYEMED"), plan: i === 1 ? "EYEMED MANUAL PLAN" : "", ...(i === 1 ? { raw: { Carrier: "EYEMED", Plan: "EYEMED MANUAL PLAN" } } : {}), uid: i === 5 ? "" : N(i) + "-" + (i === 2 ? "AETNA" : "EYEMED") + "-NAEC" }));
   await Q("subledger.add", pay(F, { rest: true, picks: { [F[0].row]: { u: U.U1.id, g: "fresh" }, [F[1].row]: { u: U.U1.id, g: "fresh" }, [F[2].row]: { u: U.U3.id, g: "fresh" } } }));
   LG = (await A("ledger.list", { client_id: cl.id })).ledgers.find((l) => l.kind === "submission" && !l.history); await sync(LG.id);
   ok("both columns are there, after the last one", sheetCol("Unique ID") > sheetCol("Claim type") && sheetCol("Allocation date") === sheetCol("Unique ID") + 1, bookOf().sheets.Ledger[1].slice(-5));
   ok("the inventory's unique ID", val(N(1), "Unique ID") === N(1) + "-EYEMED-NAEC" && val(N(2), "Unique ID") === N(2) + "-AETNA-NAEC", at(N(1)));
+  ok("2.277.0: the Plan beside them, from the submission file", sheetCol("Plan") === sheetCol("Allocation date") + 1 && val(N(1), "Plan") === "EYEMED MANUAL PLAN" && !val(N(2), "Plan"), bookOf().sheets.Ledger[1].slice(-4));
   ok("none in the file: made the same way", val(N(5), "Unique ID") === N(5) + "-EYEMED-NAEC", val(N(5), "Unique ID"));
   ok("the day it was given; nobody on it: empty", dayOf(val(N(1), "Allocation date")) === "2026-12-22" && !val(N(4), "Allocation date"), [val(N(1), "Allocation date"), val(N(4), "Allocation date")]);
   ok("on the Ledger page too", (await lrow(N(1))).uid === N(1) + "-EYEMED-NAEC" && (await lrow(N(1))).alloc_day === "2026-12-22");
@@ -121,7 +122,7 @@ S("2. The submitter: today's work in detail, earlier days as counts");
   const rid = async (i) => (await lrow(N(i))).rid, work = async (i, step) => T1("ledger.work", { id: LG.id, rids: [await rid(i)], step, comment: "Sent on the portal", mode: "Portal", reason: "Other" });
   await work(1, "submitted"); await work(2, "ar"); await sync(LG.id);
   let b = await board(T1); ok("the same day: done and still to work, only their own", b.counts_only && b.rows.map((r) => r.claim_no).sort().join() === [1, 2, 3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
-  ok("the month's Excel opens; no past ledgers", !!b.ledger.web_url && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.history));
+  ok("2.278.0: no Excel link and no past ledgers (NAEC's Submission is No)", !b.ledger.web_url && !b.ledger.path && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.web_url && !l.path) && (await T1("ledger.list", { client_id: cl.id })).ledgers.every((l) => !l.history));
   NOW += 86400000; await work(3, "submitted"); await sync(LG.id);
   b = await board(T1); ok("the next day yesterday's claims are gone from the list", b.rows.map((r) => r.claim_no).sort().join() === [3, 4].map(N).join(), b.rows.map((r) => r.claim_no));
   const m = await T1("subwork.mine", { from: "2026-12-01", to: "2026-12-24" });
@@ -148,6 +149,8 @@ S("3. Typed in the Excel: Brahmastra has it");
   ok("the person (Emp ID) typed in the Excel: the claim is on their list, given today", !!g(5) && g(5).alloc_day === "2026-12-24", g(5));
   ok("a new claim typed in the Excel: on their list, with its unique ID and date", !!g(8) && g(8).uid === N(8) + "-VSP-NAEC" && g(8).alloc_day === "2026-12-24" && val(N(8), "Unique ID") === N(8) + "-VSP-NAEC", g(8));
   ok("and it is in the counts by date", (await T1("subwork.mine", { from: "2026-12-24", to: "2026-12-24" })).days[0].client === 1);
+  at(N(8))[col("Payer")] = "HealthPlus"; await sync(LG.id); const r = await lrow(N(8));
+  ok("2.277.0: a plan's name in the sheet shows as its Carrier on the page, with the Plan; the cell stays", r.data.Payer === "BLUE CROSS BLUE SHIELD OF NEW YORK EMPIRE" && r.plan === "HealthPlus" && cell(N(8), "Payer") === "HealthPlus", r);
 }
 S("4. Everyone else as before");
 {

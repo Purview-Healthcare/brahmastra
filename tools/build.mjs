@@ -22,13 +22,13 @@ const v = crypto.createHash("sha256").update(built).digest("hex").slice(0, 10);
 const html = fs.readFileSync(HTML, "utf8");
 const tag = /<script src="app\/app\.js(\?v=[0-9a-f]*)?"><\/script>/;
 if (!tag.test(html)) { console.error("index.html has no <script src=\"app/app.js\"> tag."); process.exit(1); }
-const nextHtml = html.replace(tag, `<script src="app/app.js?v=${v}"></script>`);
+const nextHtml = require("./csp.cjs").stampCsp(html.replace(tag, `<script src="app/app.js?v=${v}"></script>`));
 
 if (process.argv.includes("--check")) {
   const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, "utf8") : "";
   const bad = [];
   if (cur !== built) bad.push("app/app.js is not built from the current app/app.jsx");
-  if (nextHtml !== html) bad.push("index.html does not point at the current app/app.js version");
+  if (nextHtml !== html) bad.push("index.html does not point at the current app/app.js version, or its content policy has old script hashes");
   if (bad.length) { console.error("Out of date: " + bad.join("; ") + ". Run: node tools/build.mjs, then commit."); process.exit(1); }
   console.log("Build is up to date (app.js " + v + ").");
 } else {

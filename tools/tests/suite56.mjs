@@ -128,7 +128,8 @@ await MONA("clients.saveResponsibility", { client_id: lake.id, dept: "ar", mode:
 const lkIds = await poolOf(2, lake.id); await give(lkIds, "Arun Agent", MONA, lake.id);
 ok("R4-C: set-up: Arun Agent is made AR responsible for Lakeview and given 2 of its claims", (await onList("Arun Agent", lake.id)).length === 2);
 await MONA("clients.saveResponsibility", { client_id: lake.id, dept: "ar", mode: "person", lead: U("Dev Agent") });
-ok("R4-C: AR responsibility moved to Dev Agent: Arun's Lakeview claims go back to the pool", (await onList("Arun Agent", lake.id)).length === 0, await onList("Arun Agent", lake.id));
+const devHas = (await onList("Dev Agent", lake.id)).map((x) => x.id || x);
+ok("R4-C: AR responsibility moved to Dev Agent: Arun's Lakeview claims go to Dev (owner, 30 Dec 2026)", (await onList("Arun Agent", lake.id)).length === 0 && lkIds.every((id) => devHas.includes(id)), await onList("Arun Agent", lake.id));
 ok("R4-C: Arun's bell says so", (await noticeOf("Arun Agent", lake.id)).length === 1);
 ok("R4-C: his Sunrise claims stay on his list", (await onList("Arun Agent", sun.id)).length === arunHeld);
 // 2. a roster project re-mapped to another client: since 2.116.0 (the owner's rule) nothing automatic takes anyone off a client, so the

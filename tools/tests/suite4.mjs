@@ -125,7 +125,7 @@ ok("and cannot open the other span", !r.ok, r);
 r = await T(async () => A("users.save", { name: "Boss Hand", first_name: "Boss", last_name: "Hand", email: "boss@purview-healthcare.com", role: "supervisor", capacity: 35 }));
 ok("admin adds a supervisor by hand with no projects", r.ok, r);
 const BO = await fresh("Boss Hand", "boss@purview-healthcare.com");
-ok("with no projects they still see everything (bootstrap accounts keep working)", (await namesOf(BO)).length === allClients.length, await namesOf(BO));
+ok("with no projects they see no client until one is picked (2.271.0; before, every client)", allClients.length > 0 && (await namesOf(BO)).length === 0, await namesOf(BO));
 r = await T(async () => TI("clients.accessRemove", { client_id: sun.id, user_id: U("Bela Agent").id }));
 ok("Tina takes Bela's share back", r.ok, r);
 ok("Bela is back to her own client", String(await namesOf(BE)) === lake.name, await namesOf(BE));

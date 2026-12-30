@@ -128,7 +128,7 @@ const r1 = put("fresh", fresh(1)), r2 = put("fresh", fresh(2, { "Entered By (Emp
   const s = await sync(); ok("read", s.ok && s.rows === 3, s);
   ok("a good row: new claim, to work", cell(r1, "fresh", "Brahmastra result") === "New claim: to work" && cell(r1, "fresh", "Problem") === "" && cell(r1, "fresh", "Row ID"), r1);
   ok("the hard ones missing: Needs fixing, named", cell(r2, "fresh", "Brahmastra result") === "Needs fixing" && /Entered By \(Emp ID\) missing; Type missing/.test(cell(r2, "fresh", "Problem")), cell(r2, "fresh", "Problem"));
-  ok("page missing: still to work, said in Problem", cell(r3, "fresh", "Brahmastra result") === "New claim: to work" && /Page No\. missing/.test(cell(r3, "fresh", "Problem")));
+  ok("page missing: a must too, said in Problem (2.291.0)", cell(r3, "fresh", "Brahmastra result") === "Needs fixing" && /Page No\. missing/.test(cell(r3, "fresh", "Problem")));
   const b = (await U.Q1.as("ledger.rows", { id: LG.id })).rows.find((x) => x.patient === "Testpatient Fax1");
   ok("on the board: the fax details, Regular submission, Vision", b.more["Primary Ins ID#"] === "INS1" && b.more.DOB === "05/06/1980" && b.more["Entered By (Emp ID)"] === "U3" && b.sheet_key === "fresh" && b.category === "Regular submission" && b.ctype === "Vision", b);
   await sync(); /* the submitter's Emp ID goes in */ const w = r1.slice(); const s2 = await sync(); ok("a second read changes nothing", s2.wrote === 0 && s2.changed === 0, s2);
@@ -136,7 +136,7 @@ const r1 = put("fresh", fresh(1)), r2 = put("fresh", fresh(2, { "Entered By (Emp
   // a fax detail corrected later is kept
   r1[at("fresh", "Auth#")] = "AU-NEW"; await sync(); ok("a corrected Auth# is read", JSON.parse((await dbRow(r1, "fresh")).data_json)["Auth#"] === "AU-NEW");
   const cnt = async (who) => (await who("ledger.faxBoard", { client_id: cl.id })).ledgers[0];
-  const x = await cnt(U.Q1.as); ok("counts by Entered By on the Submission desk", x.two && x.rows === 3 && x.by_emp.find((p) => p.emp === "U3").entered === 2 && x.fix_n === 1, x);
+  const x = await cnt(U.Q1.as); ok("counts by Entered By on the Submission desk", x.two && x.rows === 3 && x.by_emp.find((p) => p.emp === "U3").entered === 2 && x.fix_n === 2, x);
 }
 
 S("3. The submitter picks the Status in the Excel");
@@ -186,6 +186,7 @@ S("6. Assigned and worked in Brahmastra");
   ok("saved with nothing to fix", r.done === 1 && r.waiting === 0 && !r.fix.length, r);
   ok("Status, Submission Mode and Submission Comments are in the sheet", cell(a1, "ar", "Status") === "Submitted" && cell(a1, "ar", "Submission Mode") === "Portal" && cell(a1, "ar", "Submission Comments") === "Resubmitted with modifier 25" && /^Submitted/.test(cell(a1, "ar", "Brahmastra result")), a1);
   ok("AR has it back as submitted", (await rows("SELECT handoff_status FROM claims WHERE id = ?", pool[0].id))[0].handoff_status === "submitted");
+  { const c = (await rows("SELECT state, follow_up_on FROM claims WHERE id = ?", pool[0].id))[0]; ok("and waits for its follow-up date, not open for allocation (2.293.0)", c.state === "completed" && !!c.follow_up_on, c); }
   put("fresh", fresh(5)); await sync(); const r5 = sheet("fresh")[5];
   const h = await U.Q1.as("ledger.work", { id: LG.id, rids: [cell(r5, "fresh", "Row ID")], step: "client", reason: REASONS[0], comment: "Need the front of the card" }).catch((e) => ({ err: e.message }));
   ok("Need client assistance on a fresh claim", !h.err && cell(r5, "fresh", "Status") === "Need client assistance", h);
@@ -194,15 +195,25 @@ S("6. Assigned and worked in Brahmastra");
 
 S("6b. Claims go to the client card's Submission person by themselves; what they did counts");
 {
-  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.U1.id, cl.id).run();
+  await DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(U.U1.id, JSON.stringify({ submission: [U.U1.id] }), cl.id).run();
   const n0 = (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n;
   const a = put("fresh", fresh(6)), b = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U3" })), c = put("fresh", fresh(8, { Payer: "" })); await sync();
   const mine = async (who, r) => (await who("ledger.rows", { id: LG.id })).rows.find((x) => x.rid === cell(r, "fresh", "Row ID"));
-  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 1);
+  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 2);
   await sync(); ok("then the Emp ID is in the sheet", cell(a, "fresh", "Submitted by (Emp ID)") === "U1");
   ok("a name typed in the sheet stays", cell(b, "fresh", "Submitted by (Emp ID)") === "U3" && (await mine(U.U3.as, b)).mine === true);
-  ok("a row not typed fully is nobody's yet", cell(c, "fresh", "Submitted by (Emp ID)") === "");
-  c[at("fresh", "Payer")] = "VSP"; await sync(); await sync(); ok("typed fully: it goes to the submitter", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  ok("a row that needs fixing goes to the submitter too (2.287.0)", cell(c, "fresh", "Submitted by (Emp ID)") === "U1" && (await mine(U.U1.as, c)).mine === true && /Payer missing/.test(cell(c, "fresh", "Problem")), c);
+  c[at("fresh", "Payer")] = "VSP"; await sync(); ok("fixed: still theirs", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  // 2.287.0: the card's Responsible get them, not the team lead; two share
+  const card0 = (await rows("SELECT submission_lead AS l, resp_team_json AS r FROM clients WHERE id = ?", cl.id))[0];
+  const card = (lead, ids) => DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(lead, JSON.stringify({ submission: ids }), cl.id).run();
+  await card(U.Q1.id, [U.U2.id]); const d = put("fresh", fresh(16, { DOS: serial("2026-12-16") })), e = put("fresh", fresh(17, { DOS: serial("2026-12-17"), "Entered By (Emp ID)": "" })); await sync(); await sync();
+  ok("the Responsible person gets it, not the team lead", cell(d, "fresh", "Submitted by (Emp ID)") === "U2", d);
+  ok("Entered By missing: the Responsible person gets it too", cell(e, "fresh", "Submitted by (Emp ID)") === "U2" && /Entered By/.test(cell(e, "fresh", "Problem")), e);
+  await card(U.Q1.id, [U.U2.id, U.U3.id]); const more = [18, 19, 20, 21, 22, 23].map((n) => put("fresh", fresh(n, { DOS: serial("2026-12-" + n) }))); await sync(); await sync();
+  const got = more.map((r) => cell(r, "fresh", "Submitted by (Emp ID)")); ok("two Responsible: both get some, nobody else", got.every((x) => x === "U2" || x === "U3") && got.includes("U3") && got.includes("U2"), got);
+  await card(U.Q1.id, []); const g = put("fresh", fresh(24, { DOS: serial("2026-12-24") })); await sync(); await sync(); ok("nobody Responsible: the team lead", cell(g, "fresh", "Submitted by (Emp ID)") === "Q1", g);
+  await DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(card0.l, card0.r, cl.id).run();
   a[at("fresh", "Submission Comments")] = "Called the office"; await sync(); let x = await mine(U.U1.as, a);
   ok("a comment and no Status: still theirs, and it says pick the Status", !x.next_step && x.mine && /Pick the Status/.test(x.problem), x);
   a[at("fresh", "Status")] = "Not submitted"; a[at("fresh", "Date worked")] = ""; await sync(); x = await mine(U.U1.as, a);
@@ -216,6 +227,62 @@ S("6b. Claims go to the client card's Submission person by themselves; what they
   const w = (await rows("SELECT next_step, emp_id, work_day FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND next_step <> ''", LG.id)); ok("every worked row has an Emp ID and a day for the stack", w.length >= 4 && w.every((r) => r.emp_id && r.work_day), w);
 }
 
+S("6c. A status is for its own claim only (2.289.0, owner, 30 Dec 2026)");
+{
+  const same = { DOS: serial("2026-12-02") }, T = [1, 2, 3].map((n) => put("fresh", fresh(40 + n, { ...same, "Patient name": "Testpatient" + n, "Submitted by (Emp ID)": "U1" }))); await sync();
+  const id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT rid, claim_id, claim_no, status, next_step, row_no FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0];
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(T[0])], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); await sync();
+  const [r1, r2, r3] = [await of(T[0]), await of(T[1]), await of(T[2])]; ok("names that differ by a number: only the one row is sent to AR", r1.status === "sent" && !!r1.claim_id && !r2.claim_id && !r3.claim_id && r2.status === "todo" && r3.status === "todo", [r1, r2, r3]);
+  const seen = (await U.U1.as("ledger.rows", { id: LG.id })).rows.filter((x) => [id(T[1]), id(T[2])].includes(x.rid)); ok("the others say nothing of it: no Worked before, no AR", seen.length === 2 && seen.every((x) => !x.before && !x.claim_id && !x.next_step), seen);
+  await rows("UPDATE ledger_rows SET claim_id = ?, claim_no = ? WHERE ledger_id = ? AND rid = ?", r1.claim_id, r1.claim_no, LG.id, id(T[1])); await sync(); ok("a wrong tie made before goes at the next sync", !(await of(T[1])).claim_id && !(await of(T[1])).claim_no, await of(T[1]));
+  // the same name and DOS: another DOB or Type is another claim
+  const v = put("fresh", fresh(51, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 29000, "Submitted by (Emp ID)": "U1" })); await sync();
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(v)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync();
+  const w = put("fresh", fresh(52, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 29000, Type: "Medical", "Submitted by (Emp ID)": "U1" })), y = put("fresh", fresh(53, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 31000, "Submitted by (Emp ID)": "U1" })); await sync();
+  ok("another Type, another DOB: not tied to the claim sent", !!(await of(v)).claim_id && !(await of(w)).claim_id && !(await of(y)).claim_id, [await of(v), await of(w), await of(y)]);
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(w)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); ok("its own status asks for the Claim #, the other claim is left alone", /has this patient and DOS with another DOB or Type: type the Claim #/.test(cell(w, "fresh", "Problem")) && (await of(v)).status === "sent", cell(w, "fresh", "Problem"));
+}
+S("6d. Only a claim with no issue can be Submitted; the supervisor fixes the rest (2.290.0, owner, 30 Dec 2026)");
+{
+  const lead0 = (await rows("SELECT submission_lead AS l FROM clients WHERE id = ?", cl.id))[0].l; await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.Q1.id, cl.id).run();
+  const id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT rid, claim_id, status, next_step, work_json FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0];
+  const good = put("fresh", fresh(61, { DOS: serial("2026-12-04"), "Patient name": "Testpatient Clean", "Submitted by (Emp ID)": "U1" })), late = put("fresh", fresh(62, { DOS: serial("2027-06-01"), "Patient name": "Testpatient Future", "Submitted by (Emp ID)": "U1" })), noty = put("fresh", fresh(63, { DOS: serial("2026-12-04"), "Patient name": "Testpatient Notype", Type: "", "Submitted by (Emp ID)": "U1" })); await sync();
+  const all3 = [good, late, noty].map(id), chk = await U.U1.as("ledger.workCheck", { id: LG.id, rids: all3 });
+  ok("the check names what is wrong, a clean claim is not in it", !chk.issues[id(good)] && chk.issues[id(late)] === "DOS is in the future" && /Type missing/.test(chk.issues[id(noty)] || "") && chk.lead === false, chk);
+  const sub = (rids) => T(() => U.U1.as("ledger.work", { id: LG.id, rids, step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal" }));
+  const no = await sub(all3); ok("Submitted is refused, with the reason, and nothing is saved", !no.ok && /can't be submitted/.test(no.e || no.err || JSON.stringify(no)) && !(await of(good)).next_step && !(await of(good)).work_json && !(await of(late)).work_json, no);
+  const yes = await sub([id(good)]); await sync(); ok("the clean one is submitted and goes to AR", yes.ok && !!(await of(good)).claim_id && (await of(good)).status !== "problem", [yes, await of(good)]);
+  const is = (await U.Q1.as("ledger.issues")).ledgers.find((x) => x.id === LG.id), gr = (w) => is && is.groups.find((g) => g.why === w), rowNo = async (r) => (await rows("SELECT row_no FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0].row_no;
+  ok("the supervisor's red box: what is wrong, how many, the Excel rows", !!is && is.n >= 2 && !!gr("DOS is in the future") && gr("DOS is in the future").hard && gr("DOS is in the future").rows.includes(String(await rowNo(late))) && gr("Type missing").rows.includes(String(await rowNo(noty))), is);
+  ok("a submitter has no red box", !(await U.U1.as("ledger.issues")).ledgers.length);
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(late)], step: "supervisor", comment: "Please fix, it can't be submitted: DOS is in the future" }); await sync(); const l = await of(late), is2 = (await U.Q1.as("ledger.issues")).ledgers.find((x) => x.id === LG.id); ok("it is under Sent to you by the team", is2.ask_n >= 1 && is2.ask_rows.includes(String(await rowNo(late))), is2); ok("the other waits for the supervisor", l.status === "check" && l.next_step === "Need supervisor assistance", l);
+  const lead = await T(() => U.Q1.as("ledger.work", { id: LG.id, rids: [id(late)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal" })); ok("the supervisor cannot submit it either before it is fixed", !lead.ok, lead);
+  late[at("fresh", "DOS")] = serial("2026-12-05"); await sync(); const done = await T(() => U.Q1.as("ledger.work", { id: LG.id, rids: [id(late)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "DOS fixed, sent on the portal" })); await sync(); ok("fixed in the sheet: it can be submitted", done.ok && !!(await of(late)).claim_id, [done, await of(late)]);
+  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(lead0, cl.id).run();
+}
+S("6e. Missing details are typed in Brahmastra and go into the Excel (2.291.0, owner, 30 Dec 2026)");
+{
+  const lead0 = (await rows("SELECT submission_lead AS l FROM clients WHERE id = ?", cl.id))[0].l; await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.Q1.id, cl.id).run();
+  const id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0], full = (n, o) => fresh(n, { DOS: serial("2026-12-03"), "Submitted by (Emp ID)": "U1", ...o });
+  const a = put("fresh", full(71, { "Patient name": "Testpatient Nopage", "Page No.": "", DOB: "" })), b = put("fresh", full(72, { "Patient name": "Testpatient Nodob", DOB: "" })), c = put("fresh", full(73, { "Patient name": "Testpatient Typed", "Page No.": "", Status: "Submitted", "Submission date": serial("2027-01-04"), "Submission Mode": "Fax", "Submission Comments": "Sent by fax" })), e = put("fresh", full(74, { "Patient name": "Testpatient Race", "Page No.": "" })); await sync();
+  const sub = (r, fix) => T(() => U.U1.as("ledger.work", { id: LG.id, rids: [id(r)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal", ...(fix ? { fix } : {}) }));
+  const n1 = await sub(a); ok("Page No. and DOB missing: Submitted is refused and says so", !n1.ok && /DOB missing/.test(JSON.stringify(n1)) && /Page No\. missing/.test(JSON.stringify(n1)) && (await of(a)).status === "problem", [n1, await of(a)]);
+  ok("typed as Submitted in the Excel with a detail missing: it waits, not in AR", (await of(c)).status === "problem" && !(await of(c)).claim_id && /Page No\. missing/.test((await of(c)).problem), await of(c));
+  const det = await U.U1.as("ledger.details", { id: LG.id, rid: id(a) }), col = (h) => det.cols.find((x) => x.h === h);
+  ok("the boxes: the missing ones marked, the rest with their value, no work column", col("DOB").bad.length === 1 && col("Page No.").bad.length === 1 && !col("DOS").bad.length && col("DOS").value === "2026-12-03" && col("Type").options.includes("Vision") && !col("Status") && !col("AR Notes") && !det.loose.length, det);
+  const badv = async (fix) => T(() => U.U1.as("ledger.saveDetails", { id: LG.id, rid: id(a), fix })); ok("a wrong value is refused", !(await badv({ "Page No.": "abc" })).ok && !(await badv({ DOB: "2030-01-01" })).ok && !(await badv({ Type: "Dental" })).ok && !(await badv({ "Entered By (Emp ID)": "NOBODY9" })).ok && !(await badv({ Status: "Submitted" })).ok && !(await badv({})).ok && !(await of(a)).work_json);
+  const oth = await T(() => U.U3.as("ledger.saveDetails", { id: LG.id, rid: id(a), fix: { "Page No.": "4" } })); ok("another submitter's claim is not theirs to edit", !oth.ok, oth);
+  const s1 = await U.U1.as("ledger.saveDetails", { id: LG.id, rid: id(a), fix: { "Page No.": "4" } }); await sync(); ok("one detail saved: in the Excel, the status untouched, the other still asked", String(cell(a, "fresh", "Page No.")) === "4" && !cell(a, "fresh", "Status") && s1.left === "DOB missing" && (await of(a)).problem === "DOB missing" && !(await of(a)).work_json, [s1, await of(a)]);
+  const s2 = await sub(a, { DOB: "1950-02-03" }); await sync(); ok("the last detail and Submitted in one save: both in the Excel, the claim in AR", s2.ok && cell(a, "fresh", "DOB") === serial("1950-02-03") && cell(a, "fresh", "Status") === "Submitted" && !!(await of(a)).claim_id && (await of(a)).status === "submitted", [s2, await of(a)]);
+  await U.Q1.as("ledger.saveDetails", { id: LG.id, rid: id(b), fix: { DOB: "1961-05-06" } }); await sync(); ok("the supervisor adds it: the claim is clean and the submitter is told", (await of(b)).status === "todo" && !(await of(b)).problem && /can be submitted now/.test(JSON.stringify(await rows("SELECT text FROM user_notices WHERE user_id = ?", U.U1.id))), await of(b));
+  await U.U1.as("ledger.saveDetails", { id: LG.id, rid: id(c), fix: { "Page No.": "7" } }); await sync(); ok("the Excel's own Submitted goes to AR once it is filled in", !!(await of(c)).claim_id && (await of(c)).status === "submitted", await of(c));
+  await DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify({ was: "", step: "", fix: true, set: { "Page No.": 5 }, had: { "Page No.": "" }, at: 1 }), LG.id, id(e)).run(); e[at("fresh", "Page No.")] = 8; await sync(); ok("typed in the Excel meanwhile: the Excel wins", cell(e, "fresh", "Page No.") === 8 && !(await of(e)).work_json, await of(e));
+  const h = { hide_json: JSON.stringify(["Page No."]) }, g = put("fresh", full(75, { "Patient name": "Testpatient Offcol", "Page No.": "" })), had = await rows("SELECT * FROM client_columns WHERE client_id = ? AND file = 'submission'", cl.id);
+  if (had.length) await rows("UPDATE client_columns SET hide_json = ? WHERE client_id = ? AND file = 'submission'", h.hide_json, cl.id); else await rows("INSERT INTO client_columns (client_id, file, v, hide_json, at) VALUES (?, 'submission', 1, ?, 1)", cl.id, h.hide_json);
+  await sync(); ok("a column the lead took off is not asked for", (await of(g)).status === "todo", await of(g));
+  if (had.length) await rows("UPDATE client_columns SET hide_json = ? WHERE client_id = ? AND file = 'submission'", had[0].hide_json, cl.id); else await rows("DELETE FROM client_columns WHERE client_id = ? AND file = 'submission'", cl.id);
+  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(lead0, cl.id).run(); await sync();
+}
 S("7. When something is wrong with the file");
 {
   const keep = book().sheets[TWO.ar.name]; delete book().sheets[TWO.ar.name];

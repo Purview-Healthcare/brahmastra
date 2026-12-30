@@ -31,7 +31,9 @@ S("Page content policy");
   const html = fs.readFileSync(path.join(REPO, "index.html"), "utf8"), m = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/);
   ok("the page has a content policy", !!m);
   const c = m ? m[1] : "";
-  ok("scripts only from Brahmastra and the script library site", /script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https:\/\/cdnjs\.cloudflare\.com;/.test(c));
+  ok("scripts only from Brahmastra itself, and the ones written in the page by their hash (2.317.0)", /script-src 'self'( 'sha256-[A-Za-z0-9+/=]{44}'){3} 'wasm-unsafe-eval';/.test(c) && !/cdnjs/.test(html));
+  const { stampCsp } = (await import("module")).createRequire(import.meta.url)("../csp.cjs");
+  ok("the hashes are the ones of the scripts in the page", stampCsp(html) === html && stampCsp(html.replace("ALLOWED_DOMAINS: [", "ALLOWED_DOMAINS:  [")) !== html);
   ok("data goes only to Brahmastra's server and Microsoft", /connect-src 'self' https:\/\/brahmastra-api\.purviewautomate\.workers\.dev/.test(c) && /graph\.microsoft\.com/.test(c) && !/connect-src[^;]*\s(\*|https:)(\s|;)/.test(c));
   ok("no plug-ins, no base change", /object-src 'none'/.test(c) && /base-uri 'self'/.test(c));
 }

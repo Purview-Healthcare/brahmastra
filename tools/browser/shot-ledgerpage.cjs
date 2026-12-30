@@ -38,7 +38,7 @@ const OUT = process.env.OUT || "/tmp/shots";
     await led("hist", cs[0], "submission", "hist-jan", "Jan-Nov 2026", "would", 1);
     await window.__flush(); return cs.map((c) => c.name);
   });
-  const enter = async () => { await p.reload(); await t(2500); await p.evaluate(() => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger"; }); await t(2000); await p.click('.seg2 button:has-text("Ledger")'); await t(1500); };
+  const enter = async () => { await p.reload(); await t(2500); await p.evaluate(() => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = "#/handoffs?board=ledger"; }); await t(2000); await p.click('[aria-label="Desk board"] button:nth-child(2)'); await t(1500); };
   await enter();
   await p.selectOption('select[aria-label="Ledger type"]', "submission"); await t(500);
   ok("more than one client: the client list first, no rows table", await p.locator(".ledger-clients tbody tr").count() === names.length && names.length > 1 && await p.locator(".ledger-cards").count() === 0);

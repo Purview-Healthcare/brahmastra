@@ -584,8 +584,8 @@ rules 01, 03 and 04 that say where a page sits.
   whose people are in more than one scope (people.scopes); a team lead of one scope never sees it. A manager sees everyone below them in every
   scope; a team lead only the people who report to them.
 - **Stack Rank**: one stack for AR and EV, one for Payment posting, one for Submission. *All my people* ranks everyone by percentage (the totals differ).
-- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, Posting and
-  Submission on the desk page. Never on My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
+- **Everyone sees their own stack while the month runs (owner, 29 Dec 2026: "Show it to all users", server 2.254.0 / page 2.300.0).** My stack card, marked *So far, not final*: AR on My day, Posting on the desk page.
+  Submission has no card on its Submission tab, only My performance (owner, 30 Dec 2026, page 2.320.0: "remove this from submission tab", "keep in my performance"). Never on My quality. The same numbers as the team lead's report, work up to yesterday, only their own row, no rank. The month before stays as a draft until it is locked. The working is kept 10 minutes
   (op stack.mineLive, stackDraft), so a typed value can take that long to show.
 - **My performance, a tab for every user (owner, 29 Dec 2026: "show them the details of their stack, like production, quality ... time on floor, break ... do not add this in quality ... a separate tab", page 2.300.0).** AR, Submission
   and EV: a tab of its own (view mystack); Payment posting: *My stack* inside their My performance. The details (no boxes that repeat the table: owner, "why we need this if already above table is available"): the person's own row in the same table as the supervisor's Stack Rank (Posting: the Team status & Stack Rank table), no rank; a click shows how each point was worked out (owner, same day: "same format as supervisor").
@@ -747,7 +747,7 @@ reminders, and what is new.
 - **Reminders**: tasks with a time (India time). Red once the time has passed, until done or moved. Reschedule any time.
 - **Notifications**: what changed, by category. Any line can go on the list: Add to to do, or Remind me.
 - 10 minutes before its time a task shows on the screen, on any page, and once more when the time has passed: Done, Open, Reschedule, OK.
-- A person's own tasks are seen by nobody else.
+- A person's own tasks are seen by nobody else (a shared one: see Share with my team).
 - **Repeat** (2.230.0): a task with a time can come every working day, every week, or on the last working day of the month. Done brings
   the next one; Stop repeating ends it.
 - **Remind me on a claim** (2.230.0): the reminder opens that claim. No patient name goes into it.
@@ -767,7 +767,14 @@ reminders, and what is new.
   Every task a person has on To do or Reminders has Delete: the line turns red, squeezes into its middle and the gap closes (owner: "I want it to squeeze in"). Undo stays 8 seconds. A deleted
   task is not in Done; a repeating one does not come again. The automatic lines (feedback to send, a doubt waiting) have no Delete: they
   go when the work is done, so nobody can hide missed work. That part is my choice, told, not confirmed.
-(Check: suite214, suite222, suite225, shot-feedback.cjs, shot-todofilters.cjs, shot-tododelete.cjs.)
+- **Share with my team** (owner, 30 Dec 2026, server 2.280.0 / page 2.328.0): "give option to share the tasks to all the team". Team leads and
+  above, on a new task and on one they typed before. One tick for All my team, a team lead's team, or some people. The team is everyone
+  under them in Shastra (nobody there: the users on their Team page), never someone above. Each person gets their own copy, "From" the
+  giver, on To do (with a time: Reminders, repeats too). The giver sees "Shared with 12 people · 5 done", and the names with See who.
+  My choices, told, not confirmed: users can't share; a person can't delete a task given to them or take its time off (they can move
+  their own reminder) while the giver is here; the giver's Delete, Undo, new time and Stop repeating go for everyone who has not done
+  it, the giver's Done is only theirs; in-app only, no emails; a line from a notification or a claim is not shared.
+(Check: suite261, shot-todoshare.cjs, suite214, suite222, suite225, shot-feedback.cjs, shot-todofilters.cjs, shot-tododelete.cjs.)
 
 ## Ask a doubt (owner, 26 Dec 2026, server 2.237.0 / page 2.274.0)
 - Owner: "need one tab for like ask doubt to supervisors ... whomever they want to send, but hierarchy should be followed", then "no
@@ -775,6 +782,9 @@ reminders, and what is new.
 - **Who may be asked** (server, doubtTo): a biller, poster, submitter or verifier gets their team lead in Shastra, then the team leads
   and backups of their own desk on their clients. **Never a manager or above**, even one they report to or one set on the client card.
   Nobody left: the page says no team lead is set. A team lead, SME or manager gets the person they report to; with nobody set, the Vice President.
+- **A manager and above may ask every user** (owner, 30 Dec 2026: "i just have (one name) but want all the users, as i am manager"; server
+  2.282.0 / page 2.331.0): the person above them stays first and picked, then a search box over all users, their own team first. A team lead's
+  and an agent's list did not change. Sending up still goes only to the person above. A user who is asked gets **Asked to me** on the page.
 - About a claim (its link or number, up to 10), workflow or general. Claims go in only if the person may open them; whoever may not
   open one sees its number with no link. A claim has **Copy link**; `#/claim?claim_id=` opens it.
 - The one who has it answers, or sends it up to the person above them. The answer goes to the one who asked and whoever sent it up.

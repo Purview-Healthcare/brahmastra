@@ -251,7 +251,7 @@ S("The page, the docs, the version");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll(), css = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
   ok("ledger filters: the always-shown ones and More filters, chips with ×, Clear all, CSV", /More filters/.test(src) && /Clear all/.test(src) && /chip-x/.test(src) && /"In AR inventory"/.test(src) && /"Posted by"/.test(src) && /Assigned to me/.test(src));
-  ok("ledger page: Assign, Done…, the In AR inventory column", /function LedgerAssignModal\(/.test(src) && /function LedgerDoneModal\(/.test(src) && /rpc\("ledger\.assign"/.test(src) && /rpc\("ledger\.assignDone"/.test(src) && /<th>In AR inventory<\/th>/.test(src));
+  ok("ledger page: Assign, Done…, the In AR inventory column", /function LedgerAssignModal\(/.test(src) && /function LedgerDoneModal\(/.test(src) && /rpc\("ledger\.assign"/.test(src) && /rpc\("ledger\.assignDone"/.test(src) && /lsort\.Th\("ar", "In AR inventory"\)/.test(src));
   ok("claim page card: Close claim: all CPTs paid / Not all paid: keep open", /function LedgerReviewCard\(/.test(src) && /Close claim: all CPTs paid/.test(src) && /Not all paid: keep open/.test(src) && /rpc\("ledger\.reviewClose"/.test(src) && /rpc\("ledger\.reviewKeep"/.test(src));
   ok("team lead Needs attention › From ledger", /function LedgerReviewsView\(/.test(src) && /"From ledger"/.test(src) && /useRpc\("ledger\.reviewCounts"/.test(src));
   ok("the tag in the worklist and the inventory", (src.match(/<LedgerReviewTag /g) || []).length >= 2);

@@ -140,7 +140,7 @@ def build(kind, cols, nexts, reasons, modes, readme):
     layout = [{"h": h, "g": groups[h], "need": bool(req), "kind": k, "col": i, **({"opt": True} if h in NEW_COLS else {})} for i, (h, w, req, k, lst) in enumerate(flat, 1)]
     return base64.b64encode(data).decode(), layout
 
-COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 2 minutes (or press Sync now in Brahmastra).",
+COMMON = ["HOW IT WORKS", "Type your work on the Ledger sheet. Brahmastra reads it every 5 minutes (or press Sync now in Brahmastra).",
   "Pick from the dropdowns. Emp ID: pick your own Emp ID. Brahmastra writes your name from Shastra in the purple columns.",
   "Purple and Supervisor columns are Brahmastra's, and so is Balance left (a formula). They are locked: you cannot type there.",
   "The purple columns show what Brahmastra did with the row and the AR / team lead's answer.",
@@ -166,7 +166,7 @@ sb, sl = build("submission", SUB, SUB_NEXT, SUB_REASONS, SUB_MODES, ["Submission
   "ASSIGNED", "The Submission team lead assigns rows in Brahmastra (Ledger board, Assign to). The person's Emp ID is then in Submitted by (Emp ID)."])
 fb, fl = build("fax", FAX, FAX_TYPES, [], [], ["Fax entry ledger", "", "HOW IT WORKS (one row = one claim from a fax)",
   "Data entry: type each fax claim on the Ledger sheet (navy columns). Columns with * are a must. Entered By = your own Emp ID.",
-  "Brahmastra reads the sheet every 2 minutes and puts each new row on the client's Submission desk (as for every client).",
+  "Brahmastra reads the sheet every 5 minutes and puts each new row on the client's Submission desk (as for every client).",
   "The Submission person works the claim in Brahmastra and picks: Submitted, Need Client Assistance, Need AR Assistance or Pending.",
   "Brahmastra then fills the purple columns by itself: Submission status, date, comment, the submitter's Emp ID and where the claim is now.",
   "Purple columns are Brahmastra's and locked: nobody types there.", "",
@@ -206,7 +206,7 @@ def two_sheets():
             if lock: cd.fill = grey
             if k in fmt: cd.number_format = fmt[k]
             rng = f"{L(i)}3:{L(i)}{last}"; V = lambda **a: DataValidation(allow_blank=True, showErrorMessage=True, **a); dv = None
-            if lst: dv = V(type="list", formula1=f"=Lists!${lst[1]}$2:${lst[1]}$" + {"A": "3", "C": "5", "J": "5"}.get(lst[1], "600"), errorStyle="stop" if lst[0] == "!" else "warning", errorTitle="Pick from the list",
+            if lst: dv = V(type="list", formula1=f"=Lists!${lst[1]}$2:${lst[1]}$600", errorStyle="stop" if lst[0] == "!" else "warning", errorTitle="Pick from the list",
                            error="Pick a value from the list." if lst[0] == "!" else "This is not in the list. Press Yes to keep it anyway.")
             elif k in ("date", "dob"): dv = V(type="date", operator="between", formula1="DATE(1900,1,1)" if k == "dob" else "DATE(2000,1,1)", formula2="DATE(2100,12,31)", errorTitle="A date", error="Type a date, like 01/15/2027.")
             elif k == "money": dv = V(type="decimal", operator="between", formula1="-1000000", formula2="1000000", errorTitle="An amount", error="Type a number, like 125.50 (no $ or text).")
@@ -231,7 +231,7 @@ def two_sheets():
       "SUBMISSION TEAM", "Fill Submission date, Submission Mode, Status, Submission Comments, your Emp ID and Date worked. Next step fills by itself from Status.",
       "Submitted: Brahmastra checks the row and AR gets the claim back for follow up (15 days if Follow up after is empty). A fresh claim is added to AR by itself.",
       "Need AR assistance / Need client assistance: the claim goes to the AR team lead. Write what is needed in Submission Comments.", "Not submitted: stays with you. Write why in Submission Comments.", "",
-      "HOW IT WORKS", "Brahmastra reads both sheets every 2 minutes (or press Sync now). Columns with * are a must. Grey columns are locked: nobody types there.",
+      "HOW IT WORKS", "Brahmastra reads both sheets every 5 minutes (or press Sync now). Columns with * are a must. Grey columns are locked: nobody types there.",
       "The Problem column says what to fix. Do not delete a row after Brahmastra acted on it. Deleting it undoes nothing."]: rm.append([l])
     rm["A1"].font = Font(bold=True, size=14)
     for row in rm.iter_rows(min_row=2):

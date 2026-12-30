@@ -172,7 +172,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await open("#/claims"); await t(1500);
     const f = await dl(() => p.locator('.main button:has-text("Download CSV")').first().click());
     const head = fs.readFileSync(f, "utf8").replace(/^\ufeff/, "").split("\n")[0];
-    ok("Claims downloads the CSV in the Production Conso layout (one row per claim, its last entry)", /^Sr\. No,Location,Project,Practice,Uni,IG Claim ID#\/Charge ID#,Patient Name,DOS,Payer,Age,Bucket/.test(head) && /Associate Name,Status,Errors,Team Lead,Date Range,Week/.test(head), head.slice(0, 200));
+    ok("Claims downloads the CSV in the Production Conso layout (one row per claim, its last entry)", /^Sr\. No,Location,Project,Practice,Uni,IG Claim ID#\/Charge ID#,Patient Name,DOS,Carrier,Plan,Age,Bucket/.test(head) && /Associate Name,Status,Errors,Team Lead,Date Range,Week/.test(head), head.slice(0, 200));
     const f2 = await dl(() => p.locator('.main button:has-text("Brahmastra columns")').first().click());
     ok("Brahmastra's own columns are still there as a second choice", /Claim #/.test(fs.readFileSync(f2, "utf8").split("\n")[0]));
     await p.locator('.main .seg2 button:has-text("Entries")').click(); await t(2000);
@@ -457,7 +457,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const f = await dl(() => p.locator('.main button:has-text("Download CSV")').first().click());
     const txt = fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""), head = txt.split(/\r?\n/)[0];
     ok("the posting desk's Download CSV: the Payment posting file's columns in order, then the status, who sent it, when and the TAT",
-      head.startsWith("Client,UID,Date,Patient,Invoice,Insurance,Location,CPT,Billed,Balance,Check / EFT #,Check / EFT date,Payment type,Posted date,Allowed,Paid,Adjustment,Adjustment reason,Deductible,Co-insurance,Co-pay,Patient responsibility,Write-off,Balance after posting,")
+      head.startsWith("Client,UID,Date,Patient,Invoice,Carrier,Plan,Location,CPT,Billed,Balance,Check / EFT #,Check / EFT date,Payment type,Posted date,Allowed,Paid,Adjustment,Adjustment reason,Deductible,Co-insurance,Co-pay,Patient responsibility,Write-off,Balance after posting,")
       && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT,AR SAAG,AR note$/.test(head), head);
     ok("...with the claim just posted: its check number, Posted, Completed: payment posted, sent by Arun Agent", txt.includes(c.claim_no) && /,Posted,/.test(txt) && /Completed: payment posted/.test(txt) && /Arun Agent/.test(txt), txt.slice(0, 600));
     ok("...named after the desk and the tab", /^Payment posting - Completed - \d{4}-\d{2}-\d{2}\.csv$/.test(path.basename(f)), path.basename(f));
@@ -528,6 +528,15 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
   });
 
   S("New client from the screen");
+  // owner, 29 Dec 2026: Report columns first, then Workflow, are a must: every file needs a yes, and the workflow a pick
+  const mustSteps = async (m, files) => {
+    ok("Report columns comes first, then Workflow, both red", (await m.locator("details.opt-fold.must.need").evaluateAll((l) => l.map((x) => x.id).join())) === "pstep-cols,pstep-wf" && (await m.locator('button:has-text("Create client")').isDisabled()));
+    await m.locator('.need-chip:has-text("Report columns")').click(); await t(900);
+    for (let i = 0; i < files; i++) { await m.locator('#pstep-cols button:has-text("Keep it as it is")').click(); await t(250); }
+    ok("after the last file it is green and Workflow opens, with nothing picked", (await m.locator("#pstep-cols.done:not([open])").count()) === 1 && (await m.locator("#pstep-wf.need[open]").count()) === 1 && (await m.locator('#pstep-wf input[type=radio]:checked').count()) === 0);
+    await m.locator('#pstep-wf label:has-text("Changes needed")').click(); await t(150); ok("Changes needed asks for the words", (await m.locator('.need-chip:has-text("Workflow: write the change")').count()) === 1);
+    await m.locator('#pstep-wf label:has-text("Standard workflow")').click(); await t(200); ok("Workflow is green", (await m.locator("#pstep-wf.done").count()) === 1);
+  };
   await step("newclient", async () => {
     await as("admin");
     await open("#/clients"); await t(1500);
@@ -542,16 +551,20 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await m.locator('label.scope-opt:has-text("AR follow-up")').click(); await m.locator('label.scope-opt:has-text("Payment posting")').click();
     ok("the optional steps are closed lines", (await m.locator("details.opt-fold").count()) >= 6 && (await m.locator("details.opt-fold[open]").count()) === 0);
     await m.locator("#pstep-3 > summary").click(); await t(150);
-    await m.locator('input[placeholder^="Location name"]').fill("Main Office"); await m.locator('button:has-text("Add")').first().click();
+    await m.locator('input[placeholder^="Location name"]').fill("Main Office"); await m.locator('#pstep-3 button:has-text("Add")').first().click();
     const tg = m.locator('.need-num input[aria-label$=" target"]'); ok("no target box for Payment posting (AR only)", (await tg.count()) === 1, await tg.count()); await tg.nth(0).fill("45");
     const tat = m.locator('.need-num input[aria-label$=" TAT"]'); ok("a TAT box for Payment posting, in working hours, starting at 24", (await tat.count()) === 1 && (await tat.inputValue()) === "24", await tat.count());
     const row = (l) => m.locator('.need-desks tr:has(td:first-child b:text-is("' + l + '"))');
     await pick(row("AR follow-up"), "Tina Lead");
     const doer = async (k, name) => { await m.locator("#need-team-" + k + " .combo-ctl").click(); await t(200); await p.keyboard.type(name); await t(250); await p.locator('.combo-item:has-text("' + name + '")').first().click(); await t(250); };
-    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^3 still needed: AR follow-up responsible \(who does the work\) Payment posting team lead Payment posting responsible \(who does the work\)$/.test(await left()), await left());
+    ok("who does the work is a must for every scope (owner, 29 Dec 2026)", /^7 still needed: AR follow-up responsible \(who does the work\) AR follow-up: show or hide the files Payment posting team lead Payment posting responsible \(who does the work\) Payment posting: show or hide the files Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()), await left());
     await doer("ar", "Arun Agent"); await doer("posting", "Cara Agent");
-    ok("a name in the bar goes to its box", /^1 still needed: Payment posting team lead$/.test(await left()) && (await m.locator(".need-chip").click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
+    // owner, 30 Dec 2026: a must for each scope, nothing picked at first
+    ok("show the ledger and production files to the team? is asked for each scope, with the people's names", (await m.locator(".files-show-row").count()) === 2 && (await m.locator(".files-show-row input:checked").count()) === 0 && /Cara Agent/.test(await m.locator("#need-see-posting").innerText()), await m.locator(".files-show-box").innerText());
+    await m.locator('#need-see-ar label:has-text("Yes, show")').click(); await m.locator('#need-see-posting label:has-text("No, hide")').click(); await t(200);
+    ok("a name in the bar goes to its box", /^3 still needed: Payment posting team lead Report columns: 3 files to go through Workflow: standard or changes$/.test(await left()) && (await m.locator(".need-chip").first().click(), await t(700), await p.evaluate(() => !!document.activeElement.closest("#need-lead-posting"))), await left());
     await pick(row("Payment posting"), "Snail Post");
+    await mustSteps(m, 3);
     ok("all filled: the bar and the box say so", /Everything needed is filled/.test(await left()) && (await m.locator(".need-box.ok").count()) === 1);
     for (const n of ["6", "8", "9"]) await m.locator("#pstep-" + n + " > summary").click(); await t(200);
     ok("the auditors can be picked before Create client", (await m.locator('#pstep-6 .auditor-t tbody tr').count()) === 2);
@@ -567,9 +580,10 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("the client is created", /Dr\. Montella Eye Care/.test(await p.innerText(".main")));
     const after = p.locator(".overlay .modal").first();
     ok("the card stays open on the new client, as Edit profile", (await p.locator(".overlay .modal").count()) === 1 && /Edit profile · Dr\. Montella Eye Care/.test(await after.innerText()) && (await after.locator(".made-note").count()) === 1 && (await after.locator(".profile-nav .must-tag").count()) === 4 && (await after.locator(".need-box").count()) === 0, (await p.locator(".overlay .modal").count()) && (await after.innerText()).slice(0, 200));
+    ok("Edit profile has Report columns, then Workflow, open and in the list (owner, 30 Dec 2026)", /6\. Report columns[\s\S]*7\. Workflow[\s\S]*8\. Quality & Audit/.test(await after.locator(".profile-nav").innerText()) && await after.locator("#pstep-cols .cols-body").isVisible() && await after.locator('#pstep-wf button:has-text("Open the workflow")').isVisible());
     const made = (await rpc("clients.list")).clients.find((c) => c.name === "Dr. Montella Eye Care") || {};
     ok("the AR biller and the quality target typed before Create client are saved", (made.team || []).length === 1 && Math.abs((made.qa_target || 0) - 0.97) < 0.001, { team: made.team, qa_target: made.qa_target });
-    ok("shared with Leo (can edit), the digest off, and who does the posting saved, all with Create client", (made.access || []).some((a) => a.name === "Leo Lead" && a.level === "edit") && (made.mails_off || []).join() === "digest"
+    ok("shared with Leo (can edit), the digest off, and who does the posting saved, all with Create client", (made.access || []).some((a) => a.name === "Leo Lead" && a.level === "edit") && (made.mails_off || []).join() === "digest" && made.files_show.ar === "yes" && made.files_show.posting === "no"
       && ((await rpc("raci.list")).rows.find((r) => r.client_id === made.id).desks.find((d) => d.key === "posting").r || []).map((x) => x.name).join() === "Cara Agent", { access: made.access, off: made.mails_off });
     await after.locator('button:has-text("Cancel")').click(); await t(400);
     await as("snail");
@@ -592,6 +606,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pick(row(), "Tina Lead");
     ok("a verifier is a must (owner, 29 Dec 2026)", await m.locator('button:has-text("Create client")').isDisabled());
     await m.locator("#need-team-ev .combo-ctl").click(); await t(200); await p.keyboard.type("Arun Agent"); await t(250); await p.locator('.combo-item:has-text("Arun Agent")').first().click(); await t(250);
+    await mustSteps(m, 1);
     ok("one supervisor is enough: Create client is on, no folder needed (2.153.0)", !(await m.locator('button:has-text("Create client")').isDisabled()) && !/second Eligibility Verification supervisor|appointment sheets folder \(the whole/.test(await m.innerText()));
     await row().locator(".need-backs .combo-ctl").first().click(); await t(200); await p.keyboard.type("Leo Lead"); await t(250); await p.locator('.combo-item:has-text("Leo Lead")').first().click(); await t(250);
     await m.locator("#pstep-7 > summary").click(); await t(200);

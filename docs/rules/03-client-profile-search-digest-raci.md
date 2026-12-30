@@ -27,6 +27,14 @@ if that person leaves, the next save gives it to the biller).
 - **Needs attention by category (2.127.0).** Needs attention › Claims lists its categories on the left: Escalations, Client
   to send, Sent back split by who sent it (Posting, Submission (with the 48-hour check), Rejections, and the admin returning a
   whole desk, counted on its own) and **Every desk together**.
+- **Filters and sorting on every Needs attention list (owner, 30 Dec 2026, page 2.339.0: "need more filter option & a filter
+  direclty in tab to A to z").** Named biller can't take it, Flagged by billers, every Sent back list, Client requests, From ledger
+  and Repeat denials: Search (claim #, account, patient, payer, note), Payer, Biller and the list's own (why, who sent it, last
+  status). More filters: Location, DOS from / to, Balance from / to, Times returned; one with nothing to choose between is not
+  shown. The number at a choice is the rows left with the other filters on. Clear filters takes all off, the Received date too.
+  Every heading sorts, A to Z, then Z to A (dates and amounts: smallest first); empty cells are last both ways; until a heading is
+  pressed the oldest is on top. Sent back and Client requests also show Payer and Balance. The CSV has the rows shown, in that
+  order; the counts on the left stay the whole list. (Tests: suite271, shot-attnfilters.cjs.)
 - **3+ follow-ups, still open is a Claims filter (owner, 21 Dec 2026, server 2.201.0 / page 2.217.0):** "Remove 3+ follow up claim
   tab from need attention tab & add this to filter in Claim tab" and "one drop down where they can see claims follow with 3, 4, 5
   and can enter their number". Claims has a Follow-ups box for team leads: Any, 3+, 4+, 5+ follow-ups, still open, or Type a
@@ -60,29 +68,34 @@ if that person leaves, the next save gives it to the biller).
 - **The rest is folded** (a click opens it): People and desks (change who works it, AR billers, sharing), Files (OneDrive,
   production files, ledgers, QA tracker), Day summary email, EV folders (EV clients), Locations. "People and desks" opens by
   itself when a link points to it.
-- **Edit profile has every setting**, 9 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
-  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Quality & Audit, 7 Files,
-  8 Sharing, 9 Emails. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
+- **Edit profile has every setting**, 11 steps on the left with ✓ done or ! to fill (a click goes to the step; new order by the
+  owner, 24 Dec 2026, page 2.260.0): 1 Details, 2 Scope of work, 3 Locations, 4 Target and TAT, 5 RACI, 6 Report columns,
+  7 Workflow, 8 Quality & Audit, 9 Files, 10 Sharing, 11 Emails. Report columns and Workflow are their own steps since 30 Dec 2026 (page 2.334.0,
+  owner, with a picture of the two on Add client: "this is not availble for exsting clients"); on a client that is there they are not a must. Save profile saves 1 to 4 and the Accountable names; the rest saves on its own.
 - **RACI is one step** (owner: "all the racy details should be available like a tab name racy and sub tabs"): **All** shows every desk
   with all four letters. **Responsible**: who does the work, a line a desk, saved at once (AR = the client's billers, the others from
   Purview Shastra until changed). **Accountable** (Must): the team lead and two backups of each desk.
   **Consulted** (up to 5) and **Informed** (the VP always, and one more) are the same for every desk. Save RACI keeps the card open.
-- **An auditor for each scope** (step 6, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
+- **An auditor for each scope** (step 8, owner, 24 Dec 2026, server 2.227.0): a line a scope shows its responsible people, then
   "Select the auditor". The scope's team lead is suggested first. Who does that scope's work cannot be picked. **Submission lists every
   team member too, its own people included** (owner, 29 Dec 2026, server 2.263.0): a member picked gets an Audit tab with the Submission
   claims, rebuttals and rework of that client, no dashboard and no PIP column, and can never audit a claim they worked. For Payment
   posting, Rejections and EV an auditor is an SME or above; (Check: suite245.) an EV-only person audits EV only. They get a bell line, see the client view only, and audit that scope (Rejections
   are audited with Submission). The step shows ! until every scope has one; it does not make the profile incomplete. Who could audit
   before still can. The "also audit" tick boxes are off the page; what a client had saved stays. (Check: suite211.)
-- **Files is one step** (step 7; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
+- **Files is one step** (step 9; it was OneDrive folders, EV folders and Ledgers & QA tracker): the client card's Files table by team,
   each line with what it is in plain words, if this month is ready (✓) or needs someone (!), Open, and ⋯ (Sync now, Copy path, Edit,
   ledger steps). "More for EV" has a location's own folder and next month's links.
 - **Add client has one needed box on top** (owner, 22 Dec 2026, page 2.240.0; replaces the numbered step list of 2.174.0 on Add
   client only): "Needed to create the client" holds the client name, the work (tick one or more) and, for each ticked desk, its
   target or TAT, its team lead and **who does the work (responsible), at least one person for every scope** (owner, 29 Dec 2026, page
-  2.307.0: without them the client cannot be created; the server refuses it too; backups optional). An empty needed box is red. A bar
+  2.307.0: without them the client cannot be created; the server refuses it too; backups optional). Under the
+  desks: **Show the ledger and production files to the team?**, Yes or No for every scope but EV, nothing picked at first (owner, 30 Dec
+  2026, page 2.324.0; docs/rules/04, end; later in Edit profile, step 2). An empty needed box is red. A bar
   that stays at the bottom of the screen names what is left (a click goes to that box), and Create client turns on when nothing is
-  left. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
+  left. Under the box, **1. Report columns** and then **2. Workflow** are needed too (owner, 29 Dec 2026, page 2.313.0: "this workflow &
+  report column is must & first report column should come"): red till done. Every report file of the ticked work needs a yes (Keep it as it
+  is, or Use these columns); Workflow needs a pick, nothing is picked to start with. The other steps are closed lines under "Optional". What is needed is the same as before. Quality & Audit (the auditors, quality target), **Sharing** (pick people,
   View only or Can edit) and **Emails** (who gets the day summary, preview, send me a test, each email On or Off) are filled before
   Create client and saved with it (owner, 29 Dec 2026). After Create client the card
   stays open on the new client as Edit profile, to finish any step there.
@@ -90,7 +103,7 @@ if that person leaves, the next save gives it to the biller).
 - **OneDrive (owner, 16 Dec 2026, server 2.165.0):** every client also gets **QA › QA AR and QA EV** (Payment posting and Submission QA
   later) and, with EV, its **Eligibility Verification** folder. A new client gets this month's Production file for each scope it has
   and the AR QA tracker at once; the hourly job makes any that are missing (existing clients too). A new month's AR QA tracker goes in
-  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 7
+  Brahmastra Clients › Client › QA › QA AR (same format); one already made stays where it is. The client card and Edit profile step 9
   have an **Open folder in OneDrive** link for each scope folder (the year and month are picked inside).
 - **Posting QA sheet (owner, 17 Dec 2026, server 2.179.0):** a client with Payment posting also gets **QA › QA Posting**. Each
   month Brahmastra makes "QA - <Client> - Posting - <Mon YYYY>.xlsx" there and writes the posting audits into it every hour
@@ -99,6 +112,9 @@ if that person leaves, the next save gives it to the biller).
 - With the client's team leads (or SMEs) turned off, only its QA people (and the admin) audit it. The Audit dashboard of one
   client uses its quality target as the pass mark. A change is in the client's change history ("Quality & Audit").
   (Check: suite107.)
+
+- **Report columns (owner, 29 Dec 2026, page 2.313.0):** Add client and the client card let the leads remove or add columns in each
+  report file of the client. Rules: 07 "Each client's own report columns".
 
 #### Search, the bell, phones, signing out
 
@@ -178,6 +194,13 @@ team leads and up first, at the email on their Brahmastra account), and kept in 
 (Manage › Feedback inbox, with a count of new ones), where they open the files and mark each one done.
 If an email does not go out, the feedback is still in the inbox and says so. Only an admin changes who gets
 it, from the inbox.
+
+**The response goes back (owner, 30 Dec 2026, server 2.284.0 / page 2.333.0: "give option respond to feedback & feedback response should be sent
+back").** Each card in the inbox has **Respond**: write it, then **Send and mark done**, or **Send** to keep it open. It can be answered more than
+once, also when done. The person who sent the feedback gets it by email and as a line in To do, and reads it on **My feedback › What I
+reported** (all they sent, with Waiting, Responded or Done). The Feedback window links there. Only the people who read the inbox can respond;
+each person sees only their own feedback. If the person has left Brahmastra the server says so and nothing is saved. The inbox says when the
+email did not go out. Table feedback_replies; ops feedback.respond, feedback.mine. (Check: suite268, shot-fbreply.cjs.)
 
 #### Crossover access (Shared with)
 
@@ -298,11 +321,11 @@ Owner: "let's create one standard workflow ... if everyone will look at the work
 changes, they'll let me know." Every client follows the one standard workflow: the chart is the Workflow tab's own (AR, Payment posting,
 Submission, Rejections, Eligibility Verification), drawn from the client card, showing only the work the client has.
 
-- **New client:** the first line under Optional is **Workflow**: "This is the standard workflow. If this client needs any change, write it
+- **New client:** the needed line after Report columns is **2. Workflow**: "This is the standard workflow. If this client needs any change, write it
   here. It goes by email to the people set to receive feedback (and to their Feedback inbox)." **See the standard workflow** opens the chart
-  for the work ticked. Pick **Standard workflow, no changes** (the default) or **Changes needed** with a few words; the change is sent when
-  Create client is pressed. Changes needed with no words stops Create client with a message.
-- **Client card:** a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
+  for the work ticked. Pick **Standard workflow, no changes** or **Changes needed** with a few words; the change is sent when
+  Create client is pressed. Create client stays off until one is picked, and until the change has words.
+- **Client card:** **Report columns** (badge Standard columns, or how many reports are changed), then a **Workflow** line above People and desks, with a badge: **Standard workflow**, **Changes asked · waiting**, or
   **Standard + changes done**. Inside: every change asked (who, when, done by), **Open the workflow**, **Ask a change** (team leads and up who
   can edit the client), and **Mark done** / **Open it again** (only the feedback people and the admin).
 - **The email** goes to the feedback people (Settings › Feedback, else Shreya and Sweety): "Workflow change asked: <client>", the scopes,

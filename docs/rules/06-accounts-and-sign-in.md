@@ -90,7 +90,9 @@ setting is needed. Sessions last at least 24 hours after the last use and extend
   session from before 2.121.0 keeps working and is kept as its hash at its next use.
 - **CORS**: only the app's own address (the origin of `APP_URL`) and a page on this computer (localhost, 127.0.0.1) may
   call the API from a browser; without `APP_URL`, any page, as before.
-- **The page's scripts from cdnjs** (React, ReactDOM, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
+- **SheetJS (reads and makes Excel files)** is kept in the app: `lib/xlsx-0.20.3.full.min.js` (owner, 29 Dec 2026, page 2.314.0). The one on
+  cdnjs (0.18.5) has two known holes and newer ones are only on cdn.sheetjs.com. A new version: replace the file, its hash in index.html and tools/package.json.
+- **The page's scripts** (React and ReactDOM from cdnjs, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
   and `crossorigin="anonymous"`, so a changed file is not run.
 - **meta.info** gives the signed-out only whether codes are on; the allowed domains, the email provider and the sender
   mailbox only after sign-in.
@@ -198,6 +200,32 @@ Save, and deploy if the editor asks.
   stay, and the Feedback inbox says the files were removed.
 - **Stronger password storage** is the PASSWORD_PBKDF2 variable (needs the Workers Paid plan), on in `wrangler.toml` since 28 Dec
   2026 (owner: "it's a paid one go ahead"); each password is stored the stronger way at the person's next password sign-in.
+- **Second sign-in check (owner, 30 Dec 2026, 2.273.0, security check point 4).** The admin and team leads (and everyone above) type a code sent
+  to their email after their right password, once in 20 hours on each browser (SECOND_HOURS). Billers do not. No email, or it does not arrive:
+  a sign-in code from whoever leads them works in the same box. Changing the password ends every browser's trust. If emails stop for everyone,
+  the admin sets `SECOND_CHECK` to `off` in the Worker's variables. Email code and Forgot it? stay one step: the code is the proof.
+- **The lock is for the network (point 7, 2.273.0).** Five wrong passwords lock the account for an hour on the network they came from; the person
+  signs in from another as usual, and Email code works everywhere. 25 wrong ones in an hour from all networks together lock it everywhere.
+  One IPv6 network (/64) counts as one address. This replaces "five wrong passwords lock the account" wherever it is said below.
+- **The name search shows less (point 8, 2.273.0).** To anyone: the name, the designation (owner, 30 Dec 2026, 2.275.0) and a part of the email. An Emp ID finds its person only typed whole.
+  Whether a password is set is not shown: everyone sees the password box and "First time here, or forgot it?".
+- **Company domains come from Shastra (point 14, 2.273.0).** Of the addresses `ALLOWED_DOMAINS` lets in with a `*`, only the domains two or more
+  working people have in the roster are taken (kept at every sync, shown on the Roster screen). Anyone else: Extra sign-in emails.
+- **Added by hand with no projects (point 13, 2.273.0):** a team lead sees no client until one is picked, set on them or shared with them.
+- **Audit trail (point 12, 2.273.0):** also a set or changed password, signing out, and opening a client's claim list (one line an hour, never what was
+  searched). A line that cannot be kept, and 40 wrong passwords or 5 locks in an hour, are emailed to the admin (numbers only). Start fresh keeps
+  the claims' history in `claim_events_kept`, off the screens.
+- **The page's scripts (point 9, page 2.319.0)** all come from the app itself (`lib/`, see THIRD-PARTY.txt); the ones written in index.html are allowed
+  by their hash, which `node tools/build.mjs` stamps. After any change to index.html, run it. This replaces what is said of cdnjs below.
+- **New passwords are checked by the server (owner, 30 Dec 2026, 2.273.0, security check point 5).** 8 to 200 characters, wherever one is
+  set: sign up, first password, change password, a temporary one from the admin. The page sends the new password with its hash, over
+  https and only then (signing in still sends the hash only); the server checks the length and that the two match, and keeps and logs
+  only the salted hash. A page opened before this version is told to reload. Older short passwords still sign in.
+- **Current password tries are counted (point 6).** In Change password, a wrong current password counts as a wrong one at sign-in does:
+  the tries left are shown, five in a row lock the account for an hour, each is in the audit trail.
+- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.319.0).** It is kept in the tab's own storage: a reload keeps it, a new
+  tab or a closed one asks again, and Third Eye, Drishti and other pages on the same address do not find it in the shared storage. What an
+  older version left there is removed on opening.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
   what was typed.
 - **Snow after sign in (owner, 22 Dec 2026, page 2.228.0):** right after a person signs in, snowflakes fall for 8 seconds with a
@@ -213,8 +241,11 @@ Save, and deploy if the editor asks.
   middle it says how many days are left: "6 days to go" on 26 Dec down to "1 day to go" on 31 Dec, only that line. On 1 Jan it says "Here is 2027" and "Cheers to the possibilities" (the owner's words).
   No name, no percent. The owner tried an arrow and a calm ash greeting and chose the fireworks.
   **Firecrackers under the box (owner, 28 Dec 2026, page 2.287.0):** a chakri, an anar, a string of red crackers and a rocket stand under the sign-in box with a "Light it" button. A click on
-  one lights it, the button lights the next one; the fuse burns, it goes off, and a fresh one comes back. The sparks stay behind the box. No sound. They hide while there is no room under the box (a long
+  one lights it, the button lights all four one after the other; the fuse burns, it goes off, and a fresh one comes back. No sound. **Big (owner, 30 Dec 2026, page 2.315.0: "crackers are so small", "small effect, difficult to notice"):** on a computer the box stands higher so the crackers get
+  a big place; sparks and fireworks are drawn in front of the box and over the whole page, and clicks and typing go through them. They hide while there is no room under the box (a long
   list of names, a small phone) and are not shown with reduce motion.
+  **Day of the year (owner, 30 Dec 2026, page 2.327.0: "364/365"):** one small gold line under 2027: "Day 364 of 365" on 30 Dec, "Day 365 of 365" on 31 Dec (India time). On 1 January "1st day of 2027" under
+  "Happy New Year". A big "364/365" in the middle was "too messy not classy". dayOf() in lib/newyear.js.
   **Lantern sky (owner, 28 Dec 2026):** behind the page is a lake at night with paper lanterns that rise slowly, 26 Dec to 1 Jan, in every theme. They fade out behind words.
   **Wish lantern on 1 January (owner, 28 Dec 2026, server 2.243.0):** under the box a lantern stands with "Make a wish for 2027" (60 letters). "Let it go" sends it up to the others. The wish waits in that tab and is saved to
   the account of the person who signs in (wish.save, table ny_wishes; the last wish counts). Only its own person sees it: no page or op shows it to a lead or the admin. From 31 Dec 2027 to 7 Jan 2028

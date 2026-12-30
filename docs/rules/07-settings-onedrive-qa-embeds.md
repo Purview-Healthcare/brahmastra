@@ -90,6 +90,49 @@ sign-in emails). Optional Worker variables: `REPORTS_OWNER` (default `Purviewaut
 Sasha's Third Eye and Drishti still keep their own folders where they were: **Brahmastra Reports / Team lead /
 Client / QA tracker, Quality insights, SLA & KPI** (moving them needs changes in those two apps).
 
+## Each client's own report columns (owner, 29 Dec 2026, server 2.268.0 / page 2.313.0)
+
+Owner: "for every scope of work ... a particular lead wants to add some additional column or wants to remove a column ... something
+like workflow", at client creation and later, for all scopes and all clients; "the moment that change is being done, then accordingly
+the file should be updated".
+
+- **Report columns** is one step a report file: AR Production file; Payment posting ledger and Production file; Submission ledger and
+  Production file; Rejections; the EV appointment sheet (or the month's EV sheet). Each step: the columns to tick off or on, own new
+  columns (Text, Number, Amount, Date, List, Yes / No), and the Excel's header as it will be, with its real letters.
+- **Where:** Add client › 1. Report columns (a must since page 2.313.0: every file needs a yes; saved with Create client); a client that is there: the client card's **Report columns** line, just above Workflow, and Edit profile step 6 (owner, 30 Dec 2026, page 2.334.0: "this is not availble for exsting clients"; it was hidden in Files and ⋯);
+  the Ledger page's **Columns** button.
+- **Who:** the client's AR team lead (and backups) and admins every file; the lead of Payment posting, Submission (Rejections too) and EV
+  their own files. The rest look only. Each change is in the change history and rings the other leads' bell.
+- **Removed is hidden, never deleted:** ticked on again, the column is back with its data. **No locks** (owner,
+  30 Dec 2026, server 2.286.0 / page 2.335.0: "No locks has to be there because if anyone doesn't want certain columns they should be able to
+  remove it"): any column can go, only one must stay. The page says what Brahmastra uses it for. A ledger row is never "Needs fixing" for what
+  sits in a hidden column (`colsQuiet`); without Next step (REC: Status) a claim stays open; without Paid no claim closes by itself.
+- **A ledger waits for its columns** (owner, same day: "Incorporate edit changes to the sheet, without it sheet should not be created, which is
+  any sort of a ledger"): a client's first Posting or Submission ledger is made only after its columns are gone through, kept or changed
+  (`colsWait`), with the changes in it. Add client sends them with Create client. The client card says "not made yet"; the button there is
+  *Keep it as it is, make the ledger* or *Save and make the ledger*. A client that has had the ledger goes on every month as before.
+- **Dropdown choices** (owner, same day: "for whatever columns there are dropdowns ensure that that's also being shown in the same section"):
+  under the columns, every drop down of the file (`colsLists`): tick a choice off, add new ones, back to standard. They go in the Excel's
+  hidden Lists tab (`lists_json`), and Brahmastra's own Mode and Reason boxes offer the same. An added Next step (REC: Status) keeps the claim
+  open, to check. Not changed here: Location, Payer, Emp ID (filled by themselves) and AR's Status, Sub Status, Action (SAAG, the same for
+  every client). A day's EV sheet made before 30 Dec 2026, and REC's January 2027 ledger for Type, Mode and Status, keep their old choices
+  in the Excel. (Check: suite270, shot-cols.cjs ONLY=choices.)
+- **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
+  ledger's Update status box. Never a must. Typed in the ledger's Excel, they show on the Ledger page. A List is a dropdown in
+  Brahmastra only, not in Excel.
+- **When:** this month's file changes right after the save, and every new file has them from the start. Older months stay. A file that
+  is busy (open and locked) is tried again by itself.
+- **EV clients whose team keeps its own sheets** change their own blank sheet; Brahmastra copies it.
+- **Carrier and Plan are two columns** (owner, 30 Dec 2026, server 2.277.0 / page 2.323.0: "better to have carrier name & plan name both
+  separately ... this is why we are asking supervisors to select row names of all the scopes of report while creating client card"). Every
+  download has Carrier and Plan side by side where it had one Payer or Insurance. With one client picked, a desk's Download CSV follows
+  that client's report columns: taken off is out, own columns come last. In the OneDrive production files Payer / Insurance keeps its
+  title (the team's lookups read it) and Plan is a standard column after the last one; a lead can take it off, and a client's own older
+  Plan column stays theirs. Rows written before this have no Plan. The Third Eye and Drishti feeds, the check-wise posting CSV, the
+  client report and the Submission QA tracker keep one name. (Check: suite256.)
+- Code: COLS_FILES, colsLayout, colsApply, colsCron in worker.js; ops columns.get / save / added; tables client_columns and
+  client_column_files; page ReportColumns, OwnCols. Tests: suite249, shot-cols.cjs.
+
 ## The QA tracker and quality everywhere (2.128.0)
 
 Every active client gets one **QA tracker** a month (AR), made by Brahmastra in the Purviewautomate OneDrive under the
@@ -326,6 +369,11 @@ same; typing another email makes it a typed one again. Never put the secret in t
 arrives, sign out and try **Sign in with a code**.
 - **Files table on the client card (owner, 21 Dec 2026, 2.199.0 / page 2.215.0: "current ledger path, then sync now, next edit ... give it for everyone"; picture approved: "GOOD TO GO").** One table under Files, one line a file or folder, by team: AR (AR inventory, AR production, AR QA), EV (EV production, EV QA: this month's whole-client EV folders), Submission (Submission ledger, Submission QA, Rejection ledger), Payment posting (Posting ledger, Posting QA, Denial EOB folder). Owner: the Posting and Submission ledgers are the production files (no second line); Rejections is its own team (its line is the Rejections production file, named Rejection ledger); inventory only for AR. Each line: current path, Open, Sync now (ledgers, EOB folder, AR production and Rejection ledger write waiting rows, AR QA reads the tracker, EV reads the folders) or Copy path, Edit. Edit (admin or the client's team lead): type a path (Brahmastra Clients › Client › ...), paste a OneDrive link, or pick it from OneDrive (files.browse). A folder line takes a folder in Brahmastra's OneDrive that no other client uses (not the client's top folder); it is kept for good (hand-set, never made again). A ledger line takes an Excel file; the ledger is read again from the start, and once Brahmastra has acted on its rows the ledger keeps its file. A hand-set AR QA or Posting QA folder gets the next month's QA file; this month's stays. Every client also gets QA › QA Submission. Rare ledger steps (title, Turn Live / Test mode, Names to Emp IDs, Make this month's ledgers, Import past ledger) sit in the ⋯ menu; every ledger, past ones too, stays under "All ledgers". Suite193.
 - **Edit: Create new or Select from OneDrive (owner, 21 Dec 2026, 2.203.0 / page 2.219.0: "when we click on edit, give option to create new ledger, select ledger from OneDrive. remove change the title name & do it for all ledgers & production file").** Edit on a ledger line: Create new ledger (a new file from the template next to the old one, named "(2)", "(3)" ...) or Select ledger from OneDrive (pick, type or paste). A picked file must have the Ledger sheet (the production file is refused: another layout). If Brahmastra already acted on rows of the old file, the old ledger is kept as a past ledger ("(old file)", Test mode) and a new ledger of the month reads the new file; otherwise the ledger switches and reads the file from the start. Edit on AR production and the Rejection ledger: Create new file / Select file from OneDrive for this month (new rows go there; files.current shows it). "Change the title" is gone from the Files table. A sync that cannot read the Ledger sheet says why (not a ledger file, or the file is gone) and to use Edit.
+- **Only the client's own OneDrive folder (owner, 29 Dec 2026, server 2.269.0, security check).** Everyone but the admin points a client only at files and
+  folders inside that client's own folder (Brahmastra Clients › Client): picking, typed paths and pasted links, on the Files table (odMine, odInside). The
+  picker does not go above it. EV folders kept elsewhere (Dental Client › Costa ...): the admin adds the first one; after that the client's supervisors add the
+  next months, when only the month or the year in the path is different (odPlace). Sheets made ahead: a place or blank sheet outside is the admin's to pick, and
+  the folders under such a place too. What is linked already keeps working. Test: suite250.
 - **EOB, not Denial EOB (owner, 21 Dec 2026: "keep the name of that folder as EOB everywhere").** The folder is Production › Payment posting › EOB; a client's old "Denial EOBs" folder is renamed in OneDrive by the hourly folder job (its link stays). Every label says EOB (EOB folder, EOB missing).
 - **A ledger can read the production file (owner, 21 Dec 2026, 2.205.0 / page 2.221.0: "the Excel sheet which I just loaded ... has all the payment posting details", and "make this month's Excel sheet ... one option to load data from OneDrive").** Edit > Select takes any Excel file, the production file too. A file with no Ledger sheet is read as it is: its "Payment posting" tab (else the first tab), header row = the row naming most columns, each ledger column matched by the team's own names (Invoice / Claim #, Patient, Insurance, Status = Next step, EMPID = Posted by (Emp ID), Date = Date worked, ...: LEDGER_ALIAS). Read only: Brahmastra writes nothing in it (no purple columns, Row IDs, Lists tab or rows from AR). Row id = claim + check + DOS + CPT + paid (a repeat gets -2). The file's own Status words are understood (2.207.0): Posted = Posted - closed, Need assistance from AR = Need AR assistance, Need assistance from client = Need client assistance, Denied = Denial, Submitted = Submitted - AR follow up, Pending / In process = to check (LEDGER_RO_NEXT); its Comment counts as the Reason. A ledger line "Not made yet for this month" has Edit too: Create new (template) or Select (key ledgernew:<kind>).
 

@@ -160,10 +160,10 @@ S("The page and the README");
 {
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8"), readme = readmeAll();
   const fv = src.slice(src.indexOf("function FromDesksView"), src.indexOf("function BulkGiveModal"));
-  ok("Sent back has filters (department, reason, sent back by, biller, to review / reviewed)", /from-desks-filters/.test(fv) && /f\.dept/.test(fv) && /f\.reason/.test(fv) && /done_by_name === f\.by/.test(fv) && /f\.biller/.test(fv) && /"To review"/.test(fv));
+  ok("Sent back has filters (department, reason, sent back by, biller, to review / reviewed)", /from-desks-filters/.test(fv) && /useAttnFilter\(/.test(fv) && ["dept", "reason", "by", "biller"].every((k) => src.slice(src.indexOf("const BACK_PICKS"), src.indexOf("const ASK_PICKS")).includes(`k: "${k}"`)) && /"To review"/.test(fv));
   ok("tick boxes and a Give for review bar that calls attention.bulkGive", /Pick all shown/.test(fv) && /Give for review/.test(fv) && /rpc\("attention\.bulkGive"/.test(fv));
   ok("the desk row shows AR's SAAG and comment, or says it is missing", /No SAAG from AR/.test(src) && /No comment from AR/.test(src) && /desk-arnote/.test(src));
-  ok("the claim profile shows the insurance plan and the carrier", /<dt>Insurance plan<\/dt>/.test(src) && /<dt>Carrier<\/dt>/.test(src));
+  ok("the claim profile shows the insurance plan and the carrier", /<dt>Plan<\/dt>/.test(src) && /<dt>Carrier<\/dt>/.test(src));
   ok("README: carrier and plan", /\*\*Carrier and insurance plan \(2\.123\.1\)\.\*\*/.test(readme));
   ok("README: send a desk back and bulk give", /\*\*Send a desk back to AR, and give out for review in bulk \(2\.123\.1\)\.\*\*/.test(readme));
   ok("README: claims given to an AR person are hidden from desk people", /\*\*Given to AR, hidden from the desks \(2\.123\.2\)\.\*\*/.test(readme));

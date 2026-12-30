@@ -3,7 +3,7 @@
    never show whether an email has an account (password and code alike); 3. the test email is the admin's, to their own or a
    company address, five a day; 4. passwords move to PBKDF2 (when PASSWORD_PBKDF2 is on) at the next sign-in, old passwords and old
    sessions keep working through it, sessions are kept as hashes, a missing or default PEPPER stops sign-in on the live server and a
-   changed one refuses cleanly; 5. CORS only for the app's address (and this computer); 6. the three cdnjs scripts carry their
+   changed one refuses cleanly; 5. CORS only for the app's address (and this computer); 6. the page's library scripts carry their
    integrity hash; 7. meta.info keeps the domains and the sender for the signed-in; 8. Allocate says when the pool was cut at 20,000;
    9. production rows OneDrive refused are kept and written once by the hourly job. Made-up people, clients and claims only
    (Testpatient; S76- claim numbers); a fake Microsoft Graph and a fake mail hook. */
@@ -113,10 +113,10 @@ S("1. Wrong passwords: counted per address in front of each account's lock; a lo
   const locked = await login(lk, { ip: "192.0.2.50" });
   ok("five wrong passwords lock the account: the right one is refused (423), the message says for an hour", locked.status === 423 && /locked for an hour/.test(locked.body.error), locked);
   NOW += 59 * 60000;
-  const still = await login(lk, { ip: "192.0.2.51" });
-  ok("59 minutes later it is still locked", still.status === 423, still);
+  const still = await login(lk, { ip: "192.0.2.50" });
+  ok("59 minutes later it is still locked there", still.status === 423, still);
   NOW += 2 * 60000;
-  const open = await login(lk, { ip: "192.0.2.51" });
+  const open = await login(lk, { ip: "192.0.2.50" });
   const row = await q1("SELECT failed_logins, locked_at FROM users WHERE id = ?", lk.id);
   ok("an hour after the lock it has cleared by itself: the right password signs in, the count starts again", open.ok && open.body.token && row.failed_logins === 0 && !row.locked_at, [open, row]);
   NOW += 2 * H;   // the addresses' hour is over
@@ -245,17 +245,22 @@ S("5. CORS: only the app's own address (and this computer)");
   ok("an error answer carries the header too (the page can read it)", err.status === 404 && err.headers.get("access-control-allow-origin") === "https://purview-healthcare.github.io", err.status);
 }
 
-S("6. The three cdnjs scripts carry their integrity hash (from the exact files)");
+S("6. The library scripts carry their integrity hash (from the exact files)");
 {
   const html = fs.readFileSync(path.join(REPO, "index.html"), "utf8"), N = path.join(REPO, "tools", "node_modules");
-  const files = [["react/18.2.0/umd/react.production.min.js", "react/umd/react.production.min.js"], ["react-dom/18.2.0/umd/react-dom.production.min.js", "react-dom/umd/react-dom.production.min.js"],
-    ["xlsx/0.18.5/xlsx.full.min.js", "xlsx/dist/xlsx.full.min.js"]];
+  const files = [["lib/react-18.2.0.min.js", "react/umd/react.production.min.js"], ["lib/react-dom-18.2.0.min.js", "react-dom/umd/react-dom.production.min.js"]];
   for (const [cdn, local] of files) {
     const want = "sha512-" + crypto.createHash("sha512").update(fs.readFileSync(path.join(N, local))).digest("base64");
-    const tag = (html.match(new RegExp(`<script src="https://cdnjs\\.cloudflare\\.com/ajax/libs/${cdn.replace(/[./]/g, (c) => "\\" + c)}"[^>]*>`)) || [""])[0];
-    ok(`${cdn}: integrity is the file's SHA-512, crossorigin anonymous`, tag.includes(`integrity="${want}"`) && tag.includes('crossorigin="anonymous"'), tag);
+    const tag = (html.match(new RegExp(`<script src="${cdn.replace(/[./]/g, (c) => "\\" + c)}"[^>]*>`)) || [""])[0];
+    ok(`${cdn}: the very file of tools' package, with its SHA-512`, tag.includes(`integrity="${want}"`) && fs.readFileSync(path.join(REPO, cdn)).equals(fs.readFileSync(path.join(N, local))), tag);
   }
-  ok("no cdnjs script without one", (html.match(/<script[^>]*cdnjs[^>]*>/g) || []).every((t) => /integrity="sha512-/.test(t)));
+  // page 2.314.0: SheetJS is kept in the app itself (0.18.5 on cdnjs has known holes), the very file of tools' package
+  const xl = fs.readFileSync(path.join(REPO, "lib", "xlsx-0.20.3.full.min.js")), xlTag = (html.match(/<script src="lib\/xlsx-0\.20\.3\.full\.min\.js"[^>]*>/) || [""])[0];
+  ok("SheetJS 0.20.3 from Brahmastra's own lib, with its hash, the same file as in tools", xlTag.includes(`integrity="sha512-${crypto.createHash("sha512").update(xl).digest("base64")}"`) && xl.equals(fs.readFileSync(path.join(N, "xlsx/dist/xlsx.full.min.js"))), xlTag);
+  ok("the old SheetJS is gone from the page", !/xlsx\/0\.18/.test(html));
+  const h2 = fs.readFileSync(path.join(REPO, "lib/html2canvas-1.4.1.min.js")), page = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
+  ok("the picture tool is kept in the app too, with its hash (2.317.0)", h2.equals(fs.readFileSync(path.join(N, "html2canvas/dist/html2canvas.min.js"))) && page.includes(`sc.integrity = "sha512-${crypto.createHash("sha512").update(h2).digest("base64")}"`));
+  ok("nothing is loaded from a script library site any more", !/cdnjs|unpkg|jsdelivr/.test(html + page + fs.readFileSync(path.join(REPO, "lib/local-backend.js"), "utf8")));
 }
 
 S("7. meta.info: the allowed domains and the sender mailbox only for the signed-in");
