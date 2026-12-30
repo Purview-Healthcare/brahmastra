@@ -57,16 +57,19 @@ page and missed what breaks between two roles.
   person without access see nothing.
 - **Real claims are never touched.** Every write is on a row whose id starts with `wft-` or belongs to a test client. At the end all of it
   goes away, the Excel files too; only the audit log lines stay. No email is sent to a test person.
-- **When:** by itself within a minute of a new server release, or Manage > Workflow test > Run it now (admin only). 20 to 40 minutes. A
+- **When:** by itself within a minute of a new server release, or Manage > Workflow test > Run it now (admin only). About 70 minutes. A
   wrong result rings the bell of the admins, and turns the Live check on GitHub red (it reads `workflow_test` on `/health`: only the release,
   the state and which step is wrong; never a reason, a client or a person). `WORKFLOW_TEST=off` in the Worker's variables stops it.
 - **Real clients** at the end of the page, and by itself once a day: open claims with nobody, with someone who left, or with someone not on
   the client card; people on the card who cannot open the client; rework that is in the pool or with someone else; closed or waiting claims
-  open for allocation; notes that end where an old limit was. Only read. A bell line to the admins when it is worse than the day before.
+  open for allocation; notes that end where an old limit was; a status or a column change saved over an hour ago that is still not in the
+  Excel, and ledgers the last read of which failed. Only read. A bell line to the admins when it is worse than the day before.
 - **A bug test finds and fixes** (owner, 30 Dec 2026). It always compares the same count on both people's pages, long texts to the last
   letter, and what an upload does to closed and waiting claims.
 - **What it cannot see:** how a screen looks. A changed screen is still opened once in the browser.
   (Check: suite272.)
+- **Saved is not done** (owner, 30 Dec 2026: the action was done in the app, the Excel never changed). A change that must reach a file is
+  read back from the real file: every sheet, this month's and next month's (`WFT_COLS`, `WFT_COLS_BACK`, `WFT_COLS_TWO`).
 
 ## Development on this PC
 

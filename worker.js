@@ -14604,10 +14604,36 @@ const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, 
   const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
   X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
 }];
+/* the same on every file the client works in: this month's and next month's, one sheet or two. What is asked for is read back from the real Excel */
+const wftColsStep = (title, key, ask, files, sheets, want) => [title, async (X, env) => {
+  if (!X.w[key]) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0]; await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", ...ask, seen: f.seen }); X.w[key] = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w[key] < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The change reached the Excel", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const tok = await graphAppToken(env), two = sheets.length > 1;
+  for (const [name, month] of files()) {
+    const lg = await X.lg("submission", month); if (!lg) { X.check(`${name}: the ledger is there`, false); continue; }
+    const li = ledgerSheetBase(lg, "Lists"), slots = await colsSlots(tok, li), z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), wrong = [];
+    for (const [h, o] of Object.entries(want.drops)) { const l = colLetter(COLS_SLOT[0] + slots.indexOf(h)), r = slots.includes(h) ? await graphCall(tok, "GET", li + `/range(address='${l}2:${l}${COLS_SLOT_N}')?$select=values`) : null, got = ((r && r.values) || []).map((x) => xlStr(x[0])).filter(Boolean); if (got.join("|") !== o.join("|")) wrong.push(`${h}: its choices are ${got.join(", ") || "not there"}`); }
+    for (const sh of sheets) {
+      const base = ledgerSheetBase(lg, sh), top = await colsHeads(tok, base, colsLayout("submission", { two })), L = (h) => colLetter(top.at.get(h) + 1);
+      for (const [h, off] of Object.entries(want.cols)) { if (!top.at.has(h)) { wrong.push(`${sh}, ${h}: not in the sheet`); continue; } const r = await graphCall(tok, "GET", base + `/range(address='${L(h)}:${L(h)}')?$select=columnHidden`); if (!r || r.columnHidden !== off) wrong.push(`${sh}, ${h}: ${off ? "still shown" : "still hidden"}`); }
+      const miss = Object.keys(want.drops).filter((h) => !top.at.has(h)); if (miss.length) { wrong.push(`${sh}: no column ${miss.join(", ")}`); continue; }
+      if (colsDropXml(await zipText(z, await xlsxPart(z, sh)), Object.keys(want.drops).filter((h) => slots.includes(h)).map((h) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + slots.indexOf(h)) })), top.hi + 2) !== null) wrong.push(`${sh}: not real drop downs`);
+    }
+    X.check(`${name}: the Excel is as asked`, !wrong.length, wrong);
+  }
+}];
+const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's and next month's Excel", "cols2",
+  { hide: ["Payer ID"], add: [{ h: "Test list", k: "list", o: ["Test three", "Test four"] }, { h: "Test yes no", k: "yesno" }], lists: {} }, () => [["This month's ledger"], ["Next month's ledger", ledgerNextMonth()]], ["Ledger"],
+  { cols: { "Payer ID": true, "Account # / MRN": false, CPT: false, "Claim kind": false }, drops: { "Test list": ["Test three", "Test four"], "Test yes no": ["Yes", "No"] } });
+const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
+  { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
+  { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART, WFT_COLS_TWO],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_COLS],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_COLS, WFT_COLS_BACK],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14623,22 +14649,25 @@ async function wftReal(env) {
   const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
   const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
   const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
+  // saved in Brahmastra more than an hour ago and still not in the Excel (owner, 30 Dec 2026: the action was done, the file never changed); ledgers whose last read failed
+  const hour = Date.now() - 3600000, stuck = await by1("SELECT client_id, COUNT(*) AS n FROM (SELECT client_id FROM client_columns WHERE todo = 1 AND at < ? UNION ALL SELECT l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND r.gone = 0 AND r.work_json LIKE '{%' AND json_extract(r.work_json, '$.at') < ?) GROUP BY client_id", hour, hour);
+  const unread = await by1("SELECT client_id, COUNT(*) AS n FROM ledgers WHERE active = 1 AND history = 0 AND month >= ? AND json_extract(sync_json, '$.ok') = 0 GROUP BY client_id", today.slice(0, 7));
   const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
   const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
   for (const c of cls) {
     if (String(c.id).startsWith(WFT_ID)) continue;
-    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0, stuck: stuck.get(c.id) || 0, unread: unread.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
     for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept)]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
-    if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
+    if (r.open || r.blind.length || r.lost || r.cut || r.early || r.stuck || r.unread) out.push(r);
   }
   return { at: Date.now(), clients: out };
 }
 
 /* once a day (India time): the real clients again, kept for the page; the admins get a bell line when more is wrong than the day before */
-const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.blind.length;
+const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.stuck + c.unread + c.blind.length;
 async function wftDaily(env) {
   const day = isoToday(), old = await getSetting(env, "wft_real", null); if (old && old.day === day) return null;
   if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_real_day', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE settings.value_json <> excluded.value_json", JSON.stringify(day)))) return null;
